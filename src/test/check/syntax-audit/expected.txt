@@ -1,5 +1,4 @@
 exit 1
 cxx-syntax-audit: casts: 2 files, 0 finding(s)
-src/frontend/cplusplus/sema/basic/typed-range.cpp:30: a raw EntityIndex loop over a typed range: iterate the typed handle (a genuinely mixed chain stays EntityIndex) [custom-vcc-entity-index-loop-over-typed-range]
-cxx-syntax-audit: sema/ positional reads: 0 lines (baseline 0)
+src/frontend/cplusplus/sema2/rules/basic/by-position.cpp:16: sema2's rules read the syntax through its views and the named readers of sema2/syntax/ (syntax.h), never a child by its position or a node's raw elements [custom-vcc-sema2-raw-syntax]
 cxx-syntax-audit: 2 files, 1 finding(s)

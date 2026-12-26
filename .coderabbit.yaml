@@ -16,7 +16,6 @@ reviews:
     - "!src/test/gcc-torture/**"
     - "!src/test/tcc-tests2/**"
     - "!**/*.inc"
-    - "!**/*.passing"
     - "!src/test/**/*.expected"
   path_instructions:
     - path: "**"

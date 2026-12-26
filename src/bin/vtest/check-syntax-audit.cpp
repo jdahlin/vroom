@@ -1,6 +1,6 @@
 /*
  * vtest --check syntax-audit: what the type system does not tell about the C++ front end's syntax
- * views (vtest --check syntax-audit before it).
+ * views.
  *
  *   vtest --check syntax-audit [-j N] [--casts] [FILE...]
  *
@@ -26,6 +26,8 @@ namespace
 {
 
 constexpr const char *front = "src/frontend/cplusplus/";
+constexpr const char *queries =
+    "src/frontend/cplusplus/syntax-audit.clang-tidy";
 constexpr int reach = 4;
 
 struct Finding {
@@ -115,8 +117,8 @@ void audit(void *, size_t index)
     Job &job = (*settings.jobs)[static_cast<int>(index)];
     char *command = vtest_suite::text_format(
         "%s --experimental-custom-checks --quiet --config-file='%s' '%s' -- %s "
-        "2>&1",
-        settings.tidy, settings.config, job.path, settings.flags);
+        "2>&1 || echo '%s:0:0: error: clang-tidy failed'",
+        settings.tidy, settings.config, job.path, settings.flags, job.path);
     char *out = vtest_suite::command_output(command);
     free(command);
     if (!out)
@@ -148,11 +150,12 @@ void audit(void *, size_t index)
     free(out);
 }
 
+/* a plain clang-tidy can be an old one, without custom checks */
 char *find_tidy()
 {
     static constexpr std::array<const char *, 4> commands = {
-        "command -v clang-tidy", "command -v clang-tidy-23",
-        "command -v clang-tidy-22", "ls /usr/lib/llvm-23/bin/clang-tidy"};
+        "command -v clang-tidy-23", "ls /usr/lib/llvm-23/bin/clang-tidy",
+        "command -v clang-tidy-22", "command -v clang-tidy"};
     for (const char *command : commands) {
         FILE *p = popen(command, "r");
         if (!p)
@@ -212,8 +215,14 @@ int run_audit(Context &c)
         c.print("cxx-syntax-audit: views skipped (no clang-tidy)");
         return verdict(unexplained > 0);
     }
-    settings.config = vtest_suite::text_format(
-        "%s/src/frontend/cplusplus/syntax-audit.clang-tidy", root);
+    /* a selftest's tree has none: the repository's, where vtest runs */
+    settings.config = vtest_suite::text_format("%s/%s", root, queries);
+    if (access(settings.config, 0) != 0)
+        settings.config = realpath(queries, nullptr);
+    if (!settings.config) {
+        c.print("cxx-syntax-audit: no %s", queries);
+        return verdict(true);
+    }
     char *flags = vtest_suite::text_format(
         "-x c++ -std=gnu++23 -fno-exceptions -fno-rtti -D_GNU_SOURCE "
         "-I'%s/src/include' "
