@@ -1,4 +1,4 @@
-/* What an attribute may be on, and that it is there once */
+/* rust-fail-flags: --target=x86_64-linux-gnu */ /* What an attribute may be on, and that it is there once */
 #![deny(unused_attributes)]
 #![no_implicit_prelude]
 #[inline] struct A;
