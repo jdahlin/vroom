@@ -54,7 +54,9 @@ Substitution::substituted_argument(TemplateArgument written,
             auto found = argument(*position);
             if (!found)
                 return Result(written);
-            if (found->kind != TemplateArgumentKind::Template)
+            /* ([temp.dep]: or T::template X of a T that is dependent still) */
+            if (found->kind != TemplateArgumentKind::Template &&
+                found->kind != TemplateArgumentKind::DependentTemplate)
                 return Result();
             TemplateArgument alone = *found;
             alone.expansion = false;

@@ -725,8 +725,9 @@ bool handle_fix(Job *job, const char *, const char *)
 #if defined(__x86_64__) && defined(__linux__)
 bool is_linux_gnu_triple(const char *target)
 {
-    const char *os = strstr(target, "-linux-gnu");
-    return os && !os[strlen("-linux-gnu")];
+    /* (a triple with no environment, b2's "x86_64-pc-linux", is glibc's too, as in clang) */
+    const char *os = strstr(target, "-linux");
+    return os && (!strcmp(os, "-linux-gnu") || !strcmp(os, "-linux"));
 }
 #endif
 
