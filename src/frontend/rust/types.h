@@ -200,6 +200,7 @@ struct ClosureType {
        itself (check_moves) */
     Use use = Use::Read;
     Use most = Use::Move;
+    bool is_most = false; /* a bound says which of them it is */
     Type *next = nullptr; /* Expression::closure_types */
 };
 

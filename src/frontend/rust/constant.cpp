@@ -726,6 +726,18 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     return types.unknown();
 }
 
+/* e says no other type than `of`; reported otherwise */
+bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
+{
+    Type *stated = stated_type(e, in);
+    if (!stated || stated == of)
+        return true;
+    Spelled wanted(types, of), given(types, stated);
+    unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
+               wanted.c_str(), given.c_str());
+    return false;
+}
+
 Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
 {
     Module *where = asked.module;
@@ -796,13 +808,8 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
             return t;
         return types.unknown();
     }
-    Type *stated = stated_type(*named, in);
-    if (stated && stated != of) {
-        Spelled wanted(types, of), given(types, stated);
-        unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
-                   wanted.c_str(), given.c_str());
+    if (!is_stated_as(*named, of, in))
         return types.unknown();
-    }
     uses_parameter = false;
     Bits value = 0;
     const uint32_t failures = unit.failures();

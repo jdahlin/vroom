@@ -264,8 +264,10 @@ E0506, E0515, E0597, E0713, E0716), as Rust's RFC 2094 does it: every lifetime i
 type is a region (`regions.cpp`), a use, a call's signature and an annotation say which
 outlives which, a loan is there where a region that it reaches is live, and a type's
 own parameters say how they vary (`variances.cpp`, which also finds one that nothing
-uses, E0392).  It costs regex no time that can be measured.  441 of the 659 of rustc's
-tests that ask for one of these errors match.
+uses, E0392).  It costs regex no time that can be measured.  A guard moves nothing that
+its pattern binds and changes nothing that the patterns ask of (E0507, E0510); a union's
+fields are moved and given a value together.  471 of the 659 of rustc's tests that ask
+for one of these errors match.
 
 `outlives.cpp` finds what is asked of a lifetime or a type parameter that the signature
 does not say ("lifetime may not live long enough", E0309 to E0311, E0521, E0621, E0700),
@@ -274,7 +276,8 @@ in functions, and in the types of a struct's fields and an impl's associated typ
 closure is checked with the regions of the function around it, when the flow graph
 meets it; what it asks of those is then the function's to show.  A bound on a trait is
 proved with its lifetimes, by the impl or the bound that is found ("implementation of
-`A` is not general enough").
+`A` is not general enough"), and what is written `for<'a>` is so for each 'a
+(`placeholders.cpp`).
 Not done:
 - what a coroutine's `resume` and `yield` ask of the lifetimes around it;
 - what an impl's functions, constants and `where` clauses ask for;
@@ -283,10 +286,11 @@ Not done:
   where one part is moved into it and another is not: valid code is refused;
 - `&{ f(); 8 }` is there for good in Rust, and refused here: a block is only
   promoted if a value is all that is in it;
-- loans held by `static mut`, of a guard (E0510), and across a `yield` (E0626).
+- loans held by `static mut`, and across a `yield` (E0626).
 - valid code that is still refused, of rustc's own tests: `borrowck/alias-liveness/rtn-static.rs`
   (E0505), `closures/2229_closure_analysis/deref-mut-in-pattern.rs` (E0506),
-  `reachable/type_ascribe_never_field.rs` (E0381).
+  `reachable/type_ascribe_never_field.rs` (E0381), `methods/leak-check-disquality.rs`,
+  `imports/ambiguous-panic-pick-core.rs` (E0716: std's `panic!` is taken for core's).
 
 An item of an inner block does not hide a variable of the same name outside it, as it
 does in Rust.
@@ -322,9 +326,12 @@ one that is undeclared, hides another or is left out where nothing says which it
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: about 3310 of 3781 pass (3213 with coroutines, and the
-tests of `rust-call`, contracts and vectors run by themselves since); 52 need a
-procedural macro, and 106 are for other targets or for LLVM.  Of the 120 about coroutines and `async`, 98 pass.
+with 1.97's library: 3414 of 3781 pass; 52 need a procedural macro, and 106 are for
+other targets or for LLVM.
+
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 5329 give
+exactly the errors that are marked, on the same lines with the same codes; 2141 are
+still accepted, most of them for a lint, a lifetime or a `const` trait.
 
 Of the 4398 that are only to compile (`check-pass`, `build-pass`) and need
 nothing we lack by design, 3109 passed before the forms below; the gaps with
@@ -348,8 +355,6 @@ Found by a review of the first version, not fixed yet:
 - A constant cannot be evaluated if it converts between a float and a 128-bit
   integer or calls a function of the C library that does more than copy or round.
 - A call of a closure in a constant is accepted, where rustc refuses it.
-- A variable of `let x;` that is read before it has a value, or given two, is
-  accepted (E0381, E0384).
 - Constants that rustc refuses, most of them through `unsafe`, are accepted: an
   access outside one local that hits another, a use of memory whose block or
   function has ended, memory never written (it reads as 0), a `bool` or `char`

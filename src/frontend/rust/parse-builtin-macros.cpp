@@ -354,6 +354,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         TypeSyntax *to = type();
         take(TokenKind::Comma);
         expect(end);
+        value->is_ascribed = true;
         return ascribed(value, to);
     }
     if (unit.is_named(macro, "concat_idents") && scope->in_core) {

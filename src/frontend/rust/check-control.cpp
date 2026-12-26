@@ -166,7 +166,7 @@ void Checker::check_statement(Statement &s)
             t = written_type(*s.annotation);
         destructured.append({.pattern = s.pattern});
         pattern_scope = scope.size();
-        check_pattern(s.pattern, t, Binding::Value);
+        check_whole_pattern(s.pattern, t);
         for (size_t i = pattern_scope; i < scope.size(); i++)
             scope[i]->is_late = true;
         return;
@@ -400,7 +400,7 @@ Type *Checker::check_for(Expression *e)
     size_t outer = scope.size();
     Type *element = for_element(e);
     pattern_scope = outer;
-    check_pattern(e->pattern, element, Binding::Value);
+    check_whole_pattern(e->pattern, element);
     destructured.append({.pattern = e->pattern});
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;

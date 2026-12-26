@@ -257,6 +257,7 @@ class Checker
     bool parts_hold(const Type &t, const Type &from, const Type &to,
                     Unmet &missing);
     void check_hidden_bounds();
+    bool differs_from_known();
     void check_defined();
     Type *undefined_by(Type *t);
     void mismatch(Location at, Type *expected, Type *found);
@@ -269,6 +270,7 @@ class Checker
     void demand(Expression *e, Type *to);
     /* e, checked, coerced to `to`; false: there is no such coercion */
     bool coerce(Expression *e, Type *to);
+    bool only_in_tail(const Type &t, uint32_t i);
     bool unsizes(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
@@ -400,7 +402,11 @@ class Checker
     void check_dereferenced(Pattern *p, Type *type, Binding mode);
     bool looks_behind(const Pattern &p, const Type &t);
     void check_slice_pattern(Pattern *p, Type *type, Binding mode);
+    bool fits_mutability(const Pattern &p, const Type &t, Binding mode) const;
+    bool eats_reference() const;
     void check_pattern(Pattern *p, Type *type, Binding mode);
+    void check_whole_pattern(Pattern *p, Type *type);
+    void not_implicit(Location at, bool &what);
     void check_binding(Pattern *p, Type *type, Binding mode);
     void check_variant_pattern(Pattern *p, Type *type, Binding mode);
     void check_alternatives(Pattern *p, Type *type, Binding mode);
@@ -477,6 +483,11 @@ class Checker
     /* where the pattern being checked began to add to scope; its
        alternatives share their variables */
     size_t pattern_scope = 0;
+    /* what the pattern says where it borrows already (edition 2024) */
+    struct {
+        Location at; /* the first */
+        bool borrows = false, dereferences = false, is_mutable = false;
+    } explicit_parts;
     bool in_alternative = false;
     bool in_unsafe = false;
     Features features = 0; /* the function's */

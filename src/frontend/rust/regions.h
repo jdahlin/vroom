@@ -367,6 +367,7 @@ class RegionTable
     RegionType output_of(const Function &f, const RegionScope &in);
     /* what a closure is called with by one that asks for `bound` of it */
     void call_as(const RegionType &t, const Path &bound, const RegionScope &in);
+    void prove_self(const Trait &of, const RegionScope &in);
     void prove(const RegionType &t, const Trait &of, const Path &bound,
                const RegionScope &in);
     void prove_bound(const RegionType &t, const Trait &of, const Path &bound,

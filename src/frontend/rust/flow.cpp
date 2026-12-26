@@ -107,6 +107,7 @@ class FlowBuilder
     /* ---- values ---- */
     /* ... which the event that is made next gives */
     FlowValue held(const RegionType &of);
+    FlowValue whole_of(uint32_t place);
     void use(FlowEvent *by, const FlowValue &v);
     /* of others */
     FlowValue made(const RegionType &of, const OwnedArray<FlowValue> &from,
@@ -151,6 +152,7 @@ class FlowBuilder
     FlowValue called(Type *callee, const OwnedArray<FlowValue> &arguments,
                      Type *result, Location at, const Path *path = nullptr,
                      const PathSegment *method = nullptr);
+    bool is_foreign_static(const Expression *e) const;
     bool is_promoted(const Expression *e) const;
     /* whether a value of e's type that is written as e has a destructor or a
        cell (what is not sure has none) */
@@ -184,11 +186,14 @@ class FlowBuilder
     void condition(Expression *e, uint32_t yes, uint32_t no);
     FlowValue branches(Expression *e);
     void short_circuit(Expression *e);
+    void look_again(uint32_t place, Location at);
+    bool is_guarded(Event kind, uint32_t place) const;
     FlowValue match(Expression *e);
     FlowValue loop(Expression *e);
     void for_loop(Expression *e);
     void leave(const Expression *e, bool is_next);
     FlowValue tried(Expression *e);
+    void unused(Expression *e);
     FlowValue statements(const Block *b);
     void let(const Statement &s, bool is_extended);
     void annotate(const Statement &s);
@@ -232,7 +237,25 @@ class FlowBuilder
     bool is_constant = false;
     const Environment *environment = nullptr;
     OwnedArray<Captured> captures;
+    /* the guard that is made: the places that decide which arm it is, and
+       where in `scheduled` the variables of its pattern are */
+    struct Guard {
+        List<uint32_t> tested;
+        uint32_t first = 0, last = 0;
+    } guard;
+    /* what test() finds, where only that is asked for */
+    OwnedArray<uint32_t> *looked_at = nullptr;
 };
+
+/* A | B is p, or a part of it */
+bool has_alternatives(const Pattern &p)
+{
+    bool found = p.kind == Pattern::Kind::Or ||
+                 (p.element && has_alternatives(*p.element));
+    for (const FieldPattern &f : p.fields)
+        found = found || (f.pattern && has_alternatives(*f.pattern));
+    return found;
+}
 
 /* p has a variable that is a `&mut` to a part of what it matches */
 bool borrows_mutably(const Pattern *p)
@@ -285,8 +308,14 @@ FlowEvent *FlowBuilder::event(Event kind, uint32_t place, Location at,
 {
     if (current == nowhere)
         return nullptr;
+    const bool is_change =
+        kind == Event::Assign || kind == Event::Change || kind == Event::Move;
     flow.events.append(
-        {.kind = kind, .place = place, .at = at, .is_implicit = is_implicit});
+        {.kind = kind,
+         .place = place,
+         .at = at,
+         .is_implicit = is_implicit,
+         .is_guarded = guard.last && is_change && is_guarded(kind, place)});
     flow.blocks[current].count++;
     return &flow.events[flow.events.size() - 1];
 }
@@ -446,19 +475,18 @@ uint32_t FlowBuilder::place_of(Expression *e, Use use)
         return part(place_of(e->left, e->peeled, use), Step::Field, e->field,
                     nullptr, t);
     const uint32_t from = place_of(e->left, e->peeled, use);
-    FlowValue index;
-    if (e->kind == Kind::Index)
-        index = value(e->right);
     if (!e->callee) {
-        if (e->kind == Kind::Index)
-            return part(from, Step::Index, 0, nullptr, t);
-        return part(from, Step::Dereference, 0, nullptr, t);
+        if (e->kind == Kind::Dereference)
+            return part(from, Step::Dereference, 0, nullptr, t);
+        static_cast<void>(value(e->right));
+        return part(from, Step::Index, 0, nullptr, t);
     }
-    /* (index and deref take a reference to it, and give one) */
+    /* (index and deref take a reference to it, and give one; what the index
+       is comes after that) */
     OwnedArray<FlowValue> arguments;
     arguments.append(borrowed(from, use == Use::Write, e->left->at, true));
     if (e->kind == Kind::Index)
-        arguments.append(index);
+        arguments.append(value(e->right));
     return dereferenced(
         temporary(called(e->callee, arguments,
                          types.reference(t, use == Use::Write), e->at),
@@ -467,7 +495,7 @@ uint32_t FlowBuilder::place_of(Expression *e, Use use)
 
 uint32_t FlowBuilder::matched(Expression *e, bool is_changed)
 {
-    if (e->adjustment != Adjustment::None || !is_place(e))
+    if (e->adjustment != Adjustment::None || e->is_reborrowed || !is_place(e))
         return temporary(value(e), e->at, e->is_extended);
     Use use = Use::Read;
     if (is_changed)
@@ -492,6 +520,16 @@ FlowValue FlowBuilder::held(const RegionType &of)
         made.place =
             add({.type = TypeTable::known(of.type), .regions = of.regions});
     return made;
+}
+
+/* what the variable that the place is a part of has */
+FlowValue FlowBuilder::whole_of(uint32_t place)
+{
+    while (flow.places[place].parent)
+        place = flow.places[place].parent;
+    if (flow.places[place].regions.empty())
+        return {.of = type_of(place)};
+    return {.of = type_of(place), .place = place};
 }
 
 void FlowBuilder::use(FlowEvent *by, const FlowValue &v)
@@ -999,6 +1037,15 @@ bool FlowBuilder::has_part(const Expression *e, bool is_cell) const
     return found;
 }
 
+/* a static, or a part of one, which only another static may be made of */
+bool FlowBuilder::is_foreign_static(const Expression *e) const
+{
+    while (e->kind == Kind::Field && !e->peeled)
+        e = e->left;
+    return !is_constant && e->kind == Kind::Path && !e->local && e->constant &&
+           e->constant->is_static;
+}
+
 /* reference.destructors.scope.const-promotion: it is there as long as the
    program is.  (what is not sure is one) */
 bool FlowBuilder::is_promoted(const Expression *e) const
@@ -1021,13 +1068,13 @@ bool FlowBuilder::is_promoted(const Expression *e) const
     case Kind::Constant:
         return true;
     case Kind::Path:
-        return !e->local;
+        return !e->local && !is_foreign_static(e);
     case Kind::Closure:
         return TypeTable::known(e->type)->closure->captures.empty();
     case Kind::Borrow:
         return (!e->is_mutable ||
                 (e->left->kind == Kind::Array && e->left->items.empty())) &&
-               is_there(e->left);
+               !is_foreign_static(e->left) && is_there(e->left);
     case Kind::Block:
         return e->block->statements.empty() && e->block->tail &&
                is_promoted(e->block->tail);
@@ -1197,6 +1244,9 @@ FlowValue FlowBuilder::operands(Expression *e)
         for (uint32_t i = 0; i < all.size(); i++)
             relate(all[i].of, table.element(whole), e->items[i]->at,
                    Cause::Usage);
+    } else if (e->kind == Kind::Range && !t->arguments.empty()) {
+        for (const FlowValue &end : all)
+            relate(end.of, table.argument(whole, 0), e->at, Cause::Usage);
     } else if (all.size() == 1 && e->kind != Kind::Yield &&
                e->kind != Kind::Await && t->is(Type::Kind::Pointer) &&
                all[0].of.type &&
@@ -1538,20 +1588,59 @@ void FlowBuilder::short_circuit(Expression *e)
     begin(after);
 }
 
+/* the arm's guard has not changed what is matched */
+void FlowBuilder::look_again(uint32_t place, Location at)
+{
+    while (flow.places[place].parent)
+        place = flow.places[place].parent;
+    const FlowPlace &root = flow.places[place];
+    const Type *t = TypeTable::known(root.type);
+    if (root.step == Step::Temporary && t->is(Type::Kind::Reference) &&
+        !t->is_mutable)
+        event(Event::Copy, place, at);
+}
+
+/* reference.expressions.match.guard: what the patterns ask of is not changed
+   by a guard, and what they bind is not moved out of there */
+bool FlowBuilder::is_guarded(Event kind, uint32_t place) const
+{
+    bool is_wrong = false;
+    if (kind == Event::Move) {
+        uint32_t root = place;
+        while (flow.places[root].parent)
+            root = flow.places[root].parent;
+        for (uint32_t i = guard.first; i < guard.last; i++)
+            is_wrong = is_wrong || scheduled[i].place == root;
+    } else {
+        for (uint32_t tested : guard.tested)
+            for (; tested; tested = flow.places[tested].parent)
+                is_wrong = is_wrong || tested == place;
+    }
+    return is_wrong;
+}
+
 FlowValue FlowBuilder::match(Expression *e)
 {
     Cause cause = std::exchange(joins, Cause::Other);
     if (is_mutable_reference(e))
         cause = Cause::Other;
     const FlowValue result = joined(e->type);
-    bool is_changed = false, is_looked_at = false;
+    bool is_changed = false, is_looked_at = false, has_guard = false;
     for (const Arm &arm : e->arms) {
         is_changed = is_changed || borrows_mutably(arm.pattern);
         is_looked_at = is_looked_at || is_refutable(arm.pattern);
+        has_guard = has_guard || arm.guard;
     }
     const uint32_t place = matched(e->left, is_changed);
     if (is_looked_at)
         event(Event::Look, place, e->left->at);
+    OwnedArray<uint32_t> found;
+    looked_at = &found;
+    for (const Arm &arm : e->arms)
+        if (has_guard)
+            test(arm.pattern, place, e->left->at, e->at);
+    looked_at = nullptr;
+    const List<uint32_t> tested = program.unit.pool.list(found);
     const uint32_t after = block();
     for (uint32_t i = 0; i < e->arms.count; i++) {
         const Arm &arm = e->arms[i];
@@ -1563,10 +1652,21 @@ FlowValue FlowBuilder::match(Expression *e)
         begin(taken);
         const uint32_t first = scheduled.size();
         if (arm.guard) {
-            const uint32_t holds = block();
+            const uint32_t holds = block(), fails = block();
             bind(arm.pattern, place, e->left->at, Phase::Names);
-            condition(arm.guard, holds, next);
+            const Guard outer = std::exchange(
+                guard,
+                {.tested = tested, .first = first, .last = scheduled.size()});
+            condition(arm.guard, holds, fails);
+            guard = outer;
+            /* (reference.expressions.match.guard: it is asked again for
+               another alternative that matches) */
+            begin(fails);
+            if (has_alternatives(*arm.pattern))
+                edge(taken);
+            jump(next);
             begin(holds);
+            look_again(place, e->left->at);
             bind(arm.pattern, place, e->left->at, Phase::Taken);
         } else {
             bind(arm.pattern, place, e->left->at, Phase::All);
@@ -1766,6 +1866,9 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
     joins = Cause::Other;
     if (is_refutable(s.pattern))
         event(Event::Look, place, s.value->at);
+    /* (`let _ = *x`: x is used, though it may have moved) */
+    else if (s.pattern->kind == Pattern::Kind::Wildcard)
+        use(event(Event::Make, 0, s.value->at), whole_of(place));
     if (s.otherwise) {
         const uint32_t yes = block(), no = block();
         edge(yes);
@@ -1828,6 +1931,14 @@ void FlowBuilder::leave_block(uint32_t first, uint32_t last, bool all)
         scheduled.append(one);
 }
 
+/* a statement's value: dropped with its temporaries */
+void FlowBuilder::unused(Expression *e)
+{
+    const FlowValue v = value(e);
+    if (v.place && !is_place(e) && program.needs_drop(types.erase(e->type)))
+        static_cast<void>(temporary(v, e->at, false));
+}
+
 FlowValue FlowBuilder::statements(const Block *b)
 {
     const Cause cause = std::exchange(joins, Cause::Other);
@@ -1837,7 +1948,7 @@ FlowValue FlowBuilder::statements(const Block *b)
         if (s.pattern)
             let(s, b->is_extended);
         else if (s.value)
-            static_cast<void>(value(s.value));
+            unused(s.value);
         /* (the variables are the block's, and are bound before the others
            end) */
         if (s.is_super) {
@@ -1878,8 +1989,12 @@ FlowValue FlowBuilder::value(Expression *e)
                         e->kind != Kind::Match))
         joins = Cause::Other;
     FlowValue v = plain_value(e);
-    if (TypeTable::known(e->type)->is(Type::Kind::Never))
+    if (TypeTable::known(e->type)->is(Type::Kind::Never)) {
+        /* (it panics: all there is ends) */
+        if (e->kind == Kind::Call || e->kind == Kind::MethodCall)
+            end(0, scheduled.size(), true);
         stop();
+    }
     v = adjusted(e, v);
     if (e->ends_temporaries)
         end_scope(first);
@@ -2259,11 +2374,11 @@ void FlowBuilder::test(const Pattern *p, uint32_t place, Location at,
     }
     if (p->variant && p->variant->adt && p->variant->adt->variants.count > 1)
         is_looked_at = true;
-    if (FlowEvent *by = nullptr; is_looked_at) {
-        by = event(Event::Look, place, at);
-        if (by)
+    if (is_looked_at && looked_at)
+        looked_at->append(place);
+    else if (is_looked_at)
+        if (FlowEvent *by = event(Event::Look, place, at))
             by->is_test = true;
-    }
     if (p->kind == Pattern::Kind::Slice)
         return;
     for (const FieldPattern &f : p->fields)

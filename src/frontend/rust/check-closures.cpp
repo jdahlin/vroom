@@ -43,6 +43,12 @@ bool Checker::expects_call(const List<Path *> &bounds, Type *of,
         if (is_async)
             return true;
         out.called_by = program.use_of(*t);
+        out.states_use = true;
+        for (const Path *other : bounds)
+            if (const Trait *also = unit.trait_of_path(*other))
+                if (also->marker == Marker::Callable)
+                    out.called_by =
+                        std::min(out.called_by, program.use_of(*also));
         if (bound->last().is_parenthesized) {
             auto *known = unit.pool.make<Environment>();
             *known = in;
@@ -80,7 +86,8 @@ bool Checker::expected_call(Type *expected, SignatureTypes &out)
         out = {.parameters =
                    TypeTable::known(expected->arguments[0])->arguments,
                .result = expected->arguments[1],
-               .called_by = program.use_of(*expected->trait)};
+               .called_by = program.use_of(*expected->trait),
+               .states_use = true};
         return true;
     }
     if (expected->is(Type::Kind::Object) && expected->trait) {
@@ -195,12 +202,14 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     c.captures = {};
     c.once = nullptr;
     c.stops = 0;
-    c.is_flow_checked = false;
+    if (!program.is_checking_apart())
+        c.is_flow_checked = false;
     SignatureTypes wanted;
     if (!expected_call(expected, wanted) ||
         wanted.parameters.count != e->parameters.count)
         wanted = {};
     c.most = wanted.called_by;
+    c.is_most = wanted.states_use;
     c.bound = wanted.bound;
     c.bound_in = wanted.bound_in;
     c.bound_binder = wanted.bound_binder;
@@ -234,7 +243,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
         if (!t)
             t = types.unknown();
         parameters.append(t);
-        check_pattern(p.pattern, t, Binding::Value);
+        check_whole_pattern(p.pattern, t);
         destructured.append({.pattern = p.pattern});
     }
     c.parameters = unit.pool.list(parameters);
@@ -1015,6 +1024,8 @@ void CaptureWalk::run()
     c.use = Use::Read;
     value(c.expression->left);
     c.use = std::min(c.use, c.most);
+    if (c.is_most && !c.expression->left->has_parameters_of)
+        c.use = c.most;
     OwnedArray<Capture> captures;
     for (const Capture &used : found)
         append_capture(used, captures);

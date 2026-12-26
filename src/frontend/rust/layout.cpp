@@ -139,7 +139,8 @@ Evaluation Program::number_of_variant(Adt &a, uint32_t v, Type *number,
                    unit.length_of(stated.name), unit.text_of(stated.name));
         return done;
     }
-    if (stated.discriminant) {
+    if (stated.discriminant &&
+        is_stated_as(*stated.discriminant, number, {.module = a.module})) {
         stated.is_numbering = true;
         done = evaluate_whole(*stated.discriminant, number,
                               {.module = a.module}, bits);
@@ -168,6 +169,7 @@ void Program::number_variants(Adt &a)
     int64_t next = 0, least = 0, greatest = 0;
     Type *number = number_of(a, types);
     a.has_wide_tag = number->is_wide();
+    const uint32_t failures = unit.failures();
     for (Variant &v : a.variants) {
         if (v.discriminant) {
             Bits bits = 0;
@@ -181,7 +183,8 @@ void Program::number_variants(Adt &a)
             next = v.index;
         }
         for (const Variant &other : a.variants)
-            if (other.index < v.index && other.value == next)
+            if (other.index < v.index && other.value == next &&
+                unit.failures() == failures)
                 unit.error(v.at, "E0081",
                            "discriminant value `%lld` assigned more than once",
                            static_cast<long long>(next));

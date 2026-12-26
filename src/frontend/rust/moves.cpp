@@ -83,12 +83,14 @@ class MoveCheck
   private:
     void find_tracked();
     void set_parts(PlaceSet &set, uint32_t place, bool is_in) const;
+    bool is_of_union(uint32_t place) const;
     void apply(const FlowEvent &e, FlowState &state) const;
     void solve();
     void load(uint32_t block, FlowState &state) const;
     bool join(uint32_t block, const FlowState &state);
     bool is_part_of(uint32_t place, uint32_t whole) const;
     uint32_t empty_part(const PlaceSet &empty, uint32_t place) const;
+    void report_guarded(const FlowEvent &e);
     void check(uint32_t block, uint32_t at, const FlowState &state);
     void require_value(uint32_t block, uint32_t at, const FlowState &state);
     void check_assignment(uint32_t block, uint32_t at, const FlowState &state);
@@ -181,6 +183,18 @@ void MoveCheck::set_parts(PlaceSet &set, uint32_t place, bool is_in) const
         set_parts(set, id, is_in);
 }
 
+/* a union's field, or a part of one, which moves with all of the union */
+bool MoveCheck::is_of_union(uint32_t place) const
+{
+    const uint32_t whole = tracked[place];
+    if (whole == place)
+        return false;
+    bool is_field = true;
+    for (; place != whole; place = flow.places[place].parent)
+        is_field = is_field && flow.places[place].step == Step::Field;
+    return is_field;
+}
+
 void MoveCheck::apply(const FlowEvent &e, FlowState &state) const
 {
     const uint32_t place = tracked[e.place];
@@ -188,7 +202,7 @@ void MoveCheck::apply(const FlowEvent &e, FlowState &state) const
         return;
     switch (e.kind) {
     case Event::Move:
-        if (place == e.place)
+        if (place == e.place || is_of_union(e.place))
             set_parts(state.empty, place, true);
         return;
     case Event::Declare:
@@ -322,9 +336,10 @@ void MoveCheck::find_moves(uint32_t block, uint32_t at, uint32_t place,
         for (uint32_t i = here.before;
              i-- > flow.blocks[here.block].first && !ends;) {
             const FlowEvent &e = flow.events[i];
-            if (tracked[e.place] != e.place || !e.place)
+            const uint32_t whole = tracked[e.place];
+            if (!whole || (whole != e.place && !is_of_union(e.place)))
                 continue;
-            if (e.kind == Event::Move && is_part_of(place, e.place)) {
+            if (e.kind == Event::Move && is_part_of(place, whole)) {
                 bool is_new = true;
                 for (const uint32_t other : found)
                     is_new = is_new && other != i;
@@ -334,7 +349,7 @@ void MoveCheck::find_moves(uint32_t block, uint32_t at, uint32_t place,
             }
             if ((e.kind == Event::Assign || e.kind == Event::Set ||
                  e.kind == Event::Declare) &&
-                is_part_of(place, e.place))
+                is_part_of(place, whole))
                 ends = true;
         }
         if (ends)
@@ -675,11 +690,38 @@ void MoveCheck::check_owned(const FlowEvent &e)
     unit.error(at, code, text, spelled.c_str());
 }
 
+/* reference.expressions.match.guard */
+void MoveCheck::report_guarded(const FlowEvent &e)
+{
+    OwnedArray<char> name;
+    const bool has_name = describe_place(unit, flow, e.place, name);
+    name.append('`');
+    name.append('\0');
+    const char *of = "value", *quote = "";
+    if (has_name) {
+        of = name.data();
+        quote = "`";
+    }
+    if (e.kind == Event::Move)
+        unit.error(e.at, "E0507", "cannot move out of %s%s in pattern guard",
+                   quote, of);
+    else if (e.kind == Event::Assign)
+        unit.error(e.at, "E0510", "cannot assign %s%s in match guard", quote,
+                   of);
+    else
+        unit.error(e.at, "E0510", "cannot mutably borrow %s%s in match guard",
+                   quote, of);
+}
+
 void MoveCheck::check(uint32_t block, uint32_t at, const FlowState &state)
 {
     const FlowEvent &e = flow.events[at];
     if (e.is_test)
         return;
+    if (e.is_guarded) {
+        report_guarded(e);
+        return;
+    }
     switch (e.kind) {
     case Event::Declare:
     case Event::Set:

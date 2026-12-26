@@ -209,8 +209,7 @@ bool Checker::check_body(Type *of)
         require_value_size(f.result->at, result);
     in_unsafe = f.is_unsafe;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
-        check_pattern(f.parameters[i].pattern, signature.parameters[i],
-                      Binding::Value);
+        check_whole_pattern(f.parameters[i].pattern, signature.parameters[i]);
         destructured.append({.pattern = f.parameters[i].pattern});
         require_value_size(f.parameters[i].type->at, signature.parameters[i]);
     }
@@ -1854,7 +1853,8 @@ Type *Program::revealed_type(Type *opaque)
     if (opaque->function->trait)
         return refined_result(*opaque);
     Type *of = types.definition(opaque->function, opaque->arguments);
-    if (!opaque->function->is_alias || of->is_revealing || of->has_unknown ||
+    const bool is_asked = of->is_revealing && of->hidden.empty();
+    if (!opaque->function->is_alias || is_asked || of->has_unknown ||
         of->has_parameter)
         return nullptr;
     return hidden_type(opaque);
@@ -2038,6 +2038,34 @@ void Checker::check_hidden_bounds()
             unsatisfied(at, missing);
         program.scope = outer;
     }
+}
+
+/* another function has said what an alias's types are, and otherwise */
+bool Checker::differs_from_known()
+{
+    if (!checked || !checked->function->result)
+        return false;
+    for (const Hidden &h : hidden) {
+        if (!h.alias)
+            continue;
+        const Type &alias = *types.resolve(h.alias, true);
+        const Type &whole = *types.erase(types.resolve(h.alias, true));
+        if (whole.hidden.empty())
+            continue;
+        uint32_t n = 0;
+        while (n < alias.function->opaques.count &&
+               alias.function->opaques[n] != h.syntax)
+            n++;
+        Type *t = types.resolve(h.type, true);
+        if (n == whole.hidden.count || t->has_unknown ||
+            types.erase(t) == whole.hidden[n])
+            continue;
+        unit.error(checked->function->result->at, nullptr,
+                   "concrete type differs from previous defining opaque type "
+                   "use");
+        return true;
+    }
+    return false;
 }
 
 /* #[define_opaque(A)] on a body that does not say what A is */
@@ -2639,9 +2667,10 @@ bool Checker::finish(uint32_t errors_before)
     Location where;
     if (!settle_hidden(unmet, where))
         unsatisfied(where, unmet);
+    else if (differs_from_known())
+        return false;
     else
         check_hidden_bounds();
-    check_defined();
     for (const Destructured &b : destructured) {
         OwnedArray<Pattern *> one;
         one.append(b.pattern);
@@ -2660,6 +2689,9 @@ bool Checker::finish(uint32_t errors_before)
     for (const Contradiction &c : contradictions)
         if (unit.failures() == errors_before)
             mismatch(c.at, c.expected, c.found);
+    if (unit.failures() != errors_before)
+        return false;
+    check_defined();
     if (unit.failures() != errors_before)
         return false;
     if (!check_flow())

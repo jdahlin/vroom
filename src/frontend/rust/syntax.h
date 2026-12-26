@@ -756,6 +756,7 @@ struct Expression {
     bool ends_temporaries = false;
     /* a const { } in what an `if`, && or || may not come to, whose value is
        made all the same */
+    bool is_ascribed = false; /* its type is stated: it is not coerced */
     bool has_constant_block = false;
     Location at, name_at; /* (an Index's bracket) */
     Expression *left = nullptr, *right = nullptr, *third = nullptr;

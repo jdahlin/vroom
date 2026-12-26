@@ -52,6 +52,24 @@ bool Checker::coerce_struct(Expression *e, Type *from, Type *to)
 /* e, a pointer to a `from`, as one of type `whole` to a `to` without a size: an
    array as a slice, a value as an object, or a struct that ends in one as the
    same that ends in the other */
+/* no field of struct t but the last names its type parameter i: a change of it
+   is one of the last field alone */
+bool Checker::only_in_tail(const Type &t, uint32_t i)
+{
+    OwnedArray<Type *> arguments;
+    for (Type *argument : t.arguments)
+        arguments.append(argument);
+    Type *any = types.unknown();
+    arguments[i] = any;
+    Type *own = types.adt(t.adt, unit.pool.list(arguments));
+    const Variant &v = t.adt->variants[0];
+    bool is_only = true;
+    for (uint32_t f = 0; f + 1 < v.fields.count; f++)
+        is_only =
+            is_only && !types.contains(program.field_type(own, v, f), any);
+    return is_only;
+}
+
 bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
 {
     from = settled(from);
@@ -73,6 +91,8 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
         return false;
     for (uint32_t i = 0; i < from->arguments.count; i++) {
         if (program.unsized_tail(to->arguments[i])) {
+            if (!only_in_tail(*from, i))
+                return false;
             if (unsizes(e, from->arguments[i], to->arguments[i], whole))
                 continue;
         } else if (types.unify(from->arguments[i], to->arguments[i])) {
@@ -284,6 +304,12 @@ bool Checker::coerce(Expression *e, Type *to)
 void Checker::demand(Expression *e, Type *to)
 {
     const uint32_t errors = unit.errors;
+    if (e->is_ascribed) {
+        check(e, to);
+        if (!types.unify(e->type, to))
+            mismatch(e->at, to, e->type);
+        return;
+    }
     if (e->kind == Expression::Kind::Block || e->kind == Expression::Kind::If ||
         e->kind == Expression::Kind::Match ||
         e->kind == Expression::Kind::Loop) {
@@ -1389,7 +1415,17 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         }
         if (e->is_raw)
             raw_operand = e->left;
-        element = check(e->left, element);
+        /* (a value that is made there is coerced where it is made: &{ x }) */
+        if (element && !e->is_raw &&
+            (e->left->kind == Expression::Kind::Block ||
+             e->left->kind == Expression::Kind::If) &&
+            !TypeTable::known(element)->is_open() &&
+            !TypeTable::known(element)->is_unsized()) {
+            demand(e->left, element);
+            element = e->left->type;
+        } else {
+            element = check(e->left, element);
+        }
         if (e->is_mutable && is_place(e->left))
             require_mutable(e->left, e->at, false);
         if (e->is_raw && !is_place(e->left))

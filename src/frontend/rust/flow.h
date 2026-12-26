@@ -86,6 +86,8 @@ struct FlowEvent {
     Location matched;
     /* a borrow that is not written: a method's receiver and the like */
     bool is_implicit = false;
+    /* it is in a guard of a `match`, which is not to do it */
+    bool is_guarded = false;
     /* a Look for one pattern of a `match`, that nothing else asks of */
     bool is_test = false;
     bool is_captured = false; /* by a closure, whose body says how */

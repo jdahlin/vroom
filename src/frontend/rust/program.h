@@ -44,6 +44,7 @@ struct SignatureTypes {
     Type *result = nullptr;
     /* of a bound on a closure: Fn, FnMut or, Move, any */
     Use called_by = Use::Move;
+    bool states_use = false; /* ... which is then what the closure is */
     /* that bound, and what the names in it are */
     const Path *bound = nullptr;
     const Environment *bound_in = nullptr;
@@ -478,6 +479,7 @@ class Program
     /* whether e names a const parameter, or Self with one */
     bool names_constant(const Expression &e, const Environment &in) const;
     /* e as a const parameter's argument, whose type is `of` */
+    bool is_stated_as(const Expression &e, Type *of, const Environment &in);
     Type *constant_of(Expression &e, Type *of, const Environment &asked);
     /* whether what was evaluated names a parameter that is not known */
     bool uses_parameter = false;

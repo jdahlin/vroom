@@ -241,13 +241,20 @@ bool Checker::looks_behind(const Pattern &p, const Type &t)
 /* p against e, which has been checked and is of type t */
 void Checker::check_matched(Expression *e, Pattern *p, Type *t)
 {
-    check_pattern(p, t, Binding::Value);
+    check_whole_pattern(p, t);
     if (e->adjustment == Adjustment::None && is_place(e) && borrows_mutable(p))
         require_mutable(e, p->at, false);
 }
 
 void Checker::check_binding(Pattern *p, Type *type, Binding mode)
 {
+    if (p->by_reference && mode != Binding::Value)
+        not_implicit(p->at, explicit_parts.borrows);
+    /* (reference.patterns.ident.binding: `mut` makes it one by value) */
+    if (p->is_mutable && !p->by_reference && mode != Binding::Value) {
+        not_implicit(p->at, explicit_parts.is_mutable);
+        mode = Binding::Value;
+    }
     p->binds_reference = p->by_reference || mode != Binding::Value;
     bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
     if (p->reference_mutable && mode == Binding::Reference)
@@ -480,6 +487,63 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     }
 }
 
+/* p, a & or &mut, matches a reference of type t */
+bool Checker::fits_mutability(const Pattern &p, const Type &t,
+                              Binding mode) const
+{
+    if (p.is_mutable == t.is_mutable)
+        return true;
+    /* (a & then does for either, and may be for what is behind one already) */
+    return (!p.is_mutable || mode != Binding::Value) && eats_reference();
+}
+
+/* a & in a pattern is for the reference that it borrows by, too */
+bool Checker::eats_reference() const
+{
+    const Module &root = *environment.module->root();
+    return unit.has_feature(root, "ref_pat_eat_one_layer_2024") ||
+           unit.has_feature(root, "ref_pat_eat_one_layer_2024_structural");
+}
+
+/* `ref`, `mut` or & is written at `at`, where the pattern borrows already
+   (edition-guide.rust-2024.match-ergonomics) */
+void Checker::not_implicit(Location at, bool &what)
+{
+    if (unit.edition_at(at, *environment.module) < 2024)
+        return;
+    const bool is_first = !explicit_parts.borrows &&
+                          !explicit_parts.dereferences &&
+                          !explicit_parts.is_mutable;
+    if (is_first)
+        explicit_parts.at = at;
+    what = true;
+}
+
+void Checker::check_whole_pattern(Pattern *p, Type *type)
+{
+    explicit_parts = {};
+    check_pattern(p, type, Binding::Value);
+    const auto [at, borrows, dereferences, is_mutable] = explicit_parts;
+    const char *what = nullptr;
+    if (borrows && is_mutable && dereferences)
+        what = "write explicit binding modifiers or explicitly dereference";
+    else if (borrows && is_mutable)
+        what = "write explicit binding modifiers";
+    else if (is_mutable && dereferences)
+        what = "mutably bind by value or explicitly dereference";
+    else if (is_mutable)
+        what = "mutably bind by value";
+    else if (borrows && dereferences)
+        what = "explicitly borrow or dereference";
+    else if (borrows)
+        what = "explicitly borrow";
+    else if (dereferences)
+        what = "explicitly dereference";
+    if (what)
+        unit.error(at, nullptr,
+                   "cannot %s within an implicitly-borrowing pattern", what);
+}
+
 /* reference.patterns.ident.binding: a pattern that is no reference looks
    through the references of what it matches, and its variables borrow */
 void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
@@ -528,6 +592,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     }
     const bool is_string =
         p->first && p->first->kind == Expression::Kind::String;
+    /* (a literal that is a reference is otherwise one of what it matches) */
+    const bool derefs_literals = environment.module->root()->has_deref_patterns;
     const bool is_bytes =
         p->first && p->first->kind == Expression::Kind::ByteString;
     /* (a constant may be a reference itself) */
@@ -539,7 +605,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     bool looks_through = !names_constant && kind != Pattern::Kind::Wildcard &&
                          kind != Pattern::Kind::Binding &&
                          kind != Pattern::Kind::Reference &&
-                         kind != Pattern::Kind::Or && !p->is_assigned;
+                         kind != Pattern::Kind::Or && !p->is_assigned &&
+                         ((!is_string && !is_bytes) || derefs_literals);
     if (looks_through)
         type = opened(type);
     while (looks_through && type->is(Type::Kind::Reference)) {
@@ -585,9 +652,13 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         return;
     case Pattern::Kind::Reference: {
         Type *element = types.unknown();
-        if (type->is(Type::Kind::Reference))
+        if (mode != Binding::Value && !eats_reference())
+            not_implicit(p->at, explicit_parts.dereferences);
+        if (type->is(Type::Kind::Reference)) {
             element = type->element;
-        else if (!types.unify(type, types.reference(element, p->is_mutable)))
+            if (!fits_mutability(*p, *type, mode))
+                mismatch(p->at, type, types.reference(element, p->is_mutable));
+        } else if (!types.unify(type, types.reference(element, p->is_mutable)))
             mismatch(p->at, type, types.reference(element, p->is_mutable));
         check_pattern(p->element, element, Binding::Value);
         return;
@@ -595,11 +666,11 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     case Pattern::Kind::Literal:
     case Pattern::Kind::Range:
         /* (a place without a size is reached by the reference to it) */
-        if (is_string && type->is(Type::Kind::Str)) {
+        if (is_string && type->is(Type::Kind::Str) && derefs_literals) {
             type = types.reference(type, false);
             p->type = type;
         }
-        if (is_bytes &&
+        if (is_bytes && derefs_literals &&
             (type->is(Type::Kind::Slice) || type->is(Type::Kind::Array))) {
             p->known = bytes_pattern(unit, *p);
             check_pattern(p->known, type, mode);

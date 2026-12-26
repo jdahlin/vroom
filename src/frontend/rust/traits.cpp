@@ -720,9 +720,13 @@ void Program::add_declaring(TraitRef &found, const TraitRef &own,
         return;
     }
     is_ambiguous = is_ambiguous || found.trait != own.trait;
+    /* (one may have an `impl A` where the other has what it is) */
+    const size_t mark = types.mark();
     for (uint32_t i = 0; i < own.arguments.count && !is_ambiguous; i++)
         is_ambiguous = types.resolve(found.arguments[i], false) !=
-                       types.resolve(own.arguments[i], false);
+                           types.resolve(own.arguments[i], false) &&
+                       !types.unify(found.arguments[i], own.arguments[i]);
+    types.undo(mark);
 }
 
 void Program::ambiguous_type(const PathSegment &s, Name name)
