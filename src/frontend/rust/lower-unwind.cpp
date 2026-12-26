@@ -147,6 +147,9 @@ void FunctionLowering::finish_unwinding()
         return;
     VCHECK(b.is_terminated());
     is_cleaning = true;
+    /* (what is in a coroutine's memory so far is dropped here: that is free for
+       nothing else) */
+    slots.clear();
     Value exception;
     if (!pads.empty())
         exception = b.slot(8, 8);
@@ -167,6 +170,7 @@ void FunctionLowering::finish_unwinding()
             next.id = pad.next;
         if (!b.is_terminated())
             b.branch(next);
+        release_slots(0);
     }
     if (!pads.empty()) {
         b.place(goes_on);

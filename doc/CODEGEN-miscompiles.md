@@ -166,6 +166,17 @@ Template:
 - **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
 - **Class**: a shortcut that decides by a list which holds more than its rule is about.
 - **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
+### 2026-12-26 Cleanup code of a coroutine writes over what it still has to drop (Rust)
+- **Symptom**: a panic in the destructor of an array's first element, in an `async fn`: the loop over the other elements had its
+  counter in the memory of the variable that is dropped after the array, whose destructor then crashed.
+- **Reduced**: `test/rust/run/coroutine-unwinds.rs`; found by rustc's own `tests/ui/drop/dynamic-drop-async.rs`.
+- **Root cause**: a coroutine shares the memory of blocks that have ended (`FunctionLowering::make_slot`).  The landing pads' code
+  is made when the whole body is, where all of that memory counted as free.
+- **Why nothing caught it**: the tests of unwinding had no coroutines, and those of coroutines no panic in a destructor.
+- **Fix and test**: `finish_unwinding` shares only what the pads' own code makes.  The test failed without it.
+- **Class**: code made later than where it runs, by the state of when it is made.
+- **Structure**: none asked for.
+
 ### 2026-12-26 Volatile reads and writes are optimized away (Rust)
 - **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
   the first was gone, and a read whose value is not used was too.
