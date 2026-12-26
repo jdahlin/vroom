@@ -19,12 +19,13 @@ set(BOOST_CXX "${vcc_bin}/v++")
 
 set(dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(MAKE_DIRECTORY "${dir}")
-if(NOT EXISTS "${SOURCE_PATH}/b2")
+# (the engine stays with the b2 tree: vcpkg extracts the sources anew for each install)
+if(NOT EXISTS "${dir}/b2")
     vcpkg_execute_required_process(
         COMMAND "${SOURCE_PATH}/tools/build/src/engine/build.sh" clang "--cxx=${BOOST_CXX}"
         WORKING_DIRECTORY "${SOURCE_PATH}/tools/build/src/engine"
         LOGNAME "b2-engine-${TARGET_TRIPLET}")
-    file(COPY "${SOURCE_PATH}/tools/build/src/engine/b2" DESTINATION "${SOURCE_PATH}")
+    file(COPY "${SOURCE_PATH}/tools/build/src/engine/b2" DESTINATION "${dir}")
 endif()
 file(WRITE "${dir}/user-config.jam" "using clang : vcc : \"${BOOST_CXX}\" ;\n")
 
@@ -43,7 +44,7 @@ foreach(test_dir IN LISTS test_dirs)
     string(REPLACE "/" "-" log_name "${test_dir}")
     set(log "${CURRENT_BUILDTREES_DIR}/b2-${log_name}-${TARGET_TRIPLET}.log")
     execute_process(
-        COMMAND "${SOURCE_PATH}/b2" -j${VCPKG_CONCURRENCY} -k -l300 --hash "--user-config=${dir}/user-config.jam"
+        COMMAND "${dir}/b2" -j${VCPKG_CONCURRENCY} -k -l300 --hash "--user-config=${dir}/user-config.jam"
             "--build-dir=${dir}" toolset=clang-vcc cxxstd=20 variant=release link=static "${test_dir}"
         WORKING_DIRECTORY "${SOURCE_PATH}"
         OUTPUT_FILE "${log}" ERROR_FILE "${log}"
