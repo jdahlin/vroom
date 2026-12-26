@@ -116,6 +116,7 @@ class Checker
     explicit Checker(Program &of) : program(of), unit(of.unit), types(of.types)
     {
     }
+    void check_kept(bool all);
     /* false: errors were reported */
     bool check_function(Type *of);
     /* a `where` of in's that names no parameter does not hold */
@@ -197,6 +198,10 @@ class Checker
     void enter(const Environment &in);
     bool check_body(Type *of);
     /* false: a bound of the function's `impl A` does not hold */
+    void drop_kept();
+    void forget_kept();
+    void place_kept(Location at);
+    bool keeps_wrong(Location at);
     bool settle_hidden(Unmet &missing, Location &at);
     void check_lifetimes();
     bool check_flow();

@@ -38,6 +38,52 @@ Type *Program::written_field_type(Type *t, const Variant &v, uint32_t i)
     return convert(*v.fields[i].type, environment_of_adt(t));
 }
 
+/* wanted is not so for the coroutine t: for what of it */
+void Program::blame(const Trait &trait, const Type *t, Type *part,
+                    bool is_whole)
+{
+    if (!t->is_coroutine())
+        return;
+    matches_cut++; /* (it is asked again, for the reason) */
+    if (refused.coroutine)
+        return;
+    refused.trait = &trait;
+    refused.coroutine = t;
+    /* (a tuple is one of others) */
+    refused.part = types.resolve(part, false);
+    refused.is_whole = is_whole && !refused.part->is(Type::Kind::Tuple);
+}
+
+/* what the coroutine t has where it stops has the trait too.  (what is not
+   known yet has, and is asked again: Checker::check_kept) */
+bool Program::keeps_only(const TraitRef &wanted, Type *t)
+{
+    const Expression &e = *t->closure->expression;
+    if (!e.is_held_known) {
+        matches_cut++; /* (the answer is not to be kept) */
+        kept_questions.push_back({.trait = with_self(wanted, t)});
+        return true;
+    }
+    for (Type *held : e.held) {
+        /* (of another instance of the function) */
+        if (held->has_parameter) {
+            const Type *in = t->closure->in;
+            if (!t->closure->is_erased && scope)
+                in = scope->in.function;
+            if (!e.held_in || !in)
+                continue;
+            const List<Type *> &from = e.held_in->arguments;
+            for (uint32_t i = 0; i < from.count && i < in->arguments.count; i++)
+                held = types.replaced(held, from[i], in->arguments[i]);
+        }
+        if (satisfies(with_self(wanted, held), false) != Match::None)
+            continue;
+        blame(*wanted.trait, t, held, true);
+        return false;
+    }
+    return true;
+}
+
 /* what t is made of has the trait */
 bool Program::made_of(const TraitRef &wanted, Type *t)
 {
@@ -54,10 +100,16 @@ bool Program::made_of(const TraitRef &wanted, Type *t)
                 all && satisfies(with_self(wanted, part), false) != Match::None;
         return all;
     case Type::Kind::Closure:
-        for (const Capture &c : t->closure->captures)
-            all = all &&
-                  satisfies(with_self(wanted, c.type), false) != Match::None;
-        return all;
+        for (const Capture &c : t->closure->captures) {
+            if (satisfies(with_self(wanted, c.type), false) != Match::None)
+                continue;
+            /* (what is captured in a generic function was not of this type) */
+            blame(*wanted.trait, t, c.type,
+                  c.type->has_parameter || !t->closure->in ||
+                      t->closure->in->arguments.empty());
+            return false;
+        }
+        return !t->is_coroutine() || keeps_only(wanted, t);
     case Type::Kind::Adt:
         if (is_lang(*t, "phantom_data"))
             return satisfies(with_self(wanted, t->arguments[0]), false) !=
@@ -126,8 +178,13 @@ Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
     if (t->is(Type::Kind::Opaque)) {
         Type *hidden = seen_through(t);
         /* (each impl has its own: only the trait's bounds are known) */
-        if (!hidden && t->function->trait)
+        if (!hidden && t->function->trait) {
+            /* (what is said of what a function returns is not known here) */
+            if (unit.has_feature(*unit.root, "return_type_notation"))
+                return Match::One;
+            refused = {};
             return Match::None;
+        }
         if (!hidden || hidden == t)
             return Match::One;
         return satisfies(with_self(wanted, hidden), commits);
@@ -149,8 +206,10 @@ Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
 
 Match Program::search_auto(const TraitRef &wanted, Type *t, bool commits)
 {
-    if (is_refused(wanted))
+    if (is_refused(wanted)) {
+        refused = {};
         return Match::None;
+    }
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait)
         if (is_header_of(*i, wanted)) {
             FoundImpl found;

@@ -829,6 +829,11 @@ struct Expression {
     bool may_keep = false;
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;
+    /* a coroutine's: the types of what it has where it stops, as they are in
+       held_in, a function's instance or null */
+    List<Type *> held;
+    const Type *held_in = nullptr;
+    bool is_held_known = false;
     /* a path to a number of the language's own, u8::MAX: it is in value or
        floating */
     /* a const { }'s data, in the instance of its function made last */

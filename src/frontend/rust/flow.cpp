@@ -165,6 +165,11 @@ class FlowBuilder
     }
     void lent_later(FlowValue &v);
 
+    /* the types of what is evaluated and not used yet */
+    OwnedArray<Type *> waiting;
+    void stop_at(const Expression &e);
+    void add_arguments(const Expression &call, OwnedArray<FlowValue> &out);
+
     /* ---- scopes ---- */
     void schedule(uint32_t place, bool is_extended = false);
     /* those from `first` to `last` end here, in some way out of them */
@@ -1231,14 +1236,41 @@ void FlowBuilder::cast_pointer(const RegionType &from, const RegionType &to,
         outlives(a.regions[0], b.regions[0], at, Cause::Usage);
 }
 
+/* e, an `await` or a `yield` whose operand is evaluated */
+void FlowBuilder::stop_at(const Expression &e)
+{
+    if (current == nowhere)
+        return;
+    OwnedArray<Type *> all;
+    /* (what `format_args!` makes of its operands is made after all of them) */
+    for (Type *t : waiting)
+        if (!program.is_lang(*TypeTable::known(t), "format_argument"))
+            all.push_back(t);
+    if (e.kind == Kind::Await && e.helpers[0])
+        all.push_back(program.signature_of(e.helpers[0]).result);
+    else if (e.kind == Kind::Await)
+        all.push_back(e.left->type);
+    flow.stops.push_back({.block = current,
+                          .event = flow.events.size(),
+                          .types = program.unit.pool.list(all)});
+}
+
 FlowValue FlowBuilder::operands(Expression *e)
 {
     OwnedArray<FlowValue> all;
+    const uint32_t before = waiting.size();
     for (Expression *operand : {e->left, e->right, e->third})
-        if (operand)
+        if (operand) {
             all.push_back(value(operand));
-    for (Expression *item : e->items)
+            waiting.push_back(operand->type);
+        }
+    for (Expression *item : e->items) {
         all.push_back(value(item));
+        waiting.push_back(item->type);
+    }
+    waiting.resize(before);
+    if (e->kind == Kind::Await || e->kind == Kind::Yield)
+        stop_at(*e);
     RegionType whole = table.fresh(e->type);
     if (e->kind == Kind::Cast && e->annotation) {
         whole = table.convert(*e->annotation, TypeTable::known(e->type), names);
@@ -1275,13 +1307,23 @@ FlowValue FlowBuilder::operands(Expression *e)
     return made(whole, all, e->at);
 }
 
+void FlowBuilder::add_arguments(const Expression &call,
+                                OwnedArray<FlowValue> &out)
+{
+    const uint32_t before = waiting.size();
+    for (Expression *item : call.items) {
+        out.push_back(argument(item));
+        waiting.push_back(item->type);
+    }
+    waiting.resize(before);
+}
+
 /* what is called by a Fn trait is used as that trait says */
 FlowValue FlowBuilder::call(Expression *e)
 {
     OwnedArray<FlowValue> arguments;
     if (e->variant || e->callee) {
-        for (Expression *item : e->items)
-            arguments.push_back(argument(item));
+        add_arguments(*e, arguments);
         if (e->callee)
             return called(e->callee, arguments, e->type, start_of(e),
                           e->left->path);
@@ -1383,8 +1425,9 @@ FlowValue FlowBuilder::method_call(Expression *e)
     } else {
         arguments.push_back(value(e->left));
     }
-    for (Expression *item : e->items)
-        arguments.push_back(argument(item));
+    waiting.push_back(e->left->type);
+    add_arguments(*e, arguments);
+    waiting.resize(waiting.size() - 1);
     return called(e->callee, arguments, e->type, start_of(e), nullptr,
                   e->method);
 }
@@ -1449,13 +1492,11 @@ FlowValue FlowBuilder::structure(Expression *e)
     }
     if (!e->left)
         return made(whole, all, e->at);
-    if (e->left->adjustment != Adjustment::None || !is_place(e->left)) {
-        const FlowValue base = value(e->left);
-        relate(base.of, whole, e->at, Cause::Other);
-        all.push_back(base);
-        return made(whole, all, e->at);
-    }
-    const uint32_t base = place_of(e->left, Use::Read);
+    uint32_t base = 0;
+    if (e->left->adjustment == Adjustment::None && is_place(e->left))
+        base = place_of(e->left, Use::Read);
+    else
+        base = temporary(value(e->left), e->left->at);
     for (uint32_t i = 0; i < e->variant->fields.count; i++) {
         bool is_given = false;
         for (const FieldValue &f : e->fields)
@@ -2592,6 +2633,7 @@ void FlowBuilder::run_closure(const FlowBuilder &around, const Type &t,
     const FlowBody body{.closure = &c, .in = environment};
     program.unit.quiet--;
     check_moves(program, flow, &t);
+    find_held(program, flow, &t, environment->function);
     check_unused(program, flow, &t);
     check_placeholders(program.unit, table);
     check_loans(program, flow, table);

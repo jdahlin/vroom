@@ -158,6 +158,7 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
             holds = got && types.unify(got, missing.wanted);
         }
     }
+    drop_kept();
     for (const Trait *one : to->autos) {
         const TraitRef wanted = program.standard_ref(*one, from);
         if (!holds || program.satisfies(wanted, true) != Match::None)
@@ -165,6 +166,7 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
         missing = {.trait = wanted};
         holds = false;
     }
+    place_kept(e->at);
     if (!holds)
         unsatisfied(e->at, missing);
     return true;

@@ -1125,6 +1125,31 @@ void Checker::check_impl(Impl &i)
 
 /* ---- once the types are known ---- */
 
+/* what is refused is so for what a coroutine of this crate keeps */
+bool Checker::keeps_wrong(Location at)
+{
+    const Program::Refused why = program.refused;
+    if (!why.is_whole)
+        return false;
+    const ClosureType &c = *why.coroutine->closure;
+    if (c.in && c.in->function->module->root() != unit.root)
+        return false;
+    const char *what = "future", *how = "sent";
+    if (c.coroutine != Coroutine::Async)
+        what = "coroutine";
+    if (why.trait == program.core_trait("Sync"))
+        how = "shared";
+    else if (why.trait != program.core_trait("Send"))
+        return false;
+    const Spelled part(types, why.part);
+    if (unit.quiet || unit.is_first(at, "coroutine"))
+        unit.error(at, nullptr,
+                   "%s cannot be %s between threads safely: it keeps a value "
+                   "of type `%s`",
+                   what, how, part.c_str());
+    return true;
+}
+
 void Checker::unsatisfied(Location at, const Unmet &missing)
 {
     if (program.has_overflowed)
@@ -1141,6 +1166,12 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         return;
     }
     const Type *self = TypeTable::known(missing.trait.self());
+    if (!missing.trait.self()->has_unknown) {
+        program.refused = {};
+        static_cast<void>(program.satisfies(missing.trait, false));
+        if (keeps_wrong(at))
+            return;
+    }
     if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
         self->is(Type::Kind::Closure)) {
         const ClosureType &c = *self->closure;
@@ -1243,6 +1274,7 @@ void Checker::check_bounds(Location at, Type *definition)
     Environment in = program.environment_of(definition);
     Unmet missing{.trait = in.trait};
     bool fails = false;
+    drop_kept();
     if (f.trait)
         fails = program.satisfies(in.trait, false) == Match::None ||
                 program.fails(f.trait->generics, 0, in, missing);
@@ -1250,6 +1282,62 @@ void Checker::check_bounds(Location at, Type *definition)
         fails = program.fails(f.impl->generics, 0, in, missing);
     if (fails || program.fails(f.generics, in.outer.count, in, missing))
         unsatisfied(at, missing);
+    place_kept(at);
+}
+
+/* (what was only tried) */
+void Checker::drop_kept()
+{
+    OwnedArray<Program::KeptQuestion> &all = program.kept_questions;
+    while (!all.empty() && !all.back().is_placed)
+        all.resize(all.size() - 1);
+}
+
+void Checker::place_kept(Location at)
+{
+    for (Program::KeptQuestion &one : program.kept_questions)
+        if (!one.is_placed) {
+            one.at = at;
+            one.is_placed = true;
+        }
+}
+
+/* what is so of t depends on what is known of a function's parameters */
+static bool is_of_parameters(const Type &t)
+{
+    return t.has_parameter ||
+           (t.is(Type::Kind::Closure) && !t.closure->is_erased &&
+            t.closure->in && !t.closure->in->arguments.empty());
+}
+
+/* those of this function's parameters: they are asked once for all types */
+void Checker::forget_kept()
+{
+    OwnedArray<Program::KeptQuestion> later;
+    for (const Program::KeptQuestion &one : program.kept_questions)
+        if (!is_of_parameters(*one.trait.self()))
+            later.push_back(one);
+    program.kept_questions = std::move(later);
+}
+
+/* once the bodies have been gone through.  all: at the crate's end.  else those
+   of this function's parameters, which are known now */
+void Checker::check_kept(bool all)
+{
+    OwnedArray<Program::KeptQuestion> asked, later;
+    for (const Program::KeptQuestion &one : program.kept_questions) {
+        if (!one.is_placed)
+            continue;
+        if (is_of_parameters(*one.trait.self()) != all)
+            asked.push_back(one);
+        else
+            later.push_back(one);
+    }
+    program.kept_questions.resize(0);
+    for (const Program::KeptQuestion &one : asked)
+        if (program.satisfies(one.trait, false) == Match::None)
+            unsatisfied(one.at, {.trait = one.trait});
+    program.kept_questions = std::move(later);
 }
 
 /* a derived function goes through of's fields: each has the trait */
@@ -2353,9 +2441,11 @@ bool Checker::settle_hidden(Unmet &missing, Location &at)
         at = h.syntax->at;
         if (!h.in)
             at = checked->function->result->at;
+        drop_kept();
         for (const Path *bound : h.syntax->bounds)
             if (!program.bound_holds(*bound, h.type, *in, missing))
                 return false;
+        place_kept(at);
     }
     return true;
 }
@@ -2479,6 +2569,7 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
                                                   "const_precise_live_drops");
     }
     check_moves(program, flow, of_closure);
+    find_held(program, flow, of_closure, environment.function);
     check_unused(program, flow, of_closure);
     check_placeholders(unit, regions);
     check_loans(program, flow, regions);
@@ -2489,13 +2580,17 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
    is) */
 bool Checker::check_flow()
 {
-    if (environment.module->in_core || program.is_checking_apart())
+    if (environment.module->in_core || program.is_checking_apart()) {
+        forget_kept();
         return true;
+    }
     const uint32_t before = unit.errors;
     FlowBody body;
     if (checked) {
-        if (checked->function->is_flow_checked)
+        if (checked->function->is_flow_checked) {
+            forget_kept();
             return true;
+        }
         checked->function->is_flow_checked = true;
         body.function = checked->function;
         body.definition = checked;
@@ -2518,6 +2613,7 @@ bool Checker::check_flow()
         if (!t->closure->is_flow_checked)
             check_flow(body, t);
     }
+    check_kept(false);
     for (const Local *local : locals)
         report_unused(unit, *local);
     return unit.errors == before;

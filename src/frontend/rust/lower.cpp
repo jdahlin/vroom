@@ -946,7 +946,9 @@ bool CrateLowering::run()
     }
     if (is_too_deep)
         return false;
-    return check_unused();
+    const bool is_good = check_unused();
+    checker.check_kept(true);
+    return is_good && !unit.errors;
 }
 
 /* no two items with a value may ask for one symbol */

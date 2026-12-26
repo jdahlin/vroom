@@ -123,6 +123,14 @@ struct FlowEdge {
     uint32_t from = 0, to = 0;
 };
 
+/* where a coroutine stops */
+struct FlowStop {
+    uint32_t block = 0;
+    uint32_t event = 0; /* the first one after it */
+    /* the future it waits for, and what is evaluated and not used yet */
+    List<Type *> types;
+};
+
 struct Flow;
 
 /* a graph's edges by the block they leave, or by the one they go into: those of
@@ -142,6 +150,7 @@ struct Flow {
     OwnedArray<FlowEdge> edges;
     OwnedArray<FlowLoan> loans; /* (loan 0 is not used) */
     OwnedArray<uint32_t> uses;
+    OwnedArray<FlowStop> stops;
     /* the places up to here are of the function's parameters */
     uint32_t parameters = 0;
     /* a body whose generics may be anything: what it is called from */
@@ -174,6 +183,10 @@ void check_reachable(Unit &unit, const FlowBody &body);
 
 /* the lints arithmetic_overflow and unconditional_panic (known-panics.cpp) */
 void check_known_panics(Program &program, const FlowBody &body);
+/* Expression::held of the coroutine whose body it is (held-types.cpp).  in: the
+   function, whose arguments are its parameters */
+void find_held(Program &program, const Flow &flow, const Type *closure,
+               const Type *in);
 /* the lints unused_variables, unused_assignments and unused_mut */
 void check_unused(Program &program, const Flow &flow, const Type *closure);
 /* ... that nothing in its body or the closures there does what they ask for */

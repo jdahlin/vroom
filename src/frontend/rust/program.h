@@ -471,6 +471,8 @@ class Program
                       uint32_t &others);
     TraitRef object_ref(Type *object, const Trait &wanted);
     bool object_has(const Type &object, const Trait &wanted);
+    void blame(const Trait &trait, const Type *t, Type *part, bool is_whole);
+    bool keeps_only(const TraitRef &wanted, Type *t);
     /* what `of`::name is, of one of its supertraits */
     Type *object_type(Type &object, const TraitRef &of, Name name);
     /* the trait of a type that an object of `from` names */
@@ -623,6 +625,24 @@ class Program
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};
     Trait *negate_trait = nullptr, *not_trait = nullptr;
+
+    /* why an auto trait was not found last: the innermost coroutine that has
+       what is without it, and which type of its own that is or is in */
+    struct Refused {
+        const Trait *trait = nullptr;
+        const Type *coroutine = nullptr;
+        Type *part = nullptr;
+        bool is_whole = false;
+    };
+    Refused refused;
+    /* what was asked of coroutines before it was known what they keep.  at:
+       none, until the checker says where it matters */
+    struct KeptQuestion {
+        TraitRef trait;
+        Location at;
+        bool is_placed = false;
+    };
+    OwnedArray<KeptQuestion> kept_questions;
 
     /* where it is asked for: the associated types with parameters of their own
        that a type is written with */

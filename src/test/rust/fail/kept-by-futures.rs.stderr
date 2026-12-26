@@ -1,0 +1,30 @@
+kept-by-futures.rs:80:5: error: future cannot be sent between threads safely: it keeps a value of type `Own`
+   80 |     send(dropped_later());
+      |     ^
+kept-by-futures.rs:84:5: error: future cannot be sent between threads safely: it keeps a value of type `Plain`
+   84 |     send(used_later());
+      |     ^
+kept-by-futures.rs:85:5: error: future cannot be sent between threads safely: it keeps a value of type `Plain`
+   85 |     send(lent_before());
+      |     ^
+kept-by-futures.rs:86:5: error: future cannot be sent between threads safely: it keeps a value of type `&Shared`
+   86 |     send(reference());
+      |     ^
+kept-by-futures.rs:87:5: error: future cannot be shared between threads safely: it keeps a value of type `Shared`
+   87 |     sync(reference());
+      |     ^
+kept-by-futures.rs:88:5: error: future cannot be sent between threads safely: it keeps a value of type `Own`
+   88 |     send(waits_for_one());
+      |     ^
+kept-by-futures.rs:89:5: error: future cannot be sent between threads safely: it keeps a value of type `Own`
+   89 |     send(operand());
+      |     ^
+kept-by-futures.rs:90:5: error: future cannot be sent between threads safely: it keeps a value of type `Own`
+   90 |     send(scrutinee());
+      |     ^
+kept-by-futures.rs:93:5: error: the trait bound `impl Future: Send` is not satisfied [E0277]
+   93 |     send(any(Own(1)));
+      |     ^
+kept-by-futures.rs:100:5: error: future cannot be sent between threads safely: it keeps a value of type `U`
+  100 |     send(async move {
+      |     ^
