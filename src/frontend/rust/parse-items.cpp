@@ -2830,13 +2830,10 @@ void Parser::find_macro_crates()
 
 /* ---- modules ---- */
 
-/* the directory a path's last name is in, ended by a slash */
+/* the directory a path's last name is in, ended by its separator */
 static const char *directory_of(Unit &unit, const char *path)
 {
-    size_t length = strlen(path);
-    while (length && path[length - 1] != '/')
-        length--;
-    return unit.pool.text(path, length, "", 0, "");
+    return unit.pool.text(path, Unit::directory_length(path), "", 0, "");
 }
 
 /* reference.items.mod.outlined: m.rs or m/mod.rs, or where #[path] says */
@@ -2852,7 +2849,7 @@ void Parser::file_module(Module *m, const Attributes &given)
     if (!given.path.empty()) {
         const char *said = static_cast<const char *>(
             static_cast<const void *>(given.path.items));
-        if (said[0] == '/')
+        if (Unit::is_absolute({said, given.path.count}))
             path = unit.pool.text(said, given.path.count, "", 0, "");
         else if (inline_modules)
             path = unit.pool.text(inside, inside_length, said, given.path.count,
@@ -2946,7 +2943,7 @@ void Parser::module(Visibility visible, const Attributes &given)
         const char *from = inside;
         if (!inline_modules)
             from = beside;
-        if (said[0] == '/')
+        if (Unit::is_absolute({said, given.path.count}))
             from = "";
         inside =
             unit.pool.text(from, strlen(from), said, given.path.count, "/");

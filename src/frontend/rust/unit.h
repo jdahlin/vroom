@@ -331,6 +331,10 @@ class Unit
        (reference.input.crlf) */
     bool load(const char *path, uint32_t &source, bool is_raw = false);
     bool is_readable(const char *path) const;
+    /* a path as the host writes them: `text` may not end in a zero */
+    static bool is_absolute(std::string_view text);
+    /* how much of it is the directory, with its last separator */
+    static size_t directory_length(const char *path);
     bool is_in_core(Location at) const
     {
         return !first_source || at.at < sources[first_source].base;

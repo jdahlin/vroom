@@ -14,6 +14,7 @@
 #include "frontend/pp/pp.h"
 #include "port/fd.h"
 #include "port/file.h"
+#include "port/path.h"
 
 namespace rust
 {
@@ -76,6 +77,22 @@ uint32_t Unit::add_source(const char *path, const char *text, size_t length)
                        .length = static_cast<uint32_t>(length),
                        .base = base});
     return sources.size() - 1;
+}
+
+bool Unit::is_absolute(std::string_view text)
+{
+    std::array<char, 3> starts{};
+    for (size_t i = 0; i < text.size() && i + 1 < starts.size(); i++)
+        starts[i] = text[i];
+    return port::path_is_absolute(starts.data());
+}
+
+size_t Unit::directory_length(const char *path)
+{
+    const char *last = port::path_last_separator(path);
+    if (!last)
+        return 0;
+    return static_cast<size_t>(last - path) + 1;
 }
 
 bool Unit::is_readable(const char *path) const

@@ -1070,6 +1070,16 @@ Symbol CrateLowering::private_function(const char *format)
     return object.define_function(name, false);
 }
 
+/* a coroutine's function while its suspends are in it, which no pass sees */
+void CrateLowering::verify_unsplit(vir::Function &built, Location at)
+{
+    common::Buffer found = {.p = nullptr};
+    if (vir::verify(&built, nullptr, &found, 1, true))
+        program.unit.error(at, nullptr, "a coroutine's VIR is not valid: %.*s",
+                           static_cast<int>(found.n), found.p);
+    free(found.p);
+}
+
 void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
                                const SignatureTypes &types, Location at,
                                vir::CoroutineFrame *frame)
@@ -1116,7 +1126,10 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
     }
     lowering.finish_unwinding();
     program.meets_packed = outer;
-    if (!b.finish() || (frame && !vir::coroutine_split(&built, *frame))) {
+    const bool is_whole = b.finish();
+    if (is_whole && frame && object.verifies())
+        verify_unsplit(built, at);
+    if (!is_whole || (frame && !vir::coroutine_split(&built, *frame))) {
         program.unit.unsupported(at, "a function this large");
         return;
     }

@@ -253,6 +253,7 @@ class CrateLowering
         Coroutine, /* a coroutine's body (lower-coroutines.cpp) */
         Resuming   /* the trait's function that runs it */
     };
+    void verify_unsplit(vir::Function &built, Location at);
     void lower_body(Type *of, Symbol symbol, Role role,
                     const SignatureTypes &types, Location at,
                     vir::CoroutineFrame *frame = nullptr);

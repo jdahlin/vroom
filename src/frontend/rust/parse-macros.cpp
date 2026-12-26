@@ -1020,16 +1020,12 @@ bool Parser::included_file(uint32_t &file, bool is_raw)
         return false;
     /* (beside the file that the crate's own text of the call is in) */
     const char *of = unit.place_of(unit.outermost_call(where)).source->path;
-    size_t length = 0;
-    for (size_t i = 0; of[i]; i++)
-        if (of[i] == '/')
-            length = i + 1;
-    if (!name->text.empty() && name->text[0] == '/')
+    const char *said =
+        static_cast<const char *>(static_cast<const void *>(name->text.items));
+    size_t length = Unit::directory_length(of);
+    if (Unit::is_absolute({said, name->text.count}))
         length = 0;
-    const char *path = unit.pool.text(
-        of, length,
-        static_cast<const char *>(static_cast<const void *>(name->text.items)),
-        name->text.count, "");
+    const char *path = unit.pool.text(of, length, said, name->text.count, "");
     if (unit.load(path, file, is_raw))
         return true;
     unit.error(where, nullptr, "couldn't read `%s`: %s", path, strerror(errno));

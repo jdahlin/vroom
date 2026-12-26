@@ -35,6 +35,8 @@ class ObjectUnit
     }
     vir::Target target() const;
     bool is_windows() const;
+    /* -fvir-verify */
+    bool verifies() const;
     /* -O0: overflow is checked, as rustc's debug builds do */
 
     Symbol define_function(const OwnedArray<char> &name, bool is_global);

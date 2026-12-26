@@ -320,13 +320,46 @@ char *refusal_normal(const char *text)
     return out;
 }
 
+namespace
+{
+
+int line_length(const char *text)
+{
+    return static_cast<int>(strcspn(text, "\n"));
+}
+
+/* where got goes another way than want: both there, for a log from a machine
+   that is not at hand */
+char *first_difference(const char *path, const char *want, const char *got)
+{
+    uint32_t line = 1;
+    for (;;) {
+        const int wanted = line_length(want), found = line_length(got);
+        const bool same = wanted == found &&
+                          !memcmp(want, got, static_cast<size_t>(wanted)) &&
+                          want[wanted] == got[found];
+        if (!same || !want[wanted])
+            break;
+        want += wanted + 1;
+        got += found + 1;
+        line++;
+    }
+    return text_format("the text differs from %s, first at line %u:\n"
+                       "  want: %.*s\n  got:  %.*s",
+                       path, line, line_length(want), want, line_length(got),
+                       got);
+}
+
+} // namespace
+
 bool snapshot_compare(const Options &o, const char *path, const char *got,
                       char **detail)
 {
     size_t length = 0;
     char *want = file_text(path, &length);
     bool same = want && !strcmp(want, got);
-    free(want);
+    if (same || o.bless)
+        free(want);
     if (same)
         return true;
     if (o.bless) {
@@ -340,7 +373,8 @@ bool snapshot_compare(const Options &o, const char *path, const char *got,
     if (!want)
         *detail = text_format("no %s (vtest suite --bless makes it)", path);
     else
-        *detail = text_format("the text differs from %s", path);
+        *detail = first_difference(path, want, got);
+    free(want);
     return false;
 }
 

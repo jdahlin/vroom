@@ -27,6 +27,11 @@ bool ObjectUnit::is_windows() const
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
 }
 
+bool ObjectUnit::verifies() const
+{
+    return cc::ast_builder_options(&unit)->vir_aid.verify;
+}
+
 /* the C type of every function: VIR has the signature */
 static cc::AstQualifiedType function_type(cc::Unit &unit)
 {

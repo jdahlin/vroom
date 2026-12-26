@@ -125,10 +125,8 @@ void Unit::write_crate(const Module &of, OwnedArray<char> &out) const
             out.push_back(text_of(of.name)[i]);
         return;
     }
-    const char *base = sources[main_source].path;
-    for (const char *c = base; *c; c++)
-        if (*c == '/')
-            base = c + 1;
+    const char *path = sources[main_source].path;
+    const char *base = path + directory_length(path);
     for (const char *c = base; *c && *c != '.'; c++) {
         const bool is_word = (*c >= 'a' && *c <= 'z') ||
                              (*c >= 'A' && *c <= 'Z') ||
