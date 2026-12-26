@@ -517,8 +517,57 @@ TemplateRules::function_default_argument(Function used, uint32_t place,
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
    template's member's */
+void TemplateRules::analyse_waiting(Function pattern)
+{
+    auto found = context.waiting_bodies.find(pattern.index().hashed());
+    if (found == context.waiting_bodies.end())
+        return;
+    Context::WaitingBody waiting = found->second;
+    context.waiting_bodies.erase(pattern.index().hashed());
+    /* (before its analysis: an instantiation within it may read it) */
+    context.waited_bodies.try_emplace(pattern.index().hashed(), waiting.next);
+    Restore<Optional<Context::WaitedBody>> analysing(
+        context.waiting_body, Context::WaitedBody{.next = waiting.next});
+    DefinitionApart apart(context);
+    /* (it is no part of the body whose instantiation needs it) */
+    Restore<Optional<Function>> instantiated(context.body_instantiated,
+                                             none_value);
+    Restore<Optional<Context::LambdaBody &>> lambda(context.lambda_body,
+                                                    none_value);
+    Restore<bool> none(context.instantiating, false);
+    Restore<uint32_t> nested(context.instantiation_depth, 0);
+    Restore<uint32_t> use(context.defining_use, 0);
+    EnteredScope in(context, waiting.around);
+    DeclarationRules declarations(context);
+    (void)FunctionDefinitionRules(declarations)
+        .function_body(syntax::FunctionBody(waiting.body), waiting.return_type,
+                       waiting.parameters, waiting.function, waiting.at);
+}
+
+void TemplateRules::analyse_waiting_origins(Function used)
+{
+    if (context.waiting_bodies.empty())
+        return;
+    for (Optional<Declaration> from = Declaration(used); from;) {
+        auto function = from->as_function();
+        if (!function)
+            return;
+        analyse_waiting(*function);
+        if (auto s = function->specialization()) {
+            if (auto defined = s->of().definition().pattern())
+                if (auto f = defined->as_function())
+                    analyse_waiting(*f);
+            from = origin(s->of()).pattern();
+        } else {
+            from = function->instantiated_from();
+        }
+    }
+}
+
 Checked TemplateRules::instantiate_definition(Function used, Needed needed)
 {
+    if (needed == Needed::Definition)
+        analyse_waiting_origins(used);
     ImmediateAccess immediate(context);
     Optional<Specialization> specialization = used.specialization();
     Optional<Declaration> member = used.instantiated_from();

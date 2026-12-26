@@ -246,9 +246,10 @@ static bool next_line_instantiation(const char *line)
 void run_one(Run &r)
 {
     common::vector<char *> args = run_options(r);
+    /* (clang's verdicts are of every template's definition) */
     for (const char *option :
          {"-fsyntax-only", "-fcxx-analysis-notes", "-fno-color-diagnostics",
-          "-fno-caret-diagnostics"})
+          "-fno-caret-diagnostics", "-fcheck-uninstantiated-templates"})
         args.push_back(text_dup(option));
     char *directory = run_directory(r);
     if (strcmp(r.path, r.original)) {

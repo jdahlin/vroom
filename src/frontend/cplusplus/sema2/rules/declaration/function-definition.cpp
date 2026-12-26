@@ -846,6 +846,26 @@ Analysed<Function> FunctionDefinitionRules::defaulted_after_declaration(
     return function;
 }
 
+/* [temp.res]/8: "The program is ill-formed, no diagnostic required, if: no
+   valid specialization can be generated for a template ... and the template
+   is not instantiated": the body of a function template of a namespace is
+   analysed for its first specialization that needs it (TemplateRules::
+   analyse_waiting), unless -fcheck-uninstantiated-templates */
+bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
+                                    Function defined) const
+{
+    if (context.checks_uninstantiated_templates() || context.waiting_body)
+        return false;
+    if (written.defaulted() || written.deleted() || written.unparsed())
+        return false;
+    if (!defined.scope().is_template_parameters() || !defined.is_templated())
+        return false;
+    return defined.scope().outside_template_parameters().kind() ==
+               ScopeKind::Namespace &&
+           context.scope().outside_template_parameters().kind() ==
+               ScopeKind::Namespace;
+}
+
 Analysed<Statement> FunctionDefinitionRules::function_body(
     syntax::FunctionBody written, Type return_type,
     FunctionParameters parameters, Optional<Function> defined,
@@ -856,6 +876,20 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
         where = *at;
     else if (defined)
         where = defined->where();
+    if (defined && waits(written, *defined)) {
+        context.waiting_bodies.try_emplace(
+            defined->index().hashed(),
+            Context::WaitingBody{.function = *defined,
+                                 .body = context.kept_syntax(written),
+                                 .return_type = return_type,
+                                 .parameters = parameters,
+                                 .around = context.scope(),
+                                 .at = where,
+                                 .next = context.next_declaration()});
+        Function(*defined).await_body(context);
+        return Statement(new (context) CompoundNode(
+            where, ScratchFrame<Statement>(context.scratch)));
+    }
     /* (written_signature reads the declarator this body is of) */
     if (defined)
         context.open_definitions.append(

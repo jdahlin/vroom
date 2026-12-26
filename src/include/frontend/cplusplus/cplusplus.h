@@ -98,6 +98,10 @@ struct ImplementationDefinedBehavior {
     /* -fcxx-analysis-statistics: the analysis's sizes and records made, to
        stderr */
     bool analysis_statistics = false;
+    /* -fcheck-uninstantiated-templates: a function template's body is
+       analysed where it is defined.  Off: on its first instantiation, and
+       never without one ([temp.res]/8: "no diagnostic required") */
+    bool check_uninstantiated_templates = false;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;

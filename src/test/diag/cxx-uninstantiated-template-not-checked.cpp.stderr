@@ -1,0 +1,8 @@
+cxx-uninstantiated-template-not-checked.cpp:10:12: error: use of undeclared identifier 'also_undeclared' [basic.lookup.unqual]
+   10 |     return also_undeclared(2);
+      |            ^
+  ...
+   14 |     return used(0);
+      |            - in instantiation of function template specialization 'used' requested here
+cxx-uninstantiated-template-not-checked.cpp:14:12: note: in instantiation of function template specialization 'used' requested here
+1 error generated.

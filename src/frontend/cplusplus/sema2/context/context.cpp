@@ -526,6 +526,32 @@ bool Context::in_template() const
     return false;
 }
 
+Optional<DeclarationIndex>
+Context::namespace_limit(Optional<DeclarationIndex> before) const
+{
+    if (!before) {
+        if (waiting_body)
+            return waiting_body->next;
+        return none_value;
+    }
+    if (waited_bodies.empty())
+        return before;
+    /* (written in a body that waited, or in a lambda's or a local class's
+       function there) */
+    for (Optional<Scope> region = current; region;
+         region = region->enclosing()) {
+        if (region->kind() != ScopeKind::FunctionParameters)
+            continue;
+        auto function = region->function();
+        if (!function)
+            continue;
+        auto waited = waited_bodies.find(function->index().hashed());
+        if (waited != waited_bodies.end())
+            return waited->second;
+    }
+    return before;
+}
+
 DeclarationIndex Context::next_declaration() const
 {
     return storage.declarations.next();

@@ -104,6 +104,11 @@ class SourceReader
     {
         return tokens.files.behavior.has(Extension::ClangBlocks);
     }
+    /* -fcheck-uninstantiated-templates */
+    bool checks_uninstantiated_templates() const
+    {
+        return tokens.files.behavior.check_uninstantiated_templates;
+    }
     /* [temp.inst]/16: -ftemplate-depth, how deep instantiations nest */
     uint32_t template_depth() const
     {

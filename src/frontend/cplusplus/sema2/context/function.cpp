@@ -207,6 +207,11 @@ void Function::assign_vtable_slot(Context &context, uint32_t given)
     mutable_rare(context).vtable_slot = given;
 }
 
+void Function::await_body(Context &context)
+{
+    context.get_declaration(*this).defined = true;
+}
+
 void Function::define(Context &context, Statement body,
                       FunctionParameters parameters, Scope parameter_scope)
 {

@@ -132,9 +132,13 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             if (!found)
                 return found.failure();
             /* (a class's members are found wherever they are declared) */
-            if (horizon &&
-                (region->kind() == ScopeKind::Namespace || region->is_block()))
-                found = found->declared_before(*horizon);
+            Optional<DeclarationIndex> limit = horizon;
+            if (region->kind() == ScopeKind::Namespace)
+                limit = context.namespace_limit(horizon);
+            else if (!region->is_block())
+                limit = none_value;
+            if (limit)
+                found = found->declared_before(*limit);
             if (!found->empty())
                 return resolved(context, found, name, at);
             if (outermost && *outermost == *region)
@@ -318,7 +322,10 @@ static bool function_or_template(Declaration target)
 
 void NameLookup::add(Declaration introduction, Found &found)
 {
-    if (horizon && !introduction.index().precedes(*horizon))
+    Optional<DeclarationIndex> limit = horizon;
+    if (introduction.scope().kind() == ScopeKind::Namespace)
+        limit = context.namespace_limit(horizon);
+    if (limit && !introduction.index().precedes(*limit))
         return;
     Declaration target = LookupEntry(introduction).target();
     if (!found.targets.insert(target.index()))

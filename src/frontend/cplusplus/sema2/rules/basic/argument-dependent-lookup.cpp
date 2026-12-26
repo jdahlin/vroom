@@ -268,6 +268,10 @@ Optional<Declaration> ArgumentDependentLookup::next()
             continue;
         Declaration d = *at;
         ++at;
+        /* (in a template's body that waited: as at its definition) */
+        if (auto limit = context.namespace_limit(none_value);
+            limit && !d.index().precedes(*limit))
+            continue;
         if ((d.as_function() || d.as_template()) && !found_before(d))
             return d;
     }

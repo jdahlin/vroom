@@ -1969,6 +1969,38 @@ class Context : public Diagnostics
         SyntaxElement body;
     };
     OwnedArray<OpenDefinition> open_definitions;
+    /* [temp.res]/8: the function templates defined whose body no
+       specialization has needed yet (-fno-check-uninstantiated-templates),
+       by the function's index: its function-body, kept, and where it is
+       analysed from */
+    struct WaitingBody {
+        Function function;
+        SyntaxElement body;
+        Type return_type;
+        FunctionParameters parameters;
+        Scope around;
+        Location at;
+        /* the declarations made from here on were not there for it */
+        DeclarationIndex next;
+    };
+    unordered_map<uint32_t, WaitingBody> waiting_bodies;
+    /* [temp.res]/9: "When looking for the declaration of a name used in a
+       template definition, the usual lookup rules are used for non-
+       dependent names": as they were at the definition.  The body that
+       waited and is being analysed: the namespaces are as they were before
+       `next`; and of each that was, by its function's index, the same for
+       the dependent names it wrote, looked up from its scopes when it is
+       instantiated */
+    struct WaitedBody {
+        DeclarationIndex next;
+    };
+    Optional<WaitedBody> waiting_body;
+    unordered_map<uint32_t, DeclarationIndex> waited_bodies;
+    /* the limit of a lookup in a namespace: `before` (the point a dependent
+       name was written at, none: here) as its template's definition had
+       it */
+    Optional<DeclarationIndex>
+    namespace_limit(Optional<DeclarationIndex> before) const;
     Optional<Location> open_definition(Function f) const;
     Optional<Function> enclosing_function() const
     {

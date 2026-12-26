@@ -231,6 +231,8 @@ bool variant_compile(const char *standard, const char *directory,
     args.push_back(text_dup("-isystem"));
     args.push_back(spec.library);
     args.push_back(text_dup("-fsyntax-only"));
+    /* (the standard's verdicts are of every template's definition) */
+    args.push_back(text_dup("-fcheck-uninstantiated-templates"));
     args.push_back(const_cast<char *>(name));
     char *diagnostics = nullptr;
     int status =
