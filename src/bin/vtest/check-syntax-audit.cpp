@@ -215,11 +215,8 @@ int run_audit(Context &c)
         c.print("cxx-syntax-audit: views skipped (no clang-tidy)");
         return verdict(unexplained > 0);
     }
-    /* a selftest's tree has none: the repository's, where vtest runs */
     settings.config = vtest_suite::text_format("%s/%s", root, queries);
-    if (access(settings.config, 0) != 0)
-        settings.config = realpath(queries, nullptr);
-    if (!settings.config) {
+    if (access(settings.config, 0) != 0) {
         c.print("cxx-syntax-audit: no %s", queries);
         return verdict(true);
     }
