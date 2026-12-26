@@ -145,6 +145,200 @@ template <class U> const char *free_template(U, int)
     return __PRETTY_FUNCTION__;
 }
 
+/* [impl.clang] a template's specialization is spelled from the last
+   declaration of the template there was when the specialization was made,
+   by a use or only by naming it: before the definition that is an earlier
+   declaration, after it the definition, or a declaration after that */
+typedef int J;
+typedef const char *C;
+template <class T> C used_first(T, I);
+C use_first()
+{
+    return used_first(1, 1);
+}
+template <class T> C used_first(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+C use_first_later()
+{
+    return used_first('c', 1);
+}
+template <class T> C declared_twice(T, I);
+template <class T> C declared_twice(T, J);
+C use_twice()
+{
+    return declared_twice(1, 1);
+}
+template <class T> C declared_twice(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C used_between(T, I);
+C use_between()
+{
+    return used_between(1, 1);
+}
+template <class T> C used_between(T, J);
+template <class T> C used_between(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C only_named(T, I);
+decltype(only_named(1, 1)) *named_unevaluated;
+template <class T> C only_named(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C declared_after(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C declared_after(T, I);
+template <class T> I result_spelled(T);
+I result_used = result_spelled(1);
+const char *result_name;
+template <class T> int result_spelled(T)
+{
+    result_name = __PRETTY_FUNCTION__;
+    return 0;
+}
+struct Early {
+    template <class U> C in_class(U, I);
+    C call()
+    {
+        return in_class(1, 1);
+    }
+    template <class U> static C outside(U, I);
+};
+C use_outside()
+{
+    return Early::outside(1, 1);
+}
+template <class U> C Early::in_class(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class U> C Early::outside(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+namespace early {
+template <class T> C in_namespace(T, I);
+}
+C use_namespace()
+{
+    return early::in_namespace(1, 1);
+}
+template <class T> C early::in_namespace(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+
+/* a member template of a class nested in a class: its own declaration is
+   kept, not the member-declaration of the nested class around it */
+template <class T> struct Outer {
+    struct Nested {
+        template <class U> C inside(U)
+        {
+            return __PRETTY_FUNCTION__;
+        }
+        template <class U> C outside(U, I);
+        template <class U> Nested(U, C *out)
+        {
+            *out = __PRETTY_FUNCTION__;
+        }
+        template <class U> operator U()
+        {
+            converted = __PRETTY_FUNCTION__;
+            return U();
+        }
+        C converted;
+    };
+};
+template <class T>
+template <class U>
+C Outer<T>::Nested::outside(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+struct OrdinaryOuter {
+    struct Nested {
+        template <class U> C member(U, I);
+        C call()
+        {
+            return member(1, 1);
+        }
+    };
+};
+template <class U> C OrdinaryOuter::Nested::member(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+/* [impl.clang] a specialization a template's body names is spelled from
+   the declaration that body's lookup found: the last one before the body */
+template <class T> C found_defined(T, I)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C finds_defined(T t)
+{
+    return found_defined(t, 1);
+}
+template <class T> C found_defined(T, J);
+template <class T> C found_declared(T, I);
+template <class T> C finds_declared(T t)
+{
+    return found_declared(t, 1);
+}
+template <class T> C found_declared(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+
+/* a member of an explicit specialization of a class template, defined
+   outside: its own declarator, and no other specialization's */
+template <class T> struct Specialized {
+    template <class U> C member(U, T)
+    {
+        return __PRETTY_FUNCTION__;
+    }
+    template <class U> Specialized(U, T, C *out)
+    {
+        *out = __PRETTY_FUNCTION__;
+    }
+    C abbreviated(auto, T)
+    {
+        return __PRETTY_FUNCTION__;
+    }
+    struct Nested {
+        template <class U> C member(U, T)
+        {
+            return __PRETTY_FUNCTION__;
+        }
+    };
+};
+template <> template <class U> C Specialized<long>::member(U, long)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <>
+template <class U>
+Specialized<long>::Specialized(U, long, C *out)
+{
+    *out = __PRETTY_FUNCTION__;
+}
+template <> C Specialized<long>::abbreviated(auto, long)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <>
+template <class U>
+C Specialized<long>::Nested::member(U, long)
+{
+    return __PRETTY_FUNCTION__;
+}
+
 int main()
 {
     Outside o;
@@ -169,5 +363,28 @@ int main()
     printf("%s\n", members.member_template('c', 1));
     printf("%s\n", members.abbreviated(1.5, 1));
     printf("%s\n%s\n", Ordinary().member_template(1, 2), free_template(1, 2));
+    printf("%s\n%s\n", use_first(), use_first_later());
+    printf("%s\n%s\n", use_twice(), use_between());
+    printf("%s\n%s\n", only_named(1, 1), declared_after(1, 1));
+    result_spelled(1);
+    printf("%s\n", result_name);
+    printf("%s\n%s\n%s\n", Early().call(), use_outside(),
+           Early::outside('c', 1));
+    printf("%s\n%s\n", use_namespace(), early::in_namespace('c', 1));
+    C made = "";
+    Outer<int>::Nested nested(1, &made);
+    printf("%s\n%s\n%s\n", nested.inside(1), nested.outside(1, 1), made);
+    (void)static_cast<long>(nested);
+    printf("%s\n%s\n", nested.converted, OrdinaryOuter::Nested().call());
+    printf("%s\n%s\n", finds_defined(1), finds_declared('c'));
+    C primary = "";
+    C explicit_ = "";
+    Specialized<int> of_int(1, 1, &primary);
+    Specialized<long> of_long(1, 1L, &explicit_);
+    printf("%s\n%s\n%s\n%s\n", of_int.member(1, 1), primary,
+           of_int.abbreviated(1, 1), Specialized<int>::Nested().member(1, 1));
+    printf("%s\n%s\n%s\n%s\n", of_long.member(1, 1L), explicit_,
+           of_long.abbreviated(1, 1L),
+           Specialized<long>::Nested().member(1, 1L));
     return 0;
 }

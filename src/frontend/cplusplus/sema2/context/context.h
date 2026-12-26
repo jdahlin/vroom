@@ -1923,11 +1923,44 @@ class Context : public Diagnostics
        were analysed, a template's or a defaulted function's: each by where
        it is declared; an element that is none for what was asked about and
        has no such syntax */
-    unordered_map<uint32_t, SyntaxElement> kept_declarations;
+    struct KeptDeclaration {
+        SyntaxElement written;
+        /* the declaration that was made next, and whether a body follows */
+        DeclarationIndex next;
+        bool definition = false;
+        /* its place's last entry of redeclarations, plus one; 0: none */
+        uint32_t later = 0;
+    };
+    unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
-    void keep_declaration(Location where, SyntaxElement written);
+    void keep_declaration(Location where, SyntaxElement written,
+                          bool definition = false);
+    /* [impl.clang] a function template declared again: a specialization
+       is spelled from the declaration its name found, the last there was
+       then; each later one is kept in a chain from its place's first, the
+       last made first */
+    struct Redeclaration {
+        KeptDeclaration kept;
+        uint32_t earlier = 0;
+        /* the class it declares a member of: an explicit specialization's
+           member shares its place with the class template's */
+        Optional<Class> member_of;
+    };
+    OwnedArray<Redeclaration> redeclarations;
+    void keep_redeclaration(Function declared, SyntaxElement written,
+                            bool definition);
+    /* ... a specialization made while a template's body is instantiated
+       was named by that body: where the body was defined, for those of
+       templates declared again */
+    unordered_map<DeclarationIndex, DeclarationIndex> named_before;
+    void specialization_made(Function made);
+    /* [temp.inst]: the template's function whose body is being
+       instantiated, the innermost */
+    Optional<Function> body_instantiated;
+    /* ... the declaration `function` is spelled from, if one was kept */
+    Optional<SyntaxElement> kept_declaration_of(Function function) const;
     /* [dcl.fct.def.general]: the functions whose bodies are being
        analysed from their syntax, the innermost last, each with its
        function-body */
