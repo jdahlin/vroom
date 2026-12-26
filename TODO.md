@@ -690,8 +690,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `r8`), one position here (`x64w_classify`).  C++ refuses, on System V, an `_Atomic` vector of up to 4 bytes or of
   `__int128` as an argument or result; as an argument also one of 8 bytes (clang: 16 bytes of the stack once the registers
   run out) and one of several registers (clang splits it there)
-  (`PassingRules::atomic_vector`).  C has no `_Atomic` vectors, and refuses `va_arg` of `struct { v4 a; }`; C++ refuses
-  `va_arg` of an `_Atomic` vector.
+  (`PassingRules::atomic_vector`).  C has no `_Atomic` vectors; C++ refuses `va_arg` of an `_Atomic` vector.
+  A union of a `__float128` with a member that reaches the second eightbyte (`double b[2]`, `long b[2]`, a vector) is in
+  two eightbytes of SSE here, as in GCC; clang puts the first in a general register, and loses data in its own calls through
+  `...`.  Kept.
   *Validate:* each side compiled by clang, linked with the other by vcc.
 
 ## Tier 3: features general C needs

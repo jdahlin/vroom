@@ -2573,7 +2573,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             return selected;
     /* [class.mem]/7: complete at its closing brace */
     SpecialMemberRules(context).inherit_constructors(made);
-    if (Checked laid_out = ClassRules::close_layout(context, made); !laid_out)
+    if (Checked laid_out = ClassRules::flexible_array_members(context, made);
+        !laid_out)
         return laid_out.failure();
     keep_default_initializers(made);
     uint32_t before = context.errors();

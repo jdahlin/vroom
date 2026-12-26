@@ -297,6 +297,9 @@ enum class X87Op : uint8_t {
 /* bit 1 of a group's flags: a result in st(0) (and st(1)), each v128 piece
    one x87 value's 16 bytes (x86-64, 7.6.3) */
 inline constexpr uint32_t GROUP_X87 = 2;
+/* bit 2: the only piece is the second word of the object, whose first is
+   padding (x86-64 System V: no class): where it is on the stack */
+inline constexpr uint32_t GROUP_SECOND_WORD = 4;
 /* an x87 instruction's operation and its condition or width (bits 8-11) */
 inline constexpr vir::X87Op x87_code(uint32_t c)
 {
