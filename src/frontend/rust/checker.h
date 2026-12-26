@@ -220,6 +220,7 @@ class Checker
     void refuse_operator(const Expression *e, Type *of, const char *code,
                          const char *spelling);
     void refuse_comparison(Expression *e, Type *left);
+    void check_transmute(Location at, const Type &callee);
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);

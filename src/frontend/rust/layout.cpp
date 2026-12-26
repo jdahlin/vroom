@@ -21,9 +21,6 @@ namespace rust
 
 using codegen::gen::Scalar;
 
-/* the largest object: past it a size computed from it might wrap */
-constexpr uint64_t largest_size = uint64_t{1} << 40;
-
 /* the fields' numbers in the order that `order` asks for, of those that are
    aligned as much the one with the most values left first, so that an enum
    around them has room behind it */
@@ -659,7 +656,7 @@ Layout *Program::laid_out(Type *t)
             return made;
         const Layout &element = layout_of(t->element);
         made->align = element.align;
-        if (element.size && t->length > largest_size / element.size)
+        if (element.size && t->length > largest_object / element.size)
             unit.error({}, "E0080", "an array type is too big for the target");
         else
             made->size = element.size * t->length;

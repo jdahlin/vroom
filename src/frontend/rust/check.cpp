@@ -1250,6 +1250,24 @@ static bool is_thin_pointer(Program &program, const Type &t)
            !program.unsized_tail(t.element);
 }
 
+/* (a function by its name has no size, unlike a pointer to it) */
+void Checker::check_transmute(Location at, const Type &callee)
+{
+    Type *from = settled(callee.arguments[0]);
+    Type *to = settled(callee.arguments[1]);
+    if (environment.module->in_core || from->has_unknown || to->has_unknown ||
+        program.may_transmute(from, to))
+        return;
+    if (from->is(Type::Kind::Definition) &&
+        (to->is(Type::Kind::Function) || to->is(Type::Kind::Pointer) ||
+         to->is(Type::Kind::Reference) || to->is_size))
+        unit.error(at, "E0591", "can't transmute zero-sized type");
+    else
+        unit.error(at, "E0512",
+                   "cannot transmute between types of different sizes, or "
+                   "dependently-sized types");
+}
+
 void Checker::finish_call(Expression *e)
 {
     const Function &f = *e->callee->function;
@@ -1271,6 +1289,9 @@ void Checker::finish_call(Expression *e)
         break;
     case Intrinsic::FormatParts:
         check_parts(e->callee->arguments[0], *program.debug_trait);
+        break;
+    case Intrinsic::Transmute:
+        check_transmute(e->at, *e->callee);
         break;
     default:
         break;

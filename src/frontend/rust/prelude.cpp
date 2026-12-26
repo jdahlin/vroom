@@ -192,6 +192,7 @@ extern "intrinsic" {
     pub safe fn __data<T>(a: &[T]) -> *const T;
     pub safe fn __make_slice<T>(data: *const T, length: usize) -> &[T];
     pub safe fn __transmute<A, B>(a: A) -> B;
+    pub fn transmute<A, B>(a: A) -> B;
     /* where the call is, or in what is #[track_caller] the call of that */
     pub safe fn __location() -> &'static Location<'static>;
     pub safe fn __offset<T>(a: *const T, count: usize) -> *const T;
@@ -834,7 +835,6 @@ pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
 pub fn size_of<T>() -> usize { __size_of::<T>() }
 #[rustc_promotable]
 pub fn align_of<T>() -> usize { __align_of::<T>() }
-pub unsafe fn transmute<A, B>(a: A) -> B { __transmute(a) }
 pub fn drop<T>(value: T) {}
 pub fn null<T>() -> *const T { 0 as *const T }
 pub fn null_mut<T>() -> *mut T { 0 as *mut T }

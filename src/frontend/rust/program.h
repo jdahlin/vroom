@@ -172,6 +172,9 @@ bool may_have_twin(const Impl &i);
 /* whether e, a field of something, is v's field i */
 bool names_field(const Variant &v, uint32_t i, const Expression &e);
 
+/* the largest object: past it a size computed from it might wrap */
+constexpr uint64_t largest_object = uint64_t{1} << 40;
+
 class Program
 {
   public:
@@ -334,6 +337,8 @@ class Program
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     Type *placed_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
+    /* whether they have one size whatever the parameters in them are */
+    bool may_transmute(Type *from, Type *to);
     bool is_laying_out() const
     {
         return layout_depth != 0;
