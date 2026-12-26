@@ -28,12 +28,27 @@ impl<T> Holder<T> {
     }
 }
 
-fn total(all: impl IntoIterator<Item = impl Into<u64>>) -> u64 {
-    let mut sum = 0;
-    for one in all {
-        sum += one.into();
+trait Pair {
+    type Item;
+    fn first(self) -> Self::Item;
+}
+trait Number {
+    fn number(&self) -> u64;
+}
+impl<T> Pair for (T, T) {
+    type Item = T;
+    fn first(self) -> T {
+        self.0
     }
-    sum
+}
+impl Number for u8 {
+    fn number(&self) -> u64 {
+        *self as u64
+    }
+}
+
+fn first_of(pair: impl Pair<Item = impl Number>) -> u64 {
+    pair.first().number()
 }
 
 fn returns(x: u8) -> u8 {
@@ -46,6 +61,6 @@ fn returns(x: u8) -> u8 {
 fn main() {
     assert!(variables() == 2316);
     assert!(Holder::<u64>::sized() == 5);
-    assert!(total([1u8, 2]) == 3 && total([7u32]) == 7);
+    assert!(first_of((3u8, 4u8)) == 3);
     assert!(returns(1) == 9 && returns(4) == 4);
 }
