@@ -750,6 +750,8 @@ void Checker::check_derives(Adt &a)
     for (const DerivedTrait &row : derived_traits)
         if ((a.derives & row.flag & ~derive::Copy) && !a.is_union)
             check_parts(t, *(program.*row.trait));
+    if (a.is_union && (a.derives & derive::Eq))
+        check_parts(t, *program.total_trait);
 }
 
 /* a field that nothing drops (reference.items.union.fields) */
@@ -1365,6 +1367,20 @@ void Checker::finish_cast(Expression *e)
     const Type &from = *used_type(e->left), &to = *e->type;
     if (&from == &to)
         return;
+    if (from.is(Type::Kind::Pointer) && to.is(Type::Kind::Pointer)) {
+        const Type *has = program.unsized_tail(from.element);
+        const Type *wants = program.unsized_tail(to.element);
+        if (has && wants && has->is(Type::Kind::Object))
+            for (const Trait *one : wants->autos)
+                if (!program.object_has(*has, *one)) {
+                    unit.error(e->at, "E0804",
+                               "cannot add auto trait `%.*s` to dyn bound via "
+                               "pointer cast",
+                               unit.length_of(one->name),
+                               unit.text_of(one->name));
+                    return;
+                }
+    }
     bool from_integer = from.is(Type::Kind::Integer);
     bool to_integer = to.is(Type::Kind::Integer);
     bool good = from.is_number() && to.is_number(), is_open = false;

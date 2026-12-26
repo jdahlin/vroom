@@ -186,6 +186,8 @@ class Checker
     bool is_cyclic(const Trait &t);
     void check_trait(Trait &t);
     Environment open_impl(Impl &i);
+    void check_alias(const Alias &a);
+    void check_inherent(const Impl &i, const Type &self);
     void check_header(Impl &i);
     void check_static(Constant &c);
     bool may_be_in_union(Type *t) const;
@@ -249,6 +251,9 @@ class Checker
                          const List<Path *> &supertraits,
                          const Environment &in);
     bool check_object(Location at, Type *t);
+    void check_aliases(OwnedArray<Program::WrittenAlias> &all);
+    bool supertraits_hold(const Path &bound, Type *of, const Environment &in,
+                          Unmet &missing);
     void check_supertraits(const Impl &i, const Environment &in);
     void check_lifetimes_used(Impl &i);
     bool has_part(Type *t, Type *parameter);
@@ -494,6 +499,8 @@ class Checker
     OwnedArray<OpenCast> open_casts;
     OwnedArray<Pattern *> patterns;
     OwnedArray<WrittenType> written_types;
+    OwnedArray<Program::WrittenAlias> written_aliases;
+    uint32_t supertraits_depth = 0;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */
     struct Destructured {

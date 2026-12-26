@@ -393,24 +393,44 @@ void Program::object_functions(const TraitRef &of, OwnedArray<Type *> &out)
 
 /* ---- the type ---- */
 
+/* t as a bound of an object: itself, or what an alias stands for */
+void Program::traits_meant(const Trait &t, OwnedArray<const Trait *> &autos,
+                           uint32_t &others)
+{
+    if (t.is_auto)
+        autos.push_back(&t);
+    else if (t.marker != Marker::Always && !t.is_alias)
+        others++;
+    if (t.is_alias)
+        for (const Path *super : t.supertraits)
+            if (const Trait *of = unit.trait_of_path(*super))
+                traits_meant(*of, autos, others);
+}
+
 Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
 {
     const Path *principal = nullptr;
     const Trait *trait = nullptr;
+    OwnedArray<const Trait *> autos;
+    uint32_t others = 0;
     for (const Path *bound : syntax.bounds) {
         const Trait *t = unit.trait_of_path(*bound);
-        /* (Send and the like say nothing of how it is used) */
-        if (t && t->marker == Marker::Always)
-            continue;
-        if (trait)
+        const uint32_t before = others;
+        if (t)
+            traits_meant(*t, autos, others);
+        if (others > 1 && before < 2)
             unit.error(bound->last().at, "E0225",
                        "only auto traits can be used as additional traits in a "
                        "trait object");
+        /* (Send and the like say nothing of how it is used) */
+        if (t && t->marker == Marker::Always)
+            continue;
         trait = t;
         principal = bound;
     }
+    const List<const Trait *> its{.items = autos.data(), .count = autos.size()};
     if (!principal)
-        return types.object(nullptr, {});
+        return types.object(nullptr, {}, its);
     if (trait)
         require_dispatched(*trait, principal->last().at);
     /* (what stands for Self is not a type yet) */
@@ -458,7 +478,7 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
         }
         arguments.push_back(found);
     }
-    return types.object(trait, unit.pool.list(arguments));
+    return types.object(trait, unit.pool.list(arguments), its);
 }
 
 /* trait A: Iterator<Item = u8>.  owner: which of several of its trait */
@@ -491,6 +511,7 @@ Type *Program::bound_by_super(const TraitRef &from, const ObjectType &which,
 
 Symbol CrateLowering::table_symbol(Type *of, Type *as)
 {
+    as = program.types.without_autos(as);
     for (const Table &t : tables)
         if (t.of == of && t.object == as)
             return t.symbol;
@@ -640,6 +661,10 @@ Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
     Value table;
     if (!from->is(Type::Kind::Object)) {
         table = b.symbol_address(crate.table_symbol(from, to));
+    } else if (program.types.without_autos(from) ==
+               program.types.without_autos(to)) {
+        table = b.convert(open_fat(v).length, Scalar::U64, Scalar::Ptr);
+        v = open_fat(v).address;
     } else {
         /* (every table starts with what a trait that is none has) */
         table = b.convert(open_fat(v).length, Scalar::U64, Scalar::Ptr);
@@ -649,7 +674,8 @@ Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
         program.object_supers(from, supers);
         for (uint32_t i = 0; i < supers.size(); i++)
             if (supers[i].trait == to->trait &&
-                program.object_of_super(*from, supers[i]) == to)
+                program.object_of_super(*from, supers[i]) ==
+                    program.types.without_autos(to))
                 table = table_part(Scalar::Ptr, v,
                                    first_function + functions.size() + i);
         v = open_fat(v).address;

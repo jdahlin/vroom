@@ -105,7 +105,18 @@ uint64_t TypeTable::Interned::hashed() const
     hash = common::hash_combine(hash, address_of(t.trait));
     for (const Type *argument : t.arguments)
         hash = common::hash_combine(hash, address_of(argument));
+    for (const Trait *one : t.autos)
+        hash = common::hash_combine(hash, address_of(one));
     return hash;
+}
+
+/* two objects' */
+static bool same_autos(const Type &a, const Type &b)
+{
+    bool is_same = a.autos.count == b.autos.count;
+    for (uint32_t i = 0; is_same && i < a.autos.count; i++)
+        is_same = a.autos[i] == b.autos[i];
+    return is_same;
 }
 
 bool TypeTable::Interned::operator==(const Interned &other) const
@@ -116,7 +127,7 @@ bool TypeTable::Interned::operator==(const Interned &other) const
         a.convention != b.convention || a.length != b.length ||
         a.element != b.element || a.adt != b.adt || a.function != b.function ||
         a.closure != b.closure || a.trait != b.trait ||
-        a.arguments.count != b.arguments.count)
+        a.arguments.count != b.arguments.count || !same_autos(a, b))
         return false;
     for (uint32_t i = 0; i < a.arguments.count; i++)
         if (a.arguments[i] != b.arguments[i])
@@ -154,6 +165,7 @@ Type *TypeTable::make(const Type &given)
     /* (the caller's list may be its own, short-lived one) */
     made->arguments =
         unit.pool.list(from.arguments.items, from.arguments.count);
+    made->autos = unit.pool.list(from.autos.items, from.autos.count);
     made->has_unknown = has_unknown;
     made->has_parameter = has_parameter;
     made->has_closure = has_closure;
@@ -275,10 +287,36 @@ Type *TypeTable::closure(const ClosureType &of)
     return make({.kind = Type::Kind::Closure, .closure = kept});
 }
 
-Type *TypeTable::object(const Trait *of, List<Type *> arguments)
+Type *TypeTable::object(const Trait *of, List<Type *> arguments,
+                        List<const Trait *> autos)
 {
-    return make(
-        {.kind = Type::Kind::Object, .arguments = arguments, .trait = of});
+    OwnedArray<const Trait *> sorted;
+    for (const Trait *one : autos) {
+        size_t at = 0;
+        while (at < sorted.size() && sorted[at]->name.id < one->name.id)
+            at++;
+        bool is_there = false;
+        for (const Trait *other : sorted)
+            is_there = is_there || other == one;
+        if (is_there)
+            continue;
+        sorted.push_back(one);
+        for (size_t i = sorted.size() - 1; i > at; i--) {
+            sorted[i] = sorted[i - 1];
+            sorted[i - 1] = one;
+        }
+    }
+    return make({.kind = Type::Kind::Object,
+                 .arguments = arguments,
+                 .trait = of,
+                 .autos = {.items = sorted.data(), .count = sorted.size()}});
+}
+
+Type *TypeTable::without_autos(Type *object)
+{
+    if (object->autos.empty())
+        return object;
+    return this->object(object->trait, object->arguments);
 }
 
 Type *TypeTable::opaque(Function *of, List<Type *> arguments, uint32_t number)
@@ -489,7 +527,7 @@ bool TypeTable::unify(Type *a, Type *b)
     if (a->kind != b->kind || a->adt != b->adt || a->function != b->function ||
         a->trait != b->trait || a->is_mutable != b->is_mutable ||
         a->convention != b->convention ||
-        a->arguments.count != b->arguments.count)
+        a->arguments.count != b->arguments.count || !same_autos(*a, *b))
         return false;
     if (a->element && !unify(a->element, b->element))
         return false;
@@ -601,6 +639,45 @@ List<Type *> TypeTable::without_defaults(const Type &t)
         given.count = last;
     }
     return given;
+}
+
+/* `A<u8, Item = u8>` of a `dyn` of it */
+void TypeTable::spell_principal(const Type &t, OwnedArray<char> &out)
+{
+    if (!t.trait)
+        return;
+    write_module(t.trait->module, out);
+    write(out, t.trait->name);
+    const uint32_t given = t.trait->generics.count;
+    if (t.trait->marker == Marker::Callable && t.arguments.count == 2 &&
+        known(t.arguments[0])->is(Type::Kind::Tuple)) {
+        out.push_back('(');
+        write_list(known(t.arguments[0])->arguments, out);
+        out.push_back(')');
+        if (known(t.arguments[1])->is_unit())
+            return;
+        write(out, " -> ");
+        spell(t.arguments[1], out);
+        return;
+    }
+    const List<ObjectType> names = program.object_types(*t.trait);
+    uint32_t lifetimes = 0;
+    if (writes_paths)
+        lifetimes = t.trait->generics.lifetimes.count;
+    if (lifetimes || !t.arguments.empty())
+        out.push_back('<');
+    write_lifetimes(lifetimes, out);
+    for (uint32_t i = 0; i < t.arguments.count; i++) {
+        if (i || lifetimes)
+            write(out, ", ");
+        if (i >= given) {
+            write(out, names[i - given].name);
+            write(out, " = ");
+        }
+        spell(t.arguments[i], out);
+    }
+    if (lifetimes || !t.arguments.empty())
+        out.push_back('>');
 }
 
 void TypeTable::spell(const TraitRef &t, OwnedArray<char> &out)
@@ -857,40 +934,19 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         return;
     case Type::Kind::Object: {
         write(out, "dyn ");
-        if (!t->trait)
-            return;
-        write_module(t->trait->module, out);
-        write(out, t->trait->name);
-        const uint32_t given = t->trait->generics.count;
-        if (t->trait->marker == Marker::Callable && t->arguments.count == 2 &&
-            known(t->arguments[0])->is(Type::Kind::Tuple)) {
-            out.push_back('(');
-            write_list(known(t->arguments[0])->arguments, out);
-            out.push_back(')');
-            if (known(t->arguments[1])->is_unit())
-                return;
-            write(out, " -> ");
-            spell(t->arguments[1], out);
-            return;
-        }
-        const List<ObjectType> names = program.object_types(*t->trait);
-        uint32_t lifetimes = 0;
-        if (writes_paths)
-            lifetimes = t->trait->generics.lifetimes.count;
-        if (lifetimes || !t->arguments.empty())
-            out.push_back('<');
-        write_lifetimes(lifetimes, out);
-        for (uint32_t i = 0; i < t->arguments.count; i++) {
-            if (i || lifetimes)
-                write(out, ", ");
-            if (i >= given) {
-                write(out, names[i - given].name);
-                write(out, " = ");
+        if (!t->autos.empty()) {
+            const Type *principal = without_autos(t);
+            for (const Trait *one : t->autos) {
+                if (principal->trait && one == t->autos[0])
+                    spell_principal(*principal, out);
+                if (principal->trait || one != t->autos[0])
+                    write(out, " + ");
+                write_module(one->module, out);
+                write(out, one->name);
             }
-            spell(t->arguments[i], out);
+            return;
         }
-        if (lifetimes || !t->arguments.empty())
-            out.push_back('>');
+        spell_principal(*t, out);
         return;
     }
     case Type::Kind::Opaque: {

@@ -114,17 +114,26 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
     if (from->is(Type::Kind::Object)) {
         /* (dyn A as dyn B, where trait A: B) */
         const size_t mark = types.mark();
+        for (const Trait *one : to->autos)
+            if (!program.object_has(*from, *one))
+                return false;
         if (from != to && !to->trait) {
             adjust(e, Adjustment::Unsize, whole);
             return true;
         }
+        Type *const wanted = types.without_autos(to);
+        if (from != to && types.unify(types.without_autos(from), wanted)) {
+            adjust(e, Adjustment::Unsize, whole);
+            return true;
+        }
+        types.undo(mark);
         OwnedArray<TraitRef> supers;
         program.object_supers(from, supers);
         bool found = false;
         for (const TraitRef &super : supers) {
             if (found || super.trait != to->trait)
                 continue;
-            found = types.unify(program.object_of_super(*from, super), to);
+            found = types.unify(program.object_of_super(*from, super), wanted);
             if (!found)
                 types.undo(mark);
         }
@@ -148,6 +157,13 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
                 program.associated_type(missing.trait, {.name = names[i].name});
             holds = got && types.unify(got, missing.wanted);
         }
+    }
+    for (const Trait *one : to->autos) {
+        const TraitRef wanted = program.standard_ref(*one, from);
+        if (!holds || program.satisfies(wanted, true) != Match::None)
+            continue;
+        missing = {.trait = wanted};
+        holds = false;
     }
     if (!holds)
         unsatisfied(e->at, missing);

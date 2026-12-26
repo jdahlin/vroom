@@ -844,6 +844,9 @@ bool CrateLowering::run()
         } else if (!i->module->in_core && !i->is_wrong) {
             checker.check_parameters_used(*i);
         }
+    for (const Alias *a : unit.aliases)
+        if (!a->module->in_core && a->type)
+            checker.check_alias(*a);
     for (Adt *a : unit.adts)
         if (!a->module->in_core && a->generics.empty()) {
             Type *t = program.types.adt(a, {});

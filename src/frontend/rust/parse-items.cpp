@@ -1646,6 +1646,8 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         is_async_bound = false;
         /* (what need not have a size known now, or none ever) */
         if (!failed && bound &&
+            (scope->in_core || scope->root()->has_own_core ||
+             unit.has_feature(*scope->root(), "sized_hierarchy")) &&
             (unit.is_named(bound->last().name, "PointeeSized") ||
              unit.is_named(bound->last().name, "MetaSized")))
             may_be_unsized = true;
@@ -3246,6 +3248,18 @@ void Parser::trait_members(Trait *t, Members &out)
     }
 }
 
+/* `impl <`: not of `impl <A as B>::C {}` */
+bool Parser::starts_generics()
+{
+    const TokenKind first = ahead(1).kind, next = ahead(2).kind;
+    if (first == TokenKind::Identifier)
+        return next == TokenKind::Greater || next == TokenKind::Comma ||
+               next == TokenKind::Colon || next == TokenKind::Equal ||
+               next == TokenKind::GreaterEqual;
+    return first == TokenKind::Greater || first == TokenKind::Hash ||
+           first == TokenKind::Lifetime || first == TokenKind::Const;
+}
+
 void Parser::implementation(bool is_partial, bool is_reserved)
 {
     auto *i = unit.pool.make<Impl>();
@@ -3254,7 +3268,8 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     i->at = current.at;
     i->module = scope;
     const uint32_t first = conditional.size();
-    i->generics = generics();
+    if (!at(TokenKind::Less) || starts_generics())
+        i->generics = generics();
     if (at(TokenKind::Not) && ahead(1).kind != TokenKind::LeftBrace &&
         ahead(1).kind != TokenKind::For) {
         gate(current.at, "negative_impls", "negative impls are experimental");

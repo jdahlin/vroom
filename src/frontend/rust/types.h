@@ -277,6 +277,8 @@ struct Type {
     Function *function = nullptr;
     /* an object's; null: only auto traits */
     const Trait *trait = nullptr;
+    /* ... and those: dyn A + Send, each once and in the names' order */
+    List<const Trait *> autos;
     /* what an unknown was found to be */
     Type *found = nullptr;
     uint32_t serial = 0; /* an unknown's, by when it was made */
@@ -405,7 +407,11 @@ class TypeTable
                    Convention convention);
     Type *definition(Function *of, List<Type *> arguments);
     Type *closure(const ClosureType &of);
-    Type *object(const Trait *of, List<Type *> arguments);
+    /* (autos in any order) */
+    Type *object(const Trait *of, List<Type *> arguments,
+                 List<const Trait *> autos = {});
+    /* a `dyn A + Send` as `dyn A` */
+    Type *without_autos(Type *object);
     Type *opaque(Function *of, List<Type *> arguments, uint32_t number);
     Type *unknown(Type::Unknown kind = Type::Unknown::Any);
 
@@ -447,6 +453,7 @@ class TypeTable
     void find_again(const List<Found> &found);
 
     void spell(Type *t, OwnedArray<char> &out);
+    void spell_principal(const Type &t, OwnedArray<char> &out);
     /* ... as core::any::type_name does, with the paths of its names */
     void spell_paths(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */

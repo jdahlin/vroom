@@ -62,6 +62,8 @@ bool Program::made_of(const TraitRef &wanted, Type *t)
         if (is_lang(*t, "phantom_data"))
             return satisfies(with_self(wanted, t->arguments[0]), false) !=
                    Match::None;
+        if (t->adt->is_external)
+            return false;
         for (const Variant &v : t->adt->variants)
             for (uint32_t i = 0; all && i < v.fields.count; i++)
                 all = satisfies(with_self(wanted, written_field_type(t, v, i)),
@@ -88,6 +90,17 @@ Type *Program::seen_through(Type *t)
     return hidden_type(t);
 }
 
+/* dyn A + Send, or of a trait A: Send */
+bool Program::object_has(const Type &object, const Trait &wanted)
+{
+    if (object.trait && extends(*object.trait, wanted))
+        return true;
+    for (const Trait *one : object.autos)
+        if (one == &wanted)
+            return true;
+    return false;
+}
+
 Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
 {
     Type *t = types.resolve(TypeTable::known(wanted.self()), false);
@@ -96,9 +109,13 @@ Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
         return Match::One;
     if (t->is(Type::Kind::Parameter))
         return Match::None;
-    /* (which auto traits a `dyn A + Send` names is not a part of its type) */
-    if (t->is(Type::Kind::Object))
-        return Match::One;
+    if (t->is(Type::Kind::Object)) {
+        if (object_has(*t, *wanted.trait))
+            return Match::One;
+        /* (impl Unpin for dyn A) */
+        FoundImpl found;
+        return find_impl(wanted, commits, found);
+    }
     if (t->is_coroutine() && wanted.trait == unpin_trait) {
         const Coroutine kind = t->closure->coroutine;
         if (kind == Coroutine::Async || kind == Coroutine::AsyncGen ||
@@ -108,6 +125,9 @@ Match Program::satisfies_auto(const TraitRef &wanted, bool commits)
     }
     if (t->is(Type::Kind::Opaque)) {
         Type *hidden = seen_through(t);
+        /* (each impl has its own: only the trait's bounds are known) */
+        if (!hidden && t->function->trait)
+            return Match::None;
         if (!hidden || hidden == t)
             return Match::One;
         return satisfies(with_self(wanted, hidden), commits);

@@ -1,0 +1,27 @@
+object-autos.rs:45:6: error: conflicting implementations of trait `Name` [E0119]
+   45 | impl Name for dyn Send + A {
+      |      ^
+object-autos.rs:53:20: error: only auto traits can be used as additional traits in a trait object [E0225]
+   53 | type Two = dyn A + Both;
+      |                    ^
+object-autos.rs:14:11: error: mismatched types: expected `&dyn A + Send`, found `&dyn A` [E0308]
+   14 |     boxed(x);
+      |           ^
+object-autos.rs:15:11: error: mismatched types: expected `&dyn A + Send`, found `&dyn A + Sync` [E0308]
+   15 |     boxed(y);
+      |           ^
+object-autos.rs:19:5: error: the trait bound `dyn A: Send` is not satisfied [E0277]
+   19 |     send(x);
+      |     ^
+object-autos.rs:25:30: error: the trait bound `Pointer: Send` is not satisfied [E0277]
+   25 |     let _: &(dyn A + Send) = &Pointer(&0);
+      |                              ^
+object-autos.rs:28:5: error: mismatched types: expected `Option<&dyn A>`, found `Option<&dyn A + Send>` [E0308]
+   28 |     x
+      |     ^
+object-autos.rs:31:15: error: cannot add auto trait `Send` to dyn bound via pointer cast [E0804]
+   31 |     let _ = x as *const (dyn A + Send);
+      |               ^
+object-autos.rs:59:5: error: the trait bound `Foreign: Send` is not satisfied [E0277]
+   59 |     send(x);
+      |     ^

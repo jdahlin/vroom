@@ -467,7 +467,10 @@ class Program
        one; null: none, or several */
     const Trait *type_owner(const Trait &of, Name name);
     /* the trait `wanted` as the object's type has it; none: it has not */
+    void traits_meant(const Trait &t, OwnedArray<const Trait *> &autos,
+                      uint32_t &others);
     TraitRef object_ref(Type *object, const Trait &wanted);
+    bool object_has(const Type &object, const Trait &wanted);
     /* what `of`::name is, of one of its supertraits */
     Type *object_type(Type &object, const TraitRef &of, Name name);
     /* the trait of a type that an object of `from` names */
@@ -620,6 +623,16 @@ class Program
     static constexpr size_t operator_count = 10;
     std::array<Trait *, operator_count> operators{}, assigning{};
     Trait *negate_trait = nullptr, *not_trait = nullptr;
+
+    /* where it is asked for: the associated types with parameters of their own
+       that a type is written with */
+    struct WrittenAlias {
+        Location at;
+        const Generics *generics = nullptr; /* its own */
+        uint32_t first = 0;                 /* of in.arguments */
+        Environment in;
+    };
+    OwnedArray<WrittenAlias> *written_aliases = nullptr;
 
     /* not resolved yet */
     OwnedArray<Projection> projections;

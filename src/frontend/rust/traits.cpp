@@ -1052,9 +1052,22 @@ Type *Program::associated_type(const TraitRef &from, const PathSegment &s,
     if (!in.allows_unknown && !declared.generics.lifetimes.empty() &&
         s.lifetimes.empty())
         misses_generics(s.at, own, s.name);
-    return associated_type(
-        own,
-        {.name = s.name, .arguments = arguments_of(s, declared.generics, in)});
+    const List<Type *> arguments = arguments_of(s, declared.generics, in);
+    if (written_aliases && !declared.generics.empty()) {
+        const List<Type *> outer{.items = own.arguments.items + 1,
+                                 .count = own.arguments.count - 1};
+        written_aliases->push_back(
+            {.at = s.at,
+             .generics = &declared.generics,
+             .first = outer.count,
+             .in = {.outer = own.trait->generics,
+                    .inner = declared.generics,
+                    .arguments = joined(outer, arguments),
+                    .self = own.self(),
+                    .trait = own,
+                    .module = own.trait->module}});
+    }
+    return associated_type(own, {.name = s.name, .arguments = arguments});
 }
 
 Associated Program::associated(const TraitRef &from, const TypeBinding &binding,
@@ -1090,13 +1103,18 @@ Type *Program::inherent_type(Type *of, const PathSegment &s,
         if (!is ||
             !match_impl(*i, {.arguments = unit.pool.list(&of, 1)}, arguments))
             continue;
-        return convert(
-            *is->type,
-            {.outer = i->generics,
-             .inner = is->generics,
-             .arguments = joined(arguments, arguments_of(s, is->generics, in)),
-             .self = of,
-             .module = i->module});
+        const Environment own{
+            .outer = i->generics,
+            .inner = is->generics,
+            .arguments = joined(arguments, arguments_of(s, is->generics, in)),
+            .self = of,
+            .module = i->module};
+        if (written_aliases)
+            written_aliases->push_back({.at = s.at,
+                                        .generics = &is->generics,
+                                        .first = arguments.count,
+                                        .in = own});
+        return convert(*is->type, own);
     }
     return nullptr;
 }

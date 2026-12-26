@@ -370,6 +370,7 @@ class Parser
     };
     void trait(Visibility visible, const Attributes &given);
     void alias_impl(const Trait &t);
+    bool starts_generics();
     void implementation(bool is_partial, bool is_reserved);
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);

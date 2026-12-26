@@ -562,8 +562,13 @@ static constexpr std::string_view replaced = R"rust(
 /* ---- marker, clone, default, comparison ---- */
 
 #[lang = "sized"] pub trait Sized {}
-#[rustc_diagnostic_item = "send_trait"] pub trait Send {}
-#[lang = "sync"] pub trait Sync {}
+#[rustc_diagnostic_item = "send_trait"] pub unsafe auto trait Send {}
+#[lang = "sync"] pub unsafe auto trait Sync {}
+impl<T: ?Sized> !Send for *const T {}
+impl<T: ?Sized> !Send for *mut T {}
+unsafe impl<T: Sync + ?Sized> Send for &T {}
+impl<T: ?Sized> !Sync for *const T {}
+impl<T: ?Sized> !Sync for *mut T {}
 #[lang = "copy"] pub trait Copy: Clone {}
 
 #[lang = "clone"] pub trait Clone: Sized { fn clone(&self) -> Self; }
