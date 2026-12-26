@@ -1559,7 +1559,6 @@ void Lowering::initialize_subobjects(Class c, Value at,
     /* (Microsoft's: one constructor, told which it is, and so what an
        exception destroys) */
     Optional<codegen::gen::Label> others;
-    Optional<Value> made_here;
     OwnedArray<Value> places;
     for (Class base : order)
         places.append(
@@ -1567,12 +1566,6 @@ void Lowering::initialize_subobjects(Class c, Value at,
     uint32_t first_virtual = live.size();
     if (most_derived) {
         complete = true;
-        if (guards_parts()) {
-            made_here = b.slot(1, 1);
-            b.store({.address = *made_here, .scalar = Scalar::Bool, .align = 1},
-                    b.compare(codegen::gen::Compare::Ne, *most_derived,
-                              b.integer(vir::Type::I32, 0), false));
-        }
         others = b.label();
         codegen::gen::Label whole = b.label();
         b.branch_if(b.compare(codegen::gen::Compare::Ne, *most_derived,
@@ -1589,12 +1582,13 @@ void Lowering::initialize_subobjects(Class c, Value at,
                             constructor, false, b);
     }
     if (others) {
-        b.branch(*others);
+        (void)flag_conditional_temporaries(first_virtual, b);
+        codegen::gen::Label joined = b.label();
+        b.branch(joined);
         b.place(*others);
-        for (uint32_t i = first_virtual; i < live.size(); i++) {
-            live[i].flag = made_here;
-            live[i].node = 0;
-        }
+        clear_conditional_flags(first_virtual, live.size(), b);
+        b.branch(joined);
+        b.place(joined);
     }
     for (BaseClass base : c.bases()) {
         if (base.virtual_)
