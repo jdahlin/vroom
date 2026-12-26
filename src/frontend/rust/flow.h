@@ -89,6 +89,7 @@ struct FlowEvent {
     /* a Look for one pattern of a `match`, that nothing else asks of */
     bool is_test = false;
     bool is_captured = false; /* by a closure, whose body says how */
+    bool is_update = false;   /* a Copy for what is assigned: a += b */
     bool drops = false;       /* Dead: it has a destructor to run */
     /* the temporary that has what this gives, and those that it uses, in
        Flow::uses: values with lifetimes in their types.  0: none */
@@ -146,6 +147,14 @@ void build_flow(Program &program, const FlowBody &body, RegionTable &regions,
 /* E0381, E0382, E0384, E0507 to E0509, E0594 and E0596.  closure: whose body
    it is; null: a function's or constant's */
 void check_moves(Program &program, const Flow &flow, const Type *closure);
+/* the lint unreachable_code, in a function or constant and its closures */
+void check_reachable(Unit &unit, const FlowBody &body);
+/* the lints unused_variables, unused_assignments and unused_mut */
+void check_unused(Program &program, const Flow &flow, const Type *closure);
+/* ... that nothing in its body or the closures there does what they ask for */
+void report_unused(Unit &unit, const Local &local);
+/* the name says that it is not used: _x */
+bool is_ignored(const Unit &unit, const Local &local);
 /* E0499, E0502, E0503, E0505, E0506, E0515, E0597, E0713 and E0716 */
 void check_loans(Program &program, const Flow &flow, RegionTable &regions);
 /* E0521, E0621, E0700 and "lifetime may not live long enough" */

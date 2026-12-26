@@ -511,6 +511,10 @@ struct Local {
     const MacroRules *macro = nullptr;
     bool is_mutable = false;
     bool is_late = false; /* given a value after its `let` */
+    /* something is wrong in its `let`: that its type is, is not said too */
+    bool is_doubtful = false;
+    /* what is done with it anywhere, for the lints (unused.cpp) */
+    bool is_read = false, is_assigned = false, is_changed = false;
     Type *type = nullptr;
     /* the closure whose own it is, or null */
     const Type *closure = nullptr;
@@ -741,6 +745,7 @@ struct Expression {
     /* ... that is a function's body: what `return` and `?` in it leave */
     bool takes_returns = false;
     bool has_rest = false; /* a Struct's `..` without a value */
+    bool is_if = false;    /* a Match that is an `if let`, until 2024 */
     /* its temporaries end with it, not with a statement around it */
     bool ends_temporaries = false;
     /* a const { } in what an `if`, && or || may not come to, whose value is
@@ -983,6 +988,8 @@ struct Variant {
     uint32_t index = 0;
     Adt *adt = nullptr;
     bool is_default = false; /* #[default] */
+    /* #[non_exhaustive]: it may have more fields, a struct's too */
+    bool is_open = false;
 };
 
 namespace derive
@@ -1023,6 +1030,7 @@ struct Adt {
     bool is_union = false;
     /* #[fundamental]: of a type of this crate, it is this crate's too */
     bool is_fundamental = false;
+    bool is_open = false; /* #[non_exhaustive]: an enum with more variants */
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
     /* ... or what its one field may be */
@@ -1151,6 +1159,7 @@ struct Trait {
     bool is_incoherent = false;  /* its impls may not all be there */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
+    bool has_unit = false;         /* the library writes its impl for () */
     bool is_auto = false;          /* `auto trait` */
     Impl *first_refusal = nullptr; /* impl !A for ... */
     Marker marker = Marker::None;
@@ -1174,6 +1183,8 @@ struct Impl {
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
     bool is_negative = false; /* impl !A for B: in Unit::refusals */
+    bool is_wrong = false;    /* its header: it conflicts with none */
+    bool is_unsaid = false;   /* ... which has not been reported yet */
     bool is_derived = false;  /* written for a #[derive(...)] */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;

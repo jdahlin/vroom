@@ -216,7 +216,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
             t = types.unknown();
         parameters.append(t);
         check_pattern(p.pattern, t, Binding::Value);
-        irrefutable.append(p.pattern);
+        destructured.append({.pattern = p.pattern});
     }
     c.parameters = unit.pool.list(parameters);
     c.yielded = c.resumed = types.unit_type;

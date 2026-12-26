@@ -1,0 +1,33 @@
+unreachable-patterns.rs:20:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   20 |     match b {
+      |           ^
+unreachable-patterns.rs:48:11: error: non-exhaustive patterns: `Err` not covered [E0004]
+   48 |     match b {
+      |           ^
+unreachable-patterns.rs:10:9: error: unreachable pattern
+   10 |         5 => {}
+      |         ^
+unreachable-patterns.rs:12:9: error: unreachable pattern
+   12 |         1 | 200 | 1 => {}
+      |         ^
+unreachable-patterns.rs:12:19: error: unreachable pattern
+   12 |         1 | 200 | 1 => {}
+      |                   ^
+unreachable-patterns.rs:14:9: error: unreachable pattern
+   14 |         7 => {}
+      |         ^
+unreachable-patterns.rs:29:10: error: unreachable pattern
+   29 |         (true | false, None | Some(true | false)) => {}
+      |          ^
+unreachable-patterns.rs:31:21: error: unreachable pattern
+   31 |     if let (_, _) | (true, None) = a {}
+      |                     ^
+unreachable-patterns.rs:32:18: error: unreachable pattern
+   32 |     let (b, (_ | Some(_))) = a;
+      |                  ^
+unreachable-patterns.rs:41:9: error: unreachable pattern
+   41 |         "a" => {}
+      |         ^
+unreachable-patterns.rs:52:9: error: unreachable pattern
+   52 |         _ => {}
+      |         ^

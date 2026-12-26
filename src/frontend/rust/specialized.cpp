@@ -67,6 +67,18 @@ bool Checker::adds_order(const Impl &i, const Adt &a) const
     OwnedArray<Outlives> own, declared;
     orders_of(i.generics, own);
     orders_of(a.generics, declared);
+    /* ('a: 'b and 'b: 'c say 'a: 'c) */
+    for (uint32_t n = 0; n < declared.size(); n++)
+        for (uint32_t k = 0; k < declared.size(); k++) {
+            const Outlives longer = declared[n], shorter = declared[k];
+            bool is_there = longer.shorter != shorter.longer;
+            for (const Outlives &other : declared)
+                is_there = is_there || (other.longer == longer.longer &&
+                                        other.shorter == shorter.shorter);
+            if (!is_there)
+                declared.append(
+                    {.longer = longer.longer, .shorter = shorter.shorter});
+        }
     for (const Outlives &one : own) {
         const uint32_t longer = place_of(given, one.longer);
         const uint32_t shorter = place_of(given, one.shorter);

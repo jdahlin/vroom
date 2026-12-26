@@ -487,6 +487,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     ObjectUnit object(*c);
     bool is_lowered = CrateLowering(program, object).run();
     unit.report_gates();
+    unit.report_lints();
     is_lowered = is_lowered && !unit.errors;
     int failed = 1;
     if (is_lowered) {

@@ -129,6 +129,12 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
             for (Variant &v : of->adt->variants)
                 if (v.name == last.name) {
                     type = given_arguments(of, last);
+                    if (n == Namespace::Value &&
+                        v.shape != Variant::Shape::Named &&
+                        is_open_to(*environment.module, *v.adt, v.is_open))
+                        unit.error(last.at, "E0603", "`%.*s` is private",
+                                   unit.length_of(v.name),
+                                   unit.text_of(v.name));
                     return &v;
                 }
     }
@@ -145,6 +151,9 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
         for (const FieldSyntax &f : only.fields)
             may_be_named =
                 may_be_named && sees(environment.module, f.visibility);
+    if (n == Namespace::Value &&
+        is_open_to(*environment.module, *only.adt, only.is_open))
+        may_be_named = false;
     if (!may_be_named)
         unit.error(last.at, "E0423",
                    "tuple struct `%.*s` has private fields: its constructor "
@@ -331,6 +340,10 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         unit.error(p->at, "E0023",
                    "this pattern has %u fields, but the tuple variant has %u",
                    p->fields.count, v.fields.count);
+    if (p->kind == Pattern::Kind::Struct && !p->has_rest &&
+        is_open_to(*environment.module, *v.adt, v.is_open))
+        unit.error(p->at, "E0638",
+                   "`..` required with what is marked as non-exhaustive");
     const bool is_union = v.adt->is_union;
     if (is_union && p->kind == Pattern::Kind::Struct &&
         (p->fields.count != 1 || p->has_rest))

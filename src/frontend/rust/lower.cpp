@@ -816,13 +816,21 @@ bool CrateLowering::run()
     Unit &unit = program.unit;
     check_lifetimes(program);
     for (Impl *i : unit.impls)
-        if (!i->module->in_core && i->trait)
+        if (!i->module->in_core && i->trait) {
+            const uint32_t failures = unit.failures(), errors = unit.errors;
+            static_cast<void>(checker.open_impl(*i));
+            i->is_wrong = unit.failures() != failures;
+            i->is_unsaid = i->is_wrong && unit.errors == errors;
+        }
+    for (Impl *i : unit.impls)
+        if (!i->module->in_core && i->trait && !i->is_wrong)
             checker.check_coherence(*i);
     for (Impl *i : unit.refusals)
         if (!i->module->in_core && i->trait)
             checker.check_coherence(*i);
     for (Impl *i : unit.impls)
-        if (!i->module->in_core && !(i->trait && i->trait->is_incoherent)) {
+        if (!i->module->in_core &&
+            (i->is_unsaid || !(i->trait && i->trait->is_incoherent))) {
             checker.check_header(*i);
             checker.check_all_given(i);
             checker.check_impl(*i);

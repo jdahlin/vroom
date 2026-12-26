@@ -212,6 +212,7 @@ TypeSyntax *Parser::type()
         expect(TokenKind::LeftParenthesis);
         OwnedArray<TypeSyntax *> parameters;
         while (!at(TokenKind::RightParenthesis)) {
+            const bool is_left_out = attributes().is_left_out;
             t->convention.is_variadic = take(TokenKind::DotDotDot);
             if (t->convention.is_variadic)
                 break;
@@ -220,7 +221,9 @@ TypeSyntax *Parser::type()
                 advance();
                 advance();
             }
-            parameters.append(type());
+            TypeSyntax *of = type();
+            if (!is_left_out)
+                parameters.append(of);
             if (!take(TokenKind::Comma))
                 break;
         }

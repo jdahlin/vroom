@@ -161,6 +161,7 @@ class Checker
     void check_signature(Function &f);
     bool is_cyclic(const Trait &t);
     void check_trait(Trait &t);
+    Environment open_impl(Impl &i);
     void check_header(Impl &i);
     void check_static(Constant &c);
     bool may_be_in_union(Type *t) const;
@@ -256,6 +257,8 @@ class Checker
     bool check_implementer(const Impl &i, Type *self);
     bool may_be_copy(Location at, Type *t);
     /* t is known at last: a place or a result of it has a size */
+    bool is_undispatched(const Type &t);
+    void require_value_size(Location at, Type *t);
     bool require_size(Location at, Type *t);
     bool require_parts(Location at, Type *t);
     void read_operand(Expression *e);
@@ -424,7 +427,12 @@ class Checker
     OwnedArray<WrittenType> written_types;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */
-    OwnedArray<Pattern *> irrefutable;
+    struct Destructured {
+        Pattern *pattern = nullptr;
+        const Expression *value = nullptr;
+        bool may_fail = false; /* let ... else */
+    };
+    OwnedArray<Destructured> destructured;
     OpenLoop *loops = nullptr;
     /* those around the closure or constant block: a label of theirs is known,
        but not to be left from here */
@@ -449,13 +457,28 @@ inline Type *used_type(const Expression *e)
     return e->type;
 }
 
-/* whether some value of type is matched by none of the patterns
-   (exhaustive.cpp); variant: one that is not, if the value is an enum's */
+/* what patterns are matched with */
+struct Matched {
+    Type *type = nullptr;
+    const Expression *value = nullptr; /* null: a value of its own */
+    bool is_condition = false;         /* it may match nothing */
+};
+
+/* whether some value of the type is matched by none of the patterns, which are
+   in the module `in` (exhaustive.cpp); variant: one that is not, if the value
+   is an enum's */
 enum class Coverage : uint8_t { All, Missing, TooLarge };
 /* b"ab" as [b'a', b'b'] */
 Pattern *bytes_pattern(Unit &unit, const Pattern &p);
-Coverage patterns_cover(Program &program, const OwnedArray<Pattern *> &patterns,
-                        Type *type, const Variant *&missing);
+Coverage patterns_cover(Program &program, const Module &in,
+                        const OwnedArray<Pattern *> &patterns,
+                        const Matched &matched, const Variant *&missing);
+/* the lint unreachable_patterns, for a match */
+void check_reached(Program &program, const Module &in, const List<Arm> &arms,
+                   const Matched &matched);
+/* ... for one pattern alone */
+void check_reached(Program &program, const Module &in, Pattern *p,
+                   const Matched &matched);
 
 } // namespace rust
 #endif

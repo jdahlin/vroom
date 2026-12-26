@@ -1285,7 +1285,8 @@ void FlowBuilder::compound(Expression *e)
     }
     static_cast<void>(value(e->right));
     const uint32_t place = place_of(e->left, Use::Write);
-    event(Event::Copy, place, e->left->at);
+    if (FlowEvent *before = event(Event::Copy, place, e->left->at))
+        before->is_update = true;
     event(Event::Assign, place, e->left->at);
 }
 

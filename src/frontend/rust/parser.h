@@ -55,6 +55,7 @@ struct Attributes {
     bool no_prelude = false;  /* #[no_implicit_prelude] */
     bool may_overlap = false; /* #[marker] */
     bool is_fundamental = false;
+    bool is_open = false; /* #[non_exhaustive] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     /* #[macro_export], #[macro_use] */
@@ -83,6 +84,8 @@ struct Attributes {
     TestCase test;
     /* allow(overflowing_literals) */
     bool allows_overflow = false;
+    /* their ranges are not known yet */
+    List<LintRange> levels;
     uint32_t immediate_bits = 8;
     /* the macro of the first attribute that is one, and those that #[derive]
        names (parse-attribute-macros.cpp) */
@@ -226,6 +229,10 @@ class Parser
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given);
     void inner_attributes(Attributes &given);
+    void lint_level(Attributes &given, LintLevel level);
+    /* the levels are for the tokens from first to last */
+    void keep_levels(const Attributes &given, uint32_t first, uint32_t last);
+    uint32_t item_end() const;
     bool configuration();
     bool is_version_since(std::string_view wanted) const;
     bool target_configuration();

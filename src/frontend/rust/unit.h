@@ -12,6 +12,7 @@
 
 #include "common/attributes.h"
 #include "common/string-index.h"
+#include "lints.h"
 #include "syntax.h"
 
 namespace rust
@@ -229,6 +230,17 @@ class Unit
     std::string_view joined(std::string_view before, std::string_view name,
                             std::string_view after);
     void report_gates();
+    /* ---- lints (lints.cpp) ---- */
+    OwnedArray<LintRange> lint_ranges;
+    OwnedArray<FoundLint> found_lints;
+    VFORMAT(4, 5)
+    void lint(Lint lint, Location at, const char *format, ...);
+    LintLevel level_of(Lint lint, Location at) const;
+    bool is_of_library(Location at) const;
+    /* once all is checked: those that are errors here */
+    void report_lints();
+    /* some crate is #![no_core]: it writes what the library has */
+    bool has_own_core = false;
     bool has_opaque_items = false; /* an impl's `type A = impl B` */
 
     /* the crate; core, alloc and std, the last two null without core's files;
@@ -340,6 +352,7 @@ class Unit
 
   private:
     const SourceText *place_of_source(Location at) const;
+    bool written_level(Lint lint, Location at, LintLevel &level) const;
     void grow_definitions();
     Definitions **definitions_at(const Module *m, Name name) const;
 
@@ -359,6 +372,9 @@ class Unit
 
 /* whether code in `from` may name what is visible so */
 bool sees(const Module *from, Visibility visibility);
+/* is_marked: `of`, or a variant of it, is #[non_exhaustive].  To another crate
+   it may have more than is written */
+bool is_open_to(const Module &from, const Adt &of, bool is_marked);
 
 /* the stand-in core's Rust source */
 /* has_core: the text for the directory of core's own sources, some of which

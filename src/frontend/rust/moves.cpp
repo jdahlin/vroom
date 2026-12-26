@@ -456,6 +456,7 @@ void MoveCheck::check_assignment(uint32_t block, uint32_t at,
     if (p.step == Step::Variable) {
         if (is_captured(*p.local))
             check_mutable(e);
+        p.local->is_changed = p.local->is_changed || state.given.has(e.place);
         if (p.local->is_mutable || !state.given.has(e.place))
             return;
         unit.error(e.at, "E0384",
@@ -501,6 +502,8 @@ uint32_t MoveCheck::shared_part(uint32_t place) const
         const FlowPlace &p = flow.places[id];
         if (p.step == Step::Variable && !is_behind && !p.local->is_mutable)
             return id;
+        if (p.step == Step::Variable && !is_behind)
+            p.local->is_changed = true;
         /* (Fn: what it captures is shared, a `&mut` too) */
         if (p.step == Step::Variable && is_kept(*p.local) &&
             closure->closure->use == Use::Read)

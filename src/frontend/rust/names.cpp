@@ -98,6 +98,11 @@ bool sees(const Module *from, Visibility visibility)
     return visibility.is_public() || is_within(from, visibility.in);
 }
 
+bool is_open_to(const Module &from, const Adt &of, bool is_marked)
+{
+    return is_marked && !from.in_core && from.root() != of.module->root();
+}
+
 /* where both let it be named */
 static Visibility narrower(Visibility a, Visibility b)
 {
@@ -459,6 +464,8 @@ void Collector::adt(Adt *a)
             return;
         /* (made only where all its fields may be named) */
         Visibility made = a->visibility;
+        if (v.is_open)
+            made = narrower(made, {.in = a->module->root()});
         for (const FieldSyntax &f : v.fields)
             made = narrower(made, f.visibility);
         item(a->module, a->name, a->at, Namespace::Value, made).constructor = a;
@@ -553,6 +560,9 @@ void Collector::impl(Impl *i)
         i->trait = nullptr;
         return;
     }
+    i->trait->has_unit =
+        i->trait->has_unit || (i->self_type->kind == TypeSyntax::Kind::Tuple &&
+                               i->self_type->elements.empty());
     i->next_of_trait = i->trait->first_impl;
     i->trait->first_impl = i;
     i->is_default = i->is_default || i->module->root()->may_specialize;

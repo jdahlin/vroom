@@ -91,6 +91,9 @@ Type *Checker::use_variant(Expression *e, Variant *v, Type *of)
         unit.error(e->at, "E0533",
                    "expected value, found struct variant `%.*s`",
                    unit.length_of(v->name), unit.text_of(v->name));
+    else if (is_open_to(*environment.module, *v->adt, v->is_open))
+        unit.error(e->path->last().at, "E0603", "`%.*s` is private",
+                   unit.length_of(v->name), unit.text_of(v->name));
     return of;
 }
 

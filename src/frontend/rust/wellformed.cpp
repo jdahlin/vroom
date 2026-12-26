@@ -319,9 +319,13 @@ void Checker::check_supertraits(const Impl &i, const Environment &in)
                          .trait = in.trait,
                          .module = i.trait->module};
     Unmet missing;
+    Location at = i.self_type->at;
+    const Type *self = TypeTable::known(in.self);
+    if (i.is_derived && self->is(Type::Kind::Adt))
+        at = self->adt->at;
     for (const Path *super : i.trait->supertraits)
         if (!program.bound_holds(*super, in.self, of, missing))
-            unsatisfied(i.self_type->at, missing);
+            unsatisfied(at, missing);
 }
 
 bool names_self(const Unit &unit, const TypeSyntax &syntax)

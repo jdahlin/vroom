@@ -1,9 +1,6 @@
 impls-that-overlap.rs:10:19: error: cannot find type `Vec` in this scope [E0425]
    10 | impl<T> Shown for Vec<T> {}
       |                   ^
-impls-that-overlap.rs:10:5: error: conflicting implementations of trait `Shown` [E0119]
-   10 | impl<T> Shown for Vec<T> {}
-      |     ^
 impls-that-overlap.rs:14:5: error: conflicting implementations of trait `Shown` [E0119]
    14 | impl<T: Own> Shown for &T {}
       |     ^

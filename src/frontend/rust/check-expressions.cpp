@@ -1066,6 +1066,10 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             types.undo(mark);
     }
     const Variant &v = *e->variant;
+    if (is_open_to(*environment.module, *v.adt, v.is_open))
+        unit.error(e->at, "E0639",
+                   "cannot create what is non-exhaustive with a struct "
+                   "expression");
     if (v.adt->is_union && (e->fields.count != 1 || e->left))
         unit.error(e->at, "E0784",
                    "union expressions should have exactly one field");

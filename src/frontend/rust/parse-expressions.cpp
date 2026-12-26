@@ -743,6 +743,7 @@ void Parser::match_of_if(Expression &e)
     arms.append({.pattern = e.left->pattern, .body = e.third});
     arms.append({.pattern = any, .body = e.right});
     e.kind = Expression::Kind::Match;
+    e.is_if = true;
     e.arms = unit.pool.list(arms);
     e.left = e.left->left;
     e.third = e.right = nullptr;
@@ -903,8 +904,10 @@ Expression *Parser::jump()
         e->name_at = current.at;
         advance();
     }
+    /* (`if return { }` lacks its block: the braces are what is returned) */
+    const bool ends_at_brace = no_struct && e->kind != Expression::Kind::Return;
     if (e->kind != Expression::Kind::Continue &&
-        !ends_range(current.kind, no_struct))
+        !ends_range(current.kind, ends_at_brace))
         e->left = binary(precedence::Assign);
     return e;
 }
@@ -951,11 +954,13 @@ Expression *Parser::closure()
     if (!take(TokenKind::OrOr)) {
         expect(TokenKind::Or);
         while (!at(TokenKind::Or) && !at(TokenKind::End)) {
+            const bool is_left_out = attributes().is_left_out;
             Parameter p;
             p.pattern = pattern_alternative();
             if (take(TokenKind::Colon))
                 p.type = type();
-            parameters.append(p);
+            if (!is_left_out)
+                parameters.append(p);
             if (!take(TokenKind::Comma))
                 break;
         }

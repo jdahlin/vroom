@@ -563,8 +563,22 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                            unit.text_of(name));
                 return types.unknown();
             }
+            /* (the impl does not have it: E0046) */
+            if (is_named && !self->has_unknown) {
+                unit.hushed++;
+                return types.unknown();
+            }
         }
-        if (of || path.as_trait)
+        /* (Checker::open_impl: of any generics, whose bounds are not known) */
+        bool is_open = false;
+        for (const Type *argument : in.arguments)
+            is_open = is_open || argument->is(Type::Kind::Unknown);
+        /* (Self::A in an impl that does not have it: E0046) */
+        if (in.trait && of == in.self)
+            is_open = is_open || has_type(*in.trait.trait, last.name);
+        if ((of || path.as_trait) && is_open)
+            unit.hushed++;
+        else if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
         else

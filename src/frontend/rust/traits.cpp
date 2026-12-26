@@ -12,6 +12,8 @@ bool Program::parts_satisfy(Type *t, const Trait &trait, uint32_t derive)
 {
     switch (t->kind) {
     case Type::Kind::Tuple:
+        if (t->arguments.empty() && trait.has_unit)
+            return false;
         break;
     case Type::Kind::Closure: {
         /* (what it captures is known once its function is checked) */
@@ -543,7 +545,8 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
                 continue;
             /* (what Self is may be what is being found out) */
             if (n == scope->known_subjects && !scope->is_converting &&
-                (scope->in.self || !names_self(unit, *p.type))) {
+                (scope->in.self || scope->in.adt ||
+                 !names_self(unit, *p.type))) {
                 scope->is_converting = true;
                 predicate_depth++;
                 scope->subjects[n] =
@@ -936,6 +939,9 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
         found.arguments = general.arguments;
     }
     if (!is) {
+        if (!own->module->in_core && alias_in(*from.trait, name) &&
+            !alias_in(*from.trait, name)->type)
+            unit.hushed++; /* (it is not there: E0046) */
         /* (associated_type_defaults) */
         is = alias_in(*from.trait, name);
         /* (where Self: Sized, of a type without: only what is never made
@@ -1234,10 +1240,12 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
 }
 
 /* what a trait of its own may be for, of &T, Box<T> and Pin<T>, is T */
-Type *Program::inside_fundamental(Type *t) const
+Type *Program::inside_fundamental(Type *t, const Module *own) const
 {
     for (;;) {
         t = TypeTable::known(t);
+        if (own && is_own_type(*t, *own))
+            return t;
         if (t->is(Type::Kind::Reference))
             t = t->element;
         else if (is_box(*t) || is_lang(*t, "pin") ||
@@ -1268,7 +1276,7 @@ bool Program::is_knowable(const TraitRef &wanted) const
         return true;
     bool is_own = trait.module->root() == coherent_in;
     for (Type *argument : wanted.arguments) {
-        const Type *t = inside_fundamental(argument);
+        const Type *t = inside_fundamental(argument, coherent_in);
         if (t->is(Type::Kind::Unknown))
             return false;
         is_own = is_own || is_own_type(*t, *coherent_in);

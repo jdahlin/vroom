@@ -164,6 +164,7 @@ bool names_field(const Variant &v, uint32_t i, const Expression &e);
 class Program
 {
   public:
+    void require_dispatched(const Trait &of, Location at);
     explicit Program(Unit &crate_unit);
 
     Unit &unit;
@@ -368,7 +369,8 @@ class Program
     bool is_knowable(const TraitRef &wanted) const;
     bool is_refused(const TraitRef &wanted);
     Match satisfies_unknown(const TraitRef &wanted);
-    Type *inside_fundamental(Type *t) const;
+    /* ... up to one that is own's, if that is given */
+    Type *inside_fundamental(Type *t, const Module *own = nullptr) const;
     bool is_same_header(Impl &a, Impl &b);
     bool is_part_of(Impl &a, Impl &b);
     void add_implied(const List<Predicate> &all, Type *self,
@@ -592,7 +594,6 @@ class Program
     Type *converted(const TypeSyntax &syntax, const Environment &in);
     Type *bare_object(const TypeSyntax &syntax, const Environment &in);
     Type *converted_object(const TypeSyntax &syntax, const Environment &in);
-    void require_dispatched(const Trait &of, Location at);
     Type *bound_by_super(const TraitRef &from, const ObjectType &which,
                          const TraitRef &owner);
     bool is_dispatched(const Function &f);

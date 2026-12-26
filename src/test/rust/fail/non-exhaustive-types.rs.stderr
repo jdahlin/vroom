@@ -1,0 +1,3 @@
+non-exhaustive-types.rs:3:10: error: unresolved import `sync` [E0432]
+    3 | use std::sync::atomic::Ordering;
+      |          ^

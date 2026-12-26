@@ -159,11 +159,12 @@ void Checker::check_statement(Statement &s)
         return;
     }
     Type *t = nullptr;
+    const uint32_t failures = unit.failures();
     if (!s.value) {
         t = types.unknown();
         if (s.annotation)
             t = written_type(*s.annotation);
-        irrefutable.append(s.pattern);
+        destructured.append({.pattern = s.pattern});
         pattern_scope = scope.size();
         check_pattern(s.pattern, t, Binding::Value);
         for (size_t i = pattern_scope; i < scope.size(); i++)
@@ -194,11 +195,14 @@ void Checker::check_statement(Statement &s)
             unit.error(s.otherwise->at, "E0308",
                        "`else` clause of `let...else` does not diverge");
         ended = before;
-    } else {
-        irrefutable.append(s.pattern);
     }
+    destructured.append({.pattern = s.pattern,
+                         .value = s.value,
+                         .may_fail = s.otherwise != nullptr});
     pattern_scope = scope.size();
     check_matched(s.value, s.pattern, t);
+    for (size_t i = pattern_scope; i < scope.size(); i++)
+        scope[i]->is_doubtful = unit.failures() != failures;
 }
 
 /* ---- if, match ---- */
@@ -397,7 +401,7 @@ Type *Checker::check_for(Expression *e)
     Type *element = for_element(e);
     pattern_scope = outer;
     check_pattern(e->pattern, element, Binding::Value);
-    irrefutable.append(e->pattern);
+    destructured.append({.pattern = e->pattern});
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;
     loops = &open;

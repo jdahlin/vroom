@@ -577,6 +577,96 @@ void Parser::gate_arguments(Name name)
             gate(ahead(n).at, "link_cfg", "link cfg is unstable");
 }
 
+struct LintLevelName {
+    const char *name;
+    LintLevel level;
+};
+static constexpr auto lint_levels = std::to_array<LintLevelName>({
+    {.name = "allow", .level = LintLevel::Allow},
+    {.name = "expect", .level = LintLevel::Expect},
+    {.name = "warn", .level = LintLevel::Warn},
+    {.name = "deny", .level = LintLevel::Deny},
+    {.name = "forbid", .level = LintLevel::Forbid},
+});
+
+static const LintLevelName *lint_level_named(const Unit &unit, Name name)
+{
+    for (const LintLevelName &row : lint_levels)
+        if (unit.is_named(name, row.name))
+            return &row;
+    return nullptr;
+}
+
+/* (unused, clippy::all, reason = "...") */
+void Parser::lint_level(Attributes &given, LintLevel level)
+{
+    if (!at(TokenKind::LeftParenthesis)) {
+        skip_attribute_arguments();
+        return;
+    }
+    advance();
+    OwnedArray<LintRange> levels;
+    for (const LintRange &before : given.levels)
+        levels.append(before);
+    while (!at(TokenKind::End) && !closes(current.kind)) {
+        /* (the one lint that is an error unless it is allowed) */
+        if (level <= LintLevel::Warn)
+            given.allows_overflow =
+                given.allows_overflow || at_word("overflowing_literals");
+        OwnedArray<Lint> named;
+        if (at(TokenKind::Identifier) && !scope->in_core)
+            lints_named(unit, current.name, named);
+        for (const Lint lint : named)
+            levels.append({.lint = lint, .level = level});
+        skip_tree();
+    }
+    expect(TokenKind::RightParenthesis);
+    given.levels = unit.pool.list(levels);
+}
+
+void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
+{
+    const Location from = tokens[first].at;
+    /* (a macro's own tokens: what it is given is somewhere else) */
+    while (last > first && (tokens[last].at.expansion != from.expansion ||
+                            tokens[last].at.at < from.at))
+        last--;
+    for (LintRange r : given.levels) {
+        r.expansion = from.expansion;
+        r.from = from.at;
+        r.to = tokens[last].at.at;
+        unit.lint_ranges.append(r);
+    }
+}
+
+/* the last token of the item, statement, field or arm that is next: a `;`, a
+   `,`, or what closes its braces */
+uint32_t Parser::item_end() const
+{
+    const TokenKind first = tokens[position].kind;
+    /* (these have a value, which may have braces) */
+    const bool has_value =
+        first == TokenKind::Let || first == TokenKind::Static;
+    bool is_arm = false;
+    uint32_t n = position;
+    for (; n < tokens.count; n++) {
+        const TokenKind kind = tokens[n].kind;
+        if (kind == TokenKind::End || closes(kind))
+            return n;
+        if (kind == TokenKind::Semicolon || kind == TokenKind::Comma)
+            return n;
+        is_arm = is_arm || kind == TokenKind::FatArrow;
+        if (!opens(kind))
+            continue;
+        n = closing(n);
+        if (kind == TokenKind::LeftBrace && !has_value &&
+            tokens[n + 1].kind != TokenKind::Else &&
+            tokens[n + 1].kind != TokenKind::FatArrow)
+            return n;
+    }
+    return tokens.count - 1;
+}
+
 /* one attribute, without its #[ ] */
 void Parser::attribute(Attributes &given)
 {
@@ -649,6 +739,7 @@ void Parser::attribute(Attributes &given)
         given.is_main = true;
     } else if (unit.is_named(name, "no_core") && !scope->in_core) {
         scope->root()->has_own_core = true;
+        unit.has_own_core = true;
         given.no_prelude = true;
     } else if (unit.is_named(name, "rustc_no_implicit_bounds")) {
         scope->root()->has_no_implicit_bounds = true;
@@ -663,6 +754,9 @@ void Parser::attribute(Attributes &given)
         given.is_built_in = true;
     } else if (unit.is_named(name, "fundamental")) {
         given.is_fundamental = true;
+    } else if (unit.is_named(name, "non_exhaustive")) {
+        given.is_open = true;
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "pointee")) {
         given.is_pointee = true;
     } else if (unit.is_named(name, "rustc_dump_variances")) {
@@ -677,15 +771,8 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "rustc_intrinsic")) {
         given.is_intrinsic = true;
-    } else if (unit.is_named(name, "allow") || unit.is_named(name, "warn")) {
-        /* (the one lint that is an error unless it is allowed) */
-        advance();
-        while (!at(TokenKind::End) && !closes(current.kind)) {
-            given.allows_overflow =
-                given.allows_overflow || at_word("overflowing_literals");
-            skip_tree();
-        }
-        expect(TokenKind::RightParenthesis);
+    } else if (const LintLevelName *level = lint_level_named(unit, name)) {
+        lint_level(given, level->level);
     } else if (unit.is_named(name, "feature")) {
         expect(TokenKind::LeftParenthesis);
         OwnedArray<Name> features;
@@ -864,6 +951,8 @@ Attributes Parser::attributes()
                 by.to = position;
             }
     }
+    if (!given.levels.empty())
+        keep_levels(given, given.begins, item_end());
     refuse_unknown(given);
     given.is_test = given.is_test && !given.is_left_out;
     if (given.is_test) {
@@ -924,12 +1013,30 @@ void Parser::refuse_unknown(const Attributes &given)
 /* #![...] at the start of a file or `mod m {` */
 void Parser::inner_attributes(Attributes &given)
 {
+    const uint32_t first = position;
     while (at(TokenKind::Hash) && ahead(1).kind == TokenKind::Not) {
         advance();
         advance();
         expect(TokenKind::LeftBracket);
         attribute(given);
         expect(TokenKind::RightBracket);
+    }
+    if (!given.levels.empty()) {
+        uint32_t last = first;
+        while (tokens[last].kind != TokenKind::End &&
+               !closes(tokens[last].kind))
+            if (opens(tokens[last].kind))
+                last = closing(last) + 1;
+            else
+                last++;
+        /* (the crate's: its other files' too) */
+        const bool is_crate = scope == unit.root && !first;
+        keep_levels(given, first, last);
+        for (uint32_t n = 0; is_crate && n < given.levels.count; n++) {
+            LintRange &r = unit.lint_ranges[unit.lint_ranges.size() - 1 - n];
+            r.from = 0;
+            r.to = UINT32_MAX;
+        }
     }
     refuse_unknown(given);
 }
@@ -2088,6 +2195,7 @@ void Parser::structure(Visibility visible, const Attributes &given,
     written.conditions = written_since(conditions_from);
     Variant v{.name = a->name, .at = a->at};
     v.adt = a;
+    v.is_open = given.is_open;
     bool braces = at(TokenKind::LeftBrace);
     has_nonzero = false;
     field_values = nullptr;
@@ -2123,6 +2231,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->derives = given.derives & ~derive::written;
     a->derived = given.derived;
     a->is_enum = true;
+    a->is_open = given.is_open;
     a->representation = given.representation;
     a->at = current.at;
     if (a->representation.packed)
@@ -2141,6 +2250,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         const Attributes own = attributes();
         Variant v;
         v.is_default = own.is_default;
+        v.is_open = own.is_open;
         v.at = current.at;
         v.adt = a;
         v.index = variants.size();

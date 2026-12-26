@@ -37,7 +37,7 @@ void Checker::enter(const Environment &in)
     program.projections.resize(0);
     program.open_constants.resize(0);
     contradictions.resize(0);
-    irrefutable.resize(0);
+    destructured.resize(0);
     closures.resize(0);
     hidden.resize(0);
     open_values.resize(0);
@@ -50,11 +50,34 @@ void Checker::enter(const Environment &in)
     pattern_scope = 0;
 }
 
+/* dyn A of an A that is not dyn compatible */
+bool Checker::is_undispatched(const Type &t)
+{
+    if (!t.is(Type::Kind::Object) || !t.trait)
+        return false;
+    const uint32_t errors = unit.failures();
+    unit.quiet++;
+    program.require_dispatched(*t.trait, {});
+    unit.quiet--;
+    return unit.failures() != errors;
+}
+
+/* a t that a body has a value of */
+void Checker::require_value_size(Location at, Type *t)
+{
+    /* (1.49's core has unsized parameters) */
+    if (!environment.module->in_core)
+        require_size(at, t);
+}
+
 /* a t in a type that is written, where its size matters */
 bool Checker::require_size(Location at, Type *t)
 {
     if (!program.unsized_tail(t) || program.is_said_sized(t))
         return require_parts(at, t);
+    /* (such a type is an error itself) */
+    if (is_undispatched(*TypeTable::known(t)))
+        return false;
     Spelled spelled(types, t);
     unit.error(at, "E0277",
                "the size for values of type `%s` cannot be known at "
@@ -133,6 +156,11 @@ bool Checker::check_body(Type *of)
     const Checking now(program, this);
     uint32_t before = unit.failures();
     const Function &f = *of->function;
+    /* (an impl does not give it: E0046) */
+    if (!f.body) {
+        unit.hushed++;
+        return false;
+    }
     if (f.body->refused) {
         unit.unsupported(f.at, f.body->refused);
         return false;
@@ -153,13 +181,13 @@ bool Checker::check_body(Type *of)
     for (uint32_t i = 0; i < f.opaques.count; i++)
         hidden.append({.syntax = f.opaques[i], .type = environment.opened[i]});
     if (f.result)
-        require_size(f.result->at, result);
+        require_value_size(f.result->at, result);
     in_unsafe = f.is_unsafe;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
         check_pattern(f.parameters[i].pattern, signature.parameters[i],
                       Binding::Value);
-        irrefutable.append(f.parameters[i].pattern);
-        require_size(f.parameters[i].type->at, signature.parameters[i]);
+        destructured.append({.pattern = f.parameters[i].pattern});
+        require_value_size(f.parameters[i].type->at, signature.parameters[i]);
     }
     Type *body = check_block(f.body, result, true);
     /* (a tail expression has been checked against it) */
@@ -254,7 +282,7 @@ void Checker::check_impl_function(const Impl &i, Function *own,
         given.append(program.some_argument(g));
     Type *of_impl =
         program.with_parameters(types.definition(own, unit.pool.list(given)));
-    const uint32_t errors = unit.errors;
+    const uint32_t errors = unit.failures();
     TraitRef trait = program.environment_of(of_impl).trait;
     if (!trait)
         return;
@@ -266,7 +294,7 @@ void Checker::check_impl_function(const Impl &i, Function *own,
     SignatureTypes a = program.signature_of(of_impl);
     SignatureTypes b = program.signature_of(
         types.definition(declared, unit.pool.list(arguments)));
-    if (unit.errors != errors)
+    if (unit.failures() != errors)
         return;
     /* (`-> impl A` of the trait: any type that has A) */
     Environment in = program.environment_of(
@@ -372,17 +400,23 @@ static constexpr auto derived_traits = std::to_array<DerivedTrait>({
     {.flag = derive::Ord, .trait = &Program::order_trait},
 });
 
-void Checker::require_coherent(Impl &i)
+/* what the impl is of, for any generics */
+Environment Checker::open_impl(Impl &i)
 {
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)
         unknown.append(types.unknown());
-    Environment in{
-        .outer = i.generics,
-        .arguments = {.items = unknown.data(), .count = i.generics.count},
-        .module = i.module};
+    Environment in{.outer = i.generics,
+                   .arguments = unit.pool.list(unknown),
+                   .module = i.module};
     in.self = program.self_of(i, in);
     in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
+    return in;
+}
+
+void Checker::require_coherent(Impl &i)
+{
+    const Environment in = open_impl(i);
     if (!in.trait)
         return;
     Type *self = TypeTable::known(in.self);
@@ -415,13 +449,20 @@ void Checker::require_coherent(Impl &i)
 bool Checker::check_orphan(const Impl &i, const TraitRef &from)
 {
     const Module *root = i.module->root();
-    if (i.trait->module->root() == root)
+    if (i.trait->module->root() == root ||
+        (i.trait->module->in_core && unit.has_own_core))
         return true;
-    for (Type *argument : from.arguments) {
-        const Type *t = program.inside_fundamental(argument);
+    for (uint32_t n = 0; n < from.arguments.count; n++) {
+        if (n && i.trait->generics[n - 1].constant)
+            continue;
+        const Type *t = program.inside_fundamental(from.arguments[n], root);
         if (is_own_type(*t, *root))
             return true;
         if (!t->is(Type::Kind::Unknown))
+            continue;
+        /* (what <T as A>::B stands for is not taken for T) */
+        if (!n && i.self_type->path &&
+            (i.self_type->path->of || i.self_type->path->as_trait))
             continue;
         unit.error(i.at, "E0210",
                    "a type parameter must be used as an argument of a type of "
@@ -473,8 +514,9 @@ void Checker::check_overlaps(Impl &i, const Type &self, bool is_allowed)
     for (Impl *other = i.next_of_trait; other && !i.trait->may_overlap;
          other = other->next_of_trait) {
         if ((!is_allowed && other->module->root() != i.module->root()) ||
-            !program.overlaps(i, *other) ||
-            ((i.is_default || other->is_default) &&
+            other->is_wrong || !program.overlaps(i, *other) ||
+            ((i.is_default || other->is_default ||
+              (i.is_negative && i.module->root()->may_specialize)) &&
              (program.is_part_of(i, *other) || program.is_part_of(*other, i))))
             continue;
         /* (a derived one comes after what is written) */
@@ -1001,7 +1043,7 @@ void Checker::finish_cast(Expression *e)
         return;
     bool from_integer = from.is(Type::Kind::Integer);
     bool to_integer = to.is(Type::Kind::Integer);
-    bool good = from.is_number() && to.is_number();
+    bool good = from.is_number() && to.is_number(), is_open = false;
     if (to_integer)
         good = good || from.is(Type::Kind::Bool) ||
                from.is(Type::Kind::Character) || Program::is_plain_enum(from) ||
@@ -1020,15 +1062,20 @@ void Checker::finish_cast(Expression *e)
                has_same_metadata(program, from, to);
     /* (a reference's coercion to the pointer has been tried; one to an array is
        also cast to its elements' pointer) */
+    if (from.is(Type::Kind::Adt))
+        for (const Variant &v : from.adt->variants)
+            is_open = is_open ||
+                      is_open_to(*environment.module, *from.adt, v.is_open);
+    good = good && !is_open;
     if (from.is(Type::Kind::Reference))
         good = to.is(Type::Kind::Pointer) &&
                from.element->is(Type::Kind::Array) &&
                from.element->element == to.element &&
                (from.is_mutable || !to.is_mutable);
-    if (good)
+    if (good || is_undispatched(to))
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if ((to_integer && from.is(Type::Kind::Pointer)) ||
+    if (is_open || (to_integer && from.is(Type::Kind::Pointer)) ||
         (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
         unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
                    source.c_str(), target.c_str());
@@ -1155,13 +1202,26 @@ void Checker::finish_expression(Expression *e)
             unit.unsupported(e->left->at, "a range of this type");
         return;
     }
+    case Expression::Kind::Let:
+        check_reached(program, *environment.module, e->pattern,
+                      {.type = used_type(e->left),
+                       .value = e->left,
+                       .is_condition = true});
+        return;
     case Expression::Kind::Match: {
         OwnedArray<Pattern *> arms;
         for (const Arm &arm : e->arms)
             if (!arm.guard)
                 arms.append(arm.pattern);
         const Variant *missing = nullptr;
-        switch (patterns_cover(program, arms, used_type(e->left), missing)) {
+        const Module &in = *environment.module;
+        const Matched matched{
+            .type = used_type(e->left), .value = e->left, .is_condition = true};
+        if (e->is_if)
+            check_reached(program, in, e->arms[0].pattern, matched);
+        else
+            check_reached(program, in, e->arms, matched);
+        switch (patterns_cover(program, in, arms, matched, missing)) {
         case Coverage::All:
             return;
         case Coverage::TooLarge:
@@ -1867,6 +1927,7 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
     build_flow(program, body, regions, flow);
     unit.quiet--;
     check_moves(program, flow, of_closure);
+    check_unused(program, flow, of_closure);
     check_loans(program, flow, regions);
     check_outlives(program, regions, body);
 }
@@ -1893,6 +1954,7 @@ bool Checker::check_flow()
         body.value = checked_constant->value;
     }
     body.in = &environment;
+    check_reachable(unit, body);
     check_flow(body, nullptr);
     body.function = nullptr;
     body.value = nullptr;
@@ -1900,6 +1962,8 @@ bool Checker::check_flow()
         body.closure = t->closure;
         check_flow(body, t);
     }
+    for (const Local *local : locals)
+        report_unused(unit, *local);
     return unit.errors == before;
 }
 
@@ -2073,8 +2137,9 @@ void Checker::finish_known()
             finish_expression(e);
     }
     for (const Local *local : locals)
-        if (!types.resolve(local->type, true)->has_unknown)
-            require_size(local->at, revealed(local->type));
+        if (!local->is_doubtful &&
+            !types.resolve(local->type, true)->has_unknown)
+            require_value_size(local->at, revealed(local->type));
 }
 
 bool Checker::finish(uint32_t errors_before)
@@ -2131,14 +2196,18 @@ bool Checker::finish(uint32_t errors_before)
     /* (a constant of generic parameters is not known where they are not) */
     const bool may_be_open =
         program.is_for_any && environment.module->root()->has_generic_constants;
+    /* (what else is wrong may be why a type is not known, or has no size) */
+    const bool is_wrong = unit.errors && unit.failures() != errors_before;
     for (Local *local : locals) {
         local->type = revealed(local->type);
-        if (local->type->has_unknown && !may_be_open) {
+        if (local->type->has_unknown && !may_be_open && !is_wrong) {
             unit.error(local->at, "E0282", "type annotations needed for `%.*s`",
                        unit.length_of(local->name), unit.text_of(local->name));
             return false;
         }
     }
+    if (open && !may_be_open && is_wrong)
+        return false;
     if (open && !may_be_open) {
         unit.error(open->at, "E0282", "type annotations needed");
         return false;
@@ -2147,7 +2216,8 @@ bool Checker::finish(uint32_t errors_before)
     for (Pattern *p : patterns)
         finish_pattern(p);
     for (const Local *local : locals)
-        require_size(local->at, local->type);
+        if (!local->is_doubtful)
+            require_value_size(local->at, local->type);
     if (unit.failures() != errors_before)
         return false;
     for (Expression *e : expressions)
@@ -2157,13 +2227,19 @@ bool Checker::finish(uint32_t errors_before)
     Location where;
     if (!settle_hidden(unmet, where))
         unsatisfied(where, unmet);
-    for (Pattern *p : irrefutable) {
+    for (const Destructured &b : destructured) {
         OwnedArray<Pattern *> one;
-        one.append(p);
+        one.append(b.pattern);
         const Variant *missing = nullptr;
-        Type *t = p->type;
-        if (patterns_cover(program, one, t, missing) != Coverage::All)
-            unit.error(p->at, "E0005", "refutable pattern in local binding");
+        Matched matched{.type = b.pattern->type, .value = b.value};
+        if (b.pattern->whole)
+            matched.type = b.pattern->whole;
+        const Module &in = *environment.module;
+        if (!b.may_fail &&
+            patterns_cover(program, in, one, matched, missing) != Coverage::All)
+            unit.error(b.pattern->at, "E0005",
+                       "refutable pattern in local binding");
+        check_reached(program, in, b.pattern, matched);
     }
     /* (most of them are a bound's too, which says more) */
     for (const Contradiction &c : contradictions)
