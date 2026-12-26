@@ -1,6 +1,6 @@
 /*
- * seh-handler-test: runtime/seh-handler.c on any x86-64 or arm64 host, against a stand-in for Windows' unwinder
- * and vcruntime: which handlers are active, and how often an exception object is destroyed, when a handler is
+ * seh-handler-test: runtime/seh-handler.c on an x86-64 Linux host, against a stand-in for Windows'
+ * unwinder and vcruntime: which handlers are active, and how often an exception object is destroyed, when a handler is
  * left by a C++ exception, by another kind of exception (an access violation that a __except
  * recovers from) and by its end.  The unwinding itself is Windows'.
  */

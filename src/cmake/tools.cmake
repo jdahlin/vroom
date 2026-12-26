@@ -126,6 +126,11 @@ vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
 vcc_tool(process-test OBJECTS process_test_main)
 # seh-handler-test: Windows' exception handler (runtime/seh-handler.c) against a stand-in for its unwinder
-vcc_objects(seh_handler_test_main SOURCES test/runtime/seh-handler-test.c)
-vcc_tool(seh-handler-test OBJECTS seh_handler_test_main)
+# (x86-64 Linux alone: the runtime's header has __float128, __int128 and _Float16, which cl and other hosts lack)
+set(seh_handler_test_dep "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  vcc_objects(seh_handler_test_main SOURCES test/runtime/seh-handler-test.c)
+  vcc_tool(seh-handler-test OBJECTS seh_handler_test_main)
+  set(seh_handler_test_dep seh-handler-test)
+endif()
 # vcc: every tool, the default target
