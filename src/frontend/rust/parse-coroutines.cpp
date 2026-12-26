@@ -121,7 +121,7 @@ void Parser::returns_coroutine(Function *f, OwnedArray<TypeSyntax *> &found)
     OwnedArray<Pattern *> taken;
     for (uint32_t i = 0; i < f->parameters.count; i++) {
         std::array<char, 24> name{};
-        snprintf(name.data(), name.size(), "argument#%u", i);
+        snprintf(name.data(), name.size(), "_argument#%u", i);
         const List<char> kept = unit.pool.list(
             name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
         Parameter &p = f->parameters[i];

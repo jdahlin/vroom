@@ -15,11 +15,11 @@ namespace rust
 /* the delimiter that closes the one at `open` (tokenize: there is one) */
 uint32_t Parser::closing(uint32_t open) const
 {
-    uint32_t nested = 0;
+    uint32_t open_ones = 0;
     for (uint32_t i = open; i < tokens.count; i++) {
         if (opens(tokens[i].kind))
-            nested++;
-        else if (closes(tokens[i].kind) && --nested == 0)
+            open_ones++;
+        else if (closes(tokens[i].kind) && --open_ones == 0)
             return i;
     }
     return tokens.count - 1;
@@ -351,6 +351,7 @@ void Parser::macro_definition(const Attributes &given)
     m->at = current.at;
     m->scope = scope;
     m->before = textual;
+    m->inside = nested;
     m->name = identifier();
     m->is_exported = given.is_exported;
     m->allowed = given.allowed;
@@ -395,6 +396,7 @@ void Parser::item_macro(Visibility visible)
     m->at = current.at;
     m->scope = scope;
     m->is_item = true;
+    m->inside = nested;
     m->is_exported = visible.is_public();
     m->name = identifier();
     /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
@@ -896,7 +898,25 @@ bool Parser::at_bang(uint32_t n) const
 
 Stream Parser::here() const
 {
-    return {.tokens = tokens, .position = position, .current = current};
+    return {.tokens = tokens,
+            .position = position,
+            .current = current,
+            .nested = nested};
+}
+
+/* what is read now is what a call became */
+void Parser::nest()
+{
+    expansions++;
+    unit.nestings.append(nested);
+    nested = unit.nestings.size() - 1;
+}
+
+void Parser::note_call(const Path &name)
+{
+    if (!matching && !failed && !scope->in_core)
+        unit.macro_calls.append(
+            {.path = &name, .textual = textual, .inside = nested});
 }
 
 void Parser::go_back(const Stream &to)
@@ -904,6 +924,7 @@ void Parser::go_back(const Stream &to)
     tokens = to.tokens;
     position = to.position;
     current = to.current;
+    nested = to.nested;
     if (failed)
         stop();
 }
@@ -960,7 +981,7 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
     outside = here();
     tokens = unit.pool.list(made);
     go_to(0);
-    expansions++;
+    nest();
     return true;
 }
 
@@ -1033,13 +1054,14 @@ bool Parser::enter_file(const Path &name, bool are_items, Stream &outside)
         unit, file,
         {.edition = scope->edition, .may_have_frontmatter = are_items});
     go_to(0);
-    expansions++;
+    nest();
     return true;
 }
 
 /* a call of a macro that a rule or a predicate says what becomes of */
 bool Parser::enter_call(const Path &name, Stream &outside)
 {
+    note_call(name);
     const MacroRules *m = find_macro(unit, name, textual);
     if (!m && is_selection(name))
         return enter_selection(name, outside);
@@ -1088,7 +1110,7 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     outside = here();
     tokens = unit.pool.list(made);
     go_to(0);
-    expansions++;
+    nest();
     return true;
 }
 

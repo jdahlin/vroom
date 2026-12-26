@@ -530,6 +530,7 @@ class MacroSearch
     {
     }
     const MacroRules *in_module(const Module *m, Name name);
+    void givers(const Module *m, Name name, OwnedArray<MacroGiver> &out);
     /* ... of those that other crates see */
     const MacroRules *exported(const Module *crate, Name name);
     /* the module a path's first `segments` segments name, or null */
@@ -559,6 +560,26 @@ const MacroRules *MacroSearch::in_module(const Module *m, Name name)
         if (d->macro)
             return d->macro;
     return imported(m, name, false);
+}
+
+void MacroSearch::givers(const Module *m, Name name,
+                         OwnedArray<MacroGiver> &out)
+{
+    bool is_named = false;
+    for (const Import *i = m->first_import; i; i = i->next_in_module)
+        if (!i->all && i->name == name)
+            if (const MacroRules *found = imported_by(*i, name, false)) {
+                out.append({.macro = found, .inside = i->inside});
+                is_named = true;
+            }
+    if (const Definitions *d = unit.definitions(m, name))
+        if (d->macro && !is_named)
+            out.append({.macro = d->macro, .inside = d->macro->inside});
+    for (const Import *i = m->first_import; i; i = i->next_in_module)
+        if (i->all)
+            if (const MacroRules *found = imported_by(*i, name, false))
+                out.append(
+                    {.macro = found, .is_glob = true, .inside = i->inside});
 }
 
 /* (of a module: what other crates may use it for) */
@@ -784,6 +805,12 @@ const MacroRules *exported_macro(const Unit &unit, const Module *crate,
                                  Name name)
 {
     return MacroSearch(unit).exported(crate, name);
+}
+
+void macro_givers(const Unit &unit, const Module *m, Name name,
+                  OwnedArray<MacroGiver> &out)
+{
+    MacroSearch(unit).givers(m, name, out);
 }
 
 bool may_be_built_in(const Unit &unit, const Path &path)

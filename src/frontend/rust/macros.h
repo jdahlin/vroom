@@ -95,6 +95,7 @@ struct MacroRules {
     List<Name> allowed; /* unstable features its text may use */
     bool is_exported = false;
     bool is_item = false; /* `macro name`, and no macro_rules! */
+    uint32_t inside = 0;  /* Unit::nestings */
 };
 
 /* #[macro_use] extern crate: the macros that the crate exports are known by
@@ -146,6 +147,14 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
 /* the macro that `crate` lets others see under the name, or null */
 const MacroRules *exported_macro(const Unit &unit, const Module *crate,
                                  Name name);
+/* what gives the name in m, `*`s only where nothing else does */
+struct MacroGiver {
+    const MacroRules *macro = nullptr;
+    bool is_glob = false;
+    uint32_t inside = 0;
+};
+void macro_givers(const Unit &unit, const Module *m, Name name,
+                  OwnedArray<MacroGiver> &out);
 /* whether a path may name one of the language's own */
 bool may_be_built_in(const Unit &unit, const Path &path);
 /* whether a `use` names a macro */

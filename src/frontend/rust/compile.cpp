@@ -386,6 +386,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (!read_conditions(unit, options.configuration) ||
         !find_externals(unit, options, externals))
         return false;
+    unit.nestings.append(0);
     unit.externs = unit.pool.make<Module>();
     unit.library_externs = unit.pool.make<Module>();
     const Sources sources = find_library(unit, options);
@@ -468,7 +469,9 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     }
     if (unit.errors)
         return false;
-    return collect_items(unit);
+    const bool is_right = collect_items(unit);
+    check_ambiguous(unit);
+    return is_right;
 }
 
 int compile(const CompileOptions &options, pp::Context *p,

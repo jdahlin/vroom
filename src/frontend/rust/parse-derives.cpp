@@ -360,7 +360,7 @@ void Parser::written_items(const OwnedArray<uint8_t> &text, Location at)
     const Stream outside = here();
     tokens = unit.pool.list(made);
     go_to(0);
-    expansions++;
+    nest();
     const uint32_t before = unit.impls.size();
     is_deriving = true;
     while (!this->at(TokenKind::End))

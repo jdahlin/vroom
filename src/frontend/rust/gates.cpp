@@ -262,6 +262,15 @@ bool Unit::has_feature(const Module &crate, std::string_view feature) const
     return has;
 }
 
+void Unit::drop_refusals(uint32_t first)
+{
+    uint32_t kept = first;
+    for (uint32_t i = first; i < gated.size(); i++)
+        if (!gated[i].feature.empty())
+            gated[kept++] = gated[i];
+    gated.resize(kept);
+}
+
 void Unit::report_gates()
 {
     for (const Gated &g : gated)

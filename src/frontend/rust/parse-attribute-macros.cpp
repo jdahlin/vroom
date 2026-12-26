@@ -97,7 +97,7 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
     }
     tokens = unit.pool.list(made);
     go_to(0);
-    expansions++;
+    nest();
     return true;
 }
 

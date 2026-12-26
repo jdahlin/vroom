@@ -82,6 +82,7 @@ void UnusedCheck::mark(const FlowEvent &e) const
     const FlowPlace &root = flow.places[root_of(flow, e.place)];
     if (root.step != Step::Variable)
         return;
+    root.local->is_reached = true;
     if (is_use(e)) {
         root.local->is_read = true;
     } else if (e.kind == Event::Assign) {
@@ -199,7 +200,8 @@ void report_unused(Unit &unit, const Local &local)
     else if (!local.is_read)
         unit.lint(Lint::UnusedVariables, local.at, "unused variable: `%.*s`",
                   length, text);
-    if (local.is_mutable && !local.is_changed)
+    /* (what is behind a `return` is not looked at) */
+    if (local.is_mutable && !local.is_changed && local.is_reached)
         unit.lint(Lint::UnusedMut, local.at,
                   "variable does not need to be mutable");
 }

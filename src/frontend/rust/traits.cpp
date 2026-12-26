@@ -116,8 +116,11 @@ void Program::gate_notation(const Module &in, const Trait &t,
 TraitRef Program::convert_trait(const Path &path, Type *self,
                                 const Environment &in, bool infers)
 {
+    const uint32_t before = unit.errors;
     const Trait *t = unit.trait_of_path(path);
     const PathSegment &s = path.last();
+    if (!t && unit.errors != before)
+        return {};
     if (!t) {
         unit.error(s.at, "E0405", "cannot find trait `%.*s`",
                    unit.length_of(s.name), unit.text_of(s.name));

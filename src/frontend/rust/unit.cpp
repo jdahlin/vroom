@@ -214,9 +214,14 @@ Trait *Unit::lang_trait(Name name) const
 
 uint32_t Unit::edition_at(Location at, const Module &in) const
 {
-    if (at.expansion)
-        return expansions[at.expansion].macro->scope->root()->edition;
-    return in.edition;
+    uint32_t edition = in.edition;
+    /* (a macro that a macro defines has the edition of that one) */
+    while (at.expansion) {
+        const MacroRules &by = *expansions[at.expansion].macro;
+        edition = by.scope->root()->edition;
+        at = by.at;
+    }
+    return edition;
 }
 
 Location Unit::outermost_call(Location at) const

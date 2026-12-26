@@ -101,6 +101,7 @@ struct Import {
     bool is_resolved = false;
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
+    uint32_t inside = 0; /* Unit::nestings */
     Definitions *made = nullptr;
     Import *next_in_module = nullptr;
 };
@@ -136,6 +137,14 @@ struct Expansion {
     const MacroRules *macro = nullptr;
     uint32_t outside = 0;
     Location call;
+};
+
+/* a macro called by its name alone, or by a path, looked at again when all is
+   read (ambiguous.cpp) */
+struct MacroCall {
+    const Path *path = nullptr;
+    const MacroRules *textual = nullptr;
+    uint32_t inside = 0;
 };
 
 /* #[define_opaque(A)]: the function or constant whose body says which type a
@@ -231,6 +240,8 @@ class Unit
     std::string_view joined(std::string_view before, std::string_view name,
                             std::string_view after);
     void report_gates();
+    /* ... without what is wrong since there were `first` */
+    void drop_refusals(uint32_t first);
     /* ---- what is not stable (stability.cpp) ---- */
     OwnedArray<StableRange> stable_ranges;
     std::string_view written(Name name) const
@@ -281,6 +292,10 @@ class Unit
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
+    /* the calls of macros, each with the call whose text it is in: 0 is no
+       call.  (An expansion is of one token, and here it is where that is) */
+    OwnedArray<uint32_t> nestings;
+    OwnedArray<MacroCall> macro_calls;
     /* #![no_main] */
     bool no_main = false;
     bool is_library = false;
@@ -442,6 +457,9 @@ Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 bool collect_items(Unit &unit);
+/* ambiguous.cpp: E0659, of macros and of the crates and modules that a `use`
+   begins with */
+void check_ambiguous(Unit &unit);
 
 /* the type is Self::name, or made of it (objects.cpp) */
 bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name);

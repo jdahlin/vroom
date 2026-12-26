@@ -306,7 +306,8 @@ is passed over when there is another; 1.49's library is not asked, since it has 
 promised what the language of today uses.  Not asked yet: `offset_of!` of an enum and
 some attributes.  What an attribute may be on, how often and with which arguments is
 one table, taken from the reference's answers (`attributes.cpp`; a cfg's condition,
-`#[repr]`, `#[link]` and lint names in `attribute-arguments.cpp`).  There are: `macro` items, trait aliases, `auto trait` and negative impls,
+`#[repr]`, `#[link]` and lint names in `attribute-arguments.cpp`).  A macro is found while the crate is read;
+that it could be another one when all of it is there is E0659 (`ambiguous.cpp`).  There are: `macro` items, trait aliases, `auto trait` and negative impls,
 `const trait`, `extern type`, `super let` and `pin!`, `try` blocks, `do yeet`,
 `x.match { }`, `box p`, `deref!(p)` and the patterns of `deref_patterns`,
 `linkage`, `#[thread_local]`, `#[global_allocator]`, specialization with

@@ -117,7 +117,7 @@ bool Parser::is_reserved() const
           "priv", "typeof", "unsized", "virtual", "yield"})
         if (unit.is_named(current.name, word))
             return true;
-    const uint32_t edition = scope->edition;
+    const uint32_t edition = unit.edition_at(current.at, *scope);
     return (edition >= added && unit.is_named(current.name, "try")) ||
            (edition >= added_later && unit.is_named(current.name, "gen"));
 }

@@ -997,6 +997,7 @@ Attributes Parser::attributes(Around around)
     Attributes given;
     clauses = {};
     given.begins = position;
+    const uint32_t gated = unit.gated.size();
     while (at(TokenKind::Hash)) {
         const uint32_t from = position;
         advance();
@@ -1019,6 +1020,9 @@ Attributes Parser::attributes(Around around)
     refuse_unknown(given);
     if (!given.uses.empty())
         check_places(given, place_here(around));
+    /* (nothing is wrong with those of what is not there) */
+    if (given.is_left_out)
+        unit.drop_refusals(gated);
     given.is_test = given.is_test && !given.is_left_out;
     if (given.is_test) {
         if (!matching && !at_macro_call() && !at_function())
@@ -2074,6 +2078,7 @@ void Parser::read_later(UnreadBody made)
     made.position = position;
     made.scope = scope;
     made.textual = textual;
+    made.nested = nested;
     made.expansions = expansions;
     made.depth = depth;
     made.allows_overflow = allows_overflow;
@@ -2608,6 +2613,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
     made.path = unit.pool.make<Path>();
     made.path->at = made.at;
     made.path->scope = made.in = scope;
+    made.inside = nested;
     made.path->is_global = is_global;
     made.path->macro_crate = use_crate;
     made.path->segments = unit.pool.list(prefix);
@@ -2678,6 +2684,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     i->path = unit.pool.make<Path>();
     i->path->at = named.at;
     i->path->scope = i->in = scope;
+    i->inside = nested;
     i->path->is_global = i->path->is_crate = true;
     i->path->segments = unit.pool.list(&named, 1);
     i->visibility = visible;
@@ -2840,6 +2847,7 @@ void Parser::file_module(Module *m, const Attributes &given)
         }
     Parser file(unit, bodies, loaded, m, this);
     file.textual = textual;
+    file.nested = nested;
     file.beside = directory_of(unit, path);
     file.inside = own;
     file.file();
@@ -2853,6 +2861,7 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->at = current.at;
     m->name = identifier();
     m->parent = scope;
+    m->inside = nested;
     m->visibility = visible;
     m->in_core = scope->in_core;
     m->edition = scope->edition;
@@ -3748,7 +3757,8 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
       bodies(function_bodies), source(0), scope(body.scope), outer(nullptr),
       tokens(body.tokens), current(tokens[body.position]),
       position(body.position), depth(body.depth), textual(body.textual),
-      expansions(body.expansions), allows_overflow(body.allows_overflow)
+      nested(body.nested), expansions(body.expansions),
+      allows_overflow(body.allows_overflow)
 {
 }
 

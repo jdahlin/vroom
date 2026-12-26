@@ -311,6 +311,7 @@ struct Module {
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
        (reference.names.preludes.extern) */
     Module *crates = nullptr;
+    uint32_t inside = 0; /* Unit::nestings */
     /* ... its #[macro_use] extern crates, the last first */
     const MacroCrate *macro_crates = nullptr;
     bool allows_overflow = false; /* overflowing_literals, everywhere in it */
@@ -519,6 +520,7 @@ struct Local {
     bool is_doubtful = false;
     /* what is done with it anywhere, for the lints (unused.cpp) */
     bool is_read = false, is_assigned = false, is_changed = false;
+    bool is_reached = false;
     Type *type = nullptr;
     /* the closure whose own it is, or null */
     const Type *closure = nullptr;

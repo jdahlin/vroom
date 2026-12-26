@@ -544,7 +544,11 @@ void Collector::impl(Impl *i)
             add_constant(c);
         return;
     }
+    const uint32_t before = unit.errors;
     i->trait = unit.trait_of_path(*i->trait_path);
+    /* (it is ambiguous, or private) */
+    if (!i->trait && unit.errors != before)
+        return;
     if (!i->trait && i->module->in_core) {
         /* (of a file of core that is not there yet) */
         return;
@@ -875,8 +879,11 @@ void Collector::report(Import &i)
         if (unit.is_named(path.last().name, name) &&
             may_be_built_in(unit, path))
             return;
+    const uint32_t before = unit.errors;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
+    if (unit.errors != before)
+        return;
     if (at >= segments)
         at = segments - 1;
     const PathSegment &s = path.segments[at];

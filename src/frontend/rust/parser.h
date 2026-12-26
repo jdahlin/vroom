@@ -158,6 +158,7 @@ struct Stream {
     List<Token> tokens;
     uint32_t position = 0;
     Token current;
+    uint32_t nested = 0; /* Unit::nestings */
 };
 
 /* #[requires(c)], #[ensures(|result| c)]: at its delimiter */
@@ -180,6 +181,7 @@ struct UnreadBody {
     uint32_t position = 0;
     Module *scope = nullptr;
     const MacroRules *textual = nullptr;
+    uint32_t nested = 0; /* Unit::nestings */
     uint32_t expansions = 0;
     uint32_t depth = 0;
     bool allows_overflow = false;
@@ -518,6 +520,8 @@ class Parser
     bool at_bang(uint32_t n) const;
     Stream here() const;
     void go_back(const Stream &to);
+    void nest();
+    void note_call(const Path &name);
     bool expand(const MacroRules &called, const Path &name, Stream &outside);
     bool expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
                       Location call, OwnedArray<Token> &made);
@@ -586,6 +590,7 @@ class Parser
     uint32_t constant_blocks = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
+    uint32_t nested = 0; /* Unit::nestings */
     /* the calls this is in what they became of */
     /* what is read is written for a #[derive(...)] */
     bool is_deriving = false;

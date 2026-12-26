@@ -414,6 +414,7 @@ Expression *Parser::built_in_macro(Path *name)
 {
     Name macro = name->last().name;
     Expression *call = make(Expression::Kind::Tuple, name->at);
+    note_call(*name);
     if (!may_be_built_in(unit, *name)) {
         unknown_macro(*name);
         stop();
