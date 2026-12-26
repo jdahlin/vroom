@@ -921,7 +921,7 @@ Checked Substitution::block_function(Function pattern)
                         .instantiated_block_function(pattern, **returns, *made);
     if (!function)
         return function.failure();
-    bindings.append({.from = pattern, .to = *function});
+    rename(pattern, *function);
     return done;
 }
 
