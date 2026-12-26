@@ -1113,7 +1113,7 @@ uint32_t ast_builder_x86_generic(cc::Unit *unit, const char *name,
                                  const uint32_t *values, uint32_t n)
 {
     cc::Context *c = cc::context_of(unit);
-    return cc::x86_generic_build(c, name, values, n, 0);
+    return cc::lane_generic_build(c, name, values, n, 0);
 }
 
 /* the node an operand stands for: a constant itself, a value by a local of

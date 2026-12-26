@@ -155,9 +155,9 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
 CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc);
 CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
                                   uint32_t loc);
-CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
-                                      const uint32_t *values, uint32_t n,
-                                      uint32_t loc);
+CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
+                                       const uint32_t *values, uint32_t n,
+                                       uint32_t loc);
 CC_PRIVATE uint32_t builtin_elementwise_abs_build(cc::Context *c,
                                                   const cc::Builtin *b,
                                                   uint32_t loc);
@@ -768,11 +768,11 @@ CC_PRIVATE uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind,
                                            unsigned imm, const uint32_t *args,
                                            cc::AstQualifiedType result,
                                            uint32_t loc);
-CC_PRIVATE uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
-                                         const uint32_t *args, uint32_t n,
-                                         unsigned lanes, unsigned bytes,
-                                         cc::AstQualifiedType result,
-                                         uint32_t loc);
+CC_PRIVATE uint32_t lanes_body_build(cc::Context *c, const char *op,
+                                     const uint32_t *args, uint32_t n,
+                                     unsigned lanes, unsigned bytes,
+                                     bool integer, cc::AstQualifiedType result,
+                                     uint32_t loc);
 CC_PRIVATE uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
                                        cc::AstQualifiedType result,
                                        uint32_t loc);

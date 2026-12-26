@@ -232,18 +232,18 @@ CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
     return cc::builtin_node_new(c, cc::CcBuiltinX86Stencil, rt, loc, args);
 }
 
-/* clang's type-generic vector builtins that are stencils of x86-64 here
-   (tools/gen-x86stencils.py, GENERIC): the row is that of the first operand's
-   shape; the result is of its type, a reduction's of its element's */
-CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
-                                      const uint32_t *values, uint32_t n,
-                                      uint32_t loc)
+/* clang's type-generic vector builtins: on x86-64 a stencil
+   (tools/gen-x86stencils.py, GENERIC), whose row is that of the first
+   operand's shape, else a scalar operation per lane; the result is of the
+   first operand's type, a reduction's of its element's */
+CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
+                                       const uint32_t *values, uint32_t n,
+                                       uint32_t loc)
 {
     cc::IdList args;
     cc::id_list_init(c, &args);
-    if (!CC_X86_64(c) || !n) {
-        cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
-                         name);
+    if (!n) {
+        cc::builtin_arity_check(c, loc, 1, &args);
         return cc::node_error_new(c, loc);
     }
     /* the operands in their own types: no integer promotion */
@@ -268,31 +268,35 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
-    /* (an integer operation x86-64 has no lane instruction for: lane by
-       lane) */
-    if (width && kind == 'i') {
-        auto bytes = static_cast<unsigned>(cc::type_size(c, element));
-        cc::AstQualifiedType lanes_result = t;
-        if (strstr(name, "reduce"))
-            lanes_result = element;
-        uint32_t body =
-            cc::x86_lanes_body_build(c, name + 10, args.data(), args.size(),
-                                     width / bytes, bytes, lanes_result, loc);
-        if (body)
-            return body;
-    }
-    const cc::Builtin *found = cc::builtin_stencil_named(shaped.data());
+    bool integer = kind == 'i';
+    auto bytes = static_cast<unsigned>(cc::type_size(c, element));
+    const cc::Builtin *found = nullptr;
+    if (CC_X86_64(c))
+        found = cc::builtin_stencil_named(shaped.data());
     /* a scalar's square root with no stencil (x87's long double:
        llvm-libc's fputil::sqrt<long double> in V8): the target's own square
        root instruction, as clang's fsqrt; it sets no errno, as the builtin
        does not */
     if (!found && !width && n == 1 &&
         !strcmp(name, "__builtin_elementwise_sqrt") &&
-        cc::type_is_float(c, t) && AST_TYPE_KIND(c, t) != cc::AstTypeFloat128) {
+        cc::type_is_float(c, t) && (CC_X86_64(c) || bytes < 16) &&
+        AST_TYPE_KIND(c, t) != cc::AstTypeFloat128) {
         cc::IdList one;
         cc::id_list_init(c, &one);
         cc::id_list_append(&one, args[0]);
         return cc::builtin_node_new(c, cc::CcBuiltinFastSqrt, t, loc, &one);
+    }
+    /* (no stencil, or an integer operation x86-64 has no lane instruction
+       for) */
+    if (!found || (width && integer)) {
+        cc::AstQualifiedType lanes_result = t;
+        if (strstr(name, "reduce"))
+            lanes_result = element;
+        uint32_t body = cc::lanes_body_build(c, name + 10, args.data(),
+                                             args.size(), width / bytes, bytes,
+                                             integer, lanes_result, loc);
+        if (body)
+            return body;
     }
     if (!found) {
         cc::report_error(c, loc, "'%s' of this operand type is not supported",

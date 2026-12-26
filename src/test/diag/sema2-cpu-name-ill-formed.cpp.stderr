@@ -1,0 +1,13 @@
+sema2-cpu-name-ill-formed.cpp:7:13: warning: invalid cpu feature string for builtin
+    7 |     int a = __builtin_cpu_supports("no-such-cpu");
+      |             ^
+sema2-cpu-name-ill-formed.cpp:12:13: error: invalid cpu name for builtin [expr.call]
+   12 |     int c = __builtin_cpu_is("no-such-cpu");
+      |             ^
+sema2-cpu-name-ill-formed.cpp:16:5: warning: invalid cpu feature string for builtin
+   16 |     __builtin_cpu_supports("bogus");
+      |     ^
+sema2-cpu-name-ill-formed.cpp:18:5: error: invalid cpu name for builtin [expr.call]
+   18 |     __builtin_cpu_is("bogus");
+      |     ^
+2 warnings and 2 errors generated.

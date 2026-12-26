@@ -975,8 +975,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   destination overflow. The current default-mode Clang 23 cast likewise
   ignores the environment; its `-frounding-math` wide cast fails in the
   backend, so use exact IEEE expectations rather than that failed oracle.
-- [ ] **Builtins**: doc/PLAN-builtins.md; `src/scripts/vcc-builtins.py` lists clang's that vcc does not know, and
-  `src/test/builtins/consistency-failures.txt` the known inconsistencies (22 lines).
+- [ ] **Builtins**: doc/PLAN-builtins.md; `src/scripts/vcc-builtins.py` lists clang's that vcc does not know;
+  `known_gaps` of `src/bin/vtest/suite-builtin-consistency.cpp` the inconsistencies.
+- [ ] **T-cxx-ms-abi  `ms_abi` functions in C++** (x86-64): sema2 refuses the attribute `ms_abi`, and has no
+  `__builtin_ms_va_list`, `__builtin_ms_va_start`, `__builtin_ms_va_copy` or `__builtin_ms_va_end`; the C front end
+  has them all.  *Validate:* a run test that sums a variadic `ms_abi` function's arguments, and
+  `vtest builtin-consistency` without its `known_gaps`.
 - [ ] **SVE in the front end**: `arm_sve.h` has what PostgreSQL's popcount uses.  Left: tuples, the other element types, `_m`
   and `_z` forms, operators on sizeless vectors, sizeless arguments and results (refused), and a check that an
   intrinsic is called in a function with `target("+sve")`.

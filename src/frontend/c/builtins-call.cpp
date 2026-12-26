@@ -248,13 +248,13 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinStdcRotl:
     case cc::CcBuiltinStdcRotr:
         return cc::builtin_rotate_build(c, b, loc);
-    case cc::CcBuiltinX86Generic: {
+    case cc::CcBuiltinLaneGeneric: {
         cc::IdList operands;
         cc::builtin_arguments_parse(c, &operands);
         for (auto &operand : operands)
             operand = cc::conversion_decay(c, operand);
-        return cc::x86_generic_build(c, b->name, operands.data(),
-                                     operands.size(), loc);
+        return cc::lane_generic_build(c, b->name, operands.data(),
+                                      operands.size(), loc);
     }
     case cc::CcBuiltinNondeterministic: {
         /* any value of the operand's type: its own */

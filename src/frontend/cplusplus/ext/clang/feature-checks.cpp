@@ -210,6 +210,11 @@ int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
         ((length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
          (length > 14 && !memcmp(name, "__builtin_arm_", 14))))
         return 0;
+    /* and these are x86-64's */
+    if (b.x86_64 && !b.microsoft_abi &&
+        ((length == 18 && !memcmp(name, "__builtin_cpu_init", 18)) ||
+         (length == 16 && !memcmp(name, "__builtin_cpu_is", 16))))
+        return 1;
     return answer(b, CheckKind::Builtin, name, length);
 }
 

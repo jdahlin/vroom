@@ -142,7 +142,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
     size_t n = strlen(text);
     uint32_t count = 0;
 
-    /* (a longer body, x86_lanes_body_build's: on the heap) */
+    /* (a longer body, lanes_body_build's: on the heap) */
     if (n >= cc::BodyTextMax || lex::scratch_size(n) > sizeof small_scratch) {
         src = static_cast<char *>(calloc(n + 160, 1));
         toks = static_cast<lex::Token *>(calloc(n + 2, sizeof *toks));
@@ -589,26 +589,44 @@ uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
 
 namespace cc
 {
-/* clang's type-generic integer vector builtins x86-64's code generator has
- * no instruction for (__builtin_elementwise_popcount, bitreverse, clzg,
- * ctzg, fshl, fshr; __builtin_reduce_mul): a body of one scalar operation
- * per lane, in the lane's unsigned type, as LLVM expands them.  op names the
- * builtin without its prefix; args[0] is a vector of lanes lanes of bytes
- * bytes; 0 when op is none of them. */
-uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
-                              const uint32_t *args, uint32_t n, unsigned lanes,
-                              unsigned bytes, cc::AstQualifiedType result,
-                              uint32_t loc)
+/* clang's type-generic vector builtins with no instruction of their own in the
+ * code generator (__builtin_elementwise_popcount, bitreverse, clzg, ctzg, fshl,
+ * fshr, fma, sqrt; __builtin_reduce_mul): a body of one scalar operation per
+ * lane, an integer's in the lane's unsigned type, as LLVM expands them.  op
+ * names the builtin without its prefix; args[0] is a vector of lanes lanes of
+ * bytes bytes, or with no lanes one scalar; 0 when op is none of them. */
+uint32_t lanes_body_build(cc::Context *c, const char *op, const uint32_t *args,
+                          uint32_t n, unsigned lanes, unsigned bytes,
+                          bool integer, cc::AstQualifiedType result,
+                          uint32_t loc)
 {
     static std::array<const char *const, 3> names = {"__a", "__b", "__c"};
     static std::array<const char *const, 9> unsigned_types = {
         "", "unsigned char",     "unsigned short", "", "unsigned int", "", "",
         "", "unsigned long long"};
-    if (bytes > 8 || !unsigned_types[bytes][0] || n > 3 || lanes > 64)
+    if (n > 3 || lanes > 64)
         return 0;
-    const char *u = unsigned_types[bytes];
+    /* the C library's suffix of the lane's floating type */
+    const char *suffix = "";
+    const char *u = "";
+    if (integer) {
+        if (bytes > 8 || !unsigned_types[bytes][0])
+            return 0;
+        u = unsigned_types[bytes];
+    } else if (bytes == 4) {
+        suffix = "f";
+    } else if (bytes == 16) {
+        suffix = "l";
+    } else if (bytes != 8) {
+        return 0;
+    }
+    const char *reg = "d";
+    if (bytes == 4)
+        reg = "s";
     unsigned bits = 8 * bytes;
     bool reduce = !strcmp(op, "reduce_mul");
+    if (reduce && !lanes)
+        return 0;
     std::array<char, 256> lane;
     char *text = static_cast<char *>(malloc(64 * 256 + 256));
     size_t at = 0;
@@ -618,51 +636,78 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     if (reduce)
         at += static_cast<size_t>(
             snprintf(text, 256, "((__typeof__(__a[0]))(1ull"));
-    else
+    else if (lanes)
         at += static_cast<size_t>(snprintf(text, 256, "((__typeof__(__a)){"));
-    for (unsigned i = 0; i < lanes; i++) {
+    else
+        at += static_cast<size_t>(snprintf(text, 256, "((__typeof__(__a))("));
+    unsigned count = lanes;
+    if (!lanes)
+        count = 1;
+    for (unsigned i = 0; i < count; i++) {
         int w = -1;
+        /* the lane of each argument */
+        std::array<char, 8> x = {};
+        if (lanes)
+            snprintf(x.data(), x.size(), "[%u]", i);
+        const char *l = x.data();
+        if (i && !reduce)
+            text[at++] = ',';
         if (reduce)
-            w = snprintf(lane.data(), sizeof lane, " * (%s)__a[%u]", u, i);
-        else if (!strcmp(op, "elementwise_popcount"))
+            w = snprintf(lane.data(), sizeof lane, " * (%s)__a%s", u, l);
+        else if (!integer && !strcmp(op, "elementwise_fma") && n == 3 &&
+                 bytes < 16 && !CC_X86_64(c))
+            /* (arm64's instruction: the program needs no libm for it) */
             w = snprintf(lane.data(), sizeof lane,
-                         "__builtin_popcountll((%s)__a[%u]),", u, i);
-        else if (!strcmp(op, "elementwise_bitreverse"))
+                         "({ __typeof__(__a%s + 0) __r; __asm__(\"fmadd "
+                         "%%%s0, %%%s1, %%%s2, %%%s3\" : \"=w\"(__r) : "
+                         "\"w\"(__a%s), \"w\"(__b%s), \"w\"(__c%s)); __r; })",
+                         l, reg, reg, reg, reg, l, l, l);
+        else if (!integer && !strcmp(op, "elementwise_fma") && n == 3)
             w = snprintf(lane.data(), sizeof lane,
-                         "__builtin_bitreverse%u((%s)__a[%u]),", bits, u, i);
+                         "__builtin_fma%s(__a%s, __b%s, __c%s)", suffix, l, l,
+                         l);
+        else if (!integer && !strcmp(op, "elementwise_sqrt") && n == 1 &&
+                 !lanes && bytes == 16)
+            w = snprintf(lane.data(), sizeof lane, "__builtin_sqrtl(__a)");
+        else if (!integer && !strcmp(op, "elementwise_sqrt") && n == 1 && lanes)
+            w = snprintf(lane.data(), sizeof lane,
+                         "__builtin_elementwise_sqrt(__a%s)", l);
+        else if (!integer)
+            w = -1;
+        else if (!strcmp(op, "elementwise_popcount") && n == 1)
+            w = snprintf(lane.data(), sizeof lane,
+                         "__builtin_popcountll((%s)__a%s)", u, l);
+        else if (!strcmp(op, "elementwise_bitreverse") && n == 1)
+            w = snprintf(lane.data(), sizeof lane,
+                         "__builtin_bitreverse%u((%s)__a%s)", bits, u, l);
         else if (!strcmp(op, "elementwise_clzg") && n == 1)
             w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
-                         "%u,",
-                         u, i, u, i, 64 - bits, bits);
-        else if (!strcmp(op, "elementwise_clzg"))
+                         "(%s)__a%s ? __builtin_clzll((%s)__a%s) - %u : %u", u,
+                         l, u, l, 64 - bits, bits);
+        else if (!strcmp(op, "elementwise_clzg") && n == 2)
             w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
-                         "__b[%u],",
-                         u, i, u, i, 64 - bits, i);
+                         "(%s)__a%s ? __builtin_clzll((%s)__a%s) - %u : __b%s",
+                         u, l, u, l, 64 - bits, l);
         else if (!strcmp(op, "elementwise_ctzg") && n == 1)
             w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : %u,", u,
-                         i, u, i, bits);
-        else if (!strcmp(op, "elementwise_ctzg"))
+                         "(%s)__a%s ? __builtin_ctzll((%s)__a%s) : %u", u, l, u,
+                         l, bits);
+        else if (!strcmp(op, "elementwise_ctzg") && n == 2)
             w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : "
-                         "__b[%u],",
-                         u, i, u, i, i);
+                         "(%s)__a%s ? __builtin_ctzll((%s)__a%s) : __b%s", u, l,
+                         u, l, l);
         else if (!strcmp(op, "elementwise_fshl") && n == 3)
             w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__c[%u] %% %u ? (%s)((%s)__a[%u] << (%s)__c[%u] "
-                         "%% %u | (%s)__b[%u] >> (%u - (%s)__c[%u] %% %u)) : "
-                         "__a[%u],",
-                         u, i, bits, u, u, i, u, i, bits, u, i, bits, u, i,
-                         bits, i);
+                         "(%s)__c%s %% %u ? (%s)((%s)__a%s << (%s)__c%s "
+                         "%% %u | (%s)__b%s >> (%u - (%s)__c%s %% %u)) : __a%s",
+                         u, l, bits, u, u, l, u, l, bits, u, l, bits, u, l,
+                         bits, l);
         else if (!strcmp(op, "elementwise_fshr") && n == 3)
             w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__c[%u] %% %u ? (%s)((%s)__b[%u] >> (%s)__c[%u] "
-                         "%% %u | (%s)__a[%u] << (%u - (%s)__c[%u] %% %u)) : "
-                         "__b[%u],",
-                         u, i, bits, u, u, i, u, i, bits, u, i, bits, u, i,
-                         bits, i);
+                         "(%s)__c%s %% %u ? (%s)((%s)__b%s >> (%s)__c%s "
+                         "%% %u | (%s)__a%s << (%u - (%s)__c%s %% %u)) : __b%s",
+                         u, l, bits, u, u, l, u, l, bits, u, l, bits, u, l,
+                         bits, l);
         if (w < 0) {
             free(text);
             return 0;
@@ -670,10 +715,10 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
         memcpy(text + at, lane.data(), static_cast<size_t>(w));
         at += static_cast<size_t>(w);
     }
-    if (reduce) {
-        memcpy(text + at, "))", 3);
-    } else {
+    if (lanes && !reduce) {
         memcpy(text + at, "})", 3);
+    } else {
+        memcpy(text + at, "))", 3);
     }
     std::array<uint32_t, 3> pre = {0, 0, 0};
     cc::scope_open(c);

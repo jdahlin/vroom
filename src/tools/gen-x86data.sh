@@ -43,6 +43,8 @@ sed -n 's/^	{ "\([^"]*\)", "\([^"]*\)", .*/\1(\2/p' $D/ppdata.inc >> $T/lit
 {
 	grep -rhoE '[A-Za-z_][A-Za-z_0-9]*' $INC 2>/dev/null
 	sed 's/^[^(]*(//' $T/lit
+	# what builtin_is_known (frontend/c/builtins-registry.cpp) leaves to these rows
+	printf '%s\n' __builtin_cpu_init __builtin_cpu_is __builtin_ms_va_copy __builtin_ms_va_end __builtin_ms_va_start
 } | LC_ALL=C sort -u > $T/ids0
 $CL $FX -dM -E -x c /dev/null | awk '{ sub(/\(.*/, "", $2); print $2 }' | LC_ALL=C sort -u > $T/macros
 LC_ALL=C comm -23 $T/ids0 $T/macros | grep -vE '^(__has_|__is_target_|__building_module$|_Pragma$|defined$|__FILE__$|__LINE__$|__COUNTER__$|__DATE__$|__TIME__$|__TIMESTAMP__$|__BASE_FILE__$|__FILE_NAME__$|__INCLUDE_LEVEL__$|__is_identifier$)' > $T/ids

@@ -10,9 +10,10 @@
 //
 // and asserts the invariants: claimed-not-callable, c-only-callable, not-compiled, crash (a signal ends
 // the case), constexpr-claimed-not-folded, constexpr-folds-unclaimed, fold-c-only, fold-cxx-only.
-// The violations that exist today are src/test/builtins/consistency-failures.txt, one line per
-// `INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what v++ said]`; the suite fails on a violation not listed and
-// on a listed one that no longer happens (fix it, then `vtest builtin-consistency --bless`).
+// What the C front end's __has_builtin does not claim has no invariant between the languages: C is not
+// asked for a C++ builtin, nor C++ for one clang has none of.  The violations that exist today are
+// known_gaps below, each with its item of TODO.md; the suite fails on another one, and on one of them that
+// no longer happens.
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
 #include "collector.h"
@@ -63,13 +64,26 @@ struct ConsistencyContext {
     common::vector<Row> rows;
     common::vector<Sample> samples;
     common::vector<char *>
-        cxx_only_folds;           /* VFOLD_CXX rows of builtin-fold.inc */
-    common::vector<char *> known; /* the lines of consistency-failures.txt */
-    std::array<common::vector<Found>, 2> blessed;
-    bool bless = false;
+        cxx_only_folds; /* VFOLD_CXX rows of builtin-fold.inc */
 };
 
 ConsistencyContext consistency;
+
+/* a violation that exists today: INVARIANT NAME LANGUAGE/TARGET[/LEVEL], and
+   its item of TODO.md */
+struct KnownGap {
+    const char *key = nullptr;
+    const char *bug = nullptr;
+};
+
+const auto known_gaps = std::to_array<KnownGap>({
+    {.key = "c-only-callable __builtin_ms_va_copy c++/x86_64",
+     .bug = "T-cxx-ms-abi"},
+    {.key = "c-only-callable __builtin_ms_va_end c++/x86_64",
+     .bug = "T-cxx-ms-abi"},
+    {.key = "c-only-callable __builtin_ms_va_start c++/x86_64",
+     .bug = "T-cxx-ms-abi"},
+});
 
 const std::array<const char *, 2> targets = {"aarch64-linux-gnu",
                                              "x86_64-linux-gnu"};
@@ -912,7 +926,12 @@ void probe(int target, const char *language, int level, bool syntax,
 
 char *special_wrapper(int index, const char *params, const char *call)
 {
-    return text_format("void f%d(%s) { %s; }", index, params, call);
+    /* (a Microsoft va_list is started in a function of that convention) */
+    const char *convention = "";
+    if (strstr(call, "__builtin_ms_va_start("))
+        convention = "__attribute__((ms_abi)) ";
+    return text_format("%svoid f%d(%s) { %s; }", convention, index, params,
+                       call);
 }
 
 struct Has {
@@ -1115,7 +1134,8 @@ void observe_target(int target, common::vector<Found> *found)
         }
     }
     for (int i = 0; i < count; i++)
-        if (callable_flags[i] && !callable_flags[count + i])
+        if (callable_flags[i] && !callable_flags[count + i] &&
+            has[0][consistency.samples[i].row].builtin)
             found_add(found, "c-only-callable", consistency.samples[i].name,
                       text_format("c++/%s", shortname), calls[1][0][i].detail);
     for (size_t l = 0; l < 2; l++)
@@ -1162,20 +1182,11 @@ void observe_target(int target, common::vector<Found> *found)
         if (c == 1)
             found_add(found, "fold-c-only", consistency.samples[i].name,
                       text_format("c++/%s", shortname), nullptr);
-        else if (!cxx_only_fold(consistency.samples[i].name))
+        else if (has[0][consistency.samples[i].row].builtin &&
+                 !cxx_only_fold(consistency.samples[i].name))
             found_add(found, "fold-cxx-only", consistency.samples[i].name,
                       text_format("c/%s", shortname), nullptr);
     }
-}
-
-/* the key of a line of the known list: the part before ` # ` */
-char *known_key(const char *line)
-{
-    const char *hash = strstr(line, " # ");
-    size_t n = strlen(line);
-    if (hash)
-        n = static_cast<size_t>(hash - line);
-    return text_format("%.*s", static_cast<int>(n), line);
 }
 
 bool key_has_target(const char *key, const char *shortname)
@@ -1207,36 +1218,31 @@ char *judge_consistency(void *, const Instance &instance)
     common::vector<Found> found;
     observe_target(index, &found);
     const char *shortname = shorts[static_cast<size_t>(index)];
-    if (consistency.bless) {
-        for (int i = 0; i < std::ssize(found); i++)
-            consistency.blessed[static_cast<size_t>(index)].push_back(found[i]);
-        return nullptr;
-    }
     char *problems = nullptr;
     int bad = 0;
     for (int i = 0; i < std::ssize(found) && bad < 20; i++) {
         bool listed = false;
-        for (int k = 0; k < std::ssize(consistency.known); k++)
-            if (!strcmp(known_key(consistency.known[k]), found[i].key))
+        for (const KnownGap &gap : known_gaps)
+            if (!strcmp(gap.key, found[i].key))
                 listed = true;
         if (!listed) {
-            problem_add(&problems, text_format("NEW %s", found[i].key));
+            problem_add(&problems,
+                        text_format("%s: %s", found[i].key, found[i].detail));
             bad++;
         }
     }
-    for (int k = 0; k < std::ssize(consistency.known) && bad < 20; k++) {
-        char *key = known_key(consistency.known[k]);
-        if (!key_has_target(key, shortname))
+    for (const KnownGap &gap : known_gaps) {
+        if (!key_has_target(gap.key, shortname))
             continue;
         bool now = false;
         for (int i = 0; i < std::ssize(found); i++)
-            if (!strcmp(found[i].key, key))
+            if (!strcmp(found[i].key, gap.key))
                 now = true;
-        if (!now) {
+        if (!now)
             problem_add(&problems,
-                        text_format("STALE %s (passes now: --bless)", key));
-            bad++;
-        }
+                        text_format("%s passes now: remove it from known_gaps "
+                                    "(%s)",
+                                    gap.key, gap.bug));
     }
     return problems;
 }
@@ -1283,7 +1289,6 @@ bool table_read(const char *path)
 int run_consistency(const Host &h, const Options &o)
 {
     consistency.root = text_dup(h.source_root);
-    consistency.bless = o.bless;
     char *scratch = text_format("%s/build", h.source_root);
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
@@ -1326,70 +1331,11 @@ int run_consistency(const Host &h, const Options &o)
         }
         line = next;
     }
-    char *failures = text_format(
-        "%s/src/test/builtins/consistency-failures.txt", h.source_root);
-    size_t length = 0;
-    char *text = file_text(failures, &length);
-    if (!text) {
-        fprintf(stderr, "cannot read %s\n", failures);
-        return 1;
-    }
-    for (char *line = text; line && *line;) {
-        char *eol = strchr(line, '\n');
-        char *next = nullptr;
-        if (eol) {
-            *eol = 0;
-            next = eol + 1;
-        }
-        if (*line && *line != '#')
-            consistency.known.push_back(line);
-        line = next;
-    }
     Collector collector;
     collector.test("arm64");
     collector.test("x86_64");
-    int status = collector_run("builtin-consistency", collector,
-                               judge_consistency, nullptr, o, !o.bless);
-    if (o.bless && !o.list) {
-        common::vector<Found> all;
-        for (auto &t : consistency.blessed)
-            for (int i = 0; i < std::ssize(t); i++)
-                all.push_back(t[i]);
-        /* sorted as the tuple (invariant, name, tag): the key text orders the same */
-        for (int a = 1; a < std::ssize(all); a++)
-            for (int b = a; b > 0 && strcmp(all[b - 1].key, all[b].key) > 0;
-                 b--) {
-                Found t = all[b];
-                all[b] = all[b - 1];
-                all[b - 1] = t;
-            }
-        FILE *f = fopen(failures, "wb");
-        if (!f)
-            return 1;
-        fputs("# Known violations of vtest builtin-consistency: "
-              "INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vxx said].\n"
-              "# The suite fails on a violation not listed here and on a "
-              "listed one that no longer happens: fix it, then\n"
-              "# `vtest builtin-consistency --bless` in the same commit. "
-              " Never add a line to hide a regression.\n"
-              "# The text after # is informational and not compared.\n",
-              f);
-        for (int i = 0; i < std::ssize(all); i++) {
-            char *detail = text_dup(all[i].detail);
-            for (char *p = detail; *p; p++)
-                if (*p == '\n')
-                    *p = ' ';
-            if (strlen(detail) > 150)
-                detail[150] = 0;
-            if (*detail)
-                fprintf(f, "%s # %s\n", all[i].key, detail);
-            else
-                fprintf(f, "%s\n", all[i].key);
-        }
-        fclose(f);
-        return 0;
-    }
-    return status;
+    return collector_run("builtin-consistency", collector, judge_consistency,
+                         nullptr, o, true);
 }
 
 Suite consistency_suite = {.name = "builtin-consistency",
