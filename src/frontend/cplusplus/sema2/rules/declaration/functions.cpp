@@ -23,6 +23,7 @@ static Failed exception_specification_mismatch(Context &context,
                                                SyntaxElement id,
                                                Function earlier);
 static bool is_memcpy(Context &context, Function declared);
+static bool is_alloca(Context &context, Function declared);
 
 /* [dcl.fct]/12: a declarator that is no function declarator but gives its
    declarator-id a function type (a typedef-name's, `int (f)(int)`), as the
@@ -495,6 +496,8 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
             context.microsoft_layout())
             declared.mark_library_builtin(context, BuiltinId::Setjmp);
     }
+    if (is_alloca(context, declared))
+        declared.mark_library_builtin(context, BuiltinId::Alloca);
     if (Checked merged = merge_default_arguments(context, declared,
                                                  written.meaning.parameters);
         !merged)
@@ -605,6 +608,30 @@ static bool is_memcpy(Context &context, Function declared)
     for (Parameter parameter : parameters)
         same = parameter.type.unqualified() == wanted[i++] && same;
     return same;
+}
+
+/* [impl.clang]: <malloc.h>'s _alloca with Microsoft's extensions, mangled or
+   not, and <alloca.h>'s alloca, void *(size_t): __builtin_alloca, since no
+   library has a function of these */
+static bool is_alloca(Context &context, Function declared)
+{
+    if (!declared.scope().is_global() || !declared.name().is_identifier() ||
+        declared.declared_internal())
+        return false;
+    size_t length = 0;
+    const char *spelled = context.spelling(declared.name(), &length);
+    std::string_view name(spelled, length);
+    if (!(name == "_alloca" && context.microsoft_extensions()) &&
+        !(name == "alloca" && context.c_linkage() && context.builtin_memcpy() &&
+          !context.microsoft_layout()))
+        return false;
+    ParameterList parameters = declared.parameters();
+    if (parameters.size() != 1 || parameters.variadic())
+        return false;
+    Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
+    Type size = Type::fundamental(context.size_type());
+    return declared.return_type() == pointer &&
+           (*parameters.begin()).type.unqualified() == size;
 }
 
 Checked defaults_to_the_end(Context &context, ParameterList parameters)

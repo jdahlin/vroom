@@ -292,6 +292,12 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     return result;
 }
 
+CC_PRIVATE bool is_microsoft_alloca(const cc::Context *c, uint32_t id)
+{
+    return c->o->ms_anon && cc::identifier_length(id) == 7 &&
+           !memcmp(cc::identifier_string(id), "_alloca", 7);
+}
+
 /* a library function (name[0..length), its arguments converted, returning
    `result`) written as the builtin the front end already computes or as
    another library call, as clang does; 0 if it is not one */

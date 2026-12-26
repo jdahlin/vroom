@@ -1104,6 +1104,8 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
     {
         const cc::Builtin *b = cc::builtin_lookup(id);
 
+        if (cc::is_microsoft_alloca(c, id))
+            b = cc::builtin_lookup(port::intern_cstr("__builtin_alloca"));
         /* (an x86 builtin elsewhere: unknown, as clang) */
         if (b && !CC_X86_64(c) && !strncmp(b->name, "__builtin_ia32_", 15))
             b = nullptr;

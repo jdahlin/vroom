@@ -56,6 +56,12 @@ spelled_builtin(const Context &context, Name name)
 {
     size_t length = 0;
     const char *spelled = context.spelling(name, &length);
+    /* ([impl.clang]: Microsoft's name of it, declared by <malloc.h> or not) */
+    if (context.microsoft_extensions() &&
+        std::string_view(spelled, length) == "_alloca") {
+        spelled = "__builtin_alloca";
+        length = strlen(spelled);
+    }
     if (length < 3 || spelled[0] != '_' || spelled[1] != '_')
         return none_value;
     std::string_view whole(spelled, length);
