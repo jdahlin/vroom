@@ -15,9 +15,9 @@
  *   wrong      no refusal, and the error lines differ from clang's
  *   crash      v++ ended by a signal
  *
- * Every other outcome than "agree" is a failure.  A line may differ from clang 23's when the test's
- * own -verify directives say what sema2 does (the tests are newer than that clang, and some it
- * fails), or when the line ends in a block comment "% differs why=REASON": why clang and the test are
+ * Every other outcome than "agree" is a failure.  A line may have an error that clang 23 has not
+ * when an expected-error of the test's names it (the tests are newer than that clang).  Any other
+ * difference is a block comment "% differs why=REASON" on the line: why clang, or the test too, is
  * wrong.  A test that has one is a copy in src/test/cxx/sema2/clang, which runs in place of the fetched one.
  * A marker that no run needs fails a run of the whole suite.  The summary counts the outcomes and
  * the subclauses most refused.
@@ -79,6 +79,7 @@ struct Run {
     char *test = nullptr;       /* the oracle's TEST */
     char *name = nullptr;       /* TEST, or TEST#N for its Nth C++20 run */
     char *path = nullptr;       /* the test's file */
+    char *original = nullptr;   /* ... or what it is a marked copy of */
     char *standard = nullptr;   /* -std=c++20 or -std=gnu++20 */
     char *defines = nullptr;    /* its -D and -U options, space-separated */
     bool arm64 = false;         /* recorded for arm64 Linux */
@@ -102,30 +103,35 @@ struct Sema2Suite {
 
 Sema2Suite suite;
 
-/* LINE of the test's source carries a "differs why=" marker */
+/* LINE of the test's source carries a "differs why=" marker (line 0, an error in no line of the
+   test's: the first line does) */
 bool marked(const char *source, int line)
 {
+    if (!line)
+        line = 1;
     const char *at = source;
     for (int i = 1; at && i < line; i++) {
         at = strchr(at, '\n');
         if (at)
             at++;
     }
-    if (!at || line < 1)
+    if (!at)
         return false;
     const char *marker = strstr(at, "/*% differs why=");
     return marker && marker < at + strcspn(at, "\n");
 }
 
-/* clang 23's verdict on the line is not the one asked for: the test says otherwise (it is newer than
-   the compiler, or clang fails it), or its copy here has a marker on the line, with the reason */
+/* a difference from clang 23's verdict on the line that is not an error: the test's copy here has a
+   marker on it, with the reason; or the test says that it may have an error ("0+"), or, of an error
+   of OURS that clang has not, that it has one */
 bool excused(Run &r, int line, bool ours)
 {
     char *source = file_text(r.path, nullptr);
     if (!source)
         return false;
     if (marked(source, line)) {
-        r.excused.push_back(line);
+        /* (line 0's marker is on the first) */
+        r.excused.push_back(line + (line == 0));
         free(source);
         return true;
     }
@@ -133,9 +139,8 @@ bool excused(Run &r, int line, bool ours)
     verify_lines_read(source, r.standard, r.defines, &lines);
     free(source);
     const LineExpectation said = lines.at(line);
-    if (ours)
-        return said == LineExpectation::Some || said == LineExpectation::Any;
-    return said == LineExpectation::None || said == LineExpectation::Any;
+    return said == LineExpectation::Any ||
+           (ours && said == LineExpectation::Some);
 }
 
 /* [N,N,...] -> numbers */
@@ -185,10 +190,11 @@ common::vector<char *> run_options(const Run &r)
     return args;
 }
 
-/* the test's directory: its options name ./Inputs and the like */
+/* the test's directory, clang's own of a copy: its options and its #include directives name
+   ./Inputs and the like */
 char *run_directory(const Run &r)
 {
-    char *directory = text_dup(r.path);
+    char *directory = text_dup(r.original);
     *strrchr(directory, '/') = 0;
     return directory;
 }
@@ -221,9 +227,13 @@ void run_one(Run &r)
             args.push_back(suite.resource);
         }
     }
+    char *directory = run_directory(r);
+    if (strcmp(r.path, r.original)) {
+        args.push_back(text_dup("-iquote"));
+        args.push_back(directory);
+    }
     args.push_back(r.path);
     char *diagnostics = nullptr;
-    char *directory = run_directory(r);
     int status =
         compile_capture(directory, args.data(), static_cast<int>(args.size()),
                         &diagnostics, nullptr);
@@ -535,11 +545,11 @@ bool record_load(const Host &h, const char *relative, bool arm64)
             if (same_test)
                 r.name = text_format("%s#%d", f[0], same_test + 1);
             /* src/... is this checkout's, the rest clang's */
+            const char *tests = suite.tests;
             if (!strncmp(f[0], "src/", 4))
-                r.path = text_format("%s/%s", h.source_root, f[0]);
-            else
-                r.path = marked_copy(h, "cxx/sema2/clang", f[0],
-                                     text_format("%s/%s", suite.tests, f[0]));
+                tests = h.source_root;
+            r.original = text_format("%s/%s", tests, f[0]);
+            r.path = marked_copy(h, "cxx/sema2/clang", f[0], r.original);
             r.standard = standard;
             r.arm64 = arm64;
             r.defines = defines_of(f[1]);

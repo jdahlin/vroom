@@ -192,34 +192,28 @@ int location_read(const char *source, const char **at, int line)
     return number;
 }
 
-/* PREFIX is of warnings alone in SOURCE: a note of its is a warning's, not an error's */
-bool of_warnings(const char *source, const char *prefix)
+/* the N bytes at TEXT are one of PREFIXES */
+bool names(const common::vector<char *> &prefixes, const char *text, size_t n)
 {
-    const char *error = text_format("%s-error", prefix);
-    for (const char *at = source; (at = strstr(at, error)); at++)
-        if (at == source || (!isalnum(static_cast<unsigned char>(at[-1])) &&
-                             at[-1] != '-' && at[-1] != '_'))
-            return false;
-    return true;
+    int found = 0;
+    for (const char *prefix : prefixes)
+        found += strlen(prefix) == n && !memcmp(prefix, text, n);
+    return found > 0;
 }
 
-/* a directive of kind KIND ("-error") at AT, on LINE: the line it names goes to OUT */
-void directive_read(const char *source, const char *at, const char *kind,
-                    int line, const common::vector<char *> &prefixes,
-                    VerifyLines *out)
+constexpr const char *error_kind = "-error";
+
+/* an "-error" directive at AT, on LINE: the line it names goes to OUT */
+void directive_read(const char *source, const char *at, int line,
+                    const common::vector<char *> &prefixes, VerifyLines *out)
 {
     const char *start = at;
     while (start > source && (isalnum(static_cast<unsigned char>(start[-1])) ||
                               start[-1] == '-' || start[-1] == '_'))
         start--;
-    bool known = false;
-    for (const char *prefix : prefixes)
-        known = known || (strlen(prefix) == static_cast<size_t>(at - start) &&
-                          !strncmp(prefix, start, strlen(prefix)) &&
-                          !of_warnings(source, prefix));
-    if (!known)
+    if (!names(prefixes, start, static_cast<size_t>(at - start)))
         return;
-    const char *p = at + strlen(kind);
+    const char *p = at + strlen(error_kind);
     if (!strncmp(p, "-re", 3))
         p += 3;
     int named = line;
@@ -241,10 +235,10 @@ void directive_read(const char *source, const char *at, const char *kind,
 
 bool has(const common::vector<int> &lines, int line)
 {
+    int found = 0;
     for (int each : lines)
-        if (each == line)
-            return true;
-    return false;
+        found += each == line;
+    return found > 0;
 }
 
 } // namespace
@@ -271,11 +265,8 @@ void verify_lines_read(const char *source, const char *standard,
     for (const char *at = source; *at; at++) {
         if (*at == '\n')
             line++;
-        if (*at != '-')
-            continue;
-        for (const char *kind : {"-error", "-note"})
-            if (!strncmp(at, kind, strlen(kind)))
-                directive_read(source, at, kind, line, prefixes, out);
+        if (!strncmp(at, error_kind, strlen(error_kind)))
+            directive_read(source, at, line, prefixes, out);
     }
 }
 

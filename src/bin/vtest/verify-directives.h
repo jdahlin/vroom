@@ -2,7 +2,7 @@
 #define VCC_BIN_VTEST_VERIFY_DIRECTIVES_H
 /*
  * What a test of clang's says of itself: the RUN lines, and the lines that its -verify directives
- * (`expected-error@-1 2 {{text}}`, a prefix per run) name.  Only which lines have a diagnostic is
+ * (`expected-error@-1 2 {{text}}`, a prefix per run) name.  Only which lines have an error is
  * read, not how many or what they say.
  */
 #include "suite.h"
@@ -21,7 +21,7 @@ char *defines_of(const char *options);
 enum class LineExpectation : uint8_t {
     Unknown, /* the run is not checked by -verify, or was not found */
     None,
-    Some, /* an error, or a note */
+    Some, /* an error */
     Any   /* "0+": it may have one */
 };
 
