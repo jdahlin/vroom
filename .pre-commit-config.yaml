@@ -36,8 +36,7 @@ repos:
         require_serial: true
       # The C++ front end's syntax views (clang-tidy's custom checks of
       # src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a
-      # condition, a child read by position in the mangler and, beyond
-      # src/scripts/cxx-syntax-audit.baseline, in sema/.  The reinterpret_cast
+      # condition, a child read by position in the mangler.  The reinterpret_cast
       # comments (--casts, no clang) are the cxx-casts unit.
       - id: syntax-audit
         name: syntax-audit (the front end's syntax views)
@@ -55,7 +54,7 @@ repos:
         exclude: ^src/(test|headers|runtime)/
         pass_filenames: false
       # Types and enumerators are CamelCase (vtest --check type-names, CI's
-      # type-names step): no name beyond src/scripts/type-names.baseline.
+      # type-names step).
       - id: type-names
         name: types and enumerators are CamelCase
         language: system

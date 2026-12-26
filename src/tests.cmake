@@ -543,7 +543,7 @@ if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on
 endif()
 
 # generated-code speed against clang (needs work/testsuites/llvm-test-suite, perf, clang; not in CI): the
-# instructions of llvm-test-suite's benchmarks under src/test/llvm-test-suite/limits-OL.tsv, a ratchet
+# instructions of llvm-test-suite's benchmarks under the limits in the suite's PROGRAMS, a ratchet
 if(vtest_dep)
   vtest_suite(llvm-test-suite-O1 "vtest;speed" llvm-test-suite -O 1 -d ${OUT}/vtest-out/llvm-test-suite-O1)
   # opt-in: the suite needs work/testsuites, perf and clang, so ordinary presets leave it out

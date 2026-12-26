@@ -7,9 +7,8 @@
  *   vtest --check all                  every check (as CI runs them), one line of time each
  *
  * The tree under ROOT/src is read once and shared by the checks; a check scans the
- * text by hand (no regular expressions) and prints `file:line: message`.  A baseline is
- * the data file ROOT/src/scripts/NAME.baseline.  ROOT: --root, $VTEST_ROOT, else the current
- * directory.  A check is one self-registering file.
+ * text by hand (no regular expressions) and prints `file:line: message`.  ROOT:
+ * --root, $VTEST_ROOT, else the current directory.  A check is one self-registering file.
  */
 #ifndef VCC_BIN_VTEST_SOURCE_CHECK_H
 #define VCC_BIN_VTEST_SOURCE_CHECK_H
@@ -72,10 +71,6 @@ bool selected(const Selection &s, const char *path);
 
 bool starts_with(const char *text, const char *prefix);
 bool ends_with(const char *text, const char *suffix);
-/* the baseline: lines (without '\n'), '#' lines and empty ones left out; null when absent */
-bool baseline_read(const Context &c, const char *name,
-                   common::vector<char *> *lines);
-
 /* the exit status of a check that failed or not */
 inline int verdict(bool failed)
 {

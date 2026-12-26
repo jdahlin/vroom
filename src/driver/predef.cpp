@@ -15,15 +15,15 @@
 #include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
-#include "../frontend/pp/ppdata-predef.inc"
+#include "../frontend/pp/ppdata-predef.inc" /* layering: pp's own */
 #define PPDATA_X86_PREDEF
-#include "../frontend/pp/ppdata-x86.inc"
+#include "../frontend/pp/ppdata-x86.inc" /* layering: pp's own */
 #define PPDATA_WIN64_PREDEF
-#include "../frontend/pp/ppdata-win64.inc"
+#include "../frontend/pp/ppdata-win64.inc" /* layering: pp's own */
 #include "x86-predefines.h"
-#include "../frontend/pp/ppdata-msvc.inc"
+#include "../frontend/pp/ppdata-msvc.inc" /* layering: pp's own */
 static constexpr int MsvcPredefTarget = 4;
-#include "../frontend/pp/ppdata-cxx.inc"
+#include "../frontend/pp/ppdata-cxx.inc" /* layering: pp's own */
 
 namespace driver
 {

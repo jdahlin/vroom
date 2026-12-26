@@ -1,3 +1,4 @@
+/* cxx-run-flags: -fexceptions */
 /* [class.inhctor.init]/1: a constructor inherited through two classes with a virtual base class, and what is
    destroyed when the base, or a member of the second class, throws */
 extern "C" int printf(const char *, ...);

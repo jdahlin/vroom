@@ -11,5 +11,5 @@ Most tests are suites and checks of `vtest` (`../bin/vtest/`), listed in `../tes
 | `kbuild.py`, `boot-test.py` | build and boot the Linux kernel |
 | `msvc-*` | the MSVC target, on a Windows VM |
 | `fetch-testsuites.sh` | external suites, into `work/testsuites` |
-| `*.baseline`, `*.passing`, `cxx-lint-baseline.json`, `data/` | expected results read by `vtest` checks and suites |
+| `*.passing`, `cxx-lint-baseline.json`, `data/` | expected results read by `vtest` checks and suites |
 | [env/](env/) | kernel configs, the Linux container and the macOS environment |

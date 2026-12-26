@@ -10,14 +10,14 @@
  *              C++ front end's modules share theirs
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *
- * What is there today is src/scripts/layering.baseline, one "KIND FILE WHAT" per line, and it
- * only shrinks: --check fails on a finding not listed and on a line whose finding is gone, and
- * --bless takes those lines out but adds none.
+ * An include that is wrong and is to be taken out (doc/PLAN-layering.md) says so on its line,
+ * "layering: why".  --check fails on any other, and on a line that says so and is not wrong.
  */
 #include <algorithm>
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
+#include <string_view>
 #include "include-lines.h"
 #include "source-check.h"
 
@@ -433,7 +433,7 @@ struct Paths {
 };
 
 struct Finding {
-    char *key = nullptr; /* the baseline's line */
+    char *key = nullptr; /* what it is about, however often the file does it */
     char *message = nullptr;
 };
 
@@ -444,7 +444,7 @@ bool finding_less(const Finding &a, const Finding &b)
 
 struct Scan {
     common::vector<Finding> found;
-    int files = 0, includes = 0, homeless = 0;
+    int files = 0, includes = 0, homeless = 0, known = 0, stale = 0;
 
     void add(const char *kind, const char *file, const char *what,
              char *message)
@@ -531,6 +531,29 @@ struct Scan {
         free(code);
     }
 
+    /* the include on this line, with the findings after the first `before`:
+       one that says why it is there is known */
+    void excuse(Context &c, const SourceFile &f, const Include &inc, int line,
+                size_t before)
+    {
+        static constexpr std::string_view marker = "/* layering: ";
+        std::string_view rest(inc.path,
+                              static_cast<size_t>(inc.line_end - inc.path));
+        if (!rest.contains(marker))
+            return;
+        if (found.size() == before) {
+            c.print("%s:%d: allowed: take \"layering:\" out", f.path, line);
+            stale++;
+            return;
+        }
+        while (found.size() > before) {
+            free(found.back().key);
+            free(found.back().message);
+            found.pop_back();
+            known++;
+        }
+    }
+
     void file(Context &c, const Paths &paths, const SourceFile &f)
     {
         Module from = module_of(f.path);
@@ -546,41 +569,18 @@ struct Scan {
         IncludeLines lines(f);
         while (lines.next(&inc)) {
             char *target = paths.resolve(f.path, inc);
+            size_t before = found.size();
             if (target)
                 include(f, from, target, lines.number);
             else if (from == Module::Common)
                 system_header(f, inc, lines.number);
             free(target);
+            excuse(c, f, inc, lines.number, before);
         }
         if (from == Module::Common)
             streams(f);
     }
 };
-
-bool listed_in(const common::vector<char *> &listed, const char *key)
-{
-    bool found = false;
-    for (const char *line : listed)
-        found = found || !strcmp(line, key);
-    return found;
-}
-
-/* the baseline without the lines whose finding is gone */
-bool baseline_shrink(const Context &c, const common::vector<Finding> &found,
-                     const common::vector<char *> &listed)
-{
-    char *path = c.path("src/scripts/layering.baseline");
-    FILE *out = fopen(path, "w");
-    free(path);
-    if (!out)
-        return false;
-    fprintf(out, "# vtest --check layering: what is there today, to be taken "
-                 "out (doc/PLAN-layering.md); add no line\n");
-    for (const Finding &f : found)
-        if (listed_in(listed, f.key))
-            fprintf(out, "%s\n", f.key);
-    return !fclose(out);
-}
 
 int run_modules(Context &c)
 {
@@ -611,37 +611,13 @@ int run_modules(Context &c)
     }
     found.resize(distinct);
 
-    common::vector<char *> listed;
-    baseline_read(c, "layering", &listed);
-    int known = 0, fresh = 0, stale = 0;
-    for (const Finding &f : found) {
-        if (listed_in(listed, f.key)) {
-            known++;
-            continue;
-        }
+    for (const Finding &f : found)
         c.print("%s", f.message);
-        fresh++;
-    }
-    for (const char *line : listed) {
-        bool present = false;
-        for (const Finding &f : found)
-            present = present || !strcmp(line, f.key);
-        if (present)
-            continue;
-        stale++;
-        if (!c.bless)
-            c.print("stale: %s (fixed: remove its line, or --bless)", line);
-    }
-    if (c.bless) {
-        if (!baseline_shrink(c, found, listed))
-            return 2;
-        c.print("layering: %d line(s) taken out of the baseline", stale);
-        stale = 0;
-    }
+    auto fresh = static_cast<int>(found.size());
     c.print("layering: %d files, %d includes between modules; %d known, %d "
             "new, %d stale",
-            scan.files, scan.includes, known, fresh, stale);
-    return verdict(fresh || stale || scan.homeless);
+            scan.files, scan.includes, scan.known, fresh, scan.stale);
+    return verdict(fresh || scan.stale || scan.homeless);
 }
 
 Check module_layers = {

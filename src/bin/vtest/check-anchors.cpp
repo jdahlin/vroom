@@ -10,9 +10,7 @@
  *   clang     a comment that says what clang does ("clang accepts", "as clang", ...) with no
  *             [ext:...] or [impl...] label in the same comment: an unmarked deviation
  *
- * What is there today is src/scripts/cxx-spec-anchors.baseline, one "check file function" per line.
- * --check fails on a finding not listed and on a listed one that is gone (a fix removes its
- * line); --bless rewrites the list.
+ * There is none, and --check fails on one.
  */
 #include <algorithm>
 #include <array>
@@ -369,11 +367,6 @@ void split_lines(const SourceFile &f, common::vector<Line> *lines)
 
 std::array<char, 2> no_function = {'-', 0};
 
-bool string_less(char *a, char *b)
-{
-    return strcmp(a, b) < 0;
-}
-
 int run_anchors(Context &c)
 {
     common::vector<Finding> found;
@@ -440,74 +433,21 @@ int run_anchors(Context &c)
         }
         free(owner);
     }
-    common::vector<char *> keys;
     int uncited = 0, clang = 0;
-    for (int k = 0; k < std::ssize(found); k++) {
-        const Finding &x = found[k];
-        keys.push_back(
-            vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function));
-        if (!strcmp(x.kind, "uncited"))
+    for (const Finding &x : found) {
+        if (!strcmp(x.kind, "uncited")) {
             uncited++;
-        else
-            clang++;
-    }
-    std::sort(keys.begin(), keys.end(), string_less);
-    int distinct = 0;
-    for (int k = 0; k < std::ssize(keys); k++)
-        if (k == 0 || strcmp(keys[k - 1], keys[k]))
-            keys[distinct++] = keys[k];
-    keys.resize(static_cast<size_t>(distinct));
-    if (c.bless) {
-        char *path = c.path("src/scripts/cxx-spec-anchors.baseline");
-        FILE *out = fopen(path, "w");
-        free(path);
-        if (!out)
-            return 2;
-        fprintf(
-            out,
-            "# vtest --check cxx-spec-anchors --bless: what is there today\n");
-        for (int k = 0; k < distinct; k++)
-            fprintf(out, "%s\n", keys[k]);
-        fclose(out);
-        c.print("cxx-spec-anchors: %d findings written", distinct);
-        return 0;
-    }
-    common::vector<char *> listed;
-    baseline_read(c, "cxx-spec-anchors", &listed);
-    std::sort(listed.begin(), listed.end(), string_less);
-    int fresh = 0;
-    for (int k = 0; k < std::ssize(found); k++) {
-        const Finding &x = found[k];
-        char *key =
-            vtest_suite::text_format("%s %s %s", x.kind, x.file, x.function);
-        bool known = false;
-        for (int m = 0; m < std::ssize(listed) && !known; m++)
-            known = !strcmp(listed[m], key);
-        free(key);
-        if (known)
-            continue;
-        if (!strcmp(x.kind, "uncited"))
             c.print("%s%s:%d: function %s of %d+ lines cites no [label]",
                     frontend, x.file, x.line, x.function, minimum_lines);
-        else
+        } else {
+            clang++;
             c.print("%s%s:%d: a comment says what clang does without "
                     "[ext:...] or [impl...]",
                     frontend, x.file, x.line);
-        fresh++;
+        }
     }
-    int stale = 0;
-    for (int m = 0; m < std::ssize(listed); m++) {
-        bool present = false;
-        for (int k = 0; k < std::ssize(keys) && !present; k++)
-            present = !strcmp(listed[m], keys[k]);
-        if (present)
-            continue;
-        c.print("stale: %s (fixed: remove its line, or --bless)", listed[m]);
-        stale++;
-    }
-    c.print("cxx-spec-anchors: uncited %d, clang %d; %d new, %d stale", uncited,
-            clang, fresh, stale);
-    return verdict(c.check && (fresh || stale));
+    c.print("cxx-spec-anchors: uncited %d, clang %d", uncited, clang);
+    return verdict(c.check && !found.empty());
 }
 
 Check anchors = {.name = "cxx-spec-anchors",

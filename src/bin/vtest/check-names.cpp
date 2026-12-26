@@ -1,7 +1,6 @@
 /*
  * vtest --check type-names: types and enumerators are CamelCase (doc/STYLE.md), on the
- * text; the names that are not today are in src/scripts/type-names.baseline, `file name` per line, and
- * none may be added.  FILE... checks only those (the pre-commit hook); --bless rewrites the list.
+ * text.  FILE... checks only those (the pre-commit hook).
  *
  * vtest --check cxx-nullptr: no nullptr in the C++ front end (Optional, CheckedSpan or "" instead);
  * it stays in the containers and where it names the null pointer type.
@@ -305,37 +304,12 @@ int run_type_names(Context &c)
         if (i == 0 || compare_names(found.list[i - 1], found.list[i]))
             found.list[distinct++] = found.list[i];
     found.list.resize(static_cast<size_t>(distinct));
-    if (c.bless) {
-        char *path = c.path("src/scripts/type-names.baseline");
-        FILE *f = fopen(path, "w");
-        free(path);
-        if (!f)
-            return 2;
-        for (int i = 0; i < distinct; i++)
-            fprintf(f, "%s %s\n", found.list[i].file, found.list[i].name);
-        fclose(f);
-        c.print("type-names: %d names listed", distinct);
-        return 0;
-    }
-    common::vector<char *> known;
-    baseline_read(c, "type-names", &known);
-    int fresh = 0;
-    for (int i = 0; i < distinct; i++) {
-        char *key = vtest_suite::text_format("%s %s", found.list[i].file,
-                                             found.list[i].name);
-        bool listed = false;
-        for (int k = 0; k < std::ssize(known) && !listed; k++)
-            listed = !strcmp(known[k], key);
-        free(key);
-        if (listed)
-            continue;
+    for (const auto &name : found.list)
         c.print("%s: %s: a type or enumerator is CamelCase (FooBar, "
                 "Foo::BazBoz)",
-                found.list[i].file, found.list[i].name);
-        fresh++;
-    }
-    c.print("type-names: %d not CamelCase, %d new", distinct, fresh);
-    return verdict(fresh > 0);
+                name.file, name.name);
+    c.print("type-names: %d not CamelCase", distinct);
+    return verdict(distinct > 0);
 }
 
 /* ---- cxx-nullptr ---- */

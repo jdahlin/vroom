@@ -1,7 +1,0 @@
-# vtest --check layering: what is there today, to be taken out (doc/PLAN-layering.md); add no line
-internal src/arch/x64/codegen/obj.cpp src/arch/x64/as/operand.h
-internal src/driver/predef.cpp src/frontend/pp/ppdata-cxx.inc
-internal src/driver/predef.cpp src/frontend/pp/ppdata-msvc.inc
-internal src/driver/predef.cpp src/frontend/pp/ppdata-predef.inc
-internal src/driver/predef.cpp src/frontend/pp/ppdata-win64.inc
-internal src/driver/predef.cpp src/frontend/pp/ppdata-x86.inc

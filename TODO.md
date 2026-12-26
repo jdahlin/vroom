@@ -977,6 +977,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   backend, so use exact IEEE expectations rather than that failed oracle.
 - [ ] **Builtins**: doc/PLAN-builtins.md; `src/scripts/vcc-builtins.py` lists clang's that vcc does not know;
   `known_gaps` of `src/bin/vtest/suite-builtin-consistency.cpp` the inconsistencies.
+- [ ] **T-speed-reference  `vtest llvm-test-suite` has no reference**: the suite reads `src/scripts/llvm-test-suite/clang-O1.json`
+  (clang's instruction counts), which was never committed, so it fails at once; it is disabled in `src/tests.cmake`.
+  *Validate:* the suite runs with `work/testsuites/llvm-test-suite` and perf.
 - [ ] **T-cxx-ms-abi  `ms_abi` functions in C++** (x86-64): sema2 refuses the attribute `ms_abi`, and has no
   `__builtin_ms_va_list`, `__builtin_ms_va_start`, `__builtin_ms_va_copy` or `__builtin_ms_va_end`; the C front end
   has them all.  *Validate:* a run test that sums a variadic `ms_abi` function's arguments, and

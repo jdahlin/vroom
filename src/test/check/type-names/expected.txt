@@ -7,5 +7,6 @@ src/x.h: inner_name: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
 src/x.h: my_union: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
 src/x.h: one: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
 src/x.h: slow_one: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: snake_case: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
 src/x.h: unordered_map: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
-type-names: 10 not CamelCase, 9 new
+type-names: 10 not CamelCase
