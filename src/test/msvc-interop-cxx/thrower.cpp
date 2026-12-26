@@ -1,4 +1,4 @@
-/* thrown by vcc, caught by cl.exe's code (doc/PLAN-msvc.md EW1) */
+/* thrown by vcc, caught by cl.exe's code (doc/PLAN-msvc.md) */
 struct Point { int x; double y; };
 enum Color { Red, Green };
 void throw_int() { throw 42; }

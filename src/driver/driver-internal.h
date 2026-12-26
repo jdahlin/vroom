@@ -177,6 +177,7 @@ struct Job {
         no_standard_cxx_includes;
     int rust; /* a Rust crate (frontend/rust): -x rust or a .rs file */
     int c_exceptions; /* C: -fexceptions (clang: off by default; C++ uses no_exceptions) */
+    int async_exceptions; /* -fasync-exceptions, which is refused */
     int trigraphs, standard, strict_standard, allow_implicit_int,
         allow_implicit_function, gnu89_inline, vcc_kernel,
         conversion_warning_flags;

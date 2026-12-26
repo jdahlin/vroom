@@ -196,6 +196,13 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
             return 1;
         }
     }
+    /* (elsewhere it means nothing, as clang says) */
+    if (job->target_msvc && job->async_exceptions) {
+        dprintf(job->errfd, "vcc: error: -fasync-exceptions is not supported: "
+                            "only C++ exceptions run destructors\n");
+        job->status = 1;
+        return 1;
+    }
     if (job->target_x64) {
         const char *unsupported = driver::target_features_parse(
             argc, argv, &job->x64_features, &job->x64_features_disabled,

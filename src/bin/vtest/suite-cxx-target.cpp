@@ -312,9 +312,7 @@ char *msvc_initializers_judge()
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 15> reasons = {
-        "what an exception leaves to do in this function by Microsoft's ABI",
-        "a throw-expression without exceptions enabled",
+    const std::array<const char *, 14> reasons = {
         "a function with this many initialized thread_local variables",
         "the address of a subobject in a Microsoft name",
         "a function type whose parameter is written as an array",
@@ -327,7 +325,8 @@ char *msvc_refused_judge()
         "a member that points to a member of a class",
         "a member that points to a member of a class",
         "overloads with one name by Microsoft's ABI",
-        "a variable that code initializes after #pragma init_seg"};
+        "a variable that code initializes after #pragma init_seg",
+        "__builtin_alloca in a handler"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
@@ -338,6 +337,12 @@ char *msvc_refused_judge()
                                r.status, reasons[i], r.err);
         free(which);
     }
+    Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                     "-fasync-exceptions", "-S", "-o", "-"},
+                    "src/test/cxx/target/msvc-refused.cpp");
+    if (r.status != 1 || *r.out ||
+        !strstr(r.err, "-fasync-exceptions is not supported"))
+        return text_format("-fasync-exceptions: exit %d: %s", r.status, r.err);
     return nullptr;
 }
 

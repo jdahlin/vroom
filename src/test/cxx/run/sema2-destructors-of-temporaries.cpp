@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20  -fexceptions -w */
-/* cxx-run-requires: os!=windows */
 /* [class.dtor]/15: the destructor of a class template's specialization is
    defined wherever an object of it is destroyed: temporaries by conversion
    and by initializer list, conditions, default arguments, returned and

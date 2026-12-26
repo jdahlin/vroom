@@ -473,25 +473,6 @@ Symbol Lowering::object_locator(Class c, const TablePointer &pointer,
     return made;
 }
 
-namespace
-{
-/* a class's base classes, itself first and each before its own */
-struct HierarchyEntry {
-    /* its flags */
-    static constexpr uint32_t is_private = 4;
-    static constexpr uint32_t private_on_path = 1 | 8;
-    static constexpr uint32_t is_ambiguous = 2;
-    static constexpr uint32_t is_virtual = 16;
-    static constexpr uint32_t has_hierarchy = 64;
-    Class of;
-    Optional<Class> in;
-    uint64_t within = 0;
-    uint32_t flags = has_hierarchy;
-    /* the entries of its bases, which follow it */
-    uint32_t contained = 0;
-};
-} // namespace
-
 static void hierarchy_entries(OwnedArray<HierarchyEntry> &out)
 {
     using Entry = HierarchyEntry;
@@ -533,14 +514,19 @@ static void mark_ambiguous(OwnedArray<HierarchyEntry> &entries)
             entry.flags |= HierarchyEntry::is_ambiguous;
 }
 
+void class_hierarchy(Class c, OwnedArray<HierarchyEntry> &out)
+{
+    out.append({.of = c});
+    hierarchy_entries(out);
+    mark_ambiguous(out);
+}
+
 Symbol Lowering::hierarchy_descriptor(Class c)
 {
     if (auto made = symbols_of(c).hierarchy)
         return *made;
     OwnedArray<HierarchyEntry> entries;
-    entries.append({.of = c});
-    hierarchy_entries(entries);
-    mark_ambiguous(entries);
+    class_hierarchy(c, entries);
     static constexpr uint32_t several = 1;
     static constexpr uint32_t shares_virtual = 2;
     static constexpr uint32_t has_ambiguous = 4;
@@ -567,15 +553,8 @@ Symbol Lowering::hierarchy_descriptor(Class c)
     ObjectData listed(size);
     uint32_t offset = 0;
     for (const HierarchyEntry &entry : entries) {
-        MicrosoftBase where{.within = static_cast<int32_t>(entry.within),
-                            .flags = entry.flags};
-        if (entry.in) {
-            where.table_pointer = static_cast<int32_t>(c.base_table_pointer());
-            where.table_entry = static_cast<int32_t>(
-                4 * MicrosoftTables::base_index(c, *entry.in));
-        }
         listed.store_image_address(
-            offset, base_descriptor(entry.of, where, entry.contained));
+            offset, base_descriptor(entry.of, entry.where(c), entry.contained));
         offset += 4;
     }
     back_end.contents(list, listed);

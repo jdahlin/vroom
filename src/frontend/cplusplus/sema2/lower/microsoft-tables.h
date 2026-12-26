@@ -150,4 +150,35 @@ class MicrosoftTables
     unordered_map<uint32_t, VirtualSlot> slots;
 };
 
+/* one of a class's base classes, or itself */
+struct HierarchyEntry {
+    /* its flags */
+    static constexpr uint32_t is_private = 4;
+    static constexpr uint32_t private_on_path = 1 | 8;
+    static constexpr uint32_t is_ambiguous = 2;
+    static constexpr uint32_t is_virtual = 16;
+    static constexpr uint32_t has_hierarchy = 64;
+    Class of;
+    Optional<Class> in;
+    uint64_t within = 0;
+    uint32_t flags = has_hierarchy;
+    /* the entries of its bases, which follow it */
+    uint32_t contained = 0;
+    /* ... in an object of class `c` */
+    MicrosoftBase where(Class c) const
+    {
+        MicrosoftBase out{.within = static_cast<int32_t>(within),
+                          .flags = flags};
+        if (in) {
+            out.table_pointer = static_cast<int32_t>(c.base_table_pointer());
+            out.table_entry =
+                static_cast<int32_t>(4 * MicrosoftTables::base_index(c, *in));
+        }
+        return out;
+    }
+};
+
+/* `c` and its base classes, each before its own */
+void class_hierarchy(Class c, OwnedArray<HierarchyEntry> &out);
+
 } // namespace cplusplus::sema2

@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fexceptions */
-/* cxx-run-requires: os!=windows */
 /* [dcl.fct.def.coroutine]/5, /14, /15: exceptions of the body, of what is
    before it, and of unhandled_exception() */
 extern "C" int printf(const char *, ...);
@@ -81,7 +80,7 @@ struct Always {
 struct Result {
     struct promise_type {
         Object object{10};
-        void *operator new(unsigned long n)
+        void *operator new(decltype(sizeof 0) n)
         {
             printf("new ");
             return ::operator new(n);

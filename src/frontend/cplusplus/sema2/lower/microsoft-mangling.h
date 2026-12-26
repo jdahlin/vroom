@@ -78,6 +78,11 @@ class MicrosoftMangler
     /* ... of the function that calls `function`, `entry` bytes from the
        start of the object's vftable: what a pointer to it holds */
     void table_call_symbol(Function function, uint32_t entry);
+    /* [msvc.throw]: a type in the name of what a throw of it is described
+       by; and of the function of one parameter, `reference`, that copies an
+       object of `c` with a constructor that has more, ??_O */
+    void thrown_type(Type of);
+    void copy_closure_symbol(Class c, Type reference);
     /* a type's name in its type descriptor, `.` and the type */
     void type_name(Type of);
     /* the symbol written names an entity unique to the translation unit

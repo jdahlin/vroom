@@ -292,6 +292,16 @@ Optional<DestructorDeallocation> Context::array_deallocation(Class c) const
     return kept_in(array_deallocations, c.index());
 }
 
+void Context::set_exception_copy(Class c, Expression copy)
+{
+    exception_copies.insert_or_assign(c.index(), copy);
+}
+
+Optional<Expression> Context::exception_copy(Class c) const
+{
+    return kept_in(exception_copies, c.index());
+}
+
 void Context::mark_deallocation_missing(Class c)
 {
     get_record(c).deallocation_missing = true;
