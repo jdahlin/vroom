@@ -321,6 +321,18 @@ implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
 `lower-vectors.cpp`), `repr(i128)` enums.  `become` is a `return`: it
 takes stack.
 
+**Constants.**  What a constant, a static or a `const fn` may call is asked where the
+body is checked (`constness.cpp`): a function that is not `const` is E0015, and a trait's
+method needs an `impl const`, a `const` bound or, in what is itself only sometimes
+`const`, a `[const]` one (E0277).  A value whose destructor is not `const` may not be
+dropped there (E0493), and one that is runs when the constant is made.
+`constant-borrows.cpp` refuses a reference in a constant's value through which it could
+change (E0492, E0764).
+
+**Impls.**  Two impls of a type do not both have a name (E0592), and an impl for less
+replaces only what the one for more says is `default` (E0520, `overlaps.cpp`).  A
+reserved impl (`From<!>`) only stands in the way of others.
+
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,
 is an error.  A type does not have them: a body's regions are beside its types.
@@ -354,7 +366,6 @@ Found by a review of the first version, not fixed yet:
 - E0080 for a `panic!` does not give the panic's message.
 - A constant cannot be evaluated if it converts between a float and a 128-bit
   integer or calls a function of the C library that does more than copy or round.
-- A call of a closure in a constant is accepted, where rustc refuses it.
 - Constants that rustc refuses, most of them through `unsafe`, are accepted: an
   access outside one local that hits another, a use of memory whose block or
   function has ended, memory never written (it reads as 0), a `bool` or `char`

@@ -434,8 +434,13 @@ struct PathSegment {
     List<TypeBinding> bindings;
 };
 
+/* reference.const-eval.const-context: which calls a body or a bound is about.
+   Maybe: `[const] A`, which has to be so where all of it is in a constant */
+enum class Constness : uint8_t { Never, Maybe, Always };
+
 struct Path {
     Location at;
+    Constness constness = Constness::Never; /* a bound's: `const A` */
     /* where it is written */
     Module *scope = nullptr;
     /* ::std::fmt, and in 2015 what a `use` names */
@@ -738,7 +743,9 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    bool is_move = false; /* a closure's */
+    bool is_move = false;        /* a closure's */
+    bool is_constant = false;    /* ... `const || a` */
+    bool is_constructor = false; /* a closure made for one, which is so too */
     /* a closure's; one that is no coroutine is `async |a| { }` if its value is
        one that has_parameters_of it */
     Coroutine coroutine = Coroutine::None;
@@ -795,7 +802,7 @@ struct Expression {
     std::array<Type *, 2> helpers{};
     /* a dereference that is not written: of a receiver, for a field */
     bool is_implicit = false;
-    bool is_in_constant = false;
+    Constness called_from = Constness::Never;
     /* the place that `=` gives a value */
     bool is_assigned = false;
     /* a field's index, and the references read through to reach it (a
@@ -903,6 +910,7 @@ struct Placement {
 };
 
 struct Function {
+    bool is_default = false; /* an impl for less may replace it */
     /* no function, but a `type A = impl B`, whose opaque types are its */
     bool is_alias = false;
     /* ... the function whose body asked last which type that is */
@@ -934,6 +942,8 @@ struct Function {
     bool is_final = false;     /* a trait's, which no impl has its own of */
     bool is_internal = false;  /* of the library: known by its name alone */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
+    /* #[rustc_do_not_const_check]: it calls what a constant may not */
+    bool is_unchecked = false;
     /* a panic goes from it to its caller */
     bool may_unwind() const
     {
@@ -1027,6 +1037,7 @@ struct Representation {
 struct Derived {
     uint32_t flag = 0;
     Location at;
+    bool is_constant = false; /* #[derive_const(...)] */
 };
 
 struct Adt {
@@ -1069,6 +1080,13 @@ struct Adt {
                 return one.at;
         return at;
     }
+    bool derives_constant(uint32_t flag) const
+    {
+        bool is_so = false;
+        for (const Derived &one : derived)
+            is_so = is_so || (one.flag == flag && one.is_constant);
+        return is_so;
+    }
 };
 
 /* An associated constant's value may differ by its impl's arguments: it is a
@@ -1078,6 +1096,7 @@ struct Adt {
 enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
 
 struct Constant {
+    bool is_default = false; /* an impl for less may replace it */
     Name name;
     Location at;
     bool is_block = false;   /* const { } among items */
@@ -1170,6 +1189,7 @@ struct Trait {
     bool is_specialized = false;
     bool has_unit = false;         /* the library writes its impl for () */
     bool is_auto = false;          /* `auto trait` */
+    bool is_constant = false;      /* `const trait` */
     Impl *first_refusal = nullptr; /* impl !A for ... */
     Marker marker = Marker::None;
     enum class State : uint8_t { Unchecked, Checking, Checked };
@@ -1191,10 +1211,12 @@ struct Impl {
     bool is_default = false;
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
-    bool is_negative = false;         /* impl !A for B: in Unit::refusals */
-    bool is_wrong = false;            /* its header: it conflicts with none */
-    bool is_unsaid = false;           /* ... which has not been reported yet */
-    bool is_derived = false;          /* written for a #[derive(...)] */
+    bool is_negative = false; /* impl !A for B: in Unit::refusals */
+    bool is_reserved = false; /* no type has it yet: in Unit::refusals */
+    bool is_wrong = false;    /* its header: it conflicts with none */
+    bool is_unsaid = false;   /* ... which has not been reported yet */
+    bool is_derived = false;  /* written for a #[derive(...)] */
+    bool is_constant = false; /* `impl const A for B` */
     bool has_loose_lifetimes = false; /* E0207 */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;

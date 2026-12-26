@@ -147,7 +147,25 @@ void Checker::check_unspecialized(Impl &i)
             if (!program.bound_holds(*bound, program.convert(*p.type, in), in,
                                      missing))
                 refuse_requirement(i, bound->at);
+    if (i.is_constant)
+        require_constant_parts(self->adt->at, in.self);
     program.scope = nullptr;
+}
+
+/* `impl const Drop for t`: what is dropped after it can be, too */
+void Checker::require_constant_parts(Location at, Type *t)
+{
+    Unmet missing;
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t n = 0; n < v.fields.count; n++) {
+            Type *field = program.field_type(t, v, n);
+            if (program.is_constant_drop(field, Constness::Maybe, missing))
+                continue;
+            unit.error(at, "E0367",
+                       "`%s` does not implement `[const] Destruct`",
+                       Spelled(types, field).c_str());
+            return;
+        }
 }
 
 void Checker::refuse_requirement(const Impl &i, Location at)

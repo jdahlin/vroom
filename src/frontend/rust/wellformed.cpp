@@ -300,7 +300,7 @@ void Checker::check_trait(Trait &t)
                 program.convert_trait(*super, in.self, in, false))
             check_written(super->at, of);
     for (const Alias *a : t.types)
-        check_given(*a, in);
+        check_given(*a, in, false);
     program.is_for_any = false;
     program.scope = nullptr;
 }
@@ -470,7 +470,9 @@ void Checker::check_static(Constant &c)
 }
 
 /* a type that an impl gives, against what its trait asks of it */
-void Checker::check_given(const Alias &given, const Environment &in)
+/* is_constant: ... of an `impl const` */
+void Checker::check_given(const Alias &given, const Environment &in,
+                          bool is_constant)
 {
     if (!given.type || !given.generics.empty())
         return;
@@ -493,7 +495,10 @@ void Checker::check_given(const Alias &given, const Environment &in)
         if (declared->name == given.name)
             for (const Path *bound : declared->bounds) {
                 Unmet missing;
-                if (program.bound_holds(*bound, t, of, missing))
+                if (program.bound_holds(*bound, t, of, missing) &&
+                    (!is_constant ||
+                     program.condition_holds(*bound, t, of, Constness::Maybe,
+                                             missing)))
                     continue;
                 unsatisfied(given.type->at, missing);
                 return;
@@ -525,7 +530,10 @@ void Checker::check_supertraits(const Impl &i, const Environment &in)
         !may_be_copy(at, in.self))
         return;
     for (const Path *super : i.trait->supertraits)
-        if (!program.bound_holds(*super, in.self, of, missing))
+        if (!program.bound_holds(*super, in.self, of, missing) ||
+            (i.is_constant &&
+             !program.condition_holds(*super, in.self, of, Constness::Maybe,
+                                      missing)))
             unsatisfied(at, missing);
 }
 
@@ -597,7 +605,7 @@ void Checker::check_header(Impl &i)
         program.scope->in.trait = in.trait;
         check_supertraits(i, in);
         for (const Alias *given : i.types)
-            check_given(*given, in);
+            check_given(*given, in, i.is_constant);
     }
     program.scope = nullptr;
 }

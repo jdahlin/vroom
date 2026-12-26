@@ -170,6 +170,7 @@ class FlowBuilder
     /* those from `first` to `last` end here, in some way out of them */
     void end(uint32_t first, uint32_t last, bool all);
     void end_scope(uint32_t first);
+    void unwind();
     void leave_block(uint32_t first, uint32_t last, bool all);
 
     /* ---- expressions ---- */
@@ -1143,6 +1144,14 @@ void FlowBuilder::end(uint32_t first, uint32_t last, bool all)
     }
 }
 
+void FlowBuilder::unwind()
+{
+    const uint32_t before = flow.events.size();
+    end(0, scheduled.size(), true);
+    for (uint32_t i = before; i < flow.events.size(); i++)
+        flow.events[i].is_unwinding = true;
+}
+
 void FlowBuilder::end_scope(uint32_t first)
 {
     end(first, scheduled.size(), false);
@@ -1702,7 +1711,7 @@ FlowValue FlowBuilder::loop(Expression *e)
         edge(unwinds);
         jump(first);
         begin(unwinds);
-        end(0, scheduled.size(), true);
+        unwind();
         begin(first);
     }
     if (e->kind == Kind::While) {
@@ -1992,7 +2001,7 @@ FlowValue FlowBuilder::value(Expression *e)
     if (TypeTable::known(e->type)->is(Type::Kind::Never)) {
         /* (it panics: all there is ends) */
         if (e->kind == Kind::Call || e->kind == Kind::MethodCall)
-            end(0, scheduled.size(), true);
+            unwind();
         stop();
     }
     v = adjusted(e, v);
@@ -2498,7 +2507,10 @@ void FlowBuilder::begin_body()
 void FlowBuilder::end_body(const FlowValue &v, const Expression *tail,
                            Location at)
 {
-    settle(v, returned, at, cause_of(tail, Cause::Return));
+    Cause cause = Cause::Return;
+    if (is_constant)
+        cause = Cause::Usage;
+    settle(v, returned, at, cause_of(tail, cause));
     end(0, scheduled.size(), true);
     jump(end_of_body);
     begin(end_of_body);
@@ -2608,6 +2620,7 @@ void FlowBuilder::run(const FlowBody &body)
     if (body.function) {
         returned = held(own.result);
         parameters(body.function->parameters, own.parameters);
+        flow.parameters = flow.places.size();
         is_constant = body.function->constant != nullptr;
         if (body.function->body) {
             if (is_constant && body.function->body->tail)
@@ -2630,6 +2643,8 @@ void FlowBuilder::run(const FlowBody &body)
         return;
     } else {
         is_constant = true;
+        returned = held(constant_type(*body.constant,
+                                      TypeTable::known(body.constant->type)));
         extend_temporaries(body.value);
         v = value(body.value);
         tail = body.value;

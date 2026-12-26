@@ -93,6 +93,7 @@ class MoveCheck
     void report_guarded(const FlowEvent &e);
     void check(uint32_t block, uint32_t at, const FlowState &state);
     void require_value(uint32_t block, uint32_t at, const FlowState &state);
+    void check_dropped(const FlowEvent &e, const FlowState &state);
     void check_assignment(uint32_t block, uint32_t at, const FlowState &state);
     void check_owned(const FlowEvent &e);
     /* what the place may not be changed for: a variable that is not `mut`, or
@@ -135,7 +136,7 @@ class MoveCheck
     OwnedArray<uint32_t> moves;
     /* the variables whose missing value is reported */
     OwnedArray<uint32_t> without;
-    OwnedArray<Location> not_owned, not_mutable;
+    OwnedArray<Location> not_owned, not_mutable, not_dropped;
     /* the variables that are borrowed as mutable and are not: the first
        borrow of each, and how many there are */
     struct Borrowed {
@@ -463,6 +464,34 @@ void MoveCheck::require_value(uint32_t block, uint32_t at,
         report(block, at, part, true);
 }
 
+/* E0493: a constant's value is found without the destructors that are not
+   `const`.  (Of an enum's variable, that is of what variant is not known) */
+void MoveCheck::check_dropped(const FlowEvent &e, const FlowState &state)
+{
+    const FlowPlace &p = flow.places[e.place];
+    Type *t = program.types.resolve(p.type, false);
+    const bool may_be_none =
+        (e.place > flow.parameters || flow.has_precise_drops) &&
+        t->is(Type::Kind::Adt) && t->adt->is_enum;
+    Location where = e.at;
+    if (p.step == Step::Variable && e.kind == Event::Dead)
+        where = p.local->at;
+    const bool is_given = p.step != Step::Variable || state.given.has(e.place);
+    if (may_be_none || state.empty.has(e.place) || !is_given ||
+        (flow.has_precise_drops && empty_part(state.empty, e.place)))
+        return;
+    for (const Location before : not_dropped)
+        if (before.at == where.at)
+            return;
+    Unmet missing;
+    if (program.is_constant_drop(t, flow.called_from, missing))
+        return;
+    not_dropped.append(where);
+    unit.error(where, "E0493",
+               "destructor of `%s` cannot be evaluated at compile-time",
+               Spelled(program.types, t).c_str());
+}
+
 void MoveCheck::check_assignment(uint32_t block, uint32_t at,
                                  const FlowState &state)
 {
@@ -523,7 +552,7 @@ uint32_t MoveCheck::shared_part(uint32_t place) const
         if (p.step == Step::Variable && is_kept(*p.local) &&
             closure->closure->use == Use::Read)
             return id;
-        if (p.step == Step::Static && !is_behind && !p.constant->is_mutable)
+        if (p.step == Step::Static && !p.constant->is_mutable)
             return id;
         if (p.step != Step::Dereference)
             continue;
@@ -727,9 +756,14 @@ void MoveCheck::check(uint32_t block, uint32_t at, const FlowState &state)
     case Event::Set:
     case Event::Make:
     case Event::Activate:
+        return;
     case Event::Dead:
+        if (flow.called_from != Constness::Never && !e.is_unwinding)
+            check_dropped(e, state);
         return;
     case Event::Assign:
+        if (flow.called_from != Constness::Never)
+            check_dropped(e, state);
         check_assignment(block, at, state);
         return;
     case Event::Move:

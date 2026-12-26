@@ -365,7 +365,7 @@ List<Derived> Parser::with_derived(List<Derived> before, Derived last)
     return unit.pool.list(all);
 }
 
-void Parser::derive_list(Attributes &given)
+void Parser::derive_list(Attributes &given, bool is_constant)
 {
     expect(TokenKind::LeftParenthesis);
     while (at(TokenKind::Identifier) || at(TokenKind::PathSeparator) ||
@@ -390,8 +390,10 @@ void Parser::derive_list(Attributes &given)
         /* (the stand-in for core has no Hash) */
         if (found && (found->flag != derive::Hash || unit.alloc)) {
             given.derives |= found->flag;
-            given.derived = with_derived(
-                given.derived, {.flag = found->flag, .at = current.at});
+            given.derived =
+                with_derived(given.derived, {.flag = found->flag,
+                                             .at = current.at,
+                                             .is_constant = is_constant});
         } else if (!scope->in_core) {
             if (at(TokenKind::Identifier) && !given.is_left_out)
                 refuse(current.at, nullptr,
@@ -680,9 +682,8 @@ void Parser::attribute(Attributes &given)
     if (!check_attribute(given, where, name, wrapped)) {
         /* (its arguments are not what it has) */
     } else if (unit.is_named(name, "derive") ||
-               unit.is_named(name, "derive_const") ||
-               (scope->in_core && unit.is_named(name, "derive_const"))) {
-        derive_list(given);
+               unit.is_named(name, "derive_const")) {
+        derive_list(given, unit.is_named(name, "derive_const"));
     } else if ((scope->in_core || scope->root()->has_own_core) &&
                (unit.is_named(name, "lang") ||
                 unit.is_named(name, "rustc_diagnostic_item"))) {
@@ -709,6 +710,11 @@ void Parser::attribute(Attributes &given)
         given.inherits_overflow = true;
     } else if (unit.is_named(name, "rustc_nounwind")) {
         given.never_panics = true;
+    } else if (unit.is_named(name, "rustc_do_not_const_check")) {
+        given.is_unchecked = true;
+    } else if (unit.is_named(name, "rustc_allow_const_fn_unstable")) {
+        given.is_unchecked = true;
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "no_mangle")) {
         given.keeps_name = true;
     } else if (unit.is_named(name, "link_name") ||
@@ -884,9 +890,10 @@ void Parser::attribute(Attributes &given)
         }
     } else if (unit.is_named(name, "test")) {
         given.is_test = true;
-    } else if (unit.is_named(name, "bench") ||
-               unit.is_named(name, "rustc_reservation_impl")) {
-        /* (the second: an impl that no type has yet) */
+    } else if (unit.is_named(name, "rustc_reservation_impl")) {
+        given.is_reserved = true;
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "bench")) {
         given.is_left_out = true;
         skip_attribute_arguments();
     } else if (unit.is_named(name, "should_panic")) {
@@ -1498,21 +1505,25 @@ void Parser::captured_generics()
     captured_lifetimes = unit.pool.list(found);
 }
 
-/* `[const] A`, `const A`: A's functions may be called in constants.  Not
-   followed: what a constant calls is looked at when it is evaluated */
-void Parser::constant_bound()
+/* `[const] A`, `const A`: A's functions may be called in constants */
+Constness Parser::constant_bound()
 {
     if (at(TokenKind::LeftBracket) && ahead(1).kind == TokenKind::Const) {
         gate(current.at, "const_trait_impl",
              "const trait impls are experimental");
+        if (!allows_conditional && !matching)
+            conditional.append(current.at);
         advance();
         advance();
         expect(TokenKind::RightBracket);
-        return;
+        return Constness::Maybe;
     }
-    if (at(TokenKind::Const))
+    Constness found = Constness::Never;
+    if (at(TokenKind::Const)) {
         gate(current.at, "const_trait_impl",
              "const trait impls are experimental");
+        found = Constness::Always;
+    }
     take(TokenKind::Const);
     /* `async Fn()`: AsyncFn() */
     if (at(TokenKind::Async))
@@ -1520,6 +1531,27 @@ void Parser::constant_bound()
              "`async` trait bounds are unstable");
     if (take(TokenKind::Async))
         is_async_bound = true;
+    return found;
+}
+
+void Parser::refuse_polarity(Location starts, Constness constness)
+{
+    if (!at(TokenKind::Question) && !at(TokenKind::Not))
+        return;
+    std::string_view what = "`const` trait not allowed with `";
+    if (constness == Constness::Maybe)
+        what = "`[const]` trait not allowed with `";
+    refuse(
+        starts, nullptr,
+        unit.joined(what, unit.text_at(current), "` trait polarity modifier"));
+}
+
+/* those from `first` on that nothing is conditional for */
+void Parser::refuse_conditional(uint32_t first)
+{
+    for (uint32_t i = first; i < conditional.size(); i++)
+        refuse(conditional[i], nullptr, "`[const]` is not allowed here");
+    conditional.resize(first);
 }
 
 /* Fn, FnMut or FnOnce as the trait of async closures */
@@ -1586,7 +1618,18 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         const bool is_of_types = higher_ranked();
         const List<LifetimeParameter> binder = last_binder;
-        constant_bound();
+        const Location starts = current.at;
+        const Constness constness = constant_bound();
+        if (constness != Constness::Never)
+            refuse_polarity(starts, constness);
+        if (take(TokenKind::Question)) {
+            path(false);
+            may_be_unsized = true;
+            if (is_wrapped)
+                expect(TokenKind::RightParenthesis);
+            goes_on = goes_on_with_bounds();
+            continue;
+        }
         /* (negative_bounds: what must not be there is not looked for) */
         const bool is_negative = take(TokenKind::Not);
         const List<LifetimeParameter> outer_binder = around_bound;
@@ -1594,6 +1637,7 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         Path *bound = path(false);
         around_bound = outer_binder;
         bound->binder = binder;
+        bound->constness = constness;
         /* (non_lifetime_binders: nor what holds for every type) */
         if (is_negative || is_of_types)
             bound = nullptr;
@@ -1982,6 +2026,12 @@ void Parser::function_parameters(Function *f)
     }
     expect(TokenKind::RightParenthesis);
     f->parameters = unit.pool.list(parameters);
+}
+
+void Parser::refuse_async(std::string_view what)
+{
+    if (are_constant && coroutine_next == Coroutine::Async)
+        refuse(current.at, nullptr, what);
 }
 
 /* const, unsafe and extern "..." before `fn` */
@@ -2988,6 +3038,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->module = scope;
     t->visibility = visible;
     t->name = identifier();
+    t->is_constant = allows_conditional = are_constant;
     t->generics = generics();
     bool unused = false;
     if (take(TokenKind::Colon)) {
@@ -3083,6 +3134,7 @@ void Parser::alias_impl(const Trait &t)
     auto *i = unit.pool.make<Impl>();
     i->at = t.at;
     i->module = scope;
+    i->is_constant = t.is_constant;
     Generic all{.name = name, .at = t.at, .bounds = t.supertraits};
     all.may_be_unsized = true;
     OwnedArray<Generic> generics;
@@ -3145,7 +3197,9 @@ void Parser::trait_members(Trait *t, Members &out)
             advance();
             auto *f = unit.pool.make<Function>();
             f->trait = t;
+            allows_conditional = false;
             Constant *c = associated_constant(f);
+            allows_conditional = are_constant;
             c->is_of_type = is_of_type;
             if (!end_item(start))
                 out.constants.append(c);
@@ -3158,17 +3212,24 @@ void Parser::trait_members(Trait *t, Members &out)
                  "`final` on trait functions is experimental");
             advance();
         }
+        if (at(TokenKind::Const))
+            refuse(current.at, "E0379",
+                   "functions in traits cannot be declared const");
         function_qualifiers(&qualified);
+        refuse_async("async functions are not allowed in `const` traits");
         is_of_trait = true;
+        allows_conditional = qualified.is_constant || are_constant;
         Function *f = function(true);
+        allows_conditional = are_constant;
         is_of_trait = false;
         f->is_final = is_final;
         f->is_unsafe = qualified.is_unsafe;
-        f->is_constant = qualified.is_constant || are_constant;
+        f->is_constant = are_constant;
         f->is_c = qualified.is_c;
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
         f->inherits_overflow = given.inherits_overflow;
@@ -3188,12 +3249,14 @@ void Parser::trait_members(Trait *t, Members &out)
     }
 }
 
-void Parser::implementation(bool is_partial)
+void Parser::implementation(bool is_partial, bool is_reserved)
 {
     auto *i = unit.pool.make<Impl>();
     i->is_default = i->is_partial = is_partial;
+    i->is_reserved = is_reserved;
     i->at = current.at;
     i->module = scope;
+    const uint32_t first = conditional.size();
     i->generics = generics();
     if (at(TokenKind::Not) && ahead(1).kind != TokenKind::LeftBrace &&
         ahead(1).kind != TokenKind::For) {
@@ -3204,7 +3267,11 @@ void Parser::implementation(bool is_partial)
     if (are_constant)
         gate(current.at, "const_trait_impl",
              "const trait impls are experimental");
-    constant_bound();
+    if (take(TokenKind::Const))
+        are_constant = true;
+    i->is_constant = allows_conditional = are_constant;
+    if (are_constant)
+        conditional.resize(first);
     i->self_type = type_in("impl headers");
     bool is_any = false;
     if (take(TokenKind::For)) {
@@ -3235,7 +3302,7 @@ void Parser::implementation(bool is_partial)
     i->functions = unit.pool.list(members.functions);
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
-    if (!is_left_out && i->is_negative)
+    if (!is_left_out && (i->is_negative || i->is_reserved))
         unit.refusals.append(i);
     else if (!is_left_out)
         unit.impls.append(i);
@@ -3320,8 +3387,11 @@ void Parser::implementation_members(Impl *i, Members &out)
             auto *f = unit.pool.make<Function>();
             f->impl = i;
             f->visibility = visible;
+            allows_conditional = false;
             Constant *c = associated_constant(f);
+            allows_conditional = are_constant;
             c->is_of_type = is_of_type;
+            c->is_default = is_default;
             if (end_item(start))
                 continue;
             require_new(unit, out.constants, *c);
@@ -3330,8 +3400,21 @@ void Parser::implementation_members(Impl *i, Members &out)
             continue;
         }
         Function qualified;
+        if (at(TokenKind::Const) && are_constant && !i->trait_path)
+            refuse(current.at, nullptr,
+                   "redundant `const` fn marker in const impl");
+        else if (at(TokenKind::Const) && i->trait_path)
+            refuse(current.at, "E0379",
+                   "functions in trait impls cannot be declared const");
         function_qualifiers(&qualified);
+        if (i->trait_path)
+            refuse_async(
+                "async functions are not allowed in `const` trait impls");
+        else
+            refuse_async("async functions are not allowed in `const` impls");
+        allows_conditional = qualified.is_constant || are_constant;
         Function *f = function(false);
+        allows_conditional = are_constant;
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
         f->is_constant = qualified.is_constant || are_constant;
@@ -3341,12 +3424,14 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
         f->inherits_overflow = given.inherits_overflow;
         if (given.is_main)
             unit.main = f;
         f->is_internal = given.is_internal;
+        f->is_default = is_default;
         f->starts = starts;
         f->impl = i;
         if (end_item(start))
@@ -3457,7 +3542,11 @@ void Parser::item(const Attributes &given)
     const bool did_allow = allows_overflow;
     allows_overflow = allows_overflow || given.allows_overflow;
     const uint32_t adts = unit.adts.size();
+    const bool was_conditional = std::exchange(allows_conditional, false);
+    const uint32_t first = conditional.size();
     known_item(given);
+    refuse_conditional(first);
+    allows_conditional = was_conditional;
     if (given.dumps_variances.at && unit.adts.size() == adts)
         unit.error(given.dumps_variances, nullptr,
                    "the variances of what is no type are not supported yet");
@@ -3575,6 +3664,7 @@ void Parser::known_item(const Attributes &given)
         convention = calling_convention();
     }
     if (at(TokenKind::Fn)) {
+        allows_conditional = is_constant;
         Function *f = function(given.is_intrinsic);
         if (given.is_intrinsic)
             make_intrinsic(*f);
@@ -3591,6 +3681,7 @@ void Parser::known_item(const Attributes &given)
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
         f->inherits_overflow = given.inherits_overflow;
@@ -3654,15 +3745,19 @@ void Parser::known_item(const Attributes &given)
     case TokenKind::Trait:
         advance();
         trait(visible, given);
+        if (is_auto && are_constant)
+            refuse(unit.traits[unit.traits.size() - 1]->at, nullptr,
+                   "auto traits cannot be const");
         if (is_auto) {
             Trait &made = *unit.traits[unit.traits.size() - 1];
             made.marker = Marker::Always;
             made.is_auto = true;
+            made.is_constant = false;
         }
         return;
     case TokenKind::Impl:
         advance();
-        implementation(is_partial);
+        implementation(is_partial, given.is_reserved);
         return;
     case TokenKind::Mod:
         advance();

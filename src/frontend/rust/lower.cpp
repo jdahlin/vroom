@@ -825,8 +825,13 @@ bool CrateLowering::run()
     for (Impl *i : unit.impls)
         if (!i->module->in_core && i->trait && !i->is_wrong)
             checker.check_coherence(*i);
-    for (Impl *i : unit.refusals)
+    for (Impl *i : unit.impls)
         if (!i->module->in_core && i->trait)
+            checker.check_replaced(*i);
+        else if (!i->module->in_core && !i->trait_path)
+            checker.check_duplicates(*i);
+    for (Impl *i : unit.refusals)
+        if (!i->module->in_core && i->trait && !i->is_reserved)
             checker.check_coherence(*i);
     for (Impl *i : unit.impls)
         if (!i->module->in_core &&
@@ -871,8 +876,12 @@ bool CrateLowering::run()
         if (t->module->in_core)
             continue;
         checker.check_trait(*t);
-        for (Function *f : t->functions)
+        checker.check_constness(t->generics);
+        checker.check_constness(t->supertraits);
+        for (Function *f : t->functions) {
+            checker.check_constness(f->generics);
             checker.check_signature(*f);
+        }
     }
     is_sound = !unit.errors;
     for (Constant *c : unit.constants)

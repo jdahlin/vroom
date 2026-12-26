@@ -247,8 +247,6 @@ bool Unit::gives_size(const Trait *t, uint32_t depth)
     bool found = false;
     for (const LangItem &item : lang_items)
         found = found || (item.trait == t && is_named(item.name, "sized"));
-    if (t->module->in_core)
-        return found;
     for (const Path *super : t->supertraits)
         found = found || gives_size(trait_of_path(*super), depth + 1);
     return found;
@@ -370,6 +368,51 @@ Trait *Unit::trait_of_path(const Path &path)
     if (!r.found || r.next != segments)
         return nullptr;
     return r.found->trait;
+}
+
+/* what is no trait: something else of that name, or nothing at all */
+void Unit::refuse_trait(const Path &path, const List<Generic> &generics)
+{
+    const PathSegment &s = path.last();
+    const char *what = nullptr;
+    if (!path.of && path.segments.count == 1 && !path.is_global) {
+        for (const Generic &g : generics)
+            if (g.name == s.name && !g.constant)
+                what = "type parameter";
+        if (is_named(s.name, "Self"))
+            what = "self type";
+    }
+    if (!path.of && !what) {
+        const Resolved r =
+            resolve(path, path.segments.count, Namespace::Type, false);
+        if (r.found && r.next == path.segments.count) {
+            const Definitions &d = *r.found;
+            if (d.adt && d.adt->is_enum)
+                what = "enum";
+            else if (d.adt && d.adt->is_union)
+                what = "union";
+            else if (d.adt)
+                what = "struct";
+            else if (d.alias)
+                what = "type alias";
+            else if (d.submodule)
+                what = "module";
+        } else if (path.segments.count == 1 && !path.is_global &&
+                   is_primitive(s.name)) {
+            what = "builtin type";
+        } else if (path.segments.count == 1 && !path.is_global) {
+            for (const char *name : {"Clone", "Copy", "Debug", "Default", "Eq",
+                                     "Hash", "Ord", "PartialEq", "PartialOrd"})
+                if (is_named(s.name, name))
+                    what = "derive macro";
+        }
+    }
+    if (what)
+        error(s.at, "E0404", "expected trait, found %s `%.*s`", what,
+              length_of(s.name), text_of(s.name));
+    else
+        error(s.at, "E0405", "cannot find trait `%.*s`", length_of(s.name),
+              text_of(s.name));
 }
 
 /* t itself, or `trait t = A + B` with it */
@@ -554,11 +597,14 @@ void Collector::impl(Impl *i)
         return;
     }
     if (!i->trait) {
-        const PathSegment &named = i->trait_path->last();
-        unit.error(named.at, "E0405", "cannot find trait `%.*s`",
-                   unit.length_of(named.name), unit.text_of(named.name));
+        unit.refuse_trait(*i->trait_path, i->generics);
         return;
     }
+    if (i->is_constant && !i->trait->is_constant && !i->module->in_core)
+        unit.error(i->trait_path->at, nullptr,
+                   "const `impl` for trait `%.*s` which is not `const`",
+                   unit.length_of(i->trait->name),
+                   unit.text_of(i->trait->name));
     /* (what a crate with its own core says of the language's types, the
        library says too) */
     if (i->module->root()->has_own_core && i->trait->module->in_core &&
@@ -617,9 +663,7 @@ void Collector::refusal(Impl *i)
         i->next_of_trait = i->trait->first_refusal;
         i->trait->first_refusal = i;
     } else if (i->trait_path && !i->module->in_core) {
-        const PathSegment &named = i->trait_path->last();
-        unit.error(named.at, "E0405", "cannot find trait `%.*s`",
-                   unit.length_of(named.name), unit.text_of(named.name));
+        unit.refuse_trait(*i->trait_path, i->generics);
     }
 }
 

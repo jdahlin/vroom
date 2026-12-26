@@ -122,8 +122,12 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
     if (!t && unit.errors != before)
         return {};
     if (!t) {
-        unit.error(s.at, "E0405", "cannot find trait `%.*s`",
-                   unit.length_of(s.name), unit.text_of(s.name));
+        OwnedArray<Generic> generics;
+        for (const Generics *some : {&in.inner, &in.outer})
+            for (const Generic &g : *some)
+                generics.append(g);
+        unit.refuse_trait(path,
+                          {.items = generics.data(), .count = generics.size()});
         return {};
     }
     if (s.has_arguments && !path.is_made && path.scope)
@@ -537,6 +541,27 @@ void Program::predicate_bounds(GenericScope &of, Type *self,
         }
 }
 
+void Program::bounds_about(Type *self, const Trait &trait,
+                           OwnedArray<Bound *> &out)
+{
+    if (self->is(Type::Kind::Parameter)) {
+        const TypeParameter &p = *self->parameter;
+        if (p.is_self && scope)
+            collect_bounds({.trait = scope->in.trait}, trait, out);
+        collect_bounds(p.bounds, self, *p.bounds_in, trait, out);
+        implied_bounds(self, trait, out);
+    }
+    if (self->is(Type::Kind::Opaque)) {
+        if (!self->bounds_in)
+            self->bounds_in = kept(environment_of(
+                types.definition(self->function, self->arguments)));
+        collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
+                       trait, out);
+    }
+    for (GenericScope *s = scope; s; s = s->also)
+        predicate_bounds(*s, self, trait, out);
+}
+
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
                             const Bound *&by)
 {
@@ -555,22 +580,7 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         (!self->has_parameter && !may_be_subject))
         return Match::None;
     OwnedArray<Bound *> bounds;
-    if (self->is(Type::Kind::Parameter)) {
-        const TypeParameter &p = *self->parameter;
-        if (p.is_self)
-            collect_bounds({.trait = scope->in.trait}, *wanted.trait, bounds);
-        collect_bounds(p.bounds, self, *p.bounds_in, *wanted.trait, bounds);
-        implied_bounds(self, *wanted.trait, bounds);
-    }
-    if (self->is(Type::Kind::Opaque)) {
-        if (!self->bounds_in)
-            self->bounds_in = kept(environment_of(
-                types.definition(self->function, self->arguments)));
-        collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
-                       *wanted.trait, bounds);
-    }
-    for (GenericScope *s = scope; s; s = s->also)
-        predicate_bounds(*s, self, *wanted.trait, bounds);
+    bounds_about(self, *wanted.trait, bounds);
     size_t before = types.mark();
     Bound *chosen = nullptr;
     for (Bound *bound : bounds) {
@@ -1012,6 +1022,13 @@ Type *Program::associated_type(const TraitRef &from, const Associated &named)
     return result;
 }
 
+void Program::misses_generics(Location at, const TraitRef &of, Name name)
+{
+    unit.error(at, "E0107", "missing generics for associated type `%.*s::%.*s`",
+               unit.length_of(of.trait->name), unit.text_of(of.trait->name),
+               unit.length_of(name), unit.text_of(name));
+}
+
 Type *Program::associated_type(const TraitRef &from, const PathSegment &s,
                                const Environment &in)
 {
@@ -1020,6 +1037,9 @@ Type *Program::associated_type(const TraitRef &from, const PathSegment &s,
         return nullptr;
     const Alias &declared = *alias_in(*own.trait, s.name);
     unit.require_stable(s.at, declared.at, *own.trait->module);
+    if (!in.allows_unknown && !declared.generics.lifetimes.empty() &&
+        s.lifetimes.empty())
+        misses_generics(s.at, own, s.name);
     return associated_type(
         own,
         {.name = s.name, .arguments = arguments_of(s, declared.generics, in)});
@@ -1033,14 +1053,19 @@ Associated Program::associated(const TraitRef &from, const TypeBinding &binding,
     if (own && !binding.is_made)
         unit.require_stable(binding.at, alias_in(*own.trait, binding.name)->at,
                             *own.trait->module);
-    if (!own || binding.arguments.empty())
+    if (!own)
+        return made;
+    const Generics &generics = alias_in(*own.trait, binding.name)->generics;
+    if ((!generics.empty() && binding.arguments.empty()) ||
+        (!generics.lifetimes.empty() && binding.lifetimes.empty()))
+        misses_generics(binding.at, own, binding.name);
+    if (binding.arguments.empty())
         return made;
     const PathSegment s{.name = binding.name,
                         .at = binding.at,
                         .has_arguments = true,
                         .arguments = binding.arguments};
-    made.arguments =
-        arguments_of(s, alias_in(*own.trait, binding.name)->generics, in);
+    made.arguments = arguments_of(s, generics, in);
     return made;
 }
 
@@ -1313,8 +1338,8 @@ Match Program::satisfies_unknown(const TraitRef &wanted)
     return Match::Several;
 }
 
-/* `impl !A for T` is for it */
-bool Program::is_refused(const TraitRef &wanted)
+/* `impl !A for T` is for it, or an impl that is only reserved */
+bool Program::has_refusal(const TraitRef &wanted, bool is_reserved)
 {
     if (TypeTable::known(wanted.self())->is_open())
         return false;
@@ -1323,7 +1348,8 @@ bool Program::is_refused(const TraitRef &wanted)
          i = i->next_of_trait) {
         List<Type *> arguments;
         const size_t mark = types.mark();
-        refuses = match_impl(*i, wanted, arguments);
+        refuses =
+            i->is_reserved == is_reserved && match_impl(*i, wanted, arguments);
         types.undo(mark);
     }
     return refuses;
@@ -1371,7 +1397,15 @@ bool Program::is_part_of(Impl &a, Impl &b)
     in.trait = convert_trait(*a.trait_path, in.self, in, false);
     const size_t mark = types.mark();
     List<Type *> arguments;
-    const bool is = match_impl(b, in.trait, arguments);
+    bool is = match_impl(b, in.trait, arguments);
+    /* (nor does it take from b that it may be called in a constant) */
+    if (is && b.is_constant) {
+        Unmet missing;
+        const Environment around{
+            .outer = b.generics, .arguments = arguments, .module = b.module};
+        is = a.is_constant &&
+             !conditions_fail(b.generics, 0, around, Constness::Maybe, missing);
+    }
     types.undo(mark);
     scope = asker;
     return is;
@@ -1599,6 +1633,15 @@ Use Program::use_of(const Trait &t) const
     if (&t == call_mutable_trait)
         return Use::Write;
     return Use::Move;
+}
+
+const Trait *Program::trait_of_use(Use use) const
+{
+    if (use == Use::Read)
+        return call_shared_trait;
+    if (use == Use::Write)
+        return call_mutable_trait;
+    return call_trait;
 }
 
 Use Program::use_of_call(Type *f, int arguments)
@@ -1842,6 +1885,8 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     const Bound *by = nullptr;
     if (found != Match::None)
         return found;
+    if (coherent_in && has_refusal(wanted, true))
+        return Match::Several;
     return match_concrete(wanted, commits, by);
 }
 
@@ -1967,6 +2012,9 @@ bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
         return true;
     missing = {.trait = wanted};
     if (satisfies(wanted, true) == Match::None)
+        return false;
+    if (bound.constness == Constness::Always &&
+        !is_constant(wanted, Constness::Always, missing))
         return false;
     for (const TypeBinding &binding : bound.last().bindings) {
         Constant *c = nullptr;

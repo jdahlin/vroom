@@ -62,6 +62,7 @@ void Checker::enter(const Environment &in)
     program.projections.resize(0);
     program.open_constants.resize(0);
     contradictions.resize(0);
+    implicit_patterns.resize(0);
     destructured.resize(0);
     closures.resize(0);
     hidden.resize(0);
@@ -195,7 +196,13 @@ bool Checker::check_body(Type *of)
     checked = of;
     own_definition = viewed;
     checked_constant = f.constant;
-    is_constant = f.constant || f.is_constant;
+    called_from = Constness::Never;
+    if (f.is_unchecked)
+        called_from = Constness::Never;
+    else if (f.constant)
+        called_from = Constness::Always;
+    else if (f.is_constant)
+        called_from = Constness::Maybe;
     features = f.features;
     if (features && !f.is_unsafe && (f.trait || (f.impl && f.impl->trait)))
         unit.error(f.at, nullptr,
@@ -258,10 +265,12 @@ bool Checker::check_value(Constant &c, const Environment &in)
     program.open_scope(environment);
     checked = nullptr;
     checked_constant = &c;
-    is_constant = true;
+    called_from = Constness::Always;
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
+    if (good)
+        check_constant_borrows(*c.value, c.is_mutable);
     /* (once: what overflows is part of all that uses it) */
     if (good)
         if (const Expression *e = program.overflowing(c.value, environment)) {
@@ -433,6 +442,14 @@ static constexpr auto derived_traits = std::to_array<DerivedTrait>({
     {.flag = derive::Ord, .trait = &Program::order_trait},
 });
 
+bool Program::is_derived_as(uint32_t flag, const Trait &trait) const
+{
+    bool is_so = false;
+    for (const DerivedTrait &row : derived_traits)
+        is_so = is_so || (row.flag == flag && this->*row.trait == &trait);
+    return is_so;
+}
+
 /* what the impl is of, for any generics */
 Environment Checker::open_impl(Impl &i)
 {
@@ -568,6 +585,8 @@ void Checker::check_overlaps(Impl &i, const Type &self, bool is_allowed)
     if (i.is_negative)
         opposite = i.trait->first_impl;
     for (; opposite; opposite = opposite->next_of_trait) {
+        if (opposite->is_reserved)
+            continue;
         /* (where both are here, it is said of the one that is written last) */
         if (opposite->module->root() == i.module->root() &&
             i.at.at < opposite->at.at)
@@ -778,6 +797,9 @@ static bool may_be_constant(const Type &t)
 /* what may be the type of a const parameter (reference.items.generics.const) */
 void Checker::check_generics(const Generics &of, const Module &in)
 {
+    if (!in.in_core)
+        check_constness(of);
+    const Trait *constant_trait = program.lang_trait("const_param_ty");
     for (const Generic &g : of) {
         if (!g.constant)
             continue;
@@ -788,6 +810,13 @@ void Checker::check_generics(const Generics &of, const Module &in)
             unit.error(g.constant->at, nullptr,
                        "this type is forbidden as the type of a const generic "
                        "parameter");
+        else if (!is_number(*t) && !t->has_parameter && constant_trait &&
+                 !program.satisfies(program.constant_kind(g), *constant_trait))
+            unit.error(
+                g.constant->at, "E0741",
+                "`%s` must implement `ConstParamTy` to be used as the "
+                "type of a const generic parameter",
+                Spelled(program.types, program.constant_kind(g)).c_str());
     }
 }
 
@@ -1078,7 +1107,8 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         return;
     }
     const Type *self = TypeTable::known(missing.trait.self());
-    if (t.marker == Marker::Callable && self->is(Type::Kind::Closure)) {
+    if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
+        self->is(Type::Kind::Closure)) {
         const ClosureType &c = *self->closure;
         Type *wanted = TypeTable::known(missing.trait.arguments[1]);
         Spelled takes(types, types.tuple(c.parameters)), asked(types, wanted);
@@ -1113,6 +1143,18 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         return;
     }
     Spelled spelled(types, missing.trait);
+    if (missing.constness != Constness::Never) {
+        /* T: [const] A */
+        const char *is = "const ";
+        if (missing.constness == Constness::Maybe)
+            is = "[const] ";
+        std::string_view text = spelled.c_str();
+        const Spelled of(types, missing.trait.self());
+        text.remove_prefix(strlen(of.c_str()) + 2);
+        unit.error(at, "E0277", "the trait bound `%s: %s%.*s` is not satisfied",
+                   of.c_str(), is, static_cast<int>(text.size()), text.data());
+        return;
+    }
     unit.error(at, "E0277", "the trait bound `%s` is not satisfied",
                spelled.c_str());
 }
@@ -1210,12 +1252,6 @@ void Checker::finish_call(Expression *e)
     /* (a call's path is checked as one) */
     if (e->kind == Expression::Kind::MethodCall)
         check_bounds(e->at, e->callee);
-    /* (which of core's are not const, its version says) */
-    if (e->is_in_constant && !f.is_constant && !f.module->in_core &&
-        !f.module->root()->has_own_core && !environment.module->in_core)
-        unit.error(e->at, "E0015",
-                   "cannot call non-const function `%.*s` in a constant",
-                   unit.length_of(f.name), unit.text_of(f.name));
     switch (f.intrinsic) {
     case Intrinsic::EqualParts:
         check_parts(e->callee->arguments[0], *program.equal_trait);
@@ -1310,7 +1346,8 @@ void Checker::finish_cast(Expression *e)
     if (good || is_undispatched(to))
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if (is_open || (to_integer && from.is(Type::Kind::Pointer)) ||
+    if (is_open || (Program::is_plain_enum(from) && to.is_number()) ||
+        (to_integer && from.is(Type::Kind::Pointer)) ||
         (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
         unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
                    source.c_str(), target.c_str());
@@ -1383,6 +1420,9 @@ void Checker::refuse_operator(const Expression *e, Type *of, const char *code,
 void Checker::finish_expression(Expression *e)
 {
     finish_closure_use(e);
+    check_constant_use(*e);
+    if (e->kind == Expression::Kind::Constant)
+        check_constant_borrows(*e->left, false);
     switch (e->kind) {
     case Expression::Kind::Integer: {
         if (!e->type->is(Type::Kind::Integer))
@@ -1393,8 +1433,8 @@ void Checker::finish_expression(Expression *e)
             greatest++;
         if (e->value > greatest && !e->may_overflow) {
             Spelled spelled(types, e->type);
-            unit.error(e->at, nullptr, "literal out of range for `%s`",
-                       spelled.c_str());
+            unit.lint(Lint::OverflowingLiterals, e->at,
+                      "literal out of range for `%s`", spelled.c_str());
         }
         return;
     }
@@ -2364,6 +2404,11 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
     build_flow(program, body, regions, flow);
     unit.quiet--;
     unit.hushed = hushed;
+    if (program.is_for_any && !environment.module->in_core) {
+        flow.called_from = called_from;
+        flow.has_precise_drops = unit.has_feature(*environment.module->root(),
+                                                  "const_precise_live_drops");
+    }
     check_moves(program, flow, of_closure);
     check_unused(program, flow, of_closure);
     check_placeholders(unit, regions);
@@ -2391,6 +2436,7 @@ bool Checker::check_flow()
                                                environment.function->arguments);
     } else {
         body.value = checked_constant->value;
+        body.constant = checked_constant;
     }
     body.in = &environment;
     check_reachable(unit, body);
@@ -2522,6 +2568,7 @@ void Checker::check_lifetimes()
         body.function = checked->function;
     } else {
         body.value = checked_constant->value;
+        body.constant = checked_constant;
     }
     rust::check_lifetimes(program, body, expressions);
 }
@@ -2694,7 +2741,10 @@ bool Checker::finish(uint32_t errors_before)
     check_defined();
     if (unit.failures() != errors_before)
         return false;
-    if (!check_flow())
+    for (const ImplicitPattern &p : implicit_patterns)
+        unit.error(p.at, nullptr,
+                   "cannot %s within an implicitly-borrowing pattern", p.what);
+    if (unit.failures() != errors_before || !check_flow())
         return false;
     note_hidden();
     erase_closures();

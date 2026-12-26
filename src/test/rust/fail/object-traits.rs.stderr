@@ -1,0 +1,3 @@
+object-traits.rs:3:10: error: unresolved import `rc` [E0432]
+    3 | use std::rc::Rc;
+      |          ^

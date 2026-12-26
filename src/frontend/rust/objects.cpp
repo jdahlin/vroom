@@ -253,6 +253,30 @@ static bool names_self_beside(const Unit &unit, const Path &bound,
     return found;
 }
 
+/* `where` something of Self but that it is Send or the like, or outlives a
+   lifetime */
+static bool asks_of_self(Unit &unit, const Generics &of)
+{
+    bool asks = false;
+    for (const Predicate &p : of.predicates) {
+        const bool is_self = p.type->kind == TypeSyntax::Kind::Path &&
+                             !p.type->path->of &&
+                             p.type->path->segments.count == 1;
+        const bool names = names_self(unit, p.type);
+        for (const Path *bound : p.bounds) {
+            const Trait *t = unit.trait_of_path(*bound);
+            /* (one of core's that is not there: Iterator's functions have) */
+            if (!t)
+                continue;
+            const bool is_marker = t->marker == Marker::Always;
+            asks = asks || (names && !(is_self && is_marker));
+            for (const TypeSyntax *argument : bound->last().arguments)
+                asks = asks || names_self(unit, argument);
+        }
+    }
+    return asks;
+}
+
 /* self: Box<Self>, self: Pin<&mut Self>, self: &Rc<Self>: not Self or a
    reference to it */
 bool Program::is_wrapped(const Function &f) const
@@ -293,13 +317,20 @@ void Program::require_dispatched(const Trait &of, Location at)
         if (!c->is_of_type)
             why = "it has associated constants";
     for (const Alias *type : of.types)
-        if (!type->generics.empty() &&
+        if ((!type->generics.empty() || !type->generics.lifetimes.empty()) &&
             !unit.asks_size(type->generics, unit.intern("Self")))
             why = "it has generic associated types";
+    for (const Predicate &p : of.generics.predicates)
+        for (const Path *bound : p.bounds)
+            for (const TypeSyntax *argument : bound->last().arguments)
+                if (!p.is_implied && names_self(unit, argument))
+                    why = "it uses `Self` as a type parameter";
     for (const Path *super : of.supertraits) {
         const Trait *t = unit.trait_of_path(*super);
         if (t && names_self_beside(unit, *super, *t))
             why = "it uses `Self` as a type parameter";
+        if (super->constness == Constness::Always)
+            why = "it has a `const` supertrait";
         if (t && t->marker == Marker::Sized)
             why = "it requires `Self: Sized`";
         else if (t && t->marker != Marker::Always)
@@ -322,6 +353,11 @@ void Program::require_dispatched(const Trait &of, Location at)
             own = "has an `impl Trait` result";
         else if (names)
             own = "references the `Self` type in its signature";
+        else if (asks_of_self(unit, f->generics))
+            own = "references the `Self` type in its `where` clause";
+        else if (is_wrapped(*f) &&
+                 f->parameters[0].type->kind == TypeSyntax::Kind::Reference)
+            own = "has a `self` parameter that cannot be dispatched on";
         if (own) {
             why = own;
             which = f;
@@ -379,6 +415,9 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
     for (uint32_t i = 1; i < from.arguments.count; i++)
         arguments.append(from.arguments[i]);
     const List<TypeBinding> &bindings = principal->last().bindings;
+    /* (what the bindings say of their generics) */
+    for (const TypeBinding &binding : bindings)
+        static_cast<void>(associated(from, binding, in));
     const List<ObjectType> all = object_types(*trait);
     for (const ObjectType &t : all) {
         const Name name = t.name;
@@ -395,10 +434,12 @@ Type *Program::converted_object(const TypeSyntax &syntax, const Environment &in)
                 found = convert(*binding.type, in);
         if (!found)
             found = bound_by_super(from, t, owner);
-        /* (an object, which has no size, has none of that name) */
+        /* (an object, which has no size, has none of that name; one with
+           parameters makes the trait no object's at all) */
         for (const Alias *a : t.trait->types)
             if (!found && a->name == name &&
-                unit.asks_size(a->generics, unit.intern("Self")))
+                (!a->generics.empty() || !a->generics.lifetimes.empty() ||
+                 unit.asks_size(a->generics, unit.intern("Self"))))
                 found = types.unit_type;
         if (!found) {
             unit.error(principal->last().at, "E0191",

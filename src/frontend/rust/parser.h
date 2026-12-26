@@ -112,6 +112,7 @@ struct Attributes {
     bool is_open = false; /* #[non_exhaustive] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
+    bool is_reserved = false; /* #[rustc_reservation_impl] */
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
     bool is_built_in = false; /* a macro of the compiler's own */
@@ -133,6 +134,7 @@ struct Attributes {
     bool is_tracked = false;   /* #[track_caller] */
     bool is_internal = false;  /* #[rustc_std_internal_symbol] */
     bool never_panics = false; /* #[rustc_nounwind] */
+    bool is_unchecked = false; /* #[rustc_do_not_const_check] */
     Features features = 0;
     int constant_argument = -1;
     bool is_test = false;
@@ -311,7 +313,7 @@ class Parser
     void value_of(Constant *c);
     bool is_for_later();
     List<Derived> with_derived(List<Derived> before, Derived last);
-    void derive_list(Attributes &given);
+    void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);
     void lint_level(Attributes &given, LintLevel level);
     /* the levels are for the tokens from first to last */
@@ -368,12 +370,13 @@ class Parser
     };
     void trait(Visibility visible, const Attributes &given);
     void alias_impl(const Trait &t);
-    void implementation(bool is_partial);
+    void implementation(bool is_partial, bool is_reserved);
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
     void give_value(Function *f, Constant *c, Location starts, bool has_value);
     void function_qualifiers(Function *f);
+    void refuse_async(std::string_view what);
     Convention calling_convention();
     void external_block();
     /* an error, for which nothing else is left unsaid */
@@ -393,7 +396,9 @@ class Parser
     void bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
                    OwnedArray<Predicate> &predicates);
     void associated_bounds(PathSegment &s);
-    void constant_bound();
+    Constness constant_bound();
+    void refuse_conditional(uint32_t first);
+    void refuse_polarity(Location starts, Constness constness);
     bool goes_on_with_bounds();
     bool restricts_impls() const;
     void make_async(Path &p);
@@ -420,6 +425,10 @@ class Parser
     bool is_after_name(uint32_t n) const;
     /* the functions of a `const trait` or an `impl const` */
     bool are_constant = false;
+    /* a `[const] A` is about the constness of what it is in */
+    bool allows_conditional = false;
+    /* the others */
+    OwnedArray<Location> conditional;
     Pattern *pattern_path();
     Pattern *pattern_literal();
     void range_end(Pattern *p);

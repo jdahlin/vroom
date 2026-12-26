@@ -182,6 +182,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
         library_receiver_trait = std::exchange(receiver_trait, nullptr);
     dereference_mutable_trait = lang_trait("deref_mut");
     drop_trait = lang_trait("drop");
+    destruct_trait = lang_trait("destruct");
     for (const LangItem &item : unit.lang_items) {
         if (unit.is_named(item.name, "owned_box"))
             box = item.adt;
@@ -463,6 +464,80 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     return t;
 }
 
+/* path.segments[at] is a type of `of`, which is written as no parameter and
+   no Self that has a trait: only <of as A>::B says which it is
+   (reference.items.associated.type) */
+bool Program::is_ambiguous(const Path &path, uint32_t at, const Type &of,
+                           const Environment &in)
+{
+    if (path.is_made || !path.scope || path.scope->in_core || of.is_open())
+        return false;
+    if (of.is(Type::Kind::Adt))
+        for (const Variant &v : of.adt->variants)
+            if (v.name == path.segments[at].name)
+                return false;
+    const PathSegment *first = nullptr;
+    if (path.of && !at && path.of->kind == TypeSyntax::Kind::Path &&
+        !path.of->path->of && path.of->path->segments.count == 1)
+        first = &path.of->path->segments[0];
+    else if (!path.of && !path.is_global && at == 1)
+        first = &path.segments[0];
+    if (!first)
+        return true;
+    if (unit.is_named(first->name, "Self"))
+        return !in.trait;
+    return !type_of_segment(*first, in);
+}
+
+/* <T as Trait>::A, which is no type of the trait's */
+void Program::refuse_named(const Path &path, const PathSegment &s)
+{
+    const Trait *t = unit.trait_of_path(path);
+    const char *what = nullptr;
+    if (t)
+        for (const Function *f : t->functions)
+            if (f->name == s.name)
+                what = "function";
+    if (t)
+        for (const Constant *c : t->constants)
+            if (c->name == s.name)
+                what = "constant";
+    const Name of = path.last().name;
+    if (what)
+        unit.error(s.at, "E0575",
+                   "expected associated type, found associated %s `%.*s::%.*s`",
+                   what, unit.length_of(of), unit.text_of(of),
+                   unit.length_of(s.name), unit.text_of(s.name));
+    else
+        unit.error(s.at, "E0576",
+                   "cannot find associated type `%.*s` in trait `%.*s`",
+                   unit.length_of(s.name), unit.text_of(s.name),
+                   unit.length_of(of), unit.text_of(of));
+}
+
+/* Trait::Type */
+bool Program::names_trait_item(const Path &path)
+{
+    if (path.of || path.segments.count < 2)
+        return false;
+    Path before = path;
+    before.segments.count--;
+    const uint32_t outer = unit.quiet++;
+    const Trait *t = unit.trait_of_path(before);
+    unit.quiet = outer;
+    return t && has_type(*t, path.last().name);
+}
+
+Type *Program::ambiguous_type(Type *of, const PathSegment &s,
+                              const Environment &in)
+{
+    if (Type *own = inherent_type(of, s, in))
+        return own;
+    unit.error(s.at, "E0223", "ambiguous associated type `%.*s`",
+               unit.length_of(s.name), unit.text_of(s.name));
+    return types.unknown();
+}
+
 Type *Program::type_of_path(const Path &path, uint32_t segments,
                             const Environment &in)
 {
@@ -511,6 +586,8 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             from = trait_declaring(path.segments[0], name, in);
         if (from)
             t = associated_type(from, path.segments[next], in);
+        else if (is_ambiguous(path, next, *TypeTable::known(t), in))
+            t = ambiguous_type(t, path.segments[next], in);
         else
             t = associated_type(t, path.segments[next], in);
     }
@@ -614,6 +691,11 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             is_open = is_open || has_type(*in.trait.trait, last.name);
         if ((of || path.as_trait) && is_open)
             unit.hushed++;
+        else if (names_trait_item(path))
+            unit.error(last.at, "E0223", "ambiguous associated type `%.*s`",
+                       unit.length_of(last.name), unit.text_of(last.name));
+        else if (path.as_trait && path.segments.count == 1)
+            refuse_named(*path.as_trait, last);
         else if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));

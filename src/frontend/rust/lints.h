@@ -25,6 +25,7 @@ enum class Lint : uint8_t {
     IllFormedAttributes,
     UnusedMut,
     UnusedVariables,
+    OverflowingLiterals,
 };
 
 enum class LintLevel : uint8_t { Allow, Expect, Warn, Deny, Forbid };

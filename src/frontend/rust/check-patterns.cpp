@@ -251,13 +251,22 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     if (p->by_reference && mode != Binding::Value)
         not_implicit(p->at, explicit_parts.borrows);
     /* (reference.patterns.ident.binding: `mut` makes it one by value) */
-    if (p->is_mutable && !p->by_reference && mode != Binding::Value) {
+    if (p->is_mutable && !p->by_reference && mode != Binding::Value &&
+        eats_reference() &&
+        unit.edition_at(p->at, *environment.module) >= 2024) {
+        if (!unit.has_feature(*environment.module->root(), "mut_ref"))
+            unit.error(p->at, "E0658",
+                       "binding cannot be both mutable and by-reference");
+    } else if (p->is_mutable && !p->by_reference && mode != Binding::Value) {
         not_implicit(p->at, explicit_parts.is_mutable);
         mode = Binding::Value;
     }
     p->binds_reference = p->by_reference || mode != Binding::Value;
     bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
-    if (p->reference_mutable && mode == Binding::Reference)
+    if (p->reference_mutable && is_behind_and)
+        unit.error(p->at, "E0596",
+                   "cannot borrow as mutable inside an `&` pattern");
+    else if (p->reference_mutable && mode == Binding::Reference)
         unit.error(p->at, "E0596",
                    "cannot borrow as mutable what is behind a `&` reference");
     if (p->element)
@@ -324,12 +333,13 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     Namespace n = Namespace::Value;
     if (p->kind == Pattern::Kind::Struct)
         n = Namespace::Type;
+    const uint32_t failures = unit.failures();
     p->variant = variant_of_path(*p->path, n, of);
     if (!p->variant) {
         const PathSegment &last = p->path->last();
         if (p->is_assigned)
             unit.error(p->at, "E0070", "invalid left-hand side of assignment");
-        else
+        else if (unit.failures() == failures)
             unit.error(p->at, "E0531",
                        "cannot find struct, variant or constant `%.*s`",
                        unit.length_of(last.name), unit.text_of(last.name));
@@ -505,6 +515,25 @@ bool Checker::eats_reference() const
            unit.has_feature(root, "ref_pat_eat_one_layer_2024_structural");
 }
 
+/* which references p, a & that matches a t, is for */
+Checker::Layers Checker::eaten_by(const Pattern &p, const Type &t,
+                                  Binding mode) const
+{
+    if (mode == Binding::Value || !eats_reference())
+        return Layers::Both;
+    const bool is_reference = t.is(Type::Kind::Reference);
+    if (unit.edition_at(p.at, *environment.module) < 2024) {
+        if (is_reference || (p.is_mutable && mode == Binding::Reference))
+            return Layers::Both;
+        return Layers::Inherited;
+    }
+    const bool eats_outer = unit.has_feature(*environment.module->root(),
+                                             "ref_pat_eat_one_layer_2024");
+    if (!eats_outer && is_reference && (!p.is_mutable || t.is_mutable))
+        return Layers::Written;
+    return Layers::Inherited;
+}
+
 /* `ref`, `mut` or & is written at `at`, where the pattern borrows already
    (edition-guide.rust-2024.match-ergonomics) */
 void Checker::not_implicit(Location at, bool &what)
@@ -522,6 +551,7 @@ void Checker::not_implicit(Location at, bool &what)
 void Checker::check_whole_pattern(Pattern *p, Type *type)
 {
     explicit_parts = {};
+    is_behind_and = is_behind_shared = false;
     check_pattern(p, type, Binding::Value);
     const auto [at, borrows, dereferences, is_mutable] = explicit_parts;
     const char *what = nullptr;
@@ -540,8 +570,7 @@ void Checker::check_whole_pattern(Pattern *p, Type *type)
     else if (dereferences)
         what = "explicitly dereference";
     if (what)
-        unit.error(at, nullptr,
-                   "cannot %s within an implicitly-borrowing pattern", what);
+        implicit_patterns.append({.at = at, .what = what});
 }
 
 /* reference.patterns.ident.binding: a pattern that is no reference looks
@@ -552,6 +581,12 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         /* (another instance may have another type here) */
         const Pattern written = *p->element;
         *p = written;
+    }
+    if (p->kind == Pattern::Kind::Or && p->is_implicit) {
+        p->kind = Pattern::Kind::Reference;
+        p->element = p->alternatives[0];
+        p->alternatives = {};
+        p->is_implicit = false;
     }
     patterns.append(p);
     p->peeled = 0;
@@ -628,6 +663,11 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             mode = Binding::Reference;
         else if (mode == Binding::Value)
             mode = Binding::MutableReference;
+        /* (what is mutable behind a & is not: RFC 3627, rule 3) */
+        if (is_behind_shared && mode == Binding::MutableReference &&
+            unit.has_feature(*environment.module->root(),
+                             "ref_pat_eat_one_layer_2024_structural"))
+            mode = Binding::Reference;
         type = element;
         p->peeled++;
     }
@@ -654,13 +694,42 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         Type *element = types.unknown();
         if (mode != Binding::Value && !eats_reference())
             not_implicit(p->at, explicit_parts.dereferences);
+        const Layers eaten = eaten_by(*p, *type, mode);
+        const bool was_shared = is_behind_shared, was_changed = is_behind_and;
+        if (!p->is_mutable && eats_reference()) {
+            is_behind_shared = true;
+            is_behind_and =
+                is_behind_and ||
+                (type->is(Type::Kind::Reference) && type->is_mutable) ||
+                (eaten == Layers::Inherited &&
+                 mode == Binding::MutableReference);
+        }
+        if (eaten == Layers::Inherited) {
+            if (p->is_mutable && mode == Binding::Reference)
+                mismatch(p->at, type, types.reference(element, true));
+            check_pattern(p->element, type, Binding::Value);
+            /* (no reference is read: it is its element alone) */
+            p->alternatives = unit.pool.list(&p->element, 1);
+            p->element = nullptr;
+            p->kind = Pattern::Kind::Or;
+            p->is_implicit = true;
+            is_behind_shared = was_shared;
+            is_behind_and = was_changed;
+            return;
+        }
         if (type->is(Type::Kind::Reference)) {
             element = type->element;
             if (!fits_mutability(*p, *type, mode))
                 mismatch(p->at, type, types.reference(element, p->is_mutable));
         } else if (!types.unify(type, types.reference(element, p->is_mutable)))
             mismatch(p->at, type, types.reference(element, p->is_mutable));
-        check_pattern(p->element, element, Binding::Value);
+        if (eaten == Layers::Both)
+            mode = Binding::Value;
+        if (mode == Binding::MutableReference && is_behind_shared)
+            mode = Binding::Reference;
+        check_pattern(p->element, element, mode);
+        is_behind_shared = was_shared;
+        is_behind_and = was_changed;
         return;
     }
     case Pattern::Kind::Literal:

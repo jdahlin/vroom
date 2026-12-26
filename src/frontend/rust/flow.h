@@ -90,9 +90,10 @@ struct FlowEvent {
     bool is_guarded = false;
     /* a Look for one pattern of a `match`, that nothing else asks of */
     bool is_test = false;
-    bool is_captured = false; /* by a closure, whose body says how */
-    bool is_update = false;   /* a Copy for what is assigned: a += b */
-    bool drops = false;       /* Dead: it has a destructor to run */
+    bool is_captured = false;  /* by a closure, whose body says how */
+    bool is_update = false;    /* a Copy for what is assigned: a += b */
+    bool drops = false;        /* Dead: it has a destructor to run */
+    bool is_unwinding = false; /* ... after a panic */
     /* the temporary that has what this gives, and those that it uses, in
        Flow::uses: values with lifetimes in their types.  0: none */
     uint32_t result = 0;
@@ -129,6 +130,12 @@ struct Flow {
     OwnedArray<FlowEdge> edges;
     OwnedArray<FlowLoan> loans; /* (loan 0 is not used) */
     OwnedArray<uint32_t> uses;
+    /* the places up to here are of the function's parameters */
+    uint32_t parameters = 0;
+    /* a body whose generics may be anything: what it is called from */
+    Constness called_from = Constness::Never;
+    /* const_precise_live_drops: what is moved in parts has no destructor */
+    bool has_precise_drops = false;
 };
 
 /* what a body's graph is made of */
@@ -139,6 +146,7 @@ struct FlowBody {
     const ClosureType *closure = nullptr;
     /* a constant's */
     Expression *value = nullptr;
+    const Constant *constant = nullptr;
     /* the function's instance, and what its names are */
     Type *definition = nullptr;
     const Environment *in = nullptr;

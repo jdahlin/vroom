@@ -1058,7 +1058,11 @@ Expression *Parser::primary()
             gate(current.at, "const_closures",
                  "const closures are experimental");
             advance();
-            return closure();
+            gate(current.at, "const_closures",
+                 "const closures are experimental");
+            Expression *made = closure();
+            made->is_constant = true;
+            return made;
         }
         Expression *constant = make(Expression::Kind::Constant, current.at);
         advance();

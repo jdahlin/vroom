@@ -58,6 +58,10 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::UnusedVariables,
      .level = LintLevel::Warn,
      .group = "unused"},
+    {.name = "overflowing_literals",
+     .lint = Lint::OverflowingLiterals,
+     .level = LintLevel::Deny,
+     .group = nullptr},
 });
 
 void lints_named(const Unit &unit, Name name, OwnedArray<Lint> &out)
@@ -133,8 +137,11 @@ bool Unit::is_of_library(Location at) const
 
 void Unit::report_lints()
 {
+    /* (it is looked for once all bodies are right) */
+    const bool is_right = !errors;
     for (const FoundLint &found : found_lints)
-        if (level_of(found.lint, found.at) >= LintLevel::Deny)
+        if ((is_right || found.lint != Lint::OverflowingLiterals) &&
+            level_of(found.lint, found.at) >= LintLevel::Deny)
             error(found.at, nullptr, "%s", found.message.items);
 }
 

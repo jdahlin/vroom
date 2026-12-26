@@ -26,7 +26,8 @@ struct Run {
     /* of the data last asked for */
     OwnedArray<vir::RunAddress> addresses;
     bool has_panicked = false;
-    Type *destroyed = nullptr; /* its destructor would run: it does not */
+    Type *destroyed =
+        nullptr; /* its destructor would run, and is not `const` */
 };
 
 const vir::Function *run_function(void *context, uint32_t symbol)
@@ -37,8 +38,11 @@ const vir::Function *run_function(void *context, uint32_t symbol)
         run.has_panicked = true;
         return nullptr;
     }
+    Program &program = run.crate.program;
     Type *dropped = run.crate.dropped_by(symbol);
-    if (dropped && run.crate.program.has_destructor(dropped)) {
+    Unmet missing;
+    if (dropped && program.has_destructor(dropped) &&
+        !program.is_constant_drop(dropped, Constness::Always, missing)) {
         run.destroyed = dropped;
         return nullptr;
     }

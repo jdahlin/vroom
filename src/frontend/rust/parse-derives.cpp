@@ -82,6 +82,7 @@ class ImplText
     void add_hash();
 
     OwnedArray<uint8_t> out;
+    bool is_constant = false; /* `impl const` */
 
   private:
     void hash_variant(const Variant &v);
@@ -244,6 +245,8 @@ void ImplText::begin(std::string_view trait, List<Token> generics)
     add("impl ");
     append_text(unit, generics.items, generics.count, out);
     add(" ");
+    if (is_constant)
+        add("const ");
     add(trait);
     add(" for ");
     add_self({});
@@ -252,6 +255,8 @@ void ImplText::begin(std::string_view trait, List<Token> generics)
         if (!g.constant) {
             add_raw(g.name);
             add(": ");
+            if (is_constant)
+                add("[const] ");
             add(trait);
             add(",");
         }
@@ -385,12 +390,14 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
             return;
         }
         ImplText text(unit, a, written.conditions);
+        text.is_constant = a.derives_constant(derive::Default);
         text.begin("::core::default::Default", written.generics);
         text.add_default(*chosen);
         written_items(text.out, a.derived_at(derive::Default));
     }
     if (derived & derive::Hash) {
         ImplText text(unit, a, written.conditions);
+        text.is_constant = a.derives_constant(derive::Hash);
         text.begin("::core::hash::Hash", written.generics);
         text.add_hash();
         written_items(text.out, a.derived_at(derive::Hash));

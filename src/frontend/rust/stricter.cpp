@@ -87,7 +87,9 @@ void Checker::require_declared(const Path &bound, Type *t,
 {
     Unmet missing;
     const uint32_t errors = unit.failures();
-    if (program.bound_holds(bound, t, in, missing) || unit.failures() != errors)
+    if ((program.bound_holds(bound, t, in, missing) &&
+         program.condition_holds(bound, t, in, Constness::Maybe, missing)) ||
+        unit.failures() != errors)
         return;
     /* (what an impl that is found asks is told as that) */
     if (missing.trait && !missing.wanted &&

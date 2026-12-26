@@ -1071,18 +1071,18 @@ Type *Checker::check_constant_block(Expression *e, Type *expected)
         loops_around = loops;
     Type *outer_closure = std::exchange(closure, nullptr);
     const size_t was_outside = outside_constant;
-    const bool was_constant = is_constant, was_ended = ended;
+    const bool was_ended = ended;
     result = nullptr;
     loops = nullptr;
     outside_constant = scope.size();
-    is_constant = true;
+    const Constness was_from = std::exchange(called_from, Constness::Always);
     Type *t = check(e->left, expected);
     result = outer_result;
     loops = outer_loops;
     loops_around = outer_around;
     closure = outer_closure;
     outside_constant = was_outside;
-    is_constant = was_constant;
+    called_from = was_from;
     ended = was_ended;
     return t;
 }
@@ -1090,11 +1090,13 @@ Type *Checker::check_constant_block(Expression *e, Type *expected)
 Type *Checker::check_struct(Expression *e, Type *expected)
 {
     Type *t = nullptr;
+    const uint32_t failures = unit.failures();
     e->variant = variant_of_path(*e->path, Namespace::Type, t);
     if (!e->variant) {
-        unit.error(e->at, "E0422", "cannot find struct or variant `%.*s`",
-                   unit.length_of(e->path->last().name),
-                   unit.text_of(e->path->last().name));
+        if (unit.failures() == failures)
+            unit.error(e->at, "E0422", "cannot find struct or variant `%.*s`",
+                       unit.length_of(e->path->last().name),
+                       unit.text_of(e->path->last().name));
         for (const FieldValue &f : e->fields)
             check(f.value, nullptr);
         return types.unknown();
@@ -1303,7 +1305,7 @@ Type *Checker::check(Expression *e, Type *expected)
         return e->type;
     }
     expressions.append(e);
-    e->is_in_constant = is_constant;
+    e->called_from = called_from;
     reached = e->at;
     depth++;
     e->type = check_kind(e, expected);

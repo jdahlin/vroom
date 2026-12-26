@@ -1,0 +1,45 @@
+ambiguous-types.rs:38:6: error: expected trait, found struct `S` [E0404]
+   38 | impl S for u8 {}
+      |      ^
+ambiguous-types.rs:16:28: error: ambiguous associated type `Name` [E0223]
+   16 |     fn own(&self) -> Self::Name {
+      |                            ^
+ambiguous-types.rs:20:22: error: ambiguous associated type `Name` [E0223]
+   20 | fn of_struct() -> S::Name {
+      |                      ^
+ambiguous-types.rs:23:23: error: ambiguous associated type `Name` [E0223]
+   23 | fn of_trait(_: Named::Name) {}
+      |                       ^
+ambiguous-types.rs:24:24: error: ambiguous associated type `Name` [E0223]
+   24 | fn of_primitive(_: u8::Name) {}
+      |                        ^
+ambiguous-types.rs:26:29: error: cannot find associated type `Other` in trait `Named` [E0576]
+   26 | fn no_such(_: <S as Named>::Other) {}
+      |                             ^
+ambiguous-types.rs:27:32: error: expected associated type, found associated function `Named::name` [E0575]
+   27 | fn a_function(_: <S as Named>::name) {}
+      |                                ^
+ambiguous-types.rs:32:16: error: expected trait, found struct `S` [E0404]
+   32 | fn a_struct<T: S>(_: T) {}
+      |                ^
+ambiguous-types.rs:33:16: error: expected trait, found type alias `Alias` [E0404]
+   33 | fn an_alias<T: Alias>(_: T) {}
+      |                ^
+ambiguous-types.rs:34:16: error: expected trait, found module `inner` [E0404]
+   34 | fn a_module<T: inner>(_: T) {}
+      |                ^
+ambiguous-types.rs:35:19: error: expected trait, found builtin type `u8` [E0404]
+   35 | fn a_primitive<T: u8>(_: T) {}
+      |                   ^
+ambiguous-types.rs:36:22: error: expected trait, found type parameter `T` [E0404]
+   36 | fn a_parameter<T, U: T>(_: T, _: U) {}
+      |                      ^
+ambiguous-types.rs:37:15: error: cannot find trait `Missing` [E0405]
+   37 | fn nothing<T: Missing>(_: T) {}
+      |               ^
+ambiguous-types.rs:45:33: error: missing generics for associated type `Lends::Lent` [E0107]
+   45 |     fn left_out(&self) -> Self::Lent;
+      |                                 ^
+ambiguous-types.rs:54:16: error: ambiguous associated type `Name` [E0223]
+   54 |     let _ = S::Name::MAX;
+      |                ^

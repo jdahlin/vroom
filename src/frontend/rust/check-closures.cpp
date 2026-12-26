@@ -228,6 +228,13 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     loops = nullptr;
     ended = in_alternative = false;
     closure = made;
+    Constness from = Constness::Never;
+    if (e->is_constant)
+        from = Constness::Maybe;
+    from = std::exchange(called_from, from);
+    if (e->is_constant && !e->is_constructor && from == Constness::Never)
+        unit.error(e->at, nullptr,
+                   "cannot use `const` closures outside of const contexts");
     pattern_scope = outer_scope;
     OwnedArray<Type *> parameters;
     for (uint32_t i = 0; i < e->parameters.count; i++) {
@@ -275,6 +282,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     ended = was_ended;
     in_alternative = was_alternative;
     pattern_scope = outer_pattern;
+    called_from = from;
     scope.resize(outer_scope);
     return made;
 }

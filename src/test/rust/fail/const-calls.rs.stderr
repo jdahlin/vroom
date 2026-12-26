@@ -1,15 +1,15 @@
-const-calls.rs:20:5: error: discriminant value `3` assigned more than once [E0081]
-   20 |     B = same(3),
-      |     ^
-const-calls.rs:16:26: error: cannot call non-const function `value` in a constant [E0015]
+const-calls.rs:18:6: error: discriminant value `3` assigned more than once [E0081]
+   18 | enum Code {
+      |      ^
+const-calls.rs:16:26: error: cannot call non-const method `value` in constants [E0015]
    16 | const METHOD: i32 = 5i32.value();
       |                          ^
-const-calls.rs:17:22: error: cannot call non-const function `plain` in a constant [E0015]
+const-calls.rs:17:22: error: cannot call non-const function `plain` in constants [E0015]
    17 | static CALL: usize = plain();
       |                      ^
-const-calls.rs:14:5: error: cannot call non-const function `plain` in a constant [E0015]
+const-calls.rs:14:5: error: cannot call non-const function `plain` in constant functions [E0015]
    14 |     plain()
       |     ^
-const-calls.rs:26:17: error: cannot call non-const function `plain` in a constant [E0015]
+const-calls.rs:26:17: error: cannot call non-const function `plain` in constants [E0015]
    26 |     let a = [0; plain()];
       |                 ^

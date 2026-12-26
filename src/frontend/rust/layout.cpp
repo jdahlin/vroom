@@ -157,8 +157,54 @@ void Program::number_wide(Adt &a, Variant &v, Type *number)
         unit.unsupported(v.at, "this expression as a discriminant");
     for (const Variant &other : a.variants)
         if (other.index < v.index && other.bits == v.bits)
-            unit.error(v.at, "E0081",
+            unit.error(a.at, "E0081",
                        "a discriminant's value is assigned more than once");
+}
+
+/* as a number of `bits` bits, or of the 64 there is room for */
+static int64_t wrapped(int64_t value, const Type &number)
+{
+    constexpr uint32_t most = 64;
+    if (number.bits >= most)
+        return value;
+    const uint32_t unused = most - number.bits;
+    const uint64_t moved = static_cast<uint64_t>(value) << unused;
+    if (number.is_signed)
+        return static_cast<int64_t>(moved) >> unused;
+    return static_cast<int64_t>(moved >> unused);
+}
+
+/* the literal that e is, if number has no such value; else null */
+static const Expression *too_large(const Expression &e, const Type &number)
+{
+    const bool is_negated = e.kind == Expression::Kind::Negate;
+    const Expression *literal = &e;
+    if (is_negated)
+        literal = e.left;
+    if (literal->kind != Expression::Kind::Integer || literal->suffix)
+        return nullptr;
+    Bits greatest = integer_greatest(number);
+    if (is_negated && number.is_signed)
+        greatest++;
+    if (literal->value > greatest)
+        return literal;
+    return nullptr;
+}
+
+/* a variant without a discriminant; whether one before it has the greatest,
+   which is reported */
+bool Program::number_after(const Adt &a, const Variant &v, const Type &number,
+                           int64_t &next)
+{
+    if (!v.index || a.has_wide_tag)
+        return false;
+    const int64_t before = next - 1;
+    next = wrapped(next, number);
+    const auto last =
+        static_cast<int64_t>(static_cast<uint64_t>(integer_greatest(number)));
+    if (before == last)
+        unit.error(v.at, "E0370", "enum discriminant overflowed");
+    return before == last;
 }
 
 void Program::number_variants(Adt &a)
@@ -169,14 +215,28 @@ void Program::number_variants(Adt &a)
     int64_t next = 0, least = 0, greatest = 0;
     Type *number = number_of(a, types);
     a.has_wide_tag = number->is_wide();
-    const uint32_t failures = unit.failures();
+    uint32_t failures = unit.failures();
     for (Variant &v : a.variants) {
         if (v.discriminant) {
             Bits bits = 0;
-            if (number_of_variant(a, v.index, number, bits) != Evaluation::Done)
+            const Expression *literal = too_large(*v.discriminant, *number);
+            Evaluation done = Evaluation::Done;
+            if (literal && v.discriminant == literal)
+                bits = literal->value;
+            else if (literal)
+                bits -= literal->value;
+            else
+                done = number_of_variant(a, v.index, number, bits);
+            if (done == Evaluation::Overflow)
+                unit.error(v.discriminant->at, "E0080",
+                           "evaluation of constant value failed");
+            else if (done != Evaluation::Done)
                 unit.unsupported(v.discriminant->at,
                                  "this expression as a discriminant");
-            next = static_cast<int64_t>(bits);
+            next = wrapped(static_cast<int64_t>(bits), *number);
+        } else {
+            failures +=
+                static_cast<uint32_t>(number_after(a, v, *number, next));
         }
         if (a.has_wide_tag) {
             number_wide(a, v, number);
@@ -185,13 +245,22 @@ void Program::number_variants(Adt &a)
         for (const Variant &other : a.variants)
             if (other.index < v.index && other.value == next &&
                 unit.failures() == failures)
-                unit.error(v.at, "E0081",
+                unit.error(a.at, "E0081",
                            "discriminant value `%lld` assigned more than once",
                            static_cast<long long>(next));
         v.value = next;
         least = std::min(least, next);
         greatest = std::max(greatest, next);
         next++;
+    }
+    for (const Variant &v : a.variants) {
+        const Expression *literal = nullptr;
+        if (v.discriminant && unit.failures() == failures)
+            literal = too_large(*v.discriminant, *number);
+        if (literal && !literal->may_overflow)
+            unit.lint(Lint::OverflowingLiterals, literal->at,
+                      "literal out of range for `%s`",
+                      Spelled(types, number).c_str());
     }
     struct TagRow {
         Scalar scalar;
@@ -218,9 +287,6 @@ void Program::number_variants(Adt &a)
         if (!number->is_signed && number->bits == Type::wide_bits / 2 &&
             least < 0 && (a.derives & (derive::PartialOrd | derive::Ord)))
             unit.unsupported(a.at, "comparing a discriminant this large");
-        if (number->bits < Type::wide_bits / 2 &&
-            greatest >> (number->bits - int{number->is_signed}))
-            unit.error(a.at, "E0370", "enum discriminant overflowed");
         return;
     }
     for (const TagRow &row : tags) {

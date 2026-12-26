@@ -139,6 +139,8 @@ struct Unmet {
     TraitRef trait;
     Name binding;
     Type *wanted = nullptr;
+    /* it has the trait, but not for a constant */
+    Constness constness = Constness::Never;
 };
 
 /* what T::NAME is: an associated constant's function (Constant::function) as
@@ -192,6 +194,12 @@ class Program
     Type *associated_type(const TraitRef &from, const PathSegment &s,
                           const Environment &in);
     /* what a bound's Item<T> = U names in the bound's trait */
+    bool is_ambiguous(const Path &path, uint32_t at, const Type &of,
+                      const Environment &in);
+    void refuse_named(const Path &path, const PathSegment &s);
+    bool names_trait_item(const Path &path);
+    Type *ambiguous_type(Type *of, const PathSegment &s, const Environment &in);
+    void misses_generics(Location at, const TraitRef &of, Name name);
     Associated associated(const TraitRef &from, const TypeBinding &binding,
                           const Environment &in);
     /* the trait that s, Self or a bounded generic, takes ::name from; none: it
@@ -276,6 +284,20 @@ class Program
     /* the bounds in scope say that wanted.self() has the trait; the only one
        that does is `by` */
     Match match_bounds(const TraitRef &wanted, bool commits, const Bound *&by);
+    /* what is said of the type, where it is of the trait */
+    void bounds_about(Type *self, const Trait &trait, OwnedArray<Bound *> &out);
+    /* ---- constness.cpp ---- */
+    /* wanted, which holds, holds where a constant is made too */
+    bool is_constant(const TraitRef &wanted, Constness in, Unmet &missing);
+    bool condition_holds(const Path &bound, Type *of, const Environment &around,
+                         Constness in, Unmet &missing);
+    /* a t is dropped by what a constant may call */
+    bool is_constant_drop(Type *t, Constness in, Unmet &missing);
+    bool conditions_hold(Type &definition, Constness in, Unmet &missing);
+    bool conditions_fail(const Generics &generics, uint32_t first,
+                         const Environment &around, Constness in,
+                         Unmet &missing);
+    const Trait *trait_of_use(Use use) const;
     /* the instance with parameters as its generic arguments, whose bounds the
        scope is */
     Type *with_parameters(Type *definition);
@@ -334,6 +356,8 @@ class Program
     bool meets_packed = false;
     /* the enum's discriminants numbered and its tag chosen */
     void number_variants(Adt &a);
+    bool number_after(const Adt &a, const Variant &v, const Type &number,
+                      int64_t &next);
     void number_wide(Adt &a, Variant &v, Type *number);
     /* the discriminant of a's variant v, as `number` */
     Evaluation number_of_variant(Adt &a, uint32_t v, Type *number, Bits &bits);
@@ -381,9 +405,14 @@ class Program
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
+    bool are_of_same(Impl &a, Impl &b);
     bool may_overlap(Impl &a, Impl &b);
     bool is_knowable(const TraitRef &wanted) const;
-    bool is_refused(const TraitRef &wanted);
+    bool is_refused(const TraitRef &wanted)
+    {
+        return has_refusal(wanted, false);
+    }
+    bool has_refusal(const TraitRef &wanted, bool is_reserved);
     Match satisfies_unknown(const TraitRef &wanted);
     /* ... up to one that is own's, if that is given */
     Type *inside_fundamental(Type *t, const Module *own = nullptr) const;
@@ -554,10 +583,11 @@ class Program
           *pointee_trait = nullptr, *library_receiver_trait = nullptr,
           *receiver_trait = nullptr, *dereference_trait = nullptr,
           *dereference_mutable_trait = nullptr, *drop_trait = nullptr,
-          *index_trait = nullptr, *index_mutable_trait = nullptr,
-          *future_trait = nullptr, *into_future_trait = nullptr,
-          *async_iterator_trait = nullptr, *coroutine_trait = nullptr,
-          *unpin_trait = nullptr, *sync_trait = nullptr;
+          *destruct_trait = nullptr, *index_trait = nullptr,
+          *index_mutable_trait = nullptr, *future_trait = nullptr,
+          *into_future_trait = nullptr, *async_iterator_trait = nullptr,
+          *coroutine_trait = nullptr, *unpin_trait = nullptr,
+          *sync_trait = nullptr;
     /* AsyncFn, AsyncFnMut and AsyncFnOnce, by Use */
     std::array<Trait *, 3> async_calls{};
     /* the coroutine that a call which takes the async closure makes: it has
@@ -635,6 +665,14 @@ class Program
                        bool &is_ambiguous);
     bool parts_satisfy(Type *t, const Trait &trait, uint32_t derive);
     Match is_callable(const TraitRef &wanted, bool commits);
+    bool is_said_constant(const Bound &bound, const Type &self, Constness in);
+    bool is_derived_constant(const TraitRef &wanted, Constness in,
+                             Unmet &missing);
+    bool is_derived_as(uint32_t flag, const Trait &trait) const;
+    bool is_constant_call(Type *f, Constness in, Unmet &missing);
+    bool is_constant_callable(const TraitRef &wanted, const Type &t,
+                              Constness in, Unmet &missing);
+    bool is_constant_impl(const TraitRef &wanted, Constness in, Unmet &missing);
     bool is_resumed_by(const Type &t, const Trait &trait) const;
     Match match_resumed(const TraitRef &wanted, bool commits);
     Match is_async_callable(const TraitRef &wanted, bool commits);

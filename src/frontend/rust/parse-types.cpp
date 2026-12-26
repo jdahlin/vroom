@@ -262,7 +262,14 @@ TypeSyntax *Parser::type()
                                       ahead(1).kind == TokenKind::Identifier)) {
         advance();
         t->kind = TypeSyntax::Kind::Object;
+        const bool was_conditional = std::exchange(allows_conditional, false);
         bounds(t->bounds, t->may_be_unsized);
+        allows_conditional = was_conditional;
+        for (const Path *bound : t->bounds)
+            if (bound->constness == Constness::Always)
+                refuse(t->at, nullptr,
+                       "const trait bounds are not allowed in trait object "
+                       "types");
         outlived_by(*t);
     } else if (at_word("_")) {
         advance();

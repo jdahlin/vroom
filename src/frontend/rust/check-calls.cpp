@@ -140,6 +140,7 @@ void Checker::make_constructor(Expression *e)
     }
     call->items = unit.pool.list(given);
     e->kind = Expression::Kind::Closure;
+    e->is_constant = e->is_constructor = true;
     e->variant = nullptr;
     e->parameters = unit.pool.list(parameters);
     e->left = call;
@@ -347,7 +348,11 @@ Type *Checker::check_associated(Expression *e, Type *expected)
             return types.unknown();
         return check_trait_item(e, from);
     }
+    const uint32_t failures = unit.failures();
     Type *of = program.type_of_path(path, path.segments.count - 1, environment);
+    if (of && unit.failures() != failures &&
+        TypeTable::known(of)->is(Type::Kind::Unknown))
+        return types.unknown();
     if (!of) {
         uint32_t prefix = path.segments.count - 1;
         const Trait *trait = nullptr;

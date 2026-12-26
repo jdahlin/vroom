@@ -658,7 +658,9 @@ bool binds_by_reference(const Pattern *p)
    none: it is not looked for) */
 void FunctionLowering::refuse_drop(Type *t, Location at)
 {
-    if (!is_in_constant || b.is_terminated() || !program.always_drops(t))
+    Unmet missing;
+    if (!is_in_constant || b.is_terminated() || !program.always_drops(t) ||
+        program.is_constant_drop(t, Constness::Always, missing))
         return;
     crate.refuse_destructor(t, at);
 }

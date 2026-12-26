@@ -361,6 +361,7 @@ class Unit
                      bool reports);
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
+    void refuse_trait(const Path &path, const List<Generic> &generics);
     /* where Self: Sized, of the parameter of that name */
     bool asks_size(const Generics &of, Name name);
     bool gives_size(const Trait *t, uint32_t depth);

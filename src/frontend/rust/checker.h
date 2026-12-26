@@ -164,11 +164,16 @@ class Checker
     void check_parameters_used(Impl &i);
     void check_impl(Impl &i);
     void check_coherence(Impl &i);
+    void check_replaced(Impl &i);
+    void check_duplicates(Impl &i);
     void check_all_given(const Impl *i);
     void check_derived(Adt &a, uint32_t flag, const Trait &trait);
     void check_derives(Adt &a);
     void check_union(Adt &a);
     void check_generics(const Generics &of, const Module &in);
+    /* `const A` is of a trait that may be so */
+    void check_constness(const List<Path *> &bounds);
+    void check_constness(const Generics &of);
     void check_fields(Adt &a);
     void check_signature(Function &f);
     /* what a `self: A` may lead to Self by: what the library says does; an
@@ -218,6 +223,12 @@ class Checker
     void finish_call(Expression *e);
     void check_bounds(Location at, Type *definition);
     void unsatisfied(Location at, const Unmet &missing);
+    void refuse_call(Location at, const char *what, const Function *f);
+    void check_constant_call(const Expression &e, Type &callee,
+                             const char *what);
+    void check_constant_use(const Expression &e);
+    void check_constant_borrows(const Expression &value, bool may_change);
+    void check_constant_comparison(const Expression &e);
     /* ---- the types that items write (wellformed.cpp) ---- */
     bool check_written(Location at, Type *t);
     /* ... of a body, whose types are known at its end */
@@ -227,7 +238,8 @@ class Checker
     void check_written(const TypeSyntax &syntax, const Environment &in);
     void check_written(const Generics &generics, uint32_t first,
                        const Environment &in);
-    void check_given(const Alias &given, const Environment &in);
+    void check_given(const Alias &given, const Environment &in,
+                     bool is_constant);
     uint32_t parameters_in(const TraitRef &wanted, const Environment &in);
     void check_defaults(const Generics &generics, const Environment &in);
     bool check_object(Location at, Type *t);
@@ -288,6 +300,10 @@ class Checker
     void lacks_item(const Impl &i, Name name);
     bool adds_order(const Impl &i, const Adt &a) const;
     void check_unspecialized(Impl &i);
+    void require_unique(Impl &i, Name name, Location at);
+    bool is_later_twin(Impl &i, Impl *other, Location at);
+    void require_replaceable(Impl &i, Name name, Location at);
+    void require_constant_parts(Location at, Type *t);
     void refuse_requirement(const Impl &i, Location at);
     bool check_orphan(const Impl &i, const TraitRef &from);
     bool check_automatic(const Impl &i, const Type &self);
@@ -403,6 +419,9 @@ class Checker
     bool looks_behind(const Pattern &p, const Type &t);
     void check_slice_pattern(Pattern *p, Type *type, Binding mode);
     bool fits_mutability(const Pattern &p, const Type &t, Binding mode) const;
+    /* the reference that a pattern borrows by, the one that is matched */
+    enum class Layers : uint8_t { Inherited, Written, Both };
+    Layers eaten_by(const Pattern &p, const Type &t, Binding mode) const;
     bool eats_reference() const;
     void check_pattern(Pattern *p, Type *type, Binding mode);
     void check_whole_pattern(Pattern *p, Type *type);
@@ -438,7 +457,8 @@ class Checker
     Type *checked = nullptr;
     const Constant *checked_constant = nullptr;
     /* it is evaluated at compile time: it calls only const functions */
-    bool is_constant = false;
+    /* what the body, as far as it is checked, is a part of */
+    Constness called_from = Constness::Never;
     /* how many of `scope` a `const { }` is inside, and may not use */
     size_t outside_constant = 0;
     /* the closure whose body is being checked, or null */
@@ -488,6 +508,15 @@ class Checker
         Location at; /* the first */
         bool borrows = false, dereferences = false, is_mutable = false;
     } explicit_parts;
+    /* a & is around it, one that is for a `&mut` too: nothing in it borrows
+       mutably */
+    bool is_behind_shared = false, is_behind_and = false;
+    /* ... said of a body that is right */
+    struct ImplicitPattern {
+        Location at;
+        const char *what = nullptr;
+    };
+    OwnedArray<ImplicitPattern> implicit_patterns;
     bool in_alternative = false;
     bool in_unsafe = false;
     Features features = 0; /* the function's */
