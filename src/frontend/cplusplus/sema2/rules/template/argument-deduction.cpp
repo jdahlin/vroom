@@ -1374,6 +1374,19 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
     OwnedArray<TemplateArgument> as;
     auto parameter = pattern.of().parameter_position();
     if (parameter && parameter->depth == depth) {
+        /* ([temp.arg.template]/3: A's template matches P's parameters:
+           template <auto...> class L is not deduced from list<> of
+           template <class...> struct list) */
+        if (!actual->of().parameter_position()) {
+            Diagnostics::Trap trap(context);
+            Checked matches =
+                template_matches(pattern.of(), actual->of(),
+                                 Declaration(pattern.of()).where(), {}, {});
+            if (trap.sprung())
+                trap.answered();
+            if (!matches)
+                return false;
+        }
         if (!deduce_parameter(
                 *parameter, TemplateArgument::of_template(actual->of().index()),
                 deduced))
