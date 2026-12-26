@@ -1,5 +1,5 @@
 ; function put after canon
-; slots
+; slots 1
 vir 1
 target x86_64-linux
 sig %s0 = (int, f64) -> none
