@@ -657,7 +657,7 @@ Analysed<Type> VariableRules::variable_bound(const ObjectDeclaration &object,
                                    "a constexpr variable length array");
         if (object.initializer) {
             auto array = type.as_array();
-            Optional<uint32_t> folded;
+            Optional<uint64_t> folded;
             if (array->is_variable() && !array->element().is_variably_sized())
                 folded = rules.folded_bound(
                     context.expression(array->variable_bound()));

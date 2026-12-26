@@ -226,7 +226,14 @@ static const auto reserved_names = std::to_array<const char *const>({
     "__bss_start",
     "_end",
     "end",
+    "__executable_start",
 });
+
+/* (ld.lld gives both names to the ELF header) */
+static bool names_the_header(uint32_t reserved)
+{
+    return reserved == 0 || reserved == NRESERVED - 1;
+}
 
 VPRIV void define_reserved(ld::Context *ctx)
 {
@@ -235,7 +242,7 @@ VPRIV void define_reserved(ld::Context *ctx)
         if (ctx->options.relocatable ||
             (!ctx->inputs.x86 && !ctx->dyn.dynexe && !ctx->dyn.deflayout))
             continue; /* (arm64's script-driven links define their own) */
-        if (i == 0 && !ctx->dyn.deflayout)
+        if (names_the_header(i) && !ctx->dyn.deflayout)
             continue; /* (the headers are loaded only in the default layout) */
         if (i == 2 && !ctx->dyn.dynexe)
             continue;
@@ -256,7 +263,7 @@ VPRIV void define_reserved(ld::Context *ctx)
         s->type = ld::SttNotype;
         s->size = 0;
         s->binding = ld::StbGlobal;
-        if (i <= 10)
+        if (i <= 10 || names_the_header(i))
             s->visibility = ld::StvHidden;
         s->thunk = LD_NONE;
         s->version = 1;
@@ -308,7 +315,7 @@ VPRIV void patch_reserved(ld::Context *ctx)
         uint64_t v = base;
         const char *n = reserved_names[i];
 
-        if (i == 0)
+        if (names_the_header(i))
             v = ctx->layout.file_header_address;
         else if (i == 1) {
             if (ctx->dyn.gotplt_isec != LD_NONE &&

@@ -215,9 +215,11 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("novtable"),
     /* Out of an instrumentation or hardening the driver refuses or vcc
        does not have (-fsanitize, -fsplit-stack, coverage, CFI, LTO's) */
-    hint("no_sanitize"),
+    rule("no_sanitize", AttributeMeaning::NoSanitize, vendor, anything, "",
+         "ext:gnu_attributes", true),
     hint("no_sanitize_address"),
-    hint("no_sanitize_undefined"),
+    rule("no_sanitize_undefined", AttributeMeaning::NoSanitize, vendor,
+         anything, "", "ext:gnu_attributes", true),
     hint("no_sanitize_memory"),
     hint("no_sanitize_thread"),
     hint("no_split_stack"),
@@ -469,6 +471,20 @@ Analysed<Name> string_argument(Context &context,
     return context.not_yet(a.name, "ext:gnu_attributes",
                            "an attribute whose argument is not one "
                            "string-literal");
+}
+
+/* [ext:gnu_attributes] no_sanitize("NAME", ...): the names have array-bounds,
+   itself or in a group */
+static bool excludes_bounds(Context &context, SyntaxElement arguments)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_tokens(arguments, &items);
+    bool found = false;
+    for (SyntaxElement item : items)
+        for (const char *name :
+             {"\"array-bounds\"", "\"bounds\"", "\"undefined\"", "\"all\""})
+            found = found || (item.is_token() && context.spells(item, name));
+    return found;
 }
 
 /* [ext:gnu_attributes] visibility("default"), "hidden", "internal" (hidden
@@ -1283,6 +1299,33 @@ static bool narrows_pointer(Context &context, const syntax::SyntaxAttribute &a)
            context.spells(a.name, "__ptr32");
 }
 
+/* [ext:gnu_attributes]: what is asked of a function or variable, never of a
+   type */
+static bool is_of_declaration(AttributeMeaning meaning)
+{
+    switch (meaning) {
+    case AttributeMeaning::Weak:
+    case AttributeMeaning::WeakImport:
+    case AttributeMeaning::Used:
+    case AttributeMeaning::Request:
+    case AttributeMeaning::TlsModel:
+    case AttributeMeaning::Constructor:
+    case AttributeMeaning::Destructor:
+    case AttributeMeaning::Section:
+    case AttributeMeaning::Visibility:
+    case AttributeMeaning::GnuInline:
+    case AttributeMeaning::Nothrow:
+    case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Aligned:
+    case AttributeMeaning::Packed:
+    case AttributeMeaning::InitPriority:
+    case AttributeMeaning::InternalLinkage:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                   AttributeSubject subject,
                   Optional<AttributeEffects &> effects)
@@ -1338,16 +1381,22 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
+    /* [ext:gnu_attributes] ([impl.clang]): `int *__attribute__((weak)) p`
+       asks it of p; [[gnu::weak]] there is of the pointer */
+    bool passed = effects && effects->passes_declared && a.gnu &&
+                  is_of_declaration(r.meaning);
+    if (passed)
+        subject = AttributeSubject::Declared;
     /* (a ptr-operator's: a parameter's pass_object_size alone; those a
        lambda-expression's operator() takes) */
     bool taken =
         effects &&
-        (!effects->sizes_only ||
+        (!effects->sizes_only || passed ||
          r.meaning == AttributeMeaning::PassObjectSize ||
          r.meaning == AttributeMeaning::Cleanup ||
          r.meaning == AttributeMeaning::DiagnoseIf ||
          r.meaning == AttributeMeaning::AddressSpace ||
-         (r.meaning == AttributeMeaning::Target && effects->passes_target));
+         (r.meaning == AttributeMeaning::Target && effects->passes_declared));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the
@@ -1411,6 +1460,12 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
+    /* (of what sema2 has no check of, nothing) */
+    case AttributeMeaning::NoSanitize:
+        /* (no_sanitize_undefined has none) */
+        if (taken && (!a.arguments || excludes_bounds(context, a.arguments)))
+            effects->symbol.unchecked_bounds = true;
+        return done;
     case AttributeMeaning::NoDebug:
         if (taken)
             effects->symbol.no_debug.asked = true;

@@ -202,7 +202,7 @@ void Lowering::member_function_pointer(Expression e, Value at,
             }
         }
         bool is_volatile = e.operand().type().is_volatile();
-        Value from = address(e.operand(), b);
+        Value from = accessed_address(e.operand(), b);
         Value function = b.load(word_at(from, is_volatile));
         Value adjustment = load_adjustment(e.type(), from, is_volatile, b);
         b.store(word_at(at), function);

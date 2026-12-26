@@ -228,6 +228,14 @@ bool encodable(const Context &context, Expression e)
         return encodable_operands(context, e);
     case ExpressionKind::ValueInitialize:
         return encodable(context, e.type());
+    case ExpressionKind::MemberPointerAccess: {
+        Expression object = e.left();
+        if (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase &&
+            object.written_cast() == WrittenCast::Implicit)
+            object = object.operand();
+        return encodable(context, object) && encodable(context, e.right());
+    }
     case ExpressionKind::Noexcept:
     case ExpressionKind::BlockLiteral:
         return encodable(context, e.operand());
@@ -254,11 +262,16 @@ bool encodable(const Context &context, Expression e)
                    encodable_operands(context, e);
         return encodable_name(e.called().name()) &&
                encodable_operands(context, e);
-    case ExpressionKind::OverloadSet:
-        return e.overload_arguments() &&
-               e.written_qualifier().levels != WrittenQualifier::Unnamed &&
-               encodable_name(e.overload(0).name()) &&
-               encodable_arguments(context, *e.overload_arguments());
+    case ExpressionKind::OverloadSet: {
+        if (e.written_qualifier().levels == WrittenQualifier::Unnamed ||
+            !encodable_name(e.overload(0).name()))
+            return false;
+        /* (a class member's name alone is this->name) */
+        auto arguments = e.overload_arguments();
+        if (!arguments)
+            return e.overload(0).scope().kind() != ScopeKind::Class;
+        return encodable_arguments(context, *arguments);
+    }
     case ExpressionKind::VariableTemplateId:
         return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
                encodable_arguments(context, e.written_variable());

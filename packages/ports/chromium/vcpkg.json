@@ -4,5 +4,10 @@
   "description": "Chromium's headless_shell (content, Blink, V8, net), built from the release archive by v++",
   "homepage": "https://www.chromium.org",
   "license": "BSD-3-Clause",
-  "supports": "linux & x64"
+  "supports": "linux & x64",
+  "features": {
+    "unit-tests": {
+      "description": "Chromium's own unit test programs, built by v++ and run"
+    }
+  }
 }

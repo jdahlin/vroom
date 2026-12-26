@@ -337,7 +337,7 @@ Analysed<Expression> ExpressionRules::member_pointer_values(Location at,
             category = ValueCategory::Lvalue;
         return new (context) MemberPointerAccess(
             at, object, *pointer, context.qualified(to->member_type(), cv),
-            category);
+            category, arrow);
     }
     /* /5: the restrictions on cv-qualification of [expr.ref]: an object
        more cv-qualified than the function's has no such call */
@@ -370,7 +370,7 @@ Analysed<Expression> ExpressionRules::member_pointer_values(Location at,
                                   "only be called on an rvalue",
                                   to->type());
     return new (context) MemberPointerAccess(
-        at, object, *pointer, to->member_type(), ValueCategory::Prvalue);
+        at, object, *pointer, to->member_type(), ValueCategory::Prvalue, arrow);
 }
 
 /* /6: "If the result of .* or ->* is a function, then that result can be

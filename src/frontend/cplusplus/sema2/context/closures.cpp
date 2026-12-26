@@ -340,7 +340,11 @@ void Context::find_value_reads(ExpressionIndex from, uint32_t first)
     for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
          at = storage.expressions.following(at)) {
         Expression read(storage, at);
-        if (read.kind() != ExpressionKind::LvalueToRvalue)
+        /* [basic.def.odr]/4: "an expression of non-volatile-qualified
+           non-class type" (of a class type it stands for a trivial copy
+           constructor's call, whose parameter binds to the object) */
+        if (read.kind() != ExpressionKind::LvalueToRvalue ||
+            read.type().as_class())
             continue;
         read = read.operand();
         while (read.kind() == ExpressionKind::Member)
@@ -358,44 +362,54 @@ void Context::find_value_reads(ExpressionIndex from, uint32_t first)
 void Context::find_dependent_names(ExpressionIndex from, uint32_t first)
 {
     /* the expressions of one full-expression are one tree: each expression,
-       in the order they were made, and one that stands for its tree */
+       in the order they were made, and the one it is an operand of.  Of
+       several that is the last: a call's instantiation makes a callee that
+       is dependent, and then the call of the same object */
     struct Node {
         ExpressionIndex expression;
         uint32_t up = 0;
         bool dependent = false;
     };
     OwnedArray<Node, uint32_t> nodes;
-    auto root = [&](ExpressionIndex e) {
+    auto node = [&](ExpressionIndex e) {
         const Node *at =
             std::lower_bound(nodes.data(), nodes.data() + nodes.size(), e,
                              [](const Node &a, ExpressionIndex b) {
                                  return a.expression.precedes(b);
                              });
-        auto i = static_cast<uint32_t>(at - nodes.data());
-        while (nodes[i].up != i) {
-            nodes[i].up = nodes[nodes[i].up].up;
-            i = nodes[i].up;
-        }
-        return i;
+        return static_cast<uint32_t>(at - nodes.data());
     };
     for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
          at = storage.expressions.following(at)) {
-        uint32_t own = nodes.size();
-        nodes.append({.expression = at, .up = own});
         Expression e(storage, at);
-        bool dependent = e.is_type_dependent() || e.is_value_dependent();
-        for (Expression operand : e.operands()) {
+        nodes.append(
+            {.expression = at,
+             .up = nodes.size(),
+             .dependent = e.is_type_dependent() || e.is_value_dependent()});
+    }
+    for (uint32_t own = 0; own < nodes.size(); own++)
+        for (Expression operand :
+             Expression(storage, nodes[own].expression).operands()) {
             if (operand.index().precedes(from))
                 continue;
-            uint32_t other = root(operand.index());
-            dependent = dependent || nodes[other].dependent;
+            uint32_t other = node(operand.index());
+            nodes[own].dependent =
+                nodes[own].dependent || nodes[other].dependent;
             nodes[other].up = own;
         }
-        nodes[own].dependent = dependent;
+    /* (a name in the place of which its capture is, name_captured(), has an
+       operand made after it) */
+    for (uint32_t i = 0; i < nodes.size(); i++)
+        if (nodes[i].dependent)
+            for (uint32_t up = nodes[i].up; !nodes[up].dependent;
+                 up = nodes[up].up)
+                nodes[up].dependent = true;
+    for (uint32_t i = first; i < constant_names.size(); i++) {
+        uint32_t whole = node(constant_names[i].name.index());
+        while (nodes[whole].up != whole)
+            whole = nodes[whole].up;
+        constant_names[i].dependent = nodes[whole].dependent;
     }
-    for (uint32_t i = first; i < constant_names.size(); i++)
-        constant_names[i].dependent =
-            nodes[root(constant_names[i].name.index())].dependent;
 }
 
 void Context::name_captured(Expression e, Expression as)

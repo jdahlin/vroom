@@ -159,10 +159,9 @@ void Context::mark_constructed(Class c, Location at, ObjectUse use)
     /* (the subobjects with the first; a constructor or destructor defined
        later marks them itself: where one is another unit's, the other alone
        does here) */
-    if (made && !c.is_constructed_elsewhere()) {
+    if (made && !c.is_constructed_elsewhere())
         mark_subobjects(c, ObjectUse::MadeAndDestroyed);
-        mark_subobjects_defaulted(c);
-    } else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
+    else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
         mark_subobjects(c, ObjectUse::Destroyed);
 }
 
@@ -218,11 +217,12 @@ void Context::mark_default_constructor_used(Class c, Location at)
         return;
     }
     mark_constructed(c, at, ObjectUse::Made);
-    /* (mark_constructed goes on where `c` declares no other constructor) */
-    if (!c.is_constructed_elsewhere() || get_record(c).default_constructor_used)
+    if (get_record(c).default_constructor_used)
         return;
     get_record(c).default_constructor_used = true;
-    mark_subobjects(c, ObjectUse::MadeAndDestroyed);
+    /* (mark_constructed goes on where `c` declares no other constructor) */
+    if (c.is_constructed_elsewhere())
+        mark_subobjects(c, ObjectUse::MadeAndDestroyed);
     mark_subobjects_defaulted(c);
 }
 

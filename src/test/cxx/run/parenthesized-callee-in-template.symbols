@@ -1,0 +1,13 @@
+_Z11in_the_typeIN1n1SEEDTcp4pickIT_Efp_EES2_ weak comdat
+_Z13parenthesizedIN1n1SEEiT_ weak comdat
+_Z16parenthesized_idIN1n1SEEiT_ weak comdat
+_Z18better_by_argumentIN1n1SEEiT_ weak comdat
+_Z4pickIN1n1SEEiT_ weak comdat
+_Z4pickIiEiT_ weak comdat
+_Z5leastIN1n1SEEiT_l weak comdat
+_Z5plainIN1n1SEEiT_ weak comdat
+_Z8plain_idIiEiT_ weak comdat
+_ZN1n4pickENS_1SE global
+_ZN6NestedclIN1n1SEEEiT_ weak comdat
+_ZZN6NestedclIN1n1SEEEiT_ENKUlS3_E_clIS2_EEDaS3_ weak comdat
+main global

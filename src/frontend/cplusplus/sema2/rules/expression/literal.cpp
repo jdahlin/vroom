@@ -347,7 +347,7 @@ Analysed<Expression> ExpressionRules::string_literal(SyntaxElement token)
     return new (context) StringLiteralExpression(
         token,
         context.array_of(character.qualified({.const_ = true}),
-                         Optional<uint32_t>(units.count + 1)),
+                         Optional<uint64_t>(units.count + 1)),
         units);
 }
 

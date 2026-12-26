@@ -1,0 +1,15 @@
+_Z10one_of_twob global
+_Z10read_firstPi global
+_Z4eachb global
+_Z5largev global
+_Z5smallv global
+_Z7genericI5LargeET_v weak comdat
+_Z7genericI5SmallET_v weak comdat
+_ZN5LargeC2ERKS_ weak comdat
+_ZN5LargeC2Ei weak comdat
+_ZN5LargeD2Ev weak comdat
+_ZNK5Large2isEi weak comdat
+_ZZ4mainENK3$_0clEv local
+copies global
+destroyed global
+main global

@@ -88,6 +88,8 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
        declarator-id), after a namespace's name */
     {.extension = Extension::GnuAttributes, .nonterminal = "attribute-specifier", .alternative = "gnu-attribute-specifier"},
     {.extension = Extension::GnuAttributes, .nonterminal = "decl-specifier", .alternative = "gnu-attribute-specifier"},
+    /* after a bit-field's width */
+    {.extension = Extension::GnuAttributes, .nonterminal = "member-declarator", .alternative = "identifier_opt attribute-specifier-seq_opt : constant-expression gnu-attribute-specifier-seq brace-or-equal-initializer_opt"},
     /* after a member's virt-specifiers */
     {.extension = Extension::GnuAttributes, .nonterminal = "virt-specifier-seq", .alternative = "virt-specifier-seq gnu-attribute-specifier"},
     /* MSVC's (clang's ParseMicrosoftDeclSpecs), where GCC's attributes go; the

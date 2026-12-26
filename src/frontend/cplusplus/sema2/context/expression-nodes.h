@@ -669,14 +669,17 @@ struct MemberAddress : ExpressionNode {
     }
 };
 
-/* [expr.mptr.oper]/2: `object`.*`pointer`, of `result` and `category` */
+/* [expr.mptr.oper]/2: `object`.*`pointer`, of `result` and `category`
+   (written E1->*E2 when `arrow`) */
 struct MemberPointerAccess : ExpressionNode {
     template <class At>
     MemberPointerAccess(At at, Expression object, Expression pointer,
-                        Type result, ValueCategory category)
-        : ExpressionNode(
-              at, result, category, ExpressionKind::MemberPointerAccess,
-              {.sequenced = {.left = object.index(), .right = pointer.index()}})
+                        Type result, ValueCategory category, bool arrow)
+        : ExpressionNode(at, result, category,
+                         ExpressionKind::MemberPointerAccess,
+                         {.sequenced = {.left = object.index(),
+                                        .right = pointer.index(),
+                                        .arrow = arrow}})
     {
     }
 };
@@ -684,13 +687,16 @@ struct MemberPointerAccess : ExpressionNode {
 /* [expr.sizeof], [expr.alignof]: `value`, of type `result`, measured of
    `operand` (unevaluated) or of the type-id's `measured` */
 struct SizeOf : ExpressionNode {
+    static constexpr uint64_t limit =
+        Storage::ExpressionRecord::Measured::limit;
     template <class At>
-    SizeOf(At at, Type result, uint32_t value, bool alignof_,
+    SizeOf(At at, Type result, uint64_t value, bool alignof_,
            Optional<Expression> operand, Type measured, bool vendor = false)
         : ExpressionNode(
               at, result, ValueCategory::Prvalue, ExpressionKind::SizeOf,
-              {.measured = {.value = value,
+              {.measured = {.low = static_cast<uint32_t>(value),
                             .of = {.type = measured.stored()},
+                            .high = static_cast<uint32_t>(value >> 32),
                             .alignof_ = alignof_,
                             .of_expression = static_cast<bool>(operand),
                             .vendor = vendor}})
@@ -719,7 +725,7 @@ struct VariableSizeNode : ExpressionNode {
     VariableSizeNode(At at, Type result, Type measured)
         : ExpressionNode(at, result, ValueCategory::Prvalue,
                          ExpressionKind::VariableSize,
-                         {.measured = {.value = 0,
+                         {.measured = {.low = 0,
                                        .of = {.type = measured.stored()},
                                        .alignof_ = false,
                                        .of_expression = false}})

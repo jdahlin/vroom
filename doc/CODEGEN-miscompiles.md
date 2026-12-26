@@ -65,6 +65,83 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
+- **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
+  more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-memcpy-vectors.cpp`; found by review of the copies through `void *`.
+- **Root cause**: `Evaluator::copied_bytes` copied everything but classes as a scalar, which holds two words, and the second one is
+  only read for the arithmetic types.
+- **Why nothing caught it**: the tests of memcpy had integers, classes and arrays of them.
+- **Fix and test**: vectors and complex values are copied as classes are, by their bytes (`Evaluator::copy`).  The test has six lane
+  types at 8 to 64 bytes, complex values, and scalars of two words.
+- **Class**: a value wider than what carries it, cut without a message.
+- **Structure**: only what fits a `ConstantValue` is loaded as one.
+
+### 2026-12-26 C++: a constant initializer with memcpy between pointers to void is run at start-up
+- **Symptom**: `int early = late; int late = f();`, where `f` copies through two `void *`, gave `early` 0; it is `late`'s value.  The
+  same cause refused `constexpr int v = f();`.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-memcpy-contexts.cpp`; found by review of the change that first evaluated such copies.
+- **Root cause**: before that change no copy with a pointer that was still `void *` was evaluated, so no such initializer was constant
+  ([basic.start.static]/3).  The change left two forms: a class whose trivial copyability nobody had asked for was taken for one that
+  is not, and the copied type was always the whole object's, never that of the member, row or base class pointed to.
+- **Why nothing caught it**: the first test copied whole objects, and its `static_assert` settled the class for the rest of the file.
+- **Fix and test**: the evaluator asks through `Context::is_trivially_copyable`, and `Evaluator::copied_types` looks among the objects
+  that begin at the address for those a converted pointer was to.  The test has a class for each context and a copy of each kind of part.
+- **Class**: "not known yet" read as "no".
+- **Structure**: the evaluator asks for an answer it lacks; its callers do not evaluate again.
+
+### 2026-12-26 x86-64 assembler: `{vex}` drops what only EVEX encodes
+- **Symptom**: `{vex} vpmadd52luq %xmm17,%xmm2,%xmm3` was assembled with `%xmm1`; `%xmm3{%k1}` lost its mask and
+  `(%rax){1to4}` its broadcast.  The same for the VNNI instructions once they had a VEX form.
+- **Reduced**: `vas-obj/x86-err-vex-operands.s`; found by review of the change that added the VNNI forms.
+- **Why nothing caught it**: the tests of `{vex}` had operands it takes.
+- **Fix and test**: under `{vex}` an operand or mnemonic that needs EVEX is an error, as clang's; the mnemonics whose VEX
+  form is had only by `{vex}` are a list of their own.
+- **Class**: input cut to what the encoding holds.
+- **Structure**: a prefix that picks the encoding asks the same question as the choice without it.
+
+### 2026-12-26 C++: a constexpr local returned by value leaves the result uninitialized
+- **Symptom**: `constexpr T made(...); return made;` gave the caller an object of whatever bytes were there.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-local-returned.cpp`; found by Chromium's `ImmutableStringTest.LargeStringAtCompileTimeCopy`.
+- **Root cause**: the variable was found to be the function's result object ([class.copy.elision]/1.1), so the `return` copied nothing, but
+  `Lowering::constant_local` wrote the value to a frame slot of its own; only `automatic_variable` knew of the elision.
+- **Why nothing caught it**: the elision tests had no constexpr locals.
+- **Fix and test**: `Lowering::variable_object` places the variable for both.  The program exits with 1 without it.
+- **Class**: one decision (where a variable lives) taken in one place and assumed in another.
+- **Structure**: one function answers where a variable's object is.
+
+### 2026-12-26 C++: `&object == __start_section` is folded to false
+- **Symptom**: a comparison with the address of an array of unknown bound was false at compile time, so a section's first object was not where
+  `__start_` said.  All levels and targets.
+- **Reduced**: `cxx/run/address-of-array-of-unknown-bound.cpp`; found while writing a test for another fix.
+- **Root cause**: two different objects were taken to have different addresses, except two arrays of unknown bound; one such array is enough, as is
+  an array of no elements.
+- **Why nothing caught it**: the only test compared `__start_` with `__stop_`.
+- **Fix and test**: `Evaluator::pointer_comparison`, clang's rule.  The program exits with 1 without it.
+- **Class**: a fold whose exception was written for the one case that had been seen.
+- **Structure**: none known.
+
+### 2026-12-26 C++: `(f<T>)(t)` in a template finds functions in t's namespace
+- **Symptom**: a dependent call whose callee is in parentheses called a better match from the argument's namespace.  All levels and targets.
+- **Reduced**: `cxx/run/parenthesized-callee-in-template.cpp` (`better_by_argument`); found by quiche's tests in Chromium, whose symbols were wrong too.
+- **Root cause**: [basic.lookup.argdep]/1 applies to an unqualified name only.  The parentheses were gone once the call was dependent, and
+  the instantiation searched as for `f<T>(t)`.
+- **Why nothing caught it**: outside templates the parentheses were seen; no test had them inside one.
+- **Fix and test**: `DependentCallee::ParenthesizedName` on the call, mangled `cp`.  `better_by_argument` gives 2 without it.
+- **Class**: what the source said is dropped before its last reader.
+- **Structure**: a dependent expression keeps all of its form that a rule of instantiation or mangling reads.
+
+### 2026-12-26 C++: the base's constructor template instead of the class's own
+- **Symptom**: with `using Base::Base` and a constructor template of the same form in both classes, `Derived d(x)` called the base's from the
+  second time on, or where the one argument is of class type.  All levels and targets.
+- **Reduced**: `cxx/run/inherited-constructor-or-own-template.cpp`; found by Chromium's `sequence_bound_unittest`.
+- **Root cause**: a shortcut skips the templates when a function that is no template matches exactly.  An inherited specialization of an earlier
+  pass counted as such a function.
+- **Why nothing caught it**: tests had constructors inherited or of their own, not both of one form.
+- **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
+- **Class**: a shortcut that decides by a list which holds more than its rule is about.
+- **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
+
 ### 2026-12-26 C on arm64: `__builtin_ms_va_copy` copies the target's own va_list
 - **Symptom**: `char *to; __builtin_ms_va_copy(to, from);` for arm64 Linux copied 32 bytes, over the stack beside `to`; `__builtin_va_arg` of
   such a list read a `struct __va_list`.

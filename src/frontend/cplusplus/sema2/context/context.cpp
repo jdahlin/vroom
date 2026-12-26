@@ -2972,6 +2972,18 @@ bool Context::involves_narrow_pointer(Type type) const
     return true;
 }
 
+bool Context::array_fits(Type element, common::UInt128 n) const
+{
+    constexpr uint64_t too_large = uint64_t{1} << 61;
+    if (n >= too_large)
+        return false;
+    uint64_t size = 1;
+    if (!element.is_dependent())
+        if (auto known = layout(element))
+            size = known->size;
+    return !size || n <= (too_large - 1) / size;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.is_narrow_pointer())
@@ -3067,7 +3079,7 @@ Type Context::builtin_va_list(Location at)
         va_list_class = declare_va_list_class(at, form);
     Type record = Type::of_class(*va_list_class);
     if (form == VaListForm::TagArray)
-        return array_of(record, Optional<uint32_t>(1u));
+        return array_of(record, Optional<uint64_t>(1u));
     return record;
 }
 

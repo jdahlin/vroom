@@ -244,6 +244,8 @@ struct SymbolAttributes {
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
+    /* no_sanitize("array-bounds") */
+    bool unchecked_bounds = false;
     uint16_t requests = 0;
     NoDebug no_debug;
     /* tls_model("NAME"): of a thread_local variable */
@@ -377,6 +379,7 @@ struct SymbolAttributes {
         always_inline = always_inline || other.always_inline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)

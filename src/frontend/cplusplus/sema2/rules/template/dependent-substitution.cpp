@@ -277,6 +277,9 @@ Substitution::dependent(Expression pattern,
             return member.failure();
         return expressions.member_expression(*member);
     }
+    /* (deduced as its operand, the New, was substituted) */
+    if (pattern.dependent_form() == DependentForm::DeducedNew)
+        return operands[0];
     if (pattern.dependent_form() == DependentForm::Suspend) {
         Optional<Expression> operand;
         if (!operands.empty())
@@ -530,7 +533,8 @@ Substitution::dependent(Expression pattern,
                 callee, call_arguments, written);
         Name name = callee.unresolved_name();
         LookupResult found;
-        bool qualified = pattern.dependent_operator() == 1;
+        bool parenthesized = static_cast<DependentCallee>(op) ==
+                             DependentCallee::ParenthesizedName;
         {
             EnteredScope defined_in(context, callee.unresolved_scope());
             /* [temp.dep.candidate]/1: "the candidate functions are found
@@ -583,13 +587,13 @@ Substitution::dependent(Expression pattern,
         }
         /* (of a template-id lookup found no template for) */
         bool unfound = callee.type().as_dependent_name().has_value();
-        if (unfound && !qualified)
+        if (unfound && !parenthesized)
             found = template_candidates(found);
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
                                        "a dependent call through an object");
-        if (found.empty() && !qualified) {
+        if (found.empty() && !parenthesized) {
             auto builtin = expressions.builtin_call(
                 SyntaxElement(), at, name, call_arguments, written, at);
             if (!builtin)
@@ -636,12 +640,13 @@ Substitution::dependent(Expression pattern,
                  (*named)->dependent_name_arguments()->arguments())
                 specified.append(argument);
         }
-        /* ([basic.lookup.argdep]/1: an unqualified name's alone) */
+        /* ([basic.lookup.argdep]/1: an unqualified name's alone, that is
+           not in parentheses) */
         WrittenQualifier qualifier = callee.written_qualifier();
         bool unqualified = qualifier.levels == 0 && !qualifier.global;
         /* [temp.dep]/3: a member of a dependent base, which the lookup of an
            unqualified name does not find */
-        if (unqualified && !qualified && found.empty() &&
+        if (unqualified && !parenthesized && found.empty() &&
             !ArgumentDependentLookup(context, name, found, call_arguments)
                  .next()) {
             auto members = unfound_member(callee, at);
@@ -649,7 +654,7 @@ Substitution::dependent(Expression pattern,
                 return members.failure();
             found = *members;
         }
-        if (found.empty() && !qualified) {
+        if (found.empty() && !parenthesized) {
             if (Checked visible = declared_too_late(callee, call_arguments, at);
                 !visible)
                 return visible.failure();
@@ -668,8 +673,9 @@ Substitution::dependent(Expression pattern,
                     SyntaxElement(), at, name, **object, candidates,
                     call_arguments, written, at, none_value, given);
             return expressions.named_call(SyntaxElement(), at, name, candidates,
-                                          unqualified, call_arguments, written,
-                                          none_value, given, none_viable);
+                                          unqualified && !parenthesized,
+                                          call_arguments, written, none_value,
+                                          given, none_viable);
         };
         /* [impl.clang]: with -fms-compatibility, a dependent base's member
            where no function found takes the arguments */

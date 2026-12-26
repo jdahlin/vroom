@@ -29,7 +29,7 @@ struct CompoundTypeRecord {
     FunctionQualifiers function;
     /* [dcl.ptr]/1: a pointer's T, a reference's, an array's element */
     StoredType element;
-    /* [dcl.array]/1: an array's N (0 for any other kind) */
+    /* [dcl.array]/1: an Array's N (a WideArray's: wide_bound()) */
     uint32_t bound = 0;
     friend bool operator==(const CompoundTypeRecord &,
                            const CompoundTypeRecord &) = default;
@@ -53,6 +53,20 @@ class TypeInterner
     const CompoundTypeRecord &operator[](CompoundTypeIndex type) const
     {
         return records[type];
+    }
+    /* a WideArray's `bound`: the place of its N (few programs have one) */
+    uint32_t wide_bound(uint64_t n)
+    {
+        uint32_t at = 0;
+        while (at < wide_bounds.size() && wide_bounds[at] != n)
+            at++;
+        if (at == wide_bounds.size())
+            wide_bounds.append(n);
+        return at;
+    }
+    uint64_t wide_bound_at(uint32_t at) const
+    {
+        return wide_bounds[at];
     }
     /* the records made (-fcxx-analysis-statistics) */
     uint32_t size() const
@@ -178,6 +192,7 @@ class TypeInterner
     }
     Table<CompoundTypeIndex, CompoundTypeRecord> records;
     HashIndex slots;
+    OwnedArray<uint64_t> wide_bounds;
 };
 
 } // namespace cplusplus::sema2

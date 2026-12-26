@@ -394,8 +394,8 @@ Analysed<Variable> StructuredBindingRules::array_binding_object(
         return e;
     }
     ScratchFrame<Expression> elements(context.scratch);
-    for (uint32_t i = 0; i < array.bound(); i++) {
-        auto value = element_of(source_object, i);
+    for (uint64_t i = 0; i < array.bound(); i++) {
+        auto value = element_of(source_object, static_cast<uint32_t>(i));
         if (!value)
             return value.failure();
         auto copied = initialization.copy_initialize(element, *value);

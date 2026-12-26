@@ -182,6 +182,10 @@ void AssemblyLowering::any_class(const Operand &made, Classes &classes)
         classes.in_memory = true;
         return;
     }
+    if (!made.output && lowering.designates_function(made.expression)) {
+        classes.immediate = true;
+        return;
+    }
     classes.in_register = true;
     classes.immediate = !made.output && *scalar != Scalar::Ptr;
 }
@@ -708,35 +712,22 @@ bool AssemblyLowering::is_printed(uint32_t operand) const
     const Context &context = lowering.context;
     OwnedBuffer pool;
     context.characters(assembly.form().text, pool.get());
-    CheckedSpan<const char> text(pool.data(), pool.size());
-    Name name(0);
+    common::buffer_append(pool.get(), "", 1);
+    CheckedSpan<const char> spelled;
     uint32_t next = 0;
     for (AssemblyPart part : assembly.parts())
-        if (part.operand && next++ == operand)
-            name = part.name;
-    for (size_t i = 0; i + 1 < text.size(); i++) {
-        if (text[i] != '%')
-            continue;
-        i++;
-        if (i + 1 < text.size() && ((text[i] >= 'a' && text[i] <= 'z') ||
-                                    (text[i] >= 'A' && text[i] <= 'Z')))
-            i++;
-        uint32_t number = 0;
-        size_t first = i;
-        while (i < text.size() && text[i] >= '0' && text[i] <= '9')
-            number = number * 10 + static_cast<uint32_t>(text[i++] - '0');
-        if (i != first) {
-            i--;
-            if (number == operand)
-                return true;
-            continue;
+        if (part.operand && next++ == operand && !(part.name == Name(0))) {
+            size_t length = 0;
+            const char *name = context.spelling(part.name, &length);
+            spelled = {name, length};
         }
-        if (text[i] != '[' || name == Name(0))
-            continue;
-        size_t length = 0;
-        const char *spelled = context.spelling(name, &length);
-        if (i + 1 + length < text.size() && text[i + 1 + length] == ']' &&
-            !memcmp(&text[i + 1], spelled, length))
+    const char *text = pool.data();
+    frontend::AssemblyReference reference;
+    while (frontend::assembly_reference_next(text, reference)) {
+        if (!reference.name && reference.number == operand)
+            return true;
+        if (reference.length && reference.length == spelled.size() &&
+            !memcmp(reference.name, spelled.data(), spelled.size()))
             return true;
     }
     return false;

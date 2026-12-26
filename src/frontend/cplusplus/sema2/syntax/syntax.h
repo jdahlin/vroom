@@ -3064,6 +3064,9 @@ struct MemberDeclaratorParts {
     /* the virt-specifier-seq: a node, or its one virt-specifier as a
        token */
     SyntaxElement virt_specifiers;
+    /* a bit-field's attribute-specifier-seqs: after its identifier, and
+       [ext:gnu_attributes] after its width */
+    SyntaxElement attributes, attributes_after_width;
     bool bit_field = false;
 };
 inline MemberDeclaratorParts
@@ -3078,6 +3081,13 @@ member_declarator_parts(MemberDeclaratorWithParts d)
         }
         if (!e.is_token() && BraceOrEqualInitializer::accepts(e.kind())) {
             parts.initializer = BraceOrEqualInitializer(e);
+            continue;
+        }
+        if (!e.is_token() && AttributeSpecifierSeq::accepts(e.kind())) {
+            if (parts.width)
+                parts.attributes_after_width = e;
+            else
+                parts.attributes = e;
             continue;
         }
         if ((!e.is_token() && VirtSpecifierSeq::accepts(e.kind())) ||

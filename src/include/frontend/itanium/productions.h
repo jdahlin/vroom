@@ -111,6 +111,7 @@ enum class Terminal : uint8_t {
     TiTypeidType,
     TeTypeidExpression,
     DnDestructorName,
+    CpParenthesizedCall,
     DiDesignatedMember,
     ScStaticCast,
     CcConstCast,
@@ -469,6 +470,8 @@ inline constexpr auto terminal_encodings = std::to_array<TerminalEncoding>({
     {.kind = Terminal::TiTypeidType, .encoding = "ti"},
     {.kind = Terminal::TeTypeidExpression, .encoding = "te"},
     {.kind = Terminal::DnDestructorName, .encoding = "dn"},
+    /* (name)(arguments), without argument-dependent lookup */
+    {.kind = Terminal::CpParenthesizedCall, .encoding = "cp"},
     /* a designated member of a braced list */
     {.kind = Terminal::DiDesignatedMember, .encoding = "di"},
     {.kind = Terminal::ScStaticCast, .encoding = "sc"},

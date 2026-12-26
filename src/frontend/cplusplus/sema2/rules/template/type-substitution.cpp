@@ -176,10 +176,9 @@ Substituted<Type> Substitution::type(Type pattern)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
             if (!*value || (**value == ConstantValue{} && !empty_arrays) ||
-                (**value).bits() > UINT32_MAX)
+                !context.array_fits(**item, (**value).bits()))
                 return invalid();
-            return made(
-                context.array_of(**item, static_cast<uint32_t>((**value).low)));
+            return made(context.array_of(**item, (**value).low));
         }
         if (array->is_variable()) {
             auto bound = variable_bound(array->variable_bound());

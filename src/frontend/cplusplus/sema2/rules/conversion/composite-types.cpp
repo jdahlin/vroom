@@ -120,7 +120,7 @@ static Optional<Combined> combine(Context &context, Type a, Type b)
         if (!element)
             return none_value;
         bool differ = aa->has_bound() != ab->has_bound();
-        Optional<uint32_t> bound;
+        Optional<uint64_t> bound;
         if (aa->has_bound() && ab->has_bound())
             bound = aa->bound();
         Type of = element->type;

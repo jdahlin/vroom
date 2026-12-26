@@ -398,8 +398,16 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
     obj::elf_reg(a->object, v.sub);
     as::value_fold(a, &v);
     obj::ElfSym *s = obj::elf_symp(a->object, y);
+    /* (`alias`: an assignment made it.  Another may again, as MC has it, but
+       only of the same place: the references so far are to the symbol) */
+    bool same_place = false;
+    if (s->alias && v.add && !v.sub) {
+        const obj::ElfSym *t = obj::elf_symp(a->object, v.add);
+        same_place = (t->flags & obj::EsymDefined) && t->frag == s->frag &&
+                     t->value + static_cast<uint64_t>(v.c) == s->value;
+    }
     if ((s->flags & obj::EsymDefined) && !(s->flags & obj::EsymAbs) &&
-        !(s->flags & obj::EsymNosymtab))
+        !(s->flags & obj::EsymNosymtab) && !same_place)
         return as::error_report(a, "redefinition of '%.*s'",
                                 static_cast<int>(n.length), n.text);
     as::Variable *vr;

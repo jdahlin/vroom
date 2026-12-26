@@ -1,0 +1,10 @@
+_Z3sumIiJiEEiiRKT_DpRKT0_ weak comdat
+_Z6calledIZZN5EventI4BaseE3runEvENKUlvE_clEvEUliE0_EiT_ weak comdat
+_Z6calledIZZN5EventI4BaseE3runEvENKUlvE_clEvEUliE_EiT_ weak comdat
+_ZN5EventI4BaseE3runEv weak comdat
+_ZNK4Base5plainEv weak comdat
+_ZNK7PointerI4BaseEptEv weak comdat
+_ZZN5EventI4BaseE3runEvENKUlvE_clEv weak comdat
+_ZZZN5EventI4BaseE3runEvENKUlvE_clEvENKUliE0_clEi weak comdat
+_ZZZN5EventI4BaseE3runEvENKUlvE_clEvENKUliE_clEi weak comdat
+main global

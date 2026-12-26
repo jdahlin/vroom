@@ -639,8 +639,15 @@ void Mangler::dependent(Expression e)
     case DependentForm::Cast:
         written_cast(static_cast<WrittenCast>(op), e.type());
         break;
+    /* [abi:expressions]: "cp <base-unresolved-name> <expression>* E  #
+       (name) (expr-list), call that would use argument-dependent lookup but
+       for the parentheses" */
     case DependentForm::Call:
-        writer.write(itanium::OperatorName::ClCall);
+        if (static_cast<DependentCallee>(op) ==
+            DependentCallee::ParenthesizedName)
+            writer.write(itanium::Terminal::CpParenthesizedCall);
+        else
+            writer.write(itanium::OperatorName::ClCall);
         callee_arguments = e.operand_count() - 1;
         for (Expression operand : e.operands()) {
             expression(operand);
@@ -695,6 +702,9 @@ void Mangler::dependent(Expression e)
     case DependentForm::Fold:
         fold(e);
         return;
+    /* (its operand's, "[gs] nw <expression>* _ <type> ...") */
+    case DependentForm::DeducedNew:
+        break;
     case DependentForm::VaArg:
     case DependentForm::Suspend:
     case DependentForm::GenericSelection:
@@ -1014,6 +1024,23 @@ void Mangler::expression(Expression e)
         member_access(e.object(), e.accessed_member().name(),
                       e.through_arrow());
         return;
+    case ExpressionKind::MemberPointerAccess: {
+        /* (the conversion to the pointer's class is not written) */
+        Expression object = e.left();
+        if (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase &&
+            object.written_cast() == WrittenCast::Implicit)
+            object = object.operand();
+        if (e.through_arrow()) {
+            writer.write(itanium::OperatorName::PmPointerToMember);
+            object = object.operand();
+        } else {
+            writer.write(itanium::OperatorName::DsDotStar);
+        }
+        expression(object);
+        expression(e.right());
+        return;
+    }
     case ExpressionKind::DependentMember:
         dependent_member_access(e);
         return;
@@ -1098,7 +1125,8 @@ void Mangler::expression(Expression e)
             writer.write(itanium::OperatorName::AdAddressOf);
         written_scope(e.overload(0).scope(), e.written_qualifier());
         base_unresolved_name(e.overload(0).name());
-        written_args(context.specialization(*e.overload_arguments()));
+        if (auto arguments = e.overload_arguments())
+            written_args(context.specialization(*arguments));
         return;
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());

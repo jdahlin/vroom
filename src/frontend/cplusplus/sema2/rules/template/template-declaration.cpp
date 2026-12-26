@@ -3047,6 +3047,10 @@ Checked TemplateDeclarationRules::template_overloads_by_object(
     if (!pattern)
         return done;
     Function function = *pattern->as_function();
+    /* [class.conv.fct]/1: one of another type has another name */
+    if (function.name().is_conversion() &&
+        function.declared_return_type() != meaning.type)
+        return done;
     ParameterList here = context.parameter_list(meaning.parameters);
     ParameterList there = function.parameters();
     if ((here.object_qualifiers().ref == RefQualifier::None) ==

@@ -45,7 +45,7 @@ struct FoundSubobject {
        many it has (any other object: itself, one, [expr.add]/4's note; none
        known: an array of unknown bound) */
     uint32_t first = 0;
-    Optional<uint32_t> count = 1U;
+    Optional<uint64_t> count = 1U;
     /* the number of its own first union */
     uint32_t union_ = 0;
     /* the union members on the way to it (ConstantAddress::union_path) */
@@ -66,6 +66,12 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
                     Type target, Optional<const uint16_t &> active,
                     FoundSubobject &found,
                     Optional<uint32_t> through = none_value);
+
+/* the types of the objects that begin at `offset` of an object of type `root`
+   (past_end: that end there), the outermost first: an array, its first
+   element, that one's first member ([intro.object]/2) */
+void objects_at(const Context &context, Type root, uint32_t offset,
+                bool past_end, OwnedArray<Type> &found);
 
 /* what a pointer designates of an object: a subobject of `type` at
    `offset` */
@@ -102,7 +108,7 @@ struct ValuePlace {
     Kind kind = Kind::Scalar;
     uint32_t offset = 0;
     Type type;
-    uint32_t count = 1;
+    uint64_t count = 1;
     Optional<DataMember> member;
     bool is_mutable = false;
 };
@@ -182,9 +188,9 @@ bool each_value(const Context &context, Type type, uint32_t offset,
                                     .count = array->bound(),
                                     .is_mutable = is_mutable});
         auto layout = context.layout(element);
-        for (uint32_t i = 0; layout && i < array->bound(); i++)
+        for (uint64_t i = 0; layout && i < array->bound(); i++)
             if (!each_value(context, element,
-                            offset + i * static_cast<uint32_t>(layout->size),
+                            offset + static_cast<uint32_t>(i * layout->size),
                             view, unions, is_mutable, visit))
                 return false;
         return true;

@@ -86,7 +86,7 @@ Analysed<Expression> InitializationRules::string_initialize(Type destination,
                                                             Expression literal)
 {
     ArrayType array = *destination.as_array();
-    uint32_t units = literal.type().as_array()->bound();
+    uint64_t units = literal.type().as_array()->bound();
     if (!array.has_bound())
         destination = context.array_of(array.element(), units);
     else if (units > array.bound())
@@ -249,7 +249,7 @@ Analysed<Expression> InitializationRules::designated_element(Type type,
 Expression InitializationRules::empty_array(Type element, Location at)
 {
     ScratchFrame<Expression> none(context.scratch);
-    Type empty = context.array_of(element, Optional<uint32_t>(0u));
+    Type empty = context.array_of(element, Optional<uint64_t>(0u));
     return new (context) ArrayInitialization(at, empty, none);
 }
 
@@ -751,7 +751,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         return context.not_yet(at, "ext:clang_vla",
                                "an initialized variable length array");
     /* (none: as many as the clauses initialize) */
-    Optional<uint32_t> bound;
+    Optional<uint64_t> bound;
     if (array.has_bound())
         bound = array.bound();
     /* (one frame: its clauses' analysis nests frames above it) */
@@ -840,7 +840,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
                                   "excess elements in array initializer");
     /* ([ext:gnu_zero_length_array]: none of them, of no elements) */
     if (!bound)
-        type = context.array_of(element, Optional<uint32_t>(given.size()));
+        type = context.array_of(element, Optional<uint64_t>(given.size()));
     /* /5: the others, each from an empty initializer list: one initializer
        for them all */
     bool rest = bound && given.size() < *bound;

@@ -883,7 +883,7 @@ Checked ClassDeduction::element(Type type, Substitution &substitution,
            value-dependent bound" */
         if (clauses.braced && array->has_bound() &&
             !array->has_dependent_bound()) {
-            for (uint32_t i = 0; i < array->bound() && clauses.left(); i++)
+            for (uint64_t i = 0; i < array->bound() && clauses.left(); i++)
                 if (Checked made =
                         element(array->element(), substitution, clauses, types);
                     !made)

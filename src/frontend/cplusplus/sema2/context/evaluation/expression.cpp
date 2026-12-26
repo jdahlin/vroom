@@ -291,7 +291,13 @@ Evaluated Evaluator::conversion(Expression e)
     case ConversionKind::VectorBits:
     case ConversionKind::VectorSplat:
         return violated(Violation::None, e);
-    case ConversionKind::PointerToVoid:
+    case ConversionKind::PointerToVoid: {
+        Evaluated pointer = prvalue(e.operand());
+        if (pointer)
+            note_void_pointer(pointer.address(),
+                              e.operand().type().as_pointer()->pointee());
+        return pointer;
+    }
     case ConversionKind::Qualification:
     case ConversionKind::Identity:
     case ConversionKind::FunctionPointer:
@@ -812,10 +818,10 @@ Evaluated Evaluator::node(Expression e)
 Evaluated Evaluator::elementwise(Expression e)
 {
     ArrayType array = *e.left().type().as_array();
-    for (uint32_t i = 0; i < array.bound(); i++) {
+    for (uint64_t i = 0; i < array.bound(); i++) {
         if (++steps > step_limit)
             return out_of_steps();
-        element_indexes.append(i);
+        element_indexes.append(static_cast<uint32_t>(i));
         uint32_t mark = memory.top();
         bool made = static_cast<bool>(discard(e.right())) &&
                     end_full_expression(mark, e);

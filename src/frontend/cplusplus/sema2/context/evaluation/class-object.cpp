@@ -438,13 +438,13 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
         if (!c || !layout || !array->has_bound() ||
             (c->has_trivial_default_constructor() && !c->is_polymorphic()))
             return true;
-        for (uint32_t i = 0; i < array->bound(); i++) {
+        for (uint64_t i = 0; i < array->bound(); i++) {
             if (++steps > step_limit) {
                 (void)out_of_steps();
                 return false;
             }
             if (!default_initialize(
-                    place.moved(i * static_cast<uint32_t>(layout->size)),
+                    place.moved(static_cast<uint32_t>(i * layout->size)),
                     array->element(), at))
                 return false;
         }
@@ -727,12 +727,12 @@ bool Evaluator::destroy(ConstantAddress place, Type type, Expression at)
         return true;
     if (auto array = type.as_array()) {
         auto layout = context.layout(array->element());
-        for (uint32_t i = array->bound(); layout && i-- > 0;) {
+        for (uint64_t i = array->bound(); layout && i-- > 0;) {
             if (++steps > step_limit) {
                 (void)out_of_steps();
                 return false;
             }
-            if (!destroy(place.moved(i * static_cast<uint32_t>(layout->size)),
+            if (!destroy(place.moved(static_cast<uint32_t>(i * layout->size)),
                          array->element(), at))
                 return false;
         }
@@ -807,10 +807,10 @@ bool Evaluator::part_destroyed(uint32_t object, Type type,
 {
     if (auto array = type.as_array()) {
         auto layout = context.layout(array->element());
-        for (uint32_t i = 0; layout && i < array->bound(); i++)
+        for (uint64_t i = 0; layout && i < array->bound(); i++)
             if (part_destroyed(object, array->element(),
                                offset +
-                                   i * static_cast<uint32_t>(layout->size)))
+                                   static_cast<uint32_t>(i * layout->size)))
                 return true;
         return false;
     }

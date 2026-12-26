@@ -409,6 +409,25 @@ static int job_finite_loops(const driver::Job *job)
     return job->cxx || (job->standard != 89 && job->standard != 99);
 }
 
+/* -fsanitize=array-bounds asks for checks that are not made: clang's calls of
+   its run-time library, and any in C */
+static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
+{
+    if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given)
+        return;
+    const char *missing = nullptr;
+    if (!job->cxx)
+        missing = "in C";
+    else if (!job->sanitize_trap_array_bounds)
+        missing = "without -fsanitize-trap=array-bounds";
+    if (!missing)
+        return;
+    diag::Info at = {.what = "warning"};
+    diag::warning_report(pp::diagnostics(p), "unused-command-line-argument",
+                         true, nullptr, &at,
+                         "-fsanitize=array-bounds checks nothing %s", missing);
+}
+
 /* Build the code generator and front-end options from the parsed job. */
 static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
@@ -423,6 +442,8 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .ms_anon = job->ms_anonymous_structs || ms_extensions,
         .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
+        .trap_array_bounds =
+            job->sanitize_array_bounds && job->sanitize_trap_array_bounds,
         .short_wchar = job->short_wchar || job->target_win64,
         .ms_bitfields =
             job->ms_bitfields >= 0 ? job->ms_bitfields : job->target_win64,
@@ -571,6 +592,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
+        driver::warn_of_unchecked_bounds(job, p);
         if (job->rust)
             job->status = driver::job_compile_rust(job, p, env, co);
         else if (job->cxx)

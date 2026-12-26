@@ -650,6 +650,8 @@ class Lowering
                                           codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void automatic_variable(Variable v, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value variable_object(Variable v,
+                                        codegen::gen::FunctionBuilder &b);
     void variable_length_array(Variable v, codegen::gen::FunctionBuilder &b);
     void variable_bound(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value object_bytes(Location at, Type type,
@@ -698,6 +700,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    /* `e` is a constant pointer to a function */
+    bool designates_function(Expression e);
     Optional<int64_t> modelled_value(Expression e,
                                      const EvaluationResult &result);
     int64_t held_value(Type type, uint64_t value);
@@ -1930,6 +1934,17 @@ class Lowering
     };
     Returns find_elided_variables(Statement s);
     Optional<Variable> returned_variable(Expression operand) const;
+    bool may_be_flexible(Expression array) const;
+    void check_bounds(Expression sum, codegen::gen::Value index,
+                      codegen::gen::FunctionBuilder &b);
+    void check_index(codegen::gen::Value index, codegen::gen::Value bound,
+                     bool accessed, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value element_address(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value array_address(Expression e,
+                                      codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value accessed_address(Expression e,
+                                         codegen::gen::FunctionBuilder &b);
     bool is_elided(Variable v) const;
     /* the function's pass_object_size parameters and their sizes' slots */
     struct SizedParameter {
@@ -1945,6 +1960,12 @@ class Lowering
         codegen::gen::Place count;
     };
     OwnedArray<VariableCount> variable_counts;
+    /* [ext:clang_array_bounds] (array-bounds.cpp): this function's subscripts
+       are checked; the sum of the subscript whose element is accessed; the
+       pointer operand of the subscript being lowered */
+    bool checks_bounds = false;
+    Optional<Expression> accessed_sum;
+    Optional<Expression> subscripted;
     /* the bytes of the blocks being lowered: a block's are free again after
        it ([basic.stc.auto]/1), so sibling blocks share them */
     uint64_t block_bytes = 0;

@@ -140,7 +140,7 @@ DebugInformation::RecordedType DebugInformation::unqualified_type(Type type,
         return cc::ast_builder_type_pointer(
             &unit, type_of(type.without_reference(), true));
     if (auto array = type.as_array()) {
-        uint32_t bound = 0;
+        uint64_t bound = 0;
         if (array->has_bound())
             bound = array->bound();
         return cc::ast_builder_type_array(&unit,
