@@ -324,23 +324,27 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
 {
     for (SyntaxElement e : node.elements()) {
         if (e.is_token()) {
-            if (e.is(PreprocessingOpOrPunc::Comma)) {
+            switch (e.punctuator()) {
+            case PreprocessingOpOrPunc::Comma:
                 attribute_finish(s, visit);
                 continue;
-            }
             /* attribute-namespace :: : the name before is the scope */
-            if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+            case PreprocessingOpOrPunc::ColonColon:
                 s.current.scope = s.current.name;
                 s.current.name = {};
                 continue;
-            }
             /* the specifier's [ [ ] ], __attribute__ ( ( ) ) */
-            if (e.is(PreprocessingOpOrPunc::LeftBracket,
-                     PreprocessingOpOrPunc::RightBracket) ||
-                e.is(PreprocessingOpOrPunc::LeftParenthesis,
-                     PreprocessingOpOrPunc::RightParenthesis) ||
-                e.extension_keyword() == ExtensionKeyword::Attribute ||
-                e.extension_keyword() == ExtensionKeyword::Declspec)
+            case PreprocessingOpOrPunc::LeftBracket:
+            case PreprocessingOpOrPunc::RightBracket:
+            case PreprocessingOpOrPunc::LeftParenthesis:
+            case PreprocessingOpOrPunc::RightParenthesis:
+                continue;
+            default:
+                break;
+            }
+            ExtensionKeyword keyword = e.extension_keyword();
+            if (keyword == ExtensionKeyword::Attribute ||
+                keyword == ExtensionKeyword::Declspec)
                 continue;
             if (s.open && !s.current.name) {
                 s.current.name = e;

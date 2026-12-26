@@ -375,14 +375,14 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
    ext_vector_type or address_space */
 bool makes_type(Context &context, SyntaxElement seq);
 /* ... those of `seq`, a declaration's own, to `effects`: they are of the
-   type its specifiers name, as entity_attributes knows */
-/* [ext:microsoft_declspec]: the `thread` of a __declspec in `seq` ({}: none),
-   a specifier of the declaration it is written before */
-SyntaxElement thread_attribute(Context &context, SyntaxElement seq);
-
-[[nodiscard]] Checked type_making_attributes(Context &context,
-                                             SyntaxElement seq,
-                                             AttributeEffects &effects);
+   type its specifiers name, as entity_attributes knows; and to `thread`,
+   [ext:microsoft_declspec]: the `thread` of a __declspec in `seq` ({}: none),
+   a specifier of the declaration it is written before (one walk of `seq`
+   for both) */
+[[nodiscard]] Checked
+type_making_attributes(Context &context, SyntaxElement seq,
+                       AttributeEffects &effects,
+                       Optional<SyntaxElement &> thread = none_value);
 
 /* [ext:clang_address_space]: `type` in the address space `asked` names;
    `type` itself without such an attribute */
@@ -401,14 +401,15 @@ Analysed<Type> in_address_space(Context &context,
                                      const SymbolAttributes &asked,
                                      Location at);
 
-/* [dcl.attr.noreturn]: whether the standard noreturn attribute is in `seq`,
-   and GNU's, which any declaration may have ([ext:gnu_attributes]) */
-struct NoreturnAttribute {
-    bool standard = false, vendor = false;
+/* what a function's declaration asks of `seq`, in one walk of it:
+   [dcl.attr.noreturn]: whether the standard noreturn attribute is in it,
+   and GNU's, which any declaration may have ([ext:gnu_attributes]);
+   [ext:gnu_attributes]: whether it has __attribute__((nonnull)) */
+struct FunctionAttributes {
+    bool noreturn = false, vendor_noreturn = false;
+    bool nonnull = false;
 };
-NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq);
-/* [ext:gnu_attributes]: `seq` has __attribute__((nonnull)) */
-bool has_nonnull(Context &context, SyntaxElement seq);
+FunctionAttributes function_attributes(Context &context, SyntaxElement seq);
 
 /* the arguments of a ptrauth_vtable_pointer attribute */
 Checked vtable_signing(Context &context, const syntax::SyntaxAttribute &a);

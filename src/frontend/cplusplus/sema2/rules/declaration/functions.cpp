@@ -103,14 +103,13 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
     function.add_symbol_attributes(context, asked);
     function.add_pragma_visibility(context, context.location(meaning.id));
     SymbolPragmaRules(context).declared(function);
-    if (has_nonnull(context, leading) ||
-        has_nonnull(context, meaning.attributes))
+    FunctionAttributes before = function_attributes(context, leading);
+    FunctionAttributes after = function_attributes(context, meaning.attributes);
+    if (before.nonnull || after.nonnull)
         function.mark_nonnull(context);
-    NoreturnAttribute before = noreturn_attribute(context, leading);
-    NoreturnAttribute after = noreturn_attribute(context, meaning.attributes);
-    if (before.vendor || after.vendor)
+    if (before.vendor_noreturn || after.vendor_noreturn)
         function.mark_noreturn(context);
-    if (!before.standard && !after.standard)
+    if (!before.noreturn && !after.noreturn)
         return done;
     if (first)
         function.mark_noreturn(context);

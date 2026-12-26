@@ -183,13 +183,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                         .befriends = specifiers && specifiers->friend_};
     if (specifiers) {
         AttributeEffects leading;
+        SyntaxElement thread;
         if (Checked checked = type_making_attributes(
-                context, specifiers->attributes, leading);
+                context, specifiers->attributes, leading, thread);
             !checked)
             return checked.failure();
         take_made_type(leading, seq);
-        if (SyntaxElement thread =
-                thread_attribute(context, specifiers->attributes))
+        if (thread)
             if (Checked checked = thread_specifier(thread, specifiers);
                 !checked)
                 return checked.failure();
