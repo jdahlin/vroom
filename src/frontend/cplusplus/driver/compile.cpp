@@ -325,7 +325,7 @@ static cc::Unit &open_unit(pp::Context *p, const cc::Options *co,
 /* what the boundary's step left for the rest of the compile */
 struct LeadingPart {
     /* the main file */
-    const char *path = nullptr;
+    const char *path = "";
     /* the syntax the analysis read, of which it kept no copy */
     SyntaxRelease::Kept kept = {};
     /* the errors the analysis reported: no syntax errors */
@@ -357,12 +357,10 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
     }
     o->boundary(o->boundary_context, &part.path);
-    pp::LaterMain main = {.path = part.path,
-                          .text = nullptr,
-                          .text_length = 0,
-                          .definitions = nullptr,
-                          .definitions_length = 0,
-                          .search = nullptr};
+    /* (no text: read from its path; no definitions or search path of its
+       own) */
+    pp::LaterMain main = {};
+    main.path = part.path;
     if (part.path == o->path) {
         main.text = o->text;
         main.text_length = o->text_length;

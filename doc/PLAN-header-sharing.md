@@ -101,7 +101,47 @@ compiles in one address space.  Outside the analysis there is the process bounda
 nothing finer, so the mechanism is a fork, and a host without one (Windows) shares nothing
 until that is decided again (HS6).
 
-## HS1. The boundary (I1).  Status: not started.
+## HS1. The boundary (I1).  Status: done (2026-12-27).
+
+As built: `driver::Environment::cxx_boundary` (`include/driver/driver.h`), which the job hands
+to the front end as `CplusplusCompileOptions::boundary`; `leading_part` in
+`frontend/cplusplus/driver/compile.cpp` (the first half of the parse, the analysis of its
+declarations, the callback, `pp::main_enter`, `TokenStream::resume`);
+`Analysis::leading_declarations` and `translation_unit` in `sema2/sema2.h`.  The suite is
+`vtest cxx-boundary` (`bin/vtest/suite-cxx-boundary.cpp`): 233 tests of `cxx/run`, each
+compiled plain, stopped, and renamed from an empty main file; exit status, diagnostics,
+object and depfile equal, with and without `-g`, at `-O0` and `-O2`, also under
+`VCC_SYNTAX_RELEASE_CHECK=1`.  By hand once, the same comparison on `<vector>`, on ten
+libstdc++ headers and on three used ones: equal.
+
+Instructions of a compile without a boundary, before and after (`-O2 -c`, libstdc++):
+empty file 4,094,507 and 4,094,832; `<vector>` 478.27 M and 478.27 M; three headers used
+1,088.71 M and 1,088.79 M (+0.008 %); ten headers 1,758.1 M and 1,755.0 M.  Objects equal.
+
+What differs from the text below, and what the suite found:
+
+- One path in the analysis, two in the driver.  Without a callback the preprocessor is
+  opened with its main file as before, and `translation_unit` analyses everything; the
+  driver's `if (o->boundary)` is the one branch.  Opening every compile without its main
+  file would change the plain compile for nothing.
+- The leading part's syntax stays (`SyntaxRelease::Kept`): the analysis keeps no copies of
+  what it reads again while the tree still grows, and a waiting body read syntax that had
+  been given back.  In a forked child those pages are the parent's anyway.
+- The lowering names the unit's initializer after the main file: it takes the name the
+  callback gave.
+- After an error in the leading part's parse nothing is analysed before the callback, and
+  the unit's analysis does all of it, so the diagnostics are those of the plain compile.
+  The leading analysis's own errors are not syntax errors for the rest.
+- One difference is left, in the order of messages only: the parser's warnings in the main
+  file come after the analysis's messages for the `-include` files, where a plain compile
+  prints all of the parser's first.  The suite compiles with `-w` and does not see it.
+- Not stopped: `-E`, `-S`, `-fcxx-dump=`, a precompiled header's build (their output is
+  open before the compile).  A main file that is a module unit is one only when the
+  leading part declares nothing.
+- Found on the way, not the boundary's: `-g` crashed on an `_Atomic` vector type; the debug
+  information describes it as the vector.
+
+The step as planned:
 
 The analysis is already a loop over top-level declarations
 (`sema2/rules/basic/translation-unit.cpp`), the parser still has its two halves
