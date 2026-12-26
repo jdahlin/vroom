@@ -292,7 +292,7 @@ void load_tables(Context *c)
                 text_format("%.*s", static_cast<int>(len - 3), line + 1));
     }
     Regex *stencil_row = regex_compile(
-        R"(^\{\.name="([^"]+)",\.signature="([^"]*)"\},)", nullptr);
+        R"re(^\{\.name="([^"]+)",\.signature="([^"]*)"\},)re", nullptr);
     cursor = names_text;
     int index = 0, first = 0;
     while (char *line = strsep(&cursor, "\n")) {
