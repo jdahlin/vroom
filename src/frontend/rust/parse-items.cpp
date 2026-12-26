@@ -214,10 +214,9 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 
 /* what is said of code that this compiler does the same without */
 static constexpr auto hints = std::to_array<const char *>(
-    {"inline", "cold", "crate_name", "allow", "warn", "deny", "forbid",
-     "expect", "must_use", "doc", "rustfmt", "clippy", "deprecated",
-     "non_exhaustive", "should_panic", "ignore", "automatically_derived",
-     "no_std", "feature",
+    {"inline", "cold", "allow", "warn", "deny", "forbid", "expect", "must_use",
+     "doc", "rustfmt", "clippy", "deprecated", "non_exhaustive", "should_panic",
+     "ignore", "automatically_derived", "no_std", "feature",
      /* (a library that is not a part of C's is named by -l) */
      "link", "no_link",
      /* what only lints, documents, or the borrow checker look at */
@@ -861,6 +860,14 @@ void Parser::attribute(Attributes &given)
         /* (any kind of library is one) */
         if (scope == unit.root && Unit::string_of(current) != "bin")
             unit.is_library = true;
+        expect(TokenKind::String);
+    } else if (unit.is_named(name, "crate_name") && at(TokenKind::Equal)) {
+        advance();
+        const std::string_view given_name = Unit::string_of(current);
+        if (scope == unit.root && is_crate_name(given_name))
+            unit.root->name = unit.intern(std::string_view(
+                unit.pool.text(given_name.data(), given_name.size(), "", 0, ""),
+                given_name.size()));
         expect(TokenKind::String);
     } else if (unit.is_named(name, "no_main")) {
         unit.no_main = unit.no_main || scope == unit.root;
@@ -3665,6 +3672,19 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
 {
 }
 
+/* the one of -Zcrate-attr.  false: #![cfg(...)] leaves the crate out */
+bool Parser::crate_attribute()
+{
+    Attributes given;
+    inner_attributes(given);
+    allows_overflow = allows_overflow || given.allows_overflow;
+    scope->no_prelude = scope->no_prelude || given.no_prelude;
+    if (!at(TokenKind::End) && !unit.errors)
+        unit.error(tokens[position].at, nullptr,
+                   "unexpected token after a crate's attribute");
+    return !given.is_left_out;
+}
+
 void Parser::file()
 {
     Attributes given;
@@ -3764,6 +3784,18 @@ static void read_late_items(Unit &unit, OwnedArray<UnreadBody> &bodies)
         if (is_last)
             return;
     }
+}
+
+bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root)
+{
+    const char *text =
+        unit.pool.text("#![", 3, written.data(), written.size(), "]");
+    OwnedArray<UnreadBody> bodies;
+    const uint32_t source =
+        unit.add_source("<crate attribute>", text, written.size() + 4);
+    Parser of(unit, bodies, source, root, nullptr);
+    of.beside = of.inside = "";
+    return of.crate_attribute();
 }
 
 void parse_crate(Unit &unit, uint32_t source, Module *root)

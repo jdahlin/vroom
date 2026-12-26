@@ -472,7 +472,15 @@ uint32_t FlowBuilder::matched(Expression *e, bool is_changed)
     Use use = Use::Read;
     if (is_changed)
         use = Use::Write;
-    return place_of(e, use);
+    const uint32_t place = place_of(e, use);
+    /* (even `match x { _ => {} }` uses x) */
+    uint32_t root = place;
+    while (flow.places[root].parent)
+        root = flow.places[root].parent;
+    if (flow.places[root].step == Step::Variable &&
+        binding_cause != Cause::Other)
+        flow.places[root].local->is_read = true;
+    return place;
 }
 
 /* ---- values ---- */

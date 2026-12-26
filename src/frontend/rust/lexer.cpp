@@ -127,6 +127,11 @@ static constexpr uint32_t keyword_count =
     static_cast<uint32_t>(TokenKind::Count) -
     static_cast<uint32_t>(TokenKind::As);
 
+bool is_keyword(Name name)
+{
+    return name.id && name.id <= keyword_count;
+}
+
 /* the punctuation that begins with one character, the longest first */
 struct Marks {
     struct Mark {

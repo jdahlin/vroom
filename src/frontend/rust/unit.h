@@ -419,6 +419,8 @@ std::string_view testing_source(); /* what runs the tests of --test */
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);
+/* which is written r#name (in some edition) */
+bool is_keyword(Name name);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
 /* how a source's tokens are read */
 struct Tokenizing {
@@ -431,6 +433,9 @@ void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
 void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c);
 /* a crate from its root file's text on, its modules' files too */
 void parse_crate(Unit &unit, uint32_t source, Module *root);
+bool is_crate_name(std::string_view text);
+/* #![written].  false: there is no crate */
+bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root);
 /* a crate of the library that a program names by `extern crate`; null: the
    library has none of the name */
 Module *crate_on_demand(Unit &unit, Name name);

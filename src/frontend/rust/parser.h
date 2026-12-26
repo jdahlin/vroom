@@ -151,6 +151,7 @@ class Parser
     Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
            const UnreadBody &body);
     /* the file's items */
+    bool crate_attribute();
     void file();
     /* a block as `into` */
     void function_body(Block &into, Function *function,

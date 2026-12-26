@@ -712,7 +712,7 @@ class Program
 };
 
 /* whether syntax names Self, or a type of it */
-bool names_self(const Unit &unit, const TypeSyntax &syntax);
+bool names_self(Unit &unit, const TypeSyntax &syntax);
 /* whether t is of the crate */
 bool is_own_type(const Type &t, const Module &root);
 /* a number, bool, char, pointer or function */

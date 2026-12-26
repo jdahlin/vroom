@@ -240,10 +240,18 @@ List<uint8_t> Parser::module_path()
     const Module *m = scope->nearest();
     for (; m->parent; m = m->parent->nearest())
         modules.append(m);
+    if (is_keyword(m->name)) {
+        text.append('r');
+        text.append('#');
+    }
     unit.write_crate(*m, text);
     for (size_t i = modules.size(); i-- > 0;) {
         text.append(':');
         text.append(':');
+        if (is_keyword(modules[i]->name)) {
+            text.append('r');
+            text.append('#');
+        }
         for (int c = 0; c < unit.length_of(modules[i]->name); c++)
             text.append(unit.text_of(modules[i]->name)[c]);
     }

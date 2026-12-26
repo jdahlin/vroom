@@ -278,7 +278,7 @@ struct External {
     Module *root = nullptr;
 };
 
-static bool is_crate_name(std::string_view text)
+bool is_crate_name(std::string_view text)
 {
     bool is_name = !text.empty() && (text[0] < '0' || text[0] > '9');
     for (const char c : text)
@@ -448,7 +448,18 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (!read_externals(unit, options, externals))
         return false;
     uint32_t &source = unit.main_source;
-    if (options.text) {
+    bool is_there = true;
+    for (std::string_view left = options.attributes; !left.empty();) {
+        const size_t end = left.find('\0');
+        is_there =
+            parse_crate_attribute(unit, left.substr(0, end), unit.root) &&
+            is_there;
+        left.remove_prefix(end + 1);
+    }
+    if (!is_there) {
+        source = unit.add_source(options.path, "", 0);
+        parse_crate(unit, source, unit.root);
+    } else if (options.text) {
         source =
             unit.add_source(options.path, options.text, options.text_length);
         parse_crate(unit, source, unit.root);

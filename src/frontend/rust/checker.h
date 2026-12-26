@@ -211,6 +211,7 @@ class Checker
     void check_written(const Generics &generics, uint32_t first,
                        const Environment &in);
     void check_given(const Alias &given, const Environment &in);
+    uint32_t parameters_in(const TraitRef &wanted, const Environment &in);
     void check_defaults(const Generics &generics, const Environment &in);
     bool check_object(Location at, Type *t);
     void check_supertraits(const Impl &i, const Environment &in);

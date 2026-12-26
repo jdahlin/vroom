@@ -45,6 +45,8 @@ struct CompileOptions {
     uint32_t edition = 2024;
     /* --cfg: each `name` or `name="value"`, and a NUL */
     std::string_view configuration;
+    /* -Zcrate-attr=: each `name(...)` of a #![name(...)], and a NUL */
+    std::string_view attributes;
     /* the crates compiled with it: each an ExternalOption's byte, what follows
        the option, and a NUL */
     std::string_view externals;

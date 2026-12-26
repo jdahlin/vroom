@@ -147,6 +147,57 @@ void Checker::check_written(const Generics &generics, uint32_t first,
     }
 }
 
+/* whether the type is written with `name`, or a path that starts with it */
+static bool names_type(const TypeSyntax &syntax, Name name)
+{
+    bool names = false;
+    if (const Path *path = syntax.path) {
+        names = !path->of && path->segments[0].name == name;
+        if (path->of)
+            names = names_type(*path->of, name);
+        for (const PathSegment &s : path->segments)
+            for (const TypeSyntax *argument : s.arguments)
+                names = names || names_type(*argument, name);
+    }
+    if (syntax.element)
+        names = names || names_type(*syntax.element, name);
+    for (const TypeSyntax *element : syntax.elements)
+        names = names || names_type(*element, name);
+    return names;
+}
+
+bool names_self(Unit &unit, const TypeSyntax &syntax)
+{
+    return names_type(syntax, unit.intern("Self"));
+}
+
+static bool is_part_of(Type *parameter, Type *t)
+{
+    t = TypeTable::known(t);
+    if (t == TypeTable::known(parameter))
+        return true;
+    if (!t->has_parameter)
+        return false;
+    bool found = t->element && is_part_of(parameter, t->element);
+    for (Type *argument : t->arguments)
+        found = found || is_part_of(parameter, argument);
+    return found;
+}
+
+/* how many of the parameters are in what is asked for */
+uint32_t Checker::parameters_in(const TraitRef &wanted, const Environment &in)
+{
+    uint32_t count = 0;
+    for (Type *parameter : in.arguments) {
+        bool is_there = false;
+        for (Type *argument : wanted.arguments)
+            is_there = is_there || is_part_of(parameter, argument);
+        if (is_there)
+            count++;
+    }
+    return count;
+}
+
 /* struct A<T: B = C>: what is known of any A is asked of C */
 void Checker::check_defaults(const Generics &generics, const Environment &in)
 {
@@ -157,12 +208,13 @@ void Checker::check_defaults(const Generics &generics, const Environment &in)
         const Generic &g = generics[i];
         if (!g.standard || g.constant)
             continue;
-        /* (a trait's that is of Self says nothing yet: it need not be) */
-        if (in.trait)
-            unit.quiet++;
+        /* (one that is of others says nothing yet: it need not be) */
+        bool is_dependent = names_self(unit, *g.standard);
+        for (const Generic &other : generics)
+            is_dependent = is_dependent || names_type(*g.standard, other.name);
+        if (is_dependent)
+            continue;
         Type *t = program.convert(*g.standard, in);
-        if (in.trait)
-            unit.quiet--;
         if (t->has_parameter || !check_written(g.standard->at, t))
             continue;
         if (!g.may_be_unsized && !require_size(g.standard->at, t))
@@ -179,6 +231,8 @@ void Checker::check_defaults(const Generics &generics, const Environment &in)
         if (t->has_parameter || t->is_constant())
             continue;
         for (const Path *bound : generics[i].bounds) {
+            if (!bound->last().lifetimes.empty())
+                continue;
             const TraitRef wanted = program.convert_trait(*bound, t, of, false);
             bool is_known = wanted.trait != nullptr;
             for (const Type *argument : wanted.arguments)
@@ -189,12 +243,19 @@ void Checker::check_defaults(const Generics &generics, const Environment &in)
         }
     }
     for (const Predicate &p : generics.predicates) {
-        if (p.has_binder || !program.convert(*p.type, in)->has_parameter)
+        Type *any = program.convert(*p.type, in);
+        if (p.has_binder || !any->has_parameter)
             continue;
         Type *t = program.convert(*p.type, of);
         for (const Path *bound : p.bounds) {
             if (t->has_parameter)
                 break;
+            /* (of one parameter only, and of no lifetime) */
+            const TraitRef wanted =
+                program.convert_trait(*bound, any, in, false);
+            if (!bound->last().lifetimes.empty() ||
+                parameters_in(wanted, in) > 1)
+                continue;
             Unmet missing;
             if (!program.bound_holds(*bound, t, of, missing))
                 unsatisfied(bound->at, missing);
@@ -326,24 +387,6 @@ void Checker::check_supertraits(const Impl &i, const Environment &in)
     for (const Path *super : i.trait->supertraits)
         if (!program.bound_holds(*super, in.self, of, missing))
             unsatisfied(at, missing);
-}
-
-bool names_self(const Unit &unit, const TypeSyntax &syntax)
-{
-    bool names = false;
-    if (const Path *path = syntax.path) {
-        names = !path->of && unit.is_named(path->segments[0].name, "Self");
-        if (path->of)
-            names = names_self(unit, *path->of);
-        for (const PathSegment &s : path->segments)
-            for (const TypeSyntax *argument : s.arguments)
-                names = names || names_self(unit, *argument);
-    }
-    if (syntax.element)
-        names = names || names_self(unit, *syntax.element);
-    for (const TypeSyntax *element : syntax.elements)
-        names = names || names_self(unit, *element);
-    return names;
 }
 
 void Checker::lacks_item(const Impl &i, Name name)

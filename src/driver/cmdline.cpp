@@ -477,6 +477,13 @@ bool handle_configuration(Job *job, const char *a, const char *val)
     return true;
 }
 
+bool handle_crate_attribute(Job *job, const char *a, const char *val)
+{
+    static_cast<void>(a);
+    driver::buffer_append(&job->rust_attributes, val, strlen(val) + 1);
+    return true;
+}
+
 /* --extern, --extern-edition and --extern-cfg, kept in their order */
 bool handle_extern(Job *job, const char *a, const char *val)
 {
@@ -1103,6 +1110,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),
+    opt_fn(OptionGroup::Language, "-Zcrate-attr=", "ATTRIBUTE",
+           "Give a Rust crate #![ATTRIBUTE], as if its file started with it.",
+           ArgKind::Prefix, handle_crate_attribute),
     opt_fn(OptionGroup::Language, "--extern", "NAME=FILE",
            "Compile the Rust crate whose root is FILE with this one, which "
            "knows it as NAME.  A crate comes after those it uses.",
