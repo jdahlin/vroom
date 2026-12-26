@@ -348,6 +348,8 @@ enum {
     VirInsnFlagNarrowByte = 1,
     VirInsnFlagNarrowHalf = 2,
     VirInsnFlagVol = 0x100, /* load store atomics: volatile */
+    VirInsnFlagCopyVolatile =
+        0x1000, /* memcpy: both sides volatile, whose bit 8 is an alignment's */
     VirInsnFlagCallNoreturn = 1,
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
@@ -1132,11 +1134,17 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     }
     vir::operand_iterator_init_lists(it, f, in, blocks);
 }
-/* whether in is a volatile access.  A memcpy has no such bit: its flags have the source's alignment
-   there, and a volatile copy is made of volatile loads and stores */
+/* past this a volatile copy is a volatile memcpy, not loads and stores of words: clang's limit
+   on arm64 for a copy it does not call (16 stores of 16 bytes; 128 bytes on x86-64) */
+inline constexpr uint64_t VOLATILE_COPY_BYTES = 256;
+
+/* whether in is a volatile access (a memcpy's bit is its own: its flags have the source's
+   alignment where the others' is) */
 inline bool is_volatile(const vir::Insn &in)
 {
-    return in.op != vir::Op::Memcpy && (in.flags & vir::VirInsnFlagVol);
+    if (in.op == vir::Op::Memcpy)
+        return in.flags & vir::VirInsnFlagCopyVolatile;
+    return in.flags & vir::VirInsnFlagVol;
 }
 
 /* the next word (a value index or a block id) to read or rewrite; NULL at the end */

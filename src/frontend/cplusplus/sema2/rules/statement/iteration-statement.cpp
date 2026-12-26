@@ -239,9 +239,14 @@ StatementRules::iteration_statement(IterationStatement written)
     }
     Optional<Expression> increment;
     if (parts.increment) {
-        auto analysed = ExpressionRules(context).expression(parts.increment);
+        ExpressionRules expressions(context);
+        auto analysed = expressions.expression(parts.increment);
         if (analysed) {
-            increment = *analysed;
+            /* [stmt.for]/1: as an expression-statement's */
+            auto discarded = expressions.discarded(*analysed);
+            failed.add(discarded);
+            if (discarded)
+                increment = *discarded;
             failed.add(
                 expanded(context, *analysed, analysed->where(), "expression"));
         } else if (analysed.unsupported() || context.is_trapping() ||

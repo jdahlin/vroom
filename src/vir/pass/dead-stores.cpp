@@ -86,7 +86,7 @@ uint32_t unread_copies_remove(vir::Function *f)
         uint32_t slot = 0;
         int64_t offset = 0;
 
-        if (in.op != vir::Op::Memcpy ||
+        if (in.op != vir::Op::Memcpy || vir::is_volatile(in) ||
             !vir::alias::slot_address(f, in.a, &slot, &offset) ||
             slot >= f->slot_count || named[slot] ||
             (f->slot[slot].flags & vir::VirSlotFlagPinned))

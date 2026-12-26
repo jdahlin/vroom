@@ -361,7 +361,7 @@ terminator.
 | `load store` and atomics | 0-1 `W`: log2 of the width in bytes; 2 `S`: sign-extend (load); 4-7 log2 of the alignment; 8 `VOL` volatile |
 | `ext` | 0-1 log2 of the source width in bytes (1, 2, 4, 8); 2 `S` |
 | `icmp fcmp` | 0-3 condition code |
-| `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b` (memcpy) |
+| `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b`, 12 volatile (memcpy: it is performed once, with accesses of any width) |
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `MUSTTAIL` |
 | `barrier` | the kind (`BarrierKind`): 0 no code, 1 `int3`, 2 `ud2`, 3 `pause`, 4 `nop` |
 | `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
@@ -905,6 +905,7 @@ v12:ptr = va_arg v1, int:f64            ; the group as in a signature
 v13:ptr = tlsaddr @tls, 0               ; symbol, model
 v14:i64 = param 0xffff.0                ; the sret pointer of the result group
 memcpy v1, v2, 24 align 8 align 4       ; two alignments: destination, source
+memcpy v1, v2, 200 volatile
 br b2                                   ; no parentheses when the block has no parameters
 ```
 
@@ -1098,7 +1099,8 @@ change is inconclusive).
   address as an integer or ordered two addresses (`addresses`), read unwritten
   frame bytes (`unwritten`) or touched outside memory or called (`outside`):
   such a run's result may depend on the interpreter's choices.
-- The log: each logged call, each volatile access, `ret` with the values,
+- The log: each logged call, each volatile access (a scalar store's bytes as an
+  integer: its value's type is not observable), `ret` with the values,
   `trap` or `noreturn`, then every byte written outside the frame
   (`mem ADDR: BYTES`), in address order.
 - Detected UB: division by zero, the flags of 7.2 (`nsw`, `nuw`, `exact`,

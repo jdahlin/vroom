@@ -432,7 +432,7 @@ bool copy_pieces(const vir::Function *f, const vir::Insn &in, Pieces *out)
 {
     int64_t length = 0;
 
-    if (in.op != vir::Op::Memcpy ||
+    if (in.op != vir::Op::Memcpy || vir::is_volatile(in) ||
         !vir::alias::integer_constant(f, in.c, &length) || length <= 0)
         return false;
     const auto bytes = static_cast<uint64_t>(length);

@@ -520,6 +520,25 @@ bool AssemblyLowering::immediate_operand(Operand &made)
     return true;
 }
 
+/* the address of a temporary that holds prvalue `expression` */
+Value AssemblyLowering::value_in_memory(Expression expression)
+{
+    Type type = expression.type();
+    Value object = lowering.temporary(type, b);
+    if (auto held = lowering.scalar_of(type)) {
+        b.store({.address = object,
+                 .scalar = *held,
+                 .align = lowering.context.layout(type)->alignment},
+                lowering.expression(expression, b));
+        return object;
+    }
+    lowering.initialize_object(expression, object, false, b);
+    /* [class.temporary]/4: destroyed at the statement's end */
+    if (type.as_class() && !Lowering::trivially_destructible(type))
+        lowering.live.append({.of = type, .at = object});
+    return object;
+}
+
 /* a small class or a float in a general register: its bytes */
 bool AssemblyLowering::bytes_operand(Operand &made)
 {
@@ -534,17 +553,7 @@ bool AssemblyLowering::bytes_operand(Operand &made)
     if (!made.expression.is_prvalue()) {
         object = lowering.address(made.expression, b);
     } else {
-        object = lowering.temporary(type, b);
-        if (type.as_class()) {
-            lowering.initialize_object(made.expression, object, false, b);
-            /* [class.temporary]/4: destroyed at the statement's end */
-            if (!Lowering::trivially_destructible(type))
-                lowering.live.append({.of = type, .at = object});
-        } else if (auto held = lowering.scalar_of(type))
-            b.store({.address = object,
-                     .scalar = *held,
-                     .align = layout->alignment},
-                    lowering.expression(made.expression, b));
+        object = value_in_memory(made.expression);
     }
     if (lowering.failed)
         return false;
@@ -772,7 +781,10 @@ bool AssemblyLowering::evaluate(Operand &made)
         return immediate_operand(made);
     case Kind::Memory:
         /* (its address is in a register) */
-        made.value = lowering.address(made.expression, b);
+        if (made.expression.is_prvalue()) /* ("X" of a class or __int128) */
+            made.value = value_in_memory(made.expression);
+        else
+            made.value = lowering.address(made.expression, b);
         if (lowering.failed)
             return false;
         if (x64)

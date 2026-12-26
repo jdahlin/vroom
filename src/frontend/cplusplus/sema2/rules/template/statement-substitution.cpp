@@ -325,7 +325,12 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 return made;
             return StatementRules(context).tail_return(*made);
         }
-        return new (context) ExpressionStatementNode(at, *operand);
+        if (!*operand)
+            return new (context) ExpressionStatementNode(at, none_value);
+        auto discarded = ExpressionRules(context).discarded(**operand);
+        if (!discarded)
+            return discarded.failure();
+        return new (context) ExpressionStatementNode(at, *discarded);
     }
     case StatementKind::Declaration:
         return declaration_statement(pattern);
@@ -396,6 +401,12 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto increment = optional(pattern.increment());
         if (!increment)
             return increment.failure();
+        if (*increment) {
+            auto discarded = ExpressionRules(context).discarded(**increment);
+            if (!discarded)
+                return discarded.failure();
+            increment = Optional<Expression>(*discarded);
+        }
         auto body = substatement(pattern.body(), ScopeEntry::Free);
         if (!body)
             return body.failure();
