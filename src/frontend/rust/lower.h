@@ -820,6 +820,10 @@ class FunctionLowering
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value instruction(const Type &definition, const Value *arguments,
                       Value into);
+    void copy_volatile(Value to, Value from, uint64_t size, uint32_t align,
+                       bool is_read);
+    Value volatile_access(Intrinsic which, Type *t, const Value *arguments,
+                          Value into);
     Value unaligned(Intrinsic which, Type *t, const Value *arguments,
                     Value into);
     Value atomic(Type *definition, const Value *arguments, Value into);

@@ -86,8 +86,15 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "copy", .is = Intrinsic::Move},
     {.name = "copy_nonoverlapping", .is = Intrinsic::Move},
     {.name = "write_bytes", .is = Intrinsic::Fill},
-    {.name = "volatile_load", .is = Intrinsic::Load},
-    {.name = "volatile_store", .is = Intrinsic::Store},
+    {.name = "volatile_load", .is = Intrinsic::LoadVolatile},
+    {.name = "volatile_store", .is = Intrinsic::StoreVolatile},
+    {.name = "unaligned_volatile_load", .is = Intrinsic::LoadVolatileUnaligned},
+    {.name = "unaligned_volatile_store",
+     .is = Intrinsic::StoreVolatileUnaligned},
+    {.name = "volatile_copy_memory", .is = Intrinsic::MoveTo},
+    {.name = "volatile_copy_nonoverlapping_memory", .is = Intrinsic::MoveTo},
+    {.name = "volatile_set_memory", .is = Intrinsic::Fill},
+    {.name = "variant_count", .is = Intrinsic::VariantCount},
     {.name = "read_via_copy", .is = Intrinsic::Load},
     {.name = "write_via_move", .is = Intrinsic::Store},
     {.name = "move_val_init", .is = Intrinsic::Store},
@@ -169,6 +176,11 @@ static std::string_view library_function(std::string_view intrinsic,
         return "__powisf2";
     if (intrinsic == "powif64")
         return "__powidf2";
+    /* (it may round once or twice) */
+    if (intrinsic == "fmuladdf32")
+        return "fmaf";
+    if (intrinsic == "fmuladdf64")
+        return "fma";
     if (intrinsic == "round_ties_even_f32")
         return "rintf";
     if (intrinsic == "round_ties_even_f64")

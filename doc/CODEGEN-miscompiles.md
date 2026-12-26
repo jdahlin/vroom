@@ -166,6 +166,17 @@ Template:
 - **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
 - **Class**: a shortcut that decides by a list which holds more than its rule is about.
 - **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
+### 2026-12-26 Volatile reads and writes are optimized away (Rust)
+- **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
+  the first was gone, and a read whose value is not used was too.
+- **Reduced**: `while read_volatile(p) == 0 {}`; found when the intrinsics that were missing were added.
+- **Root cause**: `volatile_load` and `volatile_store` were rows for `Intrinsic::Load` and `Store`, the plain ones: the first
+  version of the lowering had no optimizer behind it, and the rows were not looked at again.
+- **Why nothing caught it**: a program that runs alone cannot tell; no test looked at the code made for them.
+- **Fix and test**: intrinsics of their own, whose loads and stores have VIR's volatile flag (`FunctionLowering::volatile_access`);
+  `test/vir-shape/volatile-pointers.rs`, which failed without it.
+- **Class**: a promise of the source that the lowering dropped.
+- **Structure**: an intrinsic that is lowered as less than it says is a row that names what is left out.
 
 ### 2026-12-26 C on arm64: `__builtin_ms_va_copy` copies the target's own va_list
 - **Symptom**: `char *to; __builtin_ms_va_copy(to, from);` for arm64 Linux copied 32 bytes, over the stack beside `to`; `__builtin_va_arg` of

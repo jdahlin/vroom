@@ -255,6 +255,10 @@ class Program
     SignatureTypes lowered_signature(Type *definition);
     /* reference.attributes.codegen.track_caller */
     bool is_tracked(Type *definition);
+    /* that of traits, which all have an item of one name, that all the others
+       are supertraits of, with supertrait_item_shadowing; null: none */
+    const Trait *nearest_of(const OwnedArray<const Trait *> &traits,
+                            const Environment &in);
     /* a closure's function: a reference to the closure, if it has captures,
        and its parameters */
     SignatureTypes closure_signature(Type *closure);
@@ -691,6 +695,7 @@ class Program
     /* one more trait's constant that may be meant; two are an error */
     void add_candidate(const Constant &c, const TraitRef &from,
                        const PathSegment &s, const Environment &in,
+                       OwnedArray<const Trait *> &found,
                        AssociatedConstant &out);
     /* the unsized last field of the struct t, or null */
     Type *converted(const TypeSyntax &syntax, const Environment &in);

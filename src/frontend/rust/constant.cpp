@@ -594,11 +594,11 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
 
 void Program::add_candidate(const Constant &c, const TraitRef &from,
                             const PathSegment &s, const Environment &in,
+                            OwnedArray<const Trait *> &found,
                             AssociatedConstant &out)
 {
-    if (out.definition)
-        unit.error(s.at, "E0034", "multiple applicable items in scope");
-    else
+    found.push_back(from.trait);
+    if (!out.definition || nearest_of(found, in) == from.trait)
         out.definition = constant_definition(c.function, from.arguments, s, in);
 }
 
@@ -608,6 +608,7 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
 {
     const Name name = s.name;
     Constant *first = unit.entry(name).first_constant;
+    OwnedArray<const Trait *> found;
     if (TypeTable::known(of)->is(Type::Kind::Parameter))
         for (const Constant *c = first; c; c = c->same_name) {
             if (!c->function->trait)
@@ -615,10 +616,13 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
             TraitRef from = open_ref(*c->function->trait, of);
             const Bound *by = nullptr;
             if (match_bounds(from, true, by) != Match::None)
-                add_candidate(*c, from, s, in, out);
+                add_candidate(*c, from, s, in, found, out);
         }
-    if (out.definition)
+    if (out.definition) {
+        if (!nearest_of(found, in))
+            unit.error(s.at, "E0034", "multiple applicable items in scope");
         return true;
+    }
     if (known_number(of, name, out.type, out.bits, out.floating))
         return true;
     for (const Constant *c = first; c; c = c->same_name) {
@@ -635,8 +639,10 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
         TraitRef from = open_ref(*c->function->trait, of);
         if (is_in_scope(*c->function->trait, in) &&
             satisfies(from, true) != Match::None)
-            add_candidate(*c, from, s, in, out);
+            add_candidate(*c, from, s, in, found, out);
     }
+    if (out.definition && !nearest_of(found, in))
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
     return out.definition != nullptr;
 }
 

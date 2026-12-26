@@ -198,6 +198,7 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
 {
     Function *chosen = nullptr;
     TraitRef from;
+    OwnedArray<const Trait *> found;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -208,11 +209,14 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
         const Bound *by = nullptr;
         if (program.match_bounds(bound, true, by) == Match::None)
             continue;
-        if (chosen)
-            unit.error(s.at, "E0034", "multiple applicable items in scope");
+        found.push_back(f->trait);
+        if (chosen && program.nearest_of(found, environment) != f->trait)
+            continue;
         chosen = f;
         from = bound;
     }
+    if (chosen && program.nearest_of(found, environment) != chosen->trait)
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
     if (chosen)
         return instance_of(chosen, from.arguments, s);
     return nullptr;
@@ -275,7 +279,7 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     /* of several traits' (Display::fmt, Debug::fmt) the one in scope */
     Function *chosen = nullptr;
     TraitRef from;
-    bool is_ambiguous = false;
+    OwnedArray<const Trait *> found;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -295,11 +299,13 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             out_of_scope = f->trait;
             continue;
         }
-        is_ambiguous = chosen;
+        found.push_back(f->trait);
+        if (chosen && program.nearest_of(found, environment) != f->trait)
+            continue;
         chosen = f;
         from = wanted;
     }
-    if (is_ambiguous)
+    if (chosen && program.nearest_of(found, environment) != chosen->trait)
         unit.error(s.at, "E0034", "multiple applicable items in scope");
     if (chosen)
         return instance_of(chosen, from.arguments, s);

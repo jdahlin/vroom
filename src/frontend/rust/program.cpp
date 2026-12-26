@@ -1039,6 +1039,39 @@ Type *Program::opened_result(const Function &f, Environment &in)
     return convert(*f.result, in);
 }
 
+/* `of` has the trait `super` above it */
+static bool is_below(Unit &unit, const Trait &of, const Trait &super,
+                     uint32_t nested)
+{
+    constexpr uint32_t deepest = 32;
+    if (nested > deepest)
+        return false;
+    for (const Path *path : of.supertraits) {
+        const Trait *one = unit.trait_of_path(*path);
+        if (one && (one == &super || is_below(unit, *one, super, nested + 1)))
+            return true;
+    }
+    return false;
+}
+
+const Trait *Program::nearest_of(const OwnedArray<const Trait *> &traits,
+                                 const Environment &in)
+{
+    if (traits.size() == 1)
+        return traits[0];
+    if (!unit.has_feature(*in.module->root(), "supertrait_item_shadowing"))
+        return nullptr;
+    for (const Trait *one : traits) {
+        bool is_nearest = true;
+        for (const Trait *other : traits)
+            is_nearest =
+                is_nearest && (one == other || is_below(unit, *one, *other, 0));
+        if (is_nearest)
+            return one;
+    }
+    return nullptr;
+}
+
 bool Program::is_tracked(Type *definition)
 {
     const Function *f = definition->function;

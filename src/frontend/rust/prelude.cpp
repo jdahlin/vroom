@@ -176,6 +176,8 @@ pub trait __DebugParts {}
 extern "intrinsic" {
     pub safe fn __read<T>(from: *const T) -> T;
     pub safe fn __write<T>(to: *mut T, value: T);
+    pub fn volatile_load<T>(from: *const T) -> T;
+    pub fn volatile_store<T>(to: *mut T, value: T);
     pub safe fn __wrapping_add<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_sub<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_mul<T>(a: T, b: T) -> T;
@@ -835,6 +837,8 @@ pub fn swap<T>(a: &mut T, b: &mut T) {
     __write(a, __read(b));
     __write(b, old);
 }
+pub unsafe fn read_volatile<T>(from: *const T) -> T { unsafe { volatile_load(from) } }
+pub unsafe fn write_volatile<T>(to: *mut T, value: T) { unsafe { volatile_store(to, value) } }
 pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
 #[rustc_promotable]
 pub fn size_of<T>() -> usize { __size_of::<T>() }
@@ -2001,7 +2005,7 @@ pub mod result { pub use crate::__library::Result; }
 pub mod mem {
     pub use crate::__library::{replace, swap, take, size_of, align_of, transmute, drop};
 }
-pub mod ptr { pub use crate::__library::{null, null_mut}; }
+pub mod ptr { pub use crate::__library::{null, null_mut, read_volatile, write_volatile}; }
 pub mod iter {
     pub use crate::__library::{Iterator, DoubleEndedIterator, IntoIterator, Enumerate, Rev,
         Zip, Chain, Take, Skip, StepBy};

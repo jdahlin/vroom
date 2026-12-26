@@ -634,6 +634,66 @@ Value FunctionLowering::swap_bytes(Type *t, Value x)
         Scalar::U64, s);
 }
 
+/* size bytes, whose reads or writes are volatile; align: of what is */
+void FunctionLowering::copy_volatile(Value to, Value from, uint64_t size,
+                                     uint32_t align, bool is_read)
+{
+    static constexpr auto pieces =
+        std::to_array({Scalar::U64, Scalar::U32, Scalar::U16, Scalar::U8});
+    uint64_t at = 0;
+    for (const Scalar piece : pieces) {
+        const uint32_t wide = codegen::gen::scalar_size(piece);
+        for (; at + wide <= size; at += wide) {
+            const auto offset = static_cast<int64_t>(at);
+            const Value v = b.load({.address = b.offset(from, offset),
+                                    .scalar = piece,
+                                    .align = std::min(align, wide),
+                                    .is_volatile = is_read});
+            b.store({.address = b.offset(to, offset),
+                     .scalar = piece,
+                     .align = std::min(align, wide),
+                     .is_volatile = !is_read},
+                    v);
+        }
+    }
+}
+
+Value FunctionLowering::volatile_access(Intrinsic which, Type *t,
+                                        const Value *arguments, Value into)
+{
+    const bool is_read = which == Intrinsic::LoadVolatile ||
+                         which == Intrinsic::LoadVolatileUnaligned;
+    const Layout &layout = program.layout_of(t);
+    uint32_t align = alignment(layout.align);
+    if (which == Intrinsic::LoadVolatileUnaligned ||
+        which == Intrinsic::StoreVolatileUnaligned)
+        align = 1;
+    switch (form_of(t)) {
+    case Form::Nothing:
+        return {};
+    case Form::Scalar: {
+        const codegen::gen::Place place{.address = arguments[0],
+                                        .scalar = scalar_of(*t),
+                                        .align = align,
+                                        .is_volatile = true};
+        if (is_read)
+            return b.load(place);
+        b.store(place, arguments[1]);
+        return {};
+    }
+    case Form::Memory:
+        break;
+    }
+    if (!is_read) {
+        copy_volatile(arguments[0], arguments[1], layout.size, align, false);
+        return {};
+    }
+    if (!into.id)
+        into = slot_of(t);
+    copy_volatile(into, arguments[0], layout.size, align, true);
+    return into;
+}
+
 /* a vector or a number at any address */
 Value FunctionLowering::unaligned(Intrinsic which, Type *t,
                                   const Value *arguments, Value into)
@@ -807,6 +867,17 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::LoadUnaligned:
     case Intrinsic::StoreUnaligned:
         return unaligned(definition->function->intrinsic, t, arguments, into);
+    case Intrinsic::LoadVolatile:
+    case Intrinsic::StoreVolatile:
+    case Intrinsic::LoadVolatileUnaligned:
+    case Intrinsic::StoreVolatileUnaligned:
+        return volatile_access(definition->function->intrinsic, t, arguments,
+                               into);
+    case Intrinsic::VariantCount:
+        /* (what it is of a type that is no enum is not said) */
+        if (!t->is(Type::Kind::Adt) || !t->adt->is_enum)
+            return size_constant(0);
+        return size_constant(t->adt->variants.count);
     case Intrinsic::Divide:
         return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
                                   nullptr);
@@ -1010,10 +1081,13 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::PointersDiffer:
         return b.compare(Compare::Ne, arguments[0], arguments[1], false);
     case Intrinsic::Move:
+    case Intrinsic::MoveTo:
     case Intrinsic::Fill: {
         const char *name = "memmove";
         std::array<Value, 3> pieces = {arguments[1], arguments[0], {}};
         Scalar second = Scalar::Ptr;
+        if (definition->function->intrinsic == Intrinsic::MoveTo)
+            pieces = {arguments[0], arguments[1], {}};
         if (definition->function->intrinsic == Intrinsic::Fill) {
             name = "memset";
             second = Scalar::I32;
