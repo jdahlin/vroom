@@ -608,7 +608,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
 {
     CvQualifiers cv = type.qualifiers();
     /* (its pointer says __ptr32) */
-    if (cv.space == CvQualifiers::narrow)
+    if (d.has_narrow_pointers() && cv.space == CvQualifiers::narrow)
         cv.space = 0;
     Optional<Type> inner;
     /* clang: "int C::*" */

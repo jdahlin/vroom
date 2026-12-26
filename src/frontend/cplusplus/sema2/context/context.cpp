@@ -2793,6 +2793,25 @@ Optional<uint64_t> Context::flexible_extent(Type type,
     return found;
 }
 
+bool Context::involves_narrow_pointer(Type type) const
+{
+    if (!storage.narrow_pointers)
+        return false;
+    while (type.qualifiers().space != CvQualifiers::narrow) {
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto reference = type.as_reference())
+            type = reference->referred();
+        else if (auto array = type.as_array())
+            type = array->element();
+        else if (auto member = type.as_member_pointer())
+            type = member->member_type();
+        else
+            return false;
+    }
+    return true;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.is_narrow_pointer())

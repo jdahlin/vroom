@@ -426,6 +426,16 @@ class Context : public Diagnostics
     {
         return Type::qualified_in(storage, type, added);
     }
+    /* [ext:microsoft_calling_convention]: `type` as what a pointer declared
+       __ptr32 points to */
+    Type of_narrow_pointer(Type type)
+    {
+        storage.narrow_pointers = true;
+        return qualified(type, {.space = CvQualifiers::narrow});
+    }
+    /* ... `type` is such a pointer, what one points to, or a pointer, a
+       reference or an array of one */
+    bool involves_narrow_pointer(Type type) const;
     /* [basic.type.qualifier]/1, /3: `type` without its cv-qualifiers, an
        array's its elements' */
     Type unqualified(Type type);

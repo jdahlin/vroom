@@ -56,7 +56,9 @@ struct CvQualifiers {
     uint8_t space : 4 = 0;
     static constexpr uint32_t spaces = 14;
     /* [ext:microsoft_calling_convention] ... what a pointer declared
-       __ptr32, of 4 bytes, points to: another space as in clang */
+       __ptr32, of 4 bytes, points to, where there is one
+       (Storage::narrow_pointers): another space as in clang, instead of
+       address_space(14) */
     static constexpr uint8_t narrow = spaces + 1;
     constexpr bool any() const
     {

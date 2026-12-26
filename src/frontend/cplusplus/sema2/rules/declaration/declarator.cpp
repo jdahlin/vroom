@@ -1241,7 +1241,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
             operand.element_type().qualifiers().space)
             return context.not_yet(written, "ext:microsoft_calling_convention",
                                    "a __ptr32 pointer to this type");
-        operand = context.qualified(operand, {.space = CvQualifiers::narrow});
+        operand = context.of_narrow_pointer(operand);
         if (parameter)
             parameter->narrow = true;
     }

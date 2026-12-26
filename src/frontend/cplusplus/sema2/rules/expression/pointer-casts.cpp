@@ -215,8 +215,7 @@ Analysed<Expression> ExpressionRules::pointer_cast(Location at, Type to,
         return no_cast(at, kinds, value, to);
     /* [expr.static.cast]/4: the implicit conversions (of similar types
        through an array, by const_cast's rule below) */
-    if (by_static && !(pointee.as_array() && target.as_array()) &&
-        !from.changes_width(result)) {
+    if (by_static && !(pointee.as_array() && target.as_array())) {
         auto classified =
             ConversionRules(context).classify_pointer(value, from, result);
         if (!classified)

@@ -129,79 +129,13 @@ void f(int n)
     g(space);
 }
 #elif REFUSED == 15
-int read(int *__ptr32 *narrow)
+void *to_pointer(const void *__ptr32 p)
 {
-    return **narrow;
+    return (void *)(unsigned long long)(unsigned long)p;
 }
 #elif REFUSED == 16
-using U = unsigned long long;
-using P = int *__ptr32;
-U f(U q)
+void *__ptr32 to_narrow(const void *p)
 {
-    return (U)(P)q;
+    return (void *__ptr32)(unsigned long)(unsigned long long)p;
 }
-#elif REFUSED == 17
-using U = unsigned long long;
-using P = int *__ptr32;
-bool f(U a, U b)
-{
-    return (P)a == (P)b;
-}
-#elif REFUSED == 18
-using U = unsigned long long;
-using P = int *__ptr32;
-bool f(U a, U b)
-{
-    return (P)a < (P)b;
-}
-#elif REFUSED == 19
-using U = unsigned long long;
-using P = int *__ptr32;
-long long f(U a, U b)
-{
-    return (P)a - (P)b;
-}
-#elif REFUSED == 20
-using U = unsigned long long;
-using P = int *__ptr32;
-void f(P *p, U q)
-{
-    *p = (P)q + 1;
-}
-#elif REFUSED == 21
-using U = unsigned long long;
-using P = int *__ptr32;
-int f(U q)
-{
-    return *(P)q;
-}
-#elif REFUSED == 22
-using U = unsigned long long;
-using P = int *__ptr32;
-int *f(int *q)
-{
-    return (int *)(P)q;
-}
-#elif REFUSED == 23
-using P = int *__ptr32;
-int x;
-P q = (P)&x;
-#elif REFUSED == 24
-using P = int *__ptr32;
-P q = (P) "ab";
-#elif REFUSED == 25
-using P = int *__ptr32;
-int x;
-P a[2] = {(P)&x, 0};
-#elif REFUSED == 26
-using P = int *__ptr32;
-P q = (P)&q;
-#elif REFUSED == 27
-using P = int *__ptr32;
-bool b = (P)0x100000000ull;
-#elif REFUSED == 28
-using P = int *__ptr32;
-struct Member {
-    P p = (P)5ull;
-} member;
 #endif

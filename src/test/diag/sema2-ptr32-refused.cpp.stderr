@@ -1,26 +1,131 @@
-sema2-ptr32-refused.cpp:5:25: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
-    5 | constexpr U number = (U)(P)0x100000000ull;
-      |                         ^
-sema2-ptr32-refused.cpp:6:24: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
-    6 | int bound = sizeof(int[(P)0x100000000ull ? 1 : 2]);
-      |                        ^
-sema2-ptr32-refused.cpp:9:16: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
-    9 |     T *__ptr32 p;
+sema2-ptr32-refused.cpp:9:16: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+    9 | P *of_given = &given;
       |                ^
-   10 | };
-   11 | int of_function = sizeof(Holds<int()>);
-      |                   - in instantiation of template class 'Holds<int ()>' requested here
-sema2-ptr32-refused.cpp:11:19: note: in instantiation of template class 'Holds<int ()>' requested here
-sema2-ptr32-refused.cpp:13:23: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
-   13 | int of_alias = sizeof(Narrow<void()>);
-      |                       ^
-sema2-ptr32-refused.cpp:15:16: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
-   15 | bool to_wide = __is_convertible(P, int *);
-      |                ^
-sema2-ptr32-refused.cpp:16:18: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
-   16 | bool to_narrow = __is_convertible(int *, P);
+sema2-ptr32-refused.cpp:12:15: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   12 | P of_object = (P)&x;
+      |               ^
+sema2-ptr32-refused.cpp:13:15: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   13 | P of_string = (P) "ab";
+      |               ^
+sema2-ptr32-refused.cpp:14:18: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   14 | P in_array[2] = {(P)&x, 0};
       |                  ^
-sema2-ptr32-refused.cpp:20:27: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
-   20 | int which = sizeof(chosen(given));
-      |                           ^
-7 errors generated.
+sema2-ptr32-refused.cpp:15:14: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+   15 | P implicit = &x;
+      |              ^
+sema2-ptr32-refused.cpp:16:13: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   16 | P by_name = reinterpret_cast<P>(wide);
+      |             ^
+sema2-ptr32-refused.cpp:17:15: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   17 | bool tested = (P)0x100000000ull;
+      |               ^
+sema2-ptr32-refused.cpp:18:25: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   18 | constexpr U number = (U)(P)0x100000000ull;
+      |                         ^
+sema2-ptr32-refused.cpp:19:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   19 | bool sum = (P)0 + 0x40000000 == nullptr;
+      |            ^
+sema2-ptr32-refused.cpp:20:18: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   20 | U extended = (U)((P)0 + 0x20000000);
+      |                  ^
+sema2-ptr32-refused.cpp:21:24: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   21 | int bound = sizeof(int[(P)0x100000000ull ? 1 : 2]);
+      |                        ^
+sema2-ptr32-refused.cpp:23:11: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   23 |     P p = (P)5ull;
+      |           ^
+sema2-ptr32-refused.cpp:29:13: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   29 |     return *(P)q;
+      |             ^
+sema2-ptr32-refused.cpp:33:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   33 |     return (P)a == (P)b;
+      |            ^
+sema2-ptr32-refused.cpp:33:20: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   33 |     return (P)a == (P)b;
+      |                    ^
+sema2-ptr32-refused.cpp:37:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   37 |     return (P)a - (P)b;
+      |            ^
+sema2-ptr32-refused.cpp:37:19: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   37 |     return (P)a - (P)b;
+      |                   ^
+sema2-ptr32-refused.cpp:41:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   41 |     return p;
+      |            ^
+sema2-ptr32-refused.cpp:45:24: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   45 |     __atomic_fetch_add(r, 1, 5);
+      |                        ^
+sema2-ptr32-refused.cpp:46:24: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   46 |     __atomic_add_fetch(r, 1, 5);
+      |                        ^
+sema2-ptr32-refused.cpp:50:13: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   50 | __typeof__(*given) pointee = 3;
+      |             ^
+sema2-ptr32-refused.cpp:56:21: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   56 | auto *of_element = &element;
+      |                     ^
+sema2-ptr32-refused.cpp:64:35: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   64 | int by_reference = sizeof(chosen(*given));
+      |                                   ^
+sema2-ptr32-refused.cpp:65:32: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   65 | int by_deduction = sizeof(same(given, wide));
+      |                                ^
+sema2-ptr32-refused.cpp:66:26: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   66 | int by_operator = sizeof(given == wide);
+      |                          ^
+sema2-ptr32-refused.cpp:67:34: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   67 | int by_condition = sizeof(flag ? given : wide);
+      |                                  ^
+sema2-ptr32-refused.cpp:69:42: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   69 | concept ByStatic = requires(From from) { static_cast<To>(from); };
+      |                                          ^
+  ...
+   74 | bool static_to = ByStatic<int *, P>;
+      |                  - while checking the satisfaction of concept 'ByStatic' requested here
+sema2-ptr32-refused.cpp:74:18: note: while checking the satisfaction of concept 'ByStatic' requested here
+sema2-ptr32-refused.cpp:69:58: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   69 | concept ByStatic = requires(From from) { static_cast<To>(from); };
+      |                                                          ^
+sema2-ptr32-refused.cpp:75:20: note: while checking the satisfaction of concept 'ByStatic' requested here
+   75 | bool static_from = ByStatic<P, int *>;
+      |                    ^
+sema2-ptr32-refused.cpp:71:47: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   71 | concept ByReinterpret = requires(From from) { reinterpret_cast<To>(from); };
+      |                                               ^
+  ...
+   76 | bool reinterpret_to = ByReinterpret<int *, P>;
+      |                       - while checking the satisfaction of concept 'ByReinterpret' requested here
+sema2-ptr32-refused.cpp:76:23: note: while checking the satisfaction of concept 'ByReinterpret' requested here
+sema2-ptr32-refused.cpp:71:68: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   71 | concept ByReinterpret = requires(From from) { reinterpret_cast<To>(from); };
+      |                                                                    ^
+sema2-ptr32-refused.cpp:77:25: note: while checking the satisfaction of concept 'ByReinterpret' requested here
+   77 | bool reinterpret_from = ByReinterpret<P, int *>;
+      |                         ^
+sema2-ptr32-refused.cpp:73:41: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   73 | concept ByConst = requires(From from) { const_cast<To>(from); };
+      |                                         ^
+  ...
+   78 | bool const_to = ByConst<int *, P>;
+      |                 - while checking the satisfaction of concept 'ByConst' requested here
+sema2-ptr32-refused.cpp:78:17: note: while checking the satisfaction of concept 'ByConst' requested here
+sema2-ptr32-refused.cpp:79:16: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+   79 | bool to_wide = __is_convertible(P, int *);
+      |                ^
+sema2-ptr32-refused.cpp:80:18: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+   80 | bool to_narrow = __is_constructible(P, int *);
+      |                  ^
+sema2-ptr32-refused.cpp:84:16: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
+   84 |     T *__ptr32 p;
+      |                ^
+   85 | };
+   86 | int of_function = sizeof(Holds<int()>);
+      |                   - in instantiation of template class 'Holds<int ()>' requested here
+sema2-ptr32-refused.cpp:86:19: note: in instantiation of template class 'Holds<int ()>' requested here
+sema2-ptr32-refused.cpp:88:23: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
+   88 | int of_alias = sizeof(Narrow<void()>);
+      |                       ^
+sema2-ptr32-refused.cpp:91:12: error: vcc does not analyse an expression with a __ptr32 pointer in its type yet [ext:microsoft_calling_convention]
+   91 |     return (T)0x100000000ull;
+      |            ^
+36 errors generated.

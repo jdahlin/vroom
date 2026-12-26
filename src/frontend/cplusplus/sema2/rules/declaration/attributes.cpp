@@ -1222,7 +1222,7 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
    of 4 bytes */
 static bool narrows_pointer(Context &context, const syntax::SyntaxAttribute &a)
 {
-    return !a.other && context.is_windows() && context.is_x86_64() &&
+    return !a.other && context.has_narrow_pointers() &&
            context.spells(a.name, "__ptr32");
 }
 

@@ -729,6 +729,11 @@ VaListForm SourceReader::va_list_form() const
     return VaListForm::Struct;
 }
 
+bool SourceReader::has_narrow_pointers() const
+{
+    return is_windows() && is_x86_64();
+}
+
 bool SourceReader::microsoft_layout() const
 {
     return tokens.files.behavior.microsoft_abi;

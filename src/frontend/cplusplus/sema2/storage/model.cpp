@@ -4651,8 +4651,9 @@ Optional<Class> Type::as_class() const
 bool Type::is_narrow_pointer() const
 {
     auto pointer = as_pointer();
-    return pointer && pointer->pointee().element_type().qualifiers().space ==
-                          CvQualifiers::narrow;
+    return pointer && home->narrow_pointers &&
+           pointer->pointee().element_type().qualifiers().space ==
+               CvQualifiers::narrow;
 }
 
 bool Type::changes_width(Type other) const

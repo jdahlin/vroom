@@ -291,8 +291,8 @@ by its effect, whoever found it and however sure it is.
   the static variables of a lambda in an inline member function have two names too (clang's as well), and the bits of a
   function's `thread_local` guard differ where cl takes an initializer for dynamic that is not, as `(int)sizeof(T3)+(true?1:mk(1))`
   and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
-  A `__ptr32` pointer has cl's size and name, and code that reads, writes or converts one is refused,
-  constants too, as is one to a function; C defines the word
+  A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
+  but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
   built in, so a program that calls one does not link.  `static` after a declaration that is
   not is accepted of a function at namespace scope, not of a template, a variable, or a function first declared by a friend

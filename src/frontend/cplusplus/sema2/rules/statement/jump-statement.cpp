@@ -46,6 +46,23 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     }
 }
 
+static Analysed<Expression> returned_operand(Context &context,
+                                             SyntaxElement operand)
+{
+    /* [ext:microsoft_calling_convention]: a cast to a __ptr32 pointer may be
+       returned, as <basetsd.h> does in PtrToPtr32 */
+    auto returns = context.enclosing_return_type();
+    if (returns && returns->is_narrow_pointer()) {
+        SyntaxElement cast = operand;
+        while (!cast.is_token() && ParenthesizedOrThis::accepts(cast.kind()) &&
+               ParenthesizedOrThis(cast).parenthesized())
+            cast = ParenthesizedOrThis(cast).parenthesized().expression();
+        if (!cast.is_token() && CastNotation::accepts(cast.kind()))
+            return ExpressionRules(context).unconverted_operand(operand);
+    }
+    return InitializationRules(context).clause(operand);
+}
+
 /* [stmt.return]/2: "The expr-or-braced-init-list of a return statement is
    called its operand." */
 Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
@@ -63,7 +80,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     uint32_t binaries = context.binary_count();
     Optional<Expression> value;
     if (operand) {
-        auto analysed = InitializationRules(context).clause(operand);
+        auto analysed = returned_operand(context, operand);
         if (!analysed)
             return analysed.failure();
         if (Checked checked =

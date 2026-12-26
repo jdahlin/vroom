@@ -332,6 +332,9 @@ class SourceReader
     /* [abi:class-types]: the classes are laid out as Microsoft's compiler
        does */
     bool microsoft_layout() const;
+    /* [ext:microsoft_calling_convention]: __ptr32 makes a pointer of 4
+       bytes */
+    bool has_narrow_pointers() const;
     /* ImplementationDefinedBehavior::apple_layout */
     bool apple_layout() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
