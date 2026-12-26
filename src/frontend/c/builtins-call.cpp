@@ -514,8 +514,9 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         return cc::node_error_new(c, loc);
     }
     /* (clang's err_ms_va_start_used_in_sysv_function: the Microsoft
-       va_list starts only in a function of Microsoft's convention) */
-    if (b->id == cc::CcBuiltinVaStart && CC_X86_64(c) && c->fn &&
+       va_list starts only in a function of Microsoft's convention, which
+       arm64 has none of here) */
+    if (b->id == cc::CcBuiltinVaStart && c->fn &&
         !strcmp(b->name, "__builtin_ms_va_start") &&
         cc::func_abi(c, c->syms[c->fn].ty) != cc::CcFnabiMs) {
         cc::report_error(

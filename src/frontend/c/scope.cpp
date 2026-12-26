@@ -143,7 +143,7 @@ CC_PRIVATE uint32_t tag_lookup(cc::Context *c, uint32_t id)
 }
 
 /*
- * x86-64 Linux: __builtin_ms_va_list, the Microsoft va_list (char *) of ms_abi functions, declared
+ * __builtin_ms_va_list, the Microsoft va_list (char *) of ms_abi functions, on any target but Windows: declared
  * where it is first named (cc_symbol_is_typedef_identifier) rather than with the TU's other builtin types, so that the
  * symbol numbers of a TU without it, and with them the code generator's local names, stay as they
  * were.  Windows declares it with __builtin_va_list (translation-unit.c).
@@ -152,7 +152,7 @@ CC_PRIVATE VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
 {
     uint32_t s = 0;
 
-    if (c->o->target != pp::PpLinuxX8664 ||
+    if (c->o->target == pp::PpWin64 ||
         memcmp(port::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
     if (c->dr_on) [[unlikely]]

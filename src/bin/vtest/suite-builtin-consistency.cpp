@@ -77,6 +77,14 @@ struct KnownGap {
 };
 
 const auto known_gaps = std::to_array<KnownGap>({
+    {.key = "c-only-callable __builtin_neon_vaddh_f16 c++/arm64",
+     .bug = "T-cxx-neon-fp16"},
+    {.key = "c-only-callable __builtin_neon_vsubh_f16 c++/arm64",
+     .bug = "T-cxx-neon-fp16"},
+    {.key = "c-only-callable __builtin_ms_va_copy c++/arm64",
+     .bug = "T-cxx-ms-abi"},
+    {.key = "c-only-callable __builtin_ms_va_end c++/arm64",
+     .bug = "T-cxx-ms-abi"},
     {.key = "c-only-callable __builtin_ms_va_copy c++/x86_64",
      .bug = "T-cxx-ms-abi"},
     {.key = "c-only-callable __builtin_ms_va_end c++/x86_64",
@@ -1134,8 +1142,7 @@ void observe_target(int target, common::vector<Found> *found)
         }
     }
     for (int i = 0; i < count; i++)
-        if (callable_flags[i] && !callable_flags[count + i] &&
-            has[0][consistency.samples[i].row].builtin)
+        if (callable_flags[i] && !callable_flags[count + i])
             found_add(found, "c-only-callable", consistency.samples[i].name,
                       text_format("c++/%s", shortname), calls[1][0][i].detail);
     for (size_t l = 0; l < 2; l++)

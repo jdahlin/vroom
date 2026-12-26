@@ -675,6 +675,8 @@ static const struct { const char *q, *name; int v[2]; /* aarch64-linux, darwin *
 	{ "__has_builtin", "__builtin_modff", { 1, 1 } },
 	{ "__has_builtin", "__builtin_modff128", { 1, 1 } },
 	{ "__has_builtin", "__builtin_modfl", { 1, 1 } },
+	{ "__has_builtin", "__builtin_ms_va_copy", { 1, 1 } },
+	{ "__has_builtin", "__builtin_ms_va_end", { 1, 1 } },
 	{ "__has_builtin", "__builtin_mul_overflow", { 1, 1 } },
 	{ "__has_builtin", "__builtin_nan", { 1, 1 } },
 	{ "__has_builtin", "__builtin_nanf", { 1, 1 } },

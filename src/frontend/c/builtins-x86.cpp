@@ -269,6 +269,16 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
     bool integer = kind == 'i';
+    if (!integer && !cc::type_is_float(c, element)) {
+        const char *wanted = "a scalar or vector of integer types";
+        if (strstr(name, "reduce"))
+            wanted = "a vector of integer types";
+        else if (strstr(name, "sqrt") || strstr(name, "fma"))
+            wanted = "a scalar or vector of floating-point types";
+        cc::report_error(c, loc, "1st argument must be %s (was '%s')", wanted,
+                         cc::tyname(c, t));
+        return cc::node_error_new(c, loc);
+    }
     auto bytes = static_cast<unsigned>(cc::type_size(c, element));
     const cc::Builtin *found = nullptr;
     if (CC_X86_64(c))
