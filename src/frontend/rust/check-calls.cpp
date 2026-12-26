@@ -886,6 +886,10 @@ Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
         is_there = is_there || (f->has_self && program.is_wrapped(*f));
     if (!is_there)
         return nullptr;
+    const Module &root = *environment.module->root();
+    const bool by_traits = unit.has_feature(root, "arbitrary_self_types");
+    const bool by_pointers =
+        unit.has_feature(root, "arbitrary_self_types_pointers");
     Type *self = t;
     for (uint32_t i = 0; self && i < most_dereferences; i++) {
         const size_t mark = types.mark();
@@ -898,10 +902,15 @@ Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
             return found;
         types.undo(mark);
         Type *callee = nullptr;
-        if (self->is(Type::Kind::Reference))
+        if (self->is(Type::Kind::Reference) ||
+            (self->is(Type::Kind::Pointer) && by_pointers)) {
             self = TypeTable::known(self->element);
-        else
-            self = dereferenced(self, false, callee);
+            continue;
+        }
+        Type *const before = self;
+        self = dereferenced(before, false, callee);
+        if (!self && by_traits)
+            self = receives(before, Receivers::Traits, environment);
     }
     return nullptr;
 }

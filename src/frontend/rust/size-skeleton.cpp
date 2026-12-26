@@ -33,7 +33,8 @@ struct Skeleton {
 class Skeletons
 {
   public:
-    explicit Skeletons(Program &of) : program(of)
+    Skeletons(Program &of, bool allows_empty)
+        : program(of), empty_has_size(allows_empty)
     {
     }
     Skeleton of(Type *t);
@@ -41,6 +42,8 @@ class Skeletons
   private:
     Program &program;
     uint32_t depth = 0;
+    /* [T; 0] is as large as every other [U; 0] */
+    bool empty_has_size;
 
     Skeleton whole(Type *t);
     Skeleton of_array(Type *t);
@@ -69,6 +72,8 @@ Skeleton Skeletons::whole(Type *t)
 /* (one too big for the target has no size) */
 Skeleton Skeletons::of_array(Type *t)
 {
+    if (empty_has_size && !t->arguments[0]->has_parameter && !t->length)
+        return {.kind = Skeleton::Kind::Known};
     Skeleton made = of(t->element);
     if (made.kind == Skeleton::Kind::Unsure)
         return made;
@@ -198,13 +203,14 @@ Skeleton Skeletons::of(Type *t)
 
 } // namespace
 
-bool Program::may_transmute(Type *from, Type *to)
+bool Program::may_transmute(Type *from, Type *to, const Module &in)
 {
     from = types.resolve(from, false);
     to = types.resolve(to, false);
     if (from == to)
         return true;
-    Skeletons skeletons(*this);
+    Skeletons skeletons(
+        *this, unit.has_feature(*in.root(), "transmute_generic_consts"));
     const Skeleton a = skeletons.of(from), b = skeletons.of(to);
     if (has_infinite_type || a.kind == Skeleton::Kind::Unsure ||
         b.kind == Skeleton::Kind::Unsure)

@@ -237,8 +237,27 @@ void Checker::check_condition(Expression *e)
     check_matched(e->left, e->pattern, t);
 }
 
+/* branches whose type is asked for but not known yet say it themselves, all of
+   them (`infer(if a { f } else { g })`) */
+Type *Checker::said_by_branches(Expression *e, Type *wanted, Join &j)
+{
+    if (!j.type)
+        return wanted;
+    Type *made = joined(j);
+    if (!types.unify(wanted, made))
+        mismatch(e->at, wanted, made);
+    return wanted;
+}
+
+static bool is_unsaid(Type *t)
+{
+    t = TypeTable::known(t);
+    return t->is(Type::Kind::Unknown) && t->unknown == Type::Unknown::Any;
+}
+
 Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
 {
+    const bool says_type = demanded && is_unsaid(expected);
     size_t outer = scope.size();
     check_condition(e->left);
     bool before = ended;
@@ -250,8 +269,8 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
         return types.unit_type;
     }
     Join j;
-    j.is_demanded = demanded;
-    if (demanded)
+    j.is_demanded = demanded && !says_type;
+    if (j.is_demanded)
         j.type = expected;
     join(j, e->third, expected);
     scope.resize(outer);
@@ -262,6 +281,8 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
     ended = before || ends;
     if (demanded && ends)
         return expected;
+    if (says_type)
+        return said_by_branches(e, expected, j);
     return joined(j);
 }
 
@@ -276,9 +297,10 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         adjust(e->left, Adjustment::Diverges, matched);
     }
     bool before = ended, ends = true;
+    const bool says_type = demanded && is_unsaid(expected);
     Join j;
-    j.is_demanded = demanded;
-    if (demanded)
+    j.is_demanded = demanded && !says_type;
+    if (j.is_demanded)
         j.type = expected;
     for (Arm &arm : e->arms) {
         size_t outer = scope.size();
@@ -296,6 +318,8 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
     /* (without arms it is of a type without values) */
     if (e->arms.empty())
         return types.never;
+    if (says_type)
+        return said_by_branches(e, expected, j);
     return joined(j);
 }
 

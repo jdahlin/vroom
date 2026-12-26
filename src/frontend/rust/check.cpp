@@ -1374,7 +1374,7 @@ void Checker::check_transmute(Location at, const Type &callee)
     Type *from = settled(callee.arguments[0]);
     Type *to = settled(callee.arguments[1]);
     if (environment.module->in_core || from->has_unknown || to->has_unknown ||
-        program.may_transmute(from, to))
+        program.may_transmute(from, to, *environment.module))
         return;
     if (from->is(Type::Kind::Definition) &&
         (to->is(Type::Kind::Function) || to->is(Type::Kind::Pointer) ||

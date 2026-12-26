@@ -379,6 +379,7 @@ class Checker
     /* what `&raw` takes the address of, which reads nothing */
     const Expression *raw_operand = nullptr;
     Type *joined(Join &j);
+    Type *said_by_branches(Expression *e, Type *wanted, Join &j);
 
     /* ---- paths and calls (check-calls.cpp) ---- */
     Type *check_path(Expression *e, Type *expected);

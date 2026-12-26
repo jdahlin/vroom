@@ -83,6 +83,7 @@ class ImplText
 
     OwnedArray<uint8_t> out;
     bool is_constant = false; /* `impl const` */
+    bool has_bounds = true;   /* where T: trait, for each T */
 
   private:
     void hash_variant(const Variant &v);
@@ -252,7 +253,7 @@ void ImplText::begin(std::string_view trait, List<Token> generics)
     add_self({});
     add(" where ");
     for (const Generic &g : adt.generics)
-        if (!g.constant) {
+        if (!g.constant && has_bounds) {
             add_raw(g.name);
             add(": ");
             if (is_constant)
@@ -391,6 +392,8 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
         }
         ImplText text(unit, a, written.conditions);
         text.is_constant = a.derives_constant(derive::Default);
+        /* (the variant has no fields) */
+        text.has_bounds = !a.is_enum;
         text.begin("::core::default::Default", written.generics);
         text.add_default(*chosen);
         written_items(text.out, a.derived_at(derive::Default));

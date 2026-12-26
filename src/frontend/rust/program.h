@@ -353,7 +353,7 @@ class Program
     Type *placed_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
     /* whether they have one size whatever the parameters in them are */
-    bool may_transmute(Type *from, Type *to);
+    bool may_transmute(Type *from, Type *to, const Module &in);
     bool is_laying_out() const
     {
         return layout_depth != 0;
