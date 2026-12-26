@@ -395,6 +395,8 @@ void Parser::represent(Representation &r)
         return;
     }
     if (unit.is_named(name, "simd")) {
+        gate(where, "repr_simd",
+             "SIMD types are experimental and possibly buggy");
         r.is_simd = true;
         /* (core::arch's, arch.cpp) */
         r.is_vector = scope->in_core && r.is_c;
@@ -532,6 +534,38 @@ std::string_view Parser::attribute_text()
         made->text.count};
 }
 
+/* the arguments of #[doc], #[link] and #[used] that ask for features */
+void Parser::gate_arguments(Name name)
+{
+    if (!at(TokenKind::LeftParenthesis))
+        return;
+    const bool is_doc = unit.is_named(name, "doc");
+    const Token &first = ahead(1);
+    const std::string_view word = unit.text_at(first);
+    if (unit.is_named(name, "used"))
+        gate(first.at, "used_with_arg",
+             unit.joined("`#[used(", word, ")]` is currently unstable"));
+    if (is_doc && (word == "cfg" || word == "auto_cfg"))
+        gate(first.at, "doc_cfg", "`#[doc(cfg)]` is experimental");
+    if (is_doc && word == "masked")
+        gate(first.at, "doc_masked", "`#[doc(masked)]` is experimental");
+    if (is_doc && word == "notable_trait")
+        gate(first.at, "doc_notable_trait",
+             "`#[doc(notable_trait)]` is experimental");
+    if (is_doc && word == "rust_logo")
+        gate(first.at, "rustdoc_internals",
+             "the `#[doc(rust_logo)]` attribute is used for Rust branding");
+    if (is_doc && (word == "keyword" || word == "attribute" ||
+                   word == "fake_variadic" || word == "search_unbox"))
+        gate(
+            first.at, "rustdoc_internals",
+            unit.joined("`#[doc(", word, ")]` is meant for internal use only"));
+    const uint32_t end = closing(position);
+    for (uint32_t n = 1; unit.is_named(name, "link") && position + n < end; n++)
+        if (at_word_token(n, "cfg"))
+            gate(ahead(n).at, "link_cfg", "link cfg is unstable");
+}
+
 /* one attribute, without its #[ ] */
 void Parser::attribute(Attributes &given)
 {
@@ -544,6 +578,8 @@ void Parser::attribute(Attributes &given)
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
+    if (!given.is_left_out)
+        gate_attribute(where, name);
     if (unit.is_named(name, "derive") || unit.is_named(name, "derive_const") ||
         (scope->in_core && unit.is_named(name, "derive_const"))) {
         derive_list(given);
@@ -593,6 +629,7 @@ void Parser::attribute(Attributes &given)
         given.placement.is_thread = true;
     } else if (unit.is_named(name, "used") && !scope->in_core) {
         given.placement.is_kept = true;
+        gate_arguments(name);
         skip_attribute_arguments();
     } else if (unit.is_named(name, "global_allocator") &&
                unit.has_newer_library) {
@@ -631,7 +668,12 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "feature")) {
         expect(TokenKind::LeftParenthesis);
+        OwnedArray<Name> features;
+        for (const Name before : scope->root()->features)
+            features.append(before);
         while (!at(TokenKind::End) && !closes(current.kind)) {
+            if (at(TokenKind::Identifier) && !scope->in_core)
+                features.append(current.name);
             if (at_word("deref_patterns"))
                 scope->root()->has_deref_patterns = true;
             for (const char *feature :
@@ -653,6 +695,7 @@ void Parser::attribute(Attributes &given)
                 scope->root()->may_specialize = !scope->in_core;
             skip_tree();
         }
+        scope->root()->features = unit.pool.list(features);
         expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "crate_type")) {
         expect(TokenKind::Equal);
@@ -769,6 +812,7 @@ void Parser::attribute(Attributes &given)
         is_coroutine_next =
             is_coroutine_next || unit.is_named(name, "coroutine");
         const bool in_core = scope->in_core || scope->root()->has_own_core;
+        gate_arguments(name);
         if (!is_hint(unit, name, in_core) && !given.unknown) {
             given.unknown = name;
             given.unknown_at = where;
@@ -1018,7 +1062,9 @@ bool Parser::configuration()
         advance();
         return holds;
     }
+    const Location where = current.at;
     Name name = identifier();
+    gate_condition(where, name);
     if (take(TokenKind::Equal)) {
         /* (a macro's $value:literal) */
         const bool is_group = take(TokenKind::OpenGroup);
@@ -1066,8 +1112,11 @@ bool Parser::configuration()
         expect(TokenKind::RightParenthesis);
         return holds;
     }
-    if (unit.is_named(name, "target"))
+    if (unit.is_named(name, "target")) {
+        gate(where, "cfg_target_compact",
+             "compact `cfg(target(..))` is experimental and subject to change");
         return target_configuration();
+    }
     depth++;
     if (is_too_deep()) {
         unsupported("a condition nested this deep");
@@ -1211,7 +1260,11 @@ bool Parser::higher_ranked()
     if (!at(TokenKind::For))
         return false;
     advance();
-    return !generics().empty();
+    const Generics made = generics();
+    for (const Generic &g : made)
+        gate(g.at, "non_lifetime_binders",
+             "only lifetime parameters can be used in this context");
+    return !made.empty();
 }
 
 /* `use<'a, T>` among the bounds of an `impl A`, which has all of them here */
@@ -1235,13 +1288,21 @@ void Parser::captured_generics()
 void Parser::constant_bound()
 {
     if (at(TokenKind::LeftBracket) && ahead(1).kind == TokenKind::Const) {
+        gate(current.at, "const_trait_impl",
+             "const trait impls are experimental");
         advance();
         advance();
         expect(TokenKind::RightBracket);
         return;
     }
+    if (at(TokenKind::Const))
+        gate(current.at, "const_trait_impl",
+             "const trait impls are experimental");
     take(TokenKind::Const);
     /* `async Fn()`: AsyncFn() */
+    if (at(TokenKind::Async))
+        gate(current.at, "async_trait_bounds",
+             "`async` trait bounds are unstable");
     if (take(TokenKind::Async))
         is_async_bound = true;
 }
@@ -1444,6 +1505,9 @@ void Parser::where_clause(Generics &of)
                 break;
             continue;
         }
+        if (at(TokenKind::Hash))
+            gate(current.at, "where_clause_attrs",
+                 "attributes in `where` clause are unstable");
         const bool is_left_out = attributes().is_left_out;
         const bool has_binder = at(TokenKind::For);
         if (higher_ranked() || is_left_out) {
@@ -1606,6 +1670,7 @@ Convention Parser::calling_convention()
     const bool is_unwinding = name.ends_with("-unwind");
     if (is_unwinding)
         name.remove_suffix(strlen("-unwind"));
+    gate_convention(current.at, unit.intern(name));
     /* (the Fn traits' own, "rust-call": their calls are not made by it) */
     const bool is_rust =
         (name == "Rust" && !is_unwinding) || name.starts_with("rust-");
@@ -1637,8 +1702,10 @@ Function *Parser::function(bool in_block)
     opaques = &found;
     f->coroutine = coroutine_next;
     coroutine_next = Coroutine::None;
-    if (take(TokenKind::Arrow))
+    if (take(TokenKind::Arrow)) {
+        may_be_never = true;
         f->result = type();
+    }
     if (f->coroutine != Coroutine::None)
         returns_coroutine(f, found);
     f->opaques = unit.pool.list(found);
@@ -1807,6 +1874,8 @@ void Parser::external_items(const ExternalItems &of)
         }
         Visibility visible = visibility();
         /* (an extern type is only pointed to) */
+        if (at(TokenKind::Type))
+            gate(current.at, "extern_types", "extern types are experimental");
         if (take(TokenKind::Type)) {
             structure(visible, {}, false);
             unit.adts[unit.adts.size() - 1]->is_external = true;
@@ -1870,7 +1939,9 @@ void Parser::variant_fields(Variant &v)
         return;
     }
     while (!at(end) && !at(TokenKind::End)) {
-        bool is_left_out = attributes().is_left_out;
+        const bool is_left_out = attributes().is_left_out,
+                   was_matching = matching;
+        matching = matching || is_left_out;
         FieldSyntax f;
         /* (an enum's fields are as public as it) */
         if (!v.adt->is_enum)
@@ -1892,6 +1963,7 @@ void Parser::variant_fields(Variant &v)
         const uint32_t from = position;
         f.type = type();
         f.written = {.items = tokens.items + from, .count = position - from};
+        matching = was_matching;
         if (!is_left_out)
             fields.append(f);
         if (!take(TokenKind::Comma))
@@ -2021,16 +2093,20 @@ void Parser::constant(Visibility visible, const Attributes &given)
     if (given.is_allocator)
         unit.allocator = c;
     Generics own;
-    if (!c->is_static)
+    if (!c->is_static) {
+        gate_generic_constant();
         own = generics();
+    }
     expect(TokenKind::Colon);
     c->annotation = type();
     where_clause(own);
     expect(TokenKind::Equal);
     const Location starts = current.at;
     value_of(c);
-    if (!c->is_static)
+    if (!c->is_static) {
+        gate_generic_constant();
         where_clause(own);
+    }
     expect(TokenKind::Semicolon);
     /* (generic_const_items: as an associated one, a function's) */
     if (own.count) {
@@ -2070,6 +2146,9 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
             bounds_of(subject, a->bounds, unused, *implied);
         /* (associated_type_defaults: an impl's that does not say) */
         where_clause(a->generics);
+        if (at(TokenKind::Equal))
+            gate(a->at, "associated_type_defaults",
+                 "associated type defaults are unstable");
         if (take(TokenKind::Equal))
             a->type = type();
     } else {
@@ -2091,6 +2170,13 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         made->result = a->type = type();
         opaques = outer_opaques;
         impl_of = outer_impl;
+        for (const TypeSyntax *t : found)
+            if (is_of_impl)
+                gate(t->at, "impl_trait_in_assoc_type",
+                     "`impl Trait` in associated types is unstable");
+            else
+                gate(t->at, "type_alias_impl_trait",
+                     "`impl Trait` in type aliases is unstable");
         if (!found.empty()) {
             unit.has_opaque_items = unit.has_opaque_items || scope->is_block;
             made->opaques = unit.pool.list(found);
@@ -2104,7 +2190,9 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
    looked at, so I<'a> is one type for all of them */
 Alias *Parser::associated_alias(bool declared_only)
 {
+    is_of_impl = !declared_only;
     Alias *a = alias(declared_only, {});
+    is_of_impl = false;
     where_clause(a->generics);
     expect(TokenKind::Semicolon);
     return a;
@@ -2506,6 +2594,7 @@ Constant *Parser::associated_constant(Function *f)
     c->visibility = f->visibility;
     c->at = f->at = current.at;
     c->name = f->name = identifier();
+    gate_generic_constant();
     f->generics = generics();
     expect(TokenKind::Colon);
     c->annotation = type();
@@ -2519,6 +2608,7 @@ Constant *Parser::associated_constant(Function *f)
         unit.error(c->at, nullptr,
                    "associated constant in `impl` without body");
     }
+    gate_generic_constant();
     where_clause(f->generics);
     expect(TokenKind::Semicolon);
     return c;
@@ -2586,6 +2676,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->supertraits = unit.pool.list(supertraits);
     t->generics.predicates = unit.pool.list(others);
     if (is_alias) {
+        gate(t->at, "trait_alias", "trait aliases are experimental");
         t->is_alias = true;
         expect(TokenKind::Semicolon);
         unit.traits.append(t);
@@ -2672,8 +2763,11 @@ void Parser::trait_members(Trait *t, Members &out)
         /* type const N: usize; */
         const bool is_of_type =
             at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
-        if (is_of_type)
+        if (is_of_type) {
+            gate(current.at, "min_generic_const_args",
+                 "associated `type const` are unstable");
             advance();
+        }
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(true);
             if (!end_item(start))
@@ -2692,8 +2786,11 @@ void Parser::trait_members(Trait *t, Members &out)
         }
         Function qualified;
         const bool is_final = at_word("final");
-        if (is_final)
+        if (is_final) {
+            gate(current.at, "final_associated_functions",
+                 "`final` on trait functions is experimental");
             advance();
+        }
         function_qualifiers(&qualified);
         is_of_trait = true;
         Function *f = function(true);
@@ -2736,9 +2833,14 @@ void Parser::implementation(bool is_partial)
     i->module = scope;
     i->generics = generics();
     if (at(TokenKind::Not) && ahead(1).kind != TokenKind::LeftBrace &&
-        ahead(1).kind != TokenKind::For)
+        ahead(1).kind != TokenKind::For) {
+        gate(current.at, "negative_impls", "negative impls are experimental");
         i->is_negative = take(TokenKind::Not);
+    }
     are_constant = are_constant || at(TokenKind::Const);
+    if (are_constant)
+        gate(current.at, "const_trait_impl",
+             "const trait impls are experimental");
     constant_bound();
     i->self_type = type();
     bool is_any = false;
@@ -2811,6 +2913,8 @@ void Parser::implementation_members(Impl *i, Members &out)
         const bool is_default =
             at_word("default") && ahead(1).kind != TokenKind::Not;
         if (is_default) {
+            gate(current.at, "specialization",
+                 "specialization is experimental");
             advance();
             i->is_default = true;
         }
@@ -2820,12 +2924,18 @@ void Parser::implementation_members(Impl *i, Members &out)
         /* type const N: usize; */
         const bool is_of_type =
             at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
-        if (is_of_type)
+        if (is_of_type) {
+            gate(current.at, "min_generic_const_args",
+                 "associated `type const` are unstable");
             advance();
+        }
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(false);
             if (end_item(start))
                 continue;
+            if (!i->trait_path)
+                gate(a->at, "inherent_associated_types",
+                     "inherent associated types are unstable");
             require_new(unit, out.types, *a);
             if (a->opaque) {
                 a->opaque->impl = i;
@@ -3010,6 +3120,8 @@ void Parser::known_item(const Attributes &given)
     const TokenKind after = ahead(1).kind;
     if (at(TokenKind::Const) && after == TokenKind::LeftBrace) {
         /* const { }: `const _: () = { };` (const_block_items) */
+        gate(current.at, "const_block_items",
+             "const block items are experimental");
         auto *c = unit.pool.make<Constant>();
         advance();
         c->module = scope;
@@ -3035,23 +3147,32 @@ void Parser::known_item(const Attributes &given)
         (after == TokenKind::Trait || after == TokenKind::Impl ||
          after == TokenKind::Unsafe ||
          (after == TokenKind::Identifier && ahead(2).kind == TokenKind::Trait));
+    if (are_constant &&
+        (after == TokenKind::Trait || ahead(2).kind == TokenKind::Trait))
+        gate(current.at, "const_trait_impl",
+             "const trait impls are experimental");
     if (are_constant)
         advance();
     /* impl(crate) trait A: where it may be implemented (impl_restriction) */
     if (at(TokenKind::Impl) && after == TokenKind::LeftParenthesis &&
         restricts_impls()) {
+        gate(current.at, "impl_restriction",
+             "`impl` restrictions are experimental");
         advance();
         skip_tree();
     }
     if (at_word("macro")) {
+        gate(starts, "decl_macro", "`macro` is experimental");
         item_macro(visible);
         return;
     }
     const bool is_partial =
         at_word("default") && (ahead(1).kind == TokenKind::Impl ||
                                ahead(1).kind == TokenKind::Unsafe);
-    if (is_partial)
+    if (is_partial) {
+        gate(current.at, "specialization", "specialization is experimental");
         advance();
+    }
     coroutine_next = coroutine_word();
     bool is_unsafe = false;
     if (at(TokenKind::Unsafe)) {
@@ -3059,8 +3180,11 @@ void Parser::known_item(const Attributes &given)
         is_unsafe = true;
     }
     bool is_auto = at_word("auto");
-    if (is_auto)
+    if (is_auto) {
+        gate(current.at, "auto_traits",
+             "auto traits are experimental and possibly buggy");
         advance();
+    }
     Convention convention;
     if (take(TokenKind::Extern)) {
         if (at(TokenKind::Crate)) {

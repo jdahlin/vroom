@@ -136,6 +136,8 @@ TypeSyntax *Parser::type()
         return t;
     }
     inner_depth++;
+    const bool may_not_return = may_be_never;
+    may_be_never = false;
     /* for<'a> fn(&'a T) */
     const bool is_higher_ranked = at(TokenKind::For);
     higher_ranked();
@@ -161,7 +163,10 @@ TypeSyntax *Parser::type()
         if (!t->is_mutable)
             expect(TokenKind::Const);
         t->element = type();
-    } else if (take(TokenKind::Not)) {
+    } else if (at(TokenKind::Not)) {
+        if (!may_not_return)
+            gate(t->at, "never_type", "the `!` type is experimental");
+        advance();
         t->kind = TypeSyntax::Kind::Never;
     } else if (take(TokenKind::LeftBracket)) {
         t->kind = TypeSyntax::Kind::Slice;
@@ -187,6 +192,7 @@ TypeSyntax *Parser::type()
         return t;
     } else if (at(TokenKind::Unsafe) && ahead(1).kind == TokenKind::Less) {
         /* unsafe<'a> T: one that is a T, whose lifetimes are not looked at */
+        gate(t->at, "unsafe_binders", "unsafe binder types are experimental");
         advance();
         generics();
         t = type();
@@ -215,8 +221,10 @@ TypeSyntax *Parser::type()
         }
         expect(TokenKind::RightParenthesis);
         t->elements = unit.pool.list(parameters);
-        if (take(TokenKind::Arrow))
+        if (take(TokenKind::Arrow)) {
+            may_be_never = true;
             t->element = type();
+        }
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
     } else if (at(TokenKind::Dyn) || (scope->edition < 2018 && at_word("dyn") &&
@@ -312,6 +320,9 @@ void Parser::function_arguments(PathSegment &s)
     tuple->kind = returned->kind = TypeSyntax::Kind::Tuple;
     expect(TokenKind::LeftParenthesis);
     s.names_result = at(TokenKind::DotDot);
+    if (at(TokenKind::DotDot))
+        gate(current.at, "return_type_notation",
+             "return type notation is experimental");
     if (take(TokenKind::DotDot)) {
         expect(TokenKind::RightParenthesis);
         return;
@@ -328,7 +339,7 @@ void Parser::function_arguments(PathSegment &s)
         returned = type();
     TypeBinding binding{
         .name = unit.intern("Output"), .at = returned->at, .type = returned};
-    s.has_arguments = true;
+    s.has_arguments = s.is_parenthesized = true;
     s.arguments = unit.pool.list(&tuple, 1);
     s.bindings = unit.pool.list(&binding, 1);
 }
@@ -393,6 +404,9 @@ void Parser::generic_arguments(PathSegment &s)
             }
             expect(TokenKind::Equal);
             binding.type = generic_argument();
+            if (binding.type->kind == TypeSyntax::Kind::Constant)
+                gate(binding.at, "min_generic_const_args",
+                     "associated const equality is incomplete");
             bindings.append(binding);
         } else if (at_associated(TokenKind::Colon)) {
             associated_bounds(s);
@@ -743,8 +757,11 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         } else if (named) {
             /* { x }: { x: x } */
             const bool is_boxed = at_word("box") && !is_after_name(1);
-            if (is_boxed)
+            if (is_boxed) {
+                gate(current.at, "box_patterns",
+                     "box pattern syntax is experimental");
                 advance();
+            }
             f.pattern = pattern_path();
             f.name = f.pattern->name;
             if (f.pattern->kind != Pattern::Kind::Binding)
@@ -759,6 +776,9 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
         } else {
             f.pattern = pattern();
             /* (p if a) */
+            if (at(TokenKind::If))
+                gate(current.at, "guard_patterns",
+                     "guard patterns are experimental");
             if (take(TokenKind::If)) {
                 if (!matching)
                     unsupported("a guard inside a pattern");
@@ -793,6 +813,9 @@ Pattern *Parser::pattern_path()
     /* (mut ref: a binding that may change, of a reference) */
     p->is_mutable = take(TokenKind::Mut);
     p->by_reference = take(TokenKind::Ref);
+    if (p->is_mutable && p->by_reference)
+        gate(p->at, "mut_ref",
+             "mutable by-reference bindings are experimental");
     if (p->by_reference)
         p->reference_mutable = take(TokenKind::Mut);
     TokenKind after = ahead(1).kind;
@@ -819,6 +842,8 @@ Pattern *Parser::pattern_path()
     p->path = path(true);
     if (at_bang(0))
         return macro_pattern(p->path);
+    if (at(TokenKind::LeftParenthesis) || at(TokenKind::LeftBrace))
+        gate_qualified(*p->path);
     if (take(TokenKind::LeftParenthesis)) {
         p->kind = Pattern::Kind::TupleStruct;
         field_patterns(p, TokenKind::RightParenthesis);
@@ -894,8 +919,10 @@ Pattern *Parser::pattern_alternative()
                (matching && at(TokenKind::DotDot) && !at_range_to())) {
         advance();
     } else if (take(TokenKind::Not)) {
+        gate(p->at, "never_patterns", "`!` patterns are experimental");
         p->is_never = true;
     } else if (at_word("box") && !is_after_name(1)) {
+        gate(p->at, "box_patterns", "box pattern syntax is experimental");
         advance();
         p->kind = Pattern::Kind::Dereferenced;
         p->element = pattern_alternative();

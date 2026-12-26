@@ -411,6 +411,7 @@ Expression *Parser::built_in_macro(Path *name)
         stop();
         return call;
     }
+    gate_macro(name->at, macro);
     if (traces(*name)) {
         skip_tree();
         return call;

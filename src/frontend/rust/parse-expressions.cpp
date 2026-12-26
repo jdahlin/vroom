@@ -323,8 +323,19 @@ Expression *Parser::unary()
     Location where = current.at;
     /* (`#[allow(..)] f()`: a condition may leave out only a whole element or
        statement, which read their attributes themselves) */
-    if (at(TokenKind::Hash) && attributes().is_left_out && !matching)
-        cannot_remove(where);
+    if (at(TokenKind::Hash)) {
+        const bool begins_fragment =
+            position && tokens[position - 1].kind == TokenKind::OpenGroup;
+        const Attributes given = attributes();
+        if (!begins_fragment && !at(TokenKind::LeftBrace))
+            gate(where, "stmt_expr_attributes",
+                 "attributes on expressions are experimental");
+        if (given.is_tracked && !at(TokenKind::Async))
+            gate(where, "closure_track_caller",
+                 "`#[track_caller]` on closures is currently unstable");
+        if (given.is_left_out && !matching)
+            cannot_remove(where);
+    }
     if (at_box()) {
         advance();
         Expression *e = make(Expression::Kind::Box, where);
@@ -433,11 +444,14 @@ Expression *Parser::postfix(Expression *e)
                     return e;
                 }
             } else if (at(TokenKind::Match)) {
+                gate(current.at, "postfix_match",
+                     "postfix match is experimental");
                 made = match_expression(e);
             } else if (at(TokenKind::Await)) {
                 made->kind = Expression::Kind::Await;
                 advance();
             } else if (at_word("yield")) {
+                gate(current.at, "yield_expr", "yield syntax is experimental");
                 made->kind = Expression::Kind::Yield;
                 has_yield = true;
                 advance();
@@ -586,34 +600,45 @@ Expression *Parser::path_expression()
     if (at_try_block(TokenKind::LeftBrace) ||
         (at_try_block(TokenKind::OpenGroup) &&
          ahead(1).fragment == Fragment::Block)) {
+        gate(current.at, "try_blocks", "`try` expression is experimental");
         advance();
         return try_block();
     }
     if (at_try_block(TokenKind::Identifier) && at_word_token(1, "bikeshed")) {
         /* try bikeshed T { } */
+        gate(current.at, "try_blocks_heterogeneous",
+             "`try bikeshed` expression is experimental");
         advance();
         advance();
         TypeSyntax *of = type();
         return ascribed(try_block(), of);
     }
     if (at_word("become")) {
+        gate(current.at, "explicit_tail_calls",
+             "`become` expression is experimental");
         /* (a call whose frame takes the place of this one's) */
         Expression *leaves = make(Expression::Kind::Return, current.at);
         advance();
         leaves->left = binary(precedence::Assign);
         return leaves;
     }
-    if (at_word("yield"))
+    if (at_word("yield")) {
+        gate(current.at, "yield_expr", "yield syntax is experimental");
         return yield_expression();
+    }
     if (at_coroutine_block())
         return coroutine_expression();
-    if (at_word("do") && unit.is_named(ahead(1).name, "yeet"))
+    if (at_word("do") && unit.is_named(ahead(1).name, "yeet")) {
+        gate(current.at, "yeet_expr", "`do yeet` expression is experimental");
         return yeet();
+    }
     /* (`$p { x: 1 }` of a $p:path is no expression) */
     bool is_group = at(TokenKind::OpenGroup);
     Path *p = path(true);
     if (at_bang(0) && !p->of)
         return macro_expression(p);
+    if (!no_struct && !is_group && at(TokenKind::LeftBrace))
+        gate_qualified(*p);
     if (!no_struct && !is_group && take(TokenKind::LeftBrace))
         return struct_literal(p);
     Expression *e = make(Expression::Kind::Path, p->at);
@@ -757,6 +782,8 @@ Expression *Parser::loop_expression(const Token &label)
         e->kind = Expression::Kind::While;
         e->left = condition();
     } else if (take(TokenKind::For)) {
+        if (at(TokenKind::Await))
+            gate(e->at, "async_for_loop", "`for await` loops are experimental");
         if (take(TokenKind::Await))
             return for_await(e, label);
         e->kind = Expression::Kind::For;
@@ -904,7 +931,13 @@ Expression *Parser::closure()
     const bool is_coroutine = is_coroutine_next, had_yield = has_yield;
     is_coroutine_next = has_yield = false;
     /* for<'a> |x: &'a u8| -> ...; `use ||`, whose captures are its own too */
+    if (at(TokenKind::For))
+        gate(current.at, "closure_lifetime_binder",
+             "`for<...>` binders for closures are experimental");
     higher_ranked();
+    if (at(TokenKind::Use))
+        gate(current.at, "ergonomic_clones",
+             "ergonomic clones are experimental");
     e->is_move = take(TokenKind::Move) || take(TokenKind::Use);
     OwnedArray<Parameter> parameters;
     /* (`move(a)` is one to a macro only) */
@@ -932,6 +965,7 @@ Expression *Parser::closure()
     }
     e->parameters = unit.pool.list(parameters);
     if (take(TokenKind::Arrow)) {
+        may_be_never = true;
         e->annotation = type();
         e->left = block_expression();
     } else {
@@ -1012,6 +1046,8 @@ Expression *Parser::primary()
         const TokenKind after = ahead(1).kind;
         if (after == TokenKind::Move || after == TokenKind::Or ||
             after == TokenKind::OrOr || after == TokenKind::Use) {
+            gate(current.at, "const_closures",
+                 "const closures are experimental");
             advance();
             return closure();
         }
@@ -1206,6 +1242,7 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
     Attributes given = attributes();
     size_t before = out.size();
     if (at(TokenKind::Super) && ahead(1).kind == TokenKind::Let) {
+        gate(current.at, "super_let", "`super let` is experimental");
         advance();
         let_statement(out);
         if (!out.empty() && !failed)

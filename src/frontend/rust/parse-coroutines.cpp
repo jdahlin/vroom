@@ -27,6 +27,7 @@ Coroutine Parser::coroutine_word()
     const bool is_async = take(TokenKind::Async);
     if (at_word("gen") && scope->edition >= 2024 &&
         ahead(1).kind != TokenKind::Not) {
+        gate(current.at, "gen_blocks", "gen blocks are experimental");
         advance();
         if (is_async)
             return Coroutine::AsyncGen;

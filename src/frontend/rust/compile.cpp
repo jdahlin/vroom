@@ -478,12 +478,16 @@ int compile(const CompileOptions &options, pp::Context *p,
     for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
         if (i != unit.main_source)
             pp::dependency_note(p, unit.sources[i].path, 0);
-    if (!is_read)
+    if (!is_read) {
+        unit.report_gates();
         return 1;
+    }
     Program program(unit);
     cc::Context *c = cc::ast_builder_open(p, code);
     ObjectUnit object(*c);
     bool is_lowered = CrateLowering(program, object).run();
+    unit.report_gates();
+    is_lowered = is_lowered && !unit.errors;
     int failed = 1;
     if (is_lowered) {
         failed = 0;

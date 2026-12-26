@@ -200,6 +200,25 @@ class Unit
     OwnedArray<LangItem> lang_items;
     Trait *lang_trait(Name name) const;
     OwnedArray<Definer> definers;
+    /* ---- features (gates.cpp) ---- */
+    /* a use of what the crate has to ask for with #![feature] */
+    struct Gated {
+        const Module *crate = nullptr;
+        Location at;
+        std::string_view feature, what;
+        const char *code = "E0658";
+    };
+    OwnedArray<Gated> gated;
+    /* what is at `at`, in a file of `in`, asks for the feature */
+    void gate(const Module &in, Location at, std::string_view feature,
+              std::string_view what);
+    /* ... once the crate is read: the error, if it has not */
+    void require_feature(const Module &in, Location at,
+                         std::string_view feature, std::string_view what);
+    bool has_feature(const Module &crate, std::string_view feature) const;
+    std::string_view joined(std::string_view before, std::string_view name,
+                            std::string_view after);
+    void report_gates();
     bool has_opaque_items = false; /* an impl's `type A = impl B` */
 
     /* the crate; core, alloc and std, the last two null without core's files;

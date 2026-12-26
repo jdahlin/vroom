@@ -179,6 +179,12 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
         made.kind = MacroNode::Kind::Joined;
     else
         unsupported("a macro metavariable expression");
+    if (made.kind == MacroNode::Kind::Joined)
+        gate(current.at, "macro_metavar_expr_concat",
+             "the `concat` meta-variable expression is unstable");
+    else
+        gate(dollar.at, "macro_metavar_expr",
+             "meta-variable expressions are unstable");
     if (failed)
         return;
     advance();
@@ -258,6 +264,8 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
         }
         /* $$: a $ */
         if (at(TokenKind::Dollar) && !out.is_matcher) {
+            gate(token.at, "macro_metavar_expr",
+                 "meta-variable expressions are unstable");
             advance();
             out.nodes.append(token);
             continue;
@@ -283,6 +291,11 @@ MacroRule Parser::macro_rule(bool has_arrow)
         rule.use = MacroRule::Use::Attribute;
     else if (opens(ahead(1).kind) && at_word("derive"))
         rule.use = MacroRule::Use::Derive;
+    if (rule.use == MacroRule::Use::Attribute)
+        gate(current.at, "macro_attr",
+             "`macro_rules!` attributes are unstable");
+    if (rule.use == MacroRule::Use::Derive)
+        gate(current.at, "macro_derive", "`macro_rules!` derives are unstable");
     if (rule.use != MacroRule::Use::Call) {
         advance();
         unit.has_attribute_macros = true;

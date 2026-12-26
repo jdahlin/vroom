@@ -291,6 +291,7 @@ struct Module {
     /* its crate's: in 2015 a path may begin at the crate's root, and until 2024
        a block's last temporaries outlive its variables */
     uint32_t edition = 2024;
+    List<Name> features;             /* a root's, but for the library's */
     bool has_deref_patterns = false; /* a root's */
     bool has_fn_traits = false;
     /* its types' constants may name generic parameters (generic_const_exprs) */
@@ -402,7 +403,8 @@ struct PathSegment {
     Name name;
     Location at;
     bool has_arguments = false;
-    bool names_result = false; /* T::f(..): what it gives */
+    bool is_parenthesized = false; /* Fn(A) -> B */
+    bool names_result = false;     /* T::f(..): what it gives */
     List<TypeSyntax *> arguments;
     List<TypeBinding> bindings;
 };

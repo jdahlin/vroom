@@ -246,6 +246,14 @@ void Checker::check_header(Impl &i)
                    "`Self` is not valid in the self type of an impl block");
         return;
     }
+    if (i.trait &&
+        (i.trait == program.call_trait ||
+         i.trait == program.call_mutable_trait ||
+         i.trait == program.call_shared_trait) &&
+        !unit.has_feature(*i.module->root(), "unboxed_closures"))
+        unit.error(i.trait_path->at, "E0183",
+                   "manual implementations of `%.*s` are experimental",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
     const uint32_t errors = unit.errors;
     Environment in{.module = i.module};
     program.open_generics(i.generics, in);

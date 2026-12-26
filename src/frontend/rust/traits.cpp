@@ -93,6 +93,24 @@ TraitRef Program::open_ref(const Trait &t, Type *self)
     return {.trait = &t, .arguments = complete(t, arguments, false)};
 }
 
+/* A<B> or A(B), the second of which is the Fn traits' */
+void Program::gate_notation(const Module &in, const Trait &t,
+                            const PathSegment &s)
+{
+    bool is_call = false;
+    for (const char *name :
+         {"Fn", "FnMut", "FnOnce", "AsyncFn", "AsyncFnMut", "AsyncFnOnce"})
+        is_call = is_call || (t.module->in_core && unit.is_named(t.name, name));
+    if (is_call && !s.is_parenthesized)
+        unit.require_feature(in, s.at, "unboxed_closures",
+                             "the precise format of `Fn`-family traits' type "
+                             "parameters is subject to change");
+    if (!is_call && s.is_parenthesized)
+        unit.require_feature(in, s.at, "unboxed_closures",
+                             "parenthetical notation is only stable when used "
+                             "with `Fn`-family traits");
+}
+
 TraitRef Program::convert_trait(const Path &path, Type *self,
                                 const Environment &in, bool infers)
 {
@@ -103,6 +121,8 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
                    unit.length_of(s.name), unit.text_of(s.name));
         return {};
     }
+    if (s.has_arguments && !path.is_made && path.scope)
+        gate_notation(*path.scope, *t, s);
     uint32_t required = 0;
     for (const Generic &g : t->generics)
         if (!g.standard)

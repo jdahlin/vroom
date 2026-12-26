@@ -417,6 +417,20 @@ class Parser
     /* ---- macros as attributes (parse-attribute-macros.cpp) ---- */
     const MacroRules *attribute_macro(MacroRule::Use use);
     bool item_attribute(Attributes &given);
+    /* what is at `at` asks for a feature (gates.cpp) */
+    void gate(Location at, std::string_view feature, std::string_view what);
+    void gate_attribute(Location at, Name name);
+    void gate_arguments(Name name);
+    /* at a constant's `<` or `where`, if it has one */
+    void gate_generic_constant();
+    /* p, whose fields are named */
+    void gate_qualified(const Path &p);
+    void gate_condition(Location at, Name name);
+    void gate_convention(Location at, Name name);
+    void gate_macro(Location at, Name name);
+    /* the type() that is next may be `!`: a function's result */
+    bool may_be_never = false;
+    bool is_of_impl = false; /* the alias() that is next */
     bool enter_attribute(const Attributes &given, const AttributeMacro &by,
                          Stream &outside);
     void attributed_item();
