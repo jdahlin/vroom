@@ -456,6 +456,7 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
 {
     std::string_view value = val;
     bool is_known = false;
+    job->rust_option = a;
     if (std::string_view(a).starts_with("-Cpanic")) {
         job->rust_panic_aborts = value == "=abort";
         is_known = value == "=abort" || value == "=unwind";
@@ -481,7 +482,7 @@ bool handle_configuration(Job *job, const char *a, const char *val)
 
 bool handle_crate_attribute(Job *job, const char *a, const char *val)
 {
-    static_cast<void>(a);
+    job->rust_option = a;
     common::buffer_append(&job->rust_attributes, val, strlen(val) + 1);
     return true;
 }

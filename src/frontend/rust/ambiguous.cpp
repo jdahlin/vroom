@@ -37,7 +37,7 @@ class AmbiguousNames
     bool may_come_after(const Candidate &c, uint32_t before,
                         uint32_t use) const;
     static bool are_ordered(const Candidate &textual, const Candidate &other);
-    bool may_be_both(const Candidate &near, const Candidate &far,
+    bool may_be_both(const Candidate &nearer, const Candidate &farther,
                      uint32_t use) const;
     void judge(const PathSegment &named, uint32_t use);
     void macros_of(const MacroCall &call, Name name);
@@ -76,17 +76,17 @@ bool AmbiguousNames::are_ordered(const Candidate &textual,
     return m == other.module;
 }
 
-bool AmbiguousNames::may_be_both(const Candidate &near, const Candidate &far,
-                                 uint32_t use) const
+bool AmbiguousNames::may_be_both(const Candidate &nearer,
+                                 const Candidate &farther, uint32_t use) const
 {
-    if (near.is == far.is)
+    if (nearer.is == farther.is)
         return false;
-    if (near.is_glob)
+    if (nearer.is_glob)
         return true;
-    if (near.is_textual && far.module && !far.is_textual &&
-        !are_ordered(near, far))
+    if (nearer.is_textual && farther.module && !farther.is_textual &&
+        !are_ordered(nearer, farther))
         return true;
-    return may_come_after(near, far.inside, use);
+    return may_come_after(nearer, farther.inside, use);
 }
 
 /* what is found, of which the first is used */

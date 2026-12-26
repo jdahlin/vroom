@@ -91,14 +91,14 @@ class LoanCheck
 {
   public:
     LoanCheck(Program &of, const Flow &graph, RegionTable &all)
-        : program(of), unit(of.unit), flow(graph), table(all)
+        : program(of), unit(of.unit), flow(graph), table(all),
+          behind(graph, FlowIndex::By::From)
     {
     }
     void run();
 
   private:
     void find_carriers();
-    void order_blocks();
     void solve_uses();
     void solve_values();
     void solve_loans();
@@ -144,7 +144,7 @@ class LoanCheck
     OwnedArray<uint32_t> number_of, carriers;
     BitTable carries, carries_dropped; /* by loan, of carriers */
     OwnedArray<bool> escapes;          /* by loan */
-    OwnedArray<uint32_t> first_out, targets;
+    FlowIndex behind;
     /* by block: at its end, at its end, and at its start */
     BitTable used_after, dropped_after, values_at, loans_at;
     bool changed = false; /* loans_at */
@@ -244,24 +244,6 @@ void LoanCheck::find_carriers()
 
 /* ---- where they are used later ---- */
 
-void LoanCheck::order_blocks()
-{
-    const uint32_t blocks = flow.blocks.size();
-    first_out.resize(blocks + 1);
-    for (uint32_t &n : first_out)
-        n = 0;
-    for (const FlowEdge &edge : flow.edges)
-        first_out[edge.from + 1]++;
-    for (uint32_t i = 0; i < blocks; i++)
-        first_out[i + 1] += first_out[i];
-    targets.resize(flow.edges.size());
-    OwnedArray<uint32_t> next;
-    for (uint32_t i = 0; i < blocks; i++)
-        next.push_back(first_out[i]);
-    for (const FlowEdge &edge : flow.edges)
-        targets[next[edge.from]++] = edge.to;
-}
-
 void LoanCheck::before(const FlowEvent &e, uint64_t *used,
                        uint64_t *dropped) const
 {
@@ -297,6 +279,7 @@ void LoanCheck::solve_uses()
     BitTable used, dropped;
     used.size(1, count);
     dropped.size(1, count);
+    const FlowIndex in(flow, FlowIndex::By::To);
     bool changes = true;
     while (changes) {
         changes = false;
@@ -308,14 +291,11 @@ void LoanCheck::solve_uses()
             dropped.copy(dropped.of(0), dropped_after.of(block));
             for (uint32_t i = b.count; i-- > 0;)
                 before(flow.events[b.first + i], used.of(0), dropped.of(0));
-            for (const FlowEdge &edge : flow.edges) {
-                if (edge.to != block)
-                    continue;
-                changes =
-                    used.join(used_after.of(edge.from), used.of(0)) || changes;
-                changes =
-                    dropped.join(dropped_after.of(edge.from), dropped.of(0)) ||
-                    changes;
+            for (uint32_t i = in.first[block]; i < in.first[block + 1]; i++) {
+                const uint32_t from = in.blocks[i];
+                changes = used.join(used_after.of(from), used.of(0)) || changes;
+                changes = dropped.join(dropped_after.of(from), dropped.of(0)) ||
+                          changes;
             }
         }
     }
@@ -348,9 +328,11 @@ void LoanCheck::solve_values()
             values.copy(values.of(0), values_at.of(block));
             for (uint32_t i = 0; i < b.count; i++)
                 value_after(flow.events[b.first + i], values.of(0));
-            for (uint32_t i = first_out[block]; i < first_out[block + 1]; i++)
-                changes = values.join(values_at.of(targets[i]), values.of(0)) ||
-                          changes;
+            for (uint32_t i = behind.first[block]; i < behind.first[block + 1];
+                 i++)
+                changes =
+                    values.join(values_at.of(behind.blocks[i]), values.of(0)) ||
+                    changes;
         }
     }
 }
@@ -740,8 +722,8 @@ void LoanCheck::walk(uint32_t block, bool reports)
     }
     if (reports)
         return;
-    for (uint32_t i = first_out[block]; i < first_out[block + 1]; i++)
-        if (there.join(loans_at.of(targets[i]), there.of(0)))
+    for (uint32_t i = behind.first[block]; i < behind.first[block + 1]; i++)
+        if (there.join(loans_at.of(behind.blocks[i]), there.of(0)))
             changed = true;
 }
 
@@ -760,7 +742,6 @@ void LoanCheck::solve_loans()
 void LoanCheck::run()
 {
     find_carriers();
-    order_blocks();
     solve_uses();
     solve_values();
     solve_loans();

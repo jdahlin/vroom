@@ -29,6 +29,7 @@ struct VerifyState {
     uint32_t
         *value_blocks; /* value -> its block (VIR_BLOCK_NONE: a constant) */
     bool is_stopped;   /* phase 1 found what makes the graph unusable */
+    bool has_suspends; /* it is before coroutine_split() */
 };
 
 static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
@@ -470,6 +471,15 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 1 + f->extra[in->c] > ne;
+        break;
+    case vir::Op::Suspend: /* the slots */
+        vir_alloc_check_failure_add =
+            in->b == 0 || in->b >= ne ||
+            static_cast<uint64_t>(in->b) + 1 + f->extra[in->b] > ne;
+        for (uint32_t k = 0;
+             !vir_alloc_check_failure_add && k < f->extra[in->b]; k++)
+            vir_alloc_check_failure_add =
+                f->extra[in->b + 1 + k] >= f->slot_count;
         break;
     case vir::Op::Invoke: /* the values, then the normal and the unwind block */
         vir_alloc_check_failure_add =
@@ -1044,6 +1054,18 @@ static uint32_t verify_invoke_target(const vir::Function *f,
     return f->extra[in->c + 1 + f->extra[in->c] + k];
 }
 
+/* whether its first parameter is an address */
+static bool verify_has_frame(const vir::Function *f)
+{
+    const vir::Block &start = f->blocks[0];
+    for (uint32_t i = start.first; i < start.first + start.insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+        if (in.op == vir::Op::Param && !in.a && !in.b)
+            return in.type == vir::Type::Ptr;
+    }
+    return false;
+}
+
 /* E1-E4 (8.8): exceptions */
 static void verify_exceptions_check(vir::VerifyState *v)
 {
@@ -1079,6 +1101,15 @@ static void verify_exceptions_check(vir::VerifyState *v)
 
             if (vir::opcode_is_constant(op))
                 continue;
+            if (op == vir::Op::Suspend && v->has_suspends &&
+                !vir::verify_has_frame(f))
+                vir::verify_fail(v, "C8", b, i,
+                                 "a suspend without the address of a frame in "
+                                 "param 0.0");
+            if (op == vir::Op::Suspend && !v->has_suspends)
+                vir::verify_fail(v, "C8", b, i,
+                                 "a suspend that coroutine_split has not "
+                                 "taken away");
             if (!eh && (op == vir::Op::Invoke || op == vir::Op::Landingpad ||
                         op == vir::Op::Resume || op == vir::Op::Ehtypeid))
                 vir::verify_fail(v, "E1", b, i,
@@ -1322,7 +1353,7 @@ static void verify_graph_check(vir::VerifyState *v)
             /* C4, C5, C6, C7 */
             if (x.op == vir::Op::Brif || x.op == vir::Op::Switch ||
                 x.op == vir::Op::Ibr || x.op == vir::Op::Asmgoto ||
-                x.op == vir::Op::Invoke) {
+                x.op == vir::Op::Invoke || x.op == vir::Op::Suspend) {
                 vir::operand_iterator_init(&it, f, &x, true);
                 while ((p = vir::operand_iterator_next(&it)))
                     if (*p < f->block_count && f->blocks[*p].parameter_count) {
@@ -1540,7 +1571,7 @@ static void verify_canonical_check(vir::VerifyState *v)
 }
 
 uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
-                uint32_t max)
+                uint32_t max, bool has_suspends)
 {
     vir::VerifyState v = {.function = f,
                           .unit = u,
@@ -1548,7 +1579,8 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                           .error_maximum = max,
                           .error_count = 0,
                           .value_blocks = f->scratch,
-                          .is_stopped = false};
+                          .is_stopped = false,
+                          .has_suspends = has_suspends};
     bool tiled = true;
     uint32_t expect = 0;
 

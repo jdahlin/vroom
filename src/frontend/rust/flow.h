@@ -123,6 +123,18 @@ struct FlowEdge {
     uint32_t from = 0, to = 0;
 };
 
+struct Flow;
+
+/* a graph's edges by the block they leave, or by the one they go into: those of
+   block are blocks[first[block]] to blocks[first[block + 1] - 1] */
+struct FlowIndex {
+    enum class By : uint8_t { From, To };
+
+    OwnedArray<uint32_t> first, blocks;
+
+    FlowIndex(const Flow &flow, By by);
+};
+
 struct Flow {
     OwnedArray<FlowPlace> places;
     OwnedArray<FlowEvent> events;

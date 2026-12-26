@@ -1,0 +1,14 @@
+; PASSES: coroutine-split
+; a coroutine that is not given the address of its frame
+vir 1
+target x86_64-linux
+sig %f = (int) -> none
+func @f %f {
+b0:
+  v0:i64 = param 0.0
+  suspend b1 []
+b1:
+  ret
+}
+; ---
+@f b0.1: C8: a suspend without the address of a frame in param 0.0

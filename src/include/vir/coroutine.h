@@ -25,8 +25,9 @@ struct CoroutineFrame {
     uint32_t align = 1;
 };
 
-/* f, canonical and with `suspend`s, without them: each returns, and what is
-   needed behind it is in the frame.  The next call goes on there.  f's
+/* f, canonical, with `suspend`s and right by vir::verify(..., true), without
+   them: each returns, and what is needed behind it is in the frame.  The next
+   call goes on there.  f's
    parameters are those of the call that runs.  False: a limit was reached */
 bool coroutine_split(vir::Function *f, vir::CoroutineFrame &frame);
 

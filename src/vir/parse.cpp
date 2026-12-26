@@ -1191,6 +1191,30 @@ static uint32_t parse_field_value(vir::ParseState *p, uint32_t fld)
     return 0;
 }
 
+/* `[$0, $2]`: the extra words of a count and the slots */
+static uint32_t parse_slot_list(vir::ParseState *p)
+{
+    vir::parse_punctuation_expect(p, '[');
+    const uint32_t none = 0;
+    const uint32_t list = vir::extra_add(&p->function, &none, 1);
+    while (vir::parse_token_current(p)->kind == vir::VirParseTokenSlot) {
+        vir::ParseToken *t = vir::parse_token_current(p);
+        bool is_new = false;
+        const uint32_t e =
+            vir::parse_name_get(&p->slot_names, t->string, t->len, &is_new);
+        if (is_new || !p->slot_names.entries[e].state)
+            VIR_PARSE_ERROR(p, t, "undefined slot $%.*s", (int)t->len,
+                            t->string);
+        vir::extra_add(&p->function, &p->slot_names.entries[e].id, 1);
+        p->function.extra[list]++;
+        p->position++;
+        if (!vir::parse_punctuation_accept(p, ','))
+            break;
+    }
+    vir::parse_punctuation_expect(p, ']');
+    return list;
+}
+
 static uint32_t parse_field_block(vir::ParseState *p, uint32_t fld)
 {
     vir::ParseToken *t = vir::parse_token_current(p);
@@ -1929,6 +1953,11 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
             }
         vir::parse_punctuation_expect(p, ']');
         pos.column_end = p->switch_cases.size();
+        break;
+    }
+    case vir::VirFormSuspend: {
+        in.a = vir::parse_field_block(p, 0);
+        in.b = vir::parse_slot_list(p);
         break;
     }
     case vir::VirFormIbr: {

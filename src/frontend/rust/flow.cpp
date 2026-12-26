@@ -2656,6 +2656,29 @@ void FlowBuilder::run(const FlowBody &body)
 
 } // namespace
 
+FlowIndex::FlowIndex(const Flow &flow, By by)
+{
+    const uint32_t count = flow.blocks.size();
+    first.resize(count + 1, 0);
+    blocks.resize(flow.edges.size());
+    /* (first[b + 1] is where b's next one goes, and so their end) */
+    for (const FlowEdge &edge : flow.edges) {
+        uint32_t of = edge.from;
+        if (by == By::To)
+            of = edge.to;
+        if (of + 2 <= count)
+            first[of + 2]++;
+    }
+    for (uint32_t i = 1; i <= count; i++)
+        first[i] += first[i - 1];
+    for (const FlowEdge &edge : flow.edges) {
+        if (by == By::To)
+            blocks[first[edge.to + 1]++] = edge.from;
+        else
+            blocks[first[edge.from + 1]++] = edge.to;
+    }
+}
+
 void build_flow(Program &program, const FlowBody &body, RegionTable &regions,
                 Flow &out)
 {

@@ -24,12 +24,11 @@ hobby project in the spirit of gccrs, not part of any release gate.
   out without an error (`Parser::begin_item`, `Impl::names_missing`).
 - **Edition 2024 for a program**, as `cargo new` has it; `--edition=2015`,
   `2018` or `2021` chooses another.  It decides how long the temporaries of a
-  block's tail and of an `if let` live, and for 2015 where paths begin.
+  block's tail and of an `if let` live, for 2015 where paths begin, before 2021
+  that a closure captures whole variables and that `[a, b].into_iter()` gives
+  references.
   Nothing else follows it: a program is read as one of 2024 in all other
-  respects.  Without a word that changes what a program of 2015 or 2018 does:
-  a closure captures places, not whole variables, so its size and the order of
-  destructors may differ, and `[a, b].into_iter()` gives values, not
-  references.  The rest shows as an error, or as one that is missing: `$p:pat`
+  respects.  That shows as an error, or as one that is missing: `$p:pat`
   matches `a | b`, `$e:expr` matches `const { }`, `TryFrom`, `TryInto` and `FromIterator` are in scope,
   `panic!("{}")` is a format string, `async` is no name, trait objects need
   `dyn`, a trait's parameters need names.  The library's own crates are always
@@ -368,9 +367,13 @@ Found by a review of the first version, not fixed yet:
   integer or calls a function of the C library that does more than copy or round.
 - Constants that rustc refuses, most of them through `unsafe`, are accepted: an
   access outside one local that hits another, a use of memory whose block or
-  function has ended, memory never written (it reads as 0), a `bool` or `char`
+  function has ended, memory never written (it reads as 0: the interpreter knows that a byte was not written, but not whether it is one of the value or of its padding, which a small
+  struct's words have too), a `bool` or `char`
   no value of the type has, an address turned into an integer, a misaligned
   access, a read of a `static mut`, `to_int_unchecked` of what does not fit.
+- An item of core that is left out (above) says so only when it is named.  Where a
+  method or an `impl` that is there is found in its place, the program compiles and
+  calls that one.  No such case is known.
 - An address 2^28 bytes or more into a static is refused in a constant.
 - In a constant, references to an array and to its element, or to a struct and
   to its field, are to separate copies, and so are those in `[&f(4); 3]`.
@@ -577,8 +580,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      program.  Accepted, where rustc refuses it: an `impl` of another crate's
      trait for another crate's type; an inherent `impl` for another crate's type
      (E0116); what `#[non_exhaustive]` forbids outside its crate (E0004, E0638,
-     E0639).  An older edition is not followed in: `[1, 2].into_iter()`,
-     which gives references until 2021 (a wrong value here); `TryFrom`, `TryInto` and
+     E0639).  An older edition is not followed in: `TryFrom`, `TryInto` and
      `FromIterator`, in the prelude only from 2021; `async`, `await`, `dyn` and
      `try` as names in 2015.  `module_path!()` is an error in
      every crate.

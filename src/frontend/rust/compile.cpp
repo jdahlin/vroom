@@ -414,7 +414,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (unit.has_newer_library)
         unit.library_directory = sources.directory;
     const std::string_view text =
-        prelude_source(sources.has_core, sources.is_newer);
+        prelude_source(unit.pool, sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
     const std::string_view arch = arch_source(unit.architecture() == "aarch64");

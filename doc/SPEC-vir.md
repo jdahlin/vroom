@@ -742,7 +742,7 @@ next call is built with
 - `coroutine_split()` (`vir/coroutine.h`) takes the function, canonical and as
   the front end built it, and leaves none: a `suspend` becomes a store of a
   number and a `ret`, and the function begins with a `switch` on that number.
-  No pass, interpreter or lowering meets a `suspend`.
+  No pass, interpreter or lowering meets a `suspend`; the verifier refuses one (C8).
 - The function's first parameter is the address of its **frame**, memory that
   its callers keep and may move while it stands still, unless something in it
   has the address of something else there; that is the front end's to know.
@@ -753,6 +753,8 @@ next call is built with
   read: a slot whose address is known to nothing outside the function is kept
   only if it is read again before it is written whole.  The frame's size is
   known only then, so what has a coroutine in it is laid out after it.
+- A value of several results is taken apart by its `proj`s before the next
+  `suspend`: it has no one type to be kept with.
 
 ## 9. ABI signatures
 
@@ -920,6 +922,7 @@ br b2(v3, v4)
 brif v4, b3, b4 likely
 switch v1, b9 [0: b1, 1..5: b2]
 ibr v1 [b3, b4]
+suspend b3 [$0, $2]                     ; 8.9; slots 0 and 2 are over
 asmgoto !4 outs() ins(0 v1) -> b5 [b6]
 ret v3
 trap
@@ -988,10 +991,11 @@ internal compiler error with a dump.
 | C1 | Every block is reachable from block 0; block 0 has no predecessors and no parameters |
 | C2 | Every block other than block 0 comes after its immediate dominator |
 | C3 | A `br` supplies exactly the target's parameters with equal types |
-| C4 | Targets of `brif`, `switch`, `ibr`, `asmgoto` have no parameters |
+| C4 | Targets of `brif`, `switch`, `ibr`, `asmgoto`, `suspend` have no parameters |
 | C5 | `switch` cases sorted, disjoint, lo not above hi |
 | C6 | Every `VB_ADDR` block is listed by every `ibr`; an `ibr` lists only `VB_ADDR` blocks |
 | C7 | Every `asmgoto` target has the `asmgoto` block as its only predecessor |
+| C8 | No `suspend`: `coroutine_split()` leaves none.  A function it is to be given may have them, and has the frame's address in `param 0.0` (8.9) |
 | D1 | Definitions dominate uses (8.5); an `invoke`'s result only where its normal block dominates (8.8) |
 | G1 | Debug values are sorted by `before`; each is before an instruction of a block's body (not a constant, not a `bparam`) (3.5a) |
 | G2 | A debug value's value is a block's instruction with a result, defined before it (earlier in its block, or in a block that dominates); its constant is a constant |
@@ -1540,8 +1544,9 @@ followed by the unit, a line `; ---`, and the expected output of
 that line. `PASSES: canon` puts each function in canonical form before it is
 verified; `VERIFY: no` is `--no-verify`; `DOM: yes` appends each function's
 dominator tree (`; dom @f bN idom bM pre P post Q`) as comments. `PASSES:`
-lists `canon` and the names of the registry's passes, run in that order on
-every function; `CHANGES: yes` appends, per registry pass and function,
+lists `canon`, `coroutine-split` (8.9: `canon` and `coroutine_split()`, first in the
+list, with the frame's size appended as a comment) and the names of the registry's
+passes, run in that order on every function; `CHANGES: yes` appends, per registry pass and function,
 `; pass NAME @f: changed, N instructions` or `; pass NAME @f: unchanged`, so
 that a test can say that nothing changed; `CHANGES: no` is an error when the
 last pass changes a function. `RUN:` runs each `@f ARG...` in

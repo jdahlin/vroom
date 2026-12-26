@@ -2258,25 +2258,6 @@ pub mod process { pub use crate::__library::exit; }
 /* (a string literal has a limit of its own) */
 using Parts = std::array<std::string_view, 14>;
 
-template <size_t Size>
-static consteval std::array<char, Size> joined(const Parts &parts)
-{
-    std::array<char, Size> text{};
-    size_t n = 0;
-    for (std::string_view part : parts)
-        for (char c : part)
-            text[n++] = c;
-    return text;
-}
-
-static consteval size_t size_of(const Parts &parts)
-{
-    size_t size = 0;
-    for (std::string_view part : parts)
-        size += part.size();
-    return size;
-}
-
 static constexpr Parts own_parts = {
     macros,      basis,      numbers,  replaced,      values,
     traits,      sequences,  printing, ending_panics, assertions,
@@ -2293,18 +2274,24 @@ static constexpr Parts newer_core_parts = {macros,
                                            newer_core_modules,
                                            newer_values,
                                            facade};
-static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
-static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
-static constexpr auto newer_core_source =
-    joined<size_of(newer_core_parts)>(newer_core_parts);
 
-std::string_view prelude_source(bool has_core, bool is_newer)
+std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
 {
+    const Parts *parts = &own_parts;
     if (is_newer)
-        return {newer_core_source.data(), newer_core_source.size()};
-    if (has_core)
-        return {core_source.data(), core_source.size()};
-    return {own_source.data(), own_source.size()};
+        parts = &newer_core_parts;
+    else if (has_core)
+        parts = &core_parts;
+    size_t size = 0;
+    for (const std::string_view part : *parts)
+        size += part.size();
+    char *text = static_cast<char *>(pool.allocate(size));
+    size_t n = 0;
+    for (const std::string_view part : *parts) {
+        memcpy(text + n, part.data(), part.size());
+        n += part.size();
+    }
+    return {text, size};
 }
 
 /* what modules of the library have in versions after 1.49, whose files are

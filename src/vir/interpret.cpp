@@ -1968,7 +1968,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         }
         return true;
     case vir::Op::Invoke: /* (what is run here has no exceptions) */
-        if (!host_ || !call(in, id))
+        if (!host_) {
+            fail(vir::RunStatus::Unsupported, "invoke");
+            return false;
+        }
+        if (!call(in, id))
             return false;
         *next_block = f_->extra[in->c + 1 + f_->extra[in->c]];
         return true;

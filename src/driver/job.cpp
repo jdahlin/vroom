@@ -864,6 +864,12 @@ static bool job_parse_and_validate(driver::Job *job, int argc, char **argv,
 static bool job_resolve_mode_and_outputs(driver::Job *job,
                                          const driver::Environment *env)
 {
+    if (job->rust_option && !job->rust) { /* (as clang, which has none) */
+        dprintf(job->errfd, "clang: error: unknown argument: '%s'\n",
+                job->rust_option);
+        job->status = 1;
+        return false;
+    }
     if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
         job->object_mode = 0;
         job->emit_assembly = 0;

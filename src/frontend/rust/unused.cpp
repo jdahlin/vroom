@@ -21,7 +21,8 @@ class UnusedCheck
 {
   public:
     UnusedCheck(Program &of, const Flow &graph, const Type *body)
-        : unit(of.unit), flow(graph), closure(body)
+        : unit(of.unit), flow(graph), closure(body),
+          behind(graph, FlowIndex::By::From)
     {
     }
     void run();
@@ -38,6 +39,7 @@ class UnusedCheck
     Unit &unit;
     const Flow &flow;
     const Type *closure; /* whose body it is, or null */
+    FlowIndex behind;
     /* the variables that are read after each block's start, by place */
     OwnedArray<bool> live_at;
 };
@@ -130,9 +132,9 @@ void UnusedCheck::load(uint32_t block, OwnedArray<bool> &live) const
     const uint32_t count = live.size();
     for (bool &is_live : live)
         is_live = false;
-    for (const FlowEdge &e : flow.edges)
-        for (uint32_t p = 0; e.from == block && p < count; p++)
-            live[p] = live[p] || live_at[(e.to * count) + p];
+    for (uint32_t i = behind.first[block]; i < behind.first[block + 1]; i++)
+        for (uint32_t p = 0; p < count; p++)
+            live[p] = live[p] || live_at[(behind.blocks[i] * count) + p];
 }
 
 void UnusedCheck::solve()

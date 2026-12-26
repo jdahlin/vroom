@@ -260,22 +260,7 @@ void MoveCheck::solve()
     is_known.resize(blocks);
     for (bool &known : is_known)
         known = false;
-    /* the edges by the block they leave */
-    OwnedArray<uint32_t> first, targets;
-    first.resize(blocks + 1);
-    for (uint32_t &n : first)
-        n = 0;
-    for (const FlowEdge &edge : flow.edges)
-        first[edge.from + 1]++;
-    for (uint32_t i = 0; i < blocks; i++)
-        first[i + 1] += first[i];
-    targets.resize(flow.edges.size());
-    OwnedArray<uint32_t> next;
-    for (uint32_t i = 0; i < blocks; i++)
-        next.push_back(first[i]);
-    for (const FlowEdge &edge : flow.edges)
-        targets[next[edge.from]++] = edge.to;
-
+    const FlowIndex behind(flow, FlowIndex::By::From);
     OwnedArray<uint32_t> open;
     is_known[0] = true;
     open.push_back(0);
@@ -286,9 +271,9 @@ void MoveCheck::solve()
         const FlowBlock &b = flow.blocks[block];
         for (uint32_t i = 0; i < b.count; i++)
             apply(flow.events[b.first + i], state);
-        for (uint32_t i = first[block]; i < first[block + 1]; i++)
-            if (join(targets[i], state))
-                open.push_back(targets[i]);
+        for (uint32_t i = behind.first[block]; i < behind.first[block + 1]; i++)
+            if (join(behind.blocks[i], state))
+                open.push_back(behind.blocks[i]);
     }
 }
 
