@@ -15,6 +15,7 @@
  *                                     item; why: what the test wants that vcc leaves out on purpose (to the end
  *                                     of the line).  stage: compile, link, load, exit, output, symbols, signal
  *                                     or timeout; without it any but the last two
+ *                                     (when=arch:aarch64+opt:1,2 : both)
  *   skip [when=...] why=TEXT          the case is dropped: it can say nothing here (another CPU's assembly, an
  *                                     output that differs each run).  What fails the same way each run is an xfail
  *
