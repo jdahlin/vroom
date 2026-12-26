@@ -1718,7 +1718,7 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
 
 /* ---- how a vector is passed ---- */
 
-bool Lowering::vector_passed_as(VectorType vector, bool result,
+bool Lowering::vector_passed_as(VectorType vector, bool atomic, bool result,
                                 codegen::gen::Passing &out) const
 {
     using Lane = codegen::gen::VectorShape::Lane;
@@ -1735,9 +1735,15 @@ bool Lowering::vector_passed_as(VectorType vector, bool result,
         lane = Lane::Double;
     else if (!scalar || scalar_is_float(*scalar))
         lane = Lane::Floating;
-    return passing_rules().vector(
-        {.size = layout->size, .align = layout->alignment, .lane = lane},
-        result, out);
+    const codegen::gen::VectorShape shape = {
+        .size = layout->size, .align = layout->alignment, .lane = lane};
+    if (!atomic)
+        return passing_rules().vector(shape, result, out);
+    /* (one lane of integers is LLVM's integer: not yet) */
+    auto element = context.layout(vector.element());
+    if (lane == Lane::Integer && element && element->size == layout->size)
+        return false;
+    return passing_rules().atomic_vector(shape, result, out);
 }
 
 } // namespace cplusplus::sema2

@@ -1,0 +1,10 @@
+vtest-expect exit=0
+floats: 9 11
+doubles: 9 11
+one_element: 9 11
+plain: 9 11
+nested: 9 11
+of_class: 9 11
+integer: 9 11
+narrow: 9 11
+atomic: 10 10
