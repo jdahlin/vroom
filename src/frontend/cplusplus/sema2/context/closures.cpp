@@ -381,19 +381,29 @@ void Context::find_dependent_names(ExpressionIndex from, uint32_t first)
     };
     for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
          at = storage.expressions.following(at)) {
-        uint32_t own = nodes.size();
-        nodes.append({.expression = at, .up = own});
         Expression e(storage, at);
-        bool dependent = e.is_type_dependent() || e.is_value_dependent();
-        for (Expression operand : e.operands()) {
+        nodes.append(
+            {.expression = at,
+             .up = nodes.size(),
+             .dependent = e.is_type_dependent() || e.is_value_dependent()});
+    }
+    for (uint32_t own = 0; own < nodes.size(); own++)
+        for (Expression operand :
+             Expression(storage, nodes[own].expression).operands()) {
             if (operand.index().precedes(from))
                 continue;
             uint32_t other = node(operand.index());
-            dependent = dependent || nodes[other].dependent;
+            nodes[own].dependent =
+                nodes[own].dependent || nodes[other].dependent;
             nodes[other].up = own;
         }
-        nodes[own].dependent = dependent;
-    }
+    /* (a name in the place of which its capture is, name_captured(), has an
+       operand made after it) */
+    for (uint32_t i = 0; i < nodes.size(); i++)
+        if (nodes[i].dependent)
+            for (uint32_t up = nodes[i].up; !nodes[up].dependent;
+                 up = nodes[up].up)
+                nodes[up].dependent = true;
     for (uint32_t i = first; i < constant_names.size(); i++) {
         uint32_t whole = node(constant_names[i].name.index());
         while (nodes[whole].up != whole)
