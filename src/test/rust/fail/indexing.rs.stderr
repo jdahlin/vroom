@@ -10,3 +10,12 @@ indexing.rs:33:5: error: cannot assign to data in an index of `Read` [E0594]
 indexing.rs:37:5: error: cannot index into a value of type `Both` [E0608]
    37 |     c["x"];
       |     ^
+indexing.rs:38:7: error: the type `[{integer}; 2]` cannot be indexed by `u8` [E0277]
+   38 |     a[1u8];
+      |       ^
+indexing.rs:39:7: error: the type `[{integer}; 2]` cannot be indexed by `&usize` [E0277]
+   39 |     a[&0usize];
+      |       ^
+indexing.rs:40:9: error: the type `[{integer}]` cannot be indexed by a range of `u8` [E0277]
+   40 |     a[..1u8];
+      |         ^

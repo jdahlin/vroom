@@ -392,6 +392,13 @@ void Checker::check_definition(const Function &f, const Type &alias)
                    "expected generic lifetime parameter, found `'_`");
         return;
     }
+    const Environment in = program.environment_of(
+        types.definition(alias.function, alias.arguments));
+    Unmet missing;
+    if (!impl && program.fails(in.inner, in.outer.count, in, missing)) {
+        unsatisfied(f.result->at, missing);
+        return;
+    }
     for (uint32_t i = 0; i < alias.arguments.count; i++) {
         Type *is = alias.arguments[i];
         if (is->is(Type::Kind::Constant) || is->has_unknown)
@@ -510,6 +517,13 @@ void Checker::check_supertraits(const Impl &i, const Environment &in)
     const Type *self = TypeTable::known(in.self);
     if (i.is_derived && self->is(Type::Kind::Adt))
         at = self->adt->at;
+    /* (of any other it has been asked, check_implementer) */
+    if (i.trait == program.copy_trait && !i.generics.empty() &&
+        self->is(Type::Kind::Adt) && !i.is_negative &&
+        !program.fails(self->adt->generics, 0,
+                       Program::environment_of_adt(in.self), missing) &&
+        !may_be_copy(at, in.self))
+        return;
     for (const Path *super : i.trait->supertraits)
         if (!program.bound_holds(*super, in.self, of, missing))
             unsatisfied(at, missing);

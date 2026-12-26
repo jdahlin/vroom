@@ -22,4 +22,28 @@ fn own<T>(x: T, again: bool) -> impl Sized {
     }
     x
 }
+/* ... and the type is an `A` for what is said of T at the alias */
+type D<T> = impl Clone;
+#[define_opaque(D)]
+fn cloned<T: Clone>(t: T) -> D<T> {
+    t
+}
+type E<T> = impl FnOnce();
+#[define_opaque(E)]
+fn closed<T: Clone>(t: T) -> E<T> {
+    move || drop(t.clone())
+}
+type F<T: Clone> = impl Sized;
+#[define_opaque(F)]
+fn asks<T>(_: T) -> F<T> {}
+type G<T: Clone> = impl Clone;
+#[define_opaque(G)]
+fn has_it<T: Clone>(t: T) -> G<T> {
+    t
+}
+type H = impl Sized;
+#[define_opaque(H)]
+fn says_nothing() {}
+#[define_opaque(H)]
+fn says_it() -> H {}
 fn main() {}

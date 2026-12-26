@@ -132,6 +132,12 @@ class Checker
     void require_field(Location at, const char *code, const Variant &v,
                        const FieldSyntax &field);
     bool takes_unstable = false, passed_over = false;
+    const Function *checked_function() const
+    {
+        if (!checked)
+            return nullptr;
+        return checked->function;
+    }
     bool opens_types() const
     {
         return !hidden.empty();
@@ -159,6 +165,7 @@ class Checker
     void check_impl(Impl &i);
     void check_coherence(Impl &i);
     void check_all_given(const Impl *i);
+    void check_derived(Adt &a, uint32_t flag, const Trait &trait);
     void check_derives(Adt &a);
     void check_union(Adt &a);
     void check_generics(const Generics &of, const Module &in);
@@ -247,6 +254,10 @@ class Checker
     Type *opened(Type *t);
     Type *required(Type *t);
     void check_parts(Type *of, const Trait &trait);
+    bool parts_hold(const Type &t, const Type &from, const Type &to,
+                    Unmet &missing);
+    void check_hidden_bounds();
+    void check_defined();
     Type *undefined_by(Type *t);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
@@ -294,6 +305,7 @@ class Checker
     bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
     Type *check_index(Expression *e);
+    void demand_index(Expression *e, const Type &t);
     Type *check_range(Expression *e, Type *expected);
     Type *check_tuple(Expression *e, Type *expected);
     Type *check_array(Expression *e, Type *expected);

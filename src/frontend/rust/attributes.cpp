@@ -895,6 +895,8 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
         unit.lint(Lint::IllFormedAttributes, at,
                   "valid forms for the attribute are `#[inline(always)]`, "
                   "`#[inline(never)]`, and `#[inline]`");
+    else if (text == "path") /* (which file it is of is not known then) */
+        unit.error(at, nullptr, "malformed `path` attribute input");
     else
         refuse(at, code, unit.joined("malformed `", text, "` attribute input"));
     skip_attribute_arguments();

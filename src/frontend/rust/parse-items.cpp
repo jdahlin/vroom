@@ -2829,7 +2829,9 @@ void Parser::file_module(Module *m, const Attributes &given)
             path = other;
         }
     }
-    if (!found && !given.has_bad_path) {
+    if (given.has_bad_path)
+        return;
+    if (!found) {
         unit.error(m->at, "E0583", "file not found for module `%.*s`: %s",
                    unit.length_of(m->name), name, path);
         return;

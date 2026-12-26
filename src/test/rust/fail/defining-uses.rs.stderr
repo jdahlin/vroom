@@ -7,6 +7,18 @@ defining-uses.rs:12:4: error: non-defining opaque type use in defining scope
 defining-uses.rs:16:4: error: expected generic type parameter, found `<T as Has>::Of` [E0792]
    16 | fn projected<T: Has>() -> C<T::Of> {}
       |    ^
+defining-uses.rs:38:21: error: the trait bound `T: Clone` is not satisfied [E0277]
+   38 | fn asks<T>(_: T) -> F<T> {}
+      |                     ^
+defining-uses.rs:46:4: error: item does not constrain `H`
+   46 | fn says_nothing() {}
+      |    ^
 defining-uses.rs:21:21: error: expected generic type parameter, found `u8` [E0792]
    21 |         let _: u8 = own(1u8, false);
       |                     ^
+defining-uses.rs:29:5: error: the trait bound `T: Clone` is not satisfied [E0277]
+   29 |     t
+      |     ^
+defining-uses.rs:34:5: error: the trait bound `T: Clone` is not satisfied [E0277]
+   34 |     move || drop(t.clone())
+      |     ^

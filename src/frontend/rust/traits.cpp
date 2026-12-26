@@ -1666,7 +1666,7 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
     List<Type *> parameters = f->arguments;
     if (f->is(Type::Kind::Definition)) {
         if (f->function->is_unsafe || f->function->is_variadic ||
-            f->function->features)
+            f->function->is_c || f->function->features)
             return Match::None;
         parameters = signature_of(f).parameters;
     } else if (f->is_coroutine()) {
@@ -1682,7 +1682,7 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
             return Match::None;
         parameters = c.parameters;
     } else if (!f->is(Type::Kind::Function) || f->convention.is_unsafe ||
-               f->convention.is_variadic) {
+               f->convention.is_c || f->convention.is_variadic) {
         FoundImpl found;
         return find_impl(wanted, commits, found);
     }

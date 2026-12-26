@@ -153,6 +153,7 @@ struct Definer {
     Function *function = nullptr;
     Constant *constant = nullptr;
     List<Path *> aliases;
+    bool is_refused = false; /* it says of one nothing */
 };
 
 /* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says

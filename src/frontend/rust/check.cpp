@@ -394,17 +394,18 @@ bool Checker::may_be_copy(Location at, Type *t)
                    "destructor");
         return false;
     }
-    bool all = true;
     for (const Variant &v : t->adt->variants)
-        for (uint32_t i = 0; i < v.fields.count; i++)
-            if (!program.is_copy(program.field_type(t, v, i))) {
-                all = false;
-                unit.error(v.fields[i].at, "E0204",
-                           "`%.*s` cannot be `Copy`: this field is not",
-                           unit.length_of(t->adt->name),
-                           unit.text_of(t->adt->name));
-            }
-    return all;
+        for (uint32_t i = 0; i < v.fields.count; i++) {
+            if (program.is_copy(program.field_type(t, v, i)))
+                continue;
+            unit.error(at, "E0204",
+                       "the trait `Copy` cannot be implemented for this type: "
+                       "a field of `%.*s` is not `Copy`",
+                       unit.length_of(t->adt->name),
+                       unit.text_of(t->adt->name));
+            return false;
+        }
+    return true;
 }
 
 /* the trait or a type of the impl is the crate's own, before any type that
@@ -611,6 +612,74 @@ static constexpr auto derived_needs = std::to_array<DerivedNeed>({
      .needed_name = "PartialOrd"},
 });
 
+/* t is made of an associated type of a parameter */
+static bool has_projection(const Type &t)
+{
+    if (t.is(Type::Kind::Parameter))
+        return t.parameter->from.trait != nullptr;
+    bool found = t.element && has_projection(*t.element);
+    for (const Type *argument : t.arguments)
+        found = found || has_projection(*argument);
+    return found;
+}
+
+static bool has_projected_field(Program &program, Type *t)
+{
+    bool found = false;
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count; i++)
+            found = found || has_projection(*program.field_type(t, v, i));
+    return found;
+}
+
+/* struct A<T>, for any T that has the trait */
+void Checker::check_derived(Adt &a, uint32_t flag, const Trait &trait)
+{
+    auto *segment = unit.pool.make<PathSegment>();
+    *segment = {.name = trait.name, .at = a.at};
+    auto *bound = unit.pool.make<Path>();
+    *bound = {.at = a.at,
+              .scope = trait.module,
+              .is_made = true,
+              .segments = {.items = segment, .count = 1}};
+    OwnedArray<Generic> generics;
+    for (const Generic &g : a.generics) {
+        Generic made = g;
+        OwnedArray<Path *> bounds;
+        for (Path *own : g.bounds)
+            bounds.append(own);
+        if (!g.constant)
+            bounds.append(bound);
+        made.bounds = unit.pool.list(bounds);
+        generics.append(made);
+    }
+    Generics all = a.generics;
+    static_cast<List<Generic> &>(all) = unit.pool.list(generics);
+    Environment in{.module = a.module};
+    program.open_generics(all, in);
+    Type *t = types.adt(&a, in.arguments);
+    if (flag == derive::Copy && !has_projected_field(program, t) &&
+        !may_be_copy(a.at, t)) {
+        program.scope = nullptr;
+        return;
+    }
+    for (const DerivedNeed &need : derived_needs) {
+        const Trait &wanted =
+            *(program.*
+              derived_traits[static_cast<size_t>(std::countr_zero(need.needed))]
+                  .trait);
+        if (need.derived == flag && !program.satisfies(t, wanted))
+            unit.error(a.at, "E0277",
+                       "the trait bound `%.*s: %s`, which deriving `%s` "
+                       "needs, is not satisfied",
+                       unit.length_of(a.name), unit.text_of(a.name),
+                       need.needed_name, need.name);
+    }
+    if (flag != derive::Copy)
+        check_parts(t, trait);
+    program.scope = nullptr;
+}
+
 /* #[derive(...)]: what the traits need of the type, and of its fields.
    (with generics: where the derived function is made) */
 void Checker::check_derives(Adt &a)
@@ -622,23 +691,30 @@ void Checker::check_derives(Adt &a)
                            "this trait is derived twice");
                 break;
             }
-    if (!a.derives || !a.generics.empty())
+    if (!a.derives)
         return;
+    if (!a.generics.empty()) {
+        for (const DerivedTrait &row : derived_traits)
+            if ((a.derives & row.flag) && !a.is_union)
+                check_derived(a, row.flag, *(program.*row.trait));
+        return;
+    }
     Type *t = types.adt(&a, {});
+    uint32_t asking = a.derives;
+    if ((asking & derive::Copy) && !may_be_copy(a.at, t))
+        asking &= ~derive::Copy;
     for (const DerivedNeed &need : derived_needs) {
         const Trait &wanted =
             *(program.*
               derived_traits[static_cast<size_t>(std::countr_zero(need.needed))]
                   .trait);
-        if ((a.derives & need.derived) && !program.satisfies(t, wanted))
+        if ((asking & need.derived) && !program.satisfies(t, wanted))
             unit.error(a.at, "E0277",
                        "the trait bound `%.*s: %s`, which deriving `%s` "
                        "needs, is not satisfied",
                        unit.length_of(a.name), unit.text_of(a.name),
                        need.needed_name, need.name);
     }
-    if (a.derives & derive::Copy)
-        may_be_copy(a.at, t);
     /* (type-layout.repr.alignment.packed: a derived function copies a field to
        refer to it; Eq's reads none) */
     if (a.representation.packed &&
@@ -1109,10 +1185,13 @@ void Checker::check_parts(Type *of, const Trait &trait)
     for (const Variant &v : of->adt->variants)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             Type *field = program.field_type(of, v, i);
-            if (program.satisfies(field, trait))
+            if (program.satisfies(field, trait) || has_projection(*field))
                 continue;
             Spelled spelled(types, field);
-            unit.error(v.fields[i].at, "E0277",
+            const char *code = "E0277";
+            if (&trait == program.equal_trait)
+                code = "E0369";
+            unit.error(v.fields[i].at, code,
                        "the trait bound `%s: %.*s`, which a derive needs, is "
                        "not satisfied",
                        spelled.c_str(), unit.length_of(trait.name),
@@ -1429,10 +1508,37 @@ Type *Program::undecided(const Function &f)
     return types.unit_type;
 }
 
+void Program::refuse_unsaid(const Function &alias)
+{
+    bool is_defined = false;
+    for (Definer &by : unit.definers) {
+        bool is_named = false;
+        for (const Path *path : by.aliases)
+            is_named = is_named || names(*path, alias, 0);
+        if (!is_named)
+            continue;
+        is_defined = true;
+        if (by.is_refused)
+            continue;
+        by.is_refused = true;
+        Location at;
+        if (by.function)
+            at = by.function->at;
+        else
+            at = by.constant->at;
+        unit.error(at, nullptr, "item does not constrain `%.*s`",
+                   unit.length_of(alias.name), unit.text_of(alias.name));
+    }
+    if (!is_defined)
+        unit.error(alias.at, nullptr, "unconstrained opaque type");
+}
+
 Type *Program::hidden_type(Type *opaque)
 {
     Type *of = types.definition(opaque->function, opaque->arguments);
     if (of->function->is_alias) {
+        if (checker)
+            of->function->asked_by = checker->checked_function();
         if (Type *found = opened_type(opaque)) {
             found = types.resolve(found, false);
             if (!found->has_unknown)
@@ -1445,7 +1551,7 @@ Type *Program::hidden_type(Type *opaque)
             of->is_revealing = false;
         }
         if (of->hidden.empty() && !unit.errors && !is_for_any)
-            unit.error(of->function->at, nullptr, "unconstrained opaque type");
+            refuse_unsaid(*of->function);
         if (of->hidden.empty())
             return types.unit_type;
         return of->hidden[static_cast<uint32_t>(opaque->length)];
@@ -1831,6 +1937,150 @@ bool Checker::refuse_endless(Type *is, const Function &alias)
     unit.error(checked->function->result->at, "E0720",
                "cannot resolve opaque type");
     return true;
+}
+
+/* whether what a bound says of t can be asked for with other parameters: not
+   of a closure, a projection or another alias's type */
+static bool is_plain(const Type &t)
+{
+    if (t.is(Type::Kind::Closure) || t.is(Type::Kind::Opaque) ||
+        t.is(Type::Kind::Unknown) ||
+        (t.is(Type::Kind::Parameter) && t.parameter->from))
+        return false;
+    bool plain = !t.element || is_plain(*t.element);
+    for (const Type *argument : t.arguments)
+        plain = plain && is_plain(*argument);
+    return plain;
+}
+
+/* a function's or a closure's own bounds, as in the types t is made of */
+bool Checker::parts_hold(const Type &t, const Type &from, const Type &to,
+                         Unmet &missing)
+{
+    const Type *of = nullptr;
+    if (t.is(Type::Kind::Definition))
+        of = &t;
+    else if (t.is(Type::Kind::Closure))
+        of = t.closure->in;
+    /* (whose arguments are found there, not its parameters) */
+    if (of && of == checked)
+        of = own_definition;
+    if (of) {
+        OwnedArray<Type *> arguments;
+        for (Type *argument : of->arguments) {
+            Type *mapped = types.resolve(argument, true);
+            for (uint32_t i = 0; i < from.arguments.count; i++)
+                mapped =
+                    types.replaced(mapped, from.arguments[i], to.arguments[i]);
+            if (!is_plain(*mapped))
+                return true;
+            arguments.append(mapped);
+        }
+        const Environment in = program.environment_of(
+            types.definition(of->function, unit.pool.list(arguments)));
+        return !program.fails(of->function->generics, in.outer.count, in,
+                              missing);
+    }
+    bool holds = !t.element || parts_hold(*t.element, from, to, missing);
+    for (const Type *argument : t.arguments)
+        holds = holds && parts_hold(*argument, from, to, missing);
+    return holds;
+}
+
+/* reference.types.impl-trait: `type A<T> = impl B` is B for what is said of T
+   there, whatever the function that defines it says of its own T */
+void Checker::check_hidden_bounds()
+{
+    if (!checked || !program.scope || !checked->function->body)
+        return;
+    Location at = checked->function->at;
+    if (checked->function->body->tail)
+        at = checked->function->body->tail->at;
+    GenericScope *outer = program.scope;
+    for (size_t i = 0; i < hidden.size(); i++) {
+        if (!hidden[i].alias)
+            continue;
+        const Type &from = *types.resolve(hidden[i].alias, true);
+        Function &alias = *from.function;
+        const uint32_t count = alias.opaques.count;
+        const size_t first = i;
+        i += count - 1;
+        bool is_own = !from.arguments.empty();
+        for (const Type *argument : from.arguments)
+            is_own = is_own && argument->is(Type::Kind::Parameter) &&
+                     !argument->parameter->from;
+        if (!is_own)
+            continue;
+        const Type &to = *program.with_parameters(program.any_instance(alias));
+        OwnedArray<Type *> found;
+        for (uint32_t n = 0; n < count; n++) {
+            Type *t = types.resolve(hidden[first + n].type, true);
+            for (uint32_t k = 0; k < from.arguments.count; k++)
+                t = types.replaced(t, from.arguments[k], to.arguments[k]);
+            found.append(t);
+        }
+        Environment in = program.scope->in;
+        in.opened = unit.pool.list(found);
+        Unmet missing;
+        bool holds = true;
+        for (uint32_t n = 0; holds && n < count; n++) {
+            const Type &whole = *types.resolve(hidden[first + n].type, true);
+            holds = parts_hold(whole, from, to, missing);
+            if (!is_plain(*found[n]))
+                continue;
+            for (const Path *bound : alias.opaques[n]->bounds)
+                holds =
+                    holds && program.bound_holds(*bound, found[n], in, missing);
+        }
+        for (Type *argument : missing.trait.arguments)
+            holds = holds || !is_plain(*TypeTable::known(argument));
+        if (!holds)
+            unsatisfied(at, missing);
+        program.scope = outer;
+    }
+}
+
+/* #[define_opaque(A)] on a body that does not say what A is */
+void Checker::check_defined()
+{
+    const Function *function = nullptr;
+    const Constant *constant = nullptr;
+    Location at;
+    if (checked) {
+        function = checked->function;
+        at = function->at;
+    } else if (checked_constant) {
+        constant = checked_constant;
+        at = constant->at;
+    }
+    Definer *by = nullptr;
+    for (Definer &one : unit.definers)
+        if (one.function == function && one.constant == constant)
+            by = &one;
+    if (!by || by->is_refused || (checked && !program.scope))
+        return;
+    for (const Alias *a : unit.aliases) {
+        /* (what it asked for is as the others say, or is said by it) */
+        if (!a->opaque || a->opaque->impl ||
+            (function && a->opaque->asked_by == function))
+            continue;
+        bool is_named = false;
+        for (const Path *path : by->aliases)
+            is_named = is_named || program.names(*path, *a->opaque, 0);
+        for (uint32_t n = 0; is_named && n < a->opaque->opaques.count; n++) {
+            bool is_said = false;
+            for (const Hidden &h : hidden) {
+                const Type *of = types.resolve(h.type, true);
+                if (h.alias && h.syntax == a->opaque->opaques[n])
+                    is_said = is_said || !of->is_open();
+            }
+            if (is_said || by->is_refused)
+                continue;
+            by->is_refused = true;
+            unit.error(at, nullptr, "item does not constrain `%.*s`",
+                       unit.length_of(a->name), unit.text_of(a->name));
+        }
+    }
 }
 
 /* the types that this body says the aliases' are */
@@ -2388,6 +2638,9 @@ bool Checker::finish(uint32_t errors_before)
     Location where;
     if (!settle_hidden(unmet, where))
         unsatisfied(where, unmet);
+    else
+        check_hidden_bounds();
+    check_defined();
     for (const Destructured &b : destructured) {
         OwnedArray<Pattern *> one;
         one.append(b.pattern);

@@ -849,6 +849,7 @@ Type *Checker::index_by_trait(Expression *e, Type *t)
         /* (the only impl says what the index is coerced to) */
         wanted = program.open_ref(*index, t);
         if (program.satisfies(wanted, true) != Match::One ||
+            TypeTable::known(wanted.arguments[1])->is_open() ||
             !coerce(e->right, wanted.arguments[1])) {
             types.undo(mark);
             return nullptr;
@@ -874,6 +875,21 @@ bool Checker::index_mutable(Expression *e)
     return true;
 }
 
+/* an end of a range that is of a t's elements */
+void Checker::demand_index(Expression *e, const Type &t)
+{
+    if (!e)
+        return;
+    const uint32_t failures = unit.failures();
+    Type *index = settled(check(e, types.usize));
+    if (unit.failures() != failures || coerce(e, types.usize))
+        return;
+    Spelled spelled(types, types.slice(t.element)), by(types, index);
+    unit.error(e->at, "E0277",
+               "the type `%s` cannot be indexed by a range of `%s`",
+               spelled.c_str(), by.c_str());
+}
+
 /* a[i], a place; a[i..j], a slice's; both the language's own for a usize and
    an array or a slice (reference.expressions.array.index) */
 Type *Checker::check_index(Expression *e)
@@ -893,10 +909,8 @@ Type *Checker::check_index(Expression *e)
             range->type = types.unit_type;
             range->adjusted = nullptr;
             range->adjustment = Adjustment::None;
-            if (range->left)
-                demand(range->left, types.usize);
-            if (range->right)
-                demand(range->right, types.usize);
+            demand_index(range->left, *t);
+            demand_index(range->right, *t);
             return types.slice(t->element);
         }
         const bool may_index =
@@ -1179,8 +1193,14 @@ Type *Checker::check_try(Expression *e)
         const Type *flow = settled(program.signature_of(e->callee).result);
         const Trait *residual = program.library_item("FromResidual").trait;
         const std::array<Type *, 2> of = {returned, flow->arguments[0]};
-        e->helpers[1] = instance(types.definition(
-            residual->functions[0], unit.pool.list(of.data(), 2)));
+        const TraitRef from{.trait = residual,
+                            .arguments = unit.pool.list(of.data(), 2)};
+        if (program.satisfies(from, false) == Match::None)
+            unit.error(e->at, "E0277",
+                       "the `?` operator can only be used in a function that "
+                       "returns the same `Option` or `Result`");
+        e->helpers[1] =
+            instance(types.definition(residual->functions[0], from.arguments));
         return flow->arguments[1];
     }
     /* match e.into_result() { Ok(v) => v,

@@ -904,6 +904,8 @@ struct Placement {
 struct Function {
     /* no function, but a `type A = impl B`, whose opaque types are its */
     bool is_alias = false;
+    /* ... the function whose body asked last which type that is */
+    const Function *asked_by = nullptr;
     Name name;
     Location at;
     Location starts; /* its first word, behind the attributes */

@@ -22,9 +22,9 @@ trait-coherence.rs:54:5: error: conflicting implementations of trait `Add` [E011
 trait-coherence.rs:64:17: error: conflicting implementations of trait `Copy` [E0119]
    64 | #[derive(Clone, Copy)]
       |                 ^
-trait-coherence.rs:62:15: error: `Copied` cannot be `Copy`: this field is not [E0204]
+trait-coherence.rs:62:8: error: the trait `Copy` cannot be implemented for this type: a field of `Copied` is not `Copy` [E0204]
    62 | struct Copied(A);
-      |               ^
+      |        ^
 trait-coherence.rs:62:15: error: the trait bound `A: Clone`, which a derive needs, is not satisfied [E0277]
    62 | struct Copied(A);
       |               ^

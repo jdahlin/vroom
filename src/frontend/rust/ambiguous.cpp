@@ -133,11 +133,15 @@ void AmbiguousNames::macros_of(const MacroCall &call, Name name)
     for (const Module *m = path.scope; m; m = m->parent) {
         givers.resize(0);
         macro_givers(unit, m, name, givers);
-        for (const MacroGiver &g : givers)
+        for (const MacroGiver &g : givers) {
+            /* (a `*` that something written here hides) */
+            if (g.is_glob && !givers[0].is_glob && !givers[0].inside)
+                continue;
             found.append({.is = g.macro,
                           .inside = g.inside,
                           .is_glob = g.is_glob,
                           .module = m});
+        }
         if (!m->is_block)
             break;
     }
@@ -152,6 +156,10 @@ void AmbiguousNames::macros_of(const MacroCall &call, Name name)
         if (m)
             found.append({.is = m});
     }
+    /* (ambiguous_panic_imports: core's instead of std's is only a lint yet) */
+    if (!found.empty() && unit.is_named(name, "panic") &&
+        static_cast<const MacroRules *>(found[0].is)->scope->in_core)
+        return;
     library_macros(name, path.scope->in_core);
 }
 

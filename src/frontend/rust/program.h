@@ -251,6 +251,9 @@ class Program
     Type *refined_result(const Type &opaque);
     bool defines(const Function *function, const Constant *constant,
                  const Function &alias) const;
+    bool names(const Path &path, const Function &alias, uint32_t level) const;
+    /* no body says what the type of `type A = impl B` is */
+    void refuse_unsaid(const Function &alias);
     /* one type may be found to be another that is not spelled as it */
     bool has_revealed_types() const;
     const Environment *kept(const Environment &in);
@@ -642,7 +645,6 @@ class Program
                   uint32_t level) const;
     bool mentions(const TypeSyntax &t, const Function &alias,
                   uint32_t level) const;
-    bool names(const Path &path, const Function &alias, uint32_t level) const;
     static Function *function_around(const Function &alias);
     Type *definer_instance(Function &f, const Type &alias);
     void define_alias(const Type &alias);
