@@ -1,9 +1,11 @@
 /*
  * The volatile suite: volatile accesses survive one for one (src/test/volatile, the old
  * src/scripts/vcc-volatile.py).  Each function of a test file has an "ld N st M" comment before it;
- * the loads and stores in its arm64 -S output (callee-save traffic aside) must be those counts at -O1,
- * -O2 and -O3 (-O1 is the direct emitter, the others VIR).  Counts are clang's at -O2: a bit-field
- * store reads its unit first.
+ * the loads and stores in its arm64 and x86-64 -S output (callee-save traffic aside) must be those
+ * counts at every level.  Counts are clang's at -O2: a bit-field store reads its unit first.  At -O0
+ * an access of the frame is not counted, where every variable is; "ld N st M frame" is a function
+ * whose volatile object is in the frame, which -O0 leaves out.  On arm64 an access of a floating-point
+ * register is not seen (-S writes some as .inst): x86-64's count is the one that shows it.
  */
 #include "check.h"
 #include "collector.h"
@@ -21,6 +23,7 @@ namespace
 struct Expected {
     char *function = nullptr;
     int loads = 0, stores = 0;
+    bool frame = false; /* its volatile object is a local */
 };
 
 /* the fixture: the checkout the programs are read from */
@@ -105,9 +108,48 @@ bool function_label(const char *line, size_t length, char *name, size_t cap)
     return true;
 }
 
+struct Access {
+    bool load = false, store = false;
+};
+
+/* what an arm64 instruction does to memory */
+Access arm64_access(const char *mnemonic, const char *operands,
+                    bool frame_counts)
+{
+    if (callee_save(operands) || strstr(operands, "x29, x30") ||
+        strstr(operands, "@GOT") || strstr(operands, ":got"))
+        return {};
+    if (!frame_counts && (strstr(operands, "[x29") || strstr(operands, "[sp")))
+        return {};
+    return {.load = in_list(mnemonic, load_mnemonics.data(),
+                            static_cast<int>(load_mnemonics.size())),
+            .store = in_list(mnemonic, store_mnemonics.data(),
+                             static_cast<int>(store_mnemonics.size()))};
+}
+
+/* what an x86-64 instruction (AT&T syntax) does to memory: it reads a memory operand unless it
+   is a move into it, and writes one that is its last operand unless it only compares */
+Access x64_access(const char *mnemonic, const char *operands, bool frame_counts)
+{
+    const char *memory = strchr(operands, '(');
+    if (!memory || !strncmp(mnemonic, "lea", 3) ||
+        !strncmp(mnemonic, "call", 4) || !strncmp(mnemonic, "jmp", 3) ||
+        strstr(operands, "@GOT"))
+        return {};
+    if (!frame_counts &&
+        (!strncmp(memory, "(%rbp", 5) || !strncmp(memory, "(%rsp", 5)))
+        return {};
+    const char *close = strchr(memory, ')');
+    const bool last = close && !strchr(close, ',');
+    const bool compares =
+        !strncmp(mnemonic, "cmp", 3) || !strncmp(mnemonic, "test", 4);
+    const bool moves = strstr(mnemonic, "mov") != nullptr;
+    return {.load = !last || !moves, .store = last && !compares};
+}
+
 /* loads and stores of function NAME in the assembly */
-bool count_function(const char *assembly, const char *name, int *loads,
-                    int *stores)
+bool count_function(const char *assembly, const char *name, bool x64,
+                    bool frame_counts, int *loads, int *stores)
 {
     bool found = false, inside = false;
     *loads = *stores = 0;
@@ -132,18 +174,13 @@ bool count_function(const char *assembly, const char *name, int *loads,
                 *tab = 0;
                 const char *operands = tab + 1;
                 const char *mnemonic = line.data() + 1;
-                bool load = in_list(mnemonic, load_mnemonics.data(),
-                                    static_cast<int>(load_mnemonics.size()));
-                bool store = in_list(mnemonic, store_mnemonics.data(),
-                                     static_cast<int>(store_mnemonics.size()));
-                if ((load || store) && !callee_save(operands) &&
-                    !strstr(operands, "x29, x30") &&
-                    !strstr(operands, "@GOT") && !strstr(operands, ":got")) {
-                    if (load)
-                        (*loads)++;
-                    else
-                        (*stores)++;
-                }
+                Access access;
+                if (x64)
+                    access = x64_access(mnemonic, operands, frame_counts);
+                else
+                    access = arm64_access(mnemonic, operands, frame_counts);
+                *loads += access.load;
+                *stores += access.store;
             }
         }
         if (!*end)
@@ -171,6 +208,9 @@ void expectations(const char *text, common::vector<Expected> *out)
         int stores = atoi(q);
         while (is_digit(*q))
             q++;
+        const bool frame = !strncmp(q, " frame", 6);
+        if (frame)
+            q += 6;
         if (strncmp(q, " */", 3))
             continue;
         q += 3;
@@ -191,41 +231,8 @@ void expectations(const char *text, common::vector<Expected> *out)
             text_format("%.*s", static_cast<int>(word_end - word), word);
         e.loads = loads;
         e.stores = stores;
+        e.frame = frame;
     }
-}
-
-/* the counts of today's known mismatches (found when the Python harness was ported, not yet fixed): a
-   function listed here must still give exactly these, and a function that now gives the wanted counts
-   must be removed from the list */
-struct KnownMismatch {
-    const char *file, *level, *function;
-    int loads, stores;
-};
-constexpr std::array<KnownMismatch, 3> known_mismatches = {
-    {{.file = "access.c",
-      .level = "-O1",
-      .function = "local_init_rec",
-      .loads = 0,
-      .stores = 2},
-     {.file = "access.c",
-      .level = "-O2",
-      .function = "local_init_rec",
-      .loads = 0,
-      .stores = 2},
-     {.file = "access.c",
-      .level = "-O3",
-      .function = "local_init_rec",
-      .loads = 0,
-      .stores = 2}}};
-
-const KnownMismatch *known_mismatch(const char *file, const char *level,
-                                    const char *function)
-{
-    for (const KnownMismatch &k : known_mismatches)
-        if (!strcmp(k.file, file) && !strcmp(k.level, level) &&
-            !strcmp(k.function, function))
-            return &k;
-    return nullptr;
 }
 
 char *judge(void *, const Instance &instance)
@@ -242,7 +249,9 @@ char *judge(void *, const Instance &instance)
     common::vector<Expected> want;
     expectations(text, &want);
     common::vector<char *> a;
-    a.push_back(text_dup("--target=aarch64-linux-gnu"));
+    const bool x64 = !strcmp(instance.value("target"), "x86_64");
+    const bool frame_counts = strcmp(level, "-O0") != 0;
+    a.push_back(text_format("--target=%s-linux-gnu", instance.value("target")));
     a.push_back(text_dup(level));
     if (is_cpp(file))
         a.push_back(text_dup("-fvir-cxx=only"));
@@ -257,20 +266,12 @@ char *judge(void *, const Instance &instance)
     char *bad = nullptr;
     for (int i = 0; i < std::ssize(want); i++) {
         int loads = 0, stores = 0;
-        if (!count_function(text_or_empty(assembly), want[i].function, &loads,
-                            &stores)) {
+        if (want[i].frame && !frame_counts)
+            continue;
+        if (!count_function(text_or_empty(assembly), want[i].function, x64,
+                            frame_counts, &loads, &stores)) {
             bad = text_format("%s%s: no code; ", text_or_empty(bad),
                               want[i].function);
-            continue;
-        }
-        const auto *known = known_mismatch(file, level, want[i].function);
-        if (known) {
-            if (loads == known->loads && stores == known->stores)
-                continue;
-            bad = text_format(
-                "%s%s: known mismatch %d/%d changed to %d/%d (want %d/%d); ",
-                text_or_empty(bad), want[i].function, known->loads,
-                known->stores, loads, stores, want[i].loads, want[i].stores);
             continue;
         }
         if (loads != want[i].loads || stores != want[i].stores)
@@ -295,14 +296,15 @@ int run_suite(const Host &h, const Options &o)
     files_below(dir, suffixes.data(), 2, &files);
     for (int i = 0; i < std::ssize(files); i++)
         collector.test(files[i])
-            .parametrize("level", {"-O1", "-O2", "-O3"})
+            .parametrize("target", {"aarch64", "x86_64"})
+            .parametrize("level", {"-O0", "-O1", "-O2", "-O3"})
             .uses({workspace});
     return collector_run("volatile", collector, judge, nullptr, o, true);
 }
 Suite volatile_suite = {.name = "volatile",
                         .covers = "src/test/volatile",
                         .about = "volatile loads and stores kept one for one "
-                                 "at -O1, -O2 and -O3 (arm64)",
+                                 "at every level, arm64 and x86-64",
                         .run = run_suite};
 SuiteRegistration volatile_registration(&volatile_suite);
 

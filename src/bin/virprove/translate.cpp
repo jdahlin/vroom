@@ -986,8 +986,9 @@ Value *Translator::event(const vir::Insn &in, uint32_t v)
     if (is_atomic && in.op != vir::Op::Afence)
         assume_aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
     const std::array operands{in.a, in.b, in.c};
-    for (unsigned char operand_kind : vir::opcode_info(in.op).operand_kinds) {
-        if (vir::operand_kind_is_value(operand_kind))
+    const auto &kinds = vir::opcode_info(in.op).operand_kinds;
+    for (size_t k = 0; k < operands.size(); k++) {
+        if (vir::operand_kind_is_value(kinds[k]))
             argument_add(use(operands[k]));
     }
     if (is_load)
@@ -1784,6 +1785,9 @@ void Translator::insn_translate(uint32_t v)
         return;
     }
     case vir::Op::Memcpy:
+        /* (Alive2's has no volatile bit, and one it does not see could be dropped) */
+        if (vir::is_volatile(in))
+            throw Unsupported("volatile memcpy");
         effect<IR::Memcpy>(
             use(in.a), use(in.b), use(in.c),
             aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)),

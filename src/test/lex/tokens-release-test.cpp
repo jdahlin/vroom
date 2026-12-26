@@ -5,6 +5,7 @@
    read comes back as blank lines, never as other text.  The arguments: two
    files to read, the first with pages of tokens, and a path prefix for
    files written here. */
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +47,9 @@ int main(int argc, char **argv)
     snprintf(kept_path, sizeof kept_path, "%s-kept.cpp", argv[3]);
     snprintf(changed_path, sizeof changed_path, "%s-changed.cpp", argv[3]);
     snprintf(removed_path, sizeof removed_path, "%s-removed.cpp", argv[3]);
+    char fifo_path[512];
+    snprintf(fifo_path, sizeof fifo_path, "%s-fifo.cpp", argv[3]);
+    remove(fifo_path);
     port::intern_init();
     const lex::File *first = lex::file_get(argv[1], strlen(argv[1]));
     if (!first || first->ntok < 16)
@@ -70,7 +74,8 @@ int main(int argc, char **argv)
     const lex::File *kept = scratch_file(kept_path);
     const lex::File *changed = scratch_file(changed_path);
     const lex::File *removed = scratch_file(removed_path);
-    if (!kept || !changed || !removed)
+    const lex::File *replaced = scratch_file(fifo_path);
+    if (!kept || !changed || !removed || !replaced)
         return fail("the scratch files are not written and read");
     lex::cache_contents_release();
     {
@@ -79,15 +84,22 @@ int main(int argc, char **argv)
             return fail("the scratch file is not appended to");
         if (remove(removed_path))
             return fail("the scratch file is not removed");
+#if !defined(_WIN32)
+        /* a FIFO in a file's place, with no writer: opening it would block */
+        if (remove(fifo_path) || mkfifo(fifo_path, 0600))
+            return fail("the scratch file is not replaced by a FIFO");
+#else
+        if (remove(fifo_path))
+            return fail("the scratch file is not removed");
+#endif
         if (!lex::file_bytes_need(kept) || kept->text_lost ||
             memcmp(kept->src, "extern int scratch_line_0;\n", 27) != 0)
             return fail("an unchanged file's bytes were not read again");
         /* never other text: blanks, the line ends where the caller says */
         static const uint32_t ends[2] = {26, 53};
-        for (const lex::File *lost : {changed, removed}) {
-            if (lex::file_bytes_need(lost) || !lost->text_lost)
+        for (const lex::File *lost : {changed, removed, replaced}) {
+            if (lex::file_bytes_need(lost, ends, 2) || !lost->text_lost)
                 return fail("a changed or removed file was read again");
-            lex::file_lost_text_lines(lost, ends, 2);
             for (uint32_t i = 0; i < lost->size; i++) {
                 char expected = ' ';
                 if (i == 26 || i == 53)
@@ -100,6 +112,7 @@ int main(int argc, char **argv)
         }
         remove(kept_path);
         remove(changed_path);
+        remove(fifo_path);
     }
     /* its bytes went too, and are read again from the file */
     const char *text_at = first->src;

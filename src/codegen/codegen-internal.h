@@ -624,6 +624,8 @@ struct CodegenContext {
     /* the jump made now is the back edge of a loop that may be taken to end */
     bool finite_back_edge;
     int volatile_untag_depth; /* inside a volatile access: its records stay untagged */
+    /* the sides of the copy being lowered that are volatile objects (WalkVolatileCopy) */
+    bool copy_reads_volatile, copy_writes_volatile;
     uint32_t
         access_alias_class; /* the typed load or store being lowered: its alias class
                                     (walk_alias_class_t; 0: it may alias anything) */

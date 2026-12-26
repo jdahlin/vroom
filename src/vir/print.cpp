@@ -472,6 +472,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl) != VIR_INSN_FLAG_ALIGN_LOG2(fl))
             vir::print_append_format(p, " align %u",
                                      1u << VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl));
+        if (op == vir::Op::Memcpy && (fl & vir::VirInsnFlagCopyVolatile))
+            vir::print_append(p, " volatile");
         break;
     case vir::Op::Call:
     case vir::Op::Invoke:

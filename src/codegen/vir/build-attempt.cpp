@@ -568,6 +568,8 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
                 virbuild_walk_function_emit(e, s);
         }
         e->volatile_untag_depth = novtag;
+        e->copy_reads_volatile = false;
+        e->copy_writes_volatile = false;
     }
     if (timed)
         virbuild_pass_note(
