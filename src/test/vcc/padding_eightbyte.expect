@@ -1,0 +1,4 @@
+vtest-expect exit=0
+second_long: 123456789 123456789
+second_double: 123456789 123456789
+second_float: 123456789 123456789

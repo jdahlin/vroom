@@ -233,7 +233,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                 a->is_wide_record = false;
                 a->piece_bytes = static_cast<uint8_t>(size);
                 a->eightbyte_count = 1;
-                a->align = full.align;
+                /* (its type's alignment stays: the stack's when the registers
+                   run out) */
                 for (auto &piece_class : a->classes)
                     piece_class = WalkArgumentSse;
             }
@@ -759,7 +760,7 @@ VPRIV int64_t virbuild_piece_offset(const WalkArgument *a, int j)
 {
     if (a->piece_bytes)
         return static_cast<int64_t>(a->piece_bytes) * j;
-    return 8 * static_cast<int64_t>(j);
+    return a->padding_bytes + 8 * static_cast<int64_t>(j);
 }
 
 /* a half member of a homogeneous aggregate (AAPCS64 C.2-C.4: an h register,
@@ -902,9 +903,12 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
     std::array<uint32_t, 4> piece_classes = {pc, 0, 0, 0};
     for (unsigned j = 1; j < a->eightbyte_count && j < 4; j++)
         piece_classes[j] = virbuild_piece_class(a, j);
+    uint32_t second = 0;
+    if (a->padding_bytes)
+        second = vir::GROUP_SECOND_WORD;
     w[0] = VIR_GROUP_WORD0(vir::VirGroupReg, a->eightbyte_count, pc,
                            piece_classes[1], piece_classes[2], piece_classes[3],
-                           virbuild_group_unnamed(a));
+                           virbuild_group_unnamed(a) | second);
     /* the size: Apple packs scalar stack arguments and homogeneous aggregates;
        another record's is rounded up to its words, which go on the stack
        whole */
@@ -1417,7 +1421,9 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
 
             if (argument.is_record && !argument.is_in_memory &&
                 ty == vir::Type::I64)
-                bytes = argument.size - 8 * static_cast<uint64_t>(j);
+                bytes = argument.size -
+                        static_cast<uint64_t>(
+                            codegen::virbuild_piece_offset(&argument, j));
             if (virbuild_argument_split(&argument)) {
                 x = virbuild_call_slot_pointer(e, argument.slot + 16 * j);
             } else if (by_reference && argument.is_sse_up &&
@@ -1450,8 +1456,11 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                         codegen::virbuild_piece_offset(&argument, j),
                     ty);
             else if (bytes == 1 || bytes == 2 || bytes == 4)
-                x = virbuild_call_narrow_load(e, argument.slot + 8 * j,
-                                              static_cast<int>(bytes));
+                x = virbuild_call_narrow_load(
+                    e,
+                    argument.slot +
+                        codegen::virbuild_piece_offset(&argument, j),
+                    static_cast<int>(bytes));
             else
                 x = virbuild_call_word_load(
                     e,
@@ -1582,7 +1591,8 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                                           codegen::virbuild_piece_offset(r, j)};
             virbuild_register_write(e, q, values[static_cast<size_t>(j)]);
             int size_2 = 0;
-            uint64_t rem = r->size - 8 * static_cast<uint64_t>(j);
+            uint64_t rem = r->size - static_cast<uint64_t>(
+                                         codegen::virbuild_piece_offset(r, j));
             if (pc == vir::VirClassF32) {
                 size_2 = 4;
             } else if (pc == vir::VirClassInt &&
@@ -1861,8 +1871,9 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
                     int size = 8;
                     if (piece == vir::VirClassF32)
                         size = 4;
-                    uint64_t rem = a[k].size - 8 * static_cast<uint64_t>(j);
-                    if (j && piece == vir::VirClassInt &&
+                    uint64_t rem =
+                        a[k].size - static_cast<uint64_t>(at.offset - base);
+                    if (at.offset != base && piece == vir::VirClassInt &&
                         (rem == 1 || rem == 2 || rem == 4))
                         size = static_cast<int>(rem);
                     virbuild_store(e, q, &at, size);

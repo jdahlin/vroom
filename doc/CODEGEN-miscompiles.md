@@ -63,6 +63,29 @@ Template:
 
 ## Entries
 
+### 2026-12-26 x86-64: a record's padding eightbyte, a union of long double and integers
+- **Symptom**: a call between an object of vcc's and one of clang's reads garbage; `struct { int : 5; long a; }` through `...` in C++
+  also between vcc's own, past the fourth or so; every level.
+- **Reduced**: `struct { int : 5; long a; }` (clang: one register, or the second word of its place on the stack; C gave the padding a
+  register too, as GCC does, C++ read the first word), C++: `union { long double a; long b[2]; }` (two general registers, vcc memory).
+- **Root cause**: VIR's group had no way to say that its only piece is the second word; C++ put any other member beside a long double
+  in memory, where INTEGER wins over X87.
+- **Why nothing caught it**: the abi suites build both sides with vcc, and have no unnamed bit-field alone in an eightbyte.
+- **Fix and test**: the commit that adds this entry; `asm-shape/x86-eightbyte-classes.{c,cpp}`, `cxx/run/x86-eightbyte-classes.cpp`,
+  `vcc/padding_eightbyte.c`.
+- **Class**: a piece's place taken from its number.
+- **Structure**: two classifiers for one ABI, C's and C++'s.
+
+### 2026-12-26 C++: a packed class with a virtual base aligned as a pointer
+- **Symptom**: `struct __attribute__((packed)) P : virtual V { char c; };` has size 16 and alignment 8, clang 10 and 1; every level.
+- **Reduced**: `cxx/run/packed-dynamic-class.cpp`.
+- **Root cause**: `packed` was asked of members, not of the virtual table pointer; the refusal of a packed class with virtual
+  functions did not ask for virtual bases.
+- **Why nothing caught it**: sizes were compared only for classes without virtual bases.
+- **Fix and test**: the commit that adds this entry; the test's output differs without it.
+- **Class**: a refusal narrower than what is not handled.
+- **Structure**: none known.
+
 ### 2026-12-26 C++: a class with an _Atomic member keeps its tail padding
 - **Symptom**: `struct B { double d; _Atomic(char) c; }; struct T : B { char e; };` has `e` at 16 and size 24, clang 9 and 16: memory
   shared with code of clang's is read at other offsets; every level, x86-64 and arm64.

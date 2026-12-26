@@ -269,6 +269,46 @@ void with_vectors(const PassingRules &rules, const Field *fields,
         sysv_vector_eightbytes(fields, count, result, out);
 }
 
+/* SysV 3.2.3, 16 bytes with a long double, the fields in declaration order,
+   which the merging depends on: INTEGER with X87 or X87UP is INTEGER, either
+   with SSE is MEMORY.  False: in memory */
+bool with_x87(const Field *fields, uint32_t count, Passing &out)
+{
+    enum class Merged : uint8_t { None, Integer, Sse, X87, Memory };
+    std::array<Merged, 2> merged = {Merged::None, Merged::None};
+    for (uint32_t i = 0; i < count; i++) {
+        const Field &field = fields[i];
+        Merged one = Merged::Integer;
+        uint32_t bytes = field.vector;
+        if (field.x87)
+            bytes = 16;
+        else if (!bytes)
+            bytes = scalar_size(field.scalar);
+        if (field.x87)
+            one = Merged::X87;
+        else if (field.vector || field.half || scalar_is_float(field.scalar))
+            one = Merged::Sse;
+        if (field.offset % bytes)
+            return false;
+        for (uint64_t at = field.offset / 8; at * 8 < field.offset + bytes;
+             at++) {
+            Merged &here = merged[at];
+            if (here == Merged::None || here == one)
+                here = one;
+            else if (here != Merged::Memory &&
+                     (here == Merged::Integer || one == Merged::Integer))
+                here = Merged::Integer;
+            else
+                here = Merged::Memory;
+        }
+    }
+    if (merged[0] != merged[1] || merged[0] == Merged::Memory)
+        return false;
+    if (merged[0] == Merged::Integer)
+        out = general_registers(out.size, out.align);
+    return true;
+}
+
 } // namespace
 
 Passing PassingRules::in_memory(const Extent &of, bool result)
@@ -440,9 +480,6 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
 {
     if (aggregate_by_size(of, result, out))
         return true;
-    std::sort(fields, fields + count, [](const Field &x, const Field &y) {
-        return x.offset < y.offset;
-    });
     /* (what in_memory found is the answer until a register is) */
     Passing memory = out;
     if (!count) {
@@ -456,14 +493,13 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
             out = one_register(vir::VirClassInt, of.size, of.align);
         return true;
     }
-    bool vectors = false, x87 = false, others = false, unaligned = false;
+    bool vectors = false, x87 = false, unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
         const Field &field = fields[i];
         if (field.memory)
             return true;
         vectors = vectors || field.vector;
         x87 = x87 || field.x87;
-        others = others || !field.x87;
         if (field.vector || field.x87)
             continue;
         uint32_t bytes = scalar_size(field.scalar);
@@ -473,11 +509,15 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
     }
     if (x87) {
         /* SysV 3.2.3: nothing but one long double (or a union of them) is
-           class X87 as it is; with another field, or a second, in memory */
-        if (!others && of.size == 16)
+           class X87 as it is */
+        if (of.size == 16 && with_x87(fields, count, out) &&
+            out.kind == memory.kind)
             out = extended(Extended::X87, result);
         return true;
     }
+    std::sort(fields, fields + count, [](const Field &x, const Field &y) {
+        return x.offset < y.offset;
+    });
     if (vectors)
         with_vectors(*this, fields, count, result, out);
     if (!arm64(*this)) {

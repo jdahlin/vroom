@@ -408,7 +408,13 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
         a->is_sse_up = true; /* one xmm register */
         return;
     }
-    if (cls[1] != X64AbiClassNone) {
+    if (cls[0] == X64AbiClassNone && cls[1] != X64AbiClassNone) {
+        /* [impl.clang]: padding alone takes no register; the second
+           eightbyte is passed by itself (GCC gives both one) */
+        a->eightbyte_count = 1;
+        a->padding_bytes = 8;
+        cls[0] = cls[1];
+    } else if (cls[1] != X64AbiClassNone) {
         a->eightbyte_count = 2;
     } else if (cls[0] != X64AbiClassNone) {
         a->eightbyte_count = 1;

@@ -17,9 +17,8 @@ class ClassRules
         : rules(rules), context(rules.context), place(place)
     {
     }
-    /* what a class's layout has no rules for refused, before it is laid
-       out */
-    static Checked close_layout(Context &context, Class defined);
+    /* what must hold of a class's members before it is laid out */
+    static Checked flexible_array_members(Context &context, Class defined);
     /* `among`: the decl-specifier-seq it is written in, whose GNU attributes
        after it are the class's too */
     Analysed<Class> class_specifier(syntax::ClassSpecifier written,
@@ -49,7 +48,6 @@ class ClassRules
     ConstructionDisplacement displacement(SyntaxElement at);
     ConstructionDisplacement displacement(SyntaxElement at,
                                           Declaration declared);
-    static Checked flexible_array_members(Context &context, Class defined);
     static void members_named_as_class(Context &context, Class defined);
     /* [class.nest]/3: `class X::Y { ... }` */
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
