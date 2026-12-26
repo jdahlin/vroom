@@ -679,6 +679,11 @@ class Function : public Declaration
     auto &mutable_record(Context &context);
     /* its record, read (storage/model.cpp, where its queries are) */
     inline const auto &record() const;
+    friend class Declaration;
+    /* what few functions have: read, and to change in place (made when
+       there is none) */
+    inline const auto &rare() const;
+    auto &mutable_rare(Context &context);
 };
 
 } // namespace cplusplus::sema2

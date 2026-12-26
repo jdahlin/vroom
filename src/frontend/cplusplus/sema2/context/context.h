@@ -2252,6 +2252,15 @@ class Context : public Diagnostics
         return storage
             .functions[get_declaration(function).detail.function_record()];
     }
+    /* what few functions have, to change in place: made when the function
+       has none (acquired again after anything that may make another) */
+    Storage::RareFunctionRecord &rare_record(Function function)
+    {
+        Optional<RareFunctionIndex> &rare = get_record(function).rare;
+        if (!rare)
+            rare = storage.rare_functions.append({});
+        return storage.rare_functions[*rare];
+    }
     Storage::TemplateRecord &get_record(Template declared)
     {
         return storage
