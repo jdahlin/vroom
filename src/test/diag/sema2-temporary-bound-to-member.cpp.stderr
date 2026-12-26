@@ -1,0 +1,98 @@
+sema2-temporary-bound-to-member.cpp:61:5: error: reference member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   60 |     H h = H({'a'});
+      |       - initializing field 'h' with default member initializer
+   61 |     Parenthesized() {}
+      |     ^
+sema2-temporary-bound-to-member.cpp:60:7: note: initializing field 'h' with default member initializer
+sema2-temporary-bound-to-member.cpp:65:5: error: reference member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   64 |     H h = H('a');
+      |       - initializing field 'h' with default member initializer
+   65 |     FirstElement() {}
+      |     ^
+sema2-temporary-bound-to-member.cpp:64:7: note: initializing field 'h' with default member initializer
+sema2-temporary-bound-to-member.cpp:69:5: error: reference member 'o' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   68 |     O o = O(H{'a'});
+      |       - initializing field 'o' with default member initializer
+   69 |     Nested() {}
+      |     ^
+sema2-temporary-bound-to-member.cpp:68:7: note: initializing field 'o' with default member initializer
+sema2-temporary-bound-to-member.cpp:73:5: error: reference member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   72 |     H h = true ? H{'a'} : *new H{'b'};
+      |       - initializing field 'h' with default member initializer
+   73 |     Conditional() {}
+      |     ^
+sema2-temporary-bound-to-member.cpp:72:7: note: initializing field 'h' with default member initializer
+sema2-temporary-bound-to-member.cpp:77:5: error: backing array for 'std::initializer_list' member 'l' is a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   76 |     List l = {1, 2};
+      |          - initializing field 'l' with default member initializer
+   77 |     Array() {}
+      |     ^
+sema2-temporary-bound-to-member.cpp:76:10: note: initializing field 'l' with default member initializer
+sema2-temporary-bound-to-member.cpp:81:5: error: backing array for 'std::initializer_list' member 'd' is a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   80 |     D d = D({1, 2});
+      |       - initializing field 'd' with default member initializer
+   81 |     NestedArray() {}
+      |     ^
+sema2-temporary-bound-to-member.cpp:80:7: note: initializing field 'd' with default member initializer
+sema2-temporary-bound-to-member.cpp:83:8: error: reference member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   83 | struct Implicit {
+      |        ^
+   84 |     H h = H('a');
+      |       - initializing field 'h' with default member initializer
+   85 | } implicit;
+      |   - in implicit default constructor for 'Implicit' first required here
+sema2-temporary-bound-to-member.cpp:84:7: note: initializing field 'h' with default member initializer
+sema2-temporary-bound-to-member.cpp:85:3: note: in implicit default constructor for 'Implicit' first required here
+sema2-temporary-bound-to-member.cpp:88:5: error: reference member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   87 |     T h = 'a';
+      |       - initializing field 'h' with default member initializer
+   88 |     InTemplate() {}
+      |     ^
+   89 | };
+   90 | template struct InTemplate<const L &>;
+      |          - in instantiation of member function 'InTemplate::InTemplate' requested here
+sema2-temporary-bound-to-member.cpp:87:7: note: initializing field 'h' with default member initializer
+sema2-temporary-bound-to-member.cpp:90:10: note: in instantiation of member function 'InTemplate::InTemplate' requested here
+sema2-temporary-bound-to-member.cpp:95:19: error: reference subobject of member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   94 |     H h[1];
+      |       - member with reference subobject declared here
+   95 |     Elements() : h{{'a'}} {}
+      |                   ^
+sema2-temporary-bound-to-member.cpp:94:7: note: member with reference subobject declared here
+sema2-temporary-bound-to-member.cpp:99:16: error: backing array for 'std::initializer_list' subobject of member 'l' is a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   98 |     List l[1];
+      |          - member with 'std::initializer_list' subobject declared here
+   99 |     Lists() : l{{1, 2}} {}
+      |                ^
+sema2-temporary-bound-to-member.cpp:98:10: note: member with 'std::initializer_list' subobject declared here
+sema2-temporary-bound-to-member.cpp:104:17: error: reference subobject of member 'b' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+  103 |     Base b;
+      |          - member with reference subobject declared here
+  104 |     OfBase() : b{{'a'}} {}
+      |                 ^
+sema2-temporary-bound-to-member.cpp:103:10: note: member with reference subobject declared here
+sema2-temporary-bound-to-member.cpp:108:16: error: constexpr variable 'direct' must be initialized by a constant expression [dcl.constexpr]
+  108 | constexpr List direct({1, 2});
+      |                ^      - read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:108:23: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:109:16: error: constexpr variable 'copied' must be initialized by a constant expression [dcl.constexpr]
+  109 | constexpr List copied = List({1, 2});
+      |                ^             - read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:109:30: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:110:13: error: constexpr variable 'member' must be initialized by a constant expression [dcl.constexpr]
+  110 | constexpr D member{List({1, 2})};
+      |             ^     - read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:110:19: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:125:16: error: constexpr variable 'kept' must be initialized by a constant expression [dcl.constexpr]
+  125 | constexpr Kept kept(5);
+      |                ^ read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:125:16: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:126:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+  126 | static_assert(Kept(5).r.v.v == 7);
+      |               ^ read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:126:15: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:131:26: error: constexpr variable 'implicitly' must be initialized by a constant expression [dcl.constexpr]
+  131 | constexpr KeptImplicitly implicitly;
+      |                          ^ read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:131:26: note: read of object outside its lifetime is not allowed in a constant expression
+17 errors generated.

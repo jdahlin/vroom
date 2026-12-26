@@ -854,6 +854,8 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
                                   .defined = true,
                                   .constinit_ = pattern.is_constinit(),
                                   .thread_ = pattern.thread_storage()});
+    if (pattern.keeps_temporaries())
+        context.keep_temporaries(instance);
     rename(pattern, instance);
     record_local(pattern, instance);
     return instance;

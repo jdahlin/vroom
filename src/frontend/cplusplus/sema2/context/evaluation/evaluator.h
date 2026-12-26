@@ -531,6 +531,7 @@ class Evaluator
     bool string_elements(ConstantAddress place, ArrayType array,
                          Expression literal);
     bool default_initialize(ConstantAddress place, Type type, Expression at);
+    bool end_kept_temporaries(uint32_t mark, Expression at);
     bool default_members(ConstantAddress place, Class c,
                          Optional<Function> constructor, Expression at);
     bool initialize_members(ConstantAddress place, Class c,
@@ -858,6 +859,8 @@ class Evaluator
        extended itself, whatever is written in it */
     enum class ExtendedIn : uint8_t { Initializer, WrittenObject, Temporary };
     ExtendedIn extended_in = ExtendedIn::Initializer;
+    /* as Lowering::constructing_from */
+    Optional<Expression> constructing_from;
     /* the object an evaluated class prvalue is (evaluate_result) */
     Optional<uint32_t> result_object;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */

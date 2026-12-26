@@ -1110,6 +1110,9 @@ class Lowering
     /* the operand, of the expression being lowered, whose temporary a
        reference extends */
     Optional<Expression> extending;
+    /* the list a constructor initializes a base or member from, or one in it:
+       AggregateElement::keeps_temporaries is asked of its elements */
+    Optional<Expression> constructing_from;
     /* where the temporaries begin of the array the next variable copies */
     Optional<uint32_t> copied_array;
     /* the common operand of `conditional`, if it has one, lowered for the
@@ -1217,6 +1220,8 @@ class Lowering
         /* the argument of a call not made yet, which the function called
            destroys (destroyed_by_callee) */
         bool argument = false;
+        /* [expr.call]/7: a parameter object the caller destroys */
+        bool parameter = false;
         /* made on one path only: whether it was */
         Optional<codegen::gen::Value> flag;
         /* the function's result object ([class.copy.elision]/1.1) */
@@ -1419,6 +1424,7 @@ class Lowering
                       codegen::gen::FunctionBuilder &b,
                       bool result_made = false, bool suspended = false);
     void end_scope(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void leave_by_gotos(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void initialize_aggregate(Expression aggregate, codegen::gen::Value at,
                               bool extended, codegen::gen::FunctionBuilder &b);

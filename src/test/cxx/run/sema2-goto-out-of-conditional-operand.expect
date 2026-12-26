@@ -1,0 +1,21 @@
+vtest-expect exit=0
+b ~b |range 00
+0 |conditional 00
+1 ~b |second 00
+0 |and 00
+1 ~o |nested 00
+b ~b |range 01
+0 |conditional 01
+~b |second 01
+0 |and 01
+1 ~o |nested 01
+a ~a |range 10
+1 ~a |conditional 10
+1 ~a |second 10
+1 ~a |and 10
+1 ~j ~i ~a ~o |nested 10
+~a |range 11
+~a |conditional 11
+1 ~a |second 11
+~a |and 11
+~j ~a ~o |nested 11

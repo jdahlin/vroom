@@ -272,6 +272,10 @@ by its effect, whoever found it and however sure it is.
   know the class, so it decides by the tokens, and refuses valid code in three forms: `T::m<c || c>(d)` with a data
   member `m`; `T::v<c || c> - d` and `T::v<1, 2> + d` with a variable template `v`, read as comparisons; and
   `b.m<c || c> - d` with a data member `m` where another class declares a variable template `m`.
+- [ ] **R24-179 [P] sema2: temporaries of default member initializers in a constructor, where clang differs (review of #1694).**  Harmless:
+  those of `A a[1]` with `a{}`, of the second element of `A a[2]` with `a{A{}}` and of `A a[2] = {};` as a default member
+  initializer live until the constructor is left (clang and GCC: with the element); those of `a{c ? A{} : A{}}` and `a(1)` end before
+  the body as in GCC (clang keeps them).  *Validate:* cases in `cxx/run/sema2-default-member-initializer-temporaries.cpp`.
 - [ ] **R24-149 [R] sema2: from the review of #1648.**  `__builtin_clear_padding` leaves the padding of `_BitInt(9)`, `_BitInt(65)`,
   `_Complex long double` and a three-lane vector's fourth lane.  In a generic lambda, `decltype` of a structured binding of the
   template around it is refused.  An assignment through a base of a union's inactive member is no constant expression

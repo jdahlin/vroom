@@ -13,10 +13,13 @@ sema2-template-member-uninitialized.cpp:13:27: error: default initialization of 
 sema2-template-member-uninitialized.cpp:16:20: error: constexpr variable 'x' must be initialized by a constant expression [dcl.constexpr]
    16 |     static const T x;
       |                    ^
-sema2-template-member-uninitialized.cpp:48:17: error: reference subobject of member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
-   47 |     Holds h;
-      |           - reference member declared here
-   48 |     Braces() : h{'a'} {}
+sema2-template-member-uninitialized.cpp:56:17: error: reference subobject of member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   55 |     Holds h;
+      |           - member with reference subobject declared here
+   56 |     Braces() : h{'a'} {}
       |                 ^
-sema2-template-member-uninitialized.cpp:47:11: note: reference member declared here
-6 errors generated.
+sema2-template-member-uninitialized.cpp:55:11: note: member with reference subobject declared here
+sema2-template-member-uninitialized.cpp:30:20: error: default initialization of an object of const type 'const int' [dcl.init]
+   30 |     static const T x;
+      |                    ^
+7 errors generated.

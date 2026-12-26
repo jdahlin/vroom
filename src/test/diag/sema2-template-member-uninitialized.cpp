@@ -24,6 +24,14 @@ const N *d = &Inline<N>::x;
 const int *e = &Redeclared<int>::x;
 InClass<long> unused;
 
+/* (used before its definition: clang lets an integer's through and then
+   defines no symbol for it) */
+template <class T> struct Later {
+    static const T x;
+};
+const int *f = &Later<int>::x;
+template <class T> const T Later<T>::x;
+
 struct Loud {
     Loud(char c);
     ~Loud();
