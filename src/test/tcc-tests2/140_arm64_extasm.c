@@ -1,3 +1,4 @@
+/*% skip why=arm64 assembly, checked against tcc */
 /*
  * ARM64 Extended Inline Assembly Tests
  * Tests for GCC-style extended inline assembly with operands, constraints, and clobbers

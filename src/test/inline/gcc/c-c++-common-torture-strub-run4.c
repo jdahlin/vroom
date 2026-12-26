@@ -1,3 +1,4 @@
+/*% xfail stage=signal why=the strub attribute, which clang does not have either */
 /* { dg-do run } */
 /* { dg-options "-fstrub=all" } */
 /* { dg-require-effective-target strub } */

@@ -1,3 +1,0 @@
-# arm64 target only (see gcc-dg/skip-aarch64.tsv)
-127_asm_goto	drop	x86 assembly (jmp)
-95_bitfields	drop	TODO.md arm64 under vtest: bitfield layout output differs from the x86-64 expectation (needs an .aarch64 expectation checked against clang)

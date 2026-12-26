@@ -1,3 +1,4 @@
+/*% skip why=its output differs each run: prints an int with %f and stack addresses */
 /* { dg-do run } */
 /* { dg-options "-O2 -fipa-sra -fdump-ipa-sra-details"  } */
 

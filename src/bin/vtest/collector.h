@@ -20,6 +20,7 @@
 
 #include "check.h"
 #include "collect.h"
+#include "directive.h"
 #include "fixture.h"
 #include <initializer_list>
 #include <stdio.h>
@@ -143,6 +144,8 @@ class Test
         const char *
             path); /* the case runs in this directory (default: the source's) */
     Test &xfail(const char *item); /* a known failure: the TODO.md item */
+    /* the `xfail` directive that applies here, if any */
+    Test &xfail(const DirectiveSpec &spec, const Host &h, const Options &o);
     Test &
     timeout(int milliseconds); /* program or forked judge, per expanded case */
     Test &output_free();       /* only the exit status is checked */
@@ -222,6 +225,7 @@ class Test
         const char *expectation = nullptr;
         common::vector<OwnedProbe> probes;
         const char *xfail = nullptr;
+        const char *xfail_stage = nullptr;
         int timeout_milliseconds = 0;
         bool output_free = false, needs_process = false;
         int build = 0; /* 0 run, 1 link only, 2 compile only */

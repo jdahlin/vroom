@@ -1,0 +1,7 @@
+kind=
+tags=
+rows=0
+case:
+unmet=none
+xfail-O2=T-7
+xfail-O0=nested functions, a GCC extension@compile

@@ -1,3 +1,4 @@
+/*% xfail when=opt:1,2,3 stage=signal why=GCC inlines a function whose label has its address taken; clang and vcc do not */
 /* { dg-require-effective-target label_values } */
 
 /* As a quality of implementation issue, we should not prevent inlining

@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_va_arg_pack_len, a GCC builtin clang does not have either */
 /* { dg-do run } */
 
 #define __GNU_ALWAYS_INLINE inline __attribute__(( __always_inline__))

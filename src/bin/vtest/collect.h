@@ -27,6 +27,13 @@ void dg_flags_add(const char *source, common::vector<char *> *flags);
 /* the dg options the inline and alias suites keep: what clang-style compilers understand too */
 bool inline_flag_wanted(const char *flag);
 
+/* the directives of a test's source; false when one drops it here (recorded with its reason).  An
+   error in them ends the collection */
+class Collector;
+bool source_directives(const Host &h, const Options &o, Collector &collector,
+                       const char *name, const char *path, const char *source,
+                       struct DirectiveSpec *spec);
+
 /* a suite's skip table, NAME TAB drop|xfail|xfail@STAGE TAB REASON per line (# comments): next to its tests; xfail@STAGE (compile, link, load, exit, output, symbols, signal, timeout) covers a failure at that stage only */
 struct SkipEntry {
     char *name = nullptr;

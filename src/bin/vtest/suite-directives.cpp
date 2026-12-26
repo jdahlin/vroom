@@ -28,6 +28,17 @@ const char *or_text(const char *value, const char *fallback)
     return fallback;
 }
 
+/* BUG or WHY, and @STAGE when it names one */
+const char *describe_xfail(const DirectiveXfail *xfail)
+{
+    if (!xfail)
+        return "none";
+    const char *reason = or_text(xfail->bug, xfail->why);
+    if (!xfail->stage)
+        return reason;
+    return text_format("%s@%s", reason, xfail->stage);
+}
+
 char *describe(const DirectiveSpec &spec)
 {
     const Host h = {
@@ -52,10 +63,9 @@ char *describe(const DirectiveSpec &spec)
     }
     char *unmet = directive_unmet(spec, h, at2);
     text = text_format("%sunmet=%s\n", text, or_text(unmet, "none"));
-    const char *x2 = directive_xfail(spec, h, at2);
-    const char *x0 = directive_xfail(spec, h, at0);
     return text_format("%sxfail-O2=%s\nxfail-O0=%s\n", text,
-                       or_text(x2, "none"), or_text(x0, "none"));
+                       describe_xfail(directive_xfail(spec, h, at2)),
+                       describe_xfail(directive_xfail(spec, h, at0)));
 }
 
 char *judge(void *context, const Instance &instance)

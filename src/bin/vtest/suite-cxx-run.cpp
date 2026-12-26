@@ -226,8 +226,7 @@ void run_declare(Test &test, const RunContext *ctx)
         test.compile(unit);
     }
     test.with_runtime().with_cxx_runtime();
-    if (const char *bug = directive_xfail(*ctx->spec, h, o))
-        test.xfail(text_dup(bug));
+    test.xfail(*ctx->spec, h, o);
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
     if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc")) {

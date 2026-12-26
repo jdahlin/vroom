@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=assigns a scalar to a vector, which clang refuses too */
 /* PR tree-optimization/85331 */
 /* { dg-require-effective-target double64plus } */
 

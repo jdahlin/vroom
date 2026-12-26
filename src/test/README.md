@@ -8,7 +8,7 @@ exits as the checked-in `NAME.expect` says (clang's output, taken once).
 | dir | what | source | upstream commit | license |
 |---|---|---|---|---|
 | `gcc-torture/execute/` | gcc.c-torture/execute: all 1701 top-level `.c` (+ its 2 `.h`), not `builtins/` or `ieee/` | https://github.com/gcc-mirror/gcc `gcc/testsuite/gcc.c-torture/execute` | `e6bf7e6fa54d131346c1772f1ef8d33d7c01bf06` (2026-11-08) | GPL-3.0-or-later (`gcc-torture/COPYING3`) |
-| `tcc-tests2/` | tinycc `tests/tests2`, unchanged (145 tests, `.expect`, Makefile) | https://repo.or.cz/tinycc.git `tests/tests2` | `70adbb129760b77e3bdfec447c1f986def763f2c` (2026-11-07) | LGPL-2.1 (`tcc-tests2/COPYING`); picoc-derived parts BSD-3 (`tcc-tests2/LICENSE`) |
+| `tcc-tests2/` | tinycc `tests/tests2` (145 tests, `.expect`, Makefile) | https://repo.or.cz/tinycc.git `tests/tests2` | `70adbb129760b77e3bdfec447c1f986def763f2c` (2026-11-07) | LGPL-2.1 (`tcc-tests2/COPYING`); picoc-derived parts BSD-3 (`tcc-tests2/LICENSE`) |
 | `inline/gcc/` | inlining and IPA run tests (107): `gcc.dg/ipa` (`dg-do run`), `gcc.dg/torture` (named `*inl*`, or with `always_inline`/`flatten`), `gcc.dg/*inline*`, `c-c++-common/torture` (with `inline`/`always_inline`/`flatten`); multi-file and LTO tests left out.  A file is `DIR-NAME.c` for `DIR/NAME.c` | https://github.com/gcc-mirror/gcc `gcc/testsuite` | `917da9c6e019407c9d469455ad4c50c062470d6c` | GPL-3.0-or-later (`inline/gcc/COPYING3`) |
 | `inline/llvm/` | llvm-test-suite's inliner run tests: `2004-08-12-InlinerAndAllocas`, `2008-07-13-InlineSetjmp`, `extern-inline-redef` (clang's own inlining tests are FileCheck on IR, nothing to run) | https://github.com/llvm/llvm-test-suite `SingleSource` | `2ecf20c22c4c25051026fa450e0b0beb7d922209` | Apache-2.0 WITH LLVM-exception (`inline/llvm/LICENSE.TXT`) |
 | `rt/` | our runtime: start.S, link.ld, a tiny libc (rt.c, include/) | here | | |
@@ -69,8 +69,10 @@ git clone --depth 1 https://repo.or.cz/tinycc.git
 rm -r src/test/tcc-tests2; mkdir src/test/tcc-tests2
 cp tinycc/tests/tests2/* src/test/tcc-tests2/; cp tinycc/COPYING src/test/tcc-tests2/
 ```
-Then update the commits above and the suite's skip table (it
-mirrors the SKIP/FLAGS lines in `tcc-tests2/Makefile`).
+Then update the commits above and put our lines back: a source that is known to
+fail or cannot run here begins with a line of ours, `/*% xfail ... */` or
+`/*% skip ... */` ([directive.h](../bin/vtest/directive.h)), the one change to
+it (`git grep -n '^/\*% ' src/test` lists them; `git diff` shows those lost).
 
 The inline suite, from `src/scripts/fetch-testsuites.sh gcc llvm-test-suite`:
 ```

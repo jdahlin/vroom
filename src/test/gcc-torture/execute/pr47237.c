@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_apply_args, a GCC builtin clang does not have either */
 /* { dg-xfail-run-if "can cause stack underflow" { amdgcn-*-* } } */
 /* { dg-require-effective-target untyped_assembly } */
 #define INTEGER_ARG  5

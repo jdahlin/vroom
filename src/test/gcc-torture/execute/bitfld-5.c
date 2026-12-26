@@ -1,3 +1,4 @@
+/*% xfail stage=signal why=GCC computes with a bit-field wider than int in its own width; clang and vcc in its declared type */
 /* See http://gcc.gnu.org/ml/gcc/2009-06/msg00072.html.  */
 
 extern void abort (void);

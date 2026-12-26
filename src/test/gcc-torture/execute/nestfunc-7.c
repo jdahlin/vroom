@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 struct A
 {
   int one;

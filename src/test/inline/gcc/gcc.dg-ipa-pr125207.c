@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=uses true without <stdbool.h>: written for C23, where clang refuses it in C17 too */
 /* { dg-do run } */
 /* { dg-options "-O3 --param ipa-cp-eval-threshold=1"  } */
 

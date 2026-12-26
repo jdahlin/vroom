@@ -1,3 +1,4 @@
+/*% xfail stage=signal why=GCC computes with a bit-field wider than int in its own width; clang and vcc in its declared type */
 struct foo
 {
   unsigned long long b:40;

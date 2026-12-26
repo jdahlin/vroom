@@ -1,3 +1,4 @@
+/*% skip why=needs <windows.h> */
 #include <stdio.h>
 #include <windows.h>
 

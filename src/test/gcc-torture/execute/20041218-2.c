@@ -1,3 +1,4 @@
+/*% xfail stage=signal bug=T-c-vla-member */
 extern void abort (void);
 
 int test(int n)

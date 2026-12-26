@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own -dt mode: several programs in one file */
 /*****************************************************************************/
 /* test 'nodata_wanted' data output suppression */
 

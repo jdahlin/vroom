@@ -1,3 +1,4 @@
+/*% skip why=RISC-V assembly */
 #include <stdio.h>
 
 #ifdef __riscv

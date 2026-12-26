@@ -1,3 +1,4 @@
+/*% skip why=a program of several shared libraries */
 int printf(const char *, ...);
 
 #define assert(x) ((x) \

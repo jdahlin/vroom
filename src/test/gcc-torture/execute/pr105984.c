@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_mul_overflow_p, a GCC builtin clang does not have either */
 /* PR tree-optimization/105984 */
 
 unsigned long long g;

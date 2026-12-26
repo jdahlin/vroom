@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 typedef __SIZE_TYPE__ size_t;
 void *malloc(size_t);
 

@@ -1,3 +1,4 @@
+/*% skip why=main returns void: the exit status is undefined */
 #include <stdio.h>
 
 // arm64-gen.c: gfunc_call() Second pass when struct args may overwrite previous func call result

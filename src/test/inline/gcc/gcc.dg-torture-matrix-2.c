@@ -1,3 +1,4 @@
+/*% skip why=its output differs each run: reads what was never written */
 /* { dg-do run } */
 /* { dg-options "-fwhole-program" } */
 

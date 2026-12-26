@@ -106,11 +106,10 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
         char *xfail = directive_text(caller_source, "vcc-xfail");
         if (!xfail && x86)
             xfail = directive_text(caller_source, "vcc-xfail-x86");
-        if (!xfail)
-            if (const char *bug = directive_xfail(caller_spec, h, o))
-                xfail = text_dup(bug);
         if (xfail)
             test.xfail(xfail);
+        else
+            test.xfail(caller_spec, h, o);
     }
     collector_cases("abi", collector, h, o, out);
 }

@@ -1,3 +1,4 @@
+/*% xfail when=opt:1,2,3 stage=signal why=GCC folds the checking builtin to the plain function when its flag allows; clang and vcc call the checking one */
 /* { dg-skip-if "requires io" { freestanding } }  */
 
 #include <stdio.h>

@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 void abort (void);
 void exit (int);
 

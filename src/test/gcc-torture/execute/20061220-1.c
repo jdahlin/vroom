@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 /* PR middle-end/30262 */
 /* { dg-skip-if "asm statements do not work as expected" { rl78-*-* } } */
 extern void abort (void);

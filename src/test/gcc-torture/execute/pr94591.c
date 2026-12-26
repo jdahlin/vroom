@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=assigns a scalar to a vector, which clang refuses too */
 typedef unsigned __attribute__((__vector_size__(8))) V2SI_u;
 typedef int __attribute__((__vector_size__(8))) V2SI_d;
 

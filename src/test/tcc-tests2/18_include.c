@@ -1,3 +1,4 @@
+/*% skip why=includes itself by the path ../tests2 */
 #include <stdio.h>
 
 int main()

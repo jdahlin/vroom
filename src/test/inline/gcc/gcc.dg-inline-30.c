@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 /* PR c/36507 */
 /* { dg-do run } */
 /* { dg-options "-O0 -std=gnu99 -fgnu89-inline" } */

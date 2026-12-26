@@ -125,8 +125,8 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         }
         if (char *xfail = directive_text(source, "diag-xfail"))
             test.xfail(xfail);
-        else if (const char *bug = directive_xfail(spec, h, o))
-            test.xfail(bug);
+        else
+            test.xfail(spec, h, o);
         free(source);
     }
     collector_cases("diag", collector, h, o, out);

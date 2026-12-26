@@ -1,3 +1,4 @@
+/*% skip why=includes a file of gcc.dg that is not in this tree */
 /* PR tree-optimization/98304 */
 
 #include "../../gcc.dg/pr98304-1.c"

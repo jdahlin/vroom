@@ -224,6 +224,19 @@ Test &Test::directory(const char *path)
 Test &Test::xfail(const char *item)
 {
     recipe_.xfail = item;
+    recipe_.xfail_stage = xfail_stage_named(item);
+    return *this;
+}
+
+Test &Test::xfail(const DirectiveSpec &spec, const Host &h, const Options &o)
+{
+    const DirectiveXfail *known = directive_xfail(spec, h, o);
+    if (!known)
+        return *this;
+    recipe_.xfail = known->why;
+    if (known->bug)
+        recipe_.xfail = known->bug;
+    recipe_.xfail_stage = known->stage;
     return *this;
 }
 
@@ -790,8 +803,8 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             c.cwd = text_dup(r.cwd);
         if (r.xfail) {
             c.xfail = text_dup(r.xfail);
-            if (const char *stage = xfail_stage_named(r.xfail))
-                c.xfail_stage = text_dup(stage);
+            if (r.xfail_stage)
+                c.xfail_stage = text_dup(r.xfail_stage);
         }
         /* (only what the recipe sets: the source's own settings may have set these already) */
         if (r.timeout_milliseconds)

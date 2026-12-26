@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own bounds checker and backtrace (tcc -b) */
 #include <stdio.h>
 #include <pthread.h>
 #include <semaphore.h>

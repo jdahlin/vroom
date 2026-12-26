@@ -1,2 +1,0 @@
-# arm64 target only (see gcc-dg/skip-aarch64.tsv)
-990413-2	drop	x86 asm constraint '=t' (x87 stack)

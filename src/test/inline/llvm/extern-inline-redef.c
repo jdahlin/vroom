@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=redefines a gnu_inline function in C99 mode, which clang refuses too */
 //===--- extern_inline_redef.c --- Test Cases for Bit Accurate Types ------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.

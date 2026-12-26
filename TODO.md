@@ -739,8 +739,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   :4, z:3`): clang starts the unit after `:0` at the byte where the previous
   unit ends, vcc aligns it to the type (`src/frontend/c/record-layout.cpp`); found
   by the former `vcc-win64.py` (gone; a vtest suite to be written).
-  *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes (XPASS: remove
-  its `drop` row in `src/test/tcc-tests2/skip.tsv`).
+  *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes without the
+  `skip` line of its source.
 - [ ] **x86-64: `naked` functions** [C].  `__attribute__((naked))` is not
   implemented for x86-64: the body gets a frame, so the asm's `retq` sits
   inside it; on Windows the epilogue checker (`vcc-win64.py --seh`, gone) flags
@@ -1253,13 +1253,25 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   code.  Skia built at `-O0` relies on `musttail` alone, as with clang.
   *Validate:* the same objdump check for arm64, then claim it there.
 
-- [ ] **IPA constant propagation.** A static function's parameter that every
+- [ ] **T-c-vla-member  A variable length array in a struct** [C].  `struct S { int a[n]; int b; } s;`, a GCC
+  extension, is accepted and laid out as if the array were not there: `sizeof` and the members after it are
+  wrong, and writes to it run over the stack.  clang refuses it ("fields must have a constant size"), and so
+  should vcc.
+  *Validate:* a `diag` test of the error; `vtest gcc`: `20020412-1`, `20040423-1`, `20041218-2`, `20070919-1`,
+  `pr41935` and `pr82210` say `stage=compile why=` instead of this item (as do `20040308-1` and `align-nest`,
+  which pass today).
+- [ ] **T-c-range-designator  The initializer of `[A ... B] = E` runs once per element** [C].  With `++c` for
+  `E` the elements differ and `c` is counted too often; GCC evaluates `E` once and copies it (clang does not
+  compile a non-constant one).
+  *Validate:* `vtest tcc`: `90_struct-init` turns from xfail to XPASS.
+
+- [ ] **T-ipa-constants  IPA constant propagation.** A static function's parameter that every
   call passes the same constant is that constant in the body (clang's IPSCCP,
   gcc's IPA-CP), noinline functions included: `__builtin_constant_p` of it is 1
   and branches on it fold.  VIR inlines once-called statics (walker,
   `fn_once`); calls it keeps see nothing of their arguments.
-  *Validate:* `vtest inline`: `gcc/gcc.dg-ipa-pr92497-1` turns from xfail to
-  XPASS (its `xfail` row in `src/test/inline/skip.tsv` goes).
+  *Validate:* `vtest inline`: `gcc/gcc.dg-ipa-pr92497-1` and `-2` turn from xfail to
+  XPASS (their `xfail` lines go).
 
 - [ ] **Error recovery**: parse errors recover per block, struct body, for
   header and TU, missing closers as clang (first
@@ -1449,7 +1461,7 @@ out of range is shifted by before it is rejected; `Icmp`/`Fcmp` accept operands
 of two types until the verifier.  `SPEC-vir.md` 7.5.1a says `i16x8` is for the
 listed operations "only", which 7.5.1c and the opcode table contradict.
 
-## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
+## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; `when=arch:aarch64` in the tests)
 
 - [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries.  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.

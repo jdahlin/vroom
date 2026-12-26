@@ -1,3 +1,4 @@
+/*% skip why=assigns an array, which is not C: tcc leaves it out too */
 #include <stdio.h>
 
 int main()

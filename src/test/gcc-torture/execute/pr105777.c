@@ -1,3 +1,4 @@
+/*% skip why=includes a file of gcc.dg that is not in this tree */
 /* PR middle-end/105777 */
 
 #include "../../gcc.dg/tree-ssa/pr105777.c"

@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_add_overflow_p, a GCC builtin clang does not have either */
 /* Test __builtin_{add,sub}_overflow_p on {,un}signed char.  */
 /* { dg-do run } */
 /* { dg-skip-if "" { ! run_expensive_tests }  { "*" } { "-O0" "-O2" } } */

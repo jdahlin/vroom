@@ -1,3 +1,4 @@
+/*% xfail stage=signal why=GCC folds the comparison of two calls of a function it knows to be const; clang and vcc do not */
 /* { dg-do run } */
 /* { dg-require-alias "" }  */
 /* { dg-options "-O2 -fdump-tree-local-pure-const1" } */

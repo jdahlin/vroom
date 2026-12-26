@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own -dt mode: several programs in one file */
 int printf(const char*, ...);
 
 #if defined test_56_btype_excess_1

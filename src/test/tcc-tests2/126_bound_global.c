@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own bounds checker and backtrace (tcc -b) */
 /* test bound checking code without -run */
 
 int arr[10];

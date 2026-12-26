@@ -437,6 +437,21 @@ const SkipEntry *skip_find(common::vector<SkipEntry> &table, const char *name)
     return nullptr;
 }
 
+bool source_directives(const Host &h, const Options &o, Collector &collector,
+                       const char *name, const char *path, const char *source,
+                       DirectiveSpec *spec)
+{
+    char *error = nullptr;
+    if (!directives_parse(source, path, spec, &error)) {
+        fprintf(stderr, "vtest: collection error: %s\n", error);
+        exit(2);
+    }
+    const char *unmet = directive_unmet(*spec, h, o);
+    if (unmet)
+        collector.drop(text_format("%s: %s", name, unmet));
+    return !unmet;
+}
+
 Case &native_case_add(const Host &h, const Options &o, Collected *out,
                       const char *suite, const char *name, const char *path,
                       const common::vector<char *> &flags_in, bool hosted,

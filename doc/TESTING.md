@@ -70,7 +70,8 @@ A case passes when its result matches what is checked in next to it:
 - run suites (`vcc`, `gcc`, `tcc`, `cxx-run`, `abi`, `eh`, ...): `NAME.expect`
   (exit status and stdout); `cxx-run` at `-O0` also `NAME.symbols`, the
   object's defined symbols as clang `-O0` makes them.
-- arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, `skip-aarch64.tsv`.
+- arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, and
+  `when=arch:aarch64` in an `xfail` or `skip`.
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
 - shape suites (`asm-shape`, `vir-shape`, `vir-vectorize`): `CHECK`-style lines
   inside the source.
@@ -103,7 +104,8 @@ int main(void) { printf("%d\n", WIDTH); return 0; }
 The `//%` directives ([src/bin/vtest/directive.h](../src/bin/vtest/directive.h),
 [SEP-3.md](SEP-3.md)) are `test` (compile, run or syntax), `tags`,
 `parametrize` (one row per indented `//%` line), `requires` (`os`, `arch`,
-`abi`, `opt`), `units` (more sources of one program), `flags` and `xfail`.
+`abi`, `opt`), `units` (more sources of one program), `flags`, `xfail`
+and `skip`.  In C90 code and in a source that is not ours write `/*% ... */`.
 An unknown key or a malformed row is an error with its line.  Older files use
 one-line forms that still work: `vcc-flags:`, `vcc-args:`, `vcc-stdin:`,
 `vcc-timeout:`, `vcc-requires:`, `vcc-xfail:` and `cxx-run-flags:`,
@@ -119,8 +121,13 @@ Rules:
 
 - **An xfail names a bug.**  It points at its `TODO.md` item; when the bug is
   fixed the case XPASSes, which is an error, so the fix removes the marker in
-  the same commit.  No lists of known failures.  It covers no signal and no
-  timeout unless it says so after the item: `ITEM, signal: signal 4`.
+  the same commit.  What vcc leaves out on purpose, as clang does, says so with
+  `why=TEXT` instead of a bug.  With `stage=` it covers a failure there alone;
+  without, any but a signal and a timeout.
+- **A skip runs nothing, so nothing tells when it is needed no more.**  It is
+  for a test that can say nothing here (another CPU, an output that differs
+  each run); what fails the same way each run is an `xfail`.
+- **No lists of known failures or skips**: the test says it, in its first line.
 - **A codegen change gets a test that fails without it** (`asm-shape`,
   `vir-shape` or a run test), in the same PR.
 - **No new harness in Python or shell.**  A new kind of test is a
@@ -288,7 +295,7 @@ src/scripts/vcc-f80.sh [N]                # x87 long double folding (include/com
 cmake --preset vbuild && cmake --build --preset vbuild   # vbuild (ThinLTO, its own tree), the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
 python3 src/scripts/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
 build/linux/src/vtest --check type-names [--bless] [FILE...]   # types and enumerators are CamelCase: none beyond src/scripts/type-names.baseline (pre-commit and CI; <5 s)
-build/linux/src/vtest gcc|tcc|inline|alias [-O L] [--vflags F] [-j N] [-k PAT]   # the C suites natively (x86-64 Linux): no clang; expectations are NAME.expect files (tcc: NAME.vcc.expect), drops and xfails in each suite's skip.tsv; every level ~2 s
+build/linux/src/vtest gcc|tcc|inline|alias [-O L] [--vflags F] [-j N] [-k PAT]   # the C suites natively (x86-64 Linux): no clang; expectations are NAME.expect files (tcc: NAME.vcc.expect), what fails or is skipped says so in its first line; every level ~2 s
 build/linux/src/vtest gcc-dg|gcc-execute -O 0   # GCC's gcc.dg run + torture and torture execute ieee/builtins (work/testsuites/gcc: src/scripts/fetch-testsuites.sh gcc; dropped with a reason when absent); expectations and clang-derived drops in src/test/gcc-dg and src/test/gcc-execute (skip.tsv)
 src/scripts/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
 v++ --target=x86_64-w64-mingw32 --sysroot=S -v x.c -o x.exe   # compile and link with vlink + libvccrt.a; -v prints the link line (WIN5/WIN8)

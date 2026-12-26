@@ -10,7 +10,13 @@
  *   requires KEY=V[,V]...             os, arch, abi (lp64|llp64), opt: the case is dropped when one is unmet
  *   units NAME...                     more sources of one program (cxx-run: src/test/cxx/run/units)
  *   flags TOKEN...                    argv tokens, split before ${a} is replaced by the row's value
- *   xfail bug=ID [when=opt:L|os:N|arch:N] [stage=S] [kind=K]
+ *   xfail [when=opt:L|os:N|arch:N] [stage=S] [kind=K] bug=ID|why=TEXT
+ *                                     a known failure: the case runs, and a pass is an error.  bug: the TODO.md
+ *                                     item; why: what the test wants that vcc leaves out on purpose (to the end
+ *                                     of the line).  stage: compile, link, load, exit, output, symbols, signal
+ *                                     or timeout; without it any but the last two
+ *   skip [when=...] why=TEXT          the case is dropped: it can say nothing here (another CPU's assembly, an
+ *                                     output that differs each run).  What fails the same way each run is an xfail
  *
  * An unknown key, a repeated `test` or `parametrize`, a row of the wrong width, an unbound ${name} and a
  * malformed `xfail` are errors "FILE:LINE: message"; nothing is evaluated by a shell.
@@ -25,10 +31,16 @@ namespace vtest_suite
 
 struct DirectiveXfail {
     char *bug = nullptr;
+    char *why = nullptr;  /* instead of a bug */
     char *when = nullptr; /* "opt:2", "os:linux", "arch:aarch64" or null */
     char *stage = nullptr;
     char *kind = nullptr;
     int line = 0;
+};
+
+struct DirectiveSkip {
+    char *why = nullptr;
+    char *when = nullptr;
 };
 
 struct DirectiveRequire {
@@ -43,6 +55,7 @@ struct DirectiveSpec {
     common::vector<char *> tags;
     common::vector<DirectiveRequire> requires_;
     common::vector<DirectiveXfail> xfails;
+    common::vector<DirectiveSkip> skips;
     common::vector<char *> columns;
     common::vector<char *> cells; /* rows of columns.n cells, flat */
     common::vector<char *> flags; /* unsubstituted tokens */
@@ -66,12 +79,12 @@ char *directive_row_suffix(const DirectiveSpec &spec, int row);
 /* the flags of row R: each token with ${a} replaced */
 void directive_row_flags(const DirectiveSpec &spec, int row,
                          common::vector<char *> *out);
-/* null when every `requires` holds on this host and level; else why not */
+/* null when every `requires` holds on this host and level and no `skip` does; else why not */
 char *directive_unmet(const DirectiveSpec &spec, const Host &h,
                       const Options &o);
-/* the bug of the xfail that applies at this host and level, or null */
-const char *directive_xfail(const DirectiveSpec &spec, const Host &h,
-                            const Options &o);
+/* the xfail that applies at this host and level, or null */
+const DirectiveXfail *directive_xfail(const DirectiveSpec &spec, const Host &h,
+                                      const Options &o);
 
 } // namespace vtest_suite
 

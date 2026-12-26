@@ -1,3 +1,4 @@
+/*% skip why=needs <pthread.h>, which the test runtime does not have */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>

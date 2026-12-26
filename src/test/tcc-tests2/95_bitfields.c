@@ -1,3 +1,4 @@
+/*% xfail when=arch:aarch64 stage=output bug=A64-tcc-95-bitfields */
 /* ----------------------------------------------------------------------- */
 #if TEST == 1
 {
