@@ -1924,14 +1924,16 @@ class Context : public Diagnostics
        it is declared; an element that is none for what was asked about and
        has no such syntax */
     unordered_map<uint32_t, SyntaxElement> kept_declarations;
+    /* [class.mem]: the member-declaration being analysed, if one */
+    SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
     void keep_declaration(Location where, SyntaxElement written);
     /* [dcl.fct.def.general]: the functions whose bodies are being
-       analysed from their syntax, the innermost last, each with where its
-       function-body begins */
+       analysed from their syntax, the innermost last, each with its
+       function-body */
     struct OpenDefinition {
         Function function;
-        Location body;
+        SyntaxElement body;
     };
     OwnedArray<OpenDefinition> open_definitions;
     Optional<Location> open_definition(Function f) const;

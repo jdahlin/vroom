@@ -13,10 +13,8 @@ namespace cplusplus
 
 namespace
 {
-constexpr size_t page_bytes = 4096;
-
 /* the bytes of the array at `base` before its first whole page */
-size_t lead_bytes(const void *base)
+size_t lead_bytes(const void *base, size_t page_bytes)
 {
     return static_cast<size_t>(-std::bit_cast<uintptr_t>(base) &
                                (page_bytes - 1));
@@ -32,14 +30,18 @@ bool is_body(SyntaxKind kind)
 /* `kept_bytes`: the array's first bytes, which stay */
 void SyntaxRelease::start(const void *base, Released &of, size_t kept_bytes)
 {
-    of.first_page = lead_bytes(base);
+    of.first_page = lead_bytes(base, page_bytes);
     while (of.first_page < kept_bytes)
         of.first_page += page_bytes;
     of.pages = of.first_page;
     of.filled = kept_bytes;
 }
 
-SyntaxRelease::SyntaxRelease(SyntaxTree &tree) : tree(tree)
+/* (the host's page, not 4096: where a page is 16 or 64 KB, giving back a
+   part of one gives back all of it, with the nodes not yet analysed; no
+   test on a host of 4 KB pages can show that) */
+SyntaxRelease::SyntaxRelease(SyntaxTree &tree)
+    : tree(tree), page_bytes(port::page_size())
 {
     if (getenv("VCC_SYNTAX_RELEASE_CHECK"))
         check_reads();

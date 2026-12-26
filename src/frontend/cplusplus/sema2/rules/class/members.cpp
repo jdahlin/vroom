@@ -122,6 +122,7 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
                                 syntax_kind_name(d.kind()));
             },
             [&](MemberSimpleDeclaration d) {
+                Restore<SyntaxElement> declaring(context.declaring_member, d);
                 if (!TemplateDeclarationRules(rules, {.deferred = deferred})
                          .abbreviated_template(d)
                          .declared)
@@ -375,6 +376,8 @@ void MemberRules::member_function_declarator(const DeclaratorMeaning &meaning,
         Function(*declared).mark_inline(context);
     if (declared)
         rules.declared_explicit(*declared, flags);
+    if (declared)
+        keep_member_declarator(context, *declared);
 }
 
 /* [class.static.data]/3: a static data member's declaration in its class is
@@ -1002,8 +1005,7 @@ void MemberRules::member_function_definition(
                                "redefinition of a function");
             return;
         }
-        keep_function_declarator(context, *befriended, written,
-                                 written.function_body().defaulted());
+        keep_function_declarator(context, *befriended, written);
         if (written.function_body().defaulted()) {
             /* [class.compare.default]/1: "shall be the first declaration of
                that function" (clang reports that once it is defined) */
@@ -1057,7 +1059,7 @@ void MemberRules::member_function_definition(
        declaration: [class.mem]/5 declares a member once) has no body to
        analyse once the class is complete */
     syntax::FunctionBody body = written.function_body();
-    keep_function_declarator(context, *declared, written, body.defaulted());
+    keep_function_declarator(context, *declared, written);
     if (body.deleted()) {
         (void)FunctionDefinitionRules(rules).deleted_definition(body, *declared,
                                                                 false);
@@ -1387,6 +1389,8 @@ void MemberRules::constructor_declaration(
         if (declared)
             (void)FunctionRules(rules).noreturn_declared(*meaning, {},
                                                          *declared, true);
+        if (declared)
+            keep_member_declarator(context, *declared);
     }
 }
 

@@ -5,7 +5,9 @@
  * is one of its two implementations (include/host-windows/host/memory.h is
  * the other).  Pages are mapped lazily and not charged until touched.
  */
+#include <bit>
 #include <stddef.h>
+#include <stdint.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #ifdef __linux__
@@ -68,10 +70,15 @@ inline bool memory_reset(void *p, size_t n)
 /* the contents of the range's pages given up: uncharged, and zero when read
    after all.  For any writable anonymous memory, the C library's heap
    included, which memory_reset is not for; false where the host has no such
-   call (the contents stay) */
+   call, or for a range that is not whole pages (the contents stay) */
 inline bool memory_forget(void *p, size_t n)
 {
 #ifdef __linux__
+    /* (whole pages only: the host would round a part of one up to all of
+       it, and give up what the caller meant to keep) */
+    size_t page = page_size();
+    if (std::bit_cast<uintptr_t>(p) % page || n % page)
+        return false;
     return madvise(p, n, MADV_DONTNEED) == 0;
 #else
     (void)p;

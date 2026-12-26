@@ -202,7 +202,7 @@ Optional<Location> Context::open_definition(Function f) const
 {
     for (size_t i = open_definitions.size(); i-- > 0;)
         if (open_definitions[i].function == f)
-            return open_definitions[i].body;
+            return location(open_definitions[i].body);
     return none_value;
 }
 

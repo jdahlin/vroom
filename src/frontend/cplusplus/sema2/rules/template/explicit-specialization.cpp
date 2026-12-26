@@ -645,7 +645,7 @@ Checked SpecializationRules::explicit_function_specialization(
             return deleted.failure();
         return done;
     }
-    keep_function_declarator(context, *chosen, written, false);
+    keep_function_declarator(context, *chosen, written);
     /* [class.mem]/7: a complete-class context */
     if (in_class) {
         deferred = MemberFunctionBody{.function = *chosen,

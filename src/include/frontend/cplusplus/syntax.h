@@ -449,6 +449,14 @@ class SyntaxElements
     {
         return Iterator(run.end());
     }
+    uint32_t size() const
+    {
+        return run.size();
+    }
+    SyntaxElement operator[](uint32_t i) const
+    {
+        return SyntaxElement(run[i]);
+    }
 
   private:
     CheckedSpan<const SyntaxChild> run;

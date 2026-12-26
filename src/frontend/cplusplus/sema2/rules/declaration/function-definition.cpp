@@ -266,8 +266,7 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
             return checked.failure();
     EnteredScope in_head(context, named);
     Location at = context.location(meaning->id);
-    keep_function_declarator(context, *function, written,
-                             written.function_body().defaulted());
+    keep_function_declarator(context, *function, written);
     /* [class.compare.default]/1: a comparison operator function of a class
        it is a member or friend of, defaulted after its first declaration */
     if (written.function_body().defaulted() &&
@@ -853,7 +852,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
     /* (written_signature reads the declarator this body is of) */
     if (defined)
         context.open_definitions.append(
-            {.function = *defined, .body = context.location(written)});
+            {.function = *defined, .body = written});
     auto body = function_body_statement(written, return_type, parameters,
                                         defined, where);
     if (defined)

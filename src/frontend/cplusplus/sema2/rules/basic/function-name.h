@@ -19,7 +19,10 @@ void keep_pretty_function_name(Context &context, Declaration in);
    definition made where the function is first needed, spells its name from
    this declarator, later */
 void keep_function_declarator(Context &context, Function function,
-                              SyntaxElement definition, bool defaulted);
+                              SyntaxElement definition);
+/* ... `member`, which the class being analysed declares: a class template's
+   member's name is spelled from that declaration ([impl.clang]) */
+void keep_member_declarator(Context &context, Function member);
 /* (of an implicit constructor: `in` is its class) */
 void append_function_name(Context &context, DiagnosticText &out,
                           Declaration in);
