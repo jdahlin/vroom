@@ -88,6 +88,9 @@ int main(int argc, char **argv)
         /* a FIFO in a file's place, with no writer: opening it would block */
         if (remove(fifo_path) || mkfifo(fifo_path, 0600))
             return fail("the scratch file is not replaced by a FIFO");
+#else
+        if (remove(fifo_path))
+            return fail("the scratch file is not removed");
 #endif
         if (!lex::file_bytes_need(kept) || kept->text_lost ||
             memcmp(kept->src, "extern int scratch_line_0;\n", 27) != 0)

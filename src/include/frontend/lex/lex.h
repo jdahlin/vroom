@@ -230,7 +230,11 @@ bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
                         uint32_t line_end_count);
 /* before f->src is read where the cache's contents may have been given
    back: after the translation unit is preprocessed.  line_ends: where the
-   lines of f end, for the blank lines of a file that is lost. */
+   lines of f end, for the blank lines of a file that is lost; only the
+   call that finds it lost places them, so what shows text asks with them
+   first (pp::file_text_need, by which a diagnostic gets its file before it
+   quotes or colours a line; the line table's own scan needs none: the
+   tables are made before the bytes go). */
 inline bool file_bytes_need(const lex::File *f,
                             const uint32_t *line_ends = nullptr,
                             uint32_t line_end_count = 0)

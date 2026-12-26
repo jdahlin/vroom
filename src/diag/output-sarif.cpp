@@ -227,9 +227,11 @@ static void sarif_result_append(diag::Engine *engine, common::Buffer *b,
         common::buffer_string_append(b, "]");
     }
 noloc:
-    if (d->nfix) {
-        common::buffer_string_append(b, R"(,"fixes":[{"artifactChanges":[)");
-        for (uint32_t i = 0, n = 0; i < d->nfix; i++) {
+    {
+        /* ("fixes" only with a change to give: a position not found, or in
+           a file whose text is lost, gives none) */
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < d->nfix; i++) {
             const char *name;
             uint32_t nl, line, col, l2, c2;
 
@@ -241,8 +243,12 @@ noloc:
             /* (no fix for text that is lost) */
             if (!col || !c2)
                 continue;
-            common::buffer_string_append(b, n++ ? ",{\"artifactLocation\":"
-                                                : "{\"artifactLocation\":");
+            if (n == 0)
+                common::buffer_string_append(
+                    b, R"(,"fixes":[{"artifactChanges":[{"artifactLocation":)");
+            else
+                common::buffer_string_append(b, R"(,{"artifactLocation":)");
+            n++;
             sarif_artifact_append(b, name, nl);
             common::buffer_format_append(
                 b,
@@ -254,7 +260,8 @@ noloc:
             diag::json_cstring_append(b, d->fix[i].s);
             common::buffer_string_append(b, "}}]}");
         }
-        common::buffer_string_append(b, "]}]");
+        if (n != 0)
+            common::buffer_string_append(b, "]}]");
     }
     common::buffer_string_append(b, R"(,"properties":{"vcc/help":)");
     diag::json_cstring_append(b, d->help);
