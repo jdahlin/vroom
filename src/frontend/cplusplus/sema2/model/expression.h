@@ -434,6 +434,10 @@ struct FoldOperator {
     }
 };
 
+/* how the callee of a dependent call is written: [basic.lookup.argdep]/1
+   looks nothing up by the arguments of (f)(a), nor does its instantiation */
+enum class DependentCallee : uint8_t { Plain, ParenthesizedName };
+
 /* how a dependent T(operands...) is written, or that it initializes a base
    class subobject ([class.base.init]) */
 enum class DependentConstruct : uint8_t {

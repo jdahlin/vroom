@@ -173,8 +173,8 @@ struct AttributeEffects {
     uint8_t object_size = 0;
     /* nothing but that is taken (a ptr-operator's attributes) */
     bool sizes_only = false;
-    /* ... and target, where the declarator has a declaration to take it */
-    bool passes_target = false;
+    /* ... and a declaration's, where the declarator has one to take them */
+    bool passes_declared = false;
     /* each diagnose_if's arguments, in order */
     static constexpr uint32_t most_diagnoses = 4;
     std::array<SyntaxElement, most_diagnoses> diagnoses{};

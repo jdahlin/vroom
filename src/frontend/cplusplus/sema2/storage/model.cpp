@@ -2071,7 +2071,8 @@ ConstantValue Expression::value() const
             .as_enumerator()
             ->value();
     case ExpressionKind::SizeOf:
-        return ConstantValue::of(record.payload.measured.value);
+        return ConstantValue::of(uint64_t{record.payload.measured.high} << 32 |
+                                 record.payload.measured.low);
     case ExpressionKind::OffsetOf:
         return ConstantValue::of(uint64_t{record.payload.evaluated.high} << 32 |
                                  record.payload.evaluated.low);
@@ -4677,11 +4678,20 @@ Optional<PointerType> Type::compound_as_pointer() const
     return PointerType(*this);
 }
 
-Type Type::array_of(Storage &storage, Type element, uint32_t n)
+Type Type::array_of(Storage &storage, Type element, uint64_t n)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
-        .kind = CompoundKind::Array, .element = element.stored_, .bound = n});
+    if (n > UINT32_MAX) {
+        CompoundTypeIndex wide = storage.compound_types.intern(
+            CompoundTypeRecord{.kind = CompoundKind::WideArray,
+                               .element = element.stored_,
+                               .bound = storage.compound_types.wide_bound(n)});
+        return Type::bound(storage, StoredType::compound(wide));
+    }
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Array,
+                           .element = element.stored_,
+                           .bound = static_cast<uint32_t>(n)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -4870,7 +4880,7 @@ Optional<ArrayType> Type::compound_as_array() const
     if (!record)
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
-    if (kind != CompoundKind::Array &&
+    if (kind != CompoundKind::Array && kind != CompoundKind::WideArray &&
         kind != CompoundKind::ArrayOfUnknownBound &&
         kind != CompoundKind::VariableLengthArray &&
         kind != CompoundKind::DependentBoundArray)
@@ -4908,8 +4918,9 @@ Type ArrayType::element() const
 bool ArrayType::has_bound() const
 {
     const Storage &storage = *array.home;
-    return storage.compound_types[*array.stored_.compound_record()].kind ==
-           CompoundKind::Array;
+    CompoundKind kind =
+        storage.compound_types[*array.stored_.compound_record()].kind;
+    return kind == CompoundKind::Array || kind == CompoundKind::WideArray;
 }
 
 bool ArrayType::is_variable() const
@@ -4940,10 +4951,14 @@ ExpressionIndex ArrayType::dependent_bound() const
         storage.compound_types[*array.stored_.compound_record()].bound);
 }
 
-uint32_t ArrayType::bound() const
+uint64_t ArrayType::bound() const
 {
     const Storage &storage = *array.home;
-    return storage.compound_types[*array.stored_.compound_record()].bound;
+    const CompoundTypeRecord &record =
+        storage.compound_types[*array.stored_.compound_record()];
+    if (record.kind == CompoundKind::WideArray)
+        return storage.compound_types.wide_bound_at(record.bound);
+    return record.bound;
 }
 
 Optional<ReferenceType> Type::compound_as_reference() const

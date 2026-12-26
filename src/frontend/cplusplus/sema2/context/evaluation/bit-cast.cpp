@@ -89,8 +89,8 @@ static uint32_t place_size(const Context &context, const ValuePlace &place)
 {
     if (place.kind == ValuePlace::Kind::BitField)
         return (place.member->bit_shift() + place.member->bit_width() + 7) / 8;
-    return static_cast<uint32_t>(context.layout(place.type)->size) *
-           place.count;
+    return static_cast<uint32_t>(context.layout(place.type)->size *
+                                 place.count);
 }
 
 /* [bit.cast], [basic.types]: the bits of its byte `i` that are of the value

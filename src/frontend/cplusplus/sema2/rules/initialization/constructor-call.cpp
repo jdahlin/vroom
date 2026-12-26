@@ -259,8 +259,12 @@ Checked InitializationRules::consider_constructors(
     Name name = Name::constructor_of(Declaration(c).name());
     CandidateFunctions candidates(context, arguments);
     for (Declaration d : context.lookup_in(c.members(), name))
-        if (auto f = d.as_function(); f && !(converting && f->is_explicit()) &&
-                                      !takes_itself_by_value(*f, c))
+        /* (a specialization inherited for an earlier initialization is a
+           template's: it leaves the templates of `c` to be deduced) */
+        if (auto f = d.as_function();
+            f && !(converting && f->is_explicit()) &&
+            !SpecialMemberRules::is_inherited_specialization(*f) &&
+            !takes_itself_by_value(*f, c))
             resolution.foresee(d);
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (d.as_template()) {

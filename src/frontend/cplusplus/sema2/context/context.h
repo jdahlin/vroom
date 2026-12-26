@@ -356,12 +356,15 @@ class Context : public Diagnostics
     }
     /* [dcl.array]/1, /4: an array of `element`, of `bound` elements or
        (none) of unknown bound */
-    Type array_of(Type element, Optional<uint32_t> bound)
+    Type array_of(Type element, Optional<uint64_t> bound)
     {
         if (bound)
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* [impl.clang]: an array of `n` elements of type `element` is no larger
+       than an object can be (2^61 - 1 bytes) */
+    bool array_fits(Type element, common::UInt128 n) const;
     /* [impl.clang], [msvc.function]: Microsoft's names write a parameter of a
        function type as the program did, an array or a cv-qualified pointer,
        which the type does not keep ([dcl.fct]/5): whether `function` was

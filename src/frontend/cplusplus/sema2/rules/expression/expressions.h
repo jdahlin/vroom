@@ -406,11 +406,13 @@ class ExpressionRules
     Optional<Expression> unknown_base_member(SyntaxElement id, Name name);
     Expression dependent_base_member(SyntaxElement id,
                                      const LookupResult &found);
-    /* (unqualified: its access is checked here, a qualified-id's by
+    /* (`before`: the nested-name-specifier it is written with; the access of
+       an unqualified name is checked here, a qualified-id's by
        qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
                                       LookupResult found,
-                                      bool unqualified = false);
+                                      WrittenQualifier before = {
+                                          .levels = WrittenQualifier::Unnamed});
     bool names_function(SyntaxElement id);
     Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [over.over]: the function templates and functions `found` as a
@@ -767,9 +769,9 @@ class ExpressionRules
     Analysed<Optional<Function>>
     new_deallocation(const NewParts &parts, Function allocation,
                      Optional<Expression> initializer, NewForm form);
-    Analysed<Optional<uint32_t>> constant_count(Expression count);
+    Analysed<Optional<uint64_t>> constant_count(Expression count);
     Checked enumeration_complete(Location at, Type type);
-    Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
+    Analysed<uint64_t> new_array_bound(const NewParts &parts, ArrayType array,
                                        const ScratchFrame<Expression> &clauses);
     Analysed<Expression> array_bound(Location at, Expression bound,
                                      Type element);
@@ -990,7 +992,8 @@ class ExpressionRules
                              Name name, const QualifiedRegion &region,
                              const ScratchFrame<Expression> &arguments);
     Expression dependent_call(Location at, Expression callee,
-                              const ScratchFrame<Expression> &arguments);
+                              const ScratchFrame<Expression> &arguments,
+                              DependentCallee written = DependentCallee::Plain);
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments)
     {

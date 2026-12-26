@@ -1732,8 +1732,10 @@ Value Lowering::object_bytes(Location at, Type type, FunctionBuilder &b)
     ArrayType array = *type.as_array();
     Value element = object_bytes(at, array.element(), b);
     if (!array.is_variable())
-        return b.binary(Binary::Mul, element,
-                        b.integer(vir::Type::I64, array.bound()), false, false);
+        return b.binary(
+            Binary::Mul, element,
+            b.integer(vir::Type::I64, static_cast<int64_t>(array.bound())),
+            false, false);
     for (const VariableCount &held : variable_counts)
         if (held.bound == array.variable_bound())
             return b.binary(Binary::Mul, b.load(held.count), element, false,

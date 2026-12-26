@@ -1226,6 +1226,33 @@ static bool narrows_pointer(Context &context, const syntax::SyntaxAttribute &a)
            context.spells(a.name, "__ptr32");
 }
 
+/* [ext:gnu_attributes]: what is asked of a function or variable, never of a
+   type */
+static bool is_of_declaration(AttributeMeaning meaning)
+{
+    switch (meaning) {
+    case AttributeMeaning::Weak:
+    case AttributeMeaning::WeakImport:
+    case AttributeMeaning::Used:
+    case AttributeMeaning::Request:
+    case AttributeMeaning::TlsModel:
+    case AttributeMeaning::Constructor:
+    case AttributeMeaning::Destructor:
+    case AttributeMeaning::Section:
+    case AttributeMeaning::Visibility:
+    case AttributeMeaning::GnuInline:
+    case AttributeMeaning::Nothrow:
+    case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Aligned:
+    case AttributeMeaning::Packed:
+    case AttributeMeaning::InitPriority:
+    case AttributeMeaning::InternalLinkage:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                   AttributeSubject subject,
                   Optional<AttributeEffects &> effects)
@@ -1281,16 +1308,22 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
+    /* [ext:gnu_attributes] ([impl.clang]): `int *__attribute__((weak)) p`
+       asks it of p; [[gnu::weak]] there is of the pointer */
+    bool passed = effects && effects->passes_declared && a.gnu &&
+                  is_of_declaration(r.meaning);
+    if (passed)
+        subject = AttributeSubject::Declared;
     /* (a ptr-operator's: a parameter's pass_object_size alone; those a
        lambda-expression's operator() takes) */
     bool taken =
         effects &&
-        (!effects->sizes_only ||
+        (!effects->sizes_only || passed ||
          r.meaning == AttributeMeaning::PassObjectSize ||
          r.meaning == AttributeMeaning::Cleanup ||
          r.meaning == AttributeMeaning::DiagnoseIf ||
          r.meaning == AttributeMeaning::AddressSpace ||
-         (r.meaning == AttributeMeaning::Target && effects->passes_target));
+         (r.meaning == AttributeMeaning::Target && effects->passes_declared));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the

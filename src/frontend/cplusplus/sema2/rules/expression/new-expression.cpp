@@ -614,7 +614,7 @@ ExpressionRules::new_values(NewParts parts,
 /* /8: an array's own bound, or "If the expression in the
    noptr-new-declarator is omitted" the number of elements its initializer
    gives ([dcl.init.aggr]/9, [dcl.init]/17.5) */
-Analysed<uint32_t>
+Analysed<uint64_t>
 ExpressionRules::new_array_bound(const NewParts &parts, ArrayType array,
                                  const ScratchFrame<Expression> &clauses)
 {
@@ -708,9 +708,9 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
 }
 
 /* the elements `count` asks for, when it is a constant (of 16 bits) */
-Analysed<Optional<uint32_t>> ExpressionRules::constant_count(Expression count)
+Analysed<Optional<uint64_t>> ExpressionRules::constant_count(Expression count)
 {
-    Optional<uint32_t> bound;
+    Optional<uint64_t> bound;
     if (count.is_value_dependent())
         return bound;
     auto constant = ConstantExpressionRules(context).evaluate_operand(
@@ -721,7 +721,7 @@ Analysed<Optional<uint32_t>> ExpressionRules::constant_count(Expression count)
         common::Int128 elements =
             context.integer_of(**constant, context.size_type());
         if (elements >= 0 && elements <= UINT16_MAX)
-            bound = static_cast<uint32_t>(elements);
+            bound = static_cast<uint64_t>(elements);
     }
     return bound;
 }
@@ -790,7 +790,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                                                    &items) &&
                     items.empty();
         }
-        Optional<uint32_t> bound;
+        Optional<uint64_t> bound;
         const bool braced = parts.form == NewInitializerForm::Braced;
         if (parts.count && (!empty || (c && braced))) {
             auto constant = constant_count(*parts.count);

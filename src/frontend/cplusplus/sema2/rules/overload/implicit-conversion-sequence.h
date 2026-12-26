@@ -58,7 +58,7 @@ struct ConversionSequence {
     /* [over.ics.rank]/3.1: a list converted to a std::initializer_list */
     bool to_initializer_list = false;
     /* ... converted to an array: how many elements it initializes */
-    Optional<uint32_t> listed;
+    Optional<uint64_t> listed;
     /* the type converted to: the parameter's, cv-unqualified, or the
        type a reference refers to */
     Type target = Type::fundamental(FundamentalType::Void);

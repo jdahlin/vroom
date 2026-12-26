@@ -336,7 +336,7 @@ Expression made_string_literal(Context &context, Location at, const char *text,
     Type element =
         Type::fundamental(FundamentalType::Char).qualified({.const_ = true});
     return new (context) StringLiteralExpression(
-        at, context.array_of(element, Optional<uint32_t>(units.count + 1)),
+        at, context.array_of(element, Optional<uint64_t>(units.count + 1)),
         units);
 }
 

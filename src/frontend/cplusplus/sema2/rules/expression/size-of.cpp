@@ -238,11 +238,10 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     /* [ext:clang_datasizeof] a class's data size ([abi:layout]) */
     if (auto c = type.as_class(); c && data_size)
         value = c->data_size();
-    if (value > UINT32_MAX)
-        return context.not_yet(at, "expr.sizeof", "a size of 4 GiB or more");
+    if (value >= SizeOf::limit)
+        return context.not_yet(at, "expr.sizeof", "a size this large");
     return new (context) SizeOf(written, Type::fundamental(context.size_type()),
-                                static_cast<uint32_t>(value), alignof_,
-                                measured, operand, vendor);
+                                value, alignof_, measured, operand, vendor);
 }
 
 /* clang: "invalid application of 'sizeof' to an incomplete type 'S'", and

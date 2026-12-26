@@ -640,7 +640,7 @@ Analysed<Expression> InitializationRules::element_from(Type element,
    (`braced` false) a parenthesized one's: an ArrayInitialization of the
    elements given, then the initializer of each element after them */
 Analysed<Expression>
-InitializationRules::new_array_list(Type element, Optional<uint32_t> bound,
+InitializationRules::new_array_list(Type element, Optional<uint64_t> bound,
                                     const ScratchFrame<Expression> &clauses,
                                     bool braced, Location at)
 {

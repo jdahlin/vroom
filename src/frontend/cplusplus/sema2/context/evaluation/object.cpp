@@ -1737,8 +1737,8 @@ static bool holds_value(const Context &context, const ConstantView &from,
     auto size = static_cast<uint32_t>(context.pointer_layout().size);
     if (found.kind != ValuePlace::Kind::Reference &&
         found.kind != ValuePlace::Kind::VirtualTablePointer)
-        size = static_cast<uint32_t>(context.layout(found.type)->size) *
-               found.count;
+        size = static_cast<uint32_t>(context.layout(found.type)->size *
+                                     found.count);
     const uint8_t *mask = from.mask + found.offset;
     if (found.member)
         return bit_field_bits(mask, *found.member) ==
@@ -1791,8 +1791,8 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
         uint32_t size = bytes;
         if (found.kind != ValuePlace::Kind::Reference &&
             found.kind != ValuePlace::Kind::VirtualTablePointer)
-            size = static_cast<uint32_t>(context.layout(found.type)->size) *
-                   found.count;
+            size = static_cast<uint32_t>(context.layout(found.type)->size *
+                                         found.count);
         if (!holds_value(context, from, found)) {
             (void)stated(at, "subobject is not initialized");
             return false;

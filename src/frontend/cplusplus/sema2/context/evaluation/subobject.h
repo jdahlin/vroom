@@ -45,7 +45,7 @@ struct FoundSubobject {
        many it has (any other object: itself, one, [expr.add]/4's note; none
        known: an array of unknown bound) */
     uint32_t first = 0;
-    Optional<uint32_t> count = 1U;
+    Optional<uint64_t> count = 1U;
     /* the number of its own first union */
     uint32_t union_ = 0;
     /* the union members on the way to it (ConstantAddress::union_path) */
@@ -102,7 +102,7 @@ struct ValuePlace {
     Kind kind = Kind::Scalar;
     uint32_t offset = 0;
     Type type;
-    uint32_t count = 1;
+    uint64_t count = 1;
     Optional<DataMember> member;
     bool is_mutable = false;
 };
@@ -182,9 +182,9 @@ bool each_value(const Context &context, Type type, uint32_t offset,
                                     .count = array->bound(),
                                     .is_mutable = is_mutable});
         auto layout = context.layout(element);
-        for (uint32_t i = 0; layout && i < array->bound(); i++)
+        for (uint64_t i = 0; layout && i < array->bound(); i++)
             if (!each_value(context, element,
-                            offset + i * static_cast<uint32_t>(layout->size),
+                            offset + static_cast<uint32_t>(i * layout->size),
                             view, unions, is_mutable, visit))
                 return false;
         return true;

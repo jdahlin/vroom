@@ -445,19 +445,23 @@ struct Storage {
         /* SizeOf: the result, and what was measured: a type-id's type, or
            the unevaluated operand (of_expression) */
         struct Measured {
-            uint32_t value;
+            /* (its low bits and, below, the others) */
+            uint32_t low;
             union {
                 StoredType type;
                 ExpressionIndex operand;
             } of;
+            uint32_t high : 27 = 0;
             bool alignof_ : 1;
             bool of_expression : 1;
             /* [ext:gnu_alignof_expression] written __alignof__ */
             bool vendor : 1;
             /* [expr.sizeof]/5: sizeof...(what), a pack */
             bool pack : 1 = false;
-            /* ... whose elements are counted, `value` */
+            /* ... whose elements are counted, the result */
             bool counted : 1 = false;
+            /* (a result of more bits has no record) */
+            static constexpr uint64_t limit = uint64_t{1} << 59;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */

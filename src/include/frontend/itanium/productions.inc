@@ -313,6 +313,8 @@ ITANIUM_TERMINAL(TrRethrow, "tr")
 ITANIUM_TERMINAL(TiTypeidType, "ti")
 ITANIUM_TERMINAL(TeTypeidExpression, "te")
 ITANIUM_TERMINAL(DnDestructorName, "dn")
+/* (name)(arguments), without argument-dependent lookup */
+ITANIUM_TERMINAL(CpParenthesizedCall, "cp")
 /* a designated member of a braced list */
 ITANIUM_TERMINAL(DiDesignatedMember, "di")
 ITANIUM_TERMINAL(ScStaticCast, "sc")

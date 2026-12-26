@@ -64,6 +64,38 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: `&object == __start_section` is folded to false
+- **Symptom**: a comparison with the address of an array of unknown bound was false at compile time, so a section's first object was not where
+  `__start_` said.  All levels and targets.
+- **Reduced**: `cxx/run/address-of-array-of-unknown-bound.cpp`; found while writing a test for another fix.
+- **Root cause**: two different objects were taken to have different addresses, except two arrays of unknown bound; one such array is enough, as is
+  an array of no elements.
+- **Why nothing caught it**: the only test compared `__start_` with `__stop_`.
+- **Fix and test**: `Evaluator::pointer_comparison`, clang's rule.  The program exits with 1 without it.
+- **Class**: a fold whose exception was written for the one case that had been seen.
+- **Structure**: none known.
+
+### 2026-12-26 C++: `(f<T>)(t)` in a template finds functions in t's namespace
+- **Symptom**: a dependent call whose callee is in parentheses called a better match from the argument's namespace.  All levels and targets.
+- **Reduced**: `cxx/run/parenthesized-callee-in-template.cpp` (`better_by_argument`); found by quiche's tests in Chromium, whose symbols were wrong too.
+- **Root cause**: [basic.lookup.argdep]/1 applies to an unqualified name only.  The parentheses were gone once the call was dependent, and
+  the instantiation searched as for `f<T>(t)`.
+- **Why nothing caught it**: outside templates the parentheses were seen; no test had them inside one.
+- **Fix and test**: `DependentCallee::ParenthesizedName` on the call, mangled `cp`.  `better_by_argument` gives 2 without it.
+- **Class**: what the source said is dropped before its last reader.
+- **Structure**: a dependent expression keeps all of its form that a rule of instantiation or mangling reads.
+
+### 2026-12-26 C++: the base's constructor template instead of the class's own
+- **Symptom**: with `using Base::Base` and a constructor template of the same form in both classes, `Derived d(x)` called the base's from the
+  second time on, or where the one argument is of class type.  All levels and targets.
+- **Reduced**: `cxx/run/inherited-constructor-or-own-template.cpp`; found by Chromium's `sequence_bound_unittest`.
+- **Root cause**: a shortcut skips the templates when a function that is no template matches exactly.  An inherited specialization of an earlier
+  pass counted as such a function.
+- **Why nothing caught it**: tests had constructors inherited or of their own, not both of one form.
+- **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
+- **Class**: a shortcut that decides by a list which holds more than its rule is about.
+- **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
+
 ### 2026-12-26 Volatile accesses are dropped: discarded reads, record copies
 - **Symptom**: `volatile S *p; p->n;` makes no load; nor do `(void)v;`, `k, v;`, `k ? v : w;`, `for (;; v)`, in C++ at every level.
   In C, `*p;` of a volatile record or `_Complex` makes none, nor in `c ? *p : *q;`, `c, *p;` and `({ *p; });`; `x = *p;` none

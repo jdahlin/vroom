@@ -1630,9 +1630,13 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
         "vpblendmq",
         "vblendmps",
         "vblendmpd",
-        /* AVX-512 IFMA; the VEX form is asked for with {vex} */
+        /* AVX-512 IFMA and VNNI; the VEX form is asked for with {vex} */
         "vpmadd52luq",
         "vpmadd52huq",
+        "vpdpbusd",
+        "vpdpbusds",
+        "vpdpwssd",
+        "vpdpwssds",
     });
 
     for (const auto &xop : o) {
