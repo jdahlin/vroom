@@ -12,6 +12,7 @@
 #include <array>
 #include "driver-internal.h"
 #include "common/span.h"
+#include "port/fd.h"
 
 namespace driver
 {

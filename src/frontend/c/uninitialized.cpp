@@ -1266,10 +1266,10 @@ static const char *uninitialized_zero_initializer_text(cc::Context *c,
     if (k >= cc::AstTypeBfloat16 && k <= cc::AstTypeFloat128)
         return " = 0.0";
     if (k == cc::AstTypeBool &&
-        pp::macro_id_is_defined(c->p, common::intern_cstr("false")))
+        pp::macro_id_is_defined(c->p, port::intern_cstr("false")))
         return " = false";
     if (k == cc::AstTypePointer &&
-        pp::macro_id_is_defined(c->p, common::intern_cstr("NULL")))
+        pp::macro_id_is_defined(c->p, port::intern_cstr("NULL")))
         return " = NULL";
     if (k == cc::AstTypeChar || k == cc::AstTypeSignedChar ||
         k == cc::AstTypeUnsignedChar)

@@ -289,16 +289,15 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
 
                 for (uint32_t i = 0; i < nops; i++)
                     if (op[i].name &&
-                        common::intern_ents[op[i].name].len == len &&
-                        !memcmp(common::intern_ents[op[i].name].s, p + 1, len))
+                        port::intern_ents[op[i].name].len == len &&
+                        !memcmp(port::intern_ents[op[i].name].s, p + 1, len))
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
                         const Label *lb = &c->labels[a->labels[k]];
 
-                        if (common::intern_ents[lb->name].len == len &&
-                            !memcmp(common::intern_ents[lb->name].s, p + 1,
-                                    len))
+                        if (port::intern_ents[lb->name].len == len &&
+                            !memcmp(port::intern_ents[lb->name].s, p + 1, len))
                             idx = static_cast<int>(nops + nplus + k);
                     }
                 if (idx < 0)

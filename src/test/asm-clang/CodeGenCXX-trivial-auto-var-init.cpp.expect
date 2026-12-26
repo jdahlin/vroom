@@ -1,4 +1,4 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: the C++ front end does not handle a declaration the parser kept as tokens yet
+vcc: reject
+verdict: we-reject
+error: expected ';' after the expression ([stmt.expr])

@@ -33,10 +33,10 @@ constexpr std::array exceptions = {
     Exception{.path = "src/common/digest-xxh3.cpp",
               .places = 6,
               .why = "a digest, XXH3"},
-    Exception{.path = "src/common/intern.cpp",
+    Exception{.path = "src/port/intern.cpp",
               .places = 2,
               .why = "the identifier table's, on the CPU's crc32c"},
-    Exception{.path = "src/include/common/intern.h",
+    Exception{.path = "src/include/port/intern.h",
               .places = 1,
               .why = "the identifier table's, on the CPU's crc32c"},
 };

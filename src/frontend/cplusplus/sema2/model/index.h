@@ -115,6 +115,7 @@ using TemplateParameterIndex = Index<TemplateParameterTag>;
 struct ObligationTag;
 using ObligationIndex = Index<ObligationTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
+using RareFunctionIndex = Index<struct RareFunctionTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;

@@ -559,9 +559,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     }
     /* -fvir-map, -fvir-probe, -fvir-map-function (doc/OPTIMIZATION.md) */
     const cc::VirAids *aid = &e->unit->options->vir_aid;
-    const common::Vident *name =
-        &common::intern_ents[SymbolInfo::of(e->compile_context, sym, false)
-                                 .name_id];
+    const port::Vident *name =
+        &port::intern_ents[SymbolInfo::of(e->compile_context, sym, false)
+                               .name_id];
     bool selected =
         !aid->map_function || (strlen(aid->map_function) == name->len &&
                                !memcmp(aid->map_function, name->s, name->len));

@@ -130,7 +130,7 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
             static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
             static_cast<uint64_t>(sys) << 15 | nfile);
 
-    h = common::hash_combine(h, common::intern_hash(spath, sl));
+    h = common::hash_combine(h, port::intern_hash(spath, sl));
     return common::atomic_table_get(
         pp::header_cache_key_table, PP_HEADER_CACHE_KEY_TABLE_BITS, h,
         1u << PP_HEADER_CACHE_KEY_TABLE_BITS,

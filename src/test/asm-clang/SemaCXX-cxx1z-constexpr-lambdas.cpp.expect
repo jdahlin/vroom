@@ -1,6 +1,6 @@
 clang: reject
 vcc: reject
 verdict: other-lines
-error: expected a declarator ([dcl.decl])
+error: constexpr function's 1st parameter type 'test_constexpr_checking::ns1::NonLit' is not a literal type [dcl.constexpr]
 reference lines: 17 26 39 60 61 79 100 124 132 194
-our lines: 43 60 61 100 124 132
+our lines: 26 60 61 79 100 124 132 194

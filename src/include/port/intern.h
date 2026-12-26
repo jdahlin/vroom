@@ -1,5 +1,5 @@
-#ifndef VCC_COMMON_INTERN_H
-#define VCC_COMMON_INTERN_H
+#ifndef VCC_PORT_INTERN_H
+#define VCC_PORT_INTERN_H
 /*
  * Identifier interning, shared by all threads.
  *
@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-namespace common
+namespace port
 {
 
 struct Vident {
@@ -26,7 +26,7 @@ struct Vident {
 };
 
 /* the interned identifiers, indexed by id (do not hold across inserts) */
-extern common::Vident *intern_ents;
+extern port::Vident *intern_ents;
 
 /* the names that take ids 1..n, in order: call before the first vintern_init */
 void intern_preset(const char *const *names, size_t n);
@@ -49,14 +49,14 @@ uint32_t intern_count();
  * inline, so a hit compares two words in L1 and touches neither the shared
  * table nor the spelling.  Hashes agree with vintern_hash().
  */
-} // namespace common
+} // namespace port
 #include "common/attributes.h"
 #include "port/crc32c.h"
-namespace common
+namespace port
 {
-} // namespace common
+} // namespace port
 #include <string.h>
-namespace common
+namespace port
 {
 
 /* identifier ids are below 1 << VINTERN_ID_BITS: tables indexed by id are sized by it */
@@ -71,7 +71,7 @@ struct InternCache {
     } e[1u << VINTERN_CACHE_BITS];
 };
 
-common::InternCache *intern_local();
+port::InternCache *intern_local();
 
 #ifdef VLEX_STATS
 extern unsigned long vlex_stat[512];
@@ -89,8 +89,8 @@ static inline VALWAYS_INLINE void intern_words16(const char *s, size_t len,
 {
     memcpy(w0, s, 8);
     memcpy(w1, s + 8, 8);
-    *w0 &= common::intern_wmask[len][0];
-    *w1 &= common::intern_wmask[len][1];
+    *w0 &= port::intern_wmask[len][0];
+    *w1 &= port::intern_wmask[len][1];
 }
 
 /* the first 16 bytes of s, zero past len (s readable to s[16]) */
@@ -103,11 +103,11 @@ static inline VALWAYS_INLINE void intern_words(const char *s, size_t len,
     } else {
         selected = 16;
     }
-    common::intern_words16(s, selected, w0, w1);
+    port::intern_words16(s, selected, w0, w1);
 }
 
 /* s must be readable to s[16]; no data-dependent branch for len <= 16 */
-static inline VALWAYS_INLINE uint32_t intern_fast(common::InternCache *c,
+static inline VALWAYS_INLINE uint32_t intern_fast(port::InternCache *c,
                                                   const char *s, size_t len)
 {
     uint64_t w0 = 0, w1 = 0;
@@ -115,9 +115,9 @@ static inline VALWAYS_INLINE uint32_t intern_fast(common::InternCache *c,
 
     if (len > 16) [[unlikely]] {
         VI_STAT(2);
-        return common::intern_long(s, len);
+        return port::intern_long(s, len);
     }
-    common::intern_words16(s, len, &w0, &w1);
+    port::intern_words16(s, len, &w0, &w1);
     h = vcrc32c_two((uint32_t)len, w0, w1) * 0x9E3779B1u;
     {
         decltype(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
@@ -127,12 +127,12 @@ static inline VALWAYS_INLINE uint32_t intern_fast(common::InternCache *c,
         if (((e->w0 ^ w0) | (e->w1 ^ w1)) == 0)
             return e->id;
         VI_STAT(1);
-        e->id = common::vintern(s, len, h);
+        e->id = port::vintern(s, len, h);
         e->w0 = w0;
         e->w1 = w1;
         return e->id;
     }
 }
 
-} // namespace common
+} // namespace port
 #endif

@@ -38,7 +38,7 @@
 #include <time.h>
 
 #include "frontend/pp/dircache.h"
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/fail.h"
 #include "frontend/lex/keywords.h"
 #include "frontend/pp/pp.h"

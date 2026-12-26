@@ -17,6 +17,7 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <stdint.h>
 
 #include "common/vector.h"
@@ -155,6 +156,12 @@ bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
 /* the descriptor bits (builder.h's VIR_ASM_STAND_IN) of an operand bound to
    general register reg when the allocator may not hold reg, 0 when it may */
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
+/* ... of one bound to vector register reg */
+uint32_t asm_vector_stand_in_bits(vir::Target target, uint32_t reg);
+/* the number of the vector register a register variable's name has, none if
+   it names no such register */
+std::optional<uint32_t> asm_vector_register(vir::Target target,
+                                            const char *name);
 /* [impl.clang] whether a letter of constraint takes an inline asm's integer
    constant value, of a type of bits bits (_Bool: 1), as an immediate; printed:
    what its text has, the bits sign-extended (an unsigned type's too), or for
@@ -536,6 +543,9 @@ class FunctionBuilder
     /* p as a constant when it is a slot's or symbol's address and a known
        offset, else p */
     Value constant_address(Value p) const;
+    /* whether p is a number made a pointer and known offsets from it
+       (&((T *)0)->member), and that address */
+    bool pointer_number(Value p, uint64_t &number) const;
     bool constant_offset(Value v, uint64_t &bytes) const;
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);

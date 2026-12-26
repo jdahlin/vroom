@@ -153,7 +153,7 @@ CC_PRIVATE VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
     uint32_t s = 0;
 
     if (c->o->target != pp::PpLinuxX8664 ||
-        memcmp(common::intern_ents[id].s, "__builtin_ms_va_list", 20))
+        memcmp(port::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
     if (c->dr_on) [[unlikely]]
         cc::replay_pragma_log(

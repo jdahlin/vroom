@@ -15,6 +15,7 @@
 #include <array>
 #include "common/hash.h"
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include "port/clock.h"
 #include "port/resources.h"
 #include "port/sync.h"
@@ -24,7 +25,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "frontend/lex/lex.h"
 #include "port/darwin/pmc.h"
 #include "port/performance-counters.h"
@@ -178,7 +179,7 @@ static int lextest_bench(int nthr, const char *list)
         cpu += lextest_cpu_time[static_cast<size_t>(i)];
     printf("%u files, %.1f MB, %.2f M tokens, %u identifiers\n",
            lextest_paths.size(), lextest_total_bytes / 1e6,
-           lextest_total_tokens / 1e6, common::intern_count());
+           lextest_total_tokens / 1e6, port::intern_count());
     printf("wall %.1f ms with %d threads (%.2f GB/s), cpu %.1f ms (%.2f GB/s "
            "per core)\n",
            wall * 1e3, nthr, lextest_total_bytes / wall / 1e9, cpu * 1e3,
@@ -299,9 +300,9 @@ static int lextest_identifier_check(const char *list)
                 continue;
             n++;
             l = lex::token_spell(f->src, t, buf);
-            if (!t->id || t->id > common::intern_count() ||
-                common::intern_ents[t->id].len != l ||
-                memcmp(common::intern_ents[t->id].s, buf, l)) {
+            if (!t->id || t->id > port::intern_count() ||
+                port::intern_ents[t->id].len != l ||
+                memcmp(port::intern_ents[t->id].s, buf, l)) {
                 if (bad++ < 10)
                     fprintf(stderr, "%s: token %u '%.*s' has id %u\n",
                             lextest_paths[i], j, static_cast<int>(l), buf,
@@ -310,7 +311,7 @@ static int lextest_identifier_check(const char *list)
         }
     }
     printf("%zu identifiers, %zu bad ids, %u distinct\n", n, bad,
-           common::intern_count());
+           port::intern_count());
     return bad != 0;
 }
 
@@ -360,14 +361,14 @@ static constexpr common::CmdlibOption lextest_options[] = {
 int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
-        common::cmdlib_print_help("Usage: lextest COMMAND [OPTIONS] INPUT...",
-                                  lextest_options);
+        port::cmdlib_print_help("Usage: lextest COMMAND [OPTIONS] INPUT...",
+                                lextest_options);
         return 0;
     }
 
     /* P cores: E-core timings are meaningless here */
     port::thread_prefer_interactive();
-    common::intern_init();
+    port::intern_init();
     int command =
         common::cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);
     if (argc >= 3 && command == OptDump) {

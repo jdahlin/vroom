@@ -7,13 +7,12 @@
  *
  *   failure         fail.h          vjob_fail, vout_of_memory, VBUG: the one way out of a job or the process
  *   memory          region.h        bump regions over memory the caller reserved (vregion; varena is a view of it)
- *   buffers         buffer.h        vbuffer, the byte buffer of the tools (sticky failure, caller storage, a file)
+ *   buffers         buffer.h        vbuffer, the byte buffer of the tools (sticky failure, caller storage)
  *                   text-buffer.h   the emitter's fixed reservation (separate: its appends have no bounds
  *                                   check per byte and take no flag)
  *   arrays          vector.h        growable arrays over three lvalues, on the heap or in a region
  *   tables          hash-table.h    unordered_map, unordered_set, HashIndex and what threads share: the only hash tables
  *                   hash.h          the hashes of those tables (no output byte depends on them)
- *                   intern.h        the identifier table, shared by all threads (intern.c)
  *   bytes and text  bytes.h         unaligned, byte-order and alignment helpers
  *                   leb128.h        LEB128 (DWARF)
  *                   format.h        decimal and hex digits without stdio
@@ -21,16 +20,16 @@
  *                   bigint.h        fixed-width multi-limb integers
  *                   checked-arithmetic.h  overflow-checked bounds for sizes that come from input files
  *   digests         digest.h        XXH3-64, BLAKE3, SHA-256 (digest-*.c)
- *   scopes          scoped-cleanup.h  AutoFree, AutoFd, Lock, ScopeExit
+ *   scopes          scoped-cleanup.h  AutoFree, ScopeExit
  *   attributes      attributes.h    VUSE, VNONNULL for our own declarations
  *
  * `port/` is what depends on the host: job-regions.h (reservations kept from
  * one job to the next), file.h (mapping, reading, writing, path joins),
  * clock.h, performance-counters.h, stack-guard.h, crc32c.h, x86native.h,
- * task.h (the thread pool and CPU budget), darwin/.  `common/` is
- * meant to include nothing from `port/`; src/scripts/quality.py counts the includes
- * that still do (intern.c and intern.h for the CRC and the job regions,
- * text-buffer.h for a job region).
+ * task.h (the thread pool and CPU budget), sync.h (locks), intern.h (the
+ * identifier table, shared by all threads), response-files.h, darwin/.
+ * `common/` includes nothing from `port/` and does no I/O (vtest --check
+ * layering); port/failure.cpp gives fail.cpp what it needs of the host.
  *
  * Invariants a newcomer must know:
  * - The library fails in one way (fail.h).  A reservation or a table that

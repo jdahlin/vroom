@@ -239,10 +239,11 @@ inline uint32_t vir_asm_descriptor_kind(uint32_t d)
 {
     return d >> 16 & 0xff;
 }
-/* the general register the template names for descriptor d's operand */
+/* the number of the register the template names for descriptor d's operand */
 inline uint8_t vir_asm_template_register(uint32_t d)
 {
-    if (vir_asm_descriptor_kind(d) == A64AsmOperandRegister &&
+    if ((vir_asm_descriptor_kind(d) == A64AsmOperandRegister ||
+         vir_asm_descriptor_kind(d) == A64AsmOperandVectorRegister) &&
         (d & VIR_ASM_STAND_IN))
         return static_cast<uint8_t>(d >> 27);
     return VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));

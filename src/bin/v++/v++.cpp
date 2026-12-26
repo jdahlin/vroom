@@ -32,6 +32,7 @@
 #include "port/fd.h"
 #include "driver/options-help.h"
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
@@ -413,7 +414,7 @@ int main(int argc, char **argv)
 
     bool show_hidden = false;
     if (wants_help(argc, argv, show_hidden)) {
-        common::cmdlib_print_help(
+        port::cmdlib_print_help(
             "Usage: v++ [compiler options] INPUT | --batch LIST [OPTIONS]",
             vxx_options);
         driver::compiler_options_print(show_hidden);

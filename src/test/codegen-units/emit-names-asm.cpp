@@ -7,7 +7,7 @@ namespace codegen
 {
 
 } // namespace codegen
-common::Vident *common::intern_ents;
+port::Vident *port::intern_ents;
 namespace codegen
 {
 namespace
@@ -16,11 +16,11 @@ struct Legacy {
     const char *name;
     int reg;
 };
-std::array<common::Vident, 2> names;
+std::array<port::Vident, 2> names;
 void setname(const char *s)
 {
     size_t n = strlen(s);
-    names[1] = common::Vident{.s = s, .len = static_cast<uint32_t>(n)};
+    names[1] = port::Vident{.s = s, .len = static_cast<uint32_t>(n)};
     memcpy(&names[1].w0, s, std::min<size_t>(n, 8));
     if (n > 8)
         memcpy(&names[1].w1, s + 8, n - 8);
@@ -61,7 +61,7 @@ int test_main()
     /* Preserve existing atoi-based acceptance of suffixes on numbered names. */
     assert(x64_asm_register_find("r8junk") == R8 && x64_asm_register_find("xmm") == Xmm0);
 
-    common::intern_ents = names.data();
+    port::intern_ents = names.data();
     assert(!CODEGEN_IDENTIFIER_IS(0, "main"));
     setname("main"); assert(CODEGEN_IDENTIFIER_IS(1, "main") && !CODEGEN_IDENTIFIER_IS(1, "mains"));
     setname("setjmp"); assert(CODEGEN_IDENTIFIER_IS(1, "setjmp") && !CODEGEN_IDENTIFIER_IS(1, "longjmp"));

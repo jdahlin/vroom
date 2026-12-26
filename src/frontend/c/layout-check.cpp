@@ -2,6 +2,7 @@
 #include <array>
 #include "cc-internal.h"
 #include "common/span.h"
+#include "port/file.h"
 
 namespace cc
 {
@@ -59,13 +60,9 @@ static void layout_check_fields(cc::Context *c, common::Buffer *o,
 
 CC_PRIVATE void layout_check(cc::Context *c)
 {
-    char *storage = static_cast<char *>(malloc(1 << 20));
-    common::Buffer o;
+    common::Buffer o = {};
     std::array<char, 512> rn;
 
-    if (!storage)
-        common::out_of_memory();
-    common::buffer_fd(&o, storage, 1 << 20, c->o->outfd);
     common::buffer_format_append(&o, "\n/* vcc layout checks */\n");
     for (uint32_t i = 0; i < c->types.ntag; i++) {
         const cc::Tag *r = &c->types.tags[i];
@@ -174,8 +171,9 @@ CC_PRIVATE void layout_check(cc::Context *c)
             CC_IDENTIFIER(s->name), static_cast<long long>(s->val),
             CC_IDENTIFIER(s->name), tn);
     }
-    common::buffer_flush(&o);
-    free(o.p);
+    if (!port::file_write_all(c->o->outfd, o.p, o.n))
+        common::job_fail_errno("write error");
+    common::buffer_release(&o);
 }
 
 } // namespace cc
