@@ -1313,10 +1313,11 @@ bool Lowering::stores_each_element(Type type, Expression initializer)
     auto array = type.as_array();
     if (!array)
         return scalar_of(type) && !held_in_memory(type);
+    if (initializer.kind() != ExpressionKind::Aggregate) /* (a string's copy) */
+        return false;
     uint32_t given = initializer.argument_count();
-    if (initializer.kind() != ExpressionKind::Aggregate || !given ||
-        (array->bound() > given &&
-         is_zero_initializer(initializer.argument(given - 1))))
+    if (!given || (array->bound() > given &&
+                   is_zero_initializer(initializer.argument(given - 1))))
         return false;
     bool each = true;
     for (Expression element : initializer.arguments())

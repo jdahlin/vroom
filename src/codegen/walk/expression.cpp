@@ -2831,9 +2831,9 @@ CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
         e->volatile_untag_depth -= is_volatile;
         /* the value is the field's: the low bits of the one at rs */
         CodegenLvalue low = {.kind = CodegenLvalueRegister,
+                             .register_number = static_cast<uint8_t>(rs),
                              .is_bitfield = l->is_bitfield,
                              .is_signed = l->is_signed,
-                             .register_number = static_cast<uint8_t>(rs),
                              .align = 8,
                              .width = l->width};
         CodegenValue result = walk_bitfield_load_t<Target>(e, &low, t);

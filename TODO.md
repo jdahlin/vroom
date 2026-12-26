@@ -1526,6 +1526,8 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   use wider accesses.  Validate: `volatile` in `src/test/asm-shape/volatile-record-large.c`.
 - `(*s)++` on a volatile `_Complex` stores only the real part, the one it changes; clang stores both.  Validate:
   `src/test/volatile/wide-values.c`.
+- `return ++s->f` on a volatile `_Bool` bit-field reads its unit twice before the store, as clang 23 does at `-O0` to
+  `-O2`; gcc reads it once.  Validate: `src/test/volatile/access.c`.
 
 ## MSVC target, from CodeRabbit on PR 1391 (2026-12-15)
 - `__vectorcall` is parsed and dropped (frontend/c/attribute.cpp): the function keeps the default convention, so it does
