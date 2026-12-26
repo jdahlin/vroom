@@ -1390,7 +1390,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     uint32_t named = callee->a;
     bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
     /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
-    if (direct && n == 3 && in->type == vir::Type::I64 &&
+    if (direct && n == 3 &&
+        (in->type == vir::Type::I64 || in->type == vir::Type::Ptr) &&
         !strcmp(symbol_name(named), "memcpy")) {
         const uint64_t to = values_[args[0]].lo;
         values_[id] = {.lo = to};

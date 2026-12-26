@@ -451,15 +451,16 @@ struct Storage {
                 StoredType type;
                 ExpressionIndex operand;
             } of;
+            /* (bit-fields of one type: of several, Microsoft packs none) */
             uint32_t high : 27 = 0;
-            bool alignof_ : 1;
-            bool of_expression : 1;
+            uint32_t alignof_ : 1;
+            uint32_t of_expression : 1;
             /* [ext:gnu_alignof_expression] written __alignof__ */
-            bool vendor : 1;
+            uint32_t vendor : 1;
             /* [expr.sizeof]/5: sizeof...(what), a pack */
-            bool pack : 1 = false;
+            uint32_t pack : 1 = 0;
             /* ... whose elements are counted, the result */
-            bool counted : 1 = false;
+            uint32_t counted : 1 = 0;
             /* (a result of more bits has no record) */
             static constexpr uint64_t limit = uint64_t{1} << 59;
         };

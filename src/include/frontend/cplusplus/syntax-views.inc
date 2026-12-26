@@ -8285,7 +8285,6 @@ struct MemberDeclaratorWithParts : SyntaxExtra<MemberDeclaratorWithParts> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
-    AttributeSpecifierSeq attribute_specifier_seq() const;
     BraceOrEqualInitializer brace_or_equal_initializer() const;
     PureSpecifier pure_specifier() const;
     RequiresClause requires_clause() const;
@@ -13974,11 +13973,6 @@ inline SyntaxRange<MemberDeclarator> MemberDeclaratorList::member_declarators() 
 inline bool MemberDeclaratorWithParts::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::MemberDeclarator;
-}
-
-inline AttributeSpecifierSeq MemberDeclaratorWithParts::attribute_specifier_seq() const
-{
-    return first<AttributeSpecifierSeq>();
 }
 
 inline BraceOrEqualInitializer MemberDeclaratorWithParts::brace_or_equal_initializer() const
