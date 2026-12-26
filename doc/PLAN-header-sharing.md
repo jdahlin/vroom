@@ -18,12 +18,15 @@ Simplicity first, then speed, each held by a test:
    second mechanism (threads over sealed tables) is built only if HS6's numbers ask for it.
 3. **No list of state.**  Nothing in this plan enumerates the members of `Storage`, `Context`
    or the parser.  A step that would need such a list is the wrong step.
-4. **No option that tunes.**  No environment variables, no levels.  A file takes the prefix
+4. **Outside the analysis.**  `sema2/` learns no word of this: no prefix, no hidden file, no
+   sharing.  The front end offers a small interface (below) and vbuild holds the mechanism
+   and every policy.  Decided by the owner, 2026-12-26.
+5. **No option that tunes.**  No environment variables, no levels.  A file takes the prefix
    or is compiled alone, and vbuild says which and why.
-5. **A fallback is a compile without the prefix**, never another meaning.
-6. **Every step has an identity test and a number**, and a compile without a prefix costs no
+6. **A fallback is a compile without the prefix**, never another meaning.
+7. **Every step has an identity test and a number**, and a compile without a prefix costs no
    more than today: the front end's instruction gate, +0.5 %.
-7. **Not built unless measured to pay:** early instantiation at the boundary, lowering that
+8. **Not built unless measured to pay:** early instantiation at the boundary, lowering that
    skips the prefix, a prefix of project headers, an image on disk.
 
 ## HS0. What a file costs today.  Status: measured (2026-12-26).
@@ -54,128 +57,148 @@ instructions only.
 The number to beat, per file, is therefore the whole front end on its headers, and the floor
 is about 5 M instructions plus what the file itself uses.
 
-## HS1. The stop.  Status: not started.
+## Where the code is
+
+| | In the front end (`frontend/pp`, `frontend/cplusplus`) | In vbuild |
+|---|---|---|
+| The stop | a callback when the files of `-include` are analysed and the main file is not yet entered (I1) | what happens there: a fork, and the job's new names |
+| The prefix | nothing: it is `-include P` | which headers, per group of compiles; making P; dropping a header that does not fit |
+| Staleness | the files a compile read and asked for (I3) | the key of a group, the check before each fork, ending a server |
+| The include check | the files a unit's code depended on (I2) and the files its includes named (I3) | the comparison, the verdict, the compile again without a prefix |
+| Reports | | which files took the prefix, which did not and why, times |
+
+So the front end has no `-fcxx-prefix=` option, no hidden declarations and no "not
+transparent" error.  It compiles `-include P x.cpp` as always and answers three questions.
+
+## The interface
+
+All of it is in `include/frontend/cplusplus/compile.h` and `include/frontend/pp/pp.h`, set
+through the driver's `Environment`; a compile that sets none of it runs today's code.
+
+- **I1. Boundary.**  `boundary(job)`: called once, when every declaration of the
+  command line's `-include` files is analysed, the analysis is at rest and the main file has
+  not been opened.  The callee may give the job another main file, output, depfile and
+  debug name before it returns.  It is called in the process and on the thread of the
+  compile, so a fork inside it continues the compile in the child.
+- **I2. Depended-on files.**  `depends_on(file)`: called, once per file, for a file whose
+  declaration the analysis chose (a name found, the function or specialization a call or
+  an id selected, the definition that made a class complete) or whose macro the
+  preprocessor expanded or tested, from the boundary on.  It reports; it decides nothing.
+  In `sema2/` this is one function on `Context` that takes a declaration, called where
+  those four choices are made, and a bit per file so that the second call is a test.
+- **I3. Files.**  What the preprocessor already keeps for `-MD`, as a query: the files read
+  or skipped by a guard, in order, with who included each (`dependency_note`,
+  `location_included_from`), and the count at the boundary; new, the paths asked for and
+  not found.
+
+I2 is not specific to prefixes: it is "what did this compile read", which a check for
+unused includes, vref and a later cache per header need as well, and which the research
+found missing (its section 6, row 10).
+
+What the interface rules out: anything that needs the analysis' tables shared between
+compiles in one address space.  Outside the analysis there is the process boundary and
+nothing finer, so the mechanism is a fork, and a host without one (Windows) shares nothing
+until that is decided again (HS6).
+
+## HS1. The boundary (I1).  Status: not started.
 
 The analysis is already a loop over top-level declarations
-(`sema2/rules/basic/translation-unit.cpp`: `sequence_declaration` per declaration, then
-`end_of_translation_unit`), and the parser still has the two halves
-(`Parser::prefix_declarations`, then `translation_unit` with `unit_begun`), as the
-preprocessor has `pp::main_enter`.  What is missing is the driver between them.
+(`sema2/rules/basic/translation-unit.cpp`), the parser still has its two halves
+(`Parser::prefix_declarations`, then `translation_unit` with `unit_begun`) and the
+preprocessor `pp::main_enter`.  What is missing is the driver between them
+(`frontend/cplusplus/driver/compile.cpp`) and two calls on `Analysis` in place of
+`translation_unit()`: the declarations so far, and the end.  A compile without a callback is
+the same two calls, so there is one path.
 
-- `-fcxx-prefix=P`: preprocess and parse P's declarations, analyse them, call a boundary
-  hook, enter the main file, parse and analyse the rest, end the unit, lower.  One process,
-  nothing shared yet.
-- `Analysis` gets the two calls this needs (`declarations(range)`, `finish()`) in place of
-  `translation_unit()`; a compile without a prefix is the same two calls with an empty
-  first range, so there is one path.
-- At the boundary the analysis asserts it is at rest (no declaration being analysed, no
-  open scope but the global one).
-
-*Identity:* objects byte for byte those of `-include P`, over `cxx-run` with each test's own
-system includes as P, and the three cases of `src/test/cxx/prefix` at `289b103f21`; a vtest
-suite, registered.  *Number:* instructions equal to `-include P`'s within 0.1 %.
-*Risk:* a rule that reads past its declaration (the first analysis had one,
-`allocation_names_spelled`); the identity test finds it.
+*Identity:* with a callback that does nothing, and with one that only renames the main
+file, objects byte for byte those of today's `-include P`, over `cxx-run` with each test's
+own system includes as P; a registered vtest suite.  *Number:* instructions within 0.1 %.
+*Risk:* a rule that reads past its declaration; the identity test finds it.
 
 ## HS2. What a file pays after the boundary.  Status: not started.
 
-Measured, then fixed only where it shows: instructions from the boundary hook to exit for a
-file with an empty `main` on the ten-header prefix.  Today's bound from HS0 is 5.6 M with
-the headers analysed in the same process.
+Instructions from the callback to exit for a file with an empty `main` on the ten-header
+prefix; HS0's bound is 5.6 M.  Suspects: `end_of_translation_unit` (`define_used`,
+`check_used`), the tables sized by the number of declarations, `Lowering::scope`, teardown
+(a child exits without destroying what it inherited: `process_ends_after_job` exists).
+*Number:* at most 10 M; a fix is kept only if it moves that number and keeps HS1's identity.
 
-- Suspects, from the earlier attempts and the source: `end_of_translation_unit`
-  (`define_used`, `check_used`), the tables sized by the number of declarations
-  (`symbols`, `locals`, `units`, two of debug information), the walk in `Lowering::scope`,
-  teardown (a child must exit without destroying the prefix).
-- *Number:* at most 10 M instructions for the empty file; each fix is kept only if it moves
-  that number and leaves HS1's identity.
+## HS3. vbuild forks at the boundary.  Status: not started.
 
-This is where the research's "lowering by use" went: one measurement, and changes only if
-it finds something.
+`src/bin/vbuild/`: a server process per group, single-threaded, runs the group's first job
+with I1 set; in the callback it reads the next job, forks, and the child renames the job
+and returns into the compile.  vbuild itself is threaded and never holds a prefix, so it
+never forks one (the deadlock of 2026-12-21).
 
-## HS3. Fork at the boundary.  Status: not started.
+- The key of a group: the command line less the file's own names, the directory, the
+  environment the driver reads, vbuild's own binary.
+- Before each fork the server compares I3's files, read and not found, by device, inode,
+  size and mtime; on a difference it ends and vbuild starts another.
+- A prefix whose text expanded `__DATE__`, `__TIME__`, `__TIMESTAMP__` or `__BASE_FILE__`
+  is not used (I2 reports the macro's use before the boundary too, to this end).
+- A child that fails, for any reason, is compiled again alone; its diagnostics are that
+  compile's.
 
-A single-threaded process takes the first job of a group to the boundary and forks a child
-per job; the child retargets the job (main file, output, depfile, debug name) and goes on
-from HS1's hook.  vbuild starts one such process per group and sends it jobs.  This is
-`vbuild --prefix-server` of `289b103f21` (`src/bin/vbuild/server.cpp` there, about 200
-lines) with the driver's retargeting, which went with it.
+*Identity:* objects byte for byte HS1's with the same P, at `-O0` and `-O2`, one child at a
+time and six, also under ASan.  *Numbers:* Stockfish and Skia `src/core` with a given P:
+instructions, CPU with system time apart, wall at `-j 6`, a child's private dirty memory.
 
-- The server makes no threads, so the fork is safe; vbuild itself is threaded and never
-  forks with a prefix in it (that is what deadlocked on 2026-12-21).
-- Before each fork, every path the prefix asked about is checked by device, inode, size and
-  mtime; a prefix that expanded `__DATE__`, `__TIME__`, `__TIMESTAMP__` or `__BASE_FILE__`
-  is refused (the open "CS5, the rest").
-- A child that fails for any reason is compiled again alone, and its diagnostics come from
-  that compile.
+## HS4. The include check, in vbuild (I2, I3).  Status: not started.
 
-*Identity:* every object byte for byte HS1's with the same prefix, at `-O0` and `-O2`, one
-child at a time and six; also under ASan.  *Numbers:* Stockfish and Skia `src/core` with an
-explicit prefix: instructions, CPU with system time apart, wall at `-j 6`, a child's private
-dirty memory.
+When a child ends, vbuild has the files its code depended on (I2) and the files its own
+includes named (I3, after the boundary), and from the server the prefix's include graph.  A
+file is *reached* if the unit named it or a reached file includes it.  **A depended-on file
+that is not reached means the object is thrown away and the file compiled alone.**
 
-## HS4. The include check.  Status: not started.
+- Nothing is hidden and no compile fails for it: the check is a set difference after the
+  fact.  A file that falls back is compiled twice; the first analysis had 24 of 496 on Skia.
+- It covers what the earlier check listed as not checked: a lookup from an instantiation at
+  the unit's end reports its file like any other.
+- Not covered, listed: a hidden overload that is *not* chosen but makes a call ambiguous (a
+  compile error, so a fallback anyway), and a default argument a redeclaration in an
+  unreached file adds.
+- Order (a macro the unit defines before an include that a prefix header tests) stays
+  vbuild's textual scan of the unit, `scan.cpp` of `289b103f21`.
 
-Without it a file that lacks an `#include` compiles, and an overload of a header it never
-included can be chosen silently.  The preprocessor's half is in the tree and complete
-(`prefix_hide`, and the hooks that show a file when the unit includes it); the analysis'
-half is new.
-
-- A declaration made before the boundary knows its file; after the boundary a file is
-  hidden until the unit's own includes reach it.
-- **One test in one place**: where name lookup hands out what it found
-  (`NameLookup::in_scope`).  A result made only of hidden declarations, a chosen function
-  or specialization that is hidden, or a class whose completing definition is hidden, ends
-  the compile with "not transparent", and the file is compiled alone (rule 5).
-- What the first version could not see stays listed, not papered over: a default argument
-  a hidden redeclaration adds, lookups from instantiations at the unit's end.
-
-*Identity:* a case per row of PLAN-cxx-prefix.md's table of differences, each of whose
-output is that of the compile without a prefix.  *Numbers:* fallbacks on Stockfish, json
-and Skia (the first analysis: 24 of 496 on Skia, 17 of them a macro the prefix must not
-see); the check's cost in a child, under 1 %.
+*Identity:* a case per row of PLAN-cxx-prefix.md's table of differences: the build's output
+equals a build without a prefix.  *Numbers:* fallbacks on Stockfish, json and Skia; I2's
+cost, under 0.5 % of a compile with no observer set and under 1 % with one.
 
 ## HS5. vbuild chooses the prefix.  Status: not started.
 
-- A group is the compiles with the same options.  Its prefix is the headers at least ten of
-  its files reach, **system headers first**: 87 % of Skia's included lines, no project
-  context, and no row 5 (a header that makes every file emit something).  Project headers
-  are a second measurement, not part of this step.
-- Chosen in the build itself, from the compiler's own `-M` of the sources as vcc jobs; no
-  log of an earlier build and no "compiled alone once" gate, so a cold build shares.
+- A group's prefix is the headers at least ten of its files reach, **system headers
+  first**: 87 % of Skia's included lines, no project context, nothing a header makes every
+  file emit.  Project headers are a second measurement.
+- Chosen in the build itself from `-M` of the sources, run as vcc jobs; no log of an
+  earlier build and no "compiled alone once" gate, so a cold build shares.
 - The whole prefix is tried first; a header that does not fit is the one the first error's
   include chain names, and is dropped.
 
 *Identity:* `vbuild` and `ninja` build the same targets with equal defined symbols and
 sizes per object, and the programs run (Stockfish's `bench` node count).
-*Number:* cold Skia `libskia.a`, `-j 6`: at most 6.5 s, the reference point.
+*Number:* cold Skia `libskia.a`, `-j 6`: at most 6.5 s.
 
-## HS6. Decide on threads.  Status: not started.
+## HS6. Clean up, and what is not decided.  Status: not started.
 
-With HS3-HS5's numbers, one decision: build the second mechanism or stop.  Build it only if
-
-- the forks' system time is above a fifth of the build's CPU at the `-j` in use, or
-- a host without a cheap fork must share (Windows).
-
-If so, the work is section 6 of the research (tables in reserved address space, maps as
-two-level index tables, scopes with a base part, writes through one `edit`), validated by
-"objects identical to HS3's", which is why HS3 comes first and stays as the reference.
-If not, the leftovers that only threads would use (`share_from` in the lexer and parser,
-`OwnedObjects::copy_on_access`, `StableArray::share_base`) are deleted (TODO.md, R24-168).
+- The leftovers of the first design go (TODO.md, R24-168): `prefix_share`, `prefix_hide`
+  and `prefix_track` in the preprocessor (their policy is vbuild's now), `share_from` in
+  the lexer and parser, `OwnedObjects::copy_on_access`, `StableArray::share_base`.
+  `pp::main_enter` stays: I1 uses it.
+- Open for the owner, with HS3-HS5's numbers: hosts without a fork, and whether the forks'
+  system time (9-10 s of 30 on Skia with the first analysis) is worth a mechanism inside
+  the front end after all.  Nothing in HS1-HS5 depends on the answer.
 
 ## Order and size
 
-HS1 and HS2 are the spine and are small: the driver, two calls on `Analysis`, a test suite.
-HS3 is one file and the retargeting.  HS4 is the only step inside the analysis' rules.  HS5
-is `prefix.cpp` and `scan.cpp` of `289b103f21` (1,230 lines) cut to what one mode needs.
-Stop after HS3 if a child's cost is not within twice HS2's bound plus the file's own work.
+In the front end: HS1 (the driver and two calls on `Analysis`) and I2 (one function and its
+four call sites, one callback in the preprocessor).  Everything else is `src/bin/vbuild/`:
+the server (about 200 lines at `289b103f21`), the check, and `prefix.cpp` and `scan.cpp`
+(1,230 lines there) cut to what one mode needs.  Stop after HS3 if a child's cost is not
+within twice HS2's bound plus the file's own work.
 
 ## Decisions for the owner
 
-- **D1. Fork first.**  The research recommended threads over a sealed `Storage` first; with
-  simplicity as the rule, and HS0 showing nothing else to fix on the way, the fork is the
-  shorter road to the same numbers and becomes the reference the threads are tested
-  against.  It was removed twice for reasons that were not its own (vccd, the first
-  analysis).
-- **D2. Linux and macOS only until HS6.**
+- **D1. Fork, and only fork, until HS6.**  It follows from rule 4.
+- **D2. The check is after the fact** (HS4): simpler than hiding, at the price of compiling
+  a file that falls back twice.
 - **D3. System headers only until HS4 has run on three projects without a miss.**
