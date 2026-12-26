@@ -2154,29 +2154,41 @@ static char *file_read(int fd, size_t size, size_t *got)
     return b;
 }
 
-/* the file at f's path is the one f was read from, unchanged: fd open */
+/* st is of the file f was read from, unchanged */
+static bool unchanged_file(const lex::File *f, const port::FileStat &st)
+{
+    return f->modified != 0 && port::mode_is_regular(st.st_mode) &&
+           st.st_dev == f->dev && st.st_ino == f->ino &&
+           static_cast<uint64_t>(st.st_size) == f->size &&
+           static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
+                   static_cast<uint64_t>(st.st_mtim.tv_nsec) ==
+               f->modified;
+}
+
+/* the file at f's path is the one f was read from, unchanged: fd open.
+   The path is asked before it is opened: what has become a FIFO since
+   would block the open; and the open file again, as the path may have
+   changed in between. */
 static int unchanged_file_open(const lex::File *f)
 {
+    port::FileStat st = {};
+    if (port::path_stat(f->path, &st) || !lex::unchanged_file(f, st))
+        return -1;
     int fd = -1;
     do
         fd = port::file_open_read(f->path);
     while (fd < 0 && errno == EINTR);
     if (fd < 0)
         return -1;
-    port::FileStat st = {};
-    bool same = !port::file_stat(fd, &st) && f->modified != 0 &&
-                st.st_dev == f->dev && st.st_ino == f->ino &&
-                static_cast<uint64_t>(st.st_size) == f->size &&
-                static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
-                        static_cast<uint64_t>(st.st_mtim.tv_nsec) ==
-                    f->modified;
-    if (same)
+    st = {};
+    if (!port::file_stat(fd, &st) && lex::unchanged_file(f, st))
         return fd;
     port::file_close(fd);
     return -1;
 }
 
-bool file_bytes_restore(const lex::File *f)
+bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
+                        uint32_t line_end_count)
 {
     if (!f || !f->src)
         return true;
@@ -2199,23 +2211,15 @@ bool file_bytes_restore(const lex::File *f)
             b = static_cast<char *>(lex::byte_memory.allocate(
                 &lex::byte_region, size_t{f->size} + 128));
         memset(b, ' ', f->size);
+        /* (before another thread can see the text) */
+        for (uint32_t i = 0; i < line_end_count; i++)
+            if (line_ends[i] < f->size)
+                b[line_ends[i]] = '\n';
         file->text_lost = true;
     }
     memset(b + f->size, 0, 128);
     file->src = b;
     return !f->text_lost;
-}
-
-void file_lost_text_lines(const lex::File *f, const uint32_t *line_ends,
-                          uint32_t count)
-{
-    if (!f->text_lost)
-        return;
-    /* const_cast: the blanks file_bytes_restore put there */
-    char *text = const_cast<char *>(f->src);
-    for (uint32_t i = 0; i < count; i++)
-        if (line_ends[i] < f->size)
-            text[line_ends[i]] = '\n';
 }
 
 /* open + read: the file's bytes in this thread's arena, false if unreadable */
@@ -2289,7 +2293,7 @@ void file_tokens_restore(const lex::File *f)
     if (!f->tok)
         return;
     /* (they are lexed from its bytes) */
-    lex::file_bytes_restore(f);
+    lex::file_bytes_restore(f, nullptr, 0);
     VLOCK(lex::restore_lock);
     if (!lex::token_memory.stale(f->tok))
         return;

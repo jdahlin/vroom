@@ -49,7 +49,9 @@ static void sarif_artifact_append(common::Buffer *b, const char *name,
     free(u.p);
 }
 
-/* the presumed line and the code point column (1-based) of loc */
+/* the presumed line and the code point column (1-based) of loc; column 0
+   where the file's text is lost (lex::File::text_lost), so that there are
+   no code points to count */
 static bool sarif_position_find(diag::Engine *engine, uint32_t loc,
                                 const char **name, uint32_t *nl, uint32_t *line,
                                 uint32_t *ucol)
@@ -60,6 +62,10 @@ static bool sarif_position_find(diag::Engine *engine, uint32_t loc,
     if (loc == UINT32_MAX || !diag::location_is_valid(engine, loc, &e) ||
         !diag::location_presumed(engine, loc, name, nl, line, &col))
         return false;
+    if (e.lex_file->text_lost) {
+        *ucol = 0;
+        return true;
+    }
     off = loc - e.location_base;
     ls = off - (col - 1);
     *ucol = 1;
@@ -87,6 +93,12 @@ static bool sarif_physical_location_append(diag::Engine *engine,
     common::buffer_string_append(b,
                                  R"("physicalLocation":{"artifactLocation":)");
     sarif_artifact_append(b, name, nl);
+    if (!col || !c2) {
+        /* (a region of whole lines) */
+        common::buffer_format_append(
+            b, R"(,"region":{"startLine":%u,"endLine":%u}})", line, l2);
+        return true;
+    }
     uint32_t selected;
     if (c2 > col || l2 > line) {
         selected = c2;
@@ -226,6 +238,9 @@ noloc:
                 continue;
             if (!sarif_position_find(engine, d->fix[i].e, &name, &nl, &l2, &c2))
                 l2 = line, c2 = col;
+            /* (no fix for text that is lost) */
+            if (!col || !c2)
+                continue;
             common::buffer_string_append(b, n++ ? ",{\"artifactLocation\":"
                                                 : "{\"artifactLocation\":");
             sarif_artifact_append(b, name, nl);
