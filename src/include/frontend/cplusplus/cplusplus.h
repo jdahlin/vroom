@@ -28,6 +28,7 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/enum-array.h"
 #include "frontend/cplusplus/diagnostic-messages.h"
+#include "frontend/cplusplus/extensions.h"
 #include "frontend/cplusplus/fundamental-types.h"
 #include "frontend/cplusplus/language-features.h"
 #include "frontend/cplusplus/operator-or-punctuator.h"
@@ -80,15 +81,8 @@ template <class T> inline const char *object_bytes(const T *p)
    between editions the front end asks about, LanguageFeature, each with its
    editions and where the standard records it: language-features.h */
 
-/* [intro.compliance]/8: the extensions, by the implementation they come
-   from (include/frontend/cplusplus/extensions.inc) */
-enum class ExtensionVendor : uint8_t { Gnu, Clang, Microsoft, Vcc };
-enum class Extension : uint8_t {
-#define EXTENSION(name, text, vendor, reference) name,
-#include "frontend/cplusplus/extensions.inc"
-#undef EXTENSION
-    Count
-};
+/* [intro.compliance]/8: the extensions, Extension, by the implementation
+   they come from, ExtensionVendor: extensions.h */
 
 /*
  * [intro.defs] "implementation-defined behavior: behavior, for a well-formed

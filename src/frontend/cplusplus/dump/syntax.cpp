@@ -12,6 +12,7 @@
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
 #include "frontend/cplusplus/syntax.h"
+#include "syntax-conformance-tables.h"
 
 namespace cplusplus
 {
@@ -301,10 +302,6 @@ static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
     }
 }
 
-#define SYNTAX_VIEWS_CONFORMANCE
-#include "frontend/cplusplus/syntax-views.inc"
-#undef SYNTAX_VIEWS_CONFORMANCE
-
 /* each child node the grammar does not allow where it is (the views read
    the tree as the grammar has it), and a list in a list of its kind (a
    list's range takes its children as the elements) */
@@ -326,7 +323,7 @@ static void dump_syntax_conformance(const SyntaxTree &tree, TokenStream &tokens,
             print(out, "no-alternative ", syntax_kind_name(parent), " - ",
                   at.file_name, ":", at.line, ":", at.column, "\n");
         }
-        const uint64_t *allowed = syntax_allowed_children[parent];
+        const auto &allowed = syntax_allowed_children[parent];
         for (uint32_t i = 0; i < tree[n].child_count; i++) {
             SyntaxChild c = tree.children(n)[i];
             if (c.is_token() || !c.index())

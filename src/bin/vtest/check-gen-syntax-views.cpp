@@ -1,11 +1,18 @@
 /*
- * vtest --gen syntax-views [--check]: the C++ front end's typed views of the syntax tree
- * (src/include/frontend/cplusplus/syntax-views.inc, which syntax.h includes;
- * vtest --gen syntax-views before it), from
+ * vtest --gen syntax-views [--check]: the C++ front end's typed views of the syntax tree, three
+ * headers:
  *
- *   src/include/frontend/cplusplus/syntax-kinds.inc   the node kinds, by the nonterminal each is
+ *   src/include/frontend/cplusplus/syntax-view-declarations.h   the views declared, which sum
+ *       each converts to, and SyntaxRef's accessors (its base SyntaxRefViews); syntax.h includes it
+ *   src/include/frontend/cplusplus/syntax-views.h               the views; syntax.h ends with it
+ *   src/frontend/cplusplus/dump/syntax-conformance-tables.h     what -fcxx-dump=syntax-conformance
+ *       checks a tree against
+ *
+ * from
+ *
+ *   src/include/frontend/cplusplus/syntax-kinds.h     the node kinds, by the nonterminal each is
  *   work/spec/cxx-spec/ (every .md)                   the standard's bnf blocks
- *   src/frontend/cplusplus/parser/ext/grammar.inc     the extensions' productions
+ *   src/frontend/cplusplus/parser/ext/grammar.h       the extensions' productions
  *
  * Each node kind gets a view type, CamelCase.  A nonterminal whose positions can hold nodes of
  * several kinds (an alternative that is a single nonterminal makes no node of its own:
@@ -518,30 +525,14 @@ char *read_text(Context &c, const char *relative)
     return text;
 }
 
-/* the lines of TEXT that start with MACRO( and then a word: calls EACH with the rest of the line */
-void macro_rows(const char *text, const char *macro,
-                common::vector<char *> *rows)
-{
-    size_t ml = strlen(macro);
-    for (const char *p = text; *p;) {
-        const char *e = strchr(p, '\n');
-        size_t n = strlen(p);
-        if (e)
-            n = static_cast<size_t>(e - p);
-        if (n > ml + 1 && !strncmp(p, macro, ml) && p[ml] == '(')
-            rows->push_back(dup_n(p + ml + 1, n - ml - 1));
-        if (!e)
-            break;
-        p = e + 1;
-    }
-}
-
 /* the rows of a table of TEXT, the lines that start with PREFIX after their indentation
-   ({.keyword = StandardKeyword::): each as NAME, "SPELLING", its enumerator and its .spelling */
-void table_rows(const char *text, const char *prefix,
+   ({.keyword = StandardKeyword::): each as NAME, "SPELLING", its enumerator and its FIELD
+   (.spelling = "SPELLING") */
+void table_rows(const char *text, const char *prefix, const char *field,
                 common::vector<char *> *rows)
 {
     size_t pl = strlen(prefix);
+    char *field_start = vtest_suite::text_format(".%s = \"", field);
     for (const char *p = text; *p;) {
         const char *e = strchr(p, '\n');
         size_t n = strlen(p);
@@ -555,9 +546,9 @@ void table_rows(const char *text, const char *prefix,
             const char *z = name;
             while (is_word(*z))
                 z++;
-            const char *spelling = strstr(z, ".spelling = \"");
+            const char *spelling = strstr(z, field_start);
             if (spelling && spelling < p + n) {
-                spelling += strlen(".spelling = ");
+                spelling += strlen(field_start) - 1;
                 const char *close = strchr(spelling + 1, '"');
                 rows->push_back(vtest_suite::text_format(
                     "%.*s, %.*s", static_cast<int>(z - name), name,
@@ -568,6 +559,7 @@ void table_rows(const char *text, const char *prefix,
             break;
         p = e + 1;
     }
+    free(field_start);
 }
 
 /* NAME, "SPELLING" at the start of ROW: the spelling, or null (the regex \w+, "([^"]+)") */
@@ -830,7 +822,7 @@ int run_syntax_views(Context &c)
         put(grammar.g_index, p.name, static_cast<int>(grammar.g.size()) - 1);
     }
     char *ext_text =
-        read_text(c, "src/frontend/cplusplus/parser/ext/grammar.inc");
+        read_text(c, "src/frontend/cplusplus/parser/ext/grammar.h");
     if (!ext_text)
         return 1;
     common::vector<ExtRow> rows;
@@ -854,12 +846,12 @@ int run_syntax_views(Context &c)
         grammar.memo_set.push_back(0);
     }
     char *kinds_text =
-        read_text(c, "src/include/frontend/cplusplus/syntax-kinds.inc");
+        read_text(c, "src/include/frontend/cplusplus/syntax-kinds.h");
     if (!kinds_text)
         return 1;
     {
         common::vector<char *> krows;
-        macro_rows(kinds_text, "SYNTAX_NODE", &krows);
+        table_rows(kinds_text, "{.kind = SyntaxKind::", "nonterminal", &krows);
         for (int i = 0; i < std::ssize(krows); i++) {
             char *nt = row_spelling(krows[i], nullptr);
             if (!nt)
@@ -892,8 +884,8 @@ int run_syntax_views(Context &c)
     if (!syntax_h)
         return 1;
     extras(syntax_h, &extra);
-    char *extension_keywords_text = read_text(
-        c, "src/frontend/cplusplus/parser/ext/extension-keywords.inc");
+    char *extension_keywords_text =
+        read_text(c, "src/frontend/cplusplus/parser/ext/extension-keywords.h");
     char *operators_text =
         read_text(c, "src/include/frontend/cplusplus/operator-or-punctuator.h");
     char *keywords_text =
@@ -902,7 +894,8 @@ int run_syntax_views(Context &c)
         return 1;
     {
         common::vector<char *> r;
-        macro_rows(extension_keywords_text, "EXTENSION_KEYWORD", &r);
+        table_rows(extension_keywords_text,
+                   "{.keyword = ExtensionKeyword::", "spelling", &r);
         for (int i = 0; i < std::ssize(r); i++) {
             char *s = row_spelling(r[i], nullptr);
             if (s)
@@ -911,7 +904,8 @@ int run_syntax_views(Context &c)
     }
     {
         common::vector<char *> r;
-        table_rows(operators_text, "{.op = PreprocessingOpOrPunc::", &r);
+        table_rows(operators_text, "{.op = PreprocessingOpOrPunc::", "spelling",
+                   &r);
         for (int i = 0; i < std::ssize(r); i++) {
             char *name = nullptr;
             char *s = row_spelling(r[i], &name);
@@ -929,7 +923,8 @@ int run_syntax_views(Context &c)
             }
         }
         common::vector<char *> k;
-        table_rows(keywords_text, "{.keyword = StandardKeyword::", &k);
+        table_rows(keywords_text, "{.keyword = StandardKeyword::", "spelling",
+                   &k);
         for (int i = 0; i < std::ssize(k); i++) {
             char *name = nullptr;
             char *s = row_spelling(k[i], &name);
@@ -1363,6 +1358,62 @@ bool alternative_views_of(Context &c, common::vector<TypeViews> *out)
     return true;
 }
 
+/* a generated header's start: what it is, its includes (null: none), the namespace opened */
+void write_head(Context &o, const char *about, const char *includes)
+{
+    w(o, "/* generated by vtest --gen syntax-views from syntax-kinds.h, the "
+         "standard's grammar");
+    w(o, "   (work/spec/cxx-spec) and ext/grammar.h: do not edit */");
+    wf(o, "/* %s */", about);
+    w(o, "#pragma once");
+    w(o, "");
+    if (includes) {
+        w(o, includes);
+        w(o, "");
+    }
+    w(o, "namespace cplusplus");
+    w(o, "{");
+    w(o, "");
+}
+
+void write_tail(Context &o)
+{
+    w(o, "");
+    w(o, "} // namespace cplusplus");
+}
+
+/* SyntaxRef::name(), declared in its base */
+void write_accessor(Context &o, const char *type, const char *name)
+{
+    wf(o, "inline %s SyntaxRefViews::%s() const", type, name);
+    w(o, "{");
+    wf(o, "    return static_cast<const SyntaxRef &>(*this).as<%s>();", type);
+    w(o, "}");
+}
+
+/* the header at RELATIVE is TEXT: written, or with --check compared */
+int deliver(Context &c, const char *relative, Context &text)
+{
+    char *target = c.path(relative);
+    if (c.check) {
+        size_t length = 0;
+        char *current = vtest_suite::file_text(target, &length);
+        if (!current || length != text.out.n ||
+            memcmp(current, text.out.p, length)) {
+            c.print("%s is out of date: run vtest --gen syntax-views",
+                    relative);
+            return 1;
+        }
+        return 0;
+    }
+    FILE *f = fopen(target, "w");
+    if (!f)
+        return 2;
+    fwrite(text.out.p, 1, text.out.n, f);
+    fclose(f);
+    return 0;
+}
+
 void write_alternative_view(Context &o, const char *t, const View &v)
 {
     View view = v;
@@ -1382,10 +1433,11 @@ void write_alternative_view(Context &o, const char *t, const View &v)
     wf(o, "    explicit %s(SyntaxRef n)", view.type);
     w(o, "    {");
     for (int i = 0; i < std::ssize(view.patterns); i++) {
-        wf(o, "        static const SyntaxPatternItem a%d[] = {", i);
+        wf(o, "        static const std::array<SyntaxPatternItem, %d> a%d = {{",
+           static_cast<int>(view.patterns[i].v.size()), i);
         for (int k = 0; k < std::ssize(view.patterns[i].v); k++)
             wf(o, "            %s,", view.patterns[i].v[k]);
-        w(o, "        };");
+        w(o, "        }};");
     }
     char *list = vtest_suite::text_dup("");
     char *counts = vtest_suite::text_dup("");
@@ -1394,19 +1446,25 @@ void write_alternative_view(Context &o, const char *t, const View &v)
         const char *sep = ", ";
         if (!i)
             sep = "";
-        list = vtest_suite::text_format("%s%sa%d", list, sep, i);
+        list = vtest_suite::text_format("%s%sa%d.data()", list, sep, i);
         counts = vtest_suite::text_format(
             "%s%s%d", counts, sep, static_cast<int>(view.patterns[i].v.size()));
         anchors =
             vtest_suite::text_format("%s%s%d", anchors, sep, view.anchors[i]);
     }
+    int alternative_count = static_cast<int>(view.patterns.size());
     wf(o,
-       "        static const SyntaxPatternItem *const alternatives[] = {%s};",
-       list);
-    wf(o, "        static const uint32_t counts[] = {%s};", counts);
-    wf(o, "        static const int8_t anchors[] = {%s};", anchors);
-    wf(o, "        match(n, alternatives, counts, anchors, %d);",
-       static_cast<int>(view.patterns.size()));
+       "        static const std::array<const SyntaxPatternItem *, %d> "
+       "alternatives = {%s};",
+       alternative_count, list);
+    wf(o, "        static const std::array<uint32_t, %d> counts = {%s};",
+       alternative_count, counts);
+    wf(o, "        static const std::array<int8_t, %d> anchors = {%s};",
+       alternative_count, anchors);
+    wf(o,
+       "        match(n, alternatives.data(), counts.data(), anchors.data(), "
+       "%d);",
+       alternative_count);
     w(o, "    }");
     for (int i = 0; i < std::ssize(view.slots); i++) {
         wf(o, "    SyntaxElement %s() const", view.slots[i]);
@@ -1596,21 +1654,28 @@ int generate(Context &c)
     for (int i = 0; i < std::ssize(alternative_table); i++)
         alt_types.push_back(alternative_table[i].type);
     std::sort(alt_types.begin(), alt_types.end(), string_less);
-    Context o;
     int words = (nkinds + 63) / 64;
-    w(o, "/* generated by vtest --gen syntax-views from syntax-kinds.inc,");
-    w(o, "   the standard's grammar (work/spec/cxx-spec) and ext/grammar.inc: "
-         "do not edit */");
-    w(o, "");
-    w(o, "#ifdef SYNTAX_VIEWS_DECLARE");
+    /* syntax-view-declarations.h */
+    Context declarations;
+    write_head(declarations,
+               "syntax-view-declarations.h: the views of the syntax tree "
+               "declared (syntax-views.h\n"
+               "   defines them), which sum each converts to, and SyntaxRef's "
+               "accessors",
+               nullptr);
     for (int i = 0; i < std::ssize(types); i++)
-        wf(o, "struct %s;", types[i]);
+        wf(declarations, "struct %s;", types[i]);
     for (int i = 0; i < std::ssize(alt_types); i++) {
         TypeViews *tv = views_for(alternative_table, alt_types[i]);
         for (int k = 0; k < std::ssize(tv->views); k++)
-            wf(o, "struct %s;", tv->views[k].type);
+            wf(declarations, "struct %s;", tv->views[k].type);
     }
-    w(o, "/* a member of a sum, or a sum within it, converts to the sum */");
+    w(declarations, "");
+    w(declarations, "/* whether a view of type From converts to the sum To */");
+    w(declarations, "template <class From, class To> inline constexpr bool "
+                    "syntax_converts = false;");
+    w(declarations,
+      "/* a member of a sum, or a sum within it, converts to the sum */");
     {
         common::vector<char *> sum_names;
         for (int i = 0; i < std::ssize(sums); i++)
@@ -1630,19 +1695,18 @@ int generate(Context &c)
                     subsums.push_back(sums[k].type);
             std::sort(subsums.begin(), subsums.end(), string_less);
             for (int k = 0; k < std::ssize(members); k++)
-                wf(o,
+                wf(declarations,
                    "template <> inline constexpr bool syntax_converts<%s, %s> "
                    "= true;",
                    members[k], s->type);
             for (int k = 0; k < std::ssize(subsums); k++)
-                wf(o,
+                wf(declarations,
                    "template <> inline constexpr bool syntax_converts<%s, %s> "
                    "= true;",
                    subsums[k], s->type);
         }
     }
-    w(o, "#endif");
-    w(o, "");
+    w(declarations, "");
     /* nonterminals by their snake names, stably */
     common::vector<OrderedNt> nt_order;
     for (int i = 0; i < std::ssize(nt_type); i++) {
@@ -1655,8 +1719,10 @@ int generate(Context &c)
     for (int i = 0; i < nkinds; i++)
         kind_order.push_back(i);
     std::sort(kind_order.begin(), kind_order.end(), kind_name_less);
-    w(o, "#ifdef SYNTAX_VIEWS_ACCESSORS");
-    w(o, "/* SyntaxRef::name(): the node as that view, {} if it is not one */");
+    w(declarations,
+      "/* SyntaxRef's base: SyntaxRef::name(), the node as that view, {} "
+      "if it is not one */");
+    w(declarations, "struct SyntaxRefViews {");
     {
         common::vector<char *> seen;
         for (int i = 0; i < std::ssize(nt_order); i++) {
@@ -1665,7 +1731,7 @@ int generate(Context &c)
             if (has(seen, name))
                 continue;
             seen.push_back(name);
-            wf(o, "%s %s() const;", t, name);
+            wf(declarations, "    %s %s() const;", t, name);
         }
         for (int i = 0; i < std::ssize(kind_order); i++) {
             const char *t = kind_type[kind_order[i]];
@@ -1673,12 +1739,17 @@ int generate(Context &c)
             if (has(seen, name) || find_sum(t))
                 continue;
             seen.push_back(name);
-            wf(o, "%s %s() const;", t, name);
+            wf(declarations, "    %s %s() const;", t, name);
         }
     }
-    w(o, "#endif");
-    w(o, "");
-    w(o, "#ifdef SYNTAX_VIEWS_DEFINE");
+    w(declarations, "};");
+    write_tail(declarations);
+    /* syntax-views.h */
+    Context o;
+    write_head(o,
+               "syntax-views.h: the views of the syntax tree; syntax.h ends "
+               "with this header",
+               "#include <array>\n\n#include \"frontend/cplusplus/syntax.h\"");
     for (int ti = 0; ti < std::ssize(types); ti++) {
         const char *t = types[ti];
         Sum *sum = find_sum(t);
@@ -1800,8 +1871,8 @@ int generate(Context &c)
             wf(o, "    return k == SyntaxKind::%s;",
                camel(grammar.kinds[sorted_kinds[0]].name));
         } else {
-            wf(o, "    static const uint64_t kinds[] = {%s};",
-               bits_inner(ks, words));
+            wf(o, "    static const std::array<uint64_t, %d> kinds = {%s};",
+               words, bits_inner(ks, words));
             w(o, "    return syntax_kind_in(k, kinds);");
         }
         w(o, "}");
@@ -1914,10 +1985,7 @@ int generate(Context &c)
                 continue;
             seen.push_back(name);
             w(o, "");
-            wf(o, "inline %s SyntaxRef::%s() const", t, name);
-            w(o, "{");
-            wf(o, "    return as<%s>();", t);
-            w(o, "}");
+            write_accessor(o, t, name);
         }
         for (int i = 0; i < std::ssize(kind_order); i++) {
             const char *t = kind_type[kind_order[i]];
@@ -1926,20 +1994,24 @@ int generate(Context &c)
                 continue;
             seen.push_back(name);
             w(o, "");
-            wf(o, "inline %s SyntaxRef::%s() const", t, name);
-            w(o, "{");
-            wf(o, "    return as<%s>();", t);
-            w(o, "}");
+            write_accessor(o, t, name);
         }
     }
-    w(o, "#endif");
-    w(o, "");
-    /* the conformance check's tables (dump/syntax.cpp) */
-    w(o, "#ifdef SYNTAX_VIEWS_CONFORMANCE");
-    w(o, "/* per node kind, the kinds its productions allow as a child node");
-    w(o, "   ((unparsed) and (erroneous) anywhere) */");
-    wf(o, "static constexpr EnumArray<SyntaxKind, uint64_t[%d]>", words);
-    w(o, "    syntax_allowed_children = {{");
+    write_tail(o);
+    /* syntax-conformance-tables.h: the conformance check's tables
+       (dump/syntax.cpp) */
+    Context conformance;
+    write_head(conformance,
+               "syntax-conformance-tables.h: what "
+               "-fcxx-dump=syntax-conformance checks a tree against",
+               "#include <array>\n\n#include \"frontend/cplusplus/syntax.h\"");
+    w(conformance,
+      "/* per node kind, the kinds its productions allow as a child node");
+    w(conformance, "   ((unparsed) and (erroneous) anywhere) */");
+    wf(conformance,
+       "inline constexpr EnumArray<SyntaxKind, std::array<uint64_t, %d>>",
+       words);
+    w(conformance, "    syntax_allowed_children = {{");
     for (int k = 0; k < nkinds; k++) {
         const char *nt = grammar.kinds[k].nt;
         KSet allowed;
@@ -1966,11 +2038,11 @@ int generate(Context &c)
             for (int i = 0; i < nkinds; i++)
                 allowed.add(i);
         }
-        wf(o, "    %s, /* %s */", bits_text(allowed, words),
+        wf(conformance, "    %s, /* %s */", bits_text(allowed, words),
            grammar.kinds[k].name);
     }
-    w(o, "}};");
-    w(o,
+    w(conformance, "}};");
+    w(conformance,
       "/* the list kinds: a child of the same kind is a list not flattened */");
     {
         KSet list_kinds;
@@ -1979,21 +2051,24 @@ int generate(Context &c)
             if (k >= 0 && list_element_of_type(nt_type[i].value))
                 list_kinds.add(k);
         }
-        wf(o, "static const uint64_t syntax_list_kinds[%d] = %s;", words,
-           bits_text(list_kinds, words));
+        wf(conformance,
+           "inline constexpr std::array<uint64_t, %d> syntax_list_kinds = %s;",
+           words, bits_text(list_kinds, words));
     }
-    w(o, "/* a node of a kind with alternative views: whether one of them "
-         "reads it");
-    w(o, "   (true for the other kinds) */");
-    w(o, "static bool syntax_alternative_matches(SyntaxRef n)");
-    w(o, "{");
-    w(o, "    switch (n.kind()) {");
+    w(conformance,
+      "/* a node of a kind with alternative views: whether one of them "
+      "reads it");
+    w(conformance, "   (true for the other kinds) */");
+    w(conformance, "inline bool syntax_alternative_matches(SyntaxRef n)");
+    w(conformance, "{");
+    w(conformance, "    switch (n.kind()) {");
     for (int i = 0; i < std::ssize(alt_types); i++) {
         int k = -1;
         for (int m = 0; m < nkinds && k < 0; m++)
             if (!strcmp(kind_type[m], alt_types[i]))
                 k = m;
-        wf(o, "    case SyntaxKind::%s:", camel(grammar.kinds[k].name));
+        wf(conformance,
+           "    case SyntaxKind::%s:", camel(grammar.kinds[k].name));
         TypeViews *tv = views_for(alternative_table, alt_types[i]);
         char *cond = vtest_suite::text_dup("");
         for (int v = 0; v < std::ssize(tv->views); v++) {
@@ -2003,35 +2078,31 @@ int generate(Context &c)
             cond = vtest_suite::text_format("%s%sstatic_cast<bool>(%s(n))",
                                             cond, sep, tv->views[v].type);
         }
-        wf(o, "        return %s;", cond);
+        wf(conformance, "        return %s;", cond);
     }
-    w(o, "    default:");
-    w(o, "        return true;");
-    w(o, "    }");
-    w(o, "}");
-    w(o, "#endif");
-    char *target = c.path("src/include/frontend/cplusplus/syntax-views.inc");
-    if (c.check) {
-        size_t length = 0;
-        char *current = vtest_suite::file_text(target, &length);
-        if (!current || length != o.out.n || memcmp(current, o.out.p, length)) {
-            c.print("src/include/frontend/cplusplus/syntax-views.inc is out of "
-                    "date: run vtest --gen syntax-views");
-            return 1;
-        }
-        return 0;
-    }
-    FILE *f = fopen(target, "w");
-    if (!f)
-        return 2;
-    fwrite(o.out.p, 1, o.out.n, f);
-    fclose(f);
-    return 0;
+    w(conformance, "    default:");
+    w(conformance, "        return true;");
+    w(conformance, "    }");
+    w(conformance, "}");
+    write_tail(conformance);
+    int status = 0;
+    status = std::max(
+        status,
+        deliver(c, "src/include/frontend/cplusplus/syntax-view-declarations.h",
+                declarations));
+    status = std::max(
+        status, deliver(c, "src/include/frontend/cplusplus/syntax-views.h", o));
+    status = std::max(
+        status,
+        deliver(c, "src/frontend/cplusplus/dump/syntax-conformance-tables.h",
+                conformance));
+    return status;
 }
 
 Check gen_syntax_views = {
     .name = "gen-syntax-views",
-    .about = "syntax-views.inc: the typed views of the C++ syntax tree",
+    .about = "syntax-views.h, syntax-view-declarations.h: the typed views of "
+             "the C++ syntax tree",
     .run = run_syntax_views,
     .in_all = false};
 CheckRegistration gen_syntax_views_registration(&gen_syntax_views);

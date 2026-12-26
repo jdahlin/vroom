@@ -3,6 +3,7 @@
 #include "collect.h"
 #include "collector.h"
 #include "outcome-probes.h"
+#include "vtest-probes.h"
 #include <array>
 #include <errno.h>
 #include <limits.h>
@@ -12,14 +13,14 @@
 namespace vtest_suite
 {
 
-#include "vtest-probes.inc"
-
 const char *collect_outcome_probes(const Host &host,
                                    common::vector<OutcomeProbe> &probes)
 {
-    for (const OutcomeProbe &compiled : compiled_probes) {
+    for (const CompiledProbe &compiled : compiled_probes) {
         OutcomeProbe &probe = probes.emplace_back();
-        probe = compiled;
+        probe.file = compiled.file;
+        probe.id = compiled.id;
+        probe.run = compiled.run;
         char *path = text_format("%s/src/test/vtest-outcomes/%s",
                                  host.source_root, probe.file);
         size_t length = 0;

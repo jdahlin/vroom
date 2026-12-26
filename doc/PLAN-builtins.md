@@ -400,7 +400,7 @@ What is violated today is `known_gaps` in the suite's source, each with its
 ### The fold table
 
 Whether a builtin folds in a constant expression, and as which operation, is
-one fact: `vfold_spelling_rows` (with `integer-builtins.inc`'s rows) in
+one fact: `vfold_spelling_rows` (with `integer-builtins.h`'s rows) in
 [`builtin-fold.h`](../src/include/frontend/builtin-fold.h).  A row is a
 spelling, a named operation (`vfold_op`: the operation is the key, not the
 spelling: `clz`, `clzl` and `clzll` are one, so are `fabs`, `fabsf` and

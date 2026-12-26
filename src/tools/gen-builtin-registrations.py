@@ -61,6 +61,31 @@ FAMILIES = (
 )
 
 
+def table_header(about, includes, namespace):
+    """a generated header's start: the comment, #pragma once, its own
+    includes and the namespace's opening"""
+    lines = [GENERATED, *about, '#pragma once', '']
+    lines.extend(f'#include {include}' for include in includes)
+    lines.extend(['', f'namespace {namespace}', '{'])
+    return lines
+
+
+def enum_class(name, enumerators):
+    """an enum class of uint8_t; an enumerator is a name or (name, comment)"""
+    lines = [f'enum class {name} : uint8_t {{']
+    for enumerator in enumerators:
+        if isinstance(enumerator, tuple):
+            lines.append(f'    {enumerator[0]}, /* {enumerator[1]} */')
+        else:
+            lines.append(f'    {enumerator},')
+    lines.append('};')
+    return lines
+
+
+def unique(names):
+    return list(dict.fromkeys(names))
+
+
 def signature(row):
     match = re.fullmatch(r'([^()]+)\(([^()]*)\)', row['prototype_template'])
     if not match:
@@ -83,14 +108,12 @@ def read_table(reader, filename):
     return [json.loads(line) for line in data.splitlines()]
 
 
-def generate_integer(reader):
+def integer_rows(reader):
+    """(spelling, AST id, C flags, ABI-relative signature, fold) per builtin"""
     by_record = {}
     for row in read_table(reader, 'Builtins.td'):
         by_record.setdefault(row['record'], []).append(row)
-    lines = [
-        GENERATED,
-        '/* Columns are spelling, AST id, C flags, ABI-relative signature and fold. */',
-    ]
+    made = []
     names = set()
     for family in FAMILIES:
         prefix = f'__builtin_{family.spelling}'
@@ -109,8 +132,32 @@ def generate_integer(reader):
                     set(row['attributes']) != {'Const', 'Constexpr', 'NoThrow'}):
                 raise ValueError(f'{name}: unexpected availability or attributes')
             id_ = f'CcBuiltin{camel(family.id_prefix + suffix.upper())}'
-            lines.append(f'INTEGER_BUILTIN("{name}", {id_}, {family.flags}, '
-                         f'"{signature(row)}", {camel(family.fold)})')
+            made.append((name, id_, family.flags, signature(row),
+                         camel(family.fold)))
+    return made
+
+
+def generate_integer(reader):
+    rows = integer_rows(reader)
+    lines = table_header(
+        ['/* The integer builtins every front end has and folds: the spelling, the',
+         '   C front end\'s node id and flags, the ABI-relative signature and the',
+         '   operation a constant expression folds it with (builtin-fold.h maps it',
+         '   to its own). */'],
+        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'frontend')
+    lines += enum_class('IntegerFold', unique(row[4] for row in rows))
+    lines += ['', 'struct IntegerBuiltin {',
+              '    const char *name;',
+              '    uint8_t id; /* cc::CcBuiltin... */',
+              '    uint8_t flags;',
+              '    const char *signature;',
+              '    IntegerFold fold;',
+              '};', '',
+              'inline constexpr auto integer_builtins = std::to_array<IntegerBuiltin>({']
+    for name, id_, flags, signature_, fold in rows:
+        lines.append(f'    {{.name = "{name}", .id = cc::{id_}, .flags = {flags}, '
+                     f'.signature = "{signature_}", .fold = IntegerFold::{fold}}},')
+    lines += ['});', '} // namespace frontend']
     return '\n'.join(lines) + '\n'
 
 
@@ -146,13 +193,28 @@ def generate_stdc(reader):
     by_record = {}
     for row in read_table(reader, 'Builtins.td'):
         by_record.setdefault(row['record'], []).append(row)
-    lines = [
-        GENERATED,
-        '/* STDC_NODE (spelling, operation, AST id, C flags, C signature): the C',
-        '   front end has a node; STDC_BODY (spelling, operation, C flags, C',
-        '   signature): a library body there; STDC_OP (spelling, operation):',
-        '   neither.  The operation is builtin_stdc_op\'s name. */',
-    ]
+    lines = table_header(
+        ['/* C23\'s stdc_* bit builtins and __builtin_bitreverseg: the spelling, the',
+         '   operation, and what the C front end has for it: a node (its id, flags',
+         '   and signature), a library body (CcBuiltinBody, flags and signature) or',
+         '   nothing.  Row i is operation i. */'],
+        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'frontend')
+    lines += enum_class('StdcOperation',
+                        [camel(op) for _, op, _ in STDC_RECORDS])
+    lines += ['']
+    lines += enum_class('StdcLowering', [
+        ('None', 'known to analysis and constant evaluation only'),
+        ('Node', 'the C front end has a node'),
+        ('Body', 'the C front end binds a library body')])
+    lines += ['', 'struct StdcBuiltin {',
+              '    const char *name;',
+              '    StdcOperation operation;',
+              '    StdcLowering lowering;',
+              '    uint8_t id; /* cc::CcBuiltin... */',
+              '    uint8_t flags;',
+              '    const char *signature;',
+              '};', '',
+              'inline constexpr auto stdc_builtins = std::to_array<StdcBuiltin>({']
     for record, op, lowering in STDC_RECORDS:
         rows = by_record.get(record, [])
         if len(rows) != 1:
@@ -167,11 +229,16 @@ def generate_stdc(reader):
                 not row['prototype_template'].endswith('(...)')):
             raise ValueError(f'{name}: unexpected availability, attributes or prototype')
         if lowering is None:
-            lines.append(f'STDC_OP("{name}", {camel(op)})')
+            fields = ('None', 'CcBuiltinNone', 0, 'nullptr')
         elif lowering[0] == 'node':
-            lines.append(f'STDC_NODE("{name}", {camel(op)}, {lowering[1]}, {lowering[2]}, "{lowering[3]}")')
+            fields = ('Node', lowering[1], lowering[2], f'"{lowering[3]}"')
         else:
-            lines.append(f'STDC_BODY("{name}", {camel(op)}, {lowering[2]}, "{lowering[3]}")')
+            fields = ('Body', 'CcBuiltinBody', lowering[2], f'"{lowering[3]}"')
+        lines.append(f'    {{.name = "{name}", .operation = StdcOperation::{camel(op)}, '
+                     f'.lowering = StdcLowering::{fields[0]}, .id = cc::{fields[1]}, '
+                     f'.flags = {fields[2]}, .signature = {fields[3]}}},')
+    lines += ['});', f'static_assert(stdc_builtins.size() == {len(STDC_RECORDS)});',
+              '} // namespace frontend']
     return '\n'.join(lines) + '\n'
 
 
@@ -201,11 +268,26 @@ def generate_cxx(reader):
     by_record = {}
     for row in read_table(reader, 'Builtins.td'):
         by_record.setdefault(row['record'], []).append(row)
-    lines = [
-        GENERATED,
-        '/* CXX_BUILTIN (spelling, form, which, fold, lowering): the C++ front',
-        '   end\'s builtin_form, the form\'s number, builtin_fold, builtin_lowering. */',
-    ]
+    lines = table_header(
+        ['/* The custom-checked builtins only a C++ front end has: the spelling, its',
+         '   form and number within the form, how it folds and how it lowers. */'],
+        ['<array>', '<cstdint>'], 'frontend')
+    lines += enum_class('CxxBuiltinForm',
+                        unique(camel(row[4]) for row in CXX_RECORDS))
+    lines += ['']
+    lines += enum_class('CxxBuiltinFold',
+                        unique(camel(row[6]) for row in CXX_RECORDS))
+    lines += ['']
+    lines += enum_class('CxxBuiltinLowering',
+                        unique(camel(row[7]) for row in CXX_RECORDS))
+    lines += ['', 'struct CxxBuiltin {',
+              '    const char *name;',
+              '    CxxBuiltinForm form;',
+              '    uint8_t which;',
+              '    CxxBuiltinFold fold;',
+              '    CxxBuiltinLowering lowering;',
+              '};', '',
+              'inline constexpr auto cxx_builtins = std::to_array<CxxBuiltin>({']
     for record, name, languages, attributes, form, which, fold, lowering in CXX_RECORDS:
         rows = by_record.get(record, [])
         if len(rows) != 1:
@@ -216,7 +298,10 @@ def generate_cxx(reader):
         if (row['alias_of'] or row['features'] or row['header'] or
                 row['languages'] != languages or set(row['attributes']) != attributes):
             raise ValueError(f'{name}: unexpected availability or attributes')
-        lines.append(f'CXX_BUILTIN("{name}", {camel(form)}, {which}, {camel(fold)}, {camel(lowering)})')
+        lines.append(f'    {{.name = "{name}", .form = CxxBuiltinForm::{camel(form)}, '
+                     f'.which = {which}, .fold = CxxBuiltinFold::{camel(fold)}, '
+                     f'.lowering = CxxBuiltinLowering::{camel(lowering)}}},')
+    lines += ['});', '} // namespace frontend']
     return '\n'.join(lines) + '\n'
 
 
@@ -584,8 +669,7 @@ def sema2_folded(reader):
     text = (SRC / 'include/frontend/builtin-fold.h').read_text()
     return (set(re.findall(r'\{\.name = "(\w+)",\s*\.op = \w+,\s*'
                            r'\.languages = VFOLD_(?:CXX|BOTH)\}', text)) |
-            set(re.findall(r'INTEGER_BUILTIN\("(\w+)"',
-                           generate_integer(reader))))
+            {row[0] for row in integer_rows(reader)})
 
 
 def sema2_row(row, id_, custom, library):
@@ -774,7 +858,7 @@ struct BuiltinDescriptor {{
     /* the C library's function it calls, or "" */
     const char *library = "";
     /* an x86-64 instruction's builtin (X86): its result and parameters in
-       the letters of frontend/x86-instructions.inc */
+       the letters of frontend/x86-instructions.h */
     const char *signature = "";
     X86Operation x86 = X86Operation::None;
     /* [impl.clang]: a constant expression may call it, though Clang's
@@ -870,8 +954,7 @@ def sema2_x86_amx_signature(row):
 def sema2_x86_rows(reader):
     """x86-64's builtins the back end has code for: the instructions of
     generate_x86, the stencils and the registry's own"""
-    signatures = dict(re.findall(
-        r'X86_INSTRUCTION\("(\w+)", "([^"]*)"', generate_x86(reader)))
+    signatures = {row[0]: row[1] for row in x86_instruction_rows(reader)[0]}
     names = (SRC / 'include/frontend/x86-stencil-names.h').read_text()
     signatures |= dict(re.findall(
         r'\{\.name="(__builtin_\w+)",\.signature="([^"]*)"\}', names))
@@ -949,7 +1032,17 @@ def generate_targets(reader):
     )
     tables = {filename: read_table(reader, filename)
               for filename in dict.fromkeys(group[0] for group in groups)}
-    lines = [GENERATED]
+    lines = table_header(
+        ['/* The target builtins the C front end has a node for: the spelling, the',
+         '   node id, the flags and the ABI-relative signature. */'],
+        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'cc')
+    lines += ['struct TargetBuiltin {',
+              '    const char *name;',
+              '    uint8_t id; /* CcBuiltin... */',
+              '    uint8_t flags;',
+              '    const char *signature;',
+              '};', '',
+              'inline constexpr auto target_builtins = std::to_array<TargetBuiltin>({']
     for filename, prefix, features, entries in groups:
         for suffix, id_ in entries:
             name = prefix + suffix
@@ -966,7 +1059,8 @@ def generate_targets(reader):
                     row['features'] != features or set(row['attributes']) != required):
                 raise ValueError(f'{filename}: unexpected availability or attributes for {name}')
             flags = int('Const' in required)
-            lines.append(f'    {{"{name}", CcBuiltin{camel(id_)}, {flags}, "{signature(row)}"}},')
+            lines.append(f'    {{.name = "{name}", .id = CcBuiltin{camel(id_)}, '
+                         f'.flags = {flags}, .signature = "{signature(row)}"}},')
     fp16 = read_table(reader, 'arm_fp16.td')
     for operation, id_ in (('vaddh_f16', 'ARM_FP16_ADD'), ('vsubh_f16', 'ARM_FP16_SUB')):
         name = '__builtin_neon_' + operation
@@ -980,7 +1074,9 @@ def generate_targets(reader):
             raise ValueError(f'arm_fp16.td: unexpected scalar FP16 form for {name}')
         # "1" is a scalar operand of the record's base type (half).
         prototype = row['prototype_template'].replace('1', 'e')
-        lines.append(f'    {{"{name}", CcBuiltin{camel(id_)}, 0, "{prototype}"}},')
+        lines.append(f'    {{.name = "{name}", .id = CcBuiltin{camel(id_)}, '
+                     f'.flags = 0, .signature = "{prototype}"}},')
+    lines += ['});', '} // namespace cc']
     return '\n'.join(lines) + '\n'
 
 
@@ -1010,6 +1106,20 @@ X86_COMI = {'eq': ('cmpeq', 0), 'lt': ('cmplt', 0), 'le': ('cmple', 0),
 # ptest: the condition that is the result
 X86_PTEST = {'ptestz128': 'sete', 'ptestc128': 'setc', 'ptestnzc128': 'seta'}
 # not one instruction with operands as the builtin's; not generated
+# an instruction's form: how its operands are placed
+X86_FORMS = (
+    ('Binary', 'op b, a'),
+    ('Unary', 'op a, a'),
+    ('BinaryControl', 'op $k, b, a'),
+    ('UnaryControl', 'op $k, a, a'),
+    ('BinaryXmm0', 'op b, a with the third operand in xmm0'),
+    ('Shift', 'op count, a: the count in an xmm'),
+    ('Load', 'op (p), a'),
+    ('ToGeneral', 'op a, r'),
+    ('Compare', "the mask's lowest bit of cmp b, a"),
+    ('CompareSwapped', "the mask's lowest bit of cmp a, b"),
+    ('Ptest', "ptest b, a, then the mnemonic's condition"),
+)
 X86_SKIP = {
     'maskmovdqu': 'its address is in rdi',
     'monitor': 'fixed registers', 'mwait': 'fixed registers',
@@ -1063,7 +1173,7 @@ def x86_row(row):
         form = 'UnaryControl'
     elif returns == 'V' and kinds == 'vs':
         # the count in a general register: the form with an xmm count
-        mnemonic, form = re.sub(r'i$', '', mnemonic), 'SHIFT'
+        mnemonic, form = re.sub(r'i$', '', mnemonic), 'Shift'
     elif returns == 'V' and kinds == 'vvv':
         form = 'BinaryXmm0'
     elif returns == 'V' and kinds == 'p':
@@ -1076,12 +1186,12 @@ def x86_row(row):
     return (row['spelling'], ''.join(codes), mnemonic, form, row['features'])
 
 
-def generate_x86(reader):
+def x86_instruction_rows(reader):
+    """the (spelling, signature, mnemonic, form, feature) rows, and a comment
+    for each builtin that is not generated"""
     registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
     wired = set(re.findall(r'"(__builtin_ia32_\w+)"', registry))
-    lines = [GENERATED,
-             '/* X86_INSTRUCTION (spelling, signature, mnemonic, form, feature);',
-             '   NOT generated, and why, at the end */']
+    rows = []
     skipped = []
     seen = set()
     for filename in ('BuiltinsX86.td', 'BuiltinsX86_64.td'):
@@ -1097,9 +1207,34 @@ def generate_x86(reader):
             if isinstance(made, str):
                 skipped.append(f'/* {name}: {made} */')
                 continue
-            spelling, signature_, mnemonic, form, feature = made
-            lines.append(f'X86_INSTRUCTION("{spelling}", "{signature_}", '
-                         f'"{mnemonic}", {form}, "{feature}")')
+            if made[3] not in dict(X86_FORMS):
+                raise ValueError(f'{name}: unknown form {made[3]}')
+            rows.append(made)
+    return rows, skipped
+
+
+def generate_x86(reader):
+    rows, skipped = x86_instruction_rows(reader)
+    lines = table_header(
+        ['/* The x86 builtins that are one instruction: the spelling, the signature',
+         '   (cc_builtin_signature_type\'s letters), the mnemonic, the form and the',
+         '   target feature.  A builtin\'s row is its number in the node.  NOT',
+         '   generated, and why, at the end. */'],
+        ['<array>', '<cstdint>'], 'frontend')
+    lines += enum_class('X86InstructionForm', X86_FORMS)
+    lines += ['', 'struct X86Instruction {',
+              '    const char *name;',
+              '    const char *signature;',
+              '    const char *mnemonic;',
+              '    X86InstructionForm form;',
+              '    const char *feature;',
+              '};', '',
+              'inline constexpr auto x86_instructions = std::to_array<X86Instruction>({']
+    for spelling, signature_, mnemonic, form, feature in rows:
+        lines.append(f'    {{.name = "{spelling}", .signature = "{signature_}", '
+                     f'.mnemonic = "{mnemonic}", .form = X86InstructionForm::{form}, '
+                     f'.feature = "{feature}"}},')
+    lines += ['});', '} // namespace frontend']
     return '\n'.join(lines + skipped) + '\n'
 
 
@@ -1128,17 +1263,29 @@ def generate_stubs(reader):
 
     # Use offsets rather than pointers to keep this table free of relocations.
     # Store the suffix only, since lookup has already checked the common prefix.
-    lines = [GENERATED, '', 'static const char cc_builtin_stub_names[] =']
-    offset, offsets = 0, []
+    lines = table_header(
+        ['/* Clang\'s builtins by spelling, without "__builtin_", sorted: the ones vcc',
+         '   has no implementation for are declared so that a call is diagnosed as',
+         '   unsupported.  A row is the name\'s offset in builtin_stub_names and the',
+         '   targets that have the builtin (1: arm64, 2: x86-64). */'],
+        ['<array>', '<cstdint>'], 'cc')
+    lines += ['inline constexpr char builtin_stub_names[] =']
+    offset, stubs = 0, []
     for name, mask in sorted(names.items()):
         lines.append(f'    "{name}\\0"')
-        offsets.append(str((offset << 2) | mask))
+        stubs.append((offset, mask))
         offset += len(name) + 1
     lines[-1] += ';'
-    lines.extend(['', 'static const uint32_t cc_builtin_stub_offsets[] = {'])
-    for start in range(0, len(offsets), 10):
-        lines.append('    ' + ', '.join(offsets[start:start + 10]) + ',')
-    return '\n'.join([*lines, '};', ''])
+    # (std::array spelled out: to_array would expand a pack of every row)
+    lines += ['', 'struct BuiltinStub {',
+              '    uint32_t targets : 2;',
+              '    uint32_t name : 30;',
+              '};', '',
+              f'inline constexpr std::array<BuiltinStub, {len(stubs)}> builtin_stubs = {{{{']
+    for start, mask in stubs:
+        lines.append(f'    {{.targets = {mask}, .name = {start}}},')
+    lines += ['}};', '} // namespace cc']
+    return '\n'.join(lines) + '\n'
 
 
 def main():
@@ -1150,15 +1297,15 @@ def main():
     args = parser.parse_args()
     try:
         outputs = {
-            args.output_root / 'frontend/integer-builtins.inc': generate_integer(args.reader),
-            args.output_root / 'frontend/stdc-builtins.inc': generate_stdc(args.reader),
-            args.output_root / 'frontend/cxx-builtins.inc': generate_cxx(args.reader),
+            args.output_root / 'frontend/integer-builtins.h': generate_integer(args.reader),
+            args.output_root / 'frontend/stdc-builtins.h': generate_stdc(args.reader),
+            args.output_root / 'frontend/cxx-builtins.h': generate_cxx(args.reader),
             args.output_root / 'frontend/sema2-builtins.h': generate_sema2(args.reader),
             args.output_root / 'frontend/sema2-x86-builtins.h':
                 generate_sema2_x86(args.reader),
-            args.output_root / 'frontend/c/target-builtins.inc': generate_targets(args.reader),
-            args.output_root / 'frontend/c/builtin-stubs.inc': generate_stubs(args.reader),
-            args.output_root / 'frontend/x86-instructions.inc': generate_x86(args.reader),
+            args.output_root / 'frontend/c/target-builtins.h': generate_targets(args.reader),
+            args.output_root / 'frontend/c/builtin-stubs.h': generate_stubs(args.reader),
+            args.output_root / 'frontend/x86-instructions.h': generate_x86(args.reader),
         }
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'{error}\n')

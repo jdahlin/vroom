@@ -21,27 +21,10 @@ bool ImplementationDefinedBehavior::has(LanguageFeature feature) const
 namespace cplusplus
 {
 
-namespace
-{
-
-struct ExtensionDescription {
-    const char *name;
-    ExtensionVendor vendor;
-    const char *reference;
-};
-
-constexpr EnumArray<Extension, ExtensionDescription> extensions = {{
-#define EXTENSION(name, text, vendor, reference)                               \
-    {text, ExtensionVendor::vendor, reference},
-#include "frontend/cplusplus/extensions.inc"
-#undef EXTENSION
-}};
-
-} // namespace
-
 bool ImplementationDefinedBehavior::has(Extension e) const
 {
-    auto vendor = static_cast<unsigned>(extensions[e].vendor);
+    auto vendor = static_cast<unsigned>(
+        extension_descriptions[std::to_underlying(e)].vendor);
     /* (-fdeclspec: __declspec alone, clang's DeclSpecKeyword) */
     if (e == Extension::MicrosoftDeclspec && declspec_keyword)
         return true;

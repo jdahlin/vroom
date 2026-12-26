@@ -10,7 +10,7 @@ It was written from nothing, one rule at a time, because the first analysis
 had one class that owned practically everything (145k lines).  What sema2
 shares with the rest of the front end is what comes before analysis: the
 parser's syntax tree read through the grammar views (`syntax.h`,
-`syntax-views.inc`) and the token stream.  Output parameters, sentinel
+`syntax-views.h`) and the token stream.  Output parameters, sentinel
 indexes, positional child access, manual state restoration and raw table
 indexing stay out.
 
@@ -44,7 +44,7 @@ tallies refusals by subclause in the tests' own files: what to write next.
 
 | Layer | Responsibility | Where |
 |---|---|---|
-| Syntax | typed grammar productions | `syntax-views.inc` (exists) |
+| Syntax | typed grammar productions | `syntax-views.h` (exists) |
 | Rules | the standard as executable pseudocode | `sema2/rules/CLAUSE/` |
 | Model | types, declarations, scopes, expressions, statements | `sema2/model/` |
 | Context | what a rule may ask: diagnostics, scopes, instantiation, evaluation | `sema2/context/` |

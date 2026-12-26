@@ -2,6 +2,7 @@
 #ifndef VCC_FRONTEND_BUILTIN_FOLD_H
 #define VCC_FRONTEND_BUILTIN_FOLD_H
 #include "common/int128.h"
+#include "frontend/integer-builtins.h"
 #include <array>
 #include <bit>
 /*
@@ -131,7 +132,7 @@ struct VfoldRow {
 };
 
 /*
- * The builtins a constant expression folds, besides integer-builtins.inc's
+ * The builtins a constant expression folds, besides integer-builtins.h's
  * (which every front end folds).  A row's languages bit is set when that
  * front end evaluates the builtin, and clear when it does not (yet): a
  * spelling not listed folds nowhere, and __has_constexpr_builtin says so.
@@ -140,7 +141,7 @@ struct VfoldRow {
  * as text.
  */
 inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
-    /* the integer operations on more spellings than integer-builtins.inc has */
+    /* the integer operations on more spellings than integer-builtins.h has */
     {.name = "__builtin_ffs", .op = VfoldFfs, .languages = VFOLD_BOTH},
     {.name = "__builtin_ffsl", .op = VfoldFfs, .languages = VFOLD_BOTH},
     {.name = "__builtin_ffsll", .op = VfoldFfs, .languages = VFOLD_BOTH},
@@ -224,7 +225,7 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
      .op = VfoldStdcBits,
      .languages = VFOLD_CXX},
 
-    /* AArch64's spellings of integer operations (target-builtins.inc maps them
+    /* AArch64's spellings of integer operations (target-builtins.h maps them
        to the C front end's nodes of the same operation) */
     {.name = "__builtin_arm_clz", .op = VfoldClz, .languages = VFOLD_BOTH},
     {.name = "__builtin_arm_clz64", .op = VfoldClz, .languages = VFOLD_BOTH},
@@ -469,13 +470,49 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
      .languages = VFOLD_NEITHER},
 });
 
-/* integer-builtins.inc's spellings: every front end folds them */
-inline constexpr auto vfold_integer_rows = std::to_array<VfoldRow>({
-#define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
-    {.name = spelling, .op = Vfold##operation, .languages = VFOLD_BOTH},
-#include "frontend/integer-builtins.inc"
-#undef INTEGER_BUILTIN
-});
+namespace frontend
+{
+/* the operation an integer builtin's row folds with */
+constexpr VfoldOp integer_fold_operation(IntegerFold fold)
+{
+    switch (fold) {
+    case IntegerFold::Clz:
+        return VfoldClz;
+    case IntegerFold::Ctz:
+        return VfoldCtz;
+    case IntegerFold::Popcount:
+        return VfoldPopcount;
+    case IntegerFold::Parity:
+        return VfoldParity;
+    case IntegerFold::Clrsb:
+        return VfoldClrsb;
+    case IntegerFold::Bswap:
+        return VfoldBswap;
+    case IntegerFold::Bitreverse:
+        return VfoldBitreverse;
+    case IntegerFold::RotateLeft:
+        return VfoldRotateLeft;
+    case IntegerFold::RotateRight:
+        return VfoldRotateRight;
+    }
+    return VfoldNone;
+}
+
+constexpr std::array<VfoldRow, integer_builtins.size()> integer_fold_rows()
+{
+    std::array<VfoldRow, integer_builtins.size()> rows = {};
+
+    for (size_t i = 0; i < rows.size(); i++)
+        rows[i] = {.name = integer_builtins[i].name,
+                   .op = static_cast<uint8_t>(
+                       integer_fold_operation(integer_builtins[i].fold)),
+                   .languages = VFOLD_BOTH};
+    return rows;
+}
+} // namespace frontend
+
+/* integer-builtins.h's spellings: every front end folds them */
+inline constexpr auto vfold_integer_rows = frontend::integer_fold_rows();
 
 /*
  * The row of a spelling, or NULL when no front end evaluates it.  The rows

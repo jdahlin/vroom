@@ -1,8 +1,14 @@
 /* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
 #include <atomic>
 #include <array>
+#include "common/fail.h"
 #include "common/startup.h"
 #include "cc-internal.h"
+#include "frontend/c/builtin-stubs.h"
+#include "frontend/c/target-builtins.h"
+#include "frontend/integer-builtins.h"
+#include "frontend/stdc-builtins.h"
+#include "frontend/x86-instructions.h"
 #include "frontend/x86-stencil-names.h"
 
 namespace cc
@@ -33,19 +39,11 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                selected, want, have);
 }
 
-/* the table's rows before the stencils' */
-static constexpr auto builtin_rows_first = std::to_array<cc::Builtin>({
-#include "frontend/c/target-builtins.inc"
-#define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
-    {name, cc::CcBuiltinX86Instruction, 0, signature},
-#include "frontend/x86-instructions.inc"
-#undef X86_INSTRUCTION
-});
-
-/* ... and after them, with the end.  The first are one instruction without
-   operands (clang's xmmintrin.h _mm_pause, libstdc++'s __thread_relax): the
-   C++ front end lowers them as asm (x86_instructions) */
-static constexpr auto builtin_rows_rest = std::to_array<cc::Builtin>(
+/* The table's hand-written rows; builtin_table_make puts the generated
+   tables' rows between them.  These follow the stencils.  The first are one
+   instruction without operands (clang's xmmintrin.h _mm_pause, libstdc++'s
+   __thread_relax): the C++ front end lowers them as asm (x86_instructions) */
+static constexpr auto builtin_rows_after_stencils = std::to_array<cc::Builtin>(
     {{.name = "__builtin_ia32_pause",
       .id = cc::CcBuiltinX86Instruction,
       .flags = 0,
@@ -366,18 +364,13 @@ static constexpr auto builtin_rows_rest = std::to_array<cc::Builtin>(
      {.name = "__builtin_c23_va_start",
       .id = cc::CcBuiltinVaStart,
       .flags = 0,
-      .sig = "vV."},
-/* C23's stdc_* bit functions: the rotations are nodes, two counts library
-   bodies; the other spellings are the C++ front end's alone */
-#define STDC_NODE(name, op, id, flags, signature) {name, id, flags, signature},
-#define STDC_BODY(name, op, flags, signature)                                  \
-    {name, cc::CcBuiltinBody, flags, signature, 1},
-#define STDC_OP(name, op)
-#include "frontend/stdc-builtins.inc"
-#undef STDC_NODE
-#undef STDC_BODY
-#undef STDC_OP
-     {.name = "__builtin_va_end",
+      .sig = "vV."}});
+
+/* ... these follow C23's stdc_* bit functions (frontend/stdc-builtins.h:
+   the rotations are nodes, two counts library bodies; the other spellings
+   are the C++ front end's alone) */
+static constexpr auto builtin_rows_after_stdc = std::to_array<cc::Builtin>(
+    {{.name = "__builtin_va_end",
       .id = cc::CcBuiltinVaEnd,
       .flags = 0,
       .sig = "vV"},
@@ -411,12 +404,11 @@ static constexpr auto builtin_rows_rest = std::to_array<cc::Builtin>(
      {.name = "__builtin_ia32_mfence",
       .id = cc::CcBuiltinSyncSynchronize,
       .flags = 0,
-      .sig = "s."},
-#define INTEGER_BUILTIN(name, id, flags, signature, fold)                      \
-    {name, id, flags, signature},
-#include "frontend/integer-builtins.inc"
-#undef INTEGER_BUILTIN
-     {.name = "__builtin_ffs", .id = cc::CcBuiltinFfs, .flags = 1, .sig = "ii"},
+      .sig = "s."}});
+
+/* ... and these follow frontend/integer-builtins.h's, with the end */
+static constexpr auto builtin_rows_after_integer = std::to_array<cc::Builtin>(
+    {{.name = "__builtin_ffs", .id = cc::CcBuiltinFfs, .flags = 1, .sig = "ii"},
      {.name = "__builtin_ffsl",
       .id = cc::CcBuiltinFfsl,
       .flags = 1,
@@ -1511,27 +1503,72 @@ static constexpr auto builtin_rows_rest = std::to_array<cc::Builtin>(
       .sig = "iiSV"},
      {.name = nullptr, .id = 0, .flags = 0, .sig = nullptr}});
 
+/* how many of frontend/stdc-builtins.h's rows the C front end has */
+static constexpr uint32_t builtin_stdc_count()
+{
+    uint32_t count = 0;
+
+    for (const frontend::StdcBuiltin &row : frontend::stdc_builtins)
+        if (row.lowering != frontend::StdcLowering::None)
+            count++;
+    return count;
+}
+
 /* the stencils' entries (frontend/x86-stencil-names.h) are together in the
-   table, in their rows' order */
-constexpr uint32_t stencil_first = builtin_rows_first.size();
+   table, in their rows' order, after the target builtins
+   (frontend/c/target-builtins.h) and the instructions
+   (frontend/x86-instructions.h) */
+constexpr uint32_t stencil_first =
+    cc::target_builtins.size() + frontend::x86_instructions.size();
 constexpr uint32_t stencil_count = frontend::x86_stencil_names.size();
 
-using BuiltinTable = std::array<cc::Builtin, stencil_first + stencil_count +
-                                                 builtin_rows_rest.size()>;
+using BuiltinTable = std::array<
+    cc::Builtin,
+    stencil_first + stencil_count + builtin_rows_after_stencils.size() +
+        builtin_stdc_count() + builtin_rows_after_stdc.size() +
+        frontend::integer_builtins.size() + builtin_rows_after_integer.size()>;
 
 static constexpr BuiltinTable builtin_table_make()
 {
     BuiltinTable table = {};
     size_t n = 0;
 
-    for (const cc::Builtin &row : builtin_rows_first)
-        table[n++] = row;
+    for (const cc::TargetBuiltin &row : cc::target_builtins)
+        table[n++] = {.name = row.name,
+                      .id = row.id,
+                      .flags = row.flags,
+                      .sig = row.signature};
+    for (const frontend::X86Instruction &row : frontend::x86_instructions)
+        table[n++] = {.name = row.name,
+                      .id = cc::CcBuiltinX86Instruction,
+                      .flags = 0,
+                      .sig = row.signature};
     for (const frontend::X86StencilName &stencil : frontend::x86_stencil_names)
         table[n++] = {.name = stencil.name,
                       .id = cc::CcBuiltinX86Stencil,
                       .flags = 0,
                       .sig = stencil.signature};
-    for (const cc::Builtin &row : builtin_rows_rest)
+    for (const cc::Builtin &row : builtin_rows_after_stencils)
+        table[n++] = row;
+    for (const frontend::StdcBuiltin &row : frontend::stdc_builtins) {
+        if (row.lowering == frontend::StdcLowering::None)
+            continue;
+        table[n] = {.name = row.name,
+                    .id = row.id,
+                    .flags = row.flags,
+                    .sig = row.signature};
+        if (row.lowering == frontend::StdcLowering::Body)
+            table[n].body = 1;
+        n++;
+    }
+    for (const cc::Builtin &row : builtin_rows_after_stdc)
+        table[n++] = row;
+    for (const frontend::IntegerBuiltin &row : frontend::integer_builtins)
+        table[n++] = {.name = row.name,
+                      .id = row.id,
+                      .flags = row.flags,
+                      .sig = row.signature};
+    for (const cc::Builtin &row : builtin_rows_after_integer)
         table[n++] = row;
     return table;
 }
@@ -1879,9 +1916,6 @@ CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
     return cc::builtin_stencil_search(id);
 }
 
-#include "frontend/c/builtin-stubs.inc"
-#include "common/fail.h"
-
 /* Search only when a call failed the normal builtin and library lookup. */
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
 {
@@ -1899,15 +1933,15 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     name += skip;
     length -= skip;
 
-    size_t low = 0, high = std::size(cc_builtin_stub_offsets);
+    size_t low = 0, high = cc::builtin_stubs.size();
     while (low < high) {
         size_t middle = low + (high - low) / 2;
-        uint32_t offset = cc_builtin_stub_offsets[middle];
-        const char *candidate = cc_builtin_stub_names + (offset >> 2);
+        cc::BuiltinStub stub = cc::builtin_stubs[middle];
+        const char *candidate = cc::builtin_stub_names + stub.name;
         int order = strncmp(name, candidate, length);
         if (!order) {
             if (!candidate[length])
-                return (offset & target) != 0;
+                return (stub.targets & target) != 0;
             order = -1;
         }
         if (order < 0)

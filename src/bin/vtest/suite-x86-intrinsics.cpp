@@ -1,5 +1,5 @@
 /*
- * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.inc, x86-stencil-names.h with
+ * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.h, x86-stencil-names.h with
  * arch/x64/codegen/x86-stencils.h) called on pseudo-random and extreme operands, v++'s result against clang's, taken
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
@@ -11,6 +11,7 @@
  */
 #include "check.h"
 #include "collector.h"
+#include "frontend/x86-instructions.h"
 #include "host-cpu.h"
 #include "native.h"
 #include "regex.h"
@@ -137,7 +138,8 @@ struct Builtin {
     char *name =
         nullptr; /* __builtin_ia32_... (a stencil's may be NAME/SHAPE/OPERANDS) */
     char *signature = nullptr;
-    char *form = nullptr; /* an instruction's form: Binary, Shift, ...Control */
+    frontend::X86InstructionForm form =
+        frontend::X86InstructionForm::Binary; /* an instruction's form */
     char *feature = nullptr;
     char *missing =
         nullptr; /* the first feature of `feature` the host lacks, set at collection: null = runs here */
@@ -230,31 +232,12 @@ bool less_int(int a, int b)
 void load_tables(Context *c)
 {
     size_t n = 0;
-    char *instructions = file_text(
-        text_format("%s/generated/include/frontend/x86-instructions.inc",
-                    c->build),
-        &n);
-    Regex *row = regex_compile("^X86_INSTRUCTION\\(\"(\\w+)\", \"(\\w+)\", "
-                               "\"(\\w+)\", (\\w+), \"([\\w.]+)\"\\)",
-                               nullptr);
-    char *cursor = instructions;
-    while (char *line = strsep(&cursor, "\n")) {
-        Match m;
-        if (!regex_find(row, line, strlen(line), 0, &m))
-            continue;
+    for (const frontend::X86Instruction &row : frontend::x86_instructions) {
         Builtin &b = c->builtins.emplace_back();
-        b.name = text_format(
-            "%.*s", static_cast<int>(m.group_end[1] - m.group_begin[1]),
-            line + m.group_begin[1]);
-        b.signature = text_format(
-            "%.*s", static_cast<int>(m.group_end[2] - m.group_begin[2]),
-            line + m.group_begin[2]);
-        b.form = text_format(
-            "%.*s", static_cast<int>(m.group_end[4] - m.group_begin[4]),
-            line + m.group_begin[4]);
-        b.feature = text_format(
-            "%.*s", static_cast<int>(m.group_end[5] - m.group_begin[5]),
-            line + m.group_begin[5]);
+        b.name = text_dup(row.name);
+        b.signature = text_dup(row.signature);
+        b.form = row.form;
+        b.feature = text_dup(row.feature);
     }
     /* the stencils */
     char *names_text = file_text(
@@ -283,7 +266,7 @@ void load_tables(Context *c)
     }
     common::vector<char *> features;
     char *s_features = section(code_text, "x64_stencil_features_names");
-    cursor = s_features;
+    char *cursor = s_features;
     while (char *line = strsep(&cursor, "\n")) {
         size_t len = strlen(line);
         if (len >= 3 && line[0] == '"' && line[len - 1] == ',' &&
@@ -388,17 +371,12 @@ const char *c_type_of(char code)
     }
 }
 
-bool ends_with(const char *s, const char *suffix)
-{
-    size_t n = strlen(s), m = strlen(suffix);
-    return n >= m && !strcmp(s + n - m, suffix);
-}
-
 char *instruction_program(const Builtin &b)
 {
     common::vector<int> controls;
     controls.push_back(-1);
-    if (ends_with(b.form, "Control")) {
+    if (b.form == frontend::X86InstructionForm::BinaryControl ||
+        b.form == frontend::X86InstructionForm::UnaryControl) {
         controls.clear();
         for (int i = 0; i < 4; i++)
             controls.push_back(i);
@@ -426,7 +404,7 @@ char *instruction_program(const Builtin &b)
             put(&declarations,
                 text_format("%s a%d; memcpy(&a%d, data[%d], sizeof a%d);", t, i,
                             i, i, i));
-            if (!strcmp(b.form, "Shift") && i == 1)
+            if (b.form == frontend::X86InstructionForm::Shift && i == 1)
                 put(&declarations, " a1 &= 31;");
             put(&declarations, " ");
             put(&values, text_format("a%d", i));

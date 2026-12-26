@@ -1,7 +1,7 @@
 /*
  * syntax.h: the parse as sema2's rules read it (doc/PLAN-sema2.md).
  *
- * The grammar views of syntax-views.inc under the name `syntax::`, so that a
+ * The grammar views of syntax-views.h under the name `syntax::`, so that a
  * rule says syntax::Statement for what was written and Statement for what
  * it means.  Where the views do not yet tell an alternative's parts apart,
  * a reader below names the production it reads; each moves into the views
@@ -2996,7 +2996,7 @@ inline SyntaxElement noexcept_argument(SyntaxElement spec)
 
 /*
  * The readers below name what a rule takes from a node whose view (the
- * generated syntax-views.inc) does not: a token child, or the run of a
+ * generated syntax-views.h) does not: a token child, or the run of a
  * node's items.  A list is read through a named reader of its items, a
  * single child through a named reader of it; rules/ reads no child by its
  * position (syntax-audit.clang-tidy, vcc-sema2-raw-syntax).
