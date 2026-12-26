@@ -3,5 +3,7 @@
 struct C { long a; C(); };
 extern "C" {
 /* ld 0 st 2 frame */ void elements_in_record() { volatile struct { int a[3]; } x = {{1, 2, 3}}; }
+/* ld 0 st 3 frame */ void elements() { volatile int x[3] = {1, 2, 3}; }
+/* ld 0 st 4 frame */ void two_dimensions() { volatile int x[2][2] = {{1, 2}, {3, 4}}; }
 /* ld 0 st 0 frame */ void constructed() { volatile C x; }
 }

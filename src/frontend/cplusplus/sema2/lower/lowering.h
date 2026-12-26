@@ -362,6 +362,7 @@ class Lowering
        as it does ([class.temporary]/6); `base`: at `at` is not a complete
        object but a base class subobject; `overlapping`: it is a
        potentially-overlapping member, its tail padding another's too */
+    bool stores_each_element(Type type, Expression initializer);
     void write_volatile(Type type, Expression initializer,
                         codegen::gen::Value at,
                         codegen::gen::FunctionBuilder &b);

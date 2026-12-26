@@ -1306,6 +1306,24 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         end_full_expression(mark, b);
 }
 
+/* whether `initializer` stores every element of the array `type` as a scalar,
+   a volatile one by a volatile store: not zeros, which fill the rest */
+bool Lowering::stores_each_element(Type type, Expression initializer)
+{
+    auto array = type.as_array();
+    if (!array)
+        return scalar_of(type) && !held_in_memory(type);
+    uint32_t given = initializer.argument_count();
+    if (initializer.kind() != ExpressionKind::Aggregate || !given ||
+        (array->bound() > given &&
+         is_zero_initializer(initializer.argument(given - 1))))
+        return false;
+    bool each = true;
+    for (Expression element : initializer.arguments())
+        each = each && stores_each_element(array->element(), element);
+    return each;
+}
+
 /* [intro.execution]/7: a volatile object, made at `at` by plain stores, is
    written by volatile ones, but not what a constructor or a function made
    ([class.ctor]/5: "const and volatile semantics (9.2.8.1) are not applied
@@ -1317,7 +1335,8 @@ void Lowering::write_volatile(Type type, Expression initializer, Value at,
     while (auto array = element.as_array())
         element = array->element();
     if (!element.is_volatile() || initializer.is_call() ||
-        initializer.kind() == ExpressionKind::Construct)
+        initializer.kind() == ExpressionKind::Construct ||
+        stores_each_element(type, initializer))
         return;
     ObjectLayout layout = *context.layout(type);
     b.write_volatile(at, layout.alignment, layout.size);
