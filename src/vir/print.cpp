@@ -177,6 +177,8 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
     default:
         if (VIR_GROUP_PIECE_COUNT(w0) == 0) /* an empty record (x86-64) */
             common::buffer_string_append(b, "empty");
+        if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
+            common::buffer_string_append(b, "pad:");
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++) {
             uint32_t c = VIR_GROUP_CLASS(w0, i);
 
