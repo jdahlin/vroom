@@ -369,7 +369,10 @@ class RegionTable
 };
 
 /* whether the lifetime is written in t */
-bool names_lifetime(const TypeSyntax &t, Name name);
+/* only_given: not one that is only in <A as B<'a>>::C, which does not say what
+   'a is */
+bool names_lifetime(const TypeSyntax &t, Name name, bool only_given = false);
+bool names_lifetime(const Path &p, Name name, bool only_given = false);
 /* how many of f's own lifetimes are no call's */
 uint32_t early_lifetimes(const Function &f);
 

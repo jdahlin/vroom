@@ -379,6 +379,53 @@ void Checker::check_receiver(const Function &f, const Environment &in)
                Spelled(types, t).c_str());
 }
 
+/* what f says of `type A<T> = impl B` for another type than f's own T says
+   nothing of what A is */
+void Checker::check_definition(const Function &f, const Type &alias)
+{
+    const Impl *impl = alias.function->impl;
+    if (impl && impl->has_loose_lifetimes) {
+        Location at = f.at;
+        if (f.body && f.body->tail)
+            at = f.body->tail->at;
+        unit.error(at, "E0792",
+                   "expected generic lifetime parameter, found `'_`");
+        return;
+    }
+    for (uint32_t i = 0; i < alias.arguments.count; i++) {
+        Type *is = alias.arguments[i];
+        if (is->is(Type::Kind::Constant) || is->has_unknown)
+            continue;
+        if (!is->is(Type::Kind::Parameter) || is->parameter->from) {
+            if (impl)
+                unit.error(f.result->at, "E0792",
+                           "non-defining opaque type use in defining scope");
+            unit.error(f.at, "E0792",
+                       "expected generic type parameter, found `%s`",
+                       Spelled(types, is).c_str());
+            return;
+        }
+        for (uint32_t n = 0; n < i; n++)
+            if (alias.arguments[n] == is) {
+                unit.error(f.at, nullptr,
+                           "non-defining opaque type use in defining scope");
+                return;
+            }
+    }
+}
+
+/* ... of those in t that f defines */
+void Checker::check_defining(const Function &f, const Type &t)
+{
+    if (t.is(Type::Kind::Opaque) && t.function->is_alias &&
+        program.defines(&f, nullptr, *t.function))
+        check_definition(f, t);
+    if (t.element)
+        check_defining(f, *t.element);
+    for (const Type *argument : t.arguments)
+        check_defining(f, *argument);
+}
+
 /* f's signature, as any type its parameters stand for has it */
 void Checker::check_signature(Function &f)
 {
@@ -391,6 +438,8 @@ void Checker::check_signature(Function &f)
         check_written(*p.type, in);
     if (f.result && !f.opaques.count)
         check_written(*f.result, in);
+    if (f.body && f.result && unit.failures() == errors)
+        check_defining(f, *program.convert(*f.result, in));
     if (unit.failures() == errors)
         check_receiver(f, in);
     program.is_for_any = false;

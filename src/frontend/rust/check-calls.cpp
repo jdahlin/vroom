@@ -54,7 +54,8 @@ Type *Checker::instance_of(Function *f, List<Type *> outer,
     for (const Generic &g : f->generics)
         if (!g.is_implicit)
             wanted++;
-    if (s.has_arguments && s.arguments.count != wanted)
+    /* (f::<'a>(..) leaves its types out) */
+    if (!s.arguments.empty() && s.arguments.count != wanted)
         unit.error(s.at, "E0107",
                    "`%.*s` takes %u generic arguments but %u were supplied",
                    unit.length_of(s.name), unit.text_of(s.name), wanted,

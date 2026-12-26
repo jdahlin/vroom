@@ -1,0 +1,12 @@
+defining-uses.rs:8:4: error: expected generic type parameter, found `u8` [E0792]
+    8 | fn number() -> A<u8> {}
+      |    ^
+defining-uses.rs:12:4: error: non-defining opaque type use in defining scope
+   12 | fn twice<T>() -> B<T, T> {}
+      |    ^
+defining-uses.rs:16:4: error: expected generic type parameter, found `<T as Has>::Of` [E0792]
+   16 | fn projected<T: Has>() -> C<T::Of> {}
+      |    ^
+defining-uses.rs:21:21: error: expected generic type parameter, found `u8` [E0792]
+   21 |         let _: u8 = own(1u8, false);
+      |                     ^

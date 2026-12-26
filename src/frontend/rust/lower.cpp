@@ -834,6 +834,8 @@ bool CrateLowering::run()
             checker.check_header(*i);
             checker.check_all_given(i);
             checker.check_impl(*i);
+        } else if (!i->module->in_core && !i->is_wrong) {
+            checker.check_parameters_used(*i);
         }
     for (Adt *a : unit.adts)
         if (!a->module->in_core && a->generics.empty()) {

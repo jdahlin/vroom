@@ -14,3 +14,13 @@ fn main() {
     println!("{} {} {}", of.0.0.0, a.0.0, b.0);
     println!("{} {}", same(&4).n(), second(|x| x, &5));
 }
+
+fn shortest<'a, T: 'a>(value: &'a T) -> &'a T {
+    value
+}
+
+/* (its type is found, and only the lifetime is said) */
+#[allow(dead_code)]
+fn says_lifetime<'a>(value: &'a u8) -> &'a u8 {
+    shortest::<'a>(value)
+}

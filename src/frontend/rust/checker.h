@@ -155,6 +155,7 @@ class Checker
     /* ... and the others, once each time they are named */
     OwnedArray<Constant *> named_constants() const;
     /* what an impl of a trait declares against the trait */
+    void check_parameters_used(Impl &i);
     void check_impl(Impl &i);
     void check_coherence(Impl &i);
     void check_all_given(const Impl *i);
@@ -193,6 +194,8 @@ class Checker
     uint32_t reveal_depth = 0;
     const Environment *environment_of(const Hidden &h) const;
     void reveal();
+    void check_defining(const Function &f, const Type &t);
+    void check_definition(const Function &f, const Type &alias);
     void reveal_aliases();
     bool refuse_endless(Type *is, const Function &alias);
     bool finish(uint32_t errors_before);
@@ -222,7 +225,10 @@ class Checker
     void check_defaults(const Generics &generics, const Environment &in);
     bool check_object(Location at, Type *t);
     void check_supertraits(const Impl &i, const Environment &in);
-    void check_parameters_used(Impl &i);
+    void check_lifetimes_used(Impl &i);
+    bool has_part(Type *t, Type *parameter);
+    bool finds_by(Type *of, const Path &bound, const Environment &in,
+                  OwnedArray<bool> &is_found);
     void check_sized_items(const Impl &i, Type *self);
     void check_impl_function(const Impl &i, Function *own, Function *declared);
     void check_impl_type(const Alias &own, const Alias &declared);
@@ -241,6 +247,7 @@ class Checker
     Type *opened(Type *t);
     Type *required(Type *t);
     void check_parts(Type *of, const Trait &trait);
+    Type *undefined_by(Type *t);
     void mismatch(Location at, Type *expected, Type *found);
     void require_unsafe(Location at, const char *what);
 

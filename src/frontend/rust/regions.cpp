@@ -297,6 +297,25 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
                 parameters.append(fresh(t));
         }
     }
+    /* (what a dyn Fn(&A) -> B<'_> says of its result is taken to be what it
+       leaves out) */
+    if (c.has_wanted && !e.annotation) {
+        uint32_t only = 0;
+        bool is_one = true;
+        for (const RegionType &p : parameters)
+            for (const uint32_t region : p.regions)
+                if (region & bound_region) {
+                    is_one = is_one && (!only || only == region);
+                    only = region;
+                }
+        OwnedArray<uint32_t> all;
+        for (const uint32_t own : made.result.regions)
+            if (only && is_one)
+                all.append(only);
+            else
+                all.append(own);
+        made.result.regions = unit.pool.list(all);
+    }
     /* (|x: &'a u8| where one of any lifetime is asked for) */
     for (uint32_t i = 0; is_written && i < count; i++) {
         const Parameter &p = e.parameters[i];
@@ -977,7 +996,7 @@ bool RegionTable::leaves_out(const PathSegment &s) const
     return found;
 }
 
-bool names_lifetime(const TypeSyntax &t, Name name)
+bool names_lifetime(const TypeSyntax &t, Name name, bool only_given)
 {
     /* (no name: `&A`) */
     bool found = t.lifetime.name == name &&
@@ -985,27 +1004,30 @@ bool names_lifetime(const TypeSyntax &t, Name name)
     for (const Lifetime &one : t.outlives)
         found = found || one.name == name;
     if (t.element)
-        found = found || names_lifetime(*t.element, name);
+        found = found || names_lifetime(*t.element, name, only_given);
     for (const TypeSyntax *element : t.elements)
-        found = found || names_lifetime(*element, name);
-    if (t.path && t.path->of)
-        found = found || names_lifetime(*t.path->of, name);
-    OwnedArray<const Path *> paths;
-    if (t.path)
-        paths.append(t.path);
-    if (t.path && t.path->as_trait)
-        paths.append(t.path->as_trait);
+        found = found || names_lifetime(*element, name, only_given);
+    if (t.path && !(only_given && t.path->of))
+        found = found || names_lifetime(*t.path, name, only_given);
     for (const Path *bound : t.bounds)
-        paths.append(bound);
-    for (const Path *path : paths)
-        for (const PathSegment &s : path->segments) {
-            for (const Lifetime &one : s.lifetimes)
-                found = found || one.name == name;
-            for (const TypeSyntax *argument : s.arguments)
-                found = found || names_lifetime(*argument, name);
-            for (const TypeBinding &b : s.bindings)
-                found = found || (b.type && names_lifetime(*b.type, name));
-        }
+        found = found || names_lifetime(*bound, name, only_given);
+    return found;
+}
+
+bool names_lifetime(const Path &p, Name name, bool only_given)
+{
+    bool found = p.of && names_lifetime(*p.of, name, only_given);
+    if (p.as_trait)
+        found = found || names_lifetime(*p.as_trait, name, only_given);
+    for (const PathSegment &s : p.segments) {
+        for (const Lifetime &one : s.lifetimes)
+            found = found || one.name == name;
+        for (const TypeSyntax *argument : s.arguments)
+            found = found || names_lifetime(*argument, name, only_given);
+        for (const TypeBinding &b : s.bindings)
+            found =
+                found || (b.type && names_lifetime(*b.type, name, only_given));
+    }
     return found;
 }
 

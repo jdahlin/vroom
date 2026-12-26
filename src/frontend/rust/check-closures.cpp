@@ -199,6 +199,7 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     c.most = wanted.called_by;
     c.bound = wanted.bound;
     c.bound_in = wanted.bound_in;
+    c.has_wanted = wanted.result && !wanted.bound;
     Type *outer_result = result, *outer_closure = closure;
     OpenLoop *outer_loops = loops, *outer_around = loops_around;
     if (loops)

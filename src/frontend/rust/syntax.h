@@ -1188,10 +1188,11 @@ struct Impl {
     bool is_default = false;
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
-    bool is_negative = false; /* impl !A for B: in Unit::refusals */
-    bool is_wrong = false;    /* its header: it conflicts with none */
-    bool is_unsaid = false;   /* ... which has not been reported yet */
-    bool is_derived = false;  /* written for a #[derive(...)] */
+    bool is_negative = false;         /* impl !A for B: in Unit::refusals */
+    bool is_wrong = false;            /* its header: it conflicts with none */
+    bool is_unsaid = false;           /* ... which has not been reported yet */
+    bool is_derived = false;          /* written for a #[derive(...)] */
+    bool has_loose_lifetimes = false; /* E0207 */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;
     /* the type and the trait's arguments, once converted, if there are no

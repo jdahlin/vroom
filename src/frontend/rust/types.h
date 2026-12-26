@@ -188,6 +188,8 @@ struct ClosureType {
        its names are; null: there is none, or it is not known */
     const Path *bound = nullptr;
     const Environment *bound_in = nullptr;
+    /* it is written for a dyn Fn or a fn, whose lifetimes are not known */
+    bool has_wanted = false;
     bool is_flow_checked = false;
     /* Read: it is Fn; Write: FnMut; Move: FnOnce.  At most `most`, which is
        what it is written as the argument for: a body that needs more is wrong

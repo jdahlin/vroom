@@ -11,8 +11,32 @@
 namespace rust
 {
 
+/* f::<u8>() in the body of `fn f<T>() -> impl A`, which says nothing of what
+   that is: the argument that is not a parameter, or null */
+Type *Checker::undefined_by(Type *t)
+{
+    t = TypeTable::known(t);
+    if (!checked || !t->is(Type::Kind::Opaque) || t->function->is_alias ||
+        t->function != checked->function)
+        return nullptr;
+    /* (what is unknown stays so) */
+    for (Type *argument : types.resolve(t, false)->arguments)
+        if (!argument->is(Type::Kind::Parameter) &&
+            !argument->is(Type::Kind::Constant) && !argument->has_unknown)
+            return argument;
+    return nullptr;
+}
+
 void Checker::mismatch(Location at, Type *expected, Type *found)
 {
+    Type *other = undefined_by(found);
+    if (!other)
+        other = undefined_by(expected);
+    if (other) {
+        unit.error(at, "E0792", "expected generic type parameter, found `%s`",
+                   Spelled(types, other).c_str());
+        return;
+    }
     Spelled wanted(types, expected), got(types, found);
     unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
                wanted.c_str(), got.c_str());
@@ -716,18 +740,47 @@ void Checker::check_fields(Adt &a)
     program.scope = nullptr;
 }
 
+/* whether t names the parameter */
+bool Checker::has_part(Type *t, Type *parameter)
+{
+    return types.replaced(t, parameter, types.never) != t;
+}
+
+/* `of: A<B = C>` where all that `of` and A have is found: C's is, too */
+bool Checker::finds_by(Type *of, const Path &bound, const Environment &in,
+                       OwnedArray<bool> &is_found)
+{
+    const PathSegment &last = bound.last();
+    if (last.bindings.empty() || !unit.trait_of_path(bound))
+        return false;
+    const TraitRef given = program.convert_trait(bound, of, in, false);
+    for (uint32_t n = 0; n < is_found.size(); n++) {
+        Type *parameter = in.arguments[n];
+        bool is_there = has_part(of, parameter);
+        for (Type *argument : given.arguments)
+            is_there = is_there || has_part(argument, parameter);
+        if (is_there && !is_found[n])
+            return false;
+    }
+    bool finds = false;
+    for (const TypeBinding &b : last.bindings) {
+        /* (what 'a is in B<'a> is not known) */
+        if (!b.type || !b.lifetimes.empty())
+            continue;
+        Type *is = program.convert(*b.type, in);
+        for (uint32_t n = 0; n < is_found.size(); n++)
+            if (!is_found[n] && has_part(is, in.arguments[n]))
+                is_found[n] = finds = true;
+    }
+    return finds;
+}
+
 /* each of i's parameters is in its type or trait, or found by a bound that
    names a type (reference.items.impl.generics.usage) */
 void Checker::check_parameters_used(Impl &i)
 {
-    bool has_bindings = false;
-    for (const Generic &g : i.generics)
-        for (const Path *bound : g.bounds)
-            has_bindings = has_bindings || !bound->last().bindings.empty();
-    for (const Predicate &p : i.generics.predicates)
-        for (const Path *bound : p.bounds)
-            has_bindings = has_bindings || !bound->last().bindings.empty();
-    if (i.generics.empty() || has_bindings)
+    check_lifetimes_used(i);
+    if (i.generics.empty())
         return;
     Environment in{.module = i.module};
     program.open_generics(i.generics, in);
@@ -740,23 +793,73 @@ void Checker::check_parameters_used(Impl &i)
         for (Type *t :
              program.convert_trait(*i.trait_path, in.self, in, false).arguments)
             used.append(t);
-    unit.quiet--;
-    program.scope = nullptr;
+    OwnedArray<bool> is_found;
+    for (uint32_t n = 0; n < i.generics.count; n++) {
+        bool is_used = i.generics[n].is_implicit;
+        for (Type *t : used)
+            is_used = is_used || has_part(t, in.arguments[n]);
+        is_found.append(is_used);
+    }
     /* (what is wrong names none of them) */
     const bool is_wrong = unit.hushed != hushed;
+    for (bool finds = !is_wrong; finds;) {
+        finds = false;
+        for (uint32_t n = 0; n < i.generics.count; n++)
+            for (const Path *bound : i.generics[n].bounds)
+                finds =
+                    finds_by(in.arguments[n], *bound, in, is_found) || finds;
+        for (const Predicate &p : i.generics.predicates)
+            for (const Path *bound : p.bounds)
+                finds = finds_by(program.convert(*p.type, in), *bound, in,
+                                 is_found) ||
+                        finds;
+    }
+    unit.quiet--;
+    program.scope = nullptr;
     unit.hushed = hushed;
-    if (is_wrong)
-        return;
-    for (uint32_t n = 0; n < i.generics.count; n++) {
+    for (uint32_t n = 0; n < i.generics.count && !is_wrong; n++) {
         const Generic &g = i.generics[n];
-        bool is_used = g.is_implicit;
-        for (Type *t : used)
-            is_used =
-                is_used || types.replaced(t, in.arguments[n], types.never) != t;
-        if (!is_used)
+        if (!is_found[n])
             unit.error(g.at, "E0207",
                        "the parameter `%.*s` is not constrained by the impl",
                        unit.length_of(g.name), unit.text_of(g.name));
+    }
+}
+
+/* ... and a lifetime that a type it gives the trait has */
+void Checker::check_lifetimes_used(Impl &i)
+{
+    if (!i.trait)
+        return;
+    for (const LifetimeParameter &l : i.generics.lifetimes) {
+        if (names_lifetime(*i.self_type, l.name, true) ||
+            names_lifetime(*i.trait_path, l.name, true))
+            continue;
+        /* (T: A<B = &'a u8> says which it is) */
+        bool is_found = false;
+        for (const Generic &g : i.generics)
+            for (const Path *bound : g.bounds)
+                is_found = is_found || names_lifetime(*bound, l.name, true);
+        for (const Predicate &p : i.generics.predicates)
+            for (const Path *bound : p.bounds)
+                is_found = is_found || (!bound->last().bindings.empty() &&
+                                        names_lifetime(*bound, l.name, true));
+        bool is_given = false;
+        for (const Alias *a : i.types)
+            is_given =
+                is_given || a->opaque || names_lifetime(*a->type, l.name);
+        for (const Function *f : i.functions)
+            for (const Function *of : i.trait->functions)
+                is_given = is_given ||
+                           (of->name == f->name && !of->opaques.empty() &&
+                            f->result && names_lifetime(*f->result, l.name));
+        if (!is_given || is_found)
+            continue;
+        i.has_loose_lifetimes = true;
+        unit.error(l.at, "E0207",
+                   "the lifetime parameter `'%.*s` is not constrained by the "
+                   "impl",
+                   unit.length_of(l.name), unit.text_of(l.name));
     }
 }
 

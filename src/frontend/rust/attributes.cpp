@@ -1079,7 +1079,8 @@ uint64_t Parser::place_here(Around around) const
             return place::Closures;
         return 0;
     }
-    if (at(TokenKind::Async) && ahead(1).kind != TokenKind::Fn)
+    if ((at(TokenKind::Async) || at_word("gen")) &&
+        ahead(1).kind != TokenKind::Fn)
         return place::Closures;
     uint32_t n = 0;
     while (ahead(n).kind == TokenKind::Static ||
