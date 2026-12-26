@@ -436,7 +436,7 @@ Analysed<Variable> VariableRules::variable_defined(
                                       "declaration of block scope identifier "
                                       "with linkage cannot have an "
                                       "initializer");
-        return block_variable(id, type);
+        return block_variable(id, type, specifiers);
     }
     /* [basic.start.main]/3: "A program that declares a variable main at
        global scope ... is ill-formed" */
@@ -487,6 +487,8 @@ Analysed<Variable> VariableRules::variable_defined(
         return default_initialized(object, type, *declared);
     auto initialized =
         initialized_variable(object, type, *declared, deduced.initial);
+    if (initialized.diagnosed())
+        context.refuse_initializer(*declared);
     /* [abi:closure-types]: "the initializers of inline or templated
        variables" */
     bool constexpr_member =
@@ -890,8 +892,10 @@ VariableRules::first_declared(const ObjectDeclaration &object, Type type)
 {
     const DeclSpecifiers &specifiers = object.specifiers;
     bool automatic = object.block && !object.static_;
-    /* [ext:gnu_thread_local]: __thread implies nothing */
-    if (automatic && specifiers.thread_storage() == ThreadStorage::Static)
+    /* [ext:gnu_thread_local]: __thread implies nothing, nor does
+       __declspec(thread) */
+    if (automatic && specifiers.thread_ &&
+        !specifiers.thread_.is(StandardKeyword::ThreadLocal))
         return context.ill_formed(specifiers.thread_, "ext:gnu_thread_local",
                                   "'{}' variables must have global storage",
                                   rules.thread_word(specifiers.thread_));

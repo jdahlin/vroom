@@ -535,8 +535,8 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
             } else if (*p == '[') {
                 size_t length = strcspn(p + 1, "]");
                 for (uint32_t k = 0; k < a->nout; k++) {
-                    const common::Vident &name =
-                        common::intern_ents[a->ops[k].name];
+                    const port::Vident &name =
+                        port::intern_ents[a->ops[k].name];
                     if (a->ops[k].name && name.len == length &&
                         !memcmp(name.s, p + 1, length))
                         n +=

@@ -13,7 +13,7 @@
  *   per section in creation order: its data (none for uninitialized data), its relocations (10 each;
  *   from 0xffff on, a first record holding the count, IMAGE_SCN_LNK_NRELOC_OVFL) |
  *   symbol table (18-byte records) | string table (a 4-byte size, then the names longer than 8)
- * Section numbers follow creation order, associative COMDAT sections last.  The symbol table: per
+ * Section numbers follow creation order, associative COMDAT sections (and .CRT$*, for MSVC) last.  The symbol table: per
  * section its symbol with a section-definition record (size, relocation count, a JamCRC of the data,
  * the associated section, the COMDAT selection), then the section's COMDAT symbol; then every
  * registered symbol in registration order (temporaries only with .scl 3), each weak external followed
@@ -648,7 +648,9 @@ size_t coff_finish(obj::ElfObj *o)
         return 0;
     }
     obj::elf_layout(o);
-    /* section numbers: associative COMDAT sections after the others (MC, for link.exe) */
+    /* section numbers: associative COMDAT sections after the others (MC, for link.exe), and for
+       link.exe all of the run-time library's tables with them: it links an object's in the order of
+       their numbers, that of the definitions ([basic.start.dynamic]/2) */
     w->section_number = static_cast<uint32_t *>(
         common::region_push(&o->arena, sizeof(uint32_t) * ns * 4, 8));
     w->section_order = w->section_number + ns;
@@ -657,8 +659,10 @@ size_t coff_finish(obj::ElfObj *o)
     uint32_t number = 1;
     for (int assoc = 0; assoc < 2; assoc++)
         for (uint32_t i = 1, s; i < ns; i++)
-            if (s = w->creation[i], (obj::elf_sec(o, s)->comdat ==
-                                     obj::CoffSelectAssociative) == assoc) {
+            if (s = w->creation[i],
+                (obj::elf_sec(o, s)->comdat == obj::CoffSelectAssociative ||
+                 (o->coff_msvc &&
+                  !strncmp(obj::elf_sec(o, s)->name, ".CRT$", 5))) == assoc) {
                 w->section_order[number] = s;
                 w->section_number[s] = number++;
             }

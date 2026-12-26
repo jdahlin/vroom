@@ -85,9 +85,9 @@ static uint32_t pragma_weak_identifier_parse(const char **s, const char *e)
         return 0;
     memcpy(buf.data(), b, static_cast<size_t>(q - b));
     *s = q;
-    return common::vintern(
+    return port::vintern(
         buf.data(), static_cast<size_t>(q - b),
-        common::intern_hash(buf.data(), static_cast<size_t>(q - b)));
+        port::intern_hash(buf.data(), static_cast<size_t>(q - b)));
 }
 
 static bool pragma_weak_is_function_or_variable(const cc::Sym *y)

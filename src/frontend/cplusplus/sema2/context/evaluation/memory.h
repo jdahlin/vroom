@@ -48,6 +48,9 @@ class ConstantMemory
         /* [class.temporary]/6: a temporary that lives as long as the
            object bound to it */
         bool extended = false;
+        /* ... by a reference in an object written T{...}, which no
+           reference is bound to (Evaluator::ExtendedIn) */
+        bool in_written_object = false;
         /* [class.temporary]/4: one that ends with its full-expression */
         bool temporary = false;
         /* 1 more than its kept block, once it has one */

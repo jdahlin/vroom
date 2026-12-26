@@ -143,7 +143,7 @@ CC_PRIVATE VNOINLINE void token_fetch_lazy(cc::Context *c, pp::Ptok *t)
     t->len = z->len;
     if (z->kind == lex::LexTokenIdentifier) {
         t->id = z->v;
-        t->s = common::intern_ents[z->v].s;
+        t->s = port::intern_ents[z->v].s;
     } else {
         t->id = 0;
         t->s = c->lzs + z->v;

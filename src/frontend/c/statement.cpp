@@ -294,7 +294,7 @@ static bool asm_matching_is_valid(cc::Context *c, const char *s,
         if (*s == '[') {
             size_t length = strcspn(s + 1, "]");
             for (size_t k = 0; k < outs.size(); k += 3) {
-                const common::Vident *name = &common::intern_ents[outs[k]];
+                const port::Vident *name = &port::intern_ents[outs[k]];
                 if (outs[k] && name->len == length &&
                     !memcmp(name->s, s + 1, length))
                     output = k / 3;
@@ -529,7 +529,7 @@ static int asm_tied_output(cc::Context *c, const AstAsmStatement *a, uint32_t i)
     if (*cons == '[') {
         const size_t length = strcspn(++cons, "]");
         for (uint32_t k = 0; k < a->nout; k++) {
-            const common::Vident *name = &common::intern_ents[a->ops[k].name];
+            const port::Vident *name = &port::intern_ents[a->ops[k].name];
             if (a->ops[k].name && name->len == length &&
                 !memcmp(name->s, cons, length))
                 return static_cast<int>(k);
@@ -621,8 +621,8 @@ static void asm_statement_check(cc::Context *c, const AstAsmStatement *a,
                 name = a->ops[i].name;
             else
                 name = c->labels[a->labels[i - operands]].name;
-            if (name && common::intern_ents[name].len == reference.length &&
-                !memcmp(common::intern_ents[name].s, reference.name,
+            if (name && port::intern_ents[name].len == reference.length &&
+                !memcmp(port::intern_ents[name].s, reference.name,
                         reference.length)) {
                 named = i;
                 break;
@@ -826,8 +826,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                 cc::report_error(
                     c, AST_NODE(a->ops[i].expr)->loc,
                     "duplicate use of asm operand name \"%.*s\"",
-                    static_cast<int>(common::intern_ents[a->ops[i].name].len),
-                    common::intern_ents[a->ops[i].name].s);
+                    static_cast<int>(port::intern_ents[a->ops[i].name].len),
+                    port::intern_ents[a->ops[i].name].s);
                 break;
             }
     a->nclob = clob.size();
@@ -849,8 +849,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         if (taken)
             cc::report_error(c, label_locs[i],
                              "duplicate use of asm operand name \"%.*s\"",
-                             static_cast<int>(common::intern_ents[name].len),
-                             common::intern_ents[name].s);
+                             static_cast<int>(port::intern_ents[name].len),
+                             port::intern_ents[name].s);
     }
     if (c->errors == errors) {
         cc::asm_clobber_conflict_check(c, a, clobber_locs);

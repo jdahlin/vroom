@@ -1240,6 +1240,7 @@ class Context : public Diagnostics
        initializer is already being evaluated (a cycle), else marks it so;
        end_constant: the answer found, or none to leave it unknown */
     void refuse_constant(Variable variable);
+    void refuse_initializer(Variable variable);
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
@@ -1337,6 +1338,20 @@ class Context : public Diagnostics
     void mark_assigning_call(Expression assignment)
     {
         storage.expressions[assignment.index()].operator_syntax = true;
+    }
+    void mark_written_object(Expression made)
+    {
+        ExpressionKind kind = made.kind();
+        if (kind == ExpressionKind::Aggregate ||
+            kind == ExpressionKind::Conditional ||
+            kind == ExpressionKind::Dependent)
+            storage.expressions[made.index()].array_element = true;
+    }
+    /* Expression::from_parentheses, of an Aggregate */
+    void mark_from_parentheses(Expression made)
+    {
+        if (made.kind() == ExpressionKind::Aggregate)
+            storage.expressions[made.index()].parenthesized_aggregate = true;
     }
     void mark_subscript(Expression subscript)
     {
@@ -1462,9 +1477,12 @@ class Context : public Diagnostics
         blocks.last++;
     }
     /* [impl.clang]: the number of `local` among its function's static
-       variables, or its thread_local ones (an instantiation's as its
+       variables, no thread_local ones (an instantiation's as its
        template's), which Microsoft's guard is named by */
     uint32_t static_guard_number(Variable local) const;
+    /* the static and thread_local variables of the function that `local`, one
+       of them, is in, in the order of their declarations */
+    OwnedArray<Variable> block_statics(Variable local) const;
     /* ... among those a symbol names, in the order they are asked for */
     /* [abi:mangle.name], [impl.clang]: the name a symbol gives `entity`: the
        binding's for the variable that holds its element */
@@ -2232,6 +2250,15 @@ class Context : public Diagnostics
     {
         return storage
             .functions[get_declaration(function).detail.function_record()];
+    }
+    /* what few functions have, to change in place: made when the function
+       has none (acquired again after anything that may make another) */
+    Storage::RareFunctionRecord &rare_record(Function function)
+    {
+        Optional<RareFunctionIndex> &rare = get_record(function).rare;
+        if (!rare)
+            rare = storage.rare_functions.append({});
+        return storage.rare_functions[*rare];
     }
     Storage::TemplateRecord &get_record(Template declared)
     {

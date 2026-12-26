@@ -1,5 +1,5 @@
 /*
- * CRC32C of 8-byte words, the hash of the identifier table (common/intern.h).
+ * CRC32C of 8-byte words, the hash of the identifier table (port/intern.h).
  * On arm64 it is ACLE's __crc32cd; on x86-64 the same names call through
  * pointers chosen once at start-up (crc32c.c: a software loop or SSE4.2), with
  * the polynomial of ACLE, so both hosts give the same hash.  vcrc32c_two(h, a, b)

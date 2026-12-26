@@ -104,6 +104,10 @@ endif()
 vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
 vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# lex-tokens-release-test: the lexer's tokens given back and lexed again (the test lex-tokens-release)
+vcc_objects(lex_tokens_release_test_main SOURCES test/lex/tokens-release-test.cpp)
+vcc_tool(lex-tokens-release-test HOST_LIBS OBJECTS lex_tokens_release_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # command-lines-test: the driver on command lines that gave a wrong result without a message
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
 vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
@@ -116,7 +120,7 @@ vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
-vcc_objects(task_fail SOURCES common/fail.cpp)
+vcc_objects(task_fail SOURCES common/fail.cpp port/failure.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 # process-test: port::process_run keeps argument boundaries and the exit code (the test process-test)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)

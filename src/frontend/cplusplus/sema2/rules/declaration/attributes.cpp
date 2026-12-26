@@ -1489,6 +1489,18 @@ bool makes_type(const AttributeRule &rule)
            rule.meaning == AttributeMeaning::AddressSpace;
 }
 
+struct FindThread {
+    Context &context;
+    SyntaxElement found{};
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        if (a.declspec && !a.other &&
+            context.attribute_token(a).names("thread"))
+            found = a.name;
+    }
+};
+
 struct FindMadeType {
     Context &context;
     bool found = false;
@@ -1554,6 +1566,13 @@ Checked type_making_attributes(Context &context, SyntaxElement seq,
 NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq)
 {
     FindNoreturn find{.context = context};
+    syntax::each_attribute(seq, find);
+    return find.found;
+}
+
+SyntaxElement thread_attribute(Context &context, SyntaxElement seq)
+{
+    FindThread find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
 }

@@ -116,7 +116,7 @@ static inline void header_cache_token_load(pp::Ptok *t,
         t->ctr = 0;
         if (h->kind == lex::LexTokenIdentifier) {
             t->id = h->spelling;
-            t->s = common::intern_ents[h->spelling].s;
+            t->s = port::intern_ents[h->spelling].s;
         } else {
             t->id = 0;
             t->s = sbase + (static_cast<size_t>(h->spelling - 1) << 4);

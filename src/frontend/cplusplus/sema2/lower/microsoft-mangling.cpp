@@ -109,17 +109,58 @@ void MicrosoftMangler::static_guard(Variable local, uint32_t number)
     named_at = Declaration(local).where();
     size_t first = out->n;
     OwnedBuffer guard;
-    std::string_view type = "@4HA";
-    if (local.is_thread_local()) {
-        print(guard.get(), "$S", number + 1);
-        type = "@4IA";
-    } else {
-        print(guard.get(), "$TSS", number);
-    }
+    print(guard.get(), "$TSS", number);
     text("?");
     source_name({guard.data(), guard.size()});
     scopes(local);
-    text(type);
+    text("@4HA");
+    shorten(out, first);
+}
+
+void MicrosoftMangler::thread_guard(Variable local, uint32_t number,
+                                    bool shared)
+{
+    named_at = Declaration(local).where();
+    size_t first = out->n;
+    if (shared) {
+        text("??__J");
+        scopes(local);
+        text("@5");
+        this->number(block_of(local));
+    } else {
+        OwnedBuffer guard;
+        print(guard.get(), "$S", number + 1);
+        text("?");
+        source_name({guard.data(), guard.size()});
+        scopes(local);
+        text("@4IA");
+    }
+    shorten(out, first);
+}
+
+/* [msvc.initializer] */
+void MicrosoftMangler::initializer_symbol(Variable of, bool destroys)
+{
+    named_at = Declaration(of).where();
+    size_t first = out->n;
+    std::string_view code = "??__E";
+    if (destroys)
+        code = "??__F";
+    text(code);
+    if (of.scope().owner() && of.scope().owner()->as_class()) {
+        decorated(of);
+        text("@@");
+    } else {
+        name(of);
+    }
+    text("YAXXZ");
+    shorten(out, first);
+}
+
+void MicrosoftMangler::temporary_exit_symbol(std::string_view temporary)
+{
+    size_t first = out->n;
+    print(out, "??__F", temporary, "@@YAXXZ");
     shorten(out, first);
 }
 

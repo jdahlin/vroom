@@ -19,6 +19,8 @@
 #include "port/x86native.h"
 #endif
 #include <errno.h>
+#include "common/asan.h"
+#include "common/scoped-cleanup.h"
 #include "port/fd.h"
 #include "common/fail.h"
 #include "port/reserve.h"
@@ -30,7 +32,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/region.h"
 #include "frontend/lex/lex.h"
 
@@ -1166,14 +1168,14 @@ static VNOINLINE uint32_t identifier_dirty_intern(const char *s, size_t st,
         l = 0;
     }
 
-    return common::intern_copy(tmp, l);
+    return port::intern_copy(tmp, l);
 }
 
 /*
  * intern the identifiers il[0..ni): their token addresses truncated to 32
  * bits, taken relative to out (a loop of its own: registers)
  */
-static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
+static VNOINLINE void identifiers_intern(port::InternCache *ic, const char *s,
                                          lex::Token *out, const uint32_t *il,
                                          uint32_t ni)
 {
@@ -1182,7 +1184,7 @@ static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
             reinterpret_cast<char *>(out) +
             (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
 
-        k->id = common::intern_fast(ic, s + k->off, k->len);
+        k->id = port::intern_fast(ic, s + k->off, k->len);
     }
 }
 
@@ -1335,7 +1337,7 @@ static void lex_statistics_dump()
         else if (gap == st)                                                    \
             il[ni++] = (uint32_t)(uintptr_t)t;                                 \
         else                                                                   \
-            i_ = common::intern_fast(ic, s + st, p - st);                      \
+            i_ = port::intern_fast(ic, s + st, p - st);                        \
         t->off = (uint32_t)gap;                                                \
         t->len = (uint32_t)(p - gap);                                          \
         t->id = i_;                                                            \
@@ -1358,7 +1360,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
     unsigned fl = lex::LexTokenFlagLineStart, kind = 0;
-    common::InternCache *ic = common::intern_local();
+    port::InternCache *ic = port::intern_local();
     lex::dialect_characters = {.mathematical = false, .universal_names = false};
     lex::Token *t = out;
     /*
@@ -1995,6 +1997,97 @@ static void region_trim(void *p, size_t used)
                      start + ((used + 63) & ~static_cast<size_t>(63)));
 }
 
+/* The cache's token arrays, apart from the bytes they were lexed from: a
+   process that ends after its job gives them back once its translation unit
+   is preprocessed (lex::thread_tokens_release), while the bytes stay for the
+   diagnostics.  The preprocessor's macros point into them too (a body, a
+   parameter list): nothing expands one after the parse.  The chunks are the
+   process's, since a diagnostic may be printed, and the tokens asked for
+   again, on another thread than the one that lexed (a code generation
+   worker).  `owner`: the region of the thread that fills it; `stale`: how
+   much of it was given back. */
+struct TokenChunk {
+    uint8_t *base;
+    size_t size, stale;
+    const common::Region *owner;
+};
+static thread_local common::Region token_region;
+static std::array<TokenChunk, 1024> token_chunks;
+static size_t token_chunk_count;
+static port::Mutex token_chunks_lock = PORT_MUTEX_INIT;
+/* one thread at a time lexes a file's tokens again */
+static port::Mutex tokens_restore_lock = PORT_MUTEX_INIT;
+
+static void *token_allocate(size_t n)
+{
+    n = (n + 63) & ~static_cast<size_t>(63);
+    if (lex::token_region.cap - lex::token_region.used < n) {
+        size_t size = std::max(size_t{64} << 20, n);
+        void *p = port::vaddress_reserve(size);
+        if (!p)
+            common::job_fail_errno("cannot reserve the lexer's memory");
+        {
+            VLOCK(lex::token_chunks_lock);
+            /* (a chunk past the last slot is kept, as all were before) */
+            if (lex::token_chunk_count < lex::token_chunks.size())
+                lex::token_chunks[lex::token_chunk_count++] = {
+                    .base = static_cast<uint8_t *>(p),
+                    .size = size,
+                    .stale = 0,
+                    .owner = &lex::token_region};
+        }
+        common::region_init(&lex::token_region, p, size,
+                            "the lexer's memory is full");
+    }
+    return common::region_push(&lex::token_region, n, 64);
+}
+
+/* give back the unused tail of the last token_allocate() allocation */
+static void token_trim(void *p, size_t used)
+{
+    auto start =
+        static_cast<size_t>(static_cast<uint8_t *>(p) - lex::token_region.base);
+    vregion_truncate(&lex::token_region,
+                     start + ((used + 63) & ~static_cast<size_t>(63)));
+}
+
+void thread_tokens_release()
+{
+    VLOCK(lex::token_chunks_lock);
+    for (size_t i = 0; i < lex::token_chunk_count; i++) {
+        lex::TokenChunk &chunk = lex::token_chunks[i];
+        if (chunk.owner != &lex::token_region)
+            continue;
+        size_t used = chunk.size;
+        if (chunk.base == lex::token_region.base)
+            used = lex::token_region.used;
+        /* whole pages: the last one, partly used, stays (and whatever is
+           lexed next goes on in it) */
+        used &= ~(port::page_size() - 1);
+        if (used <= chunk.stale)
+            continue;
+        port::vaddress_drop(chunk.base + chunk.stale, used - chunk.stale);
+        /* a reader that file_tokens_restore does not serve is a report in
+           the sanitizer build, not a line of zeroes */
+        common::asan_poison(chunk.base + chunk.stale, used - chunk.stale);
+        chunk.stale = used;
+    }
+}
+
+/* f's tokens were given back, by any thread */
+static bool tokens_stale(const lex::File *f)
+{
+    const auto *at =
+        static_cast<const uint8_t *>(static_cast<const void *>(f->tok));
+    VLOCK(lex::token_chunks_lock);
+    for (size_t i = 0; i < lex::token_chunk_count; i++) {
+        const lex::TokenChunk &chunk = lex::token_chunks[i];
+        if (at >= chunk.base && at < chunk.base + chunk.stale)
+            return true;
+    }
+    return false;
+}
+
 static thread_local void *scratch;
 static thread_local size_t scratch_bytes;
 
@@ -2057,9 +2150,11 @@ static bool source_read(const char *path, const char **src, size_t *size,
     return true;
 }
 
-/* lex src (from lex_source_read) into f, tokens in this thread's arena */
+/* lex src (from lex_source_read) into f, tokens in this thread's arena;
+   `cached`: the cache's own lexing of a file as it is, whose tokens
+   thread_tokens_release gives back and file_tokens_restore makes again */
 static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
-                                 bool digraphs)
+                                 bool digraphs, bool cached = false)
 {
     size_t need = lex::scratch_size(size);
     lex::Token *tok = nullptr;
@@ -2076,14 +2171,33 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
         if (lex::scratch == nullptr)
             common::out_of_memory();
     }
-    tok = static_cast<lex::Token *>(
-        lex::region_allocate((size + 2) * sizeof(lex::Token)));
+    size_t room = (size + 2) * sizeof(lex::Token);
+    if (cached)
+        tok = static_cast<lex::Token *>(lex::token_allocate(room));
+    else
+        tok = static_cast<lex::Token *>(lex::region_allocate(room));
     f->src = src;
     f->size = static_cast<uint32_t>(size);
     f->ntok = lex::tokenize_mode(src, size, tok, lex::scratch, digraphs);
     f->tok = tok;
     f->dialect_characters = lex::dialect_characters;
-    lex::region_trim(tok, (f->ntok + 1) * sizeof(lex::Token));
+    if (cached)
+        lex::token_trim(tok, (f->ntok + 1) * sizeof(lex::Token));
+    else
+        lex::region_trim(tok, (f->ntok + 1) * sizeof(lex::Token));
+}
+
+void file_tokens_restore(const lex::File *f)
+{
+    if (!f->tok)
+        return;
+    VLOCK(lex::tokens_restore_lock);
+    if (!lex::tokens_stale(f))
+        return;
+    /* const_cast: the lexer's own record of the file, whose tokens it made
+       and gave back */
+    lex::source_tokenize_mode(const_cast<lex::File *>(f), f->src, f->size, true,
+                              true);
 }
 
 static void source_tokenize(lex::File *f, const char *src, size_t size)
@@ -2175,7 +2289,7 @@ const lex::File *file_dollars_split(const lex::File *f)
                 t.kind = lex::LexTokenNumber;
                 if (*s < '0' || *s > '9') {
                     t.kind = lex::LexTokenIdentifier;
-                    t.id = common::intern_copy(s, t.len);
+                    t.id = port::intern_copy(s, t.len);
                 }
             }
             out[n++] = t;
@@ -2207,7 +2321,7 @@ static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
     f->ino = id[1];
     sm[0] = id[2];
     sm[1] = id[3];
-    lex::source_tokenize(f, src, size);
+    lex::source_tokenize_mode(f, src, size, true, true);
     return true;
 }
 
@@ -2301,7 +2415,7 @@ static std::array<std::atomic<lex::CacheEntry *>, 1u << LEX_CACHE_TABLE_BITS>
 static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
                                         bool *ins)
 {
-    uint32_t h = common::intern_hash(path, len);
+    uint32_t h = port::intern_hash(path, len);
     std::atomic<lex::CacheEntry *> *b =
         &lex::cache_table[h >> (32 - LEX_CACHE_TABLE_BITS)];
     lex::CacheEntry *head =
@@ -2742,7 +2856,7 @@ const lex::File *file_get(const char *path, size_t len)
         if (st == lex::LexCacheRead &&
             lex::cache_entry_claim(e, lex::LexCacheRead,
                                    lex::LexCacheLoading)) {
-            lex::source_tokenize(&e->f, e->f.src, e->f.size);
+            lex::source_tokenize_mode(&e->f, e->f.src, e->f.size, true, true);
             lex::cache_entry_publish(e, true);
             return &e->f;
         }

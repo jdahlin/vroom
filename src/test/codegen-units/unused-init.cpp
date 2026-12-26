@@ -7,7 +7,7 @@ namespace codegen
 {
 /* the identifier table symbol-name.cpp reads: no identifiers here */
 } // namespace codegen
-common::Vident *common::intern_ents;
+port::Vident *port::intern_ents;
 namespace codegen
 {
 /*USING*/

@@ -53,6 +53,14 @@ class MicrosoftMangler
     /* [msvc.name]: the guard of the `number`th static variable of a
        function, `local` */
     void static_guard(Variable local, uint32_t number);
+    /* ... of 32 thread_local ones of a function, the `number`th such,
+       `local` the first that has one; `shared` with other units */
+    void thread_guard(Variable local, uint32_t number, bool shared);
+    /* [msvc.initializer]: of the function that initializes `of`, or runs
+       its destructor (`destroys`) */
+    void initializer_symbol(Variable of, bool destroys);
+    /* ... that runs the destructor of the temporary with this symbol */
+    void temporary_exit_symbol(std::string_view temporary);
     /* ... of a constructor or destructor */
     void structor_symbol(Function function, MicrosoftStructor which);
     /* ... of the implicitly-defined default constructor or the destructor

@@ -110,7 +110,7 @@ constexpr int CXX_LATEST = 26;
 
 std::string_view name_of(uint32_t id)
 {
-    return {common::intern_ents[id].s, common::intern_ents[id].len};
+    return {port::intern_ents[id].s, port::intern_ents[id].len};
 }
 
 /* whether `name` is a keyword of the edition of year `year` */

@@ -12,8 +12,7 @@ namespace pp
 /* whether identifier x's name sorts before y's, bytewise */
 static bool macro_name_before(uint32_t x, uint32_t y)
 {
-    const common::Vident &a = common::intern_ents[x],
-                         &b = common::intern_ents[y];
+    const port::Vident &a = port::intern_ents[x], &b = port::intern_ents[y];
     int c = memcmp(a.s, b.s, std::min(a.len, b.len));
     if (c)
         return c < 0;
@@ -43,16 +42,16 @@ static void macro_dump_token(common::Buffer *b, const char *src,
 static void macro_dump_one(common::Buffer *b, uint32_t id, const pp::Macro *m)
 {
     common::buffer_append(b, "#define ", 8);
-    common::buffer_append(b, common::intern_ents[id].s,
-                          common::intern_ents[id].len);
+    common::buffer_append(b, port::intern_ents[id].s,
+                          port::intern_ents[id].len);
     if (m->kind == pp::PpMacroFunctionLike) {
         /* spelled from kinds and ids: a canonical copy's src is its body's text only */
         for (uint32_t j = 0; j < m->parameter_list_count; j++) {
             const lex::Token *q = &m->parameter_list[j];
 
             if (q->kind == lex::LexTokenIdentifier)
-                common::buffer_append(b, common::intern_ents[q->id].s,
-                                      common::intern_ents[q->id].len);
+                common::buffer_append(b, port::intern_ents[q->id].s,
+                                      port::intern_ents[q->id].len);
             else
                 common::buffer_append(b,
                                       q->kind == lex::LexTokenLeftParen    ? "("
@@ -81,8 +80,8 @@ static void macro_define_event_print(pp::Context *p, uint32_t id,
         pp::macro_dump_one(&b, id, m);
     } else {
         common::buffer_append(&b, "#undef ", 7);
-        common::buffer_append(&b, common::intern_ents[id].s,
-                              common::intern_ents[id].len);
+        common::buffer_append(&b, port::intern_ents[id].s,
+                              port::intern_ents[id].len);
         common::buffer_append(&b, "\n", 1);
     }
     if (p->output_column)
@@ -102,8 +101,8 @@ VPRIV void macro_define_events_flush(pp::Context *p)
     p->define_events_printed = 1;
     for (int k = 0; k < p->options->ndd_order; k++) {
         const char *s = p->options->dd_order[k];
-        uint32_t id = common::intern_find(s, strlen(s),
-                                          common::intern_hash(s, strlen(s))),
+        uint32_t id = port::intern_find(s, strlen(s),
+                                        port::intern_hash(s, strlen(s))),
                  any = 0;
 
         for (uint32_t i = 0; id && i < p->define_events.size(); i++)

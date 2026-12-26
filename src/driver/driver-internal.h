@@ -14,7 +14,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/fail.h"
 #include "frontend/pp/pp.h"
 #include "frontend/c/cc.h"

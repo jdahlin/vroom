@@ -13,6 +13,7 @@
 #include <array>
 #include <bit>
 #include "common/literal.h"
+#include "codegen/initializer-section.h"
 #include "codegen-internal.h"
 namespace codegen
 {
@@ -64,15 +65,27 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
         common::vtext_string_append(b, "\t.section\t");
         common::vtext_string_append(b, c->strs[a->section - 1].s);
         const char *selected_2 = nullptr;
+        /* (the linker merges sections of the same flags alone, and the tables
+           of the run-time library are read-only) */
+        const char *name = c->strs[a->section - 1].s;
+        bool table = c->o->microsoft_abi && !strncmp(name, ".CRT$", 5);
         if (fn) {
-            selected_2 = ",\"xr\"\n";
-        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-                    cc::AstQualifierConst)) {
-            selected_2 = ",\"dr\"\n";
+            selected_2 = ",\"xr\"";
+        } else if (table || strstr(defsec, ".rdata")) {
+            selected_2 = ",\"dr\"";
         } else {
-            selected_2 = ",\"dw\"\n";
+            selected_2 = ",\"dw\"";
         }
         common::vtext_string_append(b, selected_2);
+        /* (dropped with the symbol it is given; one of the run-time library's
+           tables is a section of its own, so that those before and after it
+           are linked in the order they are written) */
+        if (a->comdat)
+            common::buffer_format_append(b, ",associative,\"%s\"",
+                                         c->strs[a->comdat - 1].s);
+        else if (table)
+            common::buffer_format_append(b, ",unique,%u", s);
+        common::vtext_char_append(b, '\n');
     } else if (linkonce || (c->o->sections & (fn ? 1 : 2))) {
         static const struct {
             const char *def, *base, *flags;
@@ -406,7 +419,7 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
     if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
-        /* a priority orders the sections by their suffix: constructors XCT<prio> before XCU
+        /* a priority orders the sections by their suffix: constructors (initializer_section) before XCU
            (ascending), destructors, which run in the opposite order of the constructors, XTU
            first and then XTV<65535 - prio> (descending priority) */
         int prio = 0;
@@ -417,11 +430,11 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                          65535 - prio);
         else if (fini)
             common::vtext_string_append(b, "\t.section\t.CRT$XTU,\"dr\"");
-        else if (prio)
-            common::buffer_format_append(b, "\t.section\t.CRT$XCT%05d,\"dr\"",
-                                         prio);
         else
-            common::vtext_string_append(b, "\t.section\t.CRT$XCU,\"dr\"");
+            common::buffer_format_append(
+                b, "\t.section\t%s,\"dr\"",
+                codegen::initializer_section(static_cast<unsigned>(prio))
+                    .data());
         common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');

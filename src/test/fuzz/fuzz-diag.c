@@ -25,7 +25,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "frontend/lex/lex.h"
 #include "frontend/pp/pp.h"
 #include "fuzz.h"
@@ -50,7 +50,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 	setenv("VXX_NODIRCACHE", "1", 1);
 	print = getenv("FUZZ_DIAG_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
-	common::intern_init();
+	port::intern_init();
 	lex::file_get_hook = hook;
 	return 0;
 }
@@ -153,7 +153,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		{ diag::FormatJson, diag::StyleVcc, 0, -1 },      { diag::FormatSarif, diag::StyleVcc, 1, -1 },
 	};
 	const uint8_t *sep = static_cast<const uint8_t *>(memchr(d, 1, n));
-	uint32_t before = common::intern_count();
+	uint32_t before = port::intern_count();
 	size_t cn, sn;
 	char *src;
 	lex::Token *tk;
@@ -208,7 +208,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n)
 		pp::pp_close(p);
 	}
 	free(tk);
-	if (common::intern_count() == before)
+	if (port::intern_count() == before)
 		free(src);
 	return 0;
 }

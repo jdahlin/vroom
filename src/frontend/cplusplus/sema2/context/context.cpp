@@ -1031,9 +1031,7 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
         constexpr_kind = ConstexprKind::Consteval;
     Function made = declare_hidden_function(global, at, name, returns, list,
                                             constexpr_kind);
-    storage
-        .functions[storage.declarations[made.index()].detail.function_record()]
-        .builtin = static_cast<uint16_t>(row + 1);
+    rare_record(made).builtin = static_cast<uint16_t>(row + 1);
     if (builtin.noreturn_)
         made.mark_noreturn(*this);
     if (!first)
@@ -1354,10 +1352,18 @@ uint32_t Context::static_guard_number(Variable local) const
         if (at.variable == Declaration(local).index())
             break;
         Variable other = *Declaration(storage, at.variable).as_variable();
-        if (other.is_thread_local() == local.is_thread_local())
+        if (!other.is_thread_local())
             number++;
     }
     return number;
+}
+
+OwnedArray<Variable> Context::block_statics(Variable local) const
+{
+    OwnedArray<Variable> found;
+    for (LocalStatic at : local_statics.of(local.scope().function()))
+        found.append(*Declaration(storage, at.variable).as_variable());
+    return found;
 }
 
 uint32_t Context::block_number(Declaration local) const
@@ -1495,6 +1501,14 @@ void Context::refuse_constant(Variable variable)
         .constant = ConstantState::Refused;
 }
 
+void Context::refuse_initializer(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .initializer_refused = true;
+}
+
 bool Context::begin_constant(Variable variable)
 {
     Storage::VariableRecord &record =
@@ -1594,7 +1608,7 @@ void Context::deduce_return_type(Function function, Type deduced)
 {
     auto &record = storage.functions[storage.declarations[function.index()]
                                          .detail.function_record()];
-    record.declared_return = record.return_type;
+    rare_record(function).declared_return = record.return_type;
     record.return_type = deduced.stored();
     return_type = deduced;
 }
@@ -2629,7 +2643,7 @@ void Context::set_symbol_attributes(Declaration entity,
 {
     const DeclarationDetail &detail = get_declaration(entity).detail;
     if (entity.kind() == DeclarationKind::Function)
-        storage.functions[detail.function_record()].symbol =
+        rare_record(*entity.as_function()).symbol =
             storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Variable ||
              entity.kind() == DeclarationKind::DataMember ||
