@@ -1,4 +1,4 @@
-# the builtins of vcc's C table (builtins-registry.cpp, the generated target-builtins.inc and integer-builtins.inc, libbuiltins.h),
+# the builtins of vcc's C table (builtins-registry.cpp, the generated target-builtins.h and integer-builtins.h, libbuiltins.h),
 # written once by the old vcc-builtins-consistency.py: NAME TAB FLAGS TAB SIGNATURE TAB ENCODING (v: vcc's letters, c: clang's)
 __atomic_add_fetch	0	v.	v
 __atomic_always_lock_free	1	bzP	v

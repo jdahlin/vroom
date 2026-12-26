@@ -170,7 +170,7 @@ enum {
     CcBuiltinIsfpclass,
     CcBuiltinBody, /* has a C body (builtin-body.cpp): substituted at the call, never reaches a code generator */
     CcBuiltinX86Simd,
-    /* one instruction of frontend/x86-instructions.inc; a last argument,
+    /* one instruction of frontend/x86-instructions.h; a last argument,
        added here, is its row */
     CcBuiltinX86Instruction,
     CcBuiltinX86Stencil,

@@ -7,6 +7,7 @@
 #include <string_view>
 #include "../cplusplus-internal.h"
 #include "../lexer/keyword.h"
+#include "ext/extension-keywords.h"
 
 namespace cplusplus
 {
@@ -42,27 +43,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
 {
     names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
-       is (standard_keywords), or an extension's, when the extension is on */
-    struct Alternate {
-        const char *spelling;
-        StandardKeyword keyword;
-        Extension from;
-    };
-    static constexpr auto alternates = std::to_array<Alternate>({
-#define ALTERNATE_KEYWORD(spelling, keyword, extension_)                       \
-    {spelling, StandardKeyword::keyword, Extension::extension_},
-#include "ext/extension-keywords.inc"
-    });
-    struct Own {
-        const char *spelling;
-        ExtensionKeyword keyword;
-        Extension from;
-    };
-    static constexpr auto owns = std::to_array<Own>({
-#define EXTENSION_KEYWORD(name, spelling, extension_)                          \
-    {spelling, ExtensionKeyword::name, Extension::extension_},
-#include "ext/extension-keywords.inc"
-    });
+       is (standard_keywords), or an extension's, when the extension is on
+       (ext/extension-keywords.h) */
     /* the standard's rows whatever the extensions, found at compile time;
        a later row of the same spelling wins, as the rows' order says */
     static constexpr auto standard_kinds = [] {
@@ -74,8 +56,9 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                 kinds[static_cast<size_t>(i)] = n.keyword;
         return kinds;
     }();
-    static constexpr auto alternate_entries = keyword_entries(alternates);
-    static constexpr auto own_entries = keyword_entries(owns);
+    static constexpr auto alternate_entries =
+        keyword_entries(alternate_keywords);
+    static constexpr auto own_entries = keyword_entries(extension_keywords);
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     size_t size = standard_kinds.size();
     keyword_kinds.resize(size);
@@ -85,14 +68,15 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         extension_kinds[i] = ExtensionKeyword::None;
     }
     /* ... and the rows of the extensions that are on */
-    for (size_t k = 0; k < alternates.size(); k++)
-        if (alternate_entries[k] >= 0 && behavior.has(alternates[k].from))
+    for (size_t k = 0; k < alternate_keywords.size(); k++)
+        if (alternate_entries[k] >= 0 &&
+            behavior.has(alternate_keywords[k].from))
             keyword_kinds[static_cast<size_t>(alternate_entries[k])] =
-                alternates[k].keyword;
-    for (size_t k = 0; k < owns.size(); k++)
-        if (own_entries[k] >= 0 && behavior.has(owns[k].from))
+                alternate_keywords[k].keyword;
+    for (size_t k = 0; k < extension_keywords.size(); k++)
+        if (own_entries[k] >= 0 && behavior.has(extension_keywords[k].from))
             extension_kinds[static_cast<size_t>(own_entries[k])] =
-                owns[k].keyword;
+                extension_keywords[k].keyword;
     /* [ext:clang_type_trait_names]: the token stream makes a trait's
        keyword an identifier when no '(' follows */
     if (behavior.has(Extension::ClangTypeTraitNames)) {

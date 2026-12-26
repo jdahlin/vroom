@@ -10,7 +10,7 @@ instruction.
 | XV0 Stockfish as the measure, SSE2 and AVX2 | done |
 | XV1a, XV1b 128-bit vector values from source, kept in registers | done |
 | XV1c vector shifts, comparisons, shuffles; vector parameters and results | part |
-| XV2 the `x86` operation (`Op::X86`) and its instruction table (`frontend/x86-instructions.inc`) | done for what Stockfish uses |
+| XV2 the `x86` operation (`Op::X86`) and its instruction table (`frontend/x86-instructions.h`) | done for what Stockfish uses |
 | XV3 256 bits: `i64x4`, `vzeroupper`, VEX forms | done, without the calling convention |
 | XV4 the rest of SSE to AVX2, by family | open |
 | XV5 AVX-512: `i64x8`, `vpdpbusd`, `zmm16`-`zmm31`, load folding | done; mask registers open |

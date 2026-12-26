@@ -23,6 +23,7 @@
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
 #include "frontend/cplusplus/keywords.h"
+#include "frontend/cplusplus/syntax-kinds.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <array>
@@ -250,12 +251,8 @@ class TokenStream
 
 /* ---- the syntax tree ---------------------------------------------------- */
 
-enum class SyntaxKind : uint16_t {
-#define SYNTAX_NODE(name, nonterminal, subclause) name,
-#include "frontend/cplusplus/syntax-kinds.inc"
-#undef SYNTAX_NODE
-    Count
-};
+/* SyntaxKind: syntax-kinds.h */
+
 /* the nonterminal as the standard spells it, and the subclause that defines
    it ("" for the scaffolding kinds) */
 const char *syntax_kind_name(SyntaxKind kind);
@@ -1091,7 +1088,7 @@ struct ParserStatistics {
 
 /* [lex.key] Table 5: StandardKeyword, keywords.h */
 
-/* the keywords of an extension's own grammar (ext/extension-keywords.inc),
+/* the keywords of an extension's own grammar (ext/extension-keywords.h),
    when the extension is on */
 enum class ExtensionKeyword : uint8_t {
     None,

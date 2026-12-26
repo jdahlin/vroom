@@ -9,8 +9,8 @@
  *     if (body.deleted()) ...
  *
  * Nothing is stored in the tree or allocated for a view.  SyntaxRef is the
- * untyped handle.  The views are generated (syntax-views.inc, by
- * vtest --gen syntax-views, from the grammar):
+ * untyped handle.  The views are generated (syntax-view-declarations.h
+ * and syntax-views.h, by vtest --gen syntax-views, from the grammar):
  *
  *   - one per node kind, CamelCase (FunctionDefinition), with an accessor
  *     per nonterminal of its productions whose kind tells its position
@@ -38,10 +38,12 @@
 #ifndef VCC_CPLUSPLUS_SYNTAX_H
 #define VCC_CPLUSPLUS_SYNTAX_H
 
+#include <array>
 #include <source_location>
 
 #include "common/fail.h"
 #include "frontend/cplusplus/parse.h"
+#include "frontend/cplusplus/syntax-view-declarations.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -92,25 +94,25 @@ class SyntaxScope
     Optional<const SyntaxContext &> saved;
 };
 
-/* whether a view of type From converts to the sum To (syntax-views.inc) */
-template <class From, class To> inline constexpr bool syntax_converts = false;
+/* (whether a view converts to a sum, syntax_converts<From, To>:
+   syntax-view-declarations.h) */
 
-/* whether kind k is in the set of kinds bits (one bit per syntax_kind) */
-inline bool syntax_kind_in(SyntaxKind k, const uint64_t *bits)
+/* whether kind k is in the set of kinds bits (one bit per SyntaxKind) */
+template <size_t Words>
+inline bool syntax_kind_in(SyntaxKind k,
+                           const std::array<uint64_t, Words> &bits)
 {
     auto i = static_cast<uint32_t>(k);
     return (bits[i / 64] >> (i % 64)) & 1;
 }
 
-#define SYNTAX_VIEWS_DECLARE
-#include "frontend/cplusplus/syntax-views.inc"
-#undef SYNTAX_VIEWS_DECLARE
-
 class SyntaxElement;
 class SyntaxElements;
 class SyntaxItems;
 
-class SyntaxRef
+/* (SyntaxRefViews: name() per nonterminal, the node as that view;
+   syntax-view-declarations.h) */
+class SyntaxRef : public SyntaxRefViews
 {
   public:
     constexpr SyntaxRef() = default;
@@ -244,11 +246,9 @@ class SyntaxRef
         return t.kind == TokenKind::OperatorOrPunctuator && t.op_or_punc == op;
     }
 
-#define SYNTAX_VIEWS_ACCESSORS
-#include "frontend/cplusplus/syntax-views.inc"
-#undef SYNTAX_VIEWS_ACCESSORS
-
   protected:
+    /* (its accessors read the node through as()) */
+    friend struct SyntaxRefViews;
     const SyntaxNode &node() const
     {
         return syntax_ambient->nodes[n.index()];
@@ -926,7 +926,7 @@ struct SyntaxPatternItem {
         /* one operator-or-punctuator token: a nonterminal of only
            punctuators, which makes no node (fold-operator, unary-operator) */
         PunctuatorAny,
-        /* one keyword token: an extension keyword (ext/extension-keywords.inc),
+        /* one keyword token: an extension keyword (ext/extension-keywords.h),
            whose kind the parser's table has */
         AnyKeyword,
     };
@@ -1680,10 +1680,9 @@ template <> struct SyntaxExtra<LiteralOperatorId> : SyntaxExtraBase {
     }
 };
 
-#define SYNTAX_VIEWS_DEFINE
-#include "frontend/cplusplus/syntax-views.inc"
-#undef SYNTAX_VIEWS_DEFINE
-
 } // namespace cplusplus
+
+/* the views themselves, which need all of the above */
+#include "frontend/cplusplus/syntax-views.h"
 
 #endif
