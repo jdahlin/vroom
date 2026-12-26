@@ -21,7 +21,7 @@
  *   abi       every [abi:anchor] names a section of the Itanium C++ ABI
  *             (work/spec/itanium-abi-index.tsv), and every production of its mangling grammar a
  *             comment quotes after one (`<x> ::= alternative`) is one of that section's
- *   ext       the extensions' grammar (parser/ext/grammar.inc) and every [ext:NAME]
+ *   ext       the extensions' grammar (parser/ext/grammar.h) and every [ext:NAME]
  *   mangler   no mangler file spells a terminal of the encoder's tables or writes a byte itself
  *
  * work/spec is $VCC_SPEC or ROOT/work/spec; the check needs it (a missing one is an error, not a
@@ -813,40 +813,47 @@ void mangling_letters(Context &c, common::vector<char *> *errors)
 {
     common::vector<char *> codes;
     static constexpr std::array<const char *, 3> tables = {
-        "productions.inc", "operators.inc", "builtin-types.inc"};
+        "productions.h", "operators.h", "builtin-types.h"};
     for (const char *name : tables) {
         char *path = vtest_suite::text_format(
             "%s/src/include/frontend/itanium/%s", c.root, name);
         size_t length = 0;
         char *text = vtest_suite::file_text(path, &length);
-        if (!text)
+        if (!text) {
+            errors->push_back(vtest_suite::text_format(
+                "src/include/frontend/itanium/%s: the letter table is "
+                "missing",
+                name));
             continue;
-        for (size_t at = 0; at < length; at++) {
-            if (at && text[at - 1] != '\n')
+        }
+        int rows = 0;
+        /* each row's `.encoding = "CODE"` */
+        const char *const field = ".encoding";
+        for (const char *p = strstr(text, field); p; p = strstr(p, field)) {
+            p += strlen(field);
+            while (space_at(p))
+                p += space_at(p);
+            if (*p != '=')
                 continue;
-            const char *p = text + at;
-            if (strncmp(p, "ITANIUM_", 8))
+            p++;
+            while (space_at(p))
+                p += space_at(p);
+            if (*p != '"')
                 continue;
-            p += 8;
-            if (!strncmp(p, "TERMINAL(", 9) || !strncmp(p, "OPERATOR(", 9))
-                p += 9;
-            else if (!strncmp(p, "BUILTIN_TYPE(", 13))
-                p += 13;
-            else
-                continue;
-            if (!is_word(*p))
-                continue;
-            while (is_word(*p))
-                p++;
-            if (strncmp(p, ", \"", 3))
-                continue;
-            p += 3;
+            p++;
             const char *e = p;
             while (*e && *e != '"')
                 e++;
-            if (*e == '"')
+            if (*e == '"') {
                 add_unique(&codes, dup_n(p, static_cast<size_t>(e - p)));
+                rows++;
+            }
         }
+        /* a renamed table or row syntax must not pass as "no letters" */
+        if (!rows)
+            errors->push_back(vtest_suite::text_format(
+                "src/include/frontend/itanium/%s: no row with .encoding",
+                name));
     }
     common::vector<char *> files;
     for (int i = 0; i < std::ssize(c.tree); i++) {
@@ -1068,17 +1075,17 @@ int run_refs(Context &c)
     /* the extensions */
     common::vector<ExtName> extensions;
     char *ext_index_path =
-        c.path("src/include/frontend/cplusplus/extensions.inc");
+        c.path("src/include/frontend/cplusplus/extensions.h");
     text = vtest_suite::file_text(ext_index_path, &length);
     if (text)
         extension_index(text, &extensions);
     common::vector<ExtRow> rows;
     text = vtest_suite::file_text(
-        c.path("src/frontend/cplusplus/parser/ext/grammar.inc"), &length);
+        c.path("src/frontend/cplusplus/parser/ext/grammar.h"), &length);
     if (text)
         extension_grammar(text, &rows);
     common::vector<ExtSet> ext_productions;
-    const char *ext_rel = "src/frontend/cplusplus/parser/ext/grammar.inc";
+    const char *ext_rel = "src/frontend/cplusplus/parser/ext/grammar.h";
     int errors = 0;
     {
         common::vector<char *> defined, used;
@@ -1088,15 +1095,20 @@ int run_refs(Context &c)
             ExtRow r = rows[i];
             char *where = vtest_suite::text_format("%s:%d", ext_rel, r.line);
             const char *vendor = nullptr;
+            const char *name = nullptr;
             for (int k = 0; k < std::ssize(extensions); k++)
-                if (!strcmp(extensions[k].name, r.extension))
+                if (!strcmp(extensions[k].enumerator, r.extension)) {
                     vendor = extensions[k].vendor;
+                    name = extensions[k].name;
+                }
             if (!vendor) {
-                c.print("%s: %s is no extension of extensions.inc", where,
-                        r.extension);
+                c.print("%s: Extension::%s is no extension of extensions.h",
+                        where, r.extension);
                 errors++;
                 continue;
             }
+            /* (cited as [ext:NAME]) */
+            r.extension = vtest_suite::text_dup(name);
             char *lower = vtest_suite::text_dup(vendor);
             for (char *p = lower; *p; p++)
                 if (*p >= 'A' && *p <= 'Z')
@@ -1136,7 +1148,7 @@ int run_refs(Context &c)
                         add_unique(&used, symbol);
                 } else if (!in_grammar && nonterminal_shape(symbol)) {
                     c.print("%s: %s is no nonterminal of the standard or of "
-                            "ext/grammar.inc",
+                            "ext/grammar.h",
                             where, symbol);
                     errors++;
                 }
@@ -1164,8 +1176,7 @@ int run_refs(Context &c)
             const char *p = c.tree[i].path;
             bool wanted = false;
             if (starts_with(p, "src/frontend/cplusplus/"))
-                wanted = ends_with(p, ".cpp") || ends_with(p, ".h") ||
-                         ends_with(p, ".inc");
+                wanted = ends_with(p, ".cpp") || ends_with(p, ".h");
             else if (starts_with(p, "src/include/frontend/itanium/"))
                 wanted =
                     !strchr(p + strlen("src/include/frontend/itanium/"), '/');
@@ -1365,7 +1376,7 @@ int run_refs(Context &c)
                 for (int k = 0; k < std::ssize(extensions); k++)
                     known = known || !strcmp(extensions[k].name, name);
                 if (!known) {
-                    c.print("%s:%d: [ext:%s] is no extension of extensions.inc",
+                    c.print("%s:%d: [ext:%s] is no extension of extensions.h",
                             rel, el.at(static_cast<size_t>(m - content)), name);
                     errors++;
                 }
@@ -1440,7 +1451,7 @@ int run_refs(Context &c)
                     } else if (!std_production ||
                                !has(std_production->alternatives, nx)) {
                         c.print("%s:%d: %s: \"%s\" is neither the standard's "
-                                "nor one [ext:%s] adds (ext/grammar.inc)",
+                                "nor one [ext:%s] adds (ext/grammar.h)",
                                 rel, q.line, q.name, x, extension);
                         errors++;
                     }

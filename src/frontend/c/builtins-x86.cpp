@@ -3,6 +3,7 @@
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cpu-supports.h"
+#include "frontend/x86-instructions.h"
 #include "common/span.h"
 
 namespace cc
@@ -69,18 +70,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
         c, pre, cc::lowering_sequence(c, store, cc::node_rvalue(c, carry)));
 }
 
-struct X86InstructionName {
-    const char *name, *signature;
-};
-
-static constexpr X86InstructionName x86_instruction_names[] = {
-#define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
-    {name, signature},
-#include "frontend/x86-instructions.inc"
-#undef X86_INSTRUCTION
-};
-
-/* a builtin of frontend/x86-instructions.inc: the node keeps its arguments and
+/* a builtin of frontend/x86-instructions.h: the node keeps its arguments and
    its row; code generation checks the feature and emits the instruction */
 CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                                   const cc::Builtin *b,
@@ -89,10 +79,9 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                                   uint32_t loc)
 {
     unsigned row = 0;
-    unsigned count =
-        sizeof x86_instruction_names / sizeof *x86_instruction_names;
+    auto count = static_cast<unsigned>(frontend::x86_instructions.size());
 
-    while (row < count && strcmp(x86_instruction_names[row].name, b->name))
+    while (row < count && strcmp(frontend::x86_instructions[row].name, b->name))
         row++;
     if (!CC_X86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
@@ -109,7 +98,7 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
             return body;
     }
     if (row == count ||
-        args->size() + 1 != strlen(x86_instruction_names[row].signature))
+        args->size() + 1 != strlen(frontend::x86_instructions[row].signature))
         return cc::node_error_new(c, loc);
     cc::id_list_append(args, cc::node_integer_new(
                                  c, row, cc::type_basic(cc::AstTypeInt), loc));
@@ -205,7 +194,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
     return cc::conversion_apply(c, value, i);
 }
 
-/* a builtin of frontend/x86-stencil-names.inc: as above, its code the
+/* a builtin of frontend/x86-stencil-names.h: as above, its code the
    stencil of its row */
 CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
                                               const cc::Builtin *b,

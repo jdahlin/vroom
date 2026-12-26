@@ -292,6 +292,20 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     return result;
 }
 
+CC_PRIVATE bool is_microsoft_alloca(const cc::Context *c, uint32_t id)
+{
+    return c->o->ms_extensions && cc::identifier_length(id) == 7 &&
+           !memcmp(cc::identifier_string(id), "_alloca", 7);
+}
+
+CC_PRIVATE bool has_type_of_alloca(cc::Context *c, cc::AstQualifiedType t)
+{
+    const cc::Builtin *b =
+        cc::builtin_lookup(port::intern_cstr("__builtin_alloca"));
+    return cc::type_is_compatible(
+        c, t, cc::builtin_signature_function_type(c, b->sig));
+}
+
 /* a library function (name[0..length), its arguments converted, returning
    `result`) written as the builtin the front end already computes or as
    another library call, as clang does; 0 if it is not one */

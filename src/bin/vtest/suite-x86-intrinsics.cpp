@@ -1,6 +1,6 @@
 /*
- * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.inc, x86-stencil-names.inc with
- * arch/x64/codegen/x86-stencils.inc) called on pseudo-random and extreme operands, v++'s result against clang's, taken
+ * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.h, x86-stencil-names.h with
+ * arch/x64/codegen/x86-stencils.h) called on pseudo-random and extreme operands, v++'s result against clang's, taken
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
  * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.
@@ -11,6 +11,7 @@
  */
 #include "check.h"
 #include "collector.h"
+#include "frontend/x86-instructions.h"
 #include "host-cpu.h"
 #include "native.h"
 #include "regex.h"
@@ -137,7 +138,8 @@ struct Builtin {
     char *name =
         nullptr; /* __builtin_ia32_... (a stencil's may be NAME/SHAPE/OPERANDS) */
     char *signature = nullptr;
-    char *form = nullptr; /* an instruction's form: Binary, Shift, ...Control */
+    frontend::X86InstructionForm form =
+        frontend::X86InstructionForm::Binary; /* an instruction's form */
     char *feature = nullptr;
     char *missing =
         nullptr; /* the first feature of `feature` the host lacks, set at collection: null = runs here */
@@ -180,15 +182,18 @@ char *finish(common::vector<char> *text)
 
 /* ---- the tables ---- */
 
+/* the rows of x86-stencils.h's table `name` */
 char *section(const char *text, const char *name)
 {
-    char *start = text_format("#ifdef %s\n", name);
+    char *start = text_format("inline constexpr auto %s = ", name);
     const char *at = strstr(text, start);
     free(start);
     if (!at)
         return text_dup("");
     at = strchr(at, '\n') + 1;
-    const char *end = strstr(at, "#endif");
+    const char *end = strstr(at, "\n});");
+    if (!end)
+        return text_dup("");
     char *copy = static_cast<char *>(malloc(static_cast<size_t>(end - at) + 1));
     memcpy(copy, at, static_cast<size_t>(end - at));
     copy[end - at] = 0;
@@ -227,49 +232,30 @@ bool less_int(int a, int b)
 void load_tables(Context *c)
 {
     size_t n = 0;
-    char *instructions = file_text(
-        text_format("%s/generated/include/frontend/x86-instructions.inc",
-                    c->build),
-        &n);
-    Regex *row = regex_compile("^X86_INSTRUCTION\\(\"(\\w+)\", \"(\\w+)\", "
-                               "\"(\\w+)\", (\\w+), \"([\\w.]+)\"\\)",
-                               nullptr);
-    char *cursor = instructions;
-    while (char *line = strsep(&cursor, "\n")) {
-        Match m;
-        if (!regex_find(row, line, strlen(line), 0, &m))
-            continue;
+    for (const frontend::X86Instruction &row : frontend::x86_instructions) {
         Builtin &b = c->builtins.emplace_back();
-        b.name = text_format(
-            "%.*s", static_cast<int>(m.group_end[1] - m.group_begin[1]),
-            line + m.group_begin[1]);
-        b.signature = text_format(
-            "%.*s", static_cast<int>(m.group_end[2] - m.group_begin[2]),
-            line + m.group_begin[2]);
-        b.form = text_format(
-            "%.*s", static_cast<int>(m.group_end[4] - m.group_begin[4]),
-            line + m.group_begin[4]);
-        b.feature = text_format(
-            "%.*s", static_cast<int>(m.group_end[5] - m.group_begin[5]),
-            line + m.group_begin[5]);
+        b.name = text_dup(row.name);
+        b.signature = text_dup(row.signature);
+        b.form = row.form;
+        b.feature = text_dup(row.feature);
     }
     /* the stencils */
     char *names_text = file_text(
-        text_format("%s/src/include/frontend/x86-stencil-names.inc", c->root),
+        text_format("%s/src/include/frontend/x86-stencil-names.h", c->root),
         &n);
     char *code_text = file_text(
-        text_format("%s/src/arch/x64/codegen/x86-stencils.inc", c->root), &n);
+        text_format("%s/src/arch/x64/codegen/x86-stencils.h", c->root), &n);
     common::vector<common::vector<long>> kinds, groups, shapes, ranges;
-    char *s_kinds = section(code_text, "X86_STENCIL_KINDS");
+    char *s_kinds = section(code_text, "x64_stencil_kinds");
     records(s_kinds, &kinds);
-    char *s_groups = section(code_text, "X86_STENCIL_GROUPS");
+    char *s_groups = section(code_text, "x64_stencil_groups");
     records(s_groups, &groups);
-    char *s_shapes = section(code_text, "X86_STENCIL_SHAPES");
+    char *s_shapes = section(code_text, "x64_stencil_shapes");
     records(s_shapes, &shapes);
-    char *s_keys = section(code_text, "X86_STENCIL_KEYS");
+    char *s_keys = section(code_text, "x64_stencil_keys");
     records(s_keys, &ranges);
     common::vector<long> rows;
-    char *s_rows = section(code_text, "X86_STENCIL_ROWS");
+    char *s_rows = section(code_text, "x64_stencil_rows");
     for (const char *p = s_rows; *p;) {
         if (*p >= '0' && *p <= '9') {
             char *end = nullptr;
@@ -279,8 +265,8 @@ void load_tables(Context *c)
             p++;
     }
     common::vector<char *> features;
-    char *s_features = section(code_text, "X86_STENCIL_FEATURES");
-    cursor = s_features;
+    char *s_features = section(code_text, "x64_stencil_features_names");
+    char *cursor = s_features;
     while (char *line = strsep(&cursor, "\n")) {
         size_t len = strlen(line);
         if (len >= 3 && line[0] == '"' && line[len - 1] == ',' &&
@@ -288,8 +274,8 @@ void load_tables(Context *c)
             features.push_back(
                 text_format("%.*s", static_cast<int>(len - 3), line + 1));
     }
-    Regex *stencil_row =
-        regex_compile("^X86_STENCIL\\(\"([^\"]+)\", \"([^\"]*)\"\\)", nullptr);
+    Regex *stencil_row = regex_compile(
+        R"re(^\{\.name="([^"]+)",\.signature="([^"]*)"\},)re", nullptr);
     cursor = names_text;
     int index = 0, first = 0;
     while (char *line = strsep(&cursor, "\n")) {
@@ -302,10 +288,9 @@ void load_tables(Context *c)
             kinds[static_cast<int>(rows[index++])];
         Builtin &b = c->builtins.emplace_back();
         b.stencil = true;
-        b.name =
-            text_format("__builtin_%.*s",
-                        static_cast<int>(m.group_end[1] - m.group_begin[1]),
-                        line + m.group_begin[1]);
+        b.name = text_format(
+            "%.*s", static_cast<int>(m.group_end[1] - m.group_begin[1]),
+            line + m.group_begin[1]);
         b.signature = text_format(
             "%.*s", static_cast<int>(m.group_end[2] - m.group_begin[2]),
             line + m.group_begin[2]);
@@ -386,17 +371,12 @@ const char *c_type_of(char code)
     }
 }
 
-bool ends_with(const char *s, const char *suffix)
-{
-    size_t n = strlen(s), m = strlen(suffix);
-    return n >= m && !strcmp(s + n - m, suffix);
-}
-
 char *instruction_program(const Builtin &b)
 {
     common::vector<int> controls;
     controls.push_back(-1);
-    if (ends_with(b.form, "Control")) {
+    if (b.form == frontend::X86InstructionForm::BinaryControl ||
+        b.form == frontend::X86InstructionForm::UnaryControl) {
         controls.clear();
         for (int i = 0; i < 4; i++)
             controls.push_back(i);
@@ -424,7 +404,7 @@ char *instruction_program(const Builtin &b)
             put(&declarations,
                 text_format("%s a%d; memcpy(&a%d, data[%d], sizeof a%d);", t, i,
                             i, i, i));
-            if (!strcmp(b.form, "Shift") && i == 1)
+            if (b.form == frontend::X86InstructionForm::Shift && i == 1)
                 put(&declarations, " a1 &= 31;");
             put(&declarations, " ");
             put(&values, text_format("a%d", i));

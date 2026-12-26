@@ -14,7 +14,7 @@
  *
  * Table 5 differs by edition (char8_t, concept, consteval, ... are C++20's),
  * and clang adds its extensions' keywords (__attribute__, __is_same, ...).
- * keyword.inc is clang's table, with the conditions under which each
+ * keyword.h is clang's table, with the conditions under which each
  * spelling is a keyword; keyword_status() is clang's reading of them
  * (IdentifierTable.cpp, getKeywordStatus).
  */
@@ -23,6 +23,7 @@
 #include "common/keep-extremum.h"
 #include <array>
 #include "../cplusplus-internal.h"
+#include "keyword.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -31,61 +32,21 @@ namespace cplusplus
 namespace
 {
 
-enum class KeywordFlag : uint32_t {
-    Keyall = 1u << 0,
-    Keyc99 = 1u << 1,
-    Keyc23 = 1u << 2,
-    Keycxx = 1u << 3,
-    Keycxx11 = 1u << 4,
-    Keycxx20 = 1u << 5,
-    Keygnu = 1u << 6,
-    Keyms = 1u << 7,
-    Keymscompat = 1u << 8,
-    Keynocxx = 1u << 9,
-    Keynoms18 = 1u << 10,
-    Keycoroutines = 1u << 11,
-    Keymodules = 1u << 12,
-    Boolsupport = 1u << 13,
-    Wcharsupport = 1u << 14,
-    Char8support = 1u << 15,
-    Halfsupport = 1u << 16,
-    /* [lex.key]/2, Table 6: an alternative representation of an operator */
-    OperatorName = 1u << 17,
-    /* OpenCL, HLSL, CUDA, AltiVec, Objective-C, ...: never C++ here */
-    Other = 1u << 18,
-};
+constexpr int keyword_count = static_cast<int>(keyword_descriptions.size());
 
-} // namespace
-
-template <> inline constexpr bool is_flag_enum<KeywordFlag> = true;
-
-namespace
+/* the table's entry of a keyword's id */
+constexpr const KeywordDescription &description_of(int keyword)
 {
-
-struct KeywordDescription {
-    const char *spelling;
-    const char *clang_name;
-    Flags<KeywordFlag> flags;
-    uint16_t length;
-};
-
-constexpr KeywordDescription keyword_descriptions[] = {
-#define KEYWORD(spelling, clang_name, flags)                                   \
-    {spelling, clang_name, flags, sizeof(spelling) - 1},
-#include "keyword.inc"
-#undef KEYWORD
-};
-
-constexpr int keyword_count =
-    sizeof keyword_descriptions / sizeof *keyword_descriptions;
+    return keyword_descriptions[static_cast<size_t>(keyword)];
+}
 
 /* the keywords by spelling; an index is the keyword's ID */
 constexpr common::FixedHashIndex<1024> make_keyword_index()
 {
     common::FixedHashIndex<1024> index;
     for (int i = 0; i < keyword_count; i++) {
-        const KeywordDescription &keyword = keyword_descriptions[i];
-        index.insert(common::hash_spelling(keyword.spelling, keyword.length),
+        std::string_view spelling = description_of(i).spelling;
+        index.insert(common::hash_spelling(spelling.data(), spelling.size()),
                      static_cast<uint32_t>(i));
     }
     return index;
@@ -98,8 +59,8 @@ int keyword_spelled(const char *spelling, size_t length)
 {
     uint32_t at = keyword_index.find(
         common::hash_spelling(spelling, length), [&](uint32_t i) {
-            return keyword_descriptions[i].length == length &&
-                   !memcmp(keyword_descriptions[i].spelling, spelling, length);
+            return keyword_descriptions[i].spelling ==
+                   std::string_view(spelling, length);
         });
     if (at == common::no_index)
         return -1;
@@ -181,7 +142,7 @@ VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
     int index = keyword_spelled(spelling, length);
     if (index < 0)
         return -1;
-    const KeywordDescription &keyword = keyword_descriptions[index];
+    const KeywordDescription &keyword = description_of(index);
     /* [ext:clang_no_operator_names]: -fno-operator-names
        makes and, or, ... identifiers */
     if (keyword.flags.has(KeywordFlag::OperatorName) &&
@@ -208,7 +169,7 @@ VPRIV int keyword_of_spelling(const char *spelling)
 
 VPRIV const char *keyword_clang_name(int keyword)
 {
-    return keyword_descriptions[keyword].clang_name;
+    return description_of(keyword).clang_name;
 }
 
 VPRIV int keyword_table_size()
@@ -219,12 +180,12 @@ VPRIV int keyword_table_size()
 VPRIV bool keyword_is_alternative_representation(int keyword,
                                                  PreprocessingOpOrPunc *op)
 {
-    if (!keyword_descriptions[keyword].flags.has(KeywordFlag::OperatorName))
+    if (!description_of(keyword).flags.has(KeywordFlag::OperatorName))
         return false;
     for (int i = 0; i < static_cast<int>(PreprocessingOpOrPunc::Count); i++)
         if (!strcmp(preprocessing_op_or_punc_clang_name(
                         static_cast<PreprocessingOpOrPunc>(i)),
-                    keyword_descriptions[keyword].clang_name)) {
+                    description_of(keyword).clang_name)) {
             *op = preprocessing_op_or_punc_primary(
                 static_cast<PreprocessingOpOrPunc>(i));
             return true;

@@ -16,6 +16,7 @@
 #include "native.h"
 #include "regex.h"
 #include "vir-coverage.h"
+#include "vir-run-check-corpus-darwin.h"
 #include <array>
 #include <elf.h>
 #include <stdint.h>
@@ -31,12 +32,6 @@ namespace vtest_suite
 
 namespace
 {
-
-/* the sources whose checked functions have every (op, type, flags) triple between them (arm64-apple-macos; other hosts
-   run every source): --coverage FILE with -j 1 writes the list again, --full runs all */
-constexpr auto corpus_darwin = std::to_array<const char *>({
-#include "vir-run-check-corpus-darwin.inc"
-    nullptr});
 
 struct Context {
     Host host = {};
@@ -741,10 +736,11 @@ int run_suite(const Host &h, const Options &o)
                     suffixes.data(), 1, &files);
         for (int i = 0; i < std::ssize(files); i++) {
             char *name = text_format("%s/%s", s, files[i]);
-            bool wanted = strcmp(h.os, "darwin") || o.full || o.coverage ||
-                          !corpus_darwin[0];
-            for (size_t k = 0; corpus_darwin[k] && !wanted; k++)
-                wanted = !strcmp(corpus_darwin[k], name);
+            /* on macOS the corpus (vir-run-check-corpus-darwin.h) unless --full or --coverage */
+            bool wanted = strcmp(h.os, "darwin") || o.full || o.coverage;
+            for (size_t k = 0; k < run_check_corpus_darwin.size() && !wanted;
+                 k++)
+                wanted = !strcmp(run_check_corpus_darwin[k], name);
             if (wanted)
                 collector.test(name);
         }

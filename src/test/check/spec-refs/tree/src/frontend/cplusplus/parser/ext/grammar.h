@@ -1,0 +1,7 @@
+{.extension = Extension::GnuX, .nonterminal = "gnu-extra", .alternative = "'__x' expression"},
+{.extension = Extension::GnuX, .nonterminal = "additive-expression", .alternative = "'+' '+' multiplicative-expression"},
+{.extension = Extension::GnuX, .nonterminal = "additive-expression", .alternative = "multiplicative-expression"},
+{.extension = Extension::GnuX, .nonterminal = "sneaky-expr", .alternative = "gnu-extra"},
+{.extension = Extension::GnuX, .nonterminal = "clang-thing", .alternative = "other-thing"},
+{.extension = Extension::GnuZ, .nonterminal = "gnu-nothing", .alternative = "a"},
+{.extension = Extension::ClangY, .nonterminal = "clang-t", .terminals = "foo"},

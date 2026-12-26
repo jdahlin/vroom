@@ -1,0 +1,10 @@
+microsoft_alloca.c:3:7: error: definition of builtin function '_alloca'
+    3 | void *_alloca(unsigned long long n)
+      |       ^
+microsoft_alloca.c:9:11: error: conflicting types for '_alloca'
+    9 |     char *_alloca(int);
+      |           ^
+microsoft_alloca.c:3:7: note: previous definition is here
+    3 | void *_alloca(unsigned long long n)
+      |       ^
+2 errors generated.

@@ -242,7 +242,15 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
     SymbolAttributes aligned;
     aligned.alignment = own.bytes;
     aligned.dependent_alignment = own.dependent;
-    if (!(meaning->effects.symbol == aligned) || (own && meaning->function))
+    /* ([impl.clang]: <wincrypt.h> has one, which says nothing) */
+    SymbolAttributes asked = meaning->effects.symbol;
+    if (asked.asks(SymbolRequest::Imported)) {
+        context.warning(context.location(meaning->id), "ignored-attributes",
+                        "'dllimport' attribute only applies to functions, "
+                        "variables, and classes");
+        asked.take_back(SymbolRequest::Imported);
+    }
+    if (!(asked == aligned) || (own && meaning->function))
         return no_effects(context, meaning->effects);
     /* [ext:gnu_attributes] the typedef-name's own alignment, else that of
        the one it names */
@@ -541,6 +549,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     if (Checked same =
             same_asm_label(context, *defined, meaning->effects.symbol,
                            context.location(meaning->id));
+        !same)
+        return same;
+    if (Checked same = same_import(context, *defined, meaning->effects.symbol,
+                                   context.location(meaning->id));
         !same)
         return same;
     if (specifiers.register_ && meaning->effects.symbol.asm_label)

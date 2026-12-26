@@ -298,9 +298,9 @@ by its effect, whoever found it and however sure it is.
   A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
   but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
-  built in, so a program that calls one does not link.  A plain `<windows.h>`, without
-  `WIN32_LEAN_AND_MEAN`, is refused: `__declspec(dllimport)` on a typedef (`wincrypt.h:22394`) and on any variable
-  (`winscard.h:71`), and `__uuidof` in the inline members of `unknwnbase.h`, `objidlbase.h` and `servprov.h`.
+  built in, so a program that calls one does not link.  `__declspec(dllexport)`, and `__declspec(dllimport)` of a whole
+  class (`_CRTIMP2_PURE_IMPORT` with `/MD`), are refused, as is `[uuid("...")]` before a class. and
+  `__declspec(uuid("..."))` of an explicit specialization without a body.
   `static` after a declaration that is not is accepted of a function at namespace scope, not of a template, a variable, or
   a function first declared by a friend or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
   and a `musttail` call with a class in memory are refused.
@@ -311,8 +311,16 @@ by its effect, whoever found it and however sure it is.
   `asm-shape/x64-windows-long-double-libcalls.cpp`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
-- [ ] **R24-180 `_alloca` in C for `x86_64-pc-windows-msvc`** with `-fms-extensions`, as `<malloc.h>` declares it, is a call
-  of a function `_alloca`, which no library has; clang's is its builtin.  *Validate:* `asm-shape`: no `callq _alloca`.
+- [ ] **R24-181 `#pragma comment(lib, "user32.lib")`** is ignored, in C and C++: cl and clang put `/DEFAULTLIB:user32.lib` in
+  the object's `.drectve`, so a program that names its libraries so does not link here without them on the command line;
+  `linker` and `#pragma detect_mismatch` likewise.  *Validate:* the `.drectve` text of an object, C and C++.
+- [ ] **R24-182 `operator<` as a template argument, and `extern "C"` overloads across namespaces.**  `P<&operator< >` is kept
+  as tokens and refused ([temp.names]); `extern "C" int g(S, S); namespace N { extern "C" int g(int, S); }` is accepted, where
+  clang has "conflicting types" ([dcl.link]/6).  *Validate:* `cxx/run` and a `diag` case.
+- [ ] **R24-183 The rest of `_alloca` and `alloca`.**  `p = _alloca;` compiles to a reference that no library satisfies, where
+  clang has "builtin functions must be directly called", and `int _alloca;` and C++'s `static void *_alloca(size_t)` are accepted (Microsoft's extensions);
+  an `alloca` where a variable length array is in scope is refused in C++.  *Validate:* `diag/microsoft_alloca.c`,
+  `diag/sema2-microsoft-alloca.cpp`; a `cxx/run` case with both.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
@@ -449,14 +457,11 @@ by its effect, whoever found it and however sure it is.
   `em_tail_target_ok`, `em_tail_returns_twice`), `control.cpp`, `mulconst.cpp`, and `arch/x64/codegen/dead.cpp` with its
   flow files.  With each one off, SQLite, zlib, `src/test/vcc` and GCC's torture tests give the same bytes; VIR does the
   same work.  *Validate:* one pass per commit, objects compared, FFmpeg and the kernel as well.
-- [ ] **R24-56 Code nothing uses**: `frontend/cplusplus/ext/clang/feature-checks.inc` (1,793 generated lines;
-  `tools/gen-cplusplus-data.py` writes it there and not to the copy in use, `parser/ext/clang/`),
-  `include/frontend/library-builtins.inc`, `frontend/c/builtin-sema.inc`, the AST nodes `AstNodeCallInto` and
-  `AstNodeResultObject`, and `vcc_catch`.
+- [ ] **R24-56 Code nothing uses**: the AST nodes `AstNodeCallInto` and `AstNodeResultObject`, and `vcc_catch`.
 - [ ] **R24-57 The C header cache costs a single compile a quarter to a third of its instructions** on small files
   (547.8 M against 381.0 M; none on SQLite) and helps only `--batch` (360 M against 594 M for 40 files): turn it off
   outside `--batch`, then decide whether 3,400 lines are worth it.
-- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.inc`, `-x86` and `-win64` repeat each other (3,856 rows, no two
+- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.h`, `-x86` and `-win64` repeat each other (3,856 rows, no two
   answers differ), and C++ has two more sets, for `-E` and for compiling, which disagreed on 1,021 of 3,611 questions.
 - [ ] **R24-59 VEX rows that follow from the SSE row**, 99 of 132 in `arch/x64/as`.  *Validate:* `vtest vas-obj`.
 - [ ] **R24-60 C through the shared VIR library**: the owner's decision of 2026-12-08 (doc/DECISIONS.md), 13,000 to 18,000
@@ -1159,7 +1164,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-mbranch-protection` and `+sve` define nothing, on purpose where vcc does not implement them.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
-  (`src/frontend/pp/ppdata-predef.inc`, line numbers moved), CommandLineTools
+  (`src/driver/predef-data.h`, line numbers moved), CommandLineTools
   SDK (same file), multiarch dir (`src/driver/searchpath.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
   cached; resource dir relative to the vcc binary).
   *Validate:* T11 on a machine/CI image with only Xcode, and after moving

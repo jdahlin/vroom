@@ -14,7 +14,7 @@ macro(vcc_glob var)
   endif()
   list(SORT ${var})
 endmacro()
-set(AS_FILES arch/a64/as/enc.cpp platform/darwin/macho.cpp)
+set(AS_FILES arch/a64/as/enc.cpp arch/a64/as/sve.cpp platform/darwin/macho.cpp)
 set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
   as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp
   as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp

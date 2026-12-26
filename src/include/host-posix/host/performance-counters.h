@@ -96,7 +96,8 @@ static inline port::Perf performance_now()
         a.type = PERF_TYPE_HARDWARE;
         a.config = PERF_COUNT_HW_INSTRUCTIONS;
         a.exclude_kernel = a.exclude_hv = 1;
-        a.read_format = PERF_FORMAT_GROUP;
+        a.read_format = PERF_FORMAT_GROUP | PERF_FORMAT_TOTAL_TIME_ENABLED |
+                        PERF_FORMAT_TOTAL_TIME_RUNNING;
         g.leader = static_cast<int>(
             syscall(SYS_perf_event_open, &a, 0, -1, -1, PERF_FLAG_FD_CLOEXEC));
         if (g.leader >= 0) {
@@ -110,12 +111,13 @@ static inline port::Perf performance_now()
             }
         }
     }
-    std::array<uint64_t, 3> v{}; /* nr, instructions, cycles */
+    /* nr, time enabled, time running, instructions, cycles */
+    std::array<uint64_t, 5> v{};
 
     if (g.leader < 0 || port::file_read_bytes(g.leader, v.data(), sizeof v) !=
                             static_cast<ptrdiff_t>(sizeof v))
         return VCC_LITERAL(port::Perf, 0, 0);
-    return VCC_LITERAL(port::Perf, v[1], v[2]);
+    return VCC_LITERAL(port::Perf, v[3], v[4], v[1], v[2]);
 }
 
 #else

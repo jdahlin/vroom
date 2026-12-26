@@ -190,12 +190,70 @@ SyntaxElement Context::kept_syntax(SyntaxElement written, bool declaration)
 
 Optional<SyntaxElement> Context::kept_declaration(Location where) const
 {
-    return kept_in(kept_declarations, SourceReader::number(where));
+    auto kept = kept_declarations.find(SourceReader::number(where));
+    if (kept == kept_declarations.end())
+        return none_value;
+    return kept->second.written;
 }
 
-void Context::keep_declaration(Location where, SyntaxElement written)
+void Context::keep_declaration(Location where, SyntaxElement written,
+                               bool definition)
 {
-    (void)kept_declarations.try_emplace(SourceReader::number(where), written);
+    (void)kept_declarations.try_emplace(
+        SourceReader::number(where),
+        KeptDeclaration{.written = written,
+                        .next = storage.declarations.next(),
+                        .definition = definition});
+}
+
+void Context::keep_redeclaration(Function declared, SyntaxElement written,
+                                 bool definition)
+{
+    auto first = kept_declarations.find(SourceReader::number(declared.where()));
+    if (first == kept_declarations.end())
+        return;
+    redeclarations.append({.kept = {.written = written,
+                                    .next = storage.declarations.next(),
+                                    .definition = definition},
+                           .earlier = first->second.later,
+                           .member_of = declared.member_of()});
+    first->second.later = redeclarations.size();
+}
+
+void Context::specialization_made(Function made)
+{
+    if (redeclarations.empty() || !body_instantiated)
+        return;
+    auto named = kept_declarations.find(SourceReader::number(made.where()));
+    if (named == kept_declarations.end() || !named->second.later)
+        return;
+    /* where the body that names it was defined */
+    auto defined = kept_declarations.find(
+        SourceReader::number(body_instantiated->where()));
+    if (defined == kept_declarations.end())
+        return;
+    const KeptDeclaration *at = &defined->second;
+    for (uint32_t later = at->later; later && !at->definition;
+         later = redeclarations[later - 1].earlier)
+        at = &redeclarations[later - 1].kept;
+    if (at->definition)
+        (void)named_before.try_emplace(made.index(), at->next);
+}
+
+Optional<SyntaxElement> Context::kept_declaration_of(Function function) const
+{
+    auto kept = kept_declarations.find(SourceReader::number(function.where()));
+    if (kept == kept_declarations.end())
+        return none_value;
+    DeclarationIndex made = function.index();
+    if (auto named = kept_in(named_before, made))
+        made = *named;
+    for (uint32_t later = kept->second.later; later;
+         later = redeclarations[later - 1].earlier)
+        if (!made.precedes(redeclarations[later - 1].kept.next) &&
+            redeclarations[later - 1].member_of == function.member_of())
+            return redeclarations[later - 1].kept.written;
+    return kept->second.written;
 }
 
 Optional<Location> Context::open_definition(Function f) const

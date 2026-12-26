@@ -180,7 +180,12 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         ConstantAddress pointed = ConstantAddress::from_value(held);
         if (auto number = number_of(pointed)) {
             held = *number;
-        } else if (pointed.base() == Base::Object) {
+        } else if (pointed.base() == Base::Object ||
+                   ((pointed.base() == Base::Variable ||
+                     pointed.base() == Base::Function) &&
+                    context.is_imported(
+                        context.declaration(pointed.declaration())))) {
+            /* (an imported one's is in the import table, for code to read) */
             return false;
         } else {
             made.addresses.append({.offset = static_cast<uint32_t>(offset),

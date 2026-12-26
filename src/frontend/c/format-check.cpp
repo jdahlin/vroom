@@ -3,20 +3,11 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
+#include "fmttab.h"
 #include <ctype.h>
 
 namespace cc
 {
-
-struct FormatTableEntry {
-    char spec[6];    /* length modifier and conversion, e.g. "lld", "I64d" */
-    uint8_t badlen;  /* the length modifier is invalid with the conversion */
-    const char *exp; /* the expected type as clang prints it */
-    uint8_t fix
-        [32]; /* per argument class: 0 matches, 1 mismatch, 255 bool with %c, k: fix-it cc_format_table_fix[k - 1] */
-};
-
-#include "fmttab.inc"
 
 /* argument classes, the columns of the table (TYPES in gen-fmttab.py) */
 enum {
@@ -53,7 +44,9 @@ enum {
     CcFormatTypePointerLongLong,
     CcFormatTypePointerPointer
 };
-static_assert(CC_FORMAT_TABLE_TYPE_COUNT == 32, "fmttab.inc columns");
+static_assert(cc::FormatTableTypeCount == CcFormatTypePointerPointer + 1,
+              "fmttab.h columns");
+static_assert(cc::format_table_linux.size() == cc::format_table_darwin.size());
 
 /* t's class, -1 if the table has none for it */
 static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
@@ -592,9 +585,9 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
     if (!fa || fa >> 16 != 1 || c->o->short_wchar)
         return;
     if (c->o->target == pp::PpDarwin)
-        tab = cc_format_table_darwin;
+        tab = cc::format_table_darwin.data();
     else if (c->o->target == pp::PpLinuxAarch64)
-        tab = cc_format_table_linux;
+        tab = cc::format_table_linux.data();
     else
         return;
     fi = (fa >> 8 & 255) - 1, first = fa & 255;
@@ -922,8 +915,9 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             t = aty[first - 1 + ai];
             if (!t || (cl = cc::format_check_class(c, t)) < 0)
                 return;
-            if (tab[0].fix[cl] != 0 &&
-                tab[0].fix[cl] != 255) { /* tab[0]: "d", int */
+            if (tab[0].fix[static_cast<size_t>(cl)] != 0 &&
+                tab[0].fix[static_cast<size_t>(cl)] !=
+                    255) { /* tab[0]: "d", int */
                 std::array<diag::Span, 2> r = {
                     sr, cc::node_range(c, args[first - 1 + ai])};
 
@@ -954,8 +948,8 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
 
             memcpy(lc, x.s + f.lb, ll);
             lc[ll] = conv, lc[ll + 1] = 0;
-            for (size_t k = 0; k < std::size(cc_format_table_linux); k++)
-                if (!strcmp(tab[k].spec, lc)) {
+            for (size_t k = 0; k < cc::format_table_linux.size(); k++)
+                if (!strcmp(tab[k].spec.data(), lc)) {
                     row = &tab[k];
                     break;
                 }
@@ -1104,7 +1098,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             t = aty[first - 1 + ai];
             if (!t || (cl = cc::format_check_class(c, t)) < 0)
                 continue;
-            code = row->fix[cl];
+            code = row->fix[static_cast<size_t>(cl)];
             if (!code)
                 continue;
             r[0] = sr, r[1] = cc::node_range(c, an);
@@ -1125,7 +1119,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 std::array<char, 256> tn;
                 const char *fl = nullptr;
                 if (code > 1) {
-                    fl = cc_format_table_fix[code - 1];
+                    fl = cc::format_table_fix[code - 1];
                 } else {
                     fl = nullptr;
                 }

@@ -24,8 +24,8 @@
  *     clang-type-transformation:
  *         clang-type-transformation-keyword ( type-id )
  *
- * The keywords are extension-keywords.inc's type_trait and
- * type_transformation rows.  Most traits take type-ids; __array_extent's
+ * The keywords are extension-keywords.h's TypeTrait and
+ * TypeTransformation rows.  Most traits take type-ids; __array_extent's
  * second argument is an expression: an argument is a type-id when the
  * tokens can be one ([dcl.ambig.res]/2's rule).  __is_lvalue_expr and
  * __is_rvalue_expr take one expression, never a type-id.  How many arguments each takes is not

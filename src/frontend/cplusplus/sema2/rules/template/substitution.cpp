@@ -255,6 +255,19 @@ Substitution::variable_bound(ExpressionIndex from)
     return held;
 }
 
+Analysed<Optional<Substitution::VariableBound>>
+Substitution::signature_bound(ExpressionIndex from)
+{
+    Diagnostics::Trap trap(context);
+    auto held = variable_bound(from);
+    if (held)
+        return Optional<VariableBound>(*held);
+    if (held.failure().why != Failure::Diagnosed || !trap.sprung())
+        return held.failure();
+    trap.answered();
+    return Optional<VariableBound>();
+}
+
 /* [dcl.array]/1, [ext:clang_vla]: as the bound of a declarator outside a
    template is converted; a bound of no integral type is left to be the
    converted constant expression's error */
@@ -439,6 +452,9 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
             auto made = expression(*object);
             if (!made)
                 return made.failure();
+            if (pattern.identifies_guid())
+                return ExpressionRules(context).guid_of(at, made->type(),
+                                                        *made);
             auto identity =
                 ExpressionRules(context).typeid_value(at, made->type(), *made);
             if (!identity || !identity->identifies_dynamic_type())
@@ -456,6 +472,8 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a type invalid with the template's "
                                   "arguments");
+    if (pattern.identifies_guid())
+        return ExpressionRules(context).guid_of(at, **identified, none_value);
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
 }
 

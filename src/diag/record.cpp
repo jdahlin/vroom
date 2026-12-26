@@ -1,7 +1,9 @@
 /* The diagnostic record: ids, level names and the builder that fills it. */
 #include <array>
+#include <string_view>
 #include "common/literal.h"
 #include "diag-internal.h"
+#include "diagnostic-ids.h"
 #include "port/cpu.h"
 
 namespace diag
@@ -9,16 +11,18 @@ namespace diag
 
 /* ---------------- records ---------------- */
 
-/* vcc's formats and their ids (`vtest --gen diagids`) */
-static const struct FormatIdEntry {
-    const char *fmt, *id;
-} format_ids[] = {
-#define DID(n, lex_byte_class_table, grp)
-#define DFMT(f, n) {f, #n},
-#include "diagnostic-ids.inc"
-#undef DID
-#undef DFMT
-};
+/* vcc's formats and their ids (diagnostic-ids.h, `vtest --gen diagids`) are
+   sorted by strcmp: format_id_lookup bisects them */
+static constexpr bool format_ids_sorted()
+{
+    for (size_t i = 1; i < format_ids.size(); i++)
+        if (std::string_view(format_ids[i - 1].fmt) >=
+            std::string_view(format_ids[i].fmt))
+            return false;
+    return true;
+}
+static_assert(format_ids_sorted(),
+              "diagnostic-ids.h's formats are sorted and unique");
 
 /* the id of a format (NULL: not in the table) */
 static const char *format_id_lookup(const char *fmt)

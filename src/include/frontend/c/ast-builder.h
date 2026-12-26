@@ -330,6 +330,8 @@ void ast_builder_symbol_visibility(cc::Unit *unit, uint32_t s, const char *name,
    alignment in bytes */
 void ast_builder_symbol_align(cc::Unit *unit, uint32_t s, uint32_t alignment);
 /* CcAttributeFlag* added to the symbol's attributes */
+/* Windows' dllimport: reached through the import table's __imp_NAME */
+void ast_builder_symbol_imported(cc::Unit *unit, uint32_t s);
 void ast_builder_symbol_attribute_flags_add(cc::Unit *unit, uint32_t s,
                                             uint32_t flags);
 /* tls_model: CcTls* (0: none) set, and read */

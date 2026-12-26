@@ -76,10 +76,7 @@ CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
             valid = false;
         } else {
             x86_feature_apply(&features, static_cast<unsigned>(bit), enable);
-            if (!enable)
-                disabled.bits[bit / 64] |= UINT64_C(1) << (bit % 64);
-            else
-                disabled.bits[bit / 64] &= ~(UINT64_C(1) << (bit % 64));
+            x64::feature_mark(&disabled, static_cast<unsigned>(bit), !enable);
         }
     }
     free(copy);

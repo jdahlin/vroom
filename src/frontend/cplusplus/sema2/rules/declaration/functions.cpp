@@ -100,17 +100,26 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
                                       context.location(meaning.id));
         !same)
         return same;
+    if (Checked same =
+            same_import(context, function, asked, context.location(meaning.id));
+        !same)
+        return same;
+    if (context.is_windows() && asked.asks(SymbolRequest::Imported) &&
+        function.has_internal_linkage())
+        return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                                  "'{}' must have external linkage when "
+                                  "declared 'dllimport'",
+                                  function.name());
     function.add_symbol_attributes(context, asked);
     function.add_pragma_visibility(context, context.location(meaning.id));
     SymbolPragmaRules(context).declared(function);
-    if (has_nonnull(context, leading) ||
-        has_nonnull(context, meaning.attributes))
+    FunctionAttributes before = function_attributes(context, leading);
+    FunctionAttributes after = function_attributes(context, meaning.attributes);
+    if (before.nonnull || after.nonnull)
         function.mark_nonnull(context);
-    NoreturnAttribute before = noreturn_attribute(context, leading);
-    NoreturnAttribute after = noreturn_attribute(context, meaning.attributes);
-    if (before.vendor || after.vendor)
+    if (before.vendor_noreturn || after.vendor_noreturn)
         function.mark_noreturn(context);
-    if (!before.standard && !after.standard)
+    if (!before.noreturn && !after.noreturn)
         return done;
     if (first)
         function.mark_noreturn(context);
@@ -119,6 +128,18 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
                                   "function declared '[[noreturn]]' after "
                                   "its first declaration");
     return done;
+}
+
+/* [ext:microsoft_declspec] (clang's words) */
+Checked FunctionRules::import_defined(const DeclaratorMeaning &meaning,
+                                      Function defined)
+{
+    if (!context.is_windows() || defined.is_inline() ||
+        !meaning.effects.symbol.asks(SymbolRequest::Imported))
+        return done;
+    return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                              "dllimport cannot be applied to non-inline "
+                              "function definition");
 }
 
 /* [dcl.inline]/2: "A function declaration ... with an inline specifier
@@ -495,6 +516,8 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
             context.microsoft_layout())
             declared.mark_library_builtin(context, BuiltinId::Setjmp);
     }
+    if (Checked checked = alloca_declared(written.meaning, declared); !checked)
+        return checked.failure();
     if (Checked merged = merge_default_arguments(context, declared,
                                                  written.meaning.parameters);
         !merged)
@@ -605,6 +628,39 @@ static bool is_memcpy(Context &context, Function declared)
     for (Parameter parameter : parameters)
         same = parameter.type.unqualified() == wanted[i++] && same;
     return same;
+}
+
+/* [impl.clang]: <malloc.h>'s _alloca with Microsoft's extensions, mangled or
+   not, and in a GNU mode <alloca.h>'s alloca, void *(size_t):
+   __builtin_alloca, since no library has a function of these */
+Checked FunctionRules::alloca_declared(const DeclaratorMeaning &meaning,
+                                       Function declared)
+{
+    Scope region = declared.scope();
+    bool c = Declaration(declared).has_c_language_linkage();
+    if (region.kind() != ScopeKind::Namespace || (!region.is_global() && !c) ||
+        !declared.name().is_identifier() || declared.declared_internal())
+        return done;
+    size_t length = 0;
+    const char *spelled = context.spelling(declared.name(), &length);
+    std::string_view name(spelled, length);
+    bool microsoft = name == "_alloca" && context.microsoft_extensions();
+    if (!microsoft && !(name == "alloca" && c && context.builtin_alloca() &&
+                        !context.microsoft_layout()))
+        return done;
+    Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
+    Type size = Type::fundamental(context.size_type());
+    ParameterList parameters = declared.parameters();
+    bool same = parameters.size() == 1 && !parameters.variadic() &&
+                declared.return_type() == pointer &&
+                (*parameters.begin()).type.unqualified() == size;
+    if (!same && microsoft && c)
+        return context.ill_formed(meaning.id, "ext:gnu_library_builtins",
+                                  "conflicting types for '{}'",
+                                  declared.name());
+    if (same)
+        declared.mark_library_builtin(context, BuiltinId::Alloca);
+    return done;
 }
 
 Checked defaults_to_the_end(Context &context, ParameterList parameters)
