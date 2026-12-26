@@ -1047,6 +1047,10 @@ Failed InitializationRules::incompatible_assignment(Type destination,
     Type source = initializer.type().unqualified();
     Optional<PointerType> to = destination.as_pointer();
     Optional<PointerType> from = source.as_pointer();
+    if (destination.is_narrow_pointer() != source.is_narrow_pointer())
+        return context.not_yet(initializer.where(),
+                               "ext:microsoft_calling_convention",
+                               "a conversion of a __ptr32 pointer");
     const char *pattern = "assigning to '{}' from incompatible type '{}'";
     if (to && from && !from->pointee().is_void()) {
         pattern = "incompatible pointer types assigning to '{}' from '{}'";

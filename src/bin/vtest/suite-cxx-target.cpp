@@ -9,6 +9,7 @@
 //   msvc-refused        what Microsoft's ABI does in another way and is not made yet is an error (msvc-refused.cpp)
 //   msvc-one-symbol     ... and what is made defines each symbol once (msvc-one-symbol.cpp)
 //   msvc-initializers    the run-time library runs initializers in the order of the definitions (msvc-initializers.cpp)
+//   msvc-sdk-forms      what Microsoft's headers are written with, by cl's names (msvc-sdk-forms.cpp)
 //   macho-sections      a Mach-O object's sections lie in the file as they do in memory
 //   layout-ms/NAME, layout-ms-random/NAME   the Microsoft layout of each fixture's classes
 #include "check.h"
@@ -257,6 +258,24 @@ char *msvc_one_symbol_judge()
     return nullptr;
 }
 
+char *msvc_sdk_forms_judge()
+{
+    Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                     "-std=c++20", "-O0", "-S", "-o", "-"},
+                    "src/test/cxx/target/msvc-sdk-forms.cpp");
+    if (r.status || *r.err)
+        return text_format("exit %d: %s", r.status, r.err);
+    for (const char *symbol :
+         {"\"?narrow@@3PAHA\":", "\"?f@?$Named@PBX@@SAHXZ\":",
+          "\"?f@?$Named@QAH@@SAHXZ\":", "\"?f@?$Named@PEAPAD@@SAHXZ\":"})
+        if (!strstr(r.out, symbol))
+            return text_format("no symbol %s", symbol);
+    if (!strstr(r.out, "fill") || strstr(r.out, ".globl\tfill") ||
+        strstr(r.out, ".globl\t\"?fill"))
+        return text_dup("fill is not internal");
+    return nullptr;
+}
+
 /* the sections of msvc-initializers.cpp's object whose addresses the run-time
    library calls: the linker keeps their order, by number, so that an inline
    variable is initialized between those defined before and after it
@@ -312,7 +331,7 @@ char *msvc_initializers_judge()
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 14> reasons = {
+    const std::array<const char *, 15> reasons = {
         "a function with this many initialized thread_local variables",
         "the address of a subobject in a Microsoft name",
         "a function type whose parameter is written as an array",
@@ -326,7 +345,8 @@ char *msvc_refused_judge()
         "a member that points to a member of a class",
         "overloads with one name by Microsoft's ABI",
         "a variable that code initializes after #pragma init_seg",
-        "__builtin_alloca in a handler"};
+        "__builtin_alloca in a handler",
+        "reading an object of this type"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
@@ -358,7 +378,7 @@ char *asserted_judge(const char *triple, const char *source)
     return nullptr;
 }
 
-constexpr int fixed_cases = 10;
+constexpr int fixed_cases = 11;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -389,6 +409,8 @@ char *judge_target(void *, const Instance &instance)
         return msvc_one_symbol_judge();
     case 9:
         return msvc_initializers_judge();
+    case 10:
+        return msvc_sdk_forms_judge();
     default:
         return asserted_judge("--target=x86_64-pc-windows-msvc",
                               text_format("src/test/cxx/%s",
@@ -409,7 +431,7 @@ int run_target(const Host &h, const Options &o)
     for (const char *name :
          {"msvc-pointer-casts", "c-msvc-model", "win64-macros", "win64-llp64",
           "coff-weak", "no-code", "macho-sections", "msvc-refused",
-          "msvc-one-symbol", "msvc-initializers"})
+          "msvc-one-symbol", "msvc-initializers", "msvc-sdk-forms"})
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {

@@ -128,4 +128,9 @@ void f(int n)
     }
     g(space);
 }
+#elif REFUSED == 15
+int read(int *__ptr32 *narrow)
+{
+    return **narrow;
+}
 #endif

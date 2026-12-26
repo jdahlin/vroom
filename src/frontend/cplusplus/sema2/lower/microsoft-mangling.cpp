@@ -1037,7 +1037,8 @@ void MicrosoftMangler::variable_encoding(Variable variable)
     }
     type(of, Qualified::Drop);
     if (auto pointer = of.as_pointer()) {
-        pointer_extension(cv, none_value);
+        if (!of.is_narrow_pointer())
+            pointer_extension(cv, none_value);
         qualifiers(pointer->pointee().qualifiers(), false);
     } else if (auto reference = of.as_reference()) {
         pointer_extension(cv, none_value);

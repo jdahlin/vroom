@@ -147,6 +147,9 @@ struct AttributeEffects {
         SyntaxElement at, number;
     };
     AddressSpace space;
+    /* [ext:microsoft_calling_convention] __ptr32 of a ptr-operator, whose
+       effects alone are asked for sizes_only */
+    bool narrow = false;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
     /* a thread-safety attribute's arguments, where it is a variable's */

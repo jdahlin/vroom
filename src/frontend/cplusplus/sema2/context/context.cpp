@@ -2797,6 +2797,8 @@ Optional<uint64_t> Context::flexible_extent(Type type,
 
 Optional<ObjectLayout> Context::layout(Type type) const
 {
+    if (type.is_narrow_pointer())
+        return ObjectLayout{.size = 4, .alignment = 4};
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer())
         return pointer_layout();
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to

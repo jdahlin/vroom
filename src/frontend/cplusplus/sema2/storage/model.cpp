@@ -4650,6 +4650,13 @@ Optional<Class> Type::as_class() const
     return Declaration(*home, *declared).as_class();
 }
 
+bool Type::is_narrow_pointer() const
+{
+    auto pointer = as_pointer();
+    return pointer && pointer->pointee().element_type().qualifiers().space ==
+                          CvQualifiers::narrow;
+}
+
 Optional<PointerType> Type::compound_as_pointer() const
 {
     auto record = stored_.compound_record();

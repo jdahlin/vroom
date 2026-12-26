@@ -54,7 +54,10 @@ struct CvQualifiers {
     /* [ext:clang_address_space] address_space(N) as N + 1; 0: none (what
        address_space(0) names is not that) */
     uint8_t space : 4 = 0;
-    static constexpr uint32_t spaces = 15;
+    static constexpr uint32_t spaces = 14;
+    /* [ext:microsoft_calling_convention] ... what a pointer declared
+       __ptr32, of 4 bytes, points to: another space as in clang */
+    static constexpr uint8_t narrow = spaces + 1;
     constexpr bool any() const
     {
         return const_ || volatile_ || restrict_ || unaligned_ || space;
@@ -719,6 +722,8 @@ class Type
     }
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     inline Optional<PointerType> as_pointer() const;
+    /* [ext:microsoft_calling_convention]: a pointer declared __ptr32 */
+    bool is_narrow_pointer() const;
     /* [dcl.mptr]: the pointer to member type's view, for one */
     inline Optional<MemberPointerType> as_member_pointer() const;
     /* [ext:gnu_complex]: the complex type's view, for one */

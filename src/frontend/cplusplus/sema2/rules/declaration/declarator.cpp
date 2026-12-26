@@ -1222,6 +1222,17 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                     syntax::ptr_operator_token(written).is(
                                         PreprocessingOpOrPunc::Ampersand));
     }
+    /* [ext:microsoft_calling_convention]: a pointer of 4 bytes */
+    if (of_pointer.narrow) {
+        if (block || of_class || operand.is_placeholder() ||
+            operand.as_function_type() ||
+            operand.element_type().qualifiers().space)
+            return context.not_yet(written, "ext:microsoft_calling_convention",
+                                   "a __ptr32 pointer to this type");
+        operand = context.qualified(operand, {.space = CvQualifiers::narrow});
+        if (parameter)
+            parameter->narrow = true;
+    }
     if (block)
         pointer = context.block_pointer_to(operand);
     else if (!of_class)

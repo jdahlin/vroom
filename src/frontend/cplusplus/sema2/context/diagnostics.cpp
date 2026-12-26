@@ -607,6 +607,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
                   const DiagnosticText &decl)
 {
     CvQualifiers cv = type.qualifiers();
+    /* (its pointer says __ptr32) */
+    if (cv.space == CvQualifiers::narrow)
+        cv.space = 0;
     Optional<Type> inner;
     /* clang: "int C::*" */
     DiagnosticText pointer_mark;
@@ -641,7 +644,12 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
             next.append(mark);
         next.append(pointer_mark);
         append_qualifiers(next, cv);
-        if (cv.any() && !decl.empty())
+        if (type.is_narrow_pointer()) {
+            if (cv.any())
+                next.append(" ");
+            next.append("__ptr32");
+        }
+        if ((cv.any() || type.is_narrow_pointer()) && !decl.empty())
             next.append(" ");
         next.append(decl);
         if (wrap)

@@ -183,7 +183,7 @@ Analysed<Type> in_address_space(Context &context,
                                   "supported (8388580)");
     if (value->low >= CvQualifiers::spaces)
         return context.not_yet(asked.at, subclause,
-                               "an address space of a number above 14");
+                               "an address space of a number above 13");
     auto space = static_cast<uint8_t>(value->low + 1);
     uint8_t already = type.element_type().qualifiers().space;
     if (already && already != space)

@@ -38,8 +38,9 @@ def system_includes(root):
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = f'{R}/src'
 SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel=ERROR']
-LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cpp', 'port/task.cpp',
-           'port/windows/directory.cpp']
+LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'common/archive-reader.cpp', 'common/digest-md5.cpp',
+           'common/digest-sha256.cpp', 'common/digest-blake3.cpp', 'common/digest-xxh3.cpp', 'common/itanium-demangle.cpp',
+           'port/reserve.cpp', 'port/job-regions.cpp', 'port/page-snapshot.cpp', 'port/task.cpp', 'port/windows/directory.cpp']
 
 
 LEVEL = '-O1'
@@ -52,7 +53,8 @@ def compile_command(vxx, source, out, extra):
     cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
            'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
-           '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS']
+           '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS',
+           '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()']  # (libc++'s own is in its library, which is not linked)
     for h in headers:
         cmd += ['-isystem', h]
     return cmd + extra + ['-c', source, '-o', out]
