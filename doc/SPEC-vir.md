@@ -1099,7 +1099,8 @@ change is inconclusive).
   address as an integer or ordered two addresses (`addresses`), read unwritten
   frame bytes (`unwritten`) or touched outside memory or called (`outside`):
   such a run's result may depend on the interpreter's choices.
-- The log: each logged call, each volatile access, `ret` with the values,
+- The log: each logged call, each volatile access (a scalar store's bytes as an
+  integer: its value's type is not observable), `ret` with the values,
   `trap` or `noreturn`, then every byte written outside the frame
   (`mem ADDR: BYTES`), in address order.
 - Detected UB: division by zero, the flags of 7.2 (`nsw`, `nuw`, `exact`,

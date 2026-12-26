@@ -1850,11 +1850,14 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
                 b; /* (the bytes written: a narrow store's low bytes) */
             if (w < 8)
                 stored.lo &= (1ull << (8 * w)) - 1;
-            /* (an integer is logged at the store's width: the same bytes from an i64 or from
-               its truncation are the same store) */
+            /* (a scalar is logged as an integer of the store's width: the same bytes from an
+               i64, its truncation, a double or a pointer are the same store) */
             vir::Type logged = vt;
-            if (vt == vir::Type::I64 && w < 8)
-                logged = vir::Type::I32;
+            if (!vir::type_is_vector(vt)) {
+                logged = vir::Type::I64;
+                if (w < 8)
+                    logged = vir::Type::I32;
+            }
             common::buffer_string_append(log_, "volatile store.");
             log_decimal(log_, w);
             common::buffer_string_append(log_, " ");
