@@ -33,6 +33,8 @@ struct Declared {
     bool is_binder = false; /* for<'a> */
     /* no names, but an `impl A` that can name no binder's around it */
     bool is_opaque = false;
+    /* those of a body's closures, which need not be around it */
+    bool is_loose = false;
 };
 
 /* a lifetime that a function's result may take over: a name, or, if it has
@@ -132,7 +134,7 @@ void LifetimeCheck::declare(const List<LifetimeParameter> &all,
             }
         for (const Declared *around = outer; around; around = around->outer)
             for (const LifetimeParameter &other : around->names)
-                if (other.name == p.name && !is_reported &&
+                if (other.name == p.name && !is_reported && !around->is_loose &&
                     other.at.expansion == p.at.expansion) {
                     is_reported = true;
                     unit.error(p.at, "E0496",
@@ -384,10 +386,16 @@ void LifetimeCheck::bound(const Path &p, const Declared *in)
     const PathSegment &s = p.last();
     if (p.binder.empty())
         return;
-    for (const TypeBinding &b : s.bindings)
-        if (b.type)
-            require_bound(p.binder, s.arguments, s.lifetimes, *b.type, "E0582",
-                          b.name);
+    for (const TypeBinding &b : s.bindings) {
+        if (!b.type)
+            continue;
+        OwnedArray<Lifetime> given;
+        for (const List<Lifetime> *some : {&s.lifetimes, &b.lifetimes})
+            for (const Lifetime &one : *some)
+                given.append(one);
+        require_bound(p.binder, s.arguments, unit.pool.list(given), *b.type,
+                      "E0582", b.name);
+    }
 }
 
 void LifetimeCheck::bounds(const List<Path *> &all, const Declared *in)
@@ -797,7 +805,7 @@ void LifetimeCheck::body(const FlowBody &of,
     const Declared in{.names = *of_function, .outer = &outer};
     const List<LifetimeParameter> binders{.items = bound.data(),
                                           .count = bound.size()};
-    const Declared inner{.names = binders, .outer = &in};
+    const Declared inner{.names = binders, .outer = &in, .is_loose = true};
     for (const Expression *e : all) {
         const Declared *around = &inner;
         if (!e->binder.empty())

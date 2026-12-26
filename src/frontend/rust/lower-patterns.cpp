@@ -112,6 +112,8 @@ Value FunctionLowering::local_slot(Local *local)
 
 Reached FunctionLowering::matched_at(Expression *e)
 {
+    if (const Value whole = captured_whole(*e); whole.id)
+        return {.address = whole};
     Reached at = reach(e);
     if (program.unsized_tail(used_type(e)))
         return {.address = reference_to(at, {})};

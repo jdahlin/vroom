@@ -1,0 +1,24 @@
+variances.rs:7:14: error: type parameter `T` is never used [E0392]
+    7 | struct Never<T>(u8);
+      |              ^
+variances.rs:8:15: error: lifetime parameter `'a` is never used [E0392]
+    8 | enum Lifetime<'a> {
+      |               ^
+variances.rs:11:16: error: lifetime parameter `'a` is never used [E0392]
+   11 | struct Through<'a>(Never<&'a u8>);
+      |                ^
+variances.rs:12:50: error: type parameter `T` is only used recursively
+   12 | struct Itself<T: 'static>(Option<&'static Itself<T>>);
+      |                                                  ^
+variances.rs:13:32: error: cannot find type `PhantomData` in this scope [E0425]
+   13 | struct Marked<T>(core::marker::PhantomData<T>);
+      |                                ^
+variances.rs:16:8: error: ['a: +, 'b: +, T: +, U: o, V: -]
+   16 | struct Varies<'a, 'b, T, U, V> {
+      |        ^
+variances.rs:22:49: error: cannot find type `Cell` in this scope [E0425]
+   22 | struct Object<'a, T>(&'a dyn Fn(T), core::cell::Cell<&'a T>);
+      |                                                 ^
+variances.rs:22:8: error: ['a: o, T: o]
+   22 | struct Object<'a, T>(&'a dyn Fn(T), core::cell::Cell<&'a T>);
+      |        ^

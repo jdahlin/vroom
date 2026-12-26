@@ -256,12 +256,35 @@ What differs from rustc:
 - `stringify!` breaks no long line, and next to a macro's variable may put a
   blank where rustc puts none.
 
-**Moves, not loans.**  A use of what is moved, partly moved or not initialized, an
-assignment to what is not `mut` and a mutable borrow of what may not be changed are
-errors, found by a flow graph of each body (`flow.cpp`, `moves.cpp`).  Loans are not
-checked: a program rustc rejects for one (E0499, E0502, E0505, E0506, E0597, E0716) or
-for a lifetime compiles here.  An item of an inner block does not hide a variable of the
-same name outside it, as it does in Rust.
+**Moves and loans.**  Each body, and each closure's, has a flow graph (`flow.cpp`).
+`moves.cpp` finds a use of what is moved, partly moved or not initialized, an
+assignment to what is not `mut` and a mutable borrow of what may not be changed.
+`loans.cpp` finds what a reference that is used later forbids (E0373, E0499, E0500 to
+E0506, E0515, E0597, E0713, E0716), as Rust's RFC 2094 does it: every lifetime in a
+type is a region (`regions.cpp`), a use, a call's signature and an annotation say which
+outlives which, a loan is there where a region that it reaches is live, and a type's
+own parameters say how they vary (`variances.cpp`, which also finds one that nothing
+uses, E0392).  It costs regex no time that can be measured.  427 of the 659 of rustc's
+tests that ask for one of these errors match.
+
+`outlives.cpp` finds what is asked of a lifetime or a type parameter that the signature
+does not say ("lifetime may not live long enough", E0309 to E0311, E0521, E0621, E0700),
+in functions, and in the types of a struct's fields and an impl's associated types
+(E0477, E0478, E0491).  194 of the 482 tests that ask for one of them match.
+Not done:
+- what a closure's or an async function's body asks of the lifetimes around it;
+- what an impl's functions, constants and `where` clauses ask for;
+- lifetimes that the checker does not follow: of a trait's impl that a call finds, and
+  of a method's type arguments;
+- a closure takes only the parts that its patterns name, but not where a pattern looks
+  through a reference (`match x { [] => ... }` of an `x: &mut [T]` takes `x`), nor
+  where one part is moved into it and another is not: valid code is refused;
+- `&{ f(); 8 }` is there for good in Rust, and refused here: a block is only
+  promoted if a value is all that is in it;
+- loans held by `static mut`, of a guard (E0510), and across a `yield` (E0626).
+
+An item of an inner block does not hide a variable of the same name outside it, as it
+does in Rust.
 
 **What a type is written with.**  A type in a signature, a field, an impl or a body
 has what its own bounds ask for (`wellformed.cpp`), and an auto trait holds for a
@@ -283,7 +306,7 @@ takes stack.
 
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,
-is an error.  They are in the syntax tree only; no type has them yet.
+is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
 with 1.97's library: about 3310 of 3781 pass (3213 with coroutines, and the
@@ -409,15 +432,6 @@ Found by a review of the first version, not fixed yet:
   nested in ways core does not use, have few tests with destructors.
 - `pub use t::T as _` is lost through a glob import; next to `use x::*`, a
   `pub use x::*` leaves the names private.
-- Valid code that returns a reference to its dead frame, silently: where a type
-  may have a destructor and the value has none, a part of a value that is
-  written out, `&((None::<D>, 4).0, 7)`, and a block, `&{ K }`.  They are not
-  promoted (`CrateLowering::value_has`, `is_promotable`).
-- A reference to a temporary that a function returns is accepted, and points to
-  its dead frame, where rustc refuses it (E0515): `&(A.n + 1)` of an `A` with a
-  destructor, `&f(1)`, `&if b { 1 } else { 2 }`, `&mut [1]`, `&(1 / 0)`.  A check
-  that a borrowed temporary is never the value returned would find these, and
-  make an error of a constant that is wrongly not shared.
 - `S { a: 5, ..base }` with a private field in `base`, `cfg(not(a, b))`, two
   `#[no_mangle]` functions of one name, and a source text that is not UTF-8
   are accepted; one that begins with a byte order mark is refused.
@@ -508,8 +522,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   it does.
 - **R7** (done): `Drop` of values that move; `alloc` and `std` from Rust's own
   files, with the crates they need; atomics, threads and thread-locals;
-  closures that capture places.  Move and borrow checking is a project of its
-  own, and so is unwinding (VIR has what C++ needs for it, PLAN-vir-eh.md).
+  closures that capture places; moves and loans.  Unwinding is a project of its
+  own (VIR has what C++ needs for it, PLAN-vir-eh.md).
 
 - **R8** (next): crates from crates.io, each passing its own tests.  The first
   goal is `regex` with the crates it needs (`memchr`, `aho-corasick`,

@@ -140,6 +140,11 @@ struct Capture {
     /* the place in the closure's body: the variable, if it is captured whole */
     Local *held = nullptr;
     Use use = Use::Read;
+    /* where the closure uses it */
+    Location at;
+    /* a `&mut T` of which it changes only the T: nobody else has it, but it is
+       not borrowed as mutable */
+    bool is_unique = false;
     /* the place's type, or a reference to it */
     Type *type = nullptr;
     bool is_reference = false;

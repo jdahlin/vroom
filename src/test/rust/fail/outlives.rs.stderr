@@ -1,0 +1,84 @@
+outlives.rs:27:27: error: cannot find type `Vec` in this scope [E0425]
+   27 | fn none(x: &u8, all: &mut Vec<&u8>) {
+      |                           ^
+outlives.rs:68:22: error: cannot find type `Box` in this scope [E0425]
+   68 | fn object(x: &u8) -> Box<dyn Any> {
+      |                      ^
+outlives.rs:98:23: error: cannot find type `Box` in this scope [E0425]
+   98 | fn boxed<T: Debug>(x: Box<T>) -> Box<dyn Debug> {
+      |                       ^
+outlives.rs:98:34: error: cannot find type `Box` in this scope [E0425]
+   98 | fn boxed<T: Debug>(x: Box<T>) -> Box<dyn Debug> {
+      |                                  ^
+outlives.rs:101:31: error: cannot find type `Box` in this scope [E0425]
+  101 | fn boxed_for<'a, T: Debug>(x: Box<T>) -> Box<dyn Debug + 'a> {
+      |                               ^
+outlives.rs:101:42: error: cannot find type `Box` in this scope [E0425]
+  101 | fn boxed_for<'a, T: Debug>(x: Box<T>) -> Box<dyn Debug + 'a> {
+      |                                          ^
+outlives.rs:104:37: error: cannot find type `Box` in this scope [E0425]
+  104 | fn boxed_said<'a, T: Debug + 'a>(x: Box<T>) -> Box<dyn Debug + 'a> {
+      |                                     ^
+outlives.rs:104:48: error: cannot find type `Box` in this scope [E0425]
+  104 | fn boxed_said<'a, T: Debug + 'a>(x: Box<T>) -> Box<dyn Debug + 'a> {
+      |                                                ^
+outlives.rs:107:45: error: cannot find type `Box` in this scope [E0425]
+  107 | fn boxed_implied<'a, T: Debug>(x: &'a T) -> Box<dyn Debug + 'a> {
+      |                                             ^
+outlives.rs:110:44: error: cannot find type `Box` in this scope [E0425]
+  110 | fn projected<'a, I: Iterator>(mut x: I) -> Box<dyn Any + 'a> {
+      |                                            ^
+outlives.rs:17:16: error: lifetime may not live long enough
+   17 |         return y;
+      |                ^
+outlives.rs:25:5: error: explicit lifetime required in the type of `y` [E0621]
+   25 |     y
+      |     ^
+outlives.rs:28:9: error: type annotations needed [E0282]
+   28 |     all.push(x);
+      |         ^
+outlives.rs:31:5: error: lifetime may not live long enough
+   31 |     x
+      |     ^
+outlives.rs:35:5: error: borrowed data escapes outside of function [E0521]
+   35 |     wants(x)
+      |     ^
+outlives.rs:40:5: error: lifetime may not live long enough
+   40 |     *x = y;
+      |     ^
+outlives.rs:43:12: error: lifetime may not live long enough
+   43 |     let z: &'a u8 = y;
+      |            ^
+outlives.rs:47:5: error: lifetime may not live long enough
+   47 |     z
+      |     ^
+outlives.rs:50:5: error: lifetime may not live long enough
+   50 |     x.1 = y;
+      |     ^
+outlives.rs:58:5: error: lifetime may not live long enough
+   58 |     y
+      |     ^
+outlives.rs:69:5: error: failed to resolve: use of undeclared type or module `Box` [E0433]
+   69 |     Box::new(x)
+      |     ^
+outlives.rs:117:5: error: lifetime may not live long enough
+  117 |     asks::<&'a u8>();
+      |     ^
+outlives.rs:121:12: error: lifetime may not live long enough
+  121 |     let x: &'static &'a u8;
+      |            ^
+outlives.rs:126:15: error: lifetime may not live long enough
+  126 |     let bad = x as *mut (dyn Any + 'static);
+      |               ^
+outlives.rs:88:9: error: lifetime may not live long enough
+   88 |         self
+      |         ^
+outlives.rs:85:9: error: lifetime may not live long enough
+   85 |         x
+      |         ^
+outlives.rs:108:5: error: failed to resolve: use of undeclared type or module `Box` [E0433]
+  108 |     Box::new(x)
+      |     ^
+outlives.rs:111:5: error: failed to resolve: use of undeclared type or module `Box` [E0433]
+  111 |     Box::new(x.next())
+      |     ^

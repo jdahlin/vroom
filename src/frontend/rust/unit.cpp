@@ -256,6 +256,8 @@ void Unit::report(Location at, const char *code, const char *format,
                   va_list arguments)
 {
     constexpr uint32_t most_errors = 50;
+    if (quiet)
+        return;
     if (errors++ >= most_errors)
         return;
     /* (what a macro of the library writes is not the user's to read) */

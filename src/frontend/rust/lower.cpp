@@ -2,7 +2,9 @@
  * lower.cpp: a crate's functions in turn, how values are passed, and values
  * in memory (lower.h).
  */
+#include "flow.h"
 #include "lower.h"
+#include "regions.h"
 
 #include <stdio.h>
 
@@ -827,7 +829,12 @@ bool CrateLowering::run()
         }
     for (Adt *a : unit.adts)
         if (!a->module->in_core) {
+            const uint32_t errors = unit.errors;
             checker.check_fields(*a);
+            if (unit.errors == errors)
+                check_generics_used(unit, *a);
+            if (a->dumps_variances)
+                dump_variances(unit, *a);
             checker.check_derives(*a);
             if (a->is_union)
                 checker.check_union(*a);
@@ -1450,7 +1457,7 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
     Value v;
     if (e) {
         /* (what it refers to lives as long as the program) */
-        extend(e);
+        extend_temporaries(e);
         plan_moves(e, nullptr);
     }
     if (e)

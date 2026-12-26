@@ -592,6 +592,7 @@ void Checker::check_fields(Adt &a)
             check_written(field.type->at, t);
         }
     check_written(a.generics, 0, in);
+    check_formed(program, a, in);
     program.scope = nullptr;
 }
 
@@ -704,6 +705,14 @@ void Checker::check_impl(Impl &i)
         for (const Constant *declared : i.trait->constants)
             if (own->name == declared->name)
                 check_impl_function(i, own->function, declared->function);
+    if (unit.errors == before) {
+        Environment opened{.module = i.module};
+        program.open_generics(i.generics, opened);
+        opened.self = program.self_of(i, opened);
+        opened.trait =
+            program.convert_trait(*i.trait_path, opened.self, opened, false);
+        check_formed(program, i, opened);
+    }
     program.scope = nullptr;
     if (unit.errors == before)
         check_coherence(i);
@@ -1205,6 +1214,7 @@ bool Program::check_apart(Type *of, Constant *constant)
     const uint32_t outer_depth = depth, outer_matching = matching;
     depth = matching = 0;
     revealing++;
+    const uint32_t quiet = std::exchange(unit.quiet, 0);
     bool is_good = false;
     if (constant) {
         is_good = Checker(*this).check_constant(*constant);
@@ -1214,6 +1224,7 @@ bool Program::check_apart(Type *of, Constant *constant)
         of->is_revealing = false;
     }
     revealing--;
+    unit.quiet = quiet;
     depth = outer_depth;
     matching = outer_matching;
     projections = std::move(open);
@@ -1732,6 +1743,18 @@ void Checker::note_hidden()
     checked->unerased = unit.pool.list(found);
 }
 
+void Checker::check_flow(const FlowBody &body, const Type *of_closure)
+{
+    Flow flow;
+    RegionTable regions(program);
+    unit.quiet++;
+    build_flow(program, body, regions, flow);
+    unit.quiet--;
+    check_moves(program, flow, of_closure);
+    check_loans(program, flow, regions);
+    check_outlives(program, regions, body);
+}
+
 /* what depends on the order in which it runs.  (the library is taken as it
    is) */
 bool Checker::check_flow()
@@ -1745,16 +1768,21 @@ bool Checker::check_flow()
             return true;
         checked->function->is_flow_checked = true;
         body.function = checked->function;
+        body.definition = checked;
+        /* (the one whose arguments are parameters) */
+        if (environment.function)
+            body.definition = types.definition(checked->function,
+                                               environment.function->arguments);
     } else {
         body.value = checked_constant->value;
     }
-    Flow whole;
-    build_flow(program, body, whole);
-    check_moves(program, whole, nullptr);
+    body.in = &environment;
+    check_flow(body, nullptr);
+    body.function = nullptr;
+    body.value = nullptr;
     for (const Type *t : closures) {
-        Flow one;
-        build_flow(program, {.closure = t->closure}, one);
-        check_moves(program, one, t);
+        body.closure = t->closure;
+        check_flow(body, t);
     }
     return unit.errors == before;
 }

@@ -327,6 +327,43 @@ Value FunctionLowering::held_reference(const Expression &e, uint32_t peeled)
     return {};
 }
 
+Value FunctionLowering::captured_whole(const Expression &e)
+{
+    if (!captured || !e.is_whole())
+        return {};
+    OwnedArray<PlaceStep> steps;
+    Local *local = place_of(program, e, 0, steps);
+    uint32_t used = 0;
+    if (!local || capture_of(local, steps.data(), steps.size(), used))
+        return {};
+    for (const Capture &c : *captured) {
+        used = 0;
+        while (c.local == local && used < c.steps.count &&
+               used < steps.size() && c.steps[used].leads_as(steps[used]))
+            used++;
+        if (c.local != local || used != steps.size())
+            continue;
+        Type *t = TypeTable::known(e.type);
+        int64_t offset = 0;
+        bool is_beside = true;
+        for (; used < c.steps.count; used++) {
+            is_beside = is_beside && !c.steps[used].is_dereference;
+            if (is_beside)
+                offset +=
+                    static_cast<int64_t>(program.layout_of(t)
+                                             .variants[0][c.steps[used].field]
+                                             .offset);
+            t = TypeTable::known(c.steps[used].type);
+        }
+        if (is_beside)
+            return b.offset(held_at(*c.held).address, -offset);
+    }
+    /* (the pattern asks nothing of it: any address does) */
+    if (local->slot_of != self)
+        static_cast<void>(local_slot(local));
+    return {};
+}
+
 Reached FunctionLowering::reach_captured(const Capture &c)
 {
     uint32_t at = 0;

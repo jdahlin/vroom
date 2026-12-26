@@ -650,6 +650,11 @@ void Parser::attribute(Attributes &given)
         given.may_overlap = true;
     } else if (unit.is_named(name, "pointee")) {
         given.is_pointee = true;
+    } else if (unit.is_named(name, "rustc_dump_variances")) {
+        gate_arguments(name);
+        given.dumps_variances = where;
+    } else if (unit.is_named(name, "may_dangle")) {
+        given.may_dangle = true;
     } else if (unit.is_named(name, "default")) {
         given.is_default = true;
     } else if (unit.is_named(name, "rustc_builtin_macro") && !scope->in_core) {
@@ -1462,7 +1467,9 @@ Generics Parser::generics()
         const bool is_pointee = given.is_pointee;
         if (at(TokenKind::Lifetime)) {
             const Lifetime named = lifetime();
-            LifetimeParameter p{.name = named.name, .at = named.at};
+            LifetimeParameter p{.name = named.name,
+                                .at = named.at,
+                                .may_dangle = given.may_dangle};
             if (take(TokenKind::Colon))
                 p.bounds = lifetimes();
             if (!given.is_left_out)
@@ -1487,6 +1494,7 @@ Generics Parser::generics()
             Generic g{.may_be_unsized = scope->root()->has_no_implicit_bounds};
             g.at = current.at;
             g.is_pointee = is_pointee;
+            g.may_dangle = given.may_dangle;
             g.name = identifier();
             if (take(TokenKind::Colon)) {
                 bounds_of(named_type(g.name, g.at), g.bounds, g.may_be_unsized,
@@ -2080,6 +2088,7 @@ void Parser::structure(Visibility visible, const Attributes &given,
     unit.adts.append(a);
     if (given.lang && !scope->root()->has_own_core)
         unit.lang_items.append({.name = given.lang, .adt = a});
+    a->is_phantom = given.lang && unit.is_named(given.lang, "phantom_data");
     written_derives(*a, given.derives, written);
 }
 
@@ -3159,7 +3168,13 @@ void Parser::item(const Attributes &given)
     const ItemStart start = begin_item();
     const bool did_allow = allows_overflow;
     allows_overflow = allows_overflow || given.allows_overflow;
+    const uint32_t adts = unit.adts.size();
     known_item(given);
+    if (given.dumps_variances.at && unit.adts.size() == adts)
+        unit.error(given.dumps_variances, nullptr,
+                   "the variances of what is no type are not supported yet");
+    else if (given.dumps_variances.at)
+        unit.adts.back()->dumps_variances = true;
     allows_overflow = did_allow;
     end_item(start);
 }

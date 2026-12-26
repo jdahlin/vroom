@@ -443,6 +443,7 @@ void Parser::generic_arguments(PathSegment &s)
                 PathSegment own;
                 generic_arguments(own);
                 binding.arguments = own.arguments;
+                binding.lifetimes = own.lifetimes;
             }
             expect(TokenKind::Equal);
             binding.type = generic_argument();

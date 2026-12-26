@@ -21,6 +21,8 @@
 namespace rust
 {
 
+struct FlowBody;
+
 /* the type of several expressions one of which is the value: branches, arms,
    a loop's breaks */
 struct Join {
@@ -162,6 +164,7 @@ class Checker
     bool settle_hidden(Unmet &missing, Location &at);
     void check_lifetimes();
     bool check_flow();
+    void check_flow(const FlowBody &body, const Type *of_closure);
     void note_hidden();
     void erase_closures();
     Type *revealed(Type *t);

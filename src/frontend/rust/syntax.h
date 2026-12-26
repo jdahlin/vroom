@@ -369,6 +369,7 @@ struct LifetimeParameter {
     Name name;
     Location at;
     List<Lifetime> bounds;
+    bool may_dangle = false; /* #[may_dangle], of an impl of Drop */
 };
 
 struct TypeSyntax {
@@ -415,6 +416,7 @@ struct TypeBinding {
     Name name;
     Location at;
     List<TypeSyntax *> arguments; /* of LendingIterator<Item<T> = U> */
+    List<Lifetime> lifetimes;
     TypeSyntax *type = nullptr;
 };
 
@@ -471,6 +473,7 @@ struct Generic {
     bool may_be_unsized = false;    /* ?Sized */
     bool is_implicit = false;       /* a parameter's `impl A` */
     bool is_pointee = false;        /* #[pointee], for CoercePointee */
+    bool may_dangle = false;        /* #[may_dangle], of an impl of Drop */
     /* `constant` names other parameters (generic_const_parameter_types) */
     bool is_dependent = false;
 };
@@ -626,6 +629,8 @@ struct Arm {
     Pattern *pattern = nullptr;
     Expression *guard = nullptr;
     Expression *body = nullptr;
+    /* format_args!'s own: what it borrows ends with the statement */
+    bool keeps_temporaries = false;
 };
 
 /* what a `for` goes through */
@@ -795,6 +800,8 @@ struct Expression {
     /* a &mut T used where a reference is wanted: it is borrowed from, not
        moved */
     bool is_reborrowed = false;
+    /* ... a &T: a closure captures what it refers to */
+    bool is_lent_again = false;
     Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
     bool copies_callee = false; /* a call of a closure: of a copy of it */
     /* a call by a bound AsyncFn, which gives what that trait's type is */
@@ -1014,6 +1021,14 @@ struct Adt {
     bool is_external = false; /* `extern { type A; }`: its size is not known */
     Generics generics;
     List<Variant> variants; /* a struct has one, of its own name */
+    /* how it changes with each of its lifetimes and generics (variances.cpp),
+       once has_variances for good */
+    List<uint8_t> variances;
+    bool has_variances = false;
+    bool dumps_variances = false; /* they are reported */
+    /* PhantomData, though it is not the library's */
+    bool is_phantom = false;
+    uint32_t varied_in = 0; /* VaryingAdts::round */
     /* an enum's discriminants: how they are kept, once numbered */
     bool is_numbered = false;
     codegen::gen::Scalar tag = codegen::gen::Scalar::U8;

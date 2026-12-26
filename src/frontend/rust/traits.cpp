@@ -183,8 +183,18 @@ bool Program::needs_drop(Type *t)
     if (t->needs_drop)
         return *t->needs_drop;
     t->needs_drop = false;
+    /* (a type in ever larger ones has no layout, which is an error) */
+    constexpr uint32_t deepest = 400;
+    if (drop_depth > deepest) {
+        const auto was = std::exchange(unit.quiet, 0);
+        layout_of(t);
+        unit.quiet = was;
+        return false;
+    }
+    drop_depth++;
     t->needs_drop =
         t->is(Type::Kind::Object) || has_destructor(t) || parts_need_drop(t);
+    drop_depth--;
     return *t->needs_drop;
 }
 

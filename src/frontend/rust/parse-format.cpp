@@ -811,6 +811,7 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
     arm.pattern->at = arm.pattern->name_at = call;
     arm.pattern->name = variable;
     arm.body = made;
+    arm.keeps_temporaries = true;
     match->arms = unit.pool.list(&arm, 1);
     return match;
 }

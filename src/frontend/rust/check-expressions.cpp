@@ -213,9 +213,11 @@ bool Checker::coerce(Expression *e, Type *to)
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference) &&
         !TypeTable::known(to->element)->is_open())
         settled(from->element);
-    e->is_reborrowed =
-        from->is_mutable && from->is(Type::Kind::Reference) &&
+    const bool is_lent =
+        from->is(Type::Kind::Reference) &&
         (to->is(Type::Kind::Reference) || to->is(Type::Kind::Pointer));
+    e->is_reborrowed = is_lent && from->is_mutable;
+    e->is_lent_again = is_lent && !from->is_mutable;
     if (from == to)
         return true;
     if (from->is(Type::Kind::Never)) {
@@ -1197,6 +1199,7 @@ Type *Checker::check(Expression *e, Type *expected)
     e->is_known = false;
     e->known = nullptr;
     e->is_reborrowed = false;
+    e->is_lent_again = false;
     if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "an expression nested this deep");
         e->type = types.unknown();

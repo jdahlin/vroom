@@ -668,6 +668,9 @@ class FunctionLowering
     /* e's value, if what it refers to is captured */
     Value held_reference(const Expression &e, uint32_t peeled);
     Reached reach_captured(const Capture &c);
+    /* where e is, a place of which the closure has only parts; none: it has it
+       all, or nothing of it */
+    Value captured_whole(const Expression &e);
     Owned *owned_capture(const Capture &c, bool make);
     /* in a closure's body: what it has */
     const List<Capture> *captured = nullptr;
@@ -739,8 +742,6 @@ class FunctionLowering
     Branches begin_branches(const Expression &e);
     void end_branch(size_t first);
     void end_branches(const Branches &of);
-    static void extend(Expression *e);
-    static bool extends(const Pattern *p);
     void drop_owned(Owned &place);
     void drop_at(Type *t, Value address);
     void call_drop(Value function, Type *of, Value address);

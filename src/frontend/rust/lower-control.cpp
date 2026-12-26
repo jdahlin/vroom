@@ -1,6 +1,7 @@
 /*
  * lower-control.cpp: blocks, branches, loops and returns.
  */
+#include "flow.h"
 #include "lower.h"
 
 namespace rust
@@ -20,7 +21,7 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
         place_of(program, *s.value, 0, steps))
         return;
     if (ends || is_extended)
-        extend(s.value);
+        extend_temporaries(s.value);
     if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
         !s.pattern->binds_reference) {
         Value slot = local_slot(s.pattern->local);
@@ -28,7 +29,7 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
     } else {
         /* a place's value is looked at where it is: `let ref x = y`; what
            the pattern takes it copies */
-        if (extends(s.pattern))
+        if (binds_by_reference(s.pattern))
             s.value->is_extended = true;
         const Reached at = matched_at(s.value);
         plan_value(*s.value, at.owned, s.pattern);
@@ -353,7 +354,15 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
 Value FunctionLowering::evaluate_match(Expression *e, Value into)
 {
     Type *t = e->type, *matched = used_type(e->left);
-    const Reached at = matched_at(e->left);
+    bool is_used = false;
+    for (const Arm &arm : e->arms)
+        is_used = is_used || arm.pattern->kind != Pattern::Kind::Wildcard;
+    OwnedArray<PlaceStep> steps;
+    Reached at;
+    /* (as in `let _ = x`) */
+    if (is_used || !e->left->is_whole() ||
+        !place_of(program, *e->left, 0, steps))
+        at = matched_at(e->left);
     for (const Arm &arm : e->arms) {
         plan_value(*e->left, at.owned, arm.pattern);
         require_aligned(*e->left, *arm.pattern);

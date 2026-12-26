@@ -111,6 +111,13 @@ struct Resolved {
     uint32_t next = 0;
 };
 
+/* the types whose variances are being found, one by another */
+struct VaryingAdts {
+    bool is_running = false, changes = false;
+    uint32_t round = 0;
+    OwnedArray<Adt *> visited;
+};
+
 struct NameEntry {
     const char *text = nullptr;
     uint32_t length = 0;
@@ -178,6 +185,7 @@ class Unit
     bool has_newer_library = false;
     /* --sysroot gives one; else core is prelude.cpp's own */
     bool has_library = false;
+    VaryingAdts varying;
     /* a panic runs the destructors on its way: with std's own files */
     bool unwinds = false;
     /* where the library's files are; null: there are none */
@@ -318,6 +326,9 @@ class Unit
     /* one error at `at`; code: rustc's number of it ("E0308"), or null */
     VFORMAT(4, 5)
     void error(Location at, const char *code, const char *format, ...);
+    /* while it is not 0, errors are not reported: what is looked at was
+       looked at before */
+    uint32_t quiet = 0;
     /* a part of the language this front end does not have yet */
     void unsupported(Location at, const char *what);
 

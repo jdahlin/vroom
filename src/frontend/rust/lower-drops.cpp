@@ -11,6 +11,7 @@
  * known before it is scheduled (plan_moves).  Each such place has a flag in
  * memory, set while the value is there; a place without one is always whole.
  */
+#include "flow.h"
 #include "lower.h"
 
 namespace rust
@@ -582,7 +583,7 @@ void FunctionLowering::end_branches(const Branches &of)
 
 /* the temporaries in a `let`'s value that live as long as its variables
    (reference.destructors.scope.lifetime-extension) */
-void FunctionLowering::extend(Expression *e)
+void extend_temporaries(Expression *e)
 {
     using Kind = Expression::Kind;
     switch (e->kind) {
@@ -594,7 +595,7 @@ void FunctionLowering::extend(Expression *e)
             base = base->left;
             base->is_extended = true;
         }
-        extend(e->left);
+        extend_temporaries(e->left);
         return;
     }
     case Kind::Call:
@@ -605,33 +606,33 @@ void FunctionLowering::extend(Expression *e)
     case Kind::Array:
     case Kind::Struct:
         for (Expression *item : e->items)
-            extend(item);
+            extend_temporaries(item);
         for (const FieldValue &f : e->fields)
-            extend(f.value);
+            extend_temporaries(f.value);
         return;
     case Kind::Cast:
-        extend(e->left);
+        extend_temporaries(e->left);
         return;
     case Kind::Block:
         e->block->is_extended = true;
         if (e->block->tail)
-            extend(e->block->tail);
+            extend_temporaries(e->block->tail);
         return;
     case Kind::Loop:
         /* 'a: { v } */
         if (e->is_labeled_block && e->block->tail->left)
-            extend(e->block->tail->left);
+            extend_temporaries(e->block->tail->left);
         return;
     case Kind::If:
         e->may_keep = true;
-        extend(e->third);
+        extend_temporaries(e->third);
         if (e->right)
-            extend(e->right);
+            extend_temporaries(e->right);
         return;
     case Kind::Match:
         e->may_keep = true;
         for (const Arm &arm : e->arms)
-            extend(arm.body);
+            extend_temporaries(arm.body);
         return;
     default:
         return;
@@ -639,15 +640,15 @@ void FunctionLowering::extend(Expression *e)
 }
 
 /* p refers to what it is matched against: let ref x = f() */
-bool FunctionLowering::extends(const Pattern *p)
+bool binds_by_reference(const Pattern *p)
 {
     bool found = p->kind == Pattern::Kind::Binding && p->by_reference;
     if (p->element)
-        found = found || extends(p->element);
+        found = found || binds_by_reference(p->element);
     for (const FieldPattern &f : p->fields)
-        found = found || extends(f.pattern);
+        found = found || binds_by_reference(f.pattern);
     for (const Pattern *alternative : p->alternatives)
-        found = found || extends(alternative);
+        found = found || binds_by_reference(alternative);
     return found;
 }
 

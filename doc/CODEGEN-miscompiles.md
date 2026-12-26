@@ -1591,3 +1591,15 @@ Template:
   failed without it.
 - **Class**: a key that leaves out the arguments.
 - **Structure**: tables are looked up by definition, never by `Function`.
+
+### 2026-12-26 A constant behind a reference is gone when the function returns (Rust)
+- **Symptom**: a function returned a pointer to its dead frame, silently, for `&((None::<D>, 4).0, 7)` and
+  `&{ K }`, where `D` has a destructor.
+- **Reduced**: `test/rust/run/promoted-parts.rs`; found by a review of the front end's first version.
+- **Root cause**: `CrateLowering::is_promotable` asked whether the type may have a destructor, where Rust asks whether the value has
+  one; what it did not promote became a temporary, and nothing said that a reference to it was returned.
+- **Why nothing caught it**: references to temporaries were not checked at all, so a wrong answer looked like any other temporary.
+- **Fix and test**: a part and a block's value are promoted as the value they are, and the borrow checker (`loans.cpp`) refuses a
+  returned reference to a temporary (E0515), promoted or not.  The test failed without it.
+- **Class**: a check left out where the code relies on it.
+- **Structure**: what the lowering promotes is what the borrow checker takes as static: both ask one function.

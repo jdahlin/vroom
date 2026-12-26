@@ -38,7 +38,9 @@ struct Attributes {
         return name;
     }
     uint32_t derives = 0;
-    bool is_pointee = false; /* #[pointee] */
+    bool is_pointee = false;  /* #[pointee] */
+    Location dumps_variances; /* #[rustc_dump_variances] */
+    bool may_dangle = false;
     bool keeps_name = false;
     Name link_name;       /* what #[link_name] or #[export_name] says */
     bool is_weak = false; /* #[linkage = "extern_weak"] */

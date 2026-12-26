@@ -235,6 +235,8 @@ class Program
     Type *bound_type(const TypeSyntax &syntax, const Environment &in);
     /* ... anywhere: null if it is not known, or a function's own */
     Type *revealed_type(Type *opaque);
+    /* `from`, or its supertrait that has the type */
+    TraitRef declaring(const TraitRef &from, Name name);
     /* what a trait's `fn f() -> impl A` gives, by the impl's; null: it is not
        known which, or it is the trait's */
     Type *refined_result(const Type &opaque);
@@ -611,7 +613,6 @@ class Program
     TraitRef with_self(const TraitRef &of, Type *self);
     bool match_impl(Impl &i, const TraitRef &wanted, List<Type *> &arguments);
     /* from, or the supertrait of it that declares the type */
-    TraitRef declaring(const TraitRef &from, Name name);
     bool check_apart(Type *of, Constant *constant);
     bool mentions(const List<Path *> &bounds, const Function &alias,
                   uint32_t level) const;
@@ -675,7 +676,7 @@ class Program
     Match search_impls(const TraitRef &wanted, bool commits, FoundImpl &out);
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
-    uint32_t depth = 0, layout_depth = 0, tail_depth = 0;
+    uint32_t depth = 0, layout_depth = 0, tail_depth = 0, drop_depth = 0;
     /* ... of satisfies() and projected() */
     uint32_t question_depth = 0, projection_depth = 0;
     /* the coroutines whose bodies are being made, one for another's */

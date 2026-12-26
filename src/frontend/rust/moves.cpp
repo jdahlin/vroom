@@ -108,17 +108,14 @@ class MoveCheck
     bool report_parent(uint32_t block, uint32_t at, uint32_t whole);
     void report_moves();
     void report_borrows();
-    bool describe(uint32_t place, OwnedArray<char> &out) const;
+    bool describe(uint32_t place, OwnedArray<char> &out) const
+    {
+        return describe_place(unit, flow, place, out);
+    }
     void write(OwnedArray<char> &out, const char *text) const
     {
         while (*text)
             out.append(*text++);
-    }
-    void write(OwnedArray<char> &out, Name name) const
-    {
-        const char *text = unit.text_of(name);
-        for (int i = 0; i < unit.length_of(name); i++)
-            out.append(text[i]);
     }
 
     Program &program;
@@ -678,9 +675,14 @@ void MoveCheck::check_owned(const FlowEvent &e)
 void MoveCheck::check(uint32_t block, uint32_t at, const FlowState &state)
 {
     const FlowEvent &e = flow.events[at];
+    if (e.is_test)
+        return;
     switch (e.kind) {
     case Event::Declare:
     case Event::Set:
+    case Event::Make:
+    case Event::Activate:
+    case Event::Dead:
         return;
     case Event::Assign:
         check_assignment(block, at, state);
@@ -695,53 +697,6 @@ void MoveCheck::check(uint32_t block, uint32_t at, const FlowState &state)
     require_value(block, at, state);
     if (e.kind == Event::Change && errors == unit.errors + reported.size())
         check_mutable(e);
-}
-
-/* how the program writes it, about; false: it has no name */
-bool MoveCheck::describe(uint32_t place, OwnedArray<char> &out) const
-{
-    const FlowPlace &p = flow.places[place];
-    switch (p.step) {
-    case Step::Variable:
-        write(out, p.local->name);
-        return true;
-    case Step::Static:
-        write(out, p.constant->name);
-        return true;
-    case Step::Temporary:
-        return false;
-    case Step::Dereference:
-        out.append('*');
-        return describe(p.parent, out);
-    case Step::Index:
-    case Step::Element:
-        if (!describe(p.parent, out))
-            return false;
-        write(out, "[..]");
-        return true;
-    case Step::Field:
-        break;
-    }
-    uint32_t whole = p.parent;
-    if (flow.places[whole].step == Step::Dereference)
-        whole = flow.places[whole].parent;
-    if (!describe(whole, out))
-        return false;
-    out.append('.');
-    const Type *t = TypeTable::known(flow.places[p.parent].type);
-    if (t->is(Type::Kind::Adt)) {
-        const Variant *variant = p.variant;
-        if (!variant)
-            variant = &t->adt->variants[0];
-        if (variant->shape == Variant::Shape::Named) {
-            write(out, variant->fields[p.number].name);
-            return true;
-        }
-    }
-    std::array<char, 16> number{};
-    snprintf(number.data(), number.size(), "%u", p.number);
-    write(out, number.data());
-    return true;
 }
 
 void MoveCheck::run()
@@ -764,6 +719,67 @@ void MoveCheck::run()
 }
 
 } // namespace
+
+static void write_text(const char *text, OwnedArray<char> &out)
+{
+    while (*text)
+        out.append(*text++);
+}
+
+static void write_name(const Unit &unit, Name name, OwnedArray<char> &out)
+{
+    const char *text = unit.text_of(name);
+    for (int i = 0; i < unit.length_of(name); i++)
+        out.append(text[i]);
+}
+
+/* how the program writes it, about; false: it has no name */
+bool describe_place(const Unit &unit, const Flow &flow, uint32_t place,
+                    OwnedArray<char> &out)
+{
+    const FlowPlace &p = flow.places[place];
+    switch (p.step) {
+    case Step::Variable:
+        write_name(unit, p.local->name, out);
+        return true;
+    case Step::Static:
+        write_name(unit, p.constant->name, out);
+        return true;
+    case Step::Temporary:
+        return false;
+    case Step::Dereference:
+        out.append('*');
+        return describe_place(unit, flow, p.parent, out);
+    case Step::Index:
+    case Step::Element:
+        if (!describe_place(unit, flow, p.parent, out))
+            return false;
+        write_text("[..]", out);
+        return true;
+    case Step::Field:
+        break;
+    }
+    uint32_t whole = p.parent;
+    if (flow.places[whole].step == Step::Dereference)
+        whole = flow.places[whole].parent;
+    if (!describe_place(unit, flow, whole, out))
+        return false;
+    out.append('.');
+    const Type *t = TypeTable::known(flow.places[p.parent].type);
+    if (t->is(Type::Kind::Adt)) {
+        const Variant *variant = p.variant;
+        if (!variant)
+            variant = &t->adt->variants[0];
+        if (variant->shape == Variant::Shape::Named) {
+            write_name(unit, variant->fields[p.number].name, out);
+            return true;
+        }
+    }
+    std::array<char, 16> number{};
+    snprintf(number.data(), number.size(), "%u", p.number);
+    write_text(number.data(), out);
+    return true;
+}
 
 void check_moves(Program &program, const Flow &flow, const Type *closure)
 {

@@ -511,6 +511,12 @@ bool CrateLowering::value_has(Expression &e, Part part)
         return value_has(*e.left, part) &&
                (!known_data(e, data, at) || data_has(t, at, data, part));
     case Expression::Kind::Field:
+        /* ((None, 4).0) */
+        if (!e.peeled &&
+            (e.left->kind == Expression::Kind::Tuple ||
+             (e.left->kind == Expression::Kind::Call && e.left->variant)))
+            return value_has(*e.left->items[e.field], part);
+        return !known_data(e, data, at) || data_has(t, at, data, part);
     case Expression::Kind::Index:
         return !known_data(e, data, at) || data_has(t, at, data, part);
     case Expression::Kind::Repeat:
@@ -566,12 +572,17 @@ bool CrateLowering::is_promotable(Expression &e)
         return !e.local && !(e.constant && e.constant->is_static);
     case Expression::Kind::Borrow:
         return !e.is_mutable && is_promotable(*e.left) && is_shareable(*e.left);
+    case Expression::Kind::Block:
+        return e.block->statements.empty() && e.block->tail &&
+               is_promotable(*e.block->tail);
     case Expression::Kind::Negate:
     case Expression::Kind::Not:
     case Expression::Kind::Cast:
         return !e.callee && is_promotable(*e.left);
     case Expression::Kind::Field:
         return !e.peeled && is_promotable(*e.left) &&
+               !(e.left->type->is(Type::Kind::Adt) &&
+                 e.left->type->adt->is_union) &&
                !value_has(*e.left, Part::Destructor);
     case Expression::Kind::Index:
         return !e.peeled && !e.callee && is_promotable(*e.left) &&

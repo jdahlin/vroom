@@ -363,6 +363,10 @@ Type *TypeTable::erase(Type *t)
     t = known(t);
     if (t->is(Type::Kind::Parameter)) {
         TypeParameter &p = *t->parameter;
+        /* (the body's closures are not finished while its flow is made: what
+           a call of one gives may be another type later) */
+        if (!p.stands_for && program.unit.quiet)
+            return program.projected(p);
         if (!p.stands_for)
             p.stands_for = program.projected(p);
         return p.stands_for;
