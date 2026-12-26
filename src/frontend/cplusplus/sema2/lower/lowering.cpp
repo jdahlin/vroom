@@ -1279,9 +1279,10 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         if (auto initializer = v.initializer();
             initializer && v.type().is_volatile() && v.type().as_vector())
             initialize(v.type(), *initializer, object, true, b);
-        else if (initializer)
+        else if (initializer) {
             initialize_object(*initializer, object, true, b);
-        else
+            write_volatile(v.type(), *initializer, object, b);
+        } else
             default_initialize(v.type(), object, b);
         end_full_expression(mark, b);
         if (!trivially_destructible(v.type()))
@@ -1303,6 +1304,23 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         copied_array = mark;
     else
         end_full_expression(mark, b);
+}
+
+/* [intro.execution]/7: a volatile object, made at `at` by plain stores, is
+   written by volatile ones, but not what a constructor or a function made
+   ([class.ctor]/5: "const and volatile semantics (9.2.8.1) are not applied
+   on an object under construction") */
+void Lowering::write_volatile(Type type, Expression initializer, Value at,
+                              FunctionBuilder &b)
+{
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
+    if (!element.is_volatile() || initializer.is_call() ||
+        initializer.kind() == ExpressionKind::Construct)
+        return;
+    ObjectLayout layout = *context.layout(type);
+    b.write_volatile(at, layout.alignment, layout.size);
 }
 
 /* a constexpr variable of a block, whose value is found */

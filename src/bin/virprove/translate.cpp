@@ -1784,6 +1784,9 @@ void Translator::insn_translate(uint32_t v)
         return;
     }
     case vir::Op::Memcpy:
+        /* (Alive2's has no volatile bit, and one it does not see could be dropped) */
+        if (vir::is_volatile(in))
+            throw Unsupported("volatile memcpy");
         effect<IR::Memcpy>(
             use(in.a), use(in.b), use(in.c),
             aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)),

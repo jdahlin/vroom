@@ -950,9 +950,6 @@ VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
     return type;
 }
 
-/* past this a volatile copy is a memcpy: clang's own limit for a copy it does not call */
-inline constexpr uint64_t VOLATILE_COPY_BYTES = 128;
-
 /* a copy one of whose sides is a volatile object: loads and stores of words, then of
    the 4, 2 and 1 bytes left, that side's volatile, which no pass drops as it does
    a memcpy into a slot that nothing reads.  A larger one is a volatile memcpy */
@@ -964,7 +961,7 @@ static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
 
     if (!reads && !writes)
         return false;
-    if (n > VOLATILE_COPY_BYTES) {
+    if (n > vir::VOLATILE_COPY_BYTES) {
         virbuild_insn_append(e, vir::Op::Memcpy, vir::Type::Void,
                              vir::VirInsnFlagCopyVolatile, d, s,
                              virbuild_constant_integer(

@@ -1,0 +1,7 @@
+/* A volatile object's initializer is stored, whatever reads the object (initializer.c), but not a second
+   time what a constructor made: it is not volatile until the constructor ends ([class.ctor]/5). */
+struct C { long a; C(); };
+extern "C" {
+/* ld 0 st 2 frame */ void elements_in_record() { volatile struct { int a[3]; } x = {{1, 2, 3}}; }
+/* ld 0 st 0 frame */ void constructed() { volatile C x; }
+}

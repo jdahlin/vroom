@@ -444,28 +444,32 @@ void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = N(init);
-    int vol =
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+    cc::AstQualifiedType element = t;
 
     if (!init)
         return;
+    while (codegen_type_is_array(c, element)) /* (the element's qualifiers) */
+        element = T(c, element)->base;
+    const bool is_volatile = (AST_QUALIFIED_TYPE_QUALIFIERS(element) &
+                              cc::AstQualifierVolatile) != 0;
     if (x->op == cc::AstNodeInitializer || x->op == cc::AstNodeZero ||
-        (x->op == cc::AstNodeString && codegen_type_is_array(c, t))) {
+        (x->op == cc::AstNodeString && codegen_type_is_array(c, t)) ||
+        walk_type_is_in_memory_t<Target>(e, t)) {
         int rd = walk_lvalue_address_get_t<Target>(e, d);
 
-        Target::op_zero(e, rd, codegen_type_size(c, t));
-        Target::op_tfree(e, rd);
-        e->volatile_untag_depth +=
-            vol; /* (a volatile object's initializing stores are volatile accesses too) */
+        if (x->op == cc::AstNodeInitializer || x->op == cc::AstNodeZero ||
+            x->op == cc::AstNodeString)
+            Target::op_zero(e, rd, codegen_type_size(c, t));
         walk_initializer_elements_store_t<Target>(e, d, t, init);
-        e->volatile_untag_depth -= vol;
-        return;
-    }
-    if (walk_type_is_in_memory_t<Target>(e, t)) {
-        e->volatile_untag_depth += vol;
-        walk_initializer_elements_store_t<Target>(
-            e, d, t, init); /* another object's bytes */
-        e->volatile_untag_depth -= vol;
+        if (is_volatile) {
+            /* a volatile object is written by volatile stores, once: over what was made of
+               it, whose stores and zeros may go */
+            int from = walk_lvalue_address_get_t<Target>(e, d);
+            WalkVolatileCopy target(e, false, true);
+            Target::op_copy(e, rd, from, codegen_type_size(c, t));
+            Target::op_tfree(e, from);
+        }
+        Target::op_tfree(e, rd);
         return;
     }
     {
@@ -473,9 +477,9 @@ void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
         CodegenValue v = walk_value_emit_t<Target>(e, init);
         int r = walk_value_to_register_t<Target>(e, &v);
 
-        e->volatile_untag_depth += vol;
+        e->volatile_untag_depth += is_volatile;
         Target::op_store(e, r, d, walk_type_size_t<Target>(c, t));
-        e->volatile_untag_depth -= vol;
+        e->volatile_untag_depth -= is_volatile;
         Target::op_tfree(e, r);
     }
 }

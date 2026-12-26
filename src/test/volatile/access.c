@@ -12,7 +12,7 @@ volatile unsigned char gb[4];
 /* ld 0 st 2 frame */ void local_dead_stores(void) { volatile int x; x = 1; x = 2; }
 /* ld 3 st 1 frame */ int local_discarded(void) { volatile int x = 1; x; x; return x; }
 /* ld 0 st 1 frame */ void local_init(void) { volatile int x = 5; }
-/* ld 0 st 2 frame */ void local_init_rec(void) { volatile struct { int a, b; } s = { 1, 2 }; }
+/* ld 0 st 1 frame */ void local_init_rec(void) { volatile struct { int a, b; } s = { 1, 2 }; }
 /* ld 2 st 0 */ int bf_twice(void) { return bf.a + bf.a; }
 /* ld 2 st 2 */ void bf_stores(void) { bf.a = 1; bf.a = 2; }
 /* ld 4 st 2 */ void bf_update(void) { bf.a++; bf.a += 2; }
