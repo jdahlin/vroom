@@ -83,6 +83,39 @@ __attribute__((no_sanitize("address", "bounds"))) int unchecked_gnu(int i)
 jmp_buf back;
 void trapped(int) { longjmp(back, 1); }
 
+#if defined(_WIN32)
+/* the parts of winnt.h's records that are used here */
+struct Context {
+    char before_rsp[0x98];
+    unsigned long long rsp;
+    char before_rip[0xf8 - 0xa0];
+    unsigned long long rip;
+};
+struct Exception {
+    unsigned code;
+};
+struct Pointers {
+    Exception *exception;
+    Context *context;
+};
+extern "C" __declspec(dllimport) void *
+AddVectoredExceptionHandler(unsigned long, long (*)(Pointers *));
+
+/* go on in trapped, on an aligned stack, as if it had been called */
+long on_exception(Pointers *p)
+{
+    if (p->exception->code != 0xc000001d) /* STATUS_ILLEGAL_INSTRUCTION */
+        return 0;                         /* EXCEPTION_CONTINUE_SEARCH */
+    p->context->rsp = (p->context->rsp & ~15ull) - 8;
+    p->context->rip = reinterpret_cast<unsigned long long>(&trapped);
+    return -1; /* EXCEPTION_CONTINUE_EXECUTION */
+}
+void handle_traps() { AddVectoredExceptionHandler(1, on_exception); }
+
+/* longjmp unwinds up to the frame that is the buffer's first word, and only
+   restores the registers where that is 0; trapped has no caller to unwind to */
+void jump_without_unwinding() { *reinterpret_cast<void **>(&back) = nullptr; }
+#else
 /* rt_sigaction, which the tests' runtime does not have: `signal` calls
    trapped, not blocked meanwhile (SA_NODEFER), for it does not return */
 struct Action {
@@ -113,11 +146,19 @@ void handle(long signal)
                      : "memory");
 #endif
 }
+void handle_traps()
+{
+    handle(4); /* SIGILL */
+    handle(5); /* SIGTRAP */
+}
+void jump_without_unwinding() {}
+#endif
 
 bool traps(int (*f)(int), int i)
 {
     if (setjmp(back))
         return true;
+    jump_without_unwinding();
     total += f(i);
     return false;
 }
@@ -136,8 +177,7 @@ int (*no_checks[])(int) = {last_member, pointer, unchecked, unchecked_gnu};
 
 int main()
 {
-    handle(4); /* SIGILL */
-    handle(5); /* SIGTRAP */
+    handle_traps();
     int number = 0;
     for (Case &c : cases) {
         number++;

@@ -1,7 +1,9 @@
 _Z11in_templateILi6EEii weak comdat
 _Z11last_memberi global
+_Z12handle_trapsv global
 _Z13unchecked_gnui global
 _Z14unsigned_indexi global
+_Z22jump_without_unwindingv global
 _Z4copyi global
 _Z4lanei global
 _Z4loadi global
