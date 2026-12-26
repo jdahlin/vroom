@@ -410,11 +410,10 @@ void run_one(Run &r)
     }
     int counted = 0;
     for (int number : lines) {
-        if (contains(r.errors, number))
-            counted++;
-        else if (contains(r.syntax, number))
+        bool clangs = contains(r.errors, number);
+        if (!clangs && contains(r.syntax, number))
             continue;
-        else if (differs(r, number))
+        if (!clangs && differs(r, number))
             r.excused.push_back(number);
         else
             counted++;
