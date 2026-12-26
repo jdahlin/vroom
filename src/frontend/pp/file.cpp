@@ -320,17 +320,17 @@ void line_tables_complete(const pp::Context *p)
 
 VPRIV void file_text_need(const pp::FileEntry *e)
 {
-    if (lex::file_bytes_need(e->lex_file) || !e->skeleton)
-        return;
-    const pp::Skeleton *skeleton = e->skeleton;
-    uint32_t *ends =
-        std::atomic_ref(VUNCONST(pp::Skeleton *, skeleton)->line_offsets)
-            .load(std::memory_order_acquire);
-    if (ends)
-        lex::file_lost_text_lines(
-            e->lex_file, ends,
-            std::atomic_ref(VUNCONST(pp::Skeleton *, skeleton)->line_count)
-                .load(std::memory_order_acquire));
+    const uint32_t *ends = nullptr;
+    uint32_t count = 0;
+    if (e->skeleton) {
+        auto *skeleton = VUNCONST(pp::Skeleton *, e->skeleton);
+        ends = std::atomic_ref(skeleton->line_offsets)
+                   .load(std::memory_order_acquire);
+        if (ends)
+            count = std::atomic_ref(skeleton->line_count)
+                        .load(std::memory_order_acquire);
+    }
+    lex::file_bytes_need(e->lex_file, ends, count);
 }
 
 } // namespace pp

@@ -1,0 +1,26 @@
+; a volatile copy: performed once, whatever reads its target
+vir 1
+target x86_64-linux
+sig %copy = (int, int) -> none
+
+func @copy %copy {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  memcpy v0, v1, 200 volatile
+  memcpy v0, v1, 200 align 8 align 4 volatile
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @copy %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  memcpy v0, v1, 200 volatile
+  memcpy v0, v1, 200 align 8 align 4 volatile
+  ret
+}

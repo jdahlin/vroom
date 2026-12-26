@@ -1532,6 +1532,15 @@ external as it should be, so the cause is in how that table is reached.
 Needs a macOS machine.  *Validate:* re-enable the two steps in
 src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 
+## Volatile copies (review of #1701, 2026-12-26)
+
+- A volatile record past 256 bytes is copied by `rep movsb` on x86-64, a byte at a time to a device; clang and gcc
+  use wider accesses.  Validate: `volatile` in `src/test/asm-shape/volatile-record-large.c`.
+- `(*s)++` on a volatile `_Complex` stores only the real part, the one it changes; clang stores both.  Validate:
+  `src/test/volatile/wide-values.c`.
+- `return ++s->f` on a volatile `_Bool` bit-field reads its unit twice before the store, as clang 23 does at `-O0` to
+  `-O2`; gcc reads it once.  Validate: `src/test/volatile/access.c`.
+
 ## MSVC target, from CodeRabbit on PR 1391 (2026-12-15)
 - `__vectorcall` is parsed and dropped (frontend/c/attribute.cpp): the function keeps the default convention, so it does
   not interoperate with cl or clang (decorated name `f@@48`, xmm0-xmm5 for six floats).  Needs the convention in the

@@ -206,16 +206,11 @@ Analysed<Expression> ExpressionRules::comma_values(Location at, Expression left,
         if (*called)
             return **called;
     }
-    /* [expr.context]/2: a discarded volatile glvalue is read */
-    Expression discarded = left;
-    if (!left.is_prvalue() && left.type().is_volatile() &&
-        !left.type().as_class()) {
-        auto value = InitializationRules(context).pointer_value(left);
-        if (!value)
-            return value.failure();
-        discarded = *value;
-    }
-    return new (context) CommaResult(at, discarded, right);
+    /* /1: "the left expression is a discarded-value expression" */
+    auto value = discarded(left);
+    if (!value)
+        return value.failure();
+    return new (context) CommaResult(at, *value, right);
 }
 
 } // namespace cplusplus::sema2

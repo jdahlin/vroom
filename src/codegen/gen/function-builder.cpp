@@ -1260,6 +1260,37 @@ void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
     emit<vir::Op::Memcpy>(flags, dst, src, n);
 }
 
+void FunctionBuilder::write_volatile(Value object, uint32_t align,
+                                     uint64_t size)
+{
+    if (size > vir::VOLATILE_COPY_BYTES) {
+        uint32_t flags = access_alignment(align) << 4 |
+                         access_alignment(align) << 8 |
+                         vir::VirInsnFlagCopyVolatile;
+        Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
+        emit<vir::Op::Memcpy>(flags, object, object, n);
+        return;
+    }
+    Place word = {.scalar = Scalar::U64, .align = std::min(align, 8U)};
+    uint32_t bytes = 8;
+    for (uint64_t at = 0; at < size; at += bytes) {
+        while (bytes > size - at) {
+            bytes /= 2;
+            word.scalar = Scalar::U32;
+            if (bytes == 2)
+                word.scalar = Scalar::U16;
+            else if (bytes == 1)
+                word.scalar = Scalar::U8;
+            word.align = std::min(align, bytes);
+        }
+        word.address = offset(object, static_cast<int64_t>(at));
+        word.is_volatile = false;
+        Value v = load(word);
+        word.is_volatile = true;
+        store(word, v);
+    }
+}
+
 void FunctionBuilder::fill(Value dst, uint32_t align, uint8_t byte,
                            uint64_t size)
 {

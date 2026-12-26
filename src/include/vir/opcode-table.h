@@ -224,7 +224,7 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskV, Ptr, Any, Imm, 0x1f3,
                    vir::VirEffectW | vir::VirEffectU),
     VIR_OPCODE_ROW(vir::Op::Memcpy, "memcpy", vir::VirFormMemcpy,
-                   vir::VirTypeMaskV, Ptr, Ptr, Constv, 0xff0,
+                   vir::VirTypeMaskV, Ptr, Ptr, Constv, 0x1ff0,
                    vir::VirEffectR | vir::VirEffectW | vir::VirEffectU),
     VIR_OPCODE_ROW(vir::Op::Memset, "memset", vir::VirFormMemcpy,
                    vir::VirTypeMaskV, Ptr, I32, Constv, 0x0f0,

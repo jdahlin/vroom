@@ -83,6 +83,26 @@ Template:
 - **Class**: a value's representation known only to some of its readers.
 - **Structure**: instruction rows that name each operand's class and width, as `vexforms.h` does for EVEX, matched in one place.
 
+### 2026-12-26 Volatile accesses are dropped: discarded reads, record copies
+- **Symptom**: `volatile S *p; p->n;` makes no load; nor do `(void)v;`, `k, v;`, `k ? v : w;`, `for (;; v)`, in C++ at every level.
+  In C, `*p;` of a volatile record or `_Complex` makes none, nor in `c ? *p : *q;`, `c, *p;` and `({ *p; });`; `x = *p;` none
+  where nothing reads `x`; `S a = *p, b = *p;` reads once and `*p = a; *p = b;` stores once.
+  `return *s = 5;` on a volatile `__int128`, `_BitInt`, `_Complex` or `long double` gives what the object holds
+  afterwards, and `(*s)++` reads it twice; `(struct P)*s;` reads nothing.
+  The initializer of a volatile local is dropped when nothing reads it: zeros, arrays, strings, in C and C++.
+- **Reduced**: `volatile/discarded.{cpp,c}`.  Found by a review of another change.
+- **Root cause**: C++ applied [expr.context]/2 to an expression statement that is a name or an indirection, not to the other forms,
+  nor to a cast to `void`, a comma's right operand or a `for`'s increment; a comma's left operand was read whatever its form, so
+  `v = i, k` read `v` again.  C's walker dropped the address of an object it had not copied, asked for a volatile right side of an
+  assignment alone, and a volatile copy of other than 16 bytes was a `memcpy`, which had no volatile bit.
+- **Why nothing caught it**: the `volatile` suite had one discarded read, `*p;`.
+- **Fix and test**: the commit that adds this entry; one rule, `ExpressionRules::discarded`, for all four places; a copy says
+  which of its sides is volatile (`WalkVolatileCopy`), and a `memcpy` of VIR has a volatile bit.  A volatile local is made by
+  plain stores and written once more by volatile ones, so a `memset` needs none.  The suite counts x86-64 and
+  `-O0` too.
+- **Class**: a rule of the standard written for its usual case; an access that lost its volatile bit.
+- **Structure**: none known.
+
 ### 2026-12-26 A tied asm input that is a struct or an __int128: its address in the register
 - **Symptom**: C, every level, both targets: an input `"0"(x)` where `x` is a struct or union of up to 8 bytes gives the asm
   its address.  So does an `__int128` tied to a `long`.  On arm64 an `__int128` tied to an `__int128` is loaded into a pair of

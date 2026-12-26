@@ -305,6 +305,34 @@ static inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)
                     : CODEGEN_IS_WIN64(e->compile_context));
 }
 
+/* for the scope of one copy: which of its sides is a volatile object, beside what an
+   enclosing scope says */
+class WalkVolatileCopy
+{
+  public:
+    WalkVolatileCopy(CodegenContext *e, bool reads, bool writes)
+        : context(e), saved_reads(e->copy_reads_volatile),
+          saved_writes(e->copy_writes_volatile)
+    {
+        e->copy_reads_volatile = saved_reads || reads;
+        e->copy_writes_volatile = saved_writes || writes;
+    }
+    ~WalkVolatileCopy()
+    {
+        context->copy_reads_volatile = saved_reads;
+        context->copy_writes_volatile = saved_writes;
+    }
+    WalkVolatileCopy(const WalkVolatileCopy &) = delete;
+    WalkVolatileCopy &operator=(const WalkVolatileCopy &) = delete;
+
+  private:
+    CodegenContext *context;
+    bool saved_reads, saved_writes;
+};
+
+/* whether expression n, whose value is passed by its address, is a volatile object */
+bool walk_volatile_object(cc::Unit *c, uint32_t n);
+
 enum { WalkFloatCompareUnordered = 0x10000, WalkFloatCompareOrderedNotEqual };
 enum {
     WalkAtomicLoad,

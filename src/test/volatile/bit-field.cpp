@@ -17,5 +17,5 @@ extern "C" {
 /* ld 2 st 1 */ void add_field(Bits *s, int v) { s->y += v; }
 /* ld 2 st 1 */ void step_field(Bits *s) { ++s->y; }
 /* ld 0 st 1 */ void write_whole(Whole *s, int v) { s->a = v; }
-/* ld 1 st 1 */ void list_field(int v) { List s = {v}; }
+/* ld 1 st 1 frame */ void list_field(int v) { List s = {v}; }
 }

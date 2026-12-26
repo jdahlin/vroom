@@ -477,10 +477,11 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
             return no_cast(at, kinds, operand, to);
         if (Checked used = not_member_function(operand); !used)
             return used.failure();
-        if (Checked used = discarded(operand); !used)
-            return used.failure();
+        auto value = discarded(operand);
+        if (!value)
+            return value.failure();
         return new (context) ConversionExpression(
-            at, operand, to.unqualified(), ConversionKind::ToVoid, kinds);
+            at, *value, to.unqualified(), ConversionKind::ToVoid, kinds);
     }
     if (to.as_array() && by_static)
         return array_cast(at, to, operand, kinds);
@@ -608,23 +609,70 @@ ExpressionRules::named_cast(PostfixOperation at,
     return written_cast(at, written.type_id(), written.operand(), kinds);
 }
 
+namespace
+{
+
 /* [basic.def.odr]/7: a function named by a discarded-value expression, the
    whole of it or what a conditional or a comma gives, is odr-used */
-Checked ExpressionRules::discarded(Expression e)
+Checked use_discarded(Context &context, Expression e)
 {
     if (context.in_template())
         return done;
     if (e.kind() == ExpressionKind::Conditional) {
-        if (Checked used = discarded(e.if_true()); !used)
+        if (Checked used = use_discarded(context, e.if_true()); !used)
             return used;
-        return discarded(e.if_false());
+        return use_discarded(context, e.if_false());
     }
     if (e.kind() == ExpressionKind::Comma)
-        return discarded(e.right());
+        return use_discarded(context, e.right());
     if (e.kind() == ExpressionKind::Name)
         if (auto function = e.named().as_function())
             return TemplateRules(context).use(*function, e.where());
     return done;
+}
+
+/* [expr.context]/2: "it is one of the following": an id-expression,
+   subscripting and indirection (a lane of a vector, or an Indirection), class
+   member access, a pointer-to-member operation, "conditional expression where
+   both the second and the third operands are one of these expressions, or
+   comma expression where the right operand is one of these expressions"
+   (parentheses are not in the model) */
+bool read_when_discarded(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Name:
+    case ExpressionKind::VectorElement:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Member:
+    case ExpressionKind::MemberPointerAccess:
+        return true;
+    case ExpressionKind::Conditional:
+        return read_when_discarded(e.if_true()) &&
+               read_when_discarded(e.if_false());
+    case ExpressionKind::Comma:
+        return read_when_discarded(e.right());
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+/* [expr.context]/2: "The lvalue-to-rvalue conversion is applied if and only
+   if the expression is a glvalue of volatile-qualified type and it is one of"
+   those (an array is not read: [conv.lval]/1 takes a non-array type;
+   [impl.clang]: nor is a class, which it does not copy, nor anything before
+   C++11, which has no such rule) */
+Analysed<Expression> ExpressionRules::discarded(Expression e)
+{
+    if (Checked used = use_discarded(context, e); !used)
+        return used.failure();
+    Type type = e.type();
+    if (e.is_prvalue() || !type.is_volatile() || type.is_void() ||
+        type.as_array() || type.as_class() || !read_when_discarded(e) ||
+        !context.has(LanguageFeature::GeneralizedConstantExpressions))
+        return e;
+    return InitializationRules(context).pointer_value(e);
 }
 
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the

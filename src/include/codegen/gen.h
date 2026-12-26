@@ -519,6 +519,9 @@ class FunctionBuilder
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
               uint64_t size);
+    /* the size bytes at object, just made, written once more, by volatile stores: a volatile
+       object's initialization, which nothing drops */
+    void write_volatile(Value object, uint32_t align, uint64_t size);
     /* size bytes at dst set to byte */
     void fill(Value dst, uint32_t align, uint8_t byte, uint64_t size);
 

@@ -179,6 +179,10 @@ vcc_test_properties(equiv-dump-lost-width PROPERTIES LABELS "passes;vir;fast"
 vcc_add_test(NAME equiv-dump-unwritten-unused COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/unwritten-unused.txt)
 vcc_test_properties(equiv-dump-unwritten-unused PROPERTIES LABELS "passes;vir;fast"
   PASS_REGULAR_EXPRESSION "@f: after pair-loads: differs")
+# a volatile store of a double's bits, from an i64 loaded from a slot and then from the double itself: the same store
+vcc_add_test(NAME equiv-dump-stored-bits COMMAND ${OUT}/virtest --equiv-dump ${SRC}/test/vir-equiv/stored-bits.txt)
+vcc_test_properties(equiv-dump-stored-bits PROPERTIES LABELS "passes;vir;fast"
+  PASS_REGULAR_EXPRESSION "slot-forwarding: 1 functions, 1 changed, 1 equal, 0 not compared, 0 failed")
 # the simplifier's rules on small made-up functions (bin/virtest/rule-units.cpp): as many of each shape as it says are
 # rewritten, and do the same afterwards in the interpreter; virprove-rules below proves them
 if(NOT MSVC) # (the command is sh's)
