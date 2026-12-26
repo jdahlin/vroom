@@ -100,6 +100,16 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
                                       context.location(meaning.id));
         !same)
         return same;
+    if (Checked same =
+            same_import(context, function, asked, context.location(meaning.id));
+        !same)
+        return same;
+    if (context.is_windows() && asked.asks(SymbolRequest::Imported) &&
+        function.has_internal_linkage())
+        return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                                  "'{}' must have external linkage when "
+                                  "declared 'dllimport'",
+                                  function.name());
     function.add_symbol_attributes(context, asked);
     function.add_pragma_visibility(context, context.location(meaning.id));
     SymbolPragmaRules(context).declared(function);
@@ -119,6 +129,18 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
                                   "function declared '[[noreturn]]' after "
                                   "its first declaration");
     return done;
+}
+
+/* [ext:microsoft_declspec] (clang's words) */
+Checked FunctionRules::import_defined(const DeclaratorMeaning &meaning,
+                                      Function defined)
+{
+    if (!context.is_windows() || defined.is_inline() ||
+        !meaning.effects.symbol.asks(SymbolRequest::Imported))
+        return done;
+    return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                              "dllimport cannot be applied to non-inline "
+                              "function definition");
 }
 
 /* [dcl.inline]/2: "A function declaration ... with an inline specifier

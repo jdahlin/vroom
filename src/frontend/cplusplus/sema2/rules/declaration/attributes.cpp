@@ -1136,6 +1136,61 @@ Checked property_accessors(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:microsoft_uuidof]: `text`, "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" or
+   that in braces, as the symbol of the GUID's object; none: malformed */
+Optional<Name> guid_name(Context &context, std::string_view text)
+{
+    static constexpr std::string_view form =
+        "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX";
+    if (text.size() == form.size() + 2 && text.front() == '{' &&
+        text.back() == '}')
+        text = text.substr(1, form.size());
+    if (text.size() != form.size())
+        return none_value;
+    std::array<char, form.size() + sizeof "_GUID_"> name{"_GUID_"};
+    for (size_t i = 0; i < form.size(); i++) {
+        char c = text[i];
+        bool upper = c >= 'A' && c <= 'F';
+        bool digit = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || upper;
+        if (digit != (form[i] == 'X') || (!digit && c != '-'))
+            return none_value;
+        if (upper)
+            c = static_cast<char>(c - 'A' + 'a');
+        if (!digit)
+            c = '_';
+        name[strlen("_GUID_") + i] = c;
+    }
+    return context.name_of(name.data());
+}
+
+/* [ext:microsoft_declspec] uuid("..."): of a class or enumeration */
+Checked uuid(Context &context, const syntax::SyntaxAttribute &a,
+             AttributeSubject subject, Optional<AttributeEffects &> effects)
+{
+    if (!effects || effects->sizes_only ||
+        (subject != AttributeSubject::Class &&
+         subject != AttributeSubject::Enumeration))
+        return done;
+    auto text =
+        context.string_name(syntax::attribute_only_argument(a.arguments));
+    if (!text)
+        return context.ill_formed(a.name, "ext:microsoft_declspec",
+                                  "expected string literal as argument of "
+                                  "'uuid' attribute");
+    size_t length = 0;
+    const char *spelled = context.spelling(*text, &length);
+    auto name = guid_name(context, {spelled, length});
+    if (!name)
+        return context.ill_formed(a.name, "ext:microsoft_declspec",
+                                  "uuid attribute contains a malformed GUID");
+    if (effects->symbol.guid && !(*effects->symbol.guid == *name))
+        return context.ill_formed(a.name, "ext:microsoft_declspec",
+                                  "uuid does not match previous declaration");
+    effects->at = a.name;
+    effects->symbol.guid = *name;
+    return done;
+}
+
 /* [ext:microsoft_declspec]: the names __declspec takes that have no
    __attribute__ of their own; true in `taken`: the attribute is dealt with */
 Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
@@ -1174,11 +1229,12 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
         effects->symbol.selectany = true;
         return done;
     }
+    if (token.names("uuid"))
+        return uuid(context, a, subject, effects);
     /* they change nothing generated */
-    if (token.names("uuid") || token.names("safebuffers") ||
-        token.names("jitintrinsic") || token.names("no_init_all") ||
-        token.names("spectre") || token.names("appdomain") ||
-        token.names("process"))
+    if (token.names("safebuffers") || token.names("jitintrinsic") ||
+        token.names("no_init_all") || token.names("spectre") ||
+        token.names("appdomain") || token.names("process"))
         return done;
     /* of the Microsoft layout and its sections alone */
     if (token.names("empty_bases") && context.microsoft_layout() && here &&
@@ -1817,6 +1873,62 @@ Checked same_abi_tag(Context &context, Declaration declared,
                                   "declaration",
                                   *asked.abi_tag);
     return done;
+}
+
+Checked same_import(Context &context, Declaration declared,
+                    const SymbolAttributes &asked, Location at)
+{
+    SymbolAttributes earlier = declared.symbol_attributes();
+    bool imported = earlier.asks(SymbolRequest::Imported);
+    if (!context.is_windows() || declared.where() == at ||
+        asked.asks(SymbolRequest::Imported) == imported)
+        return done;
+    auto f = declared.as_function();
+    /* (an explicit specialization says it for itself) */
+    if (f && f->specialization())
+        return done;
+    if (!imported) {
+        /* (a builtin's first declaration is the compiler's) */
+        if (f && f->builtin_descriptor())
+            return done;
+        Failed failed = context.ill_formed(at, "ext:microsoft_declspec",
+                                           "redeclaration of '{}' cannot add "
+                                           "'dllimport' attribute",
+                                           declared.name());
+        context.note(declared.where(), "previous declaration is here");
+        return failed;
+    }
+    /* (clang's words; for cl.exe a warning, and it defines nothing) */
+    if (declared.as_variable() && declared.scope().kind() == ScopeKind::Class) {
+        Failed failed = context.ill_formed(at, "ext:microsoft_declspec",
+                                           "definition of dllimport static "
+                                           "field not allowed");
+        context.note(declared.where(), "attribute is here");
+        return failed;
+    }
+    /* ([impl.clang]: an inline definition is for the calls here) */
+    if (f && f->is_inline())
+        return done;
+    context.warning(at, "inconsistent-dllimport",
+                    "'{}' redeclared without 'dllimport' attribute: previous "
+                    "'dllimport' ignored",
+                    declared.name());
+    earlier.take_back(SymbolRequest::Imported);
+    context.set_symbol_attributes(declared, earlier);
+    return done;
+}
+
+Checked same_guid(Context &context, Declaration declared,
+                  const SymbolAttributes &asked, Location at)
+{
+    Optional<Name> earlier = declared.symbol_attributes().guid;
+    if (!asked.guid || !earlier || *earlier == *asked.guid)
+        return done;
+    Failed failed =
+        context.ill_formed(at, "ext:microsoft_declspec",
+                           "uuid does not match previous declaration");
+    context.note(declared.where(), "previous declaration is here");
+    return failed;
 }
 
 Checked same_asm_label(Context &context, Declaration declared,

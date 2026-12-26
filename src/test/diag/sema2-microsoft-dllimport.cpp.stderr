@@ -1,0 +1,54 @@
+sema2-microsoft-dllimport.cpp:3:27: error: definition of dllimport data [ext:microsoft_declspec]
+    3 | __declspec(dllimport) int defined = 1;
+      |                           ^
+sema2-microsoft-dllimport.cpp:4:34: error: 'internal' must have external linkage when declared 'dllimport' [ext:microsoft_declspec]
+    4 | __declspec(dllimport) static int internal;
+      |                                  ^
+sema2-microsoft-dllimport.cpp:5:40: error: 'each' cannot be thread local when declared 'dllimport' [ext:microsoft_declspec]
+    5 | __declspec(dllimport) thread_local int each;
+      |                                        ^
+sema2-microsoft-dllimport.cpp:6:28: error: dllimport cannot be applied to non-inline function definition [ext:microsoft_declspec]
+    6 | __declspec(dllimport) void body()
+      |                            ^
+sema2-microsoft-dllimport.cpp:9:35: error: 'internal_function' must have external linkage when declared 'dllimport' [ext:microsoft_declspec]
+    9 | __declspec(dllimport) static void internal_function();
+      |                                   ^
+sema2-microsoft-dllimport.cpp:10:35: warning: 'dllimport' attribute only applies to functions, variables, and classes [-Wignored-attributes]
+   10 | typedef __declspec(dllimport) int Type;
+      |                                   ^
+sema2-microsoft-dllimport.cpp:12:5: warning: 'later' redeclared without 'dllimport' attribute: previous 'dllimport' ignored [-Winconsistent-dllimport]
+   12 | int later;
+      |     ^
+sema2-microsoft-dllimport.cpp:14:6: warning: 'later_function' redeclared without 'dllimport' attribute: previous 'dllimport' ignored [-Winconsistent-dllimport]
+   14 | void later_function()
+      |      ^
+sema2-microsoft-dllimport.cpp:18:16: error: constexpr variable 'address' must be initialized by a constant expression [dcl.constexpr]
+   17 | extern __declspec(dllimport) int imported;
+      |                                  - declared here
+   18 | constexpr int *address = &imported;
+      |                ^         - pointer to 'imported' is not a constant expression
+sema2-microsoft-dllimport.cpp:18:26: note: pointer to 'imported' is not a constant expression
+sema2-microsoft-dllimport.cpp:17:34: note: declared here
+sema2-microsoft-dllimport.cpp:19:47: error: dllimport cannot be applied to non-inline function definition [ext:microsoft_declspec]
+   19 | template <class T> __declspec(dllimport) void generic(T)
+      |                                               ^
+sema2-microsoft-dllimport.cpp:22:46: error: definition of dllimport data [ext:microsoft_declspec]
+   22 | template <class T> __declspec(dllimport) int variable = 3;
+      |                                              ^
+sema2-microsoft-dllimport.cpp:24:47: error: redeclaration of 'redeclared' cannot add 'dllimport' attribute [ext:microsoft_declspec]
+   23 | template <class T> void redeclared(T);
+      |                         - previous declaration is here
+   24 | template <class T> __declspec(dllimport) void redeclared(T);
+      |                                               ^
+sema2-microsoft-dllimport.cpp:23:25: note: previous declaration is here
+sema2-microsoft-dllimport.cpp:28:12: error: definition of dllimport static field not allowed [ext:microsoft_declspec]
+   26 |     __declspec(dllimport) static int field;
+      |                                      - attribute is here
+   27 | };
+   28 | int Class::field = 3;
+      |            ^
+sema2-microsoft-dllimport.cpp:26:38: note: attribute is here
+sema2-microsoft-dllimport.cpp:31:28: error: invalid operand for inline asm constraint 'i' [ext:gnu_asm_statements]
+   31 |     __asm__("# %0" : : "i"(&imported));
+      |                            ^
+3 warnings and 11 errors generated.

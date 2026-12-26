@@ -127,23 +127,33 @@ Substituted<Type> Substitution::type(Type pattern)
             ExpressionIndex written = array->dependent_bound();
             Optional<Expression> substituted;
             /* [ext:clang_vla]: written in a function body */
-            if (context.vla.is_dependent_bound(written) ||
-                context.vla.is_refused_bound(written)) {
-                auto held = variable_bound(written);
-                if (!held)
-                    return held.failure();
+            bool in_signature = context.vla.is_refused_bound(written);
+            if (in_signature || context.vla.is_dependent_bound(written)) {
+                Analysed<Optional<VariableBound>> found =
+                    Optional<VariableBound>();
+                if (in_signature)
+                    found = signature_bound(written);
+                else if (auto in_body = variable_bound(written))
+                    found = Optional<VariableBound>(*in_body);
+                else
+                    found = in_body.failure();
+                if (!found)
+                    return found.failure();
+                if (!*found)
+                    return invalid();
+                VariableBound held = **found;
                 /* ([impl.clang]: "variable length arrays cannot be formed
                    during template argument deduction") */
-                if (held->run_time && context.is_trapping())
+                if (held.run_time && context.is_trapping())
                     return invalid();
-                if (held->run_time) {
-                    if (context.vla.is_refused_bound(written))
+                if (held.run_time) {
+                    if (in_signature)
                         return context.not_yet(
                             point, "ext:clang_vla",
                             "a variably modified parameter of a template");
-                    return made(context.variable_array_of(**item, held->to));
+                    return made(context.variable_array_of(**item, held.to));
                 }
-                substituted = held->to;
+                substituted = held.to;
             }
             Analysed<Optional<Expression>> bound = substituted;
             if (!substituted)

@@ -163,6 +163,7 @@ bool Parser::at_expression_extension_keyword()
     case ExtensionKeyword::SourceLocation:
     case ExtensionKeyword::SourceLocationValue:
     case ExtensionKeyword::PredefinedName:
+    case ExtensionKeyword::Uuidof:
         return true;
     default:
         return false;

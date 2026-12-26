@@ -192,7 +192,8 @@ void Lowering::variable(Variable v)
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
-    if (!v.is_defined() || v.binding() || symbols[v.index()])
+    if (!v.is_defined() || v.binding() || symbols[v.index()] ||
+        context.is_imported(v))
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
@@ -792,7 +793,7 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return back_end.declared_bytes(name.data(), name.size(), layout->size,
                                        layout->alignment, false);
     }
-    if (!v.is_defined() ||
+    if (!v.is_defined() || context.is_imported(v) ||
         v.explicitly() == Explicitly::InstantiatedElsewhere) {
         /* (an array of unknown bound: its size is its definition's) */
         Type object = v.type();

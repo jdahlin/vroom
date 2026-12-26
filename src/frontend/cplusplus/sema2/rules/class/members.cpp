@@ -394,7 +394,8 @@ void MemberRules::static_member_declarator(
         return;
     auto variable =
         VariableRules(rules, {.in_class = true})
-            .variable_definition(meaning.id, type, flags, parts.initializer);
+            .variable_definition(meaning.id, type, flags, parts.initializer,
+                                 meaning.effects.symbol);
     if (variable)
         (void)VariableRules(rules).variable_effects(*variable, meaning.effects);
 }

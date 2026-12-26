@@ -54,8 +54,7 @@ static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
-    if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
-        !entity.symbol_attributes().overloadable)
+    if (entity.has_c_symbol() && !entity.symbol_attributes().overloadable)
         return true;
     if (auto function = entity.as_function())
         return function->is_main();
@@ -1313,6 +1312,10 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
        constraint in its body names) */
     while (region.kind() == ScopeKind::TemplateParameters)
         region = *region.enclosing();
+    /* [dcl.link]/6: one entity, whatever namespace declares it */
+    if ((entity.as_function() || entity.as_variable()) &&
+        entity.has_c_language_linkage() && !entity.has_internal_linkage())
+        region = context.global_scope();
     /* [impl.clang]: a constrained friend, "member-like"
        ([temp.friend]/9), is F <unqualified-name> of its class (a
        template's: specialization_encoding) */

@@ -729,13 +729,15 @@ TemplateDeclarationRules::member_function_template_declared(
                               .body = syntax::FunctionBody()};
 }
 
-/* [ext:gnu_attributes]: the visibility an explicit instantiation asks for
-   its symbols */
-static void add_visibility(Context &context, Declaration declared,
-                           const AttributeEffects &effects)
+/* what an explicit instantiation asks for its symbols: [ext:gnu_attributes]
+   the visibility, [ext:microsoft_declspec] the import */
+static void add_symbol_requests(Context &context, Declaration declared,
+                                const AttributeEffects &effects)
 {
     SymbolAttributes asked;
     asked.visibility = effects.symbol.visibility;
+    if (effects.symbol.asks(SymbolRequest::Imported))
+        asked.requests = static_cast<uint16_t>(SymbolRequest::Imported);
     if (!(asked == SymbolAttributes()))
         declared.add_symbol_attributes(context, asked);
 }
@@ -805,8 +807,12 @@ TemplateDeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                 result = checked.failure();
                 return;
             }
-            if (!(specifiers.effects.symbol.without_visibility() ==
-                  SymbolAttributes())) {
+            SymbolAttributes others =
+                specifiers.effects.symbol.without_visibility();
+            /* (of a class's, each member's: not analysed) */
+            if (!definition && list)
+                others.take_back(SymbolRequest::Imported);
+            if (!(others == SymbolAttributes())) {
                 result = no_effects(context, specifiers.effects);
                 if (!result)
                     return;
@@ -872,7 +878,7 @@ TemplateDeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                 result = may_instantiate(d, *c, c->explicitly(), qualified,
                                          definition);
                 if (c->explicitly() != Explicitly::Specialized)
-                    add_visibility(context, *c, specifiers.effects);
+                    add_symbol_requests(context, *c, specifiers.effects);
                 if (result)
                     result = explicitly_instantiated_class(context, *c, d,
                                                            definition);
@@ -1146,7 +1152,7 @@ Checked TemplateDeclarationRules::explicitly_instantiated_function(
                 member = found->as_variable();
         if (member && member->instantiated_from() &&
             member->type() == meaning->type) {
-            add_visibility(context, *member, specifiers.effects);
+            add_symbol_requests(context, *member, specifiers.effects);
             if (Checked made = explicitly_instantiated_member(context, *member,
                                                               definition);
                 !made)
@@ -1207,7 +1213,7 @@ Checked TemplateDeclarationRules::explicitly_instantiated_function(
     /* [temp.expl.spec]/7: one explicitly specialized is as it is */
     if (chosen->explicitly() == Explicitly::Specialized)
         return done;
-    add_visibility(context, *chosen, specifiers.effects);
+    add_symbol_requests(context, *chosen, specifiers.effects);
     /* /14: "An explicit instantiation declaration shall not name a
        specialization of a template with internal linkage." */
     if (!definition && chosen->has_internal_linkage())
@@ -2501,6 +2507,8 @@ void TemplateDeclarationRules::function_template_definition(
         pattern.mark_inline(context);
     if (!FunctionRules(rules).noreturn_declared(
             *meaning, written.attribute_specifier_seq(), pattern, first))
+        return;
+    if (!FunctionRules(rules).import_defined(*meaning, pattern))
         return;
     if (written.function_body().deleted()) {
         (void)FunctionDefinitionRules(rules).deleted_definition(
