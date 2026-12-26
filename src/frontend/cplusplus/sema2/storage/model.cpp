@@ -2279,10 +2279,17 @@ Optional<Declaration> Scope::class_or_enumeration(Name name) const
     if (auto found = find(name))
         if (found->as_class() || found->as_enumeration())
             return found;
+    if (auto hidden = hidden_type(name))
+        return Declaration(*home, through_using(*home, hidden->index()));
+    return none_value;
+}
+
+Optional<Declaration> Scope::hidden_type(Name name) const
+{
     for (Optional<DeclarationIndex> d = home->scopes[slot].hidden_types; d;
          d = home->declarations[*d].same_name)
         if (home->declarations[*d].name == name)
-            return Declaration(*home, through_using(*home, *d));
+            return Declaration(*home, *d);
     return none_value;
 }
 

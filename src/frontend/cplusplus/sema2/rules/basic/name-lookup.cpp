@@ -62,8 +62,20 @@ LookupResult NameLookup::declared_in(Scope region, Name name) const
     auto limit = limit_in(region);
     if (!limit)
         return here;
-    if (!name.is_allocation() || !region.is_global())
-        return here.declared_before(*limit);
+    if (!name.is_allocation() || !region.is_global()) {
+        LookupResult earlier = here.declared_before(*limit);
+        if (!earlier.empty())
+            return earlier;
+        /* [basic.scope.hiding]/2: the class or enumeration, which what hides
+           it now did not yet */
+        ScratchFrame<Declaration> type(context.scratch);
+        if (auto hidden = region.hidden_type(name);
+            hidden && hidden->index().precedes(*limit))
+            type.append(*hidden);
+        if (type.empty())
+            return {};
+        return context.found_together(type.span());
+    }
     /* [basic.stc.dynamic]/2: those every translation unit declares
        implicitly are declared from its start, though sema2 makes them where
        the first is used */
@@ -103,7 +115,7 @@ Optional<Declaration> NameLookup::considered(Scope region, Name name) const
        scope hides */
     if (which != LookupFor::Type && which != LookupFor::Qualifier)
         return none_value;
-    auto hidden = region.class_or_enumeration(name);
+    auto hidden = region.hidden_type(name);
     if (auto limit = limit_in(region);
         hidden && limit && !hidden->index().precedes(*limit))
         return none_value;
