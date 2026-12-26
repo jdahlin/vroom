@@ -70,7 +70,9 @@ inline void *heap_realloc(void *p, size_t n)
 }
 
 /* those as the containers' memory (common/allocator.h), with page snapshots */
-struct CountedHeap : public port::PageSnapshots {
+class CountedHeap : public port::PageSnapshots
+{
+  public:
     static void *allocate(size_t bytes)
     {
         return checked(heap_malloc(bytes));

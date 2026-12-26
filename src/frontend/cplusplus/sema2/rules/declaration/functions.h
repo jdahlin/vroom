@@ -75,6 +75,9 @@ class FunctionRules
     Checked revealed_friend(const WrittenFunction &written, Function hidden);
     Analysed<Function> first_declared_function(const WrittenFunction &written,
                                                bool is_main);
+    /* `declared`, new, when it is the builtin's */
+    Checked alloca_declared(const DeclaratorMeaning &meaning,
+                            Function declared);
     /* [basic.link]/6: the member of the innermost enclosing namespace a
        block-scope declaration names (block-declaration.cpp) */
     Analysed<Function> block_function(const DeclaratorMeaning &meaning,

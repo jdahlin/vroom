@@ -368,6 +368,7 @@ class SourceReader
     bool exceptions() const;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin */
     bool builtin_memcpy() const;
+    bool builtin_alloca() const;
     /* [basic.compound]: a pointer's */
     ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the

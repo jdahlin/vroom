@@ -757,6 +757,11 @@ bool SourceReader::builtin_memcpy() const
     return tokens.files.behavior.builtin_memcpy;
 }
 
+bool SourceReader::builtin_alloca() const
+{
+    return tokens.files.behavior.builtin_alloca;
+}
+
 VaListForm SourceReader::va_list_form() const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
