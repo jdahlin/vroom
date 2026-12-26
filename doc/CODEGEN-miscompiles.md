@@ -2151,10 +2151,11 @@ Template:
 - **Reduced**: `test/vlink-dyn/interposed_operator_delete.cpp`; found by the review of #1724.
 - **Root cause**: an executable's `.dynsym` had the definitions that a shared object leaves undefined, not those
   it defines too, which its own calls reach through its PLT.  lld exports both.  The archive rules had the same
-  view: a library's reference extracted no member, and its definition did not take an archive's place.
+  view: a library's reference extracted no member, and its definition did not take an archive's place.  And a hidden
+  reference, which only this link may satisfy, was bound to a library's definition.
 - **Why nothing caught it**: `malloc` was exported, since libgcc_s leaves it undefined.  `vlink-dyn` had
   programs that use a library's symbols, none that replaces one, and nothing compared `.dynsym` with lld's.
-- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.c`, the `dyn-export-*` cases of
+- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.x86_64.c`, the `dyn-export-*` cases of
   `vtest vlink-opts` (lld's `.dynsym`) and the reduced program fail without the fix.  `vlink-dyn/interposed_malloc.c`
   passed before it.
 - **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.

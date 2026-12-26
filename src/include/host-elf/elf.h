@@ -67,7 +67,9 @@ typedef struct {
 #define SHT_SYMTAB 2
 #define SHT_STRTAB 3
 #define SHT_RELA 4
+#define SHT_DYNAMIC 6
 #define SHT_NOBITS 8
+#define SHT_DYNSYM 11
 #define SHT_GROUP 17
 
 #define SHF_WRITE 0x1
@@ -77,12 +79,14 @@ typedef struct {
 #define STB_GLOBAL 1
 #define STB_WEAK 2
 
+#define STT_NOTYPE 0
 #define STT_OBJECT 1
 #define STT_FUNC 2
 #define STT_SECTION 3
 #define STT_FILE 4
 #define STT_GNU_IFUNC 10
 
+#define STV_DEFAULT 0
 #define STV_HIDDEN 2
 #define STV_PROTECTED 3
 

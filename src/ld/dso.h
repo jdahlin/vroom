@@ -9,6 +9,7 @@ namespace ld
 {
 struct Dso {
     const char *path, *soname;
+    const char *identity; /* DT_SONAME, else the path: read once in a link */
     const uint8_t *buf;
     size_t size;
     const ld::ElfSymbol *dsym;

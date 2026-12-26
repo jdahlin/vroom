@@ -309,7 +309,8 @@ char *link_render(const char *base, const char *argument)
     char *binary = text_format("%s.third.obj", base);
     char *text = nullptr;
     if (!strcmp(argument, "dyn")) {
-        text = text_dup("status 1\n");
+        text = text_format("status 1\nerror: %s\n",
+                           first_error(text_format("%s.p0.err", base)));
         if (file_exists(linked))
             text = text_format("status 0\n%s", dynamic_symbols_text(linked));
         unlink(linked);

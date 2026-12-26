@@ -217,6 +217,15 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
     }
     if (!ld::dso_read(ctx, d))
         return;
+    d->identity = d->soname;
+    if (!d->identity)
+        d->identity = path;
+    /* one named again is not read again, as lld (-lc twice): only its --no-as-needed counts */
+    for (ld::Dso *before : ctx->dso.dsos)
+        if (!strcmp(before->identity, d->identity)) {
+            before->as_needed = before->as_needed && as_needed;
+            return;
+        }
     if (!d->soname) {
         const char *sl = strrchr(path, '/');
 

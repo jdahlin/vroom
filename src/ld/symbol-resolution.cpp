@@ -161,7 +161,9 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
             s->binding = ld::StbGlobal;
         }
         const ld::DsoSym *ds = nullptr;
-        if (!ctx->dso.dsos.empty() && !ctx->options.relocatable) {
+        /* a hidden or protected reference is to a definition in this link (lld Symbol::resolve) */
+        if (!ctx->dso.dsos.empty() && !ctx->options.relocatable &&
+            s->visibility == ld::StvDefault) {
             ds = ld::dso_lookup(ctx, ld::global_name(ctx, g));
         } else {
             ds = nullptr;

@@ -64,6 +64,26 @@ static const ld::ElfSymbol *lazy_object_globals(ld::Context *ctx,
 
 static void lazy_member_extract(ld::Context *ctx, uint32_t c);
 
+/* lld Symbol::resolve(Undefined) for an object's reference */
+static void lazy_object_reference(ld::Context *ctx, ld::LazySymbol *l,
+                                  bool weak, bool restricted)
+{
+    bool first = !l->referenced;
+    l->referenced = true;
+    l->restricted |= restricted;
+    if (l->state == ld::LdLazySymbolNone ||
+        (l->state == ld::LdLazySymbolShared && restricted)) {
+        l->state = ld::LdLazySymbolUndefined;
+        l->weak = weak;
+    } else if (l->state == ld::LdLazySymbolUndefined) {
+        /* weak when every object's reference is, whatever the shared objects' are */
+        if (!weak || first)
+            l->weak = weak;
+    } else if (l->state == ld::LdLazySymbolLazy && !weak)
+        ld::lazy_member_extract(ctx, l->candidate);
+}
+
+/* the definitions first, as lld: a member that a reference extracts may need them */
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 {
     uint32_t n = 0;
@@ -73,27 +93,17 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
         &ctx->inputs.lazy_order[ctx->inputs.lazy_order.size() - 1];
     const ld::ElfSymbol *y = ld::lazy_object_globals(ctx, q, &n, &str);
 
-    for (uint32_t k = 0; y && k < n; k++) {
-        ld::LazySymbol *l =
-            &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)];
-        bool weak = y[k].st_info >> 4 == ld::StbWeak;
-
+    for (uint32_t k = 0; y && k < n; k++)
         if (y[k].st_shndx != ld::ShnUndef)
-            l->state = ld::LdLazySymbolDefined;
-        else if (l->state == ld::LdLazySymbolLazy) {
-            if (!weak)
-                ld::lazy_member_extract(ctx, l->candidate);
-        } else if (l->state == ld::LdLazySymbolNone ||
-                   l->state == ld::LdLazySymbolWeakReference) {
-            if (weak) {
-                if (l->state == ld::LdLazySymbolNone) {
-                    l->state = ld::LdLazySymbolWeakReference;
-                }
-            } else {
-                l->state = ld::LdLazySymbolUndefined;
-            }
-        }
-    }
+            ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)].state =
+                ld::LdLazySymbolDefined;
+    for (uint32_t k = 0; y && k < n; k++)
+        if (y[k].st_shndx == ld::ShnUndef)
+            ld::lazy_object_reference(
+                ctx,
+                &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)],
+                y[k].st_info >> 4 == ld::StbWeak,
+                (y[k].st_other & 3) != ld::StvDefault);
 }
 
 static void lazy_member_extract(ld::Context *ctx, uint32_t c)
@@ -118,10 +128,10 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
             ld::LazySymbol *l =
                 &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)];
 
-            if (l->state == ld::LdLazySymbolUndefined)
+            if (l->state == ld::LdLazySymbolUndefined && !l->weak)
                 ld::lazy_member_extract(ctx, c);
             else if (l->state == ld::LdLazySymbolNone ||
-                     l->state == ld::LdLazySymbolWeakReference) {
+                     l->state == ld::LdLazySymbolUndefined) {
                 l->state = ld::LdLazySymbolLazy;
                 l->candidate = c;
             }
@@ -133,21 +143,25 @@ VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
 {
     const ld::Dso *so = ctx->dso.dsos[d];
     for (uint32_t k = 1; k < so->ndsym; k++) {
-        const char *name = so->dstr + so->dsym[k].st_name;
-        /* its definition takes the place of an archive's that nothing has asked for */
-        if (ld::dso_sym_def(so, k))
-            ctx->inputs.lazy_symbols[ld::name_key(name)].state =
-                ld::LdLazySymbolDefined;
-        /* its reference extracts a member as an object's does, but does not make a
-           weak one strong */
-        else if (ld::dso_sym_undefined(so, k) &&
-                 so->dsym[k].st_info >> 4 != ld::StbWeak) {
-            ld::LazySymbol *l = &ctx->inputs.lazy_symbols[ld::name_key(name)];
-            if (l->state == ld::LdLazySymbolLazy)
-                ld::lazy_member_extract(ctx, l->candidate);
-            else if (l->state == ld::LdLazySymbolNone)
-                l->state = ld::LdLazySymbolUndefined;
+        bool reference = ld::dso_sym_undefined(so, k);
+        if (!reference && !ld::dso_sym_def(so, k))
+            continue;
+        ld::LazySymbol *l =
+            &ctx->inputs
+                 .lazy_symbols[ld::name_key(so->dstr + so->dsym[k].st_name)];
+        if (!reference) {
+            /* it takes the place of an archive's that nothing has asked for */
+            if (l->state != ld::LdLazySymbolDefined && !l->restricted)
+                l->state = ld::LdLazySymbolShared;
+            continue;
         }
+        bool weak = so->dsym[k].st_info >> 4 == ld::StbWeak;
+        /* (a reference already there keeps its binding) */
+        if (l->state == ld::LdLazySymbolNone) {
+            l->state = ld::LdLazySymbolUndefined;
+            l->weak = weak;
+        } else if (l->state == ld::LdLazySymbolLazy && !weak)
+            ld::lazy_member_extract(ctx, l->candidate);
     }
 }
 
