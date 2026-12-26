@@ -206,16 +206,17 @@ void Context::keep_declaration(Location where, SyntaxElement written,
                         .definition = definition});
 }
 
-void Context::keep_redeclaration(Location where, SyntaxElement written,
+void Context::keep_redeclaration(Function declared, SyntaxElement written,
                                  bool definition)
 {
-    auto first = kept_declarations.find(SourceReader::number(where));
+    auto first = kept_declarations.find(SourceReader::number(declared.where()));
     if (first == kept_declarations.end())
         return;
     redeclarations.append({.kept = {.written = written,
                                     .next = storage.declarations.next(),
                                     .definition = definition},
-                           .earlier = first->second.later});
+                           .earlier = first->second.later,
+                           .member_of = declared.member_of()});
     first->second.later = redeclarations.size();
 }
 
@@ -249,7 +250,8 @@ Optional<SyntaxElement> Context::kept_declaration_of(Function function) const
         made = *named;
     for (uint32_t later = kept->second.later; later;
          later = redeclarations[later - 1].earlier)
-        if (!made.precedes(redeclarations[later - 1].kept.next))
+        if (!made.precedes(redeclarations[later - 1].kept.next) &&
+            redeclarations[later - 1].member_of == function.member_of())
             return redeclarations[later - 1].kept.written;
     return kept->second.written;
 }

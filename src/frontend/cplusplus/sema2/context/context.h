@@ -1944,9 +1944,12 @@ class Context : public Diagnostics
     struct Redeclaration {
         KeptDeclaration kept;
         uint32_t earlier = 0;
+        /* the class it declares a member of: an explicit specialization's
+           member shares its place with the class template's */
+        Optional<Class> member_of;
     };
     OwnedArray<Redeclaration> redeclarations;
-    void keep_redeclaration(Location where, SyntaxElement written,
+    void keep_redeclaration(Function declared, SyntaxElement written,
                             bool definition);
     /* ... a specialization made while a template's body is instantiated
        was named by that body: where the body was defined, for those of

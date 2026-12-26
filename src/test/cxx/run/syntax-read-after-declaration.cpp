@@ -296,6 +296,49 @@ template <class T> C found_declared(T, int)
     return __PRETTY_FUNCTION__;
 }
 
+/* a member of an explicit specialization of a class template, defined
+   outside: its own declarator, and no other specialization's */
+template <class T> struct Specialized {
+    template <class U> C member(U, T)
+    {
+        return __PRETTY_FUNCTION__;
+    }
+    template <class U> Specialized(U, T, C *out)
+    {
+        *out = __PRETTY_FUNCTION__;
+    }
+    C abbreviated(auto, T)
+    {
+        return __PRETTY_FUNCTION__;
+    }
+    struct Nested {
+        template <class U> C member(U, T)
+        {
+            return __PRETTY_FUNCTION__;
+        }
+    };
+};
+template <> template <class U> C Specialized<long>::member(U, long)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <>
+template <class U>
+Specialized<long>::Specialized(U, long, C *out)
+{
+    *out = __PRETTY_FUNCTION__;
+}
+template <> C Specialized<long>::abbreviated(auto, long)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <>
+template <class U>
+C Specialized<long>::Nested::member(U, long)
+{
+    return __PRETTY_FUNCTION__;
+}
+
 int main()
 {
     Outside o;
@@ -334,5 +377,14 @@ int main()
     (void)static_cast<long>(nested);
     printf("%s\n%s\n", nested.converted, OrdinaryOuter::Nested().call());
     printf("%s\n%s\n", finds_defined(1), finds_declared('c'));
+    C primary = "";
+    C explicit_ = "";
+    Specialized<int> of_int(1, 1, &primary);
+    Specialized<long> of_long(1, 1L, &explicit_);
+    printf("%s\n%s\n%s\n%s\n", of_int.member(1, 1), primary,
+           of_int.abbreviated(1, 1), Specialized<int>::Nested().member(1, 1));
+    printf("%s\n%s\n%s\n%s\n", of_long.member(1, 1L), explicit_,
+           of_long.abbreviated(1, 1L),
+           Specialized<long>::Nested().member(1, 1L));
     return 0;
 }

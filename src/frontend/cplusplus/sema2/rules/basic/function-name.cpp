@@ -557,9 +557,8 @@ static void keep_declarator(Context &context, Function function,
                                  context.kept_syntax(declaration, true),
                                  definition);
     else if (!in_templated_class(function))
-        context.keep_redeclaration(function.where(),
-                                   context.kept_syntax(declaration, true),
-                                   definition);
+        context.keep_redeclaration(
+            function, context.kept_syntax(declaration, true), definition);
 }
 
 void keep_function_declarator(Context &context, Function function,
