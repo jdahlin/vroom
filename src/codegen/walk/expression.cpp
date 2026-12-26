@@ -6905,6 +6905,8 @@ template void walk_lvalue_store_t<VirbuildWalkTarget>(CodegenContext *e,
                                                       const CodegenLvalue *l,
                                                       cc::AstQualifiedType t,
                                                       CodegenValue *v);
+template void walk_discarded_emit_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                        uint32_t n);
 template CodegenValue walk_lvalue_store_memory_t<VirbuildWalkTarget>(
     CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
     CodegenValue v);
