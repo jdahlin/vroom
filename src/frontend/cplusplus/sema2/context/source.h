@@ -157,6 +157,12 @@ class SourceReader
     /* the '}' that closes the brace at `open` (`open` itself when it is no
        brace) */
     Location closing_brace(Location open) const;
+    /* a place's number in the order of the translation unit's tokens: a
+       key for what is kept by its place */
+    static uint32_t number(Location at)
+    {
+        return at.token.index();
+    }
     /* `a` is written before `b` in the translation unit */
     static bool precedes(Location a, Location b)
     {

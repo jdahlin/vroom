@@ -1,0 +1,19 @@
+vtest-expect exit=0
+void Outside::member(int)
+void Outside::pattern(T, int) [T = double]
+4 1
+main caller
+auto generic()::(lambda)::operator()(auto) const [x:auto = int]
+auto generic()::(lambda)::operator()(auto) const [x:auto = char]
+1
+const char *Partial<int *>::name() [T = int *]
+Holds
+1
+const char *Members<int>::specialized(U) [T = int, U = int]
+const char *Members<long>::member(T, I) [T = long]
+Members<long>::Members(I, const char **) [T = long]
+const char *Members<long>::Nested::member(I) [T = long]
+const char *Members<long>::member_template(U, I) [T = long, U = char]
+const char *Members<long>::abbreviated(auto, I) [T = long, auto:1 = double]
+const char *Ordinary::member_template(U, int) [U = int]
+const char *free_template(U, int) [U = int]

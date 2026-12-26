@@ -13,6 +13,7 @@
  * is refused, as every name sema2 cannot look up yet).  Nothing is
  * instantiated yet.
  */
+#include "../basic/function-name.h"
 #include "../class/deferred-members.h"
 #include "../declaration/attributes.h"
 #include "../basic/qualified-lookup.h"
@@ -509,6 +510,7 @@ Optional<MemberFunctionBody> TemplateDeclarationRules::member_function_template(
             d.function_body(), declared->function, false);
         return none_value;
     }
+    keep_function_declarator(context, declared->function, d);
     return MemberFunctionBody{.function = declared->function,
                               .parameters = declared->parameters,
                               .body = d.function_body()};
@@ -721,6 +723,7 @@ TemplateDeclarationRules::member_function_template_declared(
         pattern.mark_constructor_template_of(
             context, *context.scope().enclosing()->owner()->as_class());
     rules.declared_explicit(pattern, specifiers);
+    keep_member_declarator(context, pattern);
     return MemberFunctionBody{.function = pattern,
                               .parameters = meaning->parameters,
                               .body = syntax::FunctionBody()};
@@ -2510,6 +2513,7 @@ void TemplateDeclarationRules::function_template_definition(
             ComparisonRules::is_comparison(pattern.name()));
         return;
     }
+    keep_function_declarator(context, pattern, written);
     /* [temp.res]/8: the definition is analysed once, into the pattern's
        body of dependent nodes ([temp.dep]) that each specialization's
        definition is instantiated from ([temp.inst]) */

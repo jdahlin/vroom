@@ -528,6 +528,45 @@ static void append_implicit_parameter(Context &context,
     }
 }
 
+void keep_pretty_function_name(Context &context, Declaration in)
+{
+    for (Optional<Declaration> d = in; d; d = declared_in(*d))
+        if (auto f = d->as_function())
+            keep_written_signature(context, *f);
+}
+
+void keep_function_declarator(Context &context, Function function,
+                              SyntaxElement definition)
+{
+    /* (a friend a class template defines and a local class's member are
+       not templated themselves) */
+    if (!function.is_templated() && !context.scope().is_templated() &&
+        !FunctionDefinition(definition).function_body().defaulted())
+        return;
+    /* (a class template's member is kept as its class declares it) */
+    if (context.kept_declaration(function.where()))
+        return;
+    context.keep_declaration(function.where(),
+                             context.kept_syntax(definition, true));
+}
+
+void keep_member_declarator(Context &context, Function member)
+{
+    /* (the class's scope: a member template's own parameters are around
+       it in an ordinary class too) */
+    Optional<Scope> in = member.scope();
+    while (in && in->kind() == ScopeKind::TemplateParameters)
+        in = in->enclosing();
+    if (!in || !in->is_templated())
+        return;
+    if (!context.declaring_member)
+        keep_written_signature(context, member);
+    else if (!context.kept_declaration(member.where()))
+        context.keep_declaration(
+            member.where(),
+            context.kept_syntax(context.declaring_member, true));
+}
+
 bool append_pretty_function_name(Context &context, DiagnosticText &out,
                                  Declaration in, FunctionSpelling spelling)
 {
