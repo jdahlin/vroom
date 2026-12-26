@@ -1,0 +1,4 @@
+vtest-expect exit=0
+A ~T ok ~V2 ~M ~V1 ~M ~B ~M ~A 
+A ~T caught 1
+A ~M ~B ~M ~A ~T caught 2

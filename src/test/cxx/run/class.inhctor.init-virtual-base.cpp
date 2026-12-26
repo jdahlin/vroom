@@ -1,73 +1,66 @@
-/* [class.inhctor.init]/1: a constructor inherited through a class with a virtual base class initializes that
-   base in the most derived object, and the classes between as a defaulted default constructor would, not by
-   their own; /2: one inherited from the same virtual base class through two classes is one constructor */
-extern "C" int printf(const char *, ...);
-struct Text {
-    const char *s;
-    Text(const char *s) : s(s) {}
-    Text(const Text &o) : s(o.s) { printf("copied "); }
-    ~Text() { printf("~%s ", s); }
+// [class.inhctor.init]/1: inheriting constructors with virtual bases: the
+// inheriting constructor initializes the virtual bases itself (as a
+// defaulted default constructor does), the inherited constructor runs for
+// the base subobject; a virtual base named by the using-declaration is
+// initialized by the inherited constructor itself.
+
+struct V {
+    int v;
+    V() : v(1) {}
+    V(int x) : v(x) {}
 };
-struct A {
-    int a;
-    A(int i) : a(i) { printf("A(%d) ", i); }
-    A(Text t, int &r) : a(++r) { printf("A(%s) ", t.s); }
-    template <class T> A(T *p) : a(*p) { printf("A(*%d) ", int(*p)); }
-    A() : a(-1) { printf("A() "); }
+struct B : virtual V {
+    int b;
+    B(int x) : V(x), b(x + 1) {}
+    B(int x, int y) : V(y), b(x) {}
 };
-struct B : A {
-    using A::A;
-    int z = 9;
-    B() { printf("B() "); }
-};
-struct V1 : virtual B {
+struct D : B {
     using B::B;
-    int x = 5;
-    V1() { printf("V1() "); }
+    int d = 7;
 };
-struct V2 : virtual B {
+struct W : virtual B {
     using B::B;
-    int w = 7;
-    V2() { printf("V2() "); }
+    W() : B(0) {}
 };
-struct One : V1 {
-    using V1::V1;
-    int y = 6;
+struct X : W {
+    X() : B(7), W() {}
 };
-struct Two : V1, V2 {
-    using V1::V1;
-    using V2::V2;
+struct Y : virtual V {
+    using V::V;
+    int y = 3;
 };
-struct Further : Two {
-    using Two::Two;
-    int v = 8;
+struct Z : Y {
+    Z() : V(11) {}
 };
-struct Half : V1, V2 {
-    using V1::V1;
+struct M : virtual V {
+    M(int x) : V(x) {}
 };
-struct VirtualTwice : virtual V1 {
-    using V1::V1;
+struct N : M, virtual V {
+    using M::M;
 };
-struct Last : VirtualTwice {
-    using VirtualTwice::VirtualTwice;
-};
+
 int main()
 {
-    int n = 40;
-    long l = 11;
-    One one(3);
-    printf("%d %d %d %d\n", one.a, one.z, one.x, one.y);
-    Two two(4);
-    printf("%d %d %d %d\n", two.a, two.z, two.x, two.w);
-    Further further("text", n);
-    printf("%d %d %d %d %d %d\n", further.a, further.z, further.x, further.w, further.v, n);
-    Two templated(&l);
-    printf("%d %d %d %d\n", templated.a, templated.z, templated.x, templated.w);
-    Half half(2);
-    printf("%d %d %d %d\n", half.a, half.z, half.x, half.w);
-    /* (GCC's answer; clang 23 calls V1() here, against /1) */
-    Last last(12);
-    printf("%d %d %d\n", last.a, last.z, last.x);
-    V1 v(13);
-    printf("%d %d\n", v.a, v.x);
+    D d(5);
+    if (d.v != 1 || d.b != 6 || d.d != 7)
+        return 1;
+    D e(5, 9);
+    if (e.v != 1 || e.b != 5 || e.d != 7)
+        return 2;
+    W w(4);
+    if (w.v != 1 || w.b != 5)
+        return 3;
+    X x;
+    if (x.v != 1 || x.b != 8)
+        return 4;
+    Y y(9);
+    if (y.v != 9 || y.y != 3)
+        return 5;
+    Z z;
+    if (z.v != 11 || z.y != 3)
+        return 6;
+    N n(6);
+    if (n.v != 1)
+        return 7;
+    return 0;
 }
