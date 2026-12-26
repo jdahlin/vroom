@@ -26,6 +26,7 @@
 #include "common/indexed-table.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
+#include <array>
 #include <bit>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -407,7 +408,8 @@ struct Context {
     pp::Ptok cxx_ahead;
     bool cxx_has_ahead;
     uint32_t cxx_expansion, cxx_ahead_expansion; /* of the last token read */
-    uint32_t cxx_spelling_file; /* the file entry that spelled the last one */
+    /* the file entries that spelled the last ones, most recent first */
+    std::array<uint32_t, 4> cxx_spelling_files;
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Region permanent_region, temporary_region;

@@ -495,11 +495,22 @@ uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
 
     if (s >= made && s < made + p->temporary_region.cap)
         return 0;
-    /* a macro's tokens come in runs from one file */
-    uint32_t found = p->cxx_spelling_file;
+    /* OPTIMIZATION: a macro's tokens come in runs from one file, and the
+       macros of a few files alternate (libc++'s <__config> and the header
+       that uses it): the files that spelled the last ones, most recent
+       first, before every file is asked */
+    uint32_t found = p->file_count;
+    size_t slot = 0;
 
-    if (found >= p->file_count || !within(found)) {
-        found = p->file_count;
+    for (; slot < p->cxx_spelling_files.size(); slot++) {
+        uint32_t candidate = p->cxx_spelling_files[slot];
+
+        if (candidate < p->file_count && within(candidate)) {
+            found = candidate;
+            break;
+        }
+    }
+    if (found == p->file_count) {
         for (uint32_t i = p->file_count; i-- > 0;)
             if (within(i)) {
                 found = i;
@@ -507,8 +518,11 @@ uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
             }
         if (found == p->file_count)
             return 0;
-        p->cxx_spelling_file = found;
+        slot = p->cxx_spelling_files.size() - 1;
     }
+    for (; slot > 0; slot--)
+        p->cxx_spelling_files[slot] = p->cxx_spelling_files[slot - 1];
+    p->cxx_spelling_files[0] = found;
     const pp::FileEntry *e = &p->files[found];
 
     return e->location_base +
