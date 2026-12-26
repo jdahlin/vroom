@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [ext:gnu_attributes] constructor and destructor, with and without a
 // priority: entries of .init_array and .fini_array (-O0's symbols and
 // sections are clang's)

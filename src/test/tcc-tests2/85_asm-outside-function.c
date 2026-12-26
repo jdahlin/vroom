@@ -1,3 +1,4 @@
+/*% xfail when=os:darwin bug=T-darwin-vtest */
 #ifdef __leading_underscore
 # define _ "_"
 #else

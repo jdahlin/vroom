@@ -389,52 +389,14 @@ bool inline_flag_wanted(const char *f)
     return !strcmp(name, "unsigned-char");
 }
 
-void skip_table_read(const char *path, common::vector<SkipEntry> *table)
+char *marked_copy(const Host &h, const char *suite, const char *relative,
+                  char *path)
 {
-    size_t length = 0;
-    char *text = file_text(path, &length);
-    if (!text)
-        return;
-    char *rest = text;
-    for (char *line = nullptr; (line = strsep(&rest, "\n"));) {
-        if (!*line || *line == '#')
-            continue;
-        char *name = strsep(&line, "\t");
-        char *verb = strsep(&line, "\t");
-        if (!verb || !line) {
-            fprintf(stderr, "vtest: %s: bad line for %s\n", path, name);
-            exit(2);
-        }
-        if (!strcmp(
-                verb,
-                "unlist")) { /* (arm64's file: this x86-64 entry does not hold there) */
-            for (int i = 0; i < std::ssize(*table); i++)
-                if (!strcmp((*table)[i].name, name))
-                    (*table)[i].name = text_dup("");
-            continue;
-        }
-        SkipEntry &e = table->emplace_back();
-        e.name = text_dup(name);
-        e.verb = text_dup(verb);
-        e.why = text_dup(line);
-    }
-    free(text);
-    /* an arm64 target also reads skip-aarch64.tsv beside it: what only that target cannot run */
-    const char *tail = strstr(path, "skip.tsv");
-    if (expect_arch && tail && !tail[8]) {
-        char *own =
-            text_format("%.*sskip-%s.tsv", static_cast<int>(tail - path), path,
-                        expect_arch);
-        skip_table_read(own, table);
-    }
-}
-
-const SkipEntry *skip_find(common::vector<SkipEntry> &table, const char *name)
-{
-    for (int i = 0; i < std::ssize(table); i++)
-        if (!strcmp(table[i].name, name))
-            return &table[i];
-    return nullptr;
+    char *copy =
+        text_format("%s/src/test/%s/%s", h.source_root, suite, relative);
+    if (file_exists(copy))
+        return copy;
+    return path;
 }
 
 bool source_directives(const Host &h, const Options &o, Collector &collector,
@@ -483,26 +445,6 @@ Case &native_case_add(const Host &h, const Options &o, Collected *out,
     }
     runtime_source_add(h, &c);
     return c;
-}
-
-Case *table_case_add(const Host &h, const Options &o, Collected *out,
-                     common::vector<SkipEntry> &table, const char *suite,
-                     const char *name, const char *path,
-                     const common::vector<char *> &flags, bool plain_ok)
-{
-    const SkipEntry *e = skip_find(table, name);
-    if (e && !strcmp(e->verb, "drop")) {
-        case_drop(out, name, e->why);
-        return nullptr;
-    }
-    Case &c =
-        native_case_add(h, o, out, suite, name, path, flags, false, plain_ok);
-    if (e) {
-        c.xfail = text_dup(e->why);
-        if (!strncmp(e->verb, "xfail@", 6))
-            c.xfail_stage = text_dup(e->verb + 6);
-    }
-    return &c;
 }
 
 } // namespace vtest_suite

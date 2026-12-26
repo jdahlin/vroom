@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 /* [ext:gnu_attributes] [impl.clang] a packed class packs its members but
    one of a class type that is no POD for layout and not packed itself,
    which keeps its alignment (clang 16's Itanium ABI on Linux); and

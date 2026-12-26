@@ -468,7 +468,24 @@ by its effect, whoever found it and however sure it is.
 ## Test infrastructure
 
 - [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
-- [ ] **T-gcc-dg-xfail  the 33 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
+- [ ] **T-gcc-dg-xfail  The 18 gcc.dg tests that clang passes and v++ does not** (`bug=T-gcc-dg-xfail` in the
+  copies in `src/test/gcc-dg`) [C].  C23's compatible redeclared tags (`c23-tag-alias-4`, `-7`,
+  `gnu23-tag-alias-1`, `-2`, `-5`, `struct-alias-2`), digit separators and `u8R` prefixes (`c23-digit-separators-1`,
+  `c11-uni-string-1`), universal character names in identifiers (`ucnid-1`, `-14`), `__builtin_stdc_*` and
+  `__builtin_clear_padding` (`builtin-stdc-bit-1`, `c23-tag-composite-10`), folds (`fold-cstring`, `fwrapv-2`,
+  `pr19633-1`), `-mfpmath=387` (`pr37544`), `__builtin_alloca_with_align`'s symbol (`pr78468`) and
+  `always_inline, gnu_inline` functions that call each other (`torture/inline-2`).
+  *Validate:* `vtest gcc-dg` at every level; the fix deletes the test's copy.
+- [ ] **T-gcc-dg-vir  Five gcc.dg tests that code generation refuses** [C].  A vector output of an asm
+  (`pr87054`), an over-aligned slot (`torture/pr50092`), both on x86-64 alone, "a frame access outside every slot"
+  (`torture/pr77768`, `torture/pr109652`) and a comparison of `long` vectors without SIMD (`pr98807`).
+  *Validate:* as T-gcc-dg-xfail.
+- [ ] **T-alias-retyped-store  A store that only changes the effective type is dropped** (VIR's alias rules).  In
+  gcc.dg's `torture/pr107115` a `long` is read as `long long` and written back as `long`: the bytes stay, so the
+  store goes, and with it what ordered the `long long` store before the later `long` load.  Valid C, wrong at
+  -O1 and -O2 (exit by `abort`); clang 23 gets it wrong too.  A store of the value just loaded may be dropped
+  only when both accesses have the same type tag.
+  *Validate:* `vtest gcc-dg -O 1 -k pr107115`, and an entry in `doc/CODEGEN-miscompiles.md`.
 - [ ] **T-c-delimited-escapes  `\u{...}`, `\N{...}`, `\x{...}` and `\o{...}` in C's character and string literals** (`src/frontend/c/literal.cpp`; C++ has them): clang's extension, what stands for the escape now is not its character.  Validated by: a run test with each, and `-E` stringizing one.
 - [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
   by function name (two functions of one name on a thread share it: reset it per function run); the name is
@@ -548,8 +565,8 @@ by its effect, whoever found it and however sure it is.
   unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
   `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
-  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named are xfail in the table in `suite.cpp`
-  (d2d4ae8b44, 2026-12-15; the suites that compare against Linux output are xfail on that host as a whole).
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named say `xfail when=os:darwin` in
+  their sources (two suites that compare against Linux output are xfail on that host as a whole: `darwin_gap`).
   Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`), `NAME.darwin.expect`.
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
@@ -1257,7 +1274,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   extension, is accepted and laid out as if the array were not there: `sizeof` and the members after it are
   wrong, and writes to it run over the stack.  clang refuses it ("fields must have a constant size"), and so
   should vcc.
-  *Validate:* a `diag` test of the error; `vtest gcc`: `20020412-1`, `20040423-1`, `20041218-2`, `20070919-1`,
+  *Validate:* a `diag` test of the error; `vtest gcc-dg`: the five tests that name this item; `vtest gcc`: `20020412-1`, `20040423-1`, `20041218-2`, `20070919-1`,
   `pr41935` and `pr82210` say `stage=compile why=` instead of this item (as do `20040308-1` and `align-nest`,
   which pass today).
 - [ ] **T-c-range-designator  The initializer of `[A ... B] = E` runs once per element** [C].  With `++c` for
@@ -1466,10 +1483,6 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 - [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries.  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
-- [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,
-  fp-cmp-6, fp-cmp-9 leave a `link_error`/`link_failure` call at -O1..-O3 on arm64 (as on x86-64 at -O1+, see T-gcc-optimizer-gaps).
-- [ ] **A64-lceil**: `__builtin_lceil` and `__builtin_lceill` are undeclared at -O1 and -O2 (gcc-dg/torture builtin-convert-1..3).
-- [ ] **A64-pr94988**: gcc-dg/torture/pr94988 aborts at -O2 and -O3.
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
 

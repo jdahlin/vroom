@@ -11,12 +11,13 @@ exits as the checked-in `NAME.expect` says (clang's output, taken once).
 | `tcc-tests2/` | tinycc `tests/tests2` (145 tests, `.expect`, Makefile) | https://repo.or.cz/tinycc.git `tests/tests2` | `70adbb129760b77e3bdfec447c1f986def763f2c` (2026-11-07) | LGPL-2.1 (`tcc-tests2/COPYING`); picoc-derived parts BSD-3 (`tcc-tests2/LICENSE`) |
 | `inline/gcc/` | inlining and IPA run tests (107): `gcc.dg/ipa` (`dg-do run`), `gcc.dg/torture` (named `*inl*`, or with `always_inline`/`flatten`), `gcc.dg/*inline*`, `c-c++-common/torture` (with `inline`/`always_inline`/`flatten`); multi-file and LTO tests left out.  A file is `DIR-NAME.c` for `DIR/NAME.c` | https://github.com/gcc-mirror/gcc `gcc/testsuite` | `917da9c6e019407c9d469455ad4c50c062470d6c` | GPL-3.0-or-later (`inline/gcc/COPYING3`) |
 | `inline/llvm/` | llvm-test-suite's inliner run tests: `2004-08-12-InlinerAndAllocas`, `2008-07-13-InlineSetjmp`, `extern-inline-redef` (clang's own inlining tests are FileCheck on IR, nothing to run) | https://github.com/llvm/llvm-test-suite `SingleSource` | `2ecf20c22c4c25051026fa450e0b0beb7d922209` | Apache-2.0 WITH LLVM-exception (`inline/llvm/LICENSE.TXT`) |
+| `gcc-dg/`, `gcc-execute/` | the tests of gcc.dg and gcc.c-torture/execute's `ieee/` and `builtins/` that are known to fail: a copy of each, with a first line added that says why (`xfail` or `skip`, `src/bin/vtest/directive.h`); the others run from `work/testsuites/gcc` | https://github.com/gcc-mirror/gcc `gcc/testsuite/gcc.dg`, `gcc/testsuite/gcc.c-torture/execute` | `917da9c6e019407c9d469455ad4c50c062470d6c` | GPL-3.0-or-later (`gcc-torture/COPYING3`) |
 | `rt/` | our runtime: start.S, link.ld, a tiny libc (rt.c, include/) | here | | |
 | `emit/` | emitter tests (run.sh) | here | | |
 | `vcc/` | our regression tests, one per bug found outside the kernel (`--suite vcc`; self-checking: exit 0 or `abort()`, output compared with clang's) | here | | |
 | `vas/` | assembler encodings checked against llvm-mc: `vtest vas-obj` | here | | |
 
-The files are vendored as they are (no local edits), so updating is a copy.
+The files are vendored as they are but for the first lines that say what is known to fail, or is skipped, and why.
 
 ## Why these two
 

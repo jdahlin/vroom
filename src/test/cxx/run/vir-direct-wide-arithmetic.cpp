@@ -1,4 +1,5 @@
 //% flags -fvir-cxx=only
+//% xfail when=os:darwin bug=T-darwin-vtest
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16
 extern "C" int printf(const char *, ...);

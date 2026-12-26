@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [ext:gnu_attributes] section on a member function declared in its class
 // (abseil's LowLevelAlloc::Alloc): the definition, in the class or out of
 // it, goes into that section.

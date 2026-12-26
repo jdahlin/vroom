@@ -334,6 +334,8 @@ struct Suite {
     int (*run)(const Host &, const Options &) = nullptr;
     bool probe =
         false; /* a child of another suite's test (s1-acceptance): `vtest` leaves it out */
+    /* why every case fails on macOS (a TODO.md item), where the suite compares against Linux's output */
+    const char *darwin_gap = nullptr;
     Suite *next = nullptr;
 };
 

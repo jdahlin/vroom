@@ -34,14 +34,10 @@ bool source_directives(const Host &h, const Options &o, Collector &collector,
                        const char *name, const char *path, const char *source,
                        struct DirectiveSpec *spec);
 
-/* a suite's skip table, NAME TAB drop|xfail|xfail@STAGE TAB REASON per line (# comments): next to its tests; xfail@STAGE (compile, link, load, exit, output, symbols, signal, timeout) covers a failure at that stage only */
-struct SkipEntry {
-    char *name = nullptr;
-    char *verb = nullptr;
-    char *why = nullptr;
-};
-void skip_table_read(const char *path, common::vector<SkipEntry> *table);
-const SkipEntry *skip_find(common::vector<SkipEntry> &table, const char *name);
+/* a fetched test's own copy in src/test/SUITE, if it has one, else PATH: tests that are not ours are not
+   edited where they were fetched, so one that is known to fail is copied, and the copy says why */
+char *marked_copy(const Host &h, const char *suite, const char *relative,
+                  char *path);
 
 char *work_directory(const Host &h);
 
@@ -55,12 +51,6 @@ Case &native_case_add(const Host &h, const Options &o, Collected *out,
                       bool plain_ok = false,
                       const common::vector<char *> *companions = nullptr,
                       bool lenient = true);
-/* the case for NAME applying the skip table (a drop is recorded, null; xfail marks the case) */
-Case *table_case_add(const Host &h, const Options &o, Collected *out,
-                     common::vector<SkipEntry> &table, const char *suite,
-                     const char *name, const char *path,
-                     const common::vector<char *> &flags,
-                     bool plain_ok = false);
 
 } // namespace vtest_suite
 #endif

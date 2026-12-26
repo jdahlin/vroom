@@ -255,11 +255,6 @@ class Collector
     {
         suite_drops_.push_back(text_dup(why));
     }
-    /* the suite's skip table (skip.tsv): a recipe test it names is dropped or marked xfail by collector_cases */
-    void skip_table(common::vector<SkipEntry> *table)
-    {
-        skips_ = table;
-    }
     FixtureSet &fixtures()
     {
         return fixtures_;
@@ -276,7 +271,6 @@ class Collector
                                const Options &, Collected *);
     common::vector<Test *> tests_;
     common::vector<char *> suite_drops_;
-    common::vector<SkipEntry> *skips_ = nullptr;
     FixtureSet fixtures_ = {};
     friend int collector_run(const char *, Collector &, InstanceJudge, void *,
                              const Options &, bool);

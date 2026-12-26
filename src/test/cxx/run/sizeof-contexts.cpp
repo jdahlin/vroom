@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 /* [expr.sizeof] and [expr.alignof] where a constant expression is needed
    ([expr.const]): array bounds, template arguments (type and non-type),
    default template arguments, noexcept-specifiers, enumerators,

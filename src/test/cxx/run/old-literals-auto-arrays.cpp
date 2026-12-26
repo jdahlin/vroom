@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // std: c++20
 // Character literals with hex and octal escapes ('\x1F' in json's get_token_string), const auto * from a T *
 // (localeconv()), and an aggregate's array member from its own braced list (std::array<char, 4> t = {{...}}).

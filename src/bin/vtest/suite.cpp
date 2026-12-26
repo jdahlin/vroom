@@ -448,59 +448,6 @@ struct AllSuite {
 
 } // namespace
 
-/* the known gaps of the arm64-apple-macos target (TODO.md T-darwin-vtest): a failure there counts as xfail, a pass is an
-   error, so the fix removes the row; whole suites that compare against Linux or clang output are in darwin_suite_gaps */
-struct DarwinGap {
-    const char *name;
-    const char *why;
-};
-constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
-    {.name = "cxx-run/array-cookies-sized", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/asm-labels", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/bit.cast-constant-class-array-wide",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/expr.new-array-value-initialized",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/ext-clang-builtin-thread-pointer",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/ext.gnu-inline-overloadable-address",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/file-scope-asm", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/gnu-complex-types", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/gnu-constructor-destructor", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/member-function-section", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/new-delete-arrays", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/old-literals-auto-arrays", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/packed-bases", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/packed-non-pod-layout", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/sizeof-contexts", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/sizeof-types", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vector-comparison-char-lanes", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vir-direct-builtin-leftovers", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vir-direct-fallbacks-types", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vir-direct-wide-arithmetic", .why = "T-darwin-vtest"},
-    {.name = "gcc/pr92904", .why = "T-darwin-vtest: signal 11"},
-    {.name = "tcc/108_constructor",
-     .why = "T-darwin-vtest: constructor order output"},
-    {.name = "tcc/73_arm64", .why = "T-darwin-vtest: signal 11"},
-    {.name = "tcc/85_asm-outside-function",
-     .why = "T-darwin-vtest: asm labels do not link"},
-    {.name = "inline/gcc/gcc.dg-ipa-ipa-pta-19",
-     .why = "T-darwin-vtest: signal 6"},
-    {.name = "abi/bitfield_layout",
-     .why =
-         "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
-});
-constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
-    {.name = "eh-lsda",
-     .why = "T-darwin-vtest: compares ELF .gcc_except_table"},
-    {.name = "cxx-debug-lines",
-     .why = "T-darwin-vtest: line rows of the Mach-O object"},
-    {.name = "cxx-depfile",
-     .why =
-         "T-darwin-vtest: the depfile text differs from clang's on this host"},
-});
-
 namespace
 {
 
@@ -1231,19 +1178,10 @@ int suite_main(int argc, char **argv)
             "libc, libgcc ...)");
     else
         suite->collect(host, o, &all);
-    if (!strcmp(host.os, "darwin")) {
-        for (int i = 0; i < std::ssize(all.cases); i++) {
-            Case &c = all.cases[i];
-            if (c.xfail)
-                continue;
-            for (const DarwinGap &g : darwin_gaps)
-                if (!strcmp(g.name, c.name))
-                    c.xfail = text_dup(g.why);
-            for (const DarwinGap &g : darwin_suite_gaps)
-                if (!strcmp(g.name, suite->name))
-                    c.xfail = text_dup(g.why);
-        }
-    }
+    if (suite->darwin_gap && !strcmp(host.os, "darwin"))
+        for (Case &c : all.cases)
+            if (!c.xfail)
+                c.xfail = text_dup(suite->darwin_gap);
     /* the suite's cases are the tests of a Collector like any other suite's: one declaration of each id (a duplicate is a
        collection error), the same expansion that `--collect-only` and the run archive list */
     common::vector<Instance> instances;

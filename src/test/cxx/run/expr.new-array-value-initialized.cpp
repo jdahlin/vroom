@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [expr.new]: an array new with () or {} value-initializes each element
 // ([dcl.init]/8, /11), for a constant bound and one computed at run time.
 // The storage is filled before, so that zeros are the initialization's.

@@ -712,15 +712,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             common::vector<char *> flags;
             for (const char *f : r.native_flags)
                 flags.push_back(axis_substitute(f, instance));
-            if (collector.skips_)
-                made = table_case_add(host, o, out, *collector.skips_, suite,
-                                      instance.id, source, flags, r.plain_ok);
-            else
-                made = &native_case_add(host, o, out, suite, instance.id,
-                                        source, flags, r.hosted, r.plain_ok,
-                                        &r.companions, !r.strict);
-            if (!made)
-                continue;
+            made = &native_case_add(host, o, out, suite, instance.id, source,
+                                    flags, r.hosted, r.plain_ok, &r.companions,
+                                    !r.strict);
             for (const Test::ExtraSource &e : r.extras) {
                 common::vector<char *> all;
                 c_native_flags(host, o, &all, false);

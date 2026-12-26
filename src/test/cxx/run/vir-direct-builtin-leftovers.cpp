@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 /* [ext:gnu_library_builtins], [ext:clang_builtin_functions],
    [ext:clang_atomic]: builtins with run-time operands, which the direct VIR
    builder makes itself */

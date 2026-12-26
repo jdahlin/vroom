@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 /* cxx-run-requires: os!=windows */
 /* (clang has no __builtin_thread_pointer on Windows) */
 /* [ext:clang_builtin_functions] __builtin_thread_pointer(): the thread
