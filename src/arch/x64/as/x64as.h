@@ -59,6 +59,17 @@ VPRIV int x64_raw(as::Context *a, const uint8_t *b, int n);
 VPRIV int x64_cc(const char *s);
 VPRIV int sfxsize(char c);
 VPRIV int opsize(const as::XOp *o);
+/* the refusal of operands an instruction has no form for */
+VPRIV int x64_operands_refused(as::Context *a);
+/* whether o is a general register of that many bytes */
+VPRIV bool x64_is_general(const as::XOp *o, int size);
+/* ... or memory: o as a ModRM.rm operand (a bare expression is an address) */
+VPRIV bool x64_general_or_memory(as::XOp *o, int size);
+/* whether o is a register of an SSE instruction: an mm register for cls XrMm,
+   for XrXmm an xmm one, or a ymm one where a VEX form is derived from it */
+VPRIV bool x64_is_sse_register(const as::Context *a, const as::XOp *o, int cls);
+/* ... or memory */
+VPRIV bool x64_sse_or_memory(const as::Context *a, as::XOp *o, int cls);
 VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k);
 VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d);
 VPRIV int rex8(const as::XOp *o);

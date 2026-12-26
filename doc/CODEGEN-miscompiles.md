@@ -58,11 +58,30 @@ Template:
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-26 x86-64 assembler: a register of another class or width taken by its number
+- **Symptom**: in `.s` files and inline asm.  Lines clang refuses were encoded with the register's number: `movl %xmm0,%eax` as
+  `movl %eax,%eax`, `addl %rax,%eax` as `addl %eax,%eax`.  Valid lines were encoded as another instruction: `movsw %ax,%eax`,
+  `movsb (%rbx),%eax` and `movsl %eax,%rax` as string instructions, `pmovmskb %mm1,%eax` and `pextrw`/`pinsrw` with an mm
+  register as their xmm forms, `imulb %sil` and `cmpxchgb %al,%sil` as `%dh`, `xchgl %eax,%eax` as a nop (which does not clear
+  the upper half of `%rax`), `lodsb %gs:(%rsi)` without its segment, `sldt %ax` and `smsw %rax` at another width.
+- **Reduced**: `__asm__("movsw %w1, %k0" : "=r"(y) : "r"(x));`
+- **Root cause**: the encoders read `reg` of an operand and assumed its class and size from the mnemonic; each form had to ask
+  for itself, and most did not.  A name both a string instruction and a sign extension has was decided without its operands.
+- **Why nothing caught it**: `vas-obj` compares valid files, and none had these forms; compilers do not emit them.  Nothing gave
+  the assembler lines that are wrong.
+- **Fix and test**: the operand checks in `src/arch/x64/as/`; `vas/x86-refused.s` (120 of its lines were taken before) and
+  `vas-obj/x86-register-forms.s` (the assembler before it fails on it).  Measured against `llvm-mc` on 2.2 million generated
+  and mutated lines: of about 68,000 that only vcc took, the branches without `*` are left, which GNU as takes, and the
+  `vcvtpd2ps (%rbx),%xmm1` family, whose memory operand has no width.
+- **Class**: a value's representation known only to some of its readers.
+- **Structure**: instruction rows that name each operand's class and width, as `vexforms.h` does for EVEX, matched in one place.
 
 ### 2026-12-26 A tied asm input that is a struct or an __int128: its address in the register
 - **Symptom**: C, every level, both targets: an input `"0"(x)` where `x` is a struct or union of up to 8 bytes gives the asm
