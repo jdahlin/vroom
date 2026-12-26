@@ -550,14 +550,16 @@ static bool in_templated_class(Function member)
    it; any other function from the last declaration there was when it, a
    template's specialization, was made */
 static void keep_declarator(Context &context, Function function,
-                            SyntaxElement declaration)
+                            SyntaxElement declaration, bool definition)
 {
     if (!context.kept_declaration(function.where()))
         context.keep_declaration(function.where(),
-                                 context.kept_syntax(declaration, true));
+                                 context.kept_syntax(declaration, true),
+                                 definition);
     else if (!in_templated_class(function))
         context.keep_redeclaration(function.where(),
-                                   context.kept_syntax(declaration, true));
+                                   context.kept_syntax(declaration, true),
+                                   definition);
 }
 
 void keep_function_declarator(Context &context, Function function,
@@ -568,13 +570,13 @@ void keep_function_declarator(Context &context, Function function,
     if (!function.is_templated() && !context.scope().is_templated() &&
         !FunctionDefinition(definition).function_body().defaulted())
         return;
-    keep_declarator(context, function, definition);
+    keep_declarator(context, function, definition, true);
 }
 
 void keep_template_declarator(Context &context, Function pattern,
                               SyntaxElement declaration)
 {
-    keep_declarator(context, pattern, declaration);
+    keep_declarator(context, pattern, declaration, false);
 }
 
 void keep_member_declarator(Context &context, Function member)

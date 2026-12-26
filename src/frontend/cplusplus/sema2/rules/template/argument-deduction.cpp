@@ -2066,6 +2066,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
+    context.specialization_made(made);
     /* [class.access]/1: a member template's specialization has its access */
     if (of.scope().kind() == ScopeKind::Class)
         context.member_accessed(made, Declaration(of).member_access(),

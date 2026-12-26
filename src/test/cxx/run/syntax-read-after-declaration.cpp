@@ -235,6 +235,67 @@ template <class T> C early::in_namespace(T, int)
     return __PRETTY_FUNCTION__;
 }
 
+/* a member template of a class nested in a class: its own declaration is
+   kept, not the member-declaration of the nested class around it */
+template <class T> struct Outer {
+    struct Nested {
+        template <class U> C inside(U)
+        {
+            return __PRETTY_FUNCTION__;
+        }
+        template <class U> C outside(U, I);
+        template <class U> Nested(U, C *out)
+        {
+            *out = __PRETTY_FUNCTION__;
+        }
+        template <class U> operator U()
+        {
+            converted = __PRETTY_FUNCTION__;
+            return U();
+        }
+        C converted;
+    };
+};
+template <class T>
+template <class U>
+C Outer<T>::Nested::outside(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+struct OrdinaryOuter {
+    struct Nested {
+        template <class U> C member(U, I);
+        C call()
+        {
+            return member(1, 1);
+        }
+    };
+};
+template <class U> C OrdinaryOuter::Nested::member(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+/* [impl.clang] a specialization a template's body names is spelled from
+   the declaration that body's lookup found: the last one before the body */
+template <class T> C found_defined(T, I)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C finds_defined(T t)
+{
+    return found_defined(t, 1);
+}
+template <class T> C found_defined(T, J);
+template <class T> C found_declared(T, I);
+template <class T> C finds_declared(T t)
+{
+    return found_declared(t, 1);
+}
+template <class T> C found_declared(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+
 int main()
 {
     Outside o;
@@ -267,5 +328,11 @@ int main()
     printf("%s\n%s\n%s\n", Early().call(), use_outside(),
            Early::outside('c', 1));
     printf("%s\n%s\n", use_namespace(), early::in_namespace('c', 1));
+    C made = "";
+    Outer<int>::Nested nested(1, &made);
+    printf("%s\n%s\n%s\n", nested.inside(1), nested.outside(1, 1), made);
+    (void)static_cast<long>(nested);
+    printf("%s\n%s\n", nested.converted, OrdinaryOuter::Nested().call());
+    printf("%s\n%s\n", finds_defined(1), finds_declared('c'));
     return 0;
 }
