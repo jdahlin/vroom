@@ -667,6 +667,11 @@ bool Expression::identifies_dynamic_type() const
         .identified.evaluated;
 }
 
+bool Expression::identifies_guid() const
+{
+    return home->expressions[slot].of(ExpressionKind::TypeId).identified.guid;
+}
+
 Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]

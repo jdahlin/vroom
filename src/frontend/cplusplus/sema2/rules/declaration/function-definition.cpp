@@ -244,6 +244,12 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
             LinkageRules(context).c_redefinition(meaning->id, *function);
         !one)
         return one.failure();
+    /* [ext:microsoft_declspec] (clang's words) */
+    if (context.is_windows() && !function->is_inline() &&
+        meaning->effects.symbol.asks(SymbolRequest::Imported))
+        return context.ill_formed(meaning->id, "ext:microsoft_declspec",
+                                  "dllimport cannot be applied to non-inline "
+                                  "function definition");
     /* [ext:gnu_library_builtins]: a builtin of clang's headers is not the
        program's to define (they define some of them static) */
     if (function->header_instruction() != X86Operation::None &&

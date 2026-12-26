@@ -711,6 +711,11 @@ bool SourceReader::is_windows() const
            tokens.files.behavior.pointer_width;
 }
 
+bool SourceReader::is_imported(Declaration declared) const
+{
+    return is_windows() && declared.asks(SymbolRequest::Imported);
+}
+
 bool SourceReader::exceptions() const
 {
     return tokens.files.behavior.exceptions;

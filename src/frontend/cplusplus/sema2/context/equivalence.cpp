@@ -309,7 +309,8 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
                     equivalent_operands(context, a, b));
     case ExpressionKind::TypeId:
         if (a.identified_object().has_value() !=
-            b.identified_object().has_value())
+                b.identified_object().has_value() ||
+            a.identifies_guid() != b.identifies_guid())
             return Equivalence::Different;
         if (a.identified_object())
             return both(types, equivalent_operands(context, a, b));

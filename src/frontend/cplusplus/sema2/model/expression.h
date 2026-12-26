@@ -716,6 +716,8 @@ class Expression : public Handle<ExpressionIndex>
     Type identified_type() const;
     Optional<Expression> identified_object() const;
     bool identifies_dynamic_type() const;
+    /* ... __uuidof of a dependent operand, not typeid */
+    bool identifies_guid() const;
     /* a node `new (context)` just made (context/expression-nodes.h),
        appended to the table */
     Expression(const ExpressionNode *made);

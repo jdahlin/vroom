@@ -1135,6 +1135,8 @@ enum class ExtensionKeyword : uint8_t {
     Declspec,
     /* [ext:microsoft_unaligned] __unaligned, _unaligned */
     Unaligned,
+    /* [ext:microsoft_uuidof] __uuidof, _uuidof */
+    Uuidof,
     /* [ext:clang_ptrauth_qualifier] __ptrauth */
     Ptrauth,
     /* [ext:microsoft_seh] __try, __finally, __leave (and their _
@@ -1767,6 +1769,8 @@ class Parser
     NodeIndex clang_generic_selection();
     /* ---- ext/clang/source-location.cpp: __builtin_source_location() */
     NodeIndex clang_source_location_expression();
+    /* ---- ext/microsoft/uuidof.cpp: __uuidof(T), __uuidof(e) */
+    NodeIndex microsoft_uuidof_expression();
     /* ---- ext/gnu/typeof.cpp: typeof(e), typeof(T) */
     NodeIndex gnu_typeof_specifier();
     /* ---- ext/clang/atomic.cpp: _Atomic(T) */

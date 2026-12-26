@@ -2508,6 +2508,12 @@ inline SyntaxElement location_builtin(ClangSourceLocationExpression written)
     return written[0];
 }
 
+/* [ext:microsoft_uuidof]: the type-id or expression, a token alone too */
+inline SyntaxElement uuidof_operand(MicrosoftUuidofExpression written)
+{
+    return written[2];
+}
+
 /* [ext:clang_convertvector]: the assignment-expression, a token alone
    too */
 inline SyntaxElement converted_vector(ClangConvertvectorExpression written)

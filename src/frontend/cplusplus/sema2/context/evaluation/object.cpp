@@ -1705,12 +1705,19 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
             variable.is_thread_local() ||
             variable.scope().kind() == ScopeKind::FunctionParameters)
             return violated(Violation::PointerToVariable, at, variable);
+        /* [impl.clang]: the loader knows where an imported one is (a
+           template argument only names it) */
+        if (in_initializer && context.is_imported(variable))
+            return violated(Violation::PointerToVariable, at, variable);
         return value(a);
     }
     case Base::Function: {
         Function f = *context.declaration(a.declaration()).as_function();
         if (f.constexpr_kind() == ConstexprKind::Consteval)
             return stated(at, "pointer to a consteval declaration is not a "
+                              "constant expression");
+        if (in_initializer && context.is_imported(f))
+            return stated(at, "the address of an imported function is not a "
                               "constant expression");
         return value(a);
     }

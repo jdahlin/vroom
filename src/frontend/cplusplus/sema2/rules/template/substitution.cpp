@@ -439,6 +439,9 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
             auto made = expression(*object);
             if (!made)
                 return made.failure();
+            if (pattern.identifies_guid())
+                return ExpressionRules(context).guid_of(at, made->type(),
+                                                        *made);
             auto identity =
                 ExpressionRules(context).typeid_value(at, made->type(), *made);
             if (!identity || !identity->identifies_dynamic_type())
@@ -456,6 +459,8 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
         return context.ill_formed(at, "temp.inst",
                                   "a type invalid with the template's "
                                   "arguments");
+    if (pattern.identifies_guid())
+        return ExpressionRules(context).guid_of(at, **identified, none_value);
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
 }
 

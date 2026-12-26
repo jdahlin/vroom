@@ -180,6 +180,7 @@ enum class SymbolRequest : uint16_t {
 /* those only a function takes */
 inline constexpr uint16_t function_requests = static_cast<uint16_t>(
     ~(static_cast<unsigned>(SymbolRequest::Retain) |
+      static_cast<unsigned>(SymbolRequest::Imported) |
       static_cast<unsigned>(SymbolRequest::Excluded) |
       static_cast<unsigned>(SymbolRequest::Unavailable) |
       static_cast<unsigned>(SymbolRequest::Uninitialized) |
@@ -286,6 +287,9 @@ struct SymbolAttributes {
     /* [ext:microsoft_declspec] empty_bases: a class's bases of no bytes lie at
        its start */
     bool empty_bases = false;
+    /* [ext:microsoft_declspec] uuid("..."): a class's or enumeration's; and
+       of the object __uuidof names: the symbol of the GUID's object */
+    Optional<Name> guid;
     /* [dcl.attr.nouniqueaddr]: a non-static data member's */
     bool no_unique_address = false;
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
@@ -404,6 +408,8 @@ struct SymbolAttributes {
         if (other.displacement != ConstructionDisplacement::Unsaid)
             displacement = other.displacement;
         empty_bases = empty_bases || other.empty_bases;
+        if (other.guid)
+            guid = other.guid;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
         if (other.signs_vtable)

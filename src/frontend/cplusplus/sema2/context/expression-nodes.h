@@ -1340,17 +1340,19 @@ struct ThrowNode : ExpressionNode {
 /* [expr.typeid]/1: "The result of a typeid expression is an lvalue of
    static type const std::type_info" (`information`): of `identified`, or
    of the dynamic type of `object` when `dynamic` (in a template also an
-   `object` whose type is dependent) */
+   `object` whose type is dependent); [ext:microsoft_uuidof] `guid`: in a
+   template, __uuidof of a dependent operand (`information`: const _GUID) */
 struct TypeIdentity : ExpressionNode {
     template <class At>
     TypeIdentity(At at, Type information, Type identified,
-                 Optional<Expression> object, bool dynamic)
+                 Optional<Expression> object, bool dynamic, bool guid = false)
         : ExpressionNode(
               at, information, ValueCategory::Lvalue, ExpressionKind::TypeId,
               {.identified = {.type = identified.stored(),
                               .operand = {},
                               .of_expression = static_cast<bool>(object),
-                              .evaluated = dynamic}})
+                              .evaluated = dynamic,
+                              .guid = guid}})
     {
         if (object)
             record.payload.identified.operand = object->index();

@@ -815,6 +815,23 @@ void Mangler::requires_expression(Expression e)
     writer.write(itanium::Terminal::EEnd);
 }
 
+/* [impl.clang]: __alignof__ and __uuidof, vendor extended expressions: u
+   <source-name>, the operand (a type, or X <expression> E), E */
+void Mangler::vendor_operator(const char *name, Optional<Expression> operand,
+                              Type of)
+{
+    writer.write(itanium::Terminal::UVendorType);
+    writer.source_name(name);
+    if (operand) {
+        writer.write(itanium::Terminal::XTemplateArgExpression);
+        expression(*operand);
+        writer.write(itanium::Terminal::EEnd);
+    } else {
+        type(of);
+    }
+    writer.write(itanium::Terminal::EEnd);
+}
+
 /* "<expression> ::= sz <expression>  # sizeof (expression)", st <type>
    of a type-id, az and at alignof's; [impl.clang]: one that depends on
    nothing is its value, a <expr-primary> */
@@ -838,19 +855,8 @@ void Mangler::measured(Expression e)
             type(e.measured_type());
         return;
     }
-    /* [impl.clang]: __alignof__ a vendor extended expression,
-       u11__alignof__ and its operand (a type, or X <expression> E), E */
     if (e.spelled_vendor_alignof()) {
-        writer.write(itanium::Terminal::UVendorType);
-        writer.source_name("__alignof__");
-        if (operand) {
-            writer.write(itanium::Terminal::XTemplateArgExpression);
-            expression(*operand);
-            writer.write(itanium::Terminal::EEnd);
-        } else {
-            type(e.measured_type());
-        }
-        writer.write(itanium::Terminal::EEnd);
+        vendor_operator("__alignof__", operand, e.measured_type());
         return;
     }
     if (operand) {
@@ -1127,6 +1133,11 @@ void Mangler::expression(Expression e)
     }
     /* "<expression> ::= ti <type>  # typeid (type)", "::= te <expression>" */
     case ExpressionKind::TypeId:
+        if (e.identifies_guid()) {
+            vendor_operator("__uuidof", e.identified_object(),
+                            e.identified_type());
+            return;
+        }
         if (auto object = e.identified_object()) {
             writer.write(itanium::Terminal::TeTypeidExpression);
             expression(*object);
