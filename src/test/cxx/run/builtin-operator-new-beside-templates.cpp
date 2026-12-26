@@ -1,7 +1,7 @@
 /* cxx-run-flags: -std=c++20 */
 /* [ext:clang_builtin_operator_new]: the usual functions are found beside operator templates */
-void operator delete(void *, unsigned long);
-void *operator new(unsigned long);
+void operator delete(void *, __SIZE_TYPE__);
+void *operator new(__SIZE_TYPE__);
 struct Arena {
 };
 template <class T> void operator delete(void *, T *, int) {}

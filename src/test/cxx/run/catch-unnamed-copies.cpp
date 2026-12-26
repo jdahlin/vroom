@@ -1,4 +1,6 @@
 /* cxx-run-flags: -fexceptions */
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 /* [except.handle]/15, [impl.clang]: an exception caught by value is copied and destroyed though the handler gives it no
    name, however objects of its class are passed to functions */
 extern "C" int printf(const char *, ...);

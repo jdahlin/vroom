@@ -1218,6 +1218,14 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:microsoft_calling_convention]: `a` is __ptr32, where a pointer can be
+   of 4 bytes */
+static bool narrows_pointer(Context &context, const syntax::SyntaxAttribute &a)
+{
+    return !a.other && context.has_narrow_pointers() &&
+           context.spells(a.name, "__ptr32");
+}
+
 Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                   AttributeSubject subject,
                   Optional<AttributeEffects &> effects)
@@ -1237,6 +1245,14 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (the parser keeps a calling convention in a declarator as a GNU
        specifier of its own) */
     if (is_convention_or_nullability(a.name)) {
+        /* (a parameter's are asked for again, once its pointer has taken
+           it) */
+        if (effects && narrows_pointer(context, a) &&
+            (effects->narrow ||
+             (subject == AttributeSubject::Type && effects->sizes_only))) {
+            effects->narrow = true;
+            return done;
+        }
         auto convention = calling_convention(context, a.name);
         if (!convention)
             return convention.failure();
@@ -1331,9 +1347,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                                       "'msvc::constexpr' attribute only "
                                       "applies to {}",
                                       r.applies_to);
-        if (!context.is_windows())
-            return done;
-        break;
+        /* (a call of one in a constant expression is refused as any
+           function's that is not constexpr) */
+        if (effects)
+            effects->microsoft_constexpr = a.name;
+        return done;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
     case AttributeMeaning::NoDebug:
@@ -1508,7 +1526,8 @@ struct FindMadeType {
     void operator()(const syntax::SyntaxAttribute &a)
     {
         auto rule = attribute_rule(context, a);
-        found = found || (rule && makes_type(*rule));
+        found =
+            found || (rule && makes_type(*rule)) || narrows_pointer(context, a);
     }
 };
 

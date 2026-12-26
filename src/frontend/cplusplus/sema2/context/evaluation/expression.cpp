@@ -85,6 +85,15 @@ Evaluated Evaluator::conversion(Expression e)
         return violated(Violation::ReinterpretCast, e);
     /* (the member it designates is known by its declaration: a
        reinterpret_cast changes the class it is a member of) */
+    /* (a null pointer constant, which any pointer is made of, aside) */
+    if (e.type().changes_width(e.operand().type()) &&
+        e.conversion() != ConversionKind::NullPointer &&
+        e.conversion() != ConversionKind::ToVoid) {
+        if (!prvalue(e.operand()))
+            return {};
+        return unsupported(e.where(), "ext:microsoft_calling_convention",
+                           "a conversion of a __ptr32 pointer");
+    }
     if (e.written_cast() == WrittenCast::Reinterpret &&
         e.operand().type().as_member_pointer())
         return violated(Violation::ReinterpretCast, e);

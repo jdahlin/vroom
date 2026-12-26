@@ -2,7 +2,7 @@
    [[gnu::pure]] and [[gnu::const]] before the declaration, default
    visibility, and clang's noescape on a parameter ([dcl.fct]/3), none of
    which changes the code vcc generates */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 [[__gnu__::__pure__]] __attribute__((__visibility__("default"))) size_t
 hash_memory(__attribute__((noescape)) const void *, size_t) noexcept;
 [[gnu::const]] int twice(int) noexcept;

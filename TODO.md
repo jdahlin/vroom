@@ -287,15 +287,28 @@ by its effect, whoever found it and however sure it is.
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
   names that are refused.  Of Microsoft's library `<cstdio>` and `<cstring>` compile; `<type_traits>` does not (a partial
   specialization per calling convention, `__vectorcall`, is one of the same type here) and `<vector>`, `<string>`,
-  `<memory>` need `[[msvc::constexpr]]`.  The static variables of some blocks have clang's
+  `<memory>` declare constructors with a calling convention before the name (`__thiscall _Lockit();`), which is refused as a
+  missing type.  The static variables of some blocks have clang's
   names, not cl's, so objects of the two compilers have one each: in a function template cl counts neither an `if constexpr`
   nor its discarded branch (`t<char>`'s in `if constexpr (sizeof(T) == 1) { static int a = f(); }` is in block `?2`, here
   `?4`), and it numbers those of and after `while`, `do` and range-based `for` otherwise (`block-scope.cpp`);
   the static variables of a lambda in an inline member function have two names too (clang's as well), and the bits of a
   function's `thread_local` guard differ where cl takes an initializer for dynamic that is not, as `(int)sizeof(T3)+(true?1:mk(1))`
   and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
+  A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
+  but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
+  away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
+  built in, so a program that calls one does not link.  A plain `<windows.h>`, without
+  `WIN32_LEAN_AND_MEAN`, is refused: `__declspec(dllimport)` on a typedef (`wincrypt.h:22394`) and on any variable
+  (`winscard.h:71`), and `__uuidof` in the inline members of `unknwnbase.h`, `objidlbase.h` and `servprov.h`.
+  `static` after a declaration that is not is accepted of a function at namespace scope, not of a template, a variable, or
+  a function first declared by a friend or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
+  and a `musttail` call with a class in memory are refused.
+  In `runtime/seh-handler.c`: `__uncaught_exceptions()` stays one too high once a foreign exception (an access violation)
+  has left a destructor that ran during unwinding, and an object rethrown with `throw;` that only a `__except` then
+  catches is never destroyed (cl's is).
   *Validate:* the tests of `289b103f21`: `src/test/cxx/target`,
-  `asm-shape/x64-windows-long-double-libcalls.cpp`; the cross jobs of `msvc.yml`; in `src/tests.cmake` the
+  `asm-shape/x64-windows-long-double-libcalls.cpp`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
@@ -373,7 +386,7 @@ by its effect, whoever found it and however sure it is.
   "fetch-testsuites" becomes SKIPPED and the exit status is 0 (`suite.cpp`; `vtest --tests` is not affected); nine suites
   return 0 instead of 77 on a host they cannot run on; tests with PASS_REGULAR_EXPRESSION ignore the exit status.
 - [ ] **R24-50 Tests that never run in CI**: gcc-dg and gcc-execute (no workflow fetches the gcc suite), sema2-run,
-  sema2-claims, vir-diff, the package tests, the runtime library, and the MSVC cross, run and judge jobs (`if: false`).
+  sema2-claims, vir-diff, the package tests, and the runtime library.
   `win64.yml` is off and names a preset and scripts that do not exist.  From the second run a package test passes without
   using the new v++, since vcpkg skips a port that is already installed.  External suites without a runner: libc-test,
   csmith, yarpgen, kefir, clang's -verify tests.

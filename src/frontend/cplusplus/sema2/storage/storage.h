@@ -1424,6 +1424,9 @@ struct Storage {
     Table<RareFunctionIndex, RareFunctionRecord> rare_functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
+    /* [ext:microsoft_calling_convention]: a type of a __ptr32 pointer was
+       made: what CvQualifiers::narrow stands for */
+    bool narrow_pointers = false;
     /* [ext:microsoft_declspec]: a property: its type and its accessors'
        names (none: not given) */
     struct PropertyRecord {

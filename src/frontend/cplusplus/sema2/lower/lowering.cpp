@@ -33,6 +33,8 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
 {
     /* [ext:clang_atomic]: an atomic value is its T's */
     type = type.atomic_value();
+    if (type.is_narrow_pointer())
+        return none_value;
     /* [basic.fundamental]/14: std::nullptr_t has a pointer's size */
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
@@ -2115,7 +2117,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     abi_signature(shape, abi);
     if (abi.described != Described::Whole) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
-        return b.integer(vir::Type::I32, 0);
+        return no_value(e.type(), b);
     }
     bool has_result = abi.has_result;
     Passed &result = abi.result;
@@ -2507,6 +2509,12 @@ Symbol Lowering::function_symbol(Function f)
     if (auto builtin = f.builtin_descriptor();
         builtin && !f.symbol_attributes().asm_label) {
         const char *library = builtin->library;
+        /* ([impl.clang]: Microsoft's library has these two inline, in
+           <math.h>, and a long double there is a double) */
+        if (context.microsoft_layout() && !strcmp(library, "ceill"))
+            library = "ceil";
+        else if (context.microsoft_layout() && !strcmp(library, "floorl"))
+            library = "floor";
         Symbol made = back_end.library_function(library);
         symbols[f.index()] = made;
         return made;
@@ -2785,7 +2793,7 @@ Value Lowering::loaded(Expression e, FunctionBuilder &b)
     Optional<Scalar> scalar = scalar_of(e.type());
     if (!scalar) {
         refuse(e.where(), "conv.lval", "reading an object of this type");
-        return b.integer(vir::Type::I32, 0);
+        return no_value(e.type(), b);
     }
     /* [basic.def.odr]/4: o.v, v a static data member usable in constant
        expressions, needs no object v */

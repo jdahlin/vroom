@@ -3,7 +3,7 @@
 // here); only the call of the candidate chosen checks it.  The pair
 // overloads win over the template ones ([over.match.best]/2.4: LLVM's
 // DenseMap::insert({key, size}) beside its DenseMapPair overloads).
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 template <class K, class V> struct pair {
     K first;

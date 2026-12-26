@@ -1,4 +1,6 @@
 /* cxx-run-flags: -std=c++20 */
+/* cxx-run-requires: os!=windows */
+/* (libgcc's function) */
 /* [ext:gnu_builtins]: __builtin___clear_cache, and the library function of the name declared by hand */
 extern "C" void __clear_cache(void *, void *);
 int main()

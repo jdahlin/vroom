@@ -11,7 +11,7 @@
             __builtin_abort();                                                 \
     } while (0)
 
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 namespace std {
 inline namespace __1 {

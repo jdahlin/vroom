@@ -181,9 +181,13 @@ Analysed<Type> in_address_space(Context &context,
         return context.ill_formed(asked.at, subclause,
                                   "address space is larger than the maximum "
                                   "supported (8388580)");
-    if (value->low >= CvQualifiers::spaces)
+    if (value->low > CvQualifiers::spaces)
         return context.not_yet(asked.at, subclause,
                                "an address space of a number above 14");
+    if (context.has_narrow_pointers() && value->low == CvQualifiers::spaces)
+        return context.not_yet(asked.at, subclause,
+                               "address space 14 where a pointer can be "
+                               "__ptr32");
     auto space = static_cast<uint8_t>(value->low + 1);
     uint8_t already = type.element_type().qualifiers().space;
     if (already && already != space)

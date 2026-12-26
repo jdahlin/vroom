@@ -14,14 +14,14 @@ Set-Location $Work
 Get-ChildItem $Work\msvc -Filter *.obj | ForEach-Object { $_.FullName } | Set-Content objs.rsp
 $libs = "msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib user32.lib advapi32.lib ws2_32.lib oldnames.lib shell32.lib ole32.lib dbghelp.lib $Work\msvc\libvccrt.a" -split ' '
 $link = (Get-Command link.exe).Source
-& $link /nologo /OUT:$Out /SUBSYSTEM:CONSOLE /STACK:67108864 /OPT:REF /MAP:vxx-self.map /FORCE:UNRESOLVED '@objs.rsp' @libs > link.log 2>&1
+& $link /nologo /OUT:$Out /SUBSYSTEM:CONSOLE /STACK:67108864 /OPT:REF /MAP:vxx-self.map '@objs.rsp' @libs > link.log 2>&1
 Get-Content link.log -TotalCount 60
 if (Test-Path $Out) { "linked: $((Get-Item $Out).Length) bytes" } else { "LINK FAILED"; exit 1 }
 if ($Vlink) {
     # (Import-Vcvars left the SDK's LIB in the environment)
     $libdirs = ($env:LIB -split ';' | Where-Object { $_ }) | ForEach-Object { "/LIBPATH:$_" }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    & $Vlink /nologo /OUT:vxx-self-vlink.exe /SUBSYSTEM:CONSOLE /STACK:67108864 /OPT:REF /MAP:vxx-self-vlink.map /FORCE:UNRESOLVED $libdirs "@objs.rsp" @libs 2>&1 | Select-Object -First 30
+    & $Vlink /nologo /OUT:vxx-self-vlink.exe /SUBSYSTEM:CONSOLE /STACK:67108864 /OPT:REF /MAP:vxx-self-vlink.map $libdirs "@objs.rsp" @libs 2>&1 | Select-Object -First 30
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path vxx-self-vlink.exe)) { "vlink failed (exit $LASTEXITCODE)"; exit 1 }
     "vlink: $($sw.Elapsed.TotalSeconds) s, $((Get-Item vxx-self-vlink.exe).Length) bytes"
     & .\vxx-self-vlink.exe --version 2>&1 | Select-Object -First 2

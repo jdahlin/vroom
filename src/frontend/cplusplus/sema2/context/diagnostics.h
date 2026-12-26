@@ -171,6 +171,15 @@ class Diagnostics : public SourceReader
         extension_warning(at, group, message.text());
     }
     template <typename... Arguments>
+    void pedantic_extension(Location at, const char *group, const char *pattern,
+                            const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        pedantic_extension(at, group, message.text());
+    }
+    template <typename... Arguments>
     Checked extension_error(Location at, const char *group, const char *pattern,
                             const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)

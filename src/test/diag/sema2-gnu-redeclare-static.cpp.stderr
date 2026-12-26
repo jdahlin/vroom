@@ -1,0 +1,4 @@
+sema2-gnu-redeclare-static.cpp:4:13: error: a static declaration after a non-static one [dcl.stc]
+    4 | static void f(int)
+      |             ^
+1 error generated.

@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 // an argument the callee destroys, then a later argument that throws: the
 // caller destroys the first one
 //% flags -fexceptions
