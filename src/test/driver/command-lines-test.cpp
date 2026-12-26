@@ -365,6 +365,28 @@ void rust_sysroot()
     }
 }
 
+/* -fsanitize=array-bounds where nothing is checked says so */
+void unchecked_bounds()
+{
+    const char *said = "warning: -fsanitize=array-bounds checks nothing";
+
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", "a.c"}) == 0);
+    CHECK(contains("messages", said));
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fsanitize-trap=undefined",
+               "a.c"}) == 0);
+    CHECK(contains("messages", said));
+    for (const char *trap :
+         {"-fsanitize-trap", "-fsanitize-trap=all",
+          "-fsanitize-trap=array-bounds", "-fsanitize-undefined-trap-on-error"}) {
+        CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", trap,
+                   "a.c"}) == 0);
+        CHECK(!contains("messages", "warning"));
+    }
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fno-sanitize=array-bounds",
+               "a.c"}) == 0);
+    CHECK(!contains("messages", "warning"));
+}
+
 } // namespace
 
 /* the page of a unit's diagnostics, with one and with none */
@@ -403,28 +425,6 @@ static void precompiled_header()
     CHECK(run({"-std=c++20", "-DM=7", "-DN=1", "-include-pch", "q.pch", "-c", "q.cpp", "-o", "x.o"}) == 0);
     CHECK(run({"-x", "c-header", "p.h", "-o", "p.pch"}) == 0);
     CHECK(run({"-DM=7", "-include-pch", "p.pch", "-c", "p.c", "-o", "x.o"}) == 0);
-}
-
-/* -fsanitize=array-bounds where nothing is checked says so */
-void unchecked_bounds()
-{
-    const char *said = "warning: -fsanitize=array-bounds checks nothing";
-
-    CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", "a.c"}) == 0);
-    CHECK(contains("messages", said));
-    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fsanitize-trap=undefined",
-               "a.c"}) == 0);
-    CHECK(contains("messages", said));
-    for (const char *trap :
-         {"-fsanitize-trap", "-fsanitize-trap=all",
-          "-fsanitize-trap=array-bounds", "-fsanitize-undefined-trap-on-error"}) {
-        CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", trap,
-                   "a.c"}) == 0);
-        CHECK(!contains("messages", "warning"));
-    }
-    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fno-sanitize=array-bounds",
-               "a.c"}) == 0);
-    CHECK(!contains("messages", "warning"));
 }
 
 int main(int argc, char **argv)
