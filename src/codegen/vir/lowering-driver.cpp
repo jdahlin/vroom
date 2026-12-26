@@ -7,7 +7,7 @@
 namespace codegen
 {
 
-/* callee k (a symbol's address) returns twice: setjmp headers do not universally attach returns_twice to their declaration */
+/* callee k (a symbol's address) returns twice */
 VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee)
 {
@@ -20,14 +20,7 @@ VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
     s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
-           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
-                                 "setjmp") ||
-           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
-                                 "_setjmp") ||
-           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
-                                 "sigsetjmp") ||
-           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
-                                 "__sigsetjmp");
+           codegen_name_returns_twice(SymbolInfo::of(c, s, false).name_id);
 }
 
 /* the edits at position pos, from *ei on */

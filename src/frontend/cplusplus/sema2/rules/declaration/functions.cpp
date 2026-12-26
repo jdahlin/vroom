@@ -491,7 +491,8 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
         std::string_view name(spelled, length);
         if (name == "__va_start" && context.microsoft_layout())
             declared.mark_library_builtin(context, BuiltinId::VaStart);
-        if (name == "_setjmp" && context.microsoft_layout())
+        if ((name == "_setjmp" || name == "_setjmpex") &&
+            context.microsoft_layout())
             declared.mark_library_builtin(context, BuiltinId::Setjmp);
     }
     if (Checked merged = merge_default_arguments(context, declared,

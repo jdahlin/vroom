@@ -16,6 +16,7 @@
  * MATCH: "?handle@@YAHXZ": \tcallq\t__vccxx_end_catch_unwinding\n(?:.*\n)*?\tcallq\t"\?\?1Local@@QEAA@XZ"\n(?:.*\n)*?\tcallq\t_Unwind_Resume\n
  * MATCH: "?quiet@@YAXXZ": \tcallq\t__vccxx_terminate\n
  * MATCH: "?jumps@@YAHXZ": \t(?:movq|leaq)\t[^\n]*%rbp[^\n]*, %rdx\n(?:.*\n)*?\tcallq\t_setjmp\n
+ * MATCH: "?jumps_past_handlers@@YAHXZ": \t(?:movq|leaq)\t[^\n]*%rbp[^\n]*, %rdx\n(?:.*\n)*?\tcallq\t_setjmpex\n
  */
 struct Base {
     int b;
@@ -59,4 +60,9 @@ extern int buffer[64];
 int jumps()
 {
     return _setjmp(buffer);
+}
+extern "C" int _setjmpex(void *);
+int jumps_past_handlers()
+{
+    return _setjmpex(buffer);
 }
