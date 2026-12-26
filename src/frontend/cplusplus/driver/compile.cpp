@@ -370,10 +370,15 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     }
 
     /* 2: the analysis */
-    sema2::Analysis analysis(
-        *parse.parser, reporter,
-        {.statistics = tokens.files.behavior.analysis_statistics,
-         .errfd = o->errfd});
+    /* the syntax of what the analysis is past goes back too, where nothing
+       reads it after the analysis: no developer output does here */
+    SyntaxRelease release(*parse.tree);
+    sema2::Analysis::Options analysis_options{
+        .statistics = tokens.files.behavior.analysis_statistics,
+        .errfd = o->errfd};
+    if (!claims)
+        analysis_options.release = release;
+    sema2::Analysis analysis(*parse.parser, reporter, analysis_options);
     analysis.translation_unit();
     if (claims)
         analysis.write_claims(

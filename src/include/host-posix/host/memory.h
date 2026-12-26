@@ -5,7 +5,9 @@
  * is one of its two implementations (include/host-windows/host/memory.h is
  * the other).  Pages are mapped lazily and not charged until touched.
  */
+#include <bit>
 #include <stddef.h>
+#include <stdint.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #ifdef __linux__
@@ -63,6 +65,36 @@ inline bool memory_reset(void *p, size_t n)
     return mmap(p, n, PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
                 0) != MAP_FAILED;
+}
+
+/* the contents of the range's pages given up: uncharged, and zero when read
+   after all.  For any writable anonymous memory, the C library's heap
+   included, which memory_reset is not for; false where the host has no such
+   call, or for a range that is not whole pages (the contents stay) */
+inline bool memory_forget(void *p, size_t n)
+{
+#ifdef __linux__
+    /* (whole pages only: the host would round a part of one up to all of
+       it, and give up what the caller meant to keep) */
+    size_t page = page_size();
+    if (std::bit_cast<uintptr_t>(p) % page || n % page)
+        return false;
+    return madvise(p, n, MADV_DONTNEED) == 0;
+#else
+    (void)p;
+    (void)n;
+    return false;
+#endif
+}
+
+/* the range's pages readable and writable, or neither, so that a read of
+   what was given up is a fault (debugging); false where the host refuses */
+inline bool memory_accessible(void *p, size_t n, bool accessible)
+{
+    int access = PROT_NONE;
+    if (accessible)
+        access = PROT_READ | PROT_WRITE;
+    return mprotect(p, n, access) == 0;
 }
 
 /* a hint that the range will be dense: huge pages where the host has them

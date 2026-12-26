@@ -258,6 +258,22 @@ inline bool memory_reset(void *p, size_t n)
            VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 }
 
+/* (the heap's pages are not given up here) */
+inline bool memory_forget(void *p, size_t n)
+{
+    (void)p;
+    (void)n;
+    return false;
+}
+
+inline bool memory_accessible(void *p, size_t n, bool accessible)
+{
+    (void)p;
+    (void)n;
+    (void)accessible;
+    return false;
+}
+
 inline void memory_advise_huge(void *p, size_t n)
 {
     (void)p;
