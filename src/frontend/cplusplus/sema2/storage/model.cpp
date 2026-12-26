@@ -3737,8 +3737,8 @@ bool DataMember::is_pod_for_layout() const
 {
     auto inner = element_type().as_class();
     /* C++03's POD-struct has no "non-static data members of type ...
-       reference" */
-    return !element_type().as_reference() &&
+       reference".  [impl.clang]: an _Atomic type is no POD of C++03's */
+    return !element_type().as_reference() && !element_type().as_atomic() &&
            (!inner || inner->is_pod_for_layout());
 }
 

@@ -781,7 +781,7 @@ uint32_t asm_vector_value(CodegenContext *e, uint32_t en, vir::Type vt,
 
 /* v, a value of type t (a record's or an __int128's is its address), as the
    integer type ty of a general register: the bytes of a record or a float,
-   the low half of an __int128 */
+   the low 4 or 8 of an __int128 */
 uint32_t asm_register_value(CodegenContext *e, CodegenValue *v,
                             cc::AstQualifiedType t, vir::Type ty)
 {
@@ -804,8 +804,6 @@ uint32_t asm_register_value(CodegenContext *e, CodegenValue *v,
     if (!codegen_type_is_record_like(c, t) &&
         (!wide || v->kind == CodegenValueConstant))
         return virbuild_walker_value_get(e, v, ty);
-    if (wide && ty != vir::Type::I64)
-        asm_fail(e, "a tied input of another size");
     if (!wide && asm_raw_type(e, t) != ty)
         asm_fail(e, "a register input of this type");
     int address = virbuild_walk_value_to_register(e, v);
@@ -815,6 +813,8 @@ uint32_t asm_register_value(CodegenContext *e, CodegenValue *v,
     int bytes = 8;
     if (!wide)
         bytes = static_cast<int>(size);
+    else if (ty == vir::Type::I32)
+        bytes = 4; /* (an output of up to 4 bytes) */
     virbuild_load(e, q, &at, bytes, false);
     uint32_t x = virbuild_register_read(e, q, ty);
     virbuild_tfree(e, q);

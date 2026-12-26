@@ -117,6 +117,27 @@ __attribute__((noinline)) static long low_half(wide i)
     __asm__("" : "=r"(o) : "0"(i));
     return o;
 }
+
+/* outputs of 4 and fewer bytes: the low ones */
+__attribute__((noinline)) static int low_bytes(wide i)
+{
+    int o;
+    short s;
+    unsigned char c;
+    struct Byte b;
+    int k;
+    void *p;
+
+    __asm__("" : "=r"(o) : "0"(i));
+    __asm__("" : "=r"(s) : "0"(i));
+    __asm__("" : "=r"(c) : "0"(i));
+    __asm__("" : "=r"(b) : "0"(i));
+    __asm__("" : "=r"(k) : "0"(((wide)1 << 64) | 9));
+    __asm__("" : "=r"(p) : "0"(i));
+    return o == 0x01020384 && s == 0x0384 && c == 0x84 &&
+           (unsigned char)b.a == 0x84 && k == 9 &&
+           p == (void *)0x501020384;
+}
 #endif
 
 __attribute__((noinline)) static int in_memory(void)
@@ -176,6 +197,8 @@ int main(void)
         return 9;
     if (low_half(big) != 4)
         return 10;
+    if (!low_bytes(((wide)7 << 64) | 0x501020384))
+        return 13;
 #endif
     if (in_memory() != 57)
         return 11;

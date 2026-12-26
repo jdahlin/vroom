@@ -105,6 +105,8 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
     case Passing::Kind::Registers: {
         if (p.x87)
             flags |= vir::GROUP_X87;
+        if (p.pieces == 1 && p.offsets[0])
+            flags |= vir::GROUP_SECOND_WORD;
         out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
                                       p.classes[1], p.classes[2], p.classes[3],
                                       flags));
