@@ -6,7 +6,7 @@
  * once), the image has no DT_TEXTREL and names libc.so.6 in DT_NEEDED.  On an arm64 target (a native arm64 host,
  * or VTEST_QEMU=1 on another CPU: the image runs under qemu-aarch64, not on arm64 hardware) the same files
  * run, and NAME.aarch64.expected[-MODE] replaces the expectation where the arm64 program prints something
- * else; NAME.aarch64.c files are arm64's alone.
+ * else; NAME.aarch64.c files are arm64's alone.  A NAME.cpp is linked with the system's libstdc++ too.
  */
 #include "check.h"
 #include "collector.h"
@@ -194,7 +194,11 @@ char *judge(void *, const Instance &instance)
     for (const char *f : m.compile)
         if (*f)
             a.push_back(text_dup(f));
-    a.push_back(text_format("%s/src/test/vlink-dyn/%s.c", c->root, program));
+    char *source = text_format("%s/src/test/vlink-dyn/%s.c", c->root, program);
+    const bool is_cxx = !file_exists(source);
+    if (is_cxx)
+        source = text_format("%spp", source);
+    a.push_back(source);
     a.push_back(text_dup("-o"));
     a.push_back(obj);
     char *err = nullptr;
@@ -236,6 +240,8 @@ char *judge(void *, const Instance &instance)
         extra.push_back(text_dup("-rpath"));
         extra.push_back(c->work);
     }
+    if (is_cxx)
+        extra.push_back(c->host.libstdcxx);
     if (!strcmp(m.name, "dynlist"))
         extra.push_back(text_format(
             "--dynamic-list=%s/src/test/vlink-dyn/exported.list", c->root));
@@ -285,16 +291,21 @@ int run_suite(const Host &h, const Options &o)
     Collector collector;
     workspace = collector.fixtures().add<Context, workspace_up>("workspace",
                                                                 FixtureSuite);
-    std::array<const char *, 1> suffixes = {".c"};
+    std::array<const char *, 2> suffixes = {".c", ".cpp"};
     common::vector<char *> files;
     files_below(text_format("%s/src/test/vlink-dyn", h.source_root),
-                suffixes.data(), 1, &files);
+                suffixes.data(), static_cast<int>(suffixes.size()), &files);
     common::vector<const char *> mode_names;
     for (const Mode &m : modes)
         mode_names.push_back(m.name);
     for (int i = 0; i < std::ssize(files); i++) {
         char *program = text_dup(files[i]);
-        program[strlen(program) - 2] = 0;
+        *strrchr(program, '.') = 0;
+        const bool is_cxx = strstr(files[i], ".cpp") != nullptr;
+        if (is_cxx && !h.libstdcxx) {
+            collector.drop(text_format("%s: needs libstdc++.so.6", program));
+            continue;
+        }
         /* NAME.aarch64.c: another target's program is not ours */
         if (strstr(program, ".aarch64") && strcmp(h.cpu, "aarch64"))
             continue;
@@ -312,7 +323,7 @@ int run_suite(const Host &h, const Options &o)
             if (m.static_link && strstr(program, "shared"))
                 test.exclude({{.axis = "mode", .value = m.name}},
                              "a static image has no dlsym");
-            else if (m.static_link && strstr(program, "imported"))
+            else if (m.static_link && (is_cxx || strstr(program, "imported")))
                 test.exclude({{.axis = "mode", .value = m.name}},
                              "a static link of a shared object is an error");
             else if (m.static_link &&

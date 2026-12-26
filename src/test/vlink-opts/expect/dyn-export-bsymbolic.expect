@@ -1,0 +1,13 @@
+status 0
+needed lib.so
+defined bss object global default 4
+defined common object global default 4
+defined common_larger_here object global default 400
+defined data object global default 4
+defined f_default function global default
+defined f_listed function global default
+defined f_local function global default
+defined f_protected function global protected
+defined f_weak_here function global default
+defined f_weak_in_program function weak default
+undefined f_used function global default

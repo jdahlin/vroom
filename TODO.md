@@ -1242,9 +1242,19 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   and vlink's loaded image (objcopy -O binary) must equal lld's: 1750/1750.)
   *Validate:* T8 cases `no-script`, `discard-comment`.
 - [ ] **vlink options**: left `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.  *Validate:* `vtest vlink-opts` per option.
-- [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: arm64; general- and
+- [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: `-shared` on arm64,
+  which without a script writes a file with no `.dynsym` and exits 0 (lld makes a library), so that
+  `vlink-dyn/interposed_imported.x86_64.c` is x86-64's alone; general- and
   local-dynamic TLS in shared objects and against their symbols; versioned
   references (`foo@V`); `--gc-sections` with shared objects.
+- [ ] **vlink exports, what lld does besides**: `--exclude-libs` and `--defsym` are unknown options; a symbol that a linker
+  script defines is not in `.dynsym`, with `-E` neither; no error for a hidden or local definition that a shared object
+  refers to (lld: "non-exported symbol"); a shared object without a soname, named by its path, is `DT_NEEDED` by its
+  file name (lld: the path as given); `--as-needed` keeps a library that only a weak reference uses; what a library
+  leaves undefined and no input defines is no error without `--allow-shlib-undefined`; a weak undefined symbol of an
+  executable is not in `.dynsym` (lld: it is, and the loader looks for it); a `local:` name of a version script that
+  is not defined is silent (R24-151).  A hidden weak reference behind the shared object that defines the name, with a
+  strong one before it, is an error here and in GNU ld; lld makes it null.  *Validate:* `dyn` cases of `vtest vlink-opts`.
 - [ ] **vlink relocations on arm64**: GLOB_DAT for imported symbols, TLS in shared objects, MOVW_*, CONDBR19, TSTBR14 and
   PREL32 to an undefined symbol.  *Validate:* T8.
 - [ ] **Dynamic linking**: `.dynamic`, `.dynsym`/`.dynstr`, `.gnu.hash`, PLT,

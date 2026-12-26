@@ -1,0 +1,4 @@
+status 0
+needed libref.so
+needed librefweak.so
+defined from_archive function global default

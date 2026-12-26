@@ -65,7 +65,7 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx);
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s);
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si);
 VPRIV void dyn_localize(ld::Context *ctx);
-VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched);
+VPRIV void executable_exports_match(ld::Context *ctx, uint8_t *exported);
 VPRIV void dyn_after_scan(ld::Context *ctx);
 VPRIV void dyn_shdrs(ld::Context *ctx);
 VPRIV void dyn_write_gotplt(ld::Context *ctx);
@@ -74,6 +74,7 @@ VPRIV uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d);
 VPRIV uint32_t symbol_name_elf_hash(const char *n);
 VPRIV uint32_t symbol_name_gnu_hash(const char *n);
 VPRIV bool dso_sym_def(const ld::Dso *, uint32_t);
+VPRIV bool dso_sym_undefined(const ld::Dso *, uint32_t);
 VPRIV uint8_t *isec_out(ld::Context *ctx, uint32_t si);
 VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi);
 

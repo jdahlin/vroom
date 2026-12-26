@@ -266,12 +266,16 @@ using PendingMemberVector = ld::Vector<ld::PendingMember>;
 enum {
     LdLazySymbolNone,
     LdLazySymbolUndefined,
-    LdLazySymbolWeakReference,
-    LdLazySymbolDefined,
-    LdLazySymbolLazy
+    LdLazySymbolLazy,   /* in an archive's member, `candidate` */
+    LdLazySymbolShared, /* in a shared object */
+    LdLazySymbolDefined /* in an object */
 };
 struct LazySymbol {
     uint8_t state;
+    bool weak;       /* undefined: the reference is weak */
+    bool referenced; /* by an object, not only by shared objects */
+    bool
+        restricted; /* an object's reference is hidden or protected: no shared object defines it */
     uint32_t candidate;
 };
 
