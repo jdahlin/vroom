@@ -521,7 +521,7 @@ void TemplateRules::undefined_instantiation(Declaration entity, Location at)
         context.note(from->where(), "explicit instantiation refers here");
 }
 
-void TemplateRules::define_used()
+void TemplateRules::define_used(bool at_end)
 {
     /* (each definition may use others, and make objects of other classes) */
     uint32_t next = 0;
@@ -535,7 +535,7 @@ void TemplateRules::define_used()
             Restore<uint32_t> within(context.defining_use, next);
             if (auto variable = entity.as_variable()) {
                 (void)define(*variable);
-                if (used.required && !variable->is_defined())
+                if (at_end && used.required && !variable->is_defined())
                     undefined_instantiation(entity, used.at);
                 continue;
             }
@@ -549,7 +549,8 @@ void TemplateRules::define_used()
                     note_requested(context.declaration(by.function), by.at);
                     outer = by.within;
                 }
-            if (defined && used.required && !entity.as_function()->body())
+            if (at_end && defined && used.required &&
+                !entity.as_function()->body())
                 undefined_instantiation(entity, used.at);
         }
         define_constructed_members(next_class);

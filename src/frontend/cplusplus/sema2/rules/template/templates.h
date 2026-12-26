@@ -332,7 +332,10 @@ class TemplateRules
        since there were `errors` */
     void note_substituting(Template of, const ScratchFrame<Deduced> &deduced,
                            uint32_t errors);
-    void define_used();
+    /* `at_end`: of the translation unit, where what is used and still has
+       no definition is an error; before it, the definitions that can be
+       made are */
+    void define_used(bool at_end = true);
     /* -fno-check-uninstantiated-templates: the body of `pattern` that
        waited, analysed now; and those `used` is instantiated from */
     void analyse_waiting(Function pattern);

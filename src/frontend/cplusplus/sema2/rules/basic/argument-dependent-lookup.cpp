@@ -262,6 +262,14 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 friend_at = befriending->first_friend();
                 break;
             }
+            /* (a search of the same namespace for the same name again
+               tells nothing new) */
+            if (context.early_definitions &&
+                (context.early_lookups.empty() ||
+                 context.early_lookups.back().region != region.index() ||
+                 context.early_lookups.back().name != name))
+                context.early_lookups.append(
+                    {.region = region.index(), .name = name});
             at = context.lookup_in(region, name).begin();
         }
         if (befriending)

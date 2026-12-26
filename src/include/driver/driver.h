@@ -46,6 +46,14 @@ struct Environment {
        opened before the compile (-S, -fcxx-dump=) */
     void (*cxx_boundary)(void *context, BoundaryFiles *files);
     void *cxx_boundary_context;
+    /* with cxx_boundary: set when the job is not that of the same command
+       line without a boundary, and is to be run again without one.  Before
+       the callback when that is so whatever the main file (the -include
+       files' own template definitions, made before the stop, have an
+       error); else at the job's end, which then fails and writes no
+       output (the main file declares a function one of those definitions
+       would have called).  Null: the job fails with an error instead */
+    bool *cxx_boundary_missed;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */

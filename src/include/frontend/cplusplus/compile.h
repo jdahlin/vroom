@@ -50,6 +50,13 @@ struct CplusplusCompileOptions {
        without a boundary */
     void (*boundary)(void *context, const char **path);
     void *boundary_context;
+    /* set when that does not hold, and the unit is to be compiled without a
+       boundary: before the call when it holds for no main file (an error in
+       a template definition made for the -include files), else by the end
+       of the compile, which then fails without an output (the main file
+       declares what such a definition would have found).  NULL: that is
+       an error on errfd */
+    bool *boundary_missed;
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front

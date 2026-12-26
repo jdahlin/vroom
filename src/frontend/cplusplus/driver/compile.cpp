@@ -330,7 +330,22 @@ struct LeadingPart {
     SyntaxRelease::Kept kept = {};
     /* the errors the analysis reported: no syntax errors */
     unsigned analysis_errors = 0;
+    /* the analysis has leading declarations; and told that it missed */
+    bool analysed = false;
+    bool missed = false;
 };
+
+/* compile.h, boundary_missed */
+static void boundary_missed(const CplusplusCompileOptions *o, const char *why)
+{
+    if (o->boundary_missed)
+        *o->boundary_missed = true;
+    else
+        dprintf(o->errfd,
+                "vcc: error: this unit cannot go on from its -include "
+                "files' analysis: %s\n",
+                why);
+}
 
 /* the boundary (compile.h; doc/PLAN-header-sharing.md, I1).  The tokens end
    after the predefines and the -include files: their declarations are
@@ -355,6 +370,12 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         diag::fatal_returns_set(pp::diagnostics(p), false);
         part.kept = SyntaxRelease::so_far(*parse.tree);
         part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
+        part.analysed = true;
+        if (analysis.leading_missed()) {
+            part.missed = true;
+            boundary_missed(o, "a template definition made for them is "
+                               "ill-formed");
+        }
     }
     o->boundary(o->boundary_context, &part.path);
     /* (no text: read from its path; no definitions or search path of its
@@ -454,6 +475,11 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     if (!claims)
         released = release;
     analysis.translation_unit(released);
+    if (leading.analysed && !leading.missed && analysis.leading_missed()) {
+        boundary_missed(o, "it declares a function that a template "
+                           "definition made for them would have called");
+        return 1;
+    }
     if (claims)
         analysis.write_claims(
             {.declarations = request.has(DumpOutput::DeclarationClaims),

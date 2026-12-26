@@ -534,6 +534,18 @@ bool Context::in_template() const
     return false;
 }
 
+bool Context::early_lookups_stale() const
+{
+    if (!early_end)
+        return false;
+    for (const EarlyLookup &searched : early_lookups)
+        for (Declaration d :
+             lookup_in(Scope(storage, searched.region), searched.name))
+            if (!d.index().precedes(*early_end))
+                return true;
+    return false;
+}
+
 Optional<DeclarationIndex>
 Context::namespace_limit(Optional<DeclarationIndex> before) const
 {

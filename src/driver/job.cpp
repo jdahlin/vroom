@@ -410,6 +410,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     if (driver::stops_at_boundary(job, env)) {
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
+        o.boundary_missed = env->cxx_boundary_missed;
     }
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);

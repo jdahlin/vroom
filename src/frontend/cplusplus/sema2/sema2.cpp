@@ -27,6 +27,8 @@ struct Analysis::State {
     /* the translation unit's first declarations, analysed before the rest
        was parsed (leading_declarations) */
     uint32_t leading = 0;
+    /* a definition made with them (leading_declarations) was ill-formed */
+    bool early_errors = false;
 };
 
 /* Context::define_function */
@@ -84,6 +86,26 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
     SyntaxScope views(syntax);
     analyse_leading_declarations(context, parsed);
     s.leading = parsed.size();
+    /* [temp.point]/7: the end of the translation unit is a point of
+       instantiation of each specialization used so far; so is where it was
+       used, and here, after that, they are defined once for whatever the
+       translation unit goes on with.  "If two different points of
+       instantiation give a template specialization different meanings
+       according to the one-definition rule" the program is ill-formed, no
+       diagnostic required; compilers take the end's, so leading_missed
+       tells when this one may differ */
+    const uint32_t errors = context.errors();
+    context.early_definitions = true;
+    TemplateRules(context).define_used(false);
+    context.early_definitions = false;
+    context.early_end = context.next_declaration();
+    s.early_errors = context.errors() != errors;
+}
+
+bool Analysis::leading_missed() const
+{
+    const State &s = *state;
+    return s.early_errors || s.context.early_lookups_stale();
 }
 
 void Analysis::translation_unit(Optional<SyntaxRelease &> release)

@@ -10,6 +10,11 @@
  *
  * The three must agree in exit status and diagnostics, and the objects and depfiles byte for byte, at the
  * suite's level without and with -g (whose file name is the main file's).
+ *
+ * A stopped compile may instead say that it is not the plain one (Environment::cxx_boundary_missed: the
+ * main file declares what a template definition made before the stop would have found).  A test says so
+ * with `cxx-boundary: missed` in a comment; one that compiles and misses without it fails, and so does one
+ * that has it and does not miss.
  */
 #include "check.h"
 #include "check-internal.h"
@@ -44,6 +49,7 @@ struct Renamed {
     const char *output_file = nullptr;
     const char *depfile = nullptr;
     int calls = 0;
+    bool missed = false;
 };
 
 void boundary(void *context, driver::BoundaryFiles *files)
@@ -91,6 +97,7 @@ Compiled compile(const common::vector<const char *> &flags, const char *main,
     if (stop) {
         e.cxx_boundary = boundary;
         e.cxx_boundary_context = stop;
+        e.cxx_boundary_missed = &stop->missed;
         if (stop->output_file) {
             written = stop->output_file;
             dependencies = stop->depfile;
@@ -211,9 +218,17 @@ char *judge_level(const char *name, const char *source, const char *test,
     if (!plain.status && (nothing.calls != 1 || names.calls != 1))
         why = text_format("%s: the boundary was called %d and %d times", level,
                           nothing.calls, names.calls);
-    if (!why)
+    /* (one that the plain compile rejects may miss: its errors were met
+       early) */
+    const bool expected = strstr(source, "cxx-boundary: missed") != nullptr;
+    if (!why && nothing.missed != names.missed)
+        why = text_format("%s: one of the stopped compiles missed", level);
+    if (!why && !plain.status && nothing.missed != expected)
+        why = text_format("%s: missed %d, the test says %d", level,
+                          nothing.missed, expected);
+    if (!why && !nothing.missed)
         why = difference(plain, stopped, "stop");
-    if (!why)
+    if (!why && !names.missed)
         why = difference(plain, renamed, "renamed");
     release(plain);
     release(stopped);

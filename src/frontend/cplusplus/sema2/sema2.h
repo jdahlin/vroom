@@ -61,8 +61,15 @@ class Analysis
        parser has more of the translation unit to read: `parsed` are the
        nodes of the top-level declarations, of a tree without a root yet.
        At most once, before translation_unit; the analysis is at rest when
-       it returns (nothing of the unit's end is done) */
+       it returns.  The specializations these declarations use are defined
+       here and not at the unit's end */
     void leading_declarations(const OwnedArray<NodeIndex> &parsed);
+    /* what the analysis gives is not what it gives without
+       leading_declarations: a definition made there is ill-formed (known
+       when it returns), or the translation unit declared since what a call
+       in one would have found by argument-dependent lookup (known after
+       translation_unit) */
+    bool leading_missed() const;
     /* [basic.link]/1: the parsed translation unit's declarations in order
        (those after the leading ones), then what waits for its end
        ([temp.point]/7's definitions, the uses checked against it).

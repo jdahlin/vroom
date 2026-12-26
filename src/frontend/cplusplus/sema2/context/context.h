@@ -897,6 +897,22 @@ class Context : public Diagnostics
        (TemplateRules::odr_use) */
     OwnedArray<DeclarationIndex> used_variables;
     IndexSet<DeclarationIndex> is_used_variable;
+    /* [temp.point]/7: the specializations used so far are defined before
+       the end of the translation unit (Analysis::leading_declarations).
+       Such a definition is the one the end would make unless a call in it
+       finds, by argument-dependent lookup, what is declared after it: the
+       namespaces searched meanwhile, each with the name, and where the
+       declarations after them begin */
+    struct EarlyLookup {
+        ScopeIndex region;
+        Name name;
+    };
+    bool early_definitions = false;
+    OwnedArray<EarlyLookup> early_lookups;
+    Optional<DeclarationIndex> early_end;
+    /* a declaration since `early_end` is one an early lookup would have
+       found */
+    bool early_lookups_stale() const;
     /* [basic.def.odr]/10: the functions and variables used before a
        definition (rules/basic/linkage.cpp) */
     struct UndefinedUse {

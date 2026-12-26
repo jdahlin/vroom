@@ -156,7 +156,7 @@ file, objects byte for byte those of today's `-include P`, over `cxx-run` with e
 own system includes as P; a registered vtest suite.  *Number:* instructions within 0.1 %.
 *Risk:* a rule that reads past its declaration; the identity test finds it.
 
-## HS2. What a file pays after the boundary.  Status: measured, one fix; the rest waits for D4 (2026-12-27).
+## HS2. What a file pays after the boundary.  Status: done (2026-12-27): 6.4 M on ten headers.
 
 Instructions from the callback to exit for a file with an empty `main` on the ten-header
 prefix; HS0's bound is 5.6 M.  Suspects: `end_of_translation_unit` (`define_used`,
@@ -184,24 +184,35 @@ declarations at a cost that shows, and `Lowering::scope` is inside the 5.0 M.
 
 - **Fixed:** memory made before the boundary is not given back after it (22 M; a forked
   process shares those pages, so nothing was won).  HS1's suite unchanged.
-- **Not fixed, a decision (D4):** `define_used` defines, at the end of the translation unit
-  ([temp.point]/7), the specializations the headers themselves use.  Tried at the boundary
-  instead, the ten-header file pays **8.4 M** after the stop, under the bound, and the
-  objects of the suite's 232 compiling tests and of the three files above stay equal.  But
-  it is not the same program in general: a call in a template that finds its function by
-  argument-dependent lookup sees the main file's declarations at the end of the unit and
+- **Fixed, with a check (D4, decided 2026-12-27):** `define_used` defines, at the end of the
+  translation unit ([temp.point]/7), the specializations the headers themselves use.  They
+  are now defined at the boundary (`Analysis::leading_declarations`), once for every file.
+  That is not the same program in general: a call in a template that finds its function
+  by argument-dependent lookup sees the main file's declarations at the end of the unit and
   not at the boundary.  `template <class T> int call(T t) { return f(t); }` used in P with
-  `n::S`, and `namespace n { int f(S); }` in the main file, compiles today (as with clang
-  and gcc) and is an error with the definitions at the boundary; with another `f` already
-  in P it would be different code without an error.  The standard calls such a program
-  ill-formed, no diagnostic required ([temp.point]/7, two points of instantiation with
-  different meanings); real code has it.
-  So the choice is between 62 M a file (27 times less than 1,720 M, always the plain
-  compile's result) and 8 M a file (205 times less) with either a check that finds those
-  files or the acceptance that they differ.  A check that fits: the names looked up at
-  instantiation in the definitions made at the boundary, kept as a set, against the
-  functions the main file declares; a hit means the file is compiled alone.  It is a second
-  thing the analysis must report (beside I2), so it is the user's call.
+  `n::S`, and `namespace n { int f(S); }` in the main file, compiles with clang, gcc and
+  the plain v++; the standard calls it ill-formed, no diagnostic required, and real code
+  has it.  So the analysis keeps, for the definitions made at the boundary, each namespace
+  argument-dependent lookup searched with the name it searched for
+  (`Context::early_lookups`), and at the unit's end asks whether one of those names was
+  declared in its namespace since.  If so, or if a definition at the boundary was
+  ill-formed, the compile **missed**: `Environment::cxx_boundary_missed` is set, no output
+  is written, and the caller compiles the file without a boundary.  A specialization whose
+  template has no definition yet stays for the end, as before.
+
+  | File | Plain | To the stop | After the stop |
+  |---|---:|---:|---:|
+  | `<vector>`, empty `main` | 478.8 M | 464.8 M | 1.9 M |
+  | ten headers, empty `main` | 1,755.1 M | 1,714.6 M | **6.4 M** |
+  | three headers, a `main` that uses them | 1,088.7 M | 843.0 M | 226.6 M |
+
+  None of the three misses; objects equal to the plain compile's.  The suite has the cases
+  (`cxx/run/boundary-adl-*.cpp`: a function found only at the end, a better overload at
+  the end, and names that change nothing), which also run as programs in `cxx-run`; a test
+  that misses says so in a comment, and a miss without it fails.
+  What the check does not look at: a namespace made inline, or a using-directive, added by
+  the main file to a namespace the headers' calls searched.  An explicit specialization in
+  the main file of what the headers already use is an error with and without a boundary.
 
 ## HS3. vbuild forks at the boundary.  Status: not started.
 
@@ -282,7 +293,5 @@ within twice HS2's bound plus the file's own work.
 - **D2. The check is after the fact** (HS4): simpler than hiding, at the price of compiling
   a file that falls back twice.
 - **D3. System headers only until HS4 has run on three projects without a miss.**
-- **D4. Where the headers' own template definitions are made** (HS2): at the end of each
-  file's translation unit (62 M a file on ten headers, always the plain compile's result),
-  or once at the boundary (8 M) with a check for the files whose own declarations those
-  definitions should have seen, or without one.  Open.
+- **D4. Where the headers' own template definitions are made** (HS2): decided 2026-12-27,
+  at the boundary, with the check; a file that misses is compiled without a boundary.
