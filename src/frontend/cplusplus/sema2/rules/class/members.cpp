@@ -94,6 +94,8 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
         }
         Restore<Optional<MemberAccess>> specified(context.specified_access,
                                                   access);
+        /* (no member-declaration of an enclosing class is this member's) */
+        Restore<SyntaxElement> declaring(context.declaring_member, {});
         /* [ext:gnu_extension_keyword]: it silences warnings of extensions */
         while (GnuExtensionDeclaration::accepts(e.kind()))
             e = syntax::extended(e);
@@ -122,7 +124,7 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
                                 syntax_kind_name(d.kind()));
             },
             [&](MemberSimpleDeclaration d) {
-                Restore<SyntaxElement> declaring(context.declaring_member, d);
+                context.declaring_member = d;
                 if (!TemplateDeclarationRules(rules, {.deferred = deferred})
                          .abbreviated_template(d)
                          .declared)

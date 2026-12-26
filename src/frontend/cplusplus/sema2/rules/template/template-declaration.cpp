@@ -1810,6 +1810,7 @@ void TemplateDeclarationRules::templated_simple_declaration(
             pattern.mark_inline(context);
         (void)FunctionRules(rules).noreturn_declared(
             *meaning, leading.attributes, pattern, first);
+        keep_template_declarator(context, pattern, written);
         return;
     }
     (void)VariableTemplateRules(rules, place)
