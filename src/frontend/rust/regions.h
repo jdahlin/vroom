@@ -9,7 +9,13 @@
  *
  * A region is a number of the RegionTable: 'static, a lifetime of the function's
  * own signature, or one that is to be found.  `constraints` says which has to
- * outlive which.  What is not understood gets regions of its own, which nothing
+ * outlive which.
+ *
+ * What has a binder, a fn pointer and a `dyn A`, has the binder itself as the last
+ * one: a number of the same kind as the lifetimes that it binds.  Where it is not
+ * known which of the others are bound it is a region as any other, or 0.
+ *
+ * What is not understood gets regions of its own, which nothing
  * is said of: that loses an error, and never makes one.
  */
 #ifndef VCC_FRONTEND_RUST_REGIONS_H
@@ -50,8 +56,8 @@ struct RegionScope {
     const RegionScope *outer = nullptr; /* a binder is inside of */
     /* a lifetime that is left out: this one; 0: a new one each */
     uint32_t left_out = 0;
-    /* ... or a new one of the binder */
-    bool binds_left_out = false;
+    /* ... or a new one of this binder */
+    uint32_t left_out_by = 0;
     /* that of `dyn A` where it is not written.  0: a new one */
     uint32_t object = static_region;
     bool is_body = false;
@@ -66,7 +72,9 @@ struct Region {
         Named,  /* one of the signature's */
         /* what a type parameter's values may hold, as T: 'a is said of it */
         Parameter,
-        Result /* what an `impl A` that the function returns may hold */
+        Result, /* what an `impl A` that the function returns may hold */
+        /* any at all: a `for<'a>`'s that a type is used as */
+        Placeholder
     };
     Kind kind = Kind::Found;
     Name name;
@@ -74,6 +82,11 @@ struct Region {
     uint32_t parameter = 0;
     bool is_in_result = false;
     Type *type = nullptr; /* Parameter: which */
+    /* Placeholder: the trait whose bound has the `for<'a>`; null: a type has */
+    const Trait *of = nullptr;
+    /* Found: of a type that has been found to be that of a value, where this is
+       the binder's or a lifetime that it binds; 0: it is not */
+    uint32_t as = 0;
 };
 
 /* why one region outlives another */
@@ -105,17 +118,26 @@ struct RegionTrait {
     List<RegionType> arguments; /* without Self */
 };
 
-/* a bound for<'a> A<'a> that holds for some 'a only */
-struct NotGeneral {
-    Location at;
-    const Trait *of = nullptr;
-};
-
 struct RegionSignature {
     const Function *of = nullptr;
     List<RegionType> parameters;
     RegionType result;
     RegionScope scope;
+};
+
+/* what can be called: the regions are those of the parameters and the result, one
+   after the other, and their binder */
+struct CalledTypes {
+    List<Type *> parameters;
+    Type *result = nullptr; /* null: it is none */
+    List<uint32_t> regions;
+    bool is_unsure = false;
+};
+
+/* an `of` that has become a `dyn A`, `to`.  from a `dyn A`: a pointer's cast */
+struct RegionCoercion {
+    RegionType of, to;
+    Location at;
 };
 
 /* what a closure takes and gives.  the lifetimes that a call of it chooses are
@@ -124,6 +146,10 @@ struct ClosureRegions {
     const ClosureType *of = nullptr;
     List<RegionType> parameters;
     RegionType result;
+    /* what binds them; 0: not all of its types are known to say so */
+    uint32_t binder = 0;
+    /* ... and it was written for what does say so */
+    bool is_unsure = false;
 };
 
 /* [A; 0] */
@@ -183,6 +209,9 @@ class RegionTable
     /* the signature of a definition.  is_own: of the function whose body this
        is, whose lifetimes are given */
     RegionSignature signature(Type *definition, bool is_own, Location at = {});
+    /* ... whose bounds hold.  (after its arguments: what a type is may say which
+       of its lifetimes are bound) */
+    void require_bounds(const RegionSignature &of, Location at);
     /* ... with what the path to it gives, which is written `in` */
     void name_arguments(const RegionSignature &of, const Path &p,
                         const RegionScope &in, Location at);
@@ -198,7 +227,13 @@ class RegionTable
 
     OwnedArray<Region> regions;
     OwnedArray<RegionConstraint> constraints;
-    OwnedArray<NotGeneral> not_general;
+    /* what is written for a closure's parameter is for some 'a only, and has to
+       be for<'a> */
+    OwnedArray<Location> not_general;
+    OwnedArray<RegionCoercion> coerced;
+    /* they are what the `dyn A` says, from that one on.  (at the end of a body:
+       what the type is may be known later) */
+    void prove_coerced(uint32_t from);
     /* what the signature of the function itself says */
     OwnedArray<RegionConstraint> known;
     /* ... and the types that are in it */
@@ -267,9 +302,43 @@ class RegionTable
     void fill_signature(const List<TypeSyntax *> &parameters,
                         const List<Type *> &given, const TypeSyntax *result,
                         Type *result_type, const RegionScope &in,
-                        OwnedArray<uint32_t> &out);
+                        uint32_t binder, OwnedArray<uint32_t> &out);
     uint32_t lifetime(const Lifetime &one, const RegionScope &in);
     uint32_t left_out(const RegionScope &in);
+    /* a new binder, and a new lifetime of one */
+    uint32_t new_binder()
+    {
+        binders.append(0);
+        return bound_region | (binders.size() - 1);
+    }
+    uint32_t bound_by(uint32_t binder)
+    {
+        binders.append(binder);
+        return bound_region | (binders.size() - 1);
+    }
+    uint32_t known_as(uint32_t region) const
+    {
+        if (!(region & bound_region) && regions[region].as)
+            return regions[region].as;
+        return region;
+    }
+    bool is_bound_by(uint32_t region, uint32_t binder) const
+    {
+        return (region & bound_region) && (binder & bound_region) &&
+               binders[region & ~bound_region] == binder;
+    }
+    void add_binder(const List<LifetimeParameter> &names, uint32_t binder,
+                    OwnedArray<RegionName> &out);
+    /* ... which something has to hold for */
+    void add_placeholders(const List<LifetimeParameter> &names,
+                          OwnedArray<RegionName> &out);
+    bool has_placeholder(const RegionTrait &t) const;
+    CalledTypes called_types(const RegionType &of);
+    /* it is called with any lifetimes that are bound in `given` */
+    void call_with(const CalledTypes &its, const List<uint32_t> &given,
+                   const Trait &of);
+    /* the regions that are found, `all`, get what is bound in `other` */
+    void become(const uint32_t *all, const uint32_t *other, uint32_t count);
     /* t's: all are `one`, or each a new one if that is 0 */
     void add(Type *t, uint32_t one, OwnedArray<uint32_t> &out);
     void add_fresh(Type *t, OwnedArray<uint32_t> &out)
@@ -297,11 +366,16 @@ class RegionTable
                         const RegionScope &in, Location at);
     RegionType output_of(const Function &f, const RegionScope &in);
     /* what a closure is called with by one that asks for `bound` of it */
-    void call_closure(const Type &t, const Path &bound, const RegionScope &in);
+    void call_as(const RegionType &t, const Path &bound, const RegionScope &in);
     void prove(const RegionType &t, const Trait &of, const Path &bound,
                const RegionScope &in);
+    void prove_bound(const RegionType &t, const Trait &of, const Path &bound,
+                     const RegionScope &in);
+    void prove_asked(const RegionType &t, const RegionTrait &asked,
+                     const TraitRef &wanted);
+    void prove_given(const RegionType &t, const RegionTrait &asked);
     bool is_given(const Trait &of) const;
-    List<RegionName> binder_of(const Path &bound);
+    List<RegionName> binder_of(const List<LifetimeParameter> &binder);
     RegionScope scope_of(const RegionType &t, const RegionTrait &asked,
                          const TraitRef &wanted, const FoundImpl &found);
     RegionTrait trait_as(const PathSegment &s, const TraitRef &wanted,
@@ -310,8 +384,8 @@ class RegionTable
     void prove_parameter(const Type &t, const RegionTrait &asked);
     void prove_impl(const RegionType &t, const RegionTrait &asked,
                     const TraitRef &wanted, const FoundImpl &found);
-    void equate(uint32_t asked, uint32_t has, const Trait *of);
-    void equate(const RegionType &a, const RegionType &b, const Trait *of);
+    void equate(uint32_t a, uint32_t b);
+    void equate(const RegionType &a, const RegionType &b);
     void equate(const RegionTrait &asked, const RegionTrait &has);
     /* a trait's function is called for a parameter of the body */
     void bind_trait(const Function &f, const RegionScope &in);
@@ -324,6 +398,16 @@ class RegionTable
     void match(const TypeSyntax &s, const RegionType &of, RegionScope &in);
     void relate(Type *t, const uint32_t *from, const uint32_t *to, uint8_t how,
                 Location at, Cause cause);
+    /* what is behind a binder, a fn pointer's types or a trait's arguments:
+       `from`, `count` of them and the binder, is one that is used as `to`.
+       one that has no binder yet gets that of the other */
+    void relate_bound(Type *t, const uint32_t *from, const uint32_t *to,
+                      uint32_t count, uint8_t how, Location at, Cause cause);
+    void relate_parts(Type *t, const uint32_t *from, const uint32_t *to,
+                      uint8_t how, Location at, Cause cause);
+    /* ... with a new region for each that it binds */
+    List<uint32_t> opened(const uint32_t *all, uint32_t count,
+                          Region::Kind kind);
     void relate_opaque(const RegionType &from, const RegionType &to,
                        Location at, Cause cause);
     void dropped(const RegionType &of, OwnedArray<uint32_t> &out,
@@ -343,11 +427,12 @@ class RegionTable
     Unit &unit;
     TypeTable &types;
     OwnedArray<ClosureRegions> closure_regions;
-    uint32_t bound_count = 0;
+    /* of each bound region: its binder.  that of a binder is 0 */
+    OwnedArray<uint32_t> binders;
     static constexpr uint32_t deepest_proof = 5;
     uint32_t nested_proofs = 0;
-    /* the lifetimes of the `for<'a>` that is proved are those from here on */
-    uint32_t first_asked = 0;
+    /* the trait that is */
+    const Trait *proved = nullptr;
     /* where the lifetimes that a signature's parameters have are collected */
     OwnedArray<uint32_t> *seen = nullptr;
     /* ... and were, for its result */
@@ -359,6 +444,11 @@ class RegionTable
     Region::Kind made_kind = Region::Kind::Found;
     /* the signature is that of the function whose body this is */
     bool is_known = false;
+    /* it is that of a closure, of a bound whose T is not known: nothing is said of
+       a <T as A>::B<'a> there */
+    bool is_of_closure = false;
+    /* how many fields the type that is looked at is in */
+    uint32_t fields_around = 0;
     /* RegionScope::object of the next type, or of the reference around it */
     uint32_t drop_count = 0; /* the types dropped() has looked at */
     uint32_t formed_count = 0;

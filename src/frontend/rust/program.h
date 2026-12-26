@@ -47,6 +47,7 @@ struct SignatureTypes {
     /* that bound, and what the names in it are */
     const Path *bound = nullptr;
     const Environment *bound_in = nullptr;
+    List<LifetimeParameter> bound_binder;
 };
 
 /* an impl and the arguments of its generics */

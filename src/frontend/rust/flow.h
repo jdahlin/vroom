@@ -155,6 +155,9 @@ void check_unused(Program &program, const Flow &flow, const Type *closure);
 void report_unused(Unit &unit, const Local &local);
 /* the name says that it is not used: _x */
 bool is_ignored(const Unit &unit, const Local &local);
+/* a `for<'a>` in the types that are related, or in a bound, is not one for some
+   'a only.  before the others: what is one for all is 'static */
+void check_placeholders(Unit &unit, RegionTable &regions);
 /* E0499, E0502, E0503, E0505, E0506, E0515, E0597, E0713 and E0716 */
 void check_loans(Program &program, const Flow &flow, RegionTable &regions);
 /* E0521, E0621, E0700 and "lifetime may not live long enough" */

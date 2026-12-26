@@ -2338,6 +2338,7 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
     unit.hushed = hushed;
     check_moves(program, flow, of_closure);
     check_unused(program, flow, of_closure);
+    check_placeholders(unit, regions);
     check_loans(program, flow, regions);
     check_outlives(program, regions, body);
 }

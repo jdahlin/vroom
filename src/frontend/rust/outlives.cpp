@@ -223,14 +223,8 @@ void OutlivesCheck::report(uint32_t from, uint32_t to)
 
 void OutlivesCheck::run()
 {
-    for (const NotGeneral &one : table.not_general)
-        if (!one.of)
-            unit.error(one.at, nullptr, "lifetime may not live long enough");
-        else
-            unit.error(one.at, nullptr,
-                       "implementation of `%.*s` is not general enough",
-                       unit.length_of(one.of->name),
-                       unit.text_of(one.of->name));
+    for (const Location at : table.not_general)
+        unit.error(at, nullptr, "lifetime may not live long enough");
     const uint32_t count = table.regions.size();
     for (uint32_t from = static_region + 1; from < count; from++) {
         const bool is_parameter = table.regions[from].type != nullptr;
@@ -242,6 +236,7 @@ void OutlivesCheck::run()
             const Region::Kind kind = table.regions[i].kind;
             if (!by[i] || kind == Region::Kind::Found ||
                 kind == Region::Kind::Parameter ||
+                kind == Region::Kind::Placeholder ||
                 (is_parameter && kind == Region::Kind::Result) ||
                 is_known(from, i))
                 continue;
@@ -332,6 +327,7 @@ void OutlivesCheck::run_closure()
         for (uint32_t to = static_region; to < count; to++) {
             if (!by[to] || !table.is_outer(to) ||
                 table.regions[to].kind == Region::Kind::Parameter ||
+                table.regions[to].kind == Region::Kind::Placeholder ||
                 is_declared(from, to))
                 continue;
             const uint32_t below = outer_below(from);

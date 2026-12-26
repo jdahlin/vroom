@@ -188,8 +188,12 @@ struct ClosureType {
        its names are; null: there is none, or it is not known */
     const Path *bound = nullptr;
     const Environment *bound_in = nullptr;
+    /* that of the predicate that has it: for<'a> F: Fn(&'a u8) */
+    List<LifetimeParameter> bound_binder;
     /* it is written for a dyn Fn or a fn, whose lifetimes are not known */
     bool has_wanted = false;
+    /* ... or something else that says what it takes, but not of lifetimes */
+    bool is_unsure = false;
     bool is_flow_checked = false;
     /* Read: it is Fn; Write: FnMut; Move: FnOnce.  At most `most`, which is
        what it is written as the argument for: a body that needs more is wrong

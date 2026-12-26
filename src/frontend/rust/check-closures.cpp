@@ -121,15 +121,19 @@ bool Checker::expects_argument(const Environment &in, Type *expected,
             g = &in.outer[i];
         else
             g = &in.inner[i - outer];
-        if (TypeTable::known(in.arguments[i]) == expected &&
-            expects_call(g->bounds, expected, in, out))
+        Type *t = TypeTable::known(in.arguments[i]);
+        if (Type *opened = program.opened_type(t))
+            t = TypeTable::known(opened);
+        if (t == expected && expects_call(g->bounds, expected, in, out))
             return true;
     }
     for (const Generics *generics : {&in.outer, &in.inner})
         for (const Predicate &p : generics->predicates) {
             Type *t = TypeTable::known(program.convert(*p.type, in));
-            if (t == expected && expects_call(p.bounds, expected, in, out))
+            if (t == expected && expects_call(p.bounds, expected, in, out)) {
+                out.bound_binder = p.binder;
                 return true;
+            }
             if (t != expected && types.contains(t, expected) &&
                 expects_by_impl(p.bounds, t, in, expected, out))
                 return true;
@@ -199,7 +203,12 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     c.most = wanted.called_by;
     c.bound = wanted.bound;
     c.bound_in = wanted.bound_in;
+    c.bound_binder = wanted.bound_binder;
     c.has_wanted = wanted.result && !wanted.bound;
+    /* (what is known may be the closure itself) */
+    c.is_unsure =
+        !wanted.bound && (!wanted.parameters.empty() ||
+                          (expected && !TypeTable::known(expected)->is_open()));
     Type *outer_result = result, *outer_closure = closure;
     OpenLoop *outer_loops = loops, *outer_around = loops_around;
     if (loops)
