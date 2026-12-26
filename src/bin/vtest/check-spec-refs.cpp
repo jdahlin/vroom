@@ -813,7 +813,7 @@ void mangling_letters(Context &c, common::vector<char *> *errors)
 {
     common::vector<char *> codes;
     static constexpr std::array<const char *, 3> tables = {
-        "productions.inc", "operators.inc", "builtin-types.inc"};
+        "productions.h", "operators.h", "builtin-types.h"};
     for (const char *name : tables) {
         char *path = vtest_suite::text_format(
             "%s/src/include/frontend/itanium/%s", c.root, name);
@@ -821,26 +821,20 @@ void mangling_letters(Context &c, common::vector<char *> *errors)
         char *text = vtest_suite::file_text(path, &length);
         if (!text)
             continue;
-        for (size_t at = 0; at < length; at++) {
-            if (at && text[at - 1] != '\n')
+        /* each row's `.encoding = "CODE"` */
+        const char *const field = ".encoding";
+        for (const char *p = strstr(text, field); p; p = strstr(p, field)) {
+            p += strlen(field);
+            while (space_at(p))
+                p += space_at(p);
+            if (*p != '=')
                 continue;
-            const char *p = text + at;
-            if (strncmp(p, "ITANIUM_", 8))
+            p++;
+            while (space_at(p))
+                p += space_at(p);
+            if (*p != '"')
                 continue;
-            p += 8;
-            if (!strncmp(p, "TERMINAL(", 9) || !strncmp(p, "OPERATOR(", 9))
-                p += 9;
-            else if (!strncmp(p, "BUILTIN_TYPE(", 13))
-                p += 13;
-            else
-                continue;
-            if (!is_word(*p))
-                continue;
-            while (is_word(*p))
-                p++;
-            if (strncmp(p, ", \"", 3))
-                continue;
-            p += 3;
+            p++;
             const char *e = p;
             while (*e && *e != '"')
                 e++;

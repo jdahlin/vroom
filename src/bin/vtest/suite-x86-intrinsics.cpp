@@ -1,6 +1,6 @@
 /*
- * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.inc, x86-stencil-names.inc with
- * arch/x64/codegen/x86-stencils.inc) called on pseudo-random and extreme operands, v++'s result against clang's, taken
+ * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.inc, x86-stencil-names.h with
+ * arch/x64/codegen/x86-stencils.h) called on pseudo-random and extreme operands, v++'s result against clang's, taken
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
  * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.
@@ -180,15 +180,18 @@ char *finish(common::vector<char> *text)
 
 /* ---- the tables ---- */
 
+/* the rows of x86-stencils.h's table `name` */
 char *section(const char *text, const char *name)
 {
-    char *start = text_format("#ifdef %s\n", name);
+    char *start = text_format("inline constexpr auto %s = ", name);
     const char *at = strstr(text, start);
     free(start);
     if (!at)
         return text_dup("");
     at = strchr(at, '\n') + 1;
-    const char *end = strstr(at, "#endif");
+    const char *end = strstr(at, "\n});");
+    if (!end)
+        return text_dup("");
     char *copy = static_cast<char *>(malloc(static_cast<size_t>(end - at) + 1));
     memcpy(copy, at, static_cast<size_t>(end - at));
     copy[end - at] = 0;
@@ -255,21 +258,21 @@ void load_tables(Context *c)
     }
     /* the stencils */
     char *names_text = file_text(
-        text_format("%s/src/include/frontend/x86-stencil-names.inc", c->root),
+        text_format("%s/src/include/frontend/x86-stencil-names.h", c->root),
         &n);
     char *code_text = file_text(
-        text_format("%s/src/arch/x64/codegen/x86-stencils.inc", c->root), &n);
+        text_format("%s/src/arch/x64/codegen/x86-stencils.h", c->root), &n);
     common::vector<common::vector<long>> kinds, groups, shapes, ranges;
-    char *s_kinds = section(code_text, "X86_STENCIL_KINDS");
+    char *s_kinds = section(code_text, "x64_stencil_kinds");
     records(s_kinds, &kinds);
-    char *s_groups = section(code_text, "X86_STENCIL_GROUPS");
+    char *s_groups = section(code_text, "x64_stencil_groups");
     records(s_groups, &groups);
-    char *s_shapes = section(code_text, "X86_STENCIL_SHAPES");
+    char *s_shapes = section(code_text, "x64_stencil_shapes");
     records(s_shapes, &shapes);
-    char *s_keys = section(code_text, "X86_STENCIL_KEYS");
+    char *s_keys = section(code_text, "x64_stencil_keys");
     records(s_keys, &ranges);
     common::vector<long> rows;
-    char *s_rows = section(code_text, "X86_STENCIL_ROWS");
+    char *s_rows = section(code_text, "x64_stencil_rows");
     for (const char *p = s_rows; *p;) {
         if (*p >= '0' && *p <= '9') {
             char *end = nullptr;
@@ -279,7 +282,7 @@ void load_tables(Context *c)
             p++;
     }
     common::vector<char *> features;
-    char *s_features = section(code_text, "X86_STENCIL_FEATURES");
+    char *s_features = section(code_text, "x64_stencil_features_names");
     cursor = s_features;
     while (char *line = strsep(&cursor, "\n")) {
         size_t len = strlen(line);
@@ -288,8 +291,8 @@ void load_tables(Context *c)
             features.push_back(
                 text_format("%.*s", static_cast<int>(len - 3), line + 1));
     }
-    Regex *stencil_row =
-        regex_compile("^X86_STENCIL\\(\"([^\"]+)\", \"([^\"]*)\"\\)", nullptr);
+    Regex *stencil_row = regex_compile(
+        R"re(^\{\.name="([^"]+)",\.signature="([^"]*)"\},)re", nullptr);
     cursor = names_text;
     int index = 0, first = 0;
     while (char *line = strsep(&cursor, "\n")) {
@@ -302,10 +305,9 @@ void load_tables(Context *c)
             kinds[static_cast<int>(rows[index++])];
         Builtin &b = c->builtins.emplace_back();
         b.stencil = true;
-        b.name =
-            text_format("__builtin_%.*s",
-                        static_cast<int>(m.group_end[1] - m.group_begin[1]),
-                        line + m.group_begin[1]);
+        b.name = text_format(
+            "%.*s", static_cast<int>(m.group_end[1] - m.group_begin[1]),
+            line + m.group_begin[1]);
         b.signature = text_format(
             "%.*s", static_cast<int>(m.group_end[2] - m.group_begin[2]),
             line + m.group_begin[2]);

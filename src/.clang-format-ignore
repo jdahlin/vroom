@@ -23,3 +23,5 @@ frontend/c/fmttab.h
 include/arch/x64/x86features-data.h
 include/port/x86native-data.h
 driver/x86macros-data.h
+include/frontend/x86-stencil-names.h
+arch/x64/codegen/x86-stencils.h

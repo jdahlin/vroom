@@ -22,6 +22,7 @@
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
+#include "frontend/cplusplus/keywords.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <array>
@@ -1088,16 +1089,7 @@ struct ParserStatistics {
     uint64_t beyond_step = 0;
 };
 
-/* [lex.key] Table 5, as keywords.inc names them */
-enum class StandardKeyword : uint8_t {
-    None,
-#define STANDARD_KEYWORD(name, spelling) name,
-#include "frontend/cplusplus/keywords.inc"
-#undef STANDARD_KEYWORD
-    /* a keyword of the lexer's table that the standard does not reserve:
-       an extension's (__attribute__, _Atomic, __int128, ...) */
-    Extension,
-};
+/* [lex.key] Table 5: StandardKeyword, keywords.h */
 
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
    when the extension is on */

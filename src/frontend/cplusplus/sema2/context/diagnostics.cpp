@@ -185,23 +185,12 @@ static void append_qualifiers(DiagnosticText &out, CvQualifiers cv)
     out.append(text.data());
 }
 
-/* a fundamental type's spelling (std::nullptr_t's is the caller's) */
-static const char *keyword_name(FundamentalType type)
-{
-    static constexpr std::array names = {
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the X-macro of the table
-#define FUNDAMENTAL_TYPE(name, spelling) spelling,
-#include "frontend/cplusplus/fundamental-types.inc"
-#undef FUNDAMENTAL_TYPE
-    };
-    return names[static_cast<size_t>(type)];
-}
-
-/* ... appended: a bit-precise integer's has its width */
+/* a fundamental type's spelling (std::nullptr_t's is the caller's)
+   appended: a bit-precise integer's has its width */
 static void append_fundamental(DiagnosticText &out, FundamentalType type)
 {
     if (!is_bit_int(type)) {
-        out.append(keyword_name(type));
+        out.append(fundamental_type_name(type));
         return;
     }
     if (bit_int_is_unsigned(type))

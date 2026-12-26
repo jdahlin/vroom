@@ -42,17 +42,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
 {
     names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
-       is, or an extension's */
-    struct Named {
-        const char *spelling;
-        StandardKeyword keyword;
-    };
-    static constexpr auto standard = std::to_array<Named>({
-#define STANDARD_KEYWORD(name, spelling) {spelling, StandardKeyword::name},
-#include "frontend/cplusplus/keywords.inc"
-#undef STANDARD_KEYWORD
-    });
-    /* ... and an extension's keywords, when the extension is on */
+       is (standard_keywords), or an extension's, when the extension is on */
     struct Alternate {
         const char *spelling;
         StandardKeyword keyword;
@@ -79,7 +69,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         std::array<StandardKeyword, keyword_descriptions.size()> kinds = {};
         for (StandardKeyword &k : kinds)
             k = StandardKeyword::Extension;
-        for (const Named &n : standard)
+        for (const StandardKeywordDescription &n : standard_keywords)
             if (int i = keyword_entry(n.spelling); i >= 0)
                 kinds[static_cast<size_t>(i)] = n.keyword;
         return kinds;

@@ -20,9 +20,9 @@ not analyse X yet [label]").
 ## Scope: C++20, measured on clang's tests
 
 sema2 follows C++20 (n4861).  An older `-std=` is analysed by the same rules,
-except where `language-features.inc` says that an edition lacks or still
+except where `language-features.h` says that an edition lacks or still
 has a feature.  What a later edition adds is a rule asked for by
-its row of `language-features.inc` (`context.has(LanguageFeature::X)`),
+its row of `language-features.h` (`context.has(LanguageFeature::X)`),
 so C++20 refuses it as clang does; today: `auto(x)`, explicit object
 parameters and `operator[]` of any number of arguments (C++23), what libc++
 and libc++abi need in V8's C++26 build.  Not yet: an explicit object

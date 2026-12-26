@@ -42,7 +42,7 @@ add_custom_command(OUTPUT ${BUILTIN_GENERATED}
           --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}
   DEPENDS ${reader_target} tools/gen-builtin-registrations.py ${builtin_td}
           frontend/c/builtins-registry.cpp
-          include/frontend/x86-stencil-names.inc
+          include/frontend/x86-stencil-names.h
           include/frontend/builtin-fold.h
   WORKING_DIRECTORY "${SRC}" COMMENT "Generating the builtin tables")
 add_custom_target(builtin-registrations DEPENDS ${BUILTIN_GENERATED})

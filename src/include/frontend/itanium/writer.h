@@ -3,9 +3,10 @@
  * shared by the C++ front end's mangler (frontend/cplusplus/abi/itanium/
  * mangling/) and the C front end's overloadable functions
  * (frontend/c/mangle.cpp).  The tables beside it are the one place each
- * letter is spelled: operators.inc ([abi:mangling-operator]),
- * builtin-types.inc ([abi:mangling-builtin]) and productions.inc (every
- * other terminal, by production).  The writer reads no front end's types;
+ * letter is spelled: operators.h ([abi:mangling-operator]),
+ * builtin-types.h ([abi:mangling-builtin]) and productions.h (every
+ * other terminal, by production), each an enumeration, its table of codes
+ * and code().  The writer reads no front end's types;
  * what the letters mean is the mangler's to decide.
  */
 #ifndef VCC_FRONTEND_ITANIUM_WRITER_H
@@ -14,66 +15,15 @@
 #include "common/buffer.h"
 #include "common/format.h"
 #include "common/int128.h"
+#include "frontend/itanium/builtin-types.h"
+#include "frontend/itanium/operators.h"
+#include "frontend/itanium/productions.h"
 #include <array>
 #include <stdint.h>
 #include <string.h>
 
 namespace itanium
 {
-
-/* the terminals of productions.inc */
-enum class Terminal : uint8_t {
-#define ITANIUM_TERMINAL(name, code) name,
-#include "productions.inc"
-#undef ITANIUM_TERMINAL
-};
-
-/* the operators of operators.inc */
-enum class OperatorName : uint8_t {
-#define ITANIUM_OPERATOR(name, code, arity, token) name,
-#include "operators.inc"
-#undef ITANIUM_OPERATOR
-    None
-};
-
-/* the builtin types of builtin-types.inc, by the C++ front end's
-   fundamental_type names */
-enum class Builtin : uint8_t {
-#define ITANIUM_BUILTIN_TYPE(type, code) type,
-#include "builtin-types.inc"
-#undef ITANIUM_BUILTIN_TYPE
-    None
-};
-
-inline const char *code(Terminal t)
-{
-    static constexpr const char *const codes[] = {
-#define ITANIUM_TERMINAL(name, code) code,
-#include "productions.inc"
-#undef ITANIUM_TERMINAL
-    };
-    return codes[static_cast<size_t>(t)];
-}
-
-inline const char *code(OperatorName o)
-{
-    static constexpr const char *const codes[] = {
-#define ITANIUM_OPERATOR(name, code, arity, token) code,
-#include "operators.inc"
-#undef ITANIUM_OPERATOR
-    };
-    return codes[static_cast<size_t>(o)];
-}
-
-inline const char *code(Builtin b)
-{
-    static constexpr const char *const codes[] = {
-#define ITANIUM_BUILTIN_TYPE(type, code) code,
-#include "builtin-types.inc"
-#undef ITANIUM_BUILTIN_TYPE
-    };
-    return codes[static_cast<size_t>(b)];
-}
 
 /* the writer: terminals, numbers, <source-name>s, <seq-id>s and
    <substitution>s appended to a buffer */
@@ -168,7 +118,7 @@ class Writer
     /* [abi:mangle.seq-id] <seq-id> ::= <0-9A-Z>+, base 36, no leading 0 */
     void seq_id(size_t n)
     {
-        char digits[16];
+        std::array<char, 16> digits{};
         size_t count = 0;
         do {
             auto d = static_cast<unsigned>(n % 36);
