@@ -43,26 +43,14 @@ StatementRules::expression_statement(ExpressionStatement written)
         if (!value)
             return value.failure();
     }
-    if (Checked used = expressions.discarded(*value); !used)
-        return used.failure();
+    auto discarded = expressions.discarded(*value);
+    if (!discarded)
+        return discarded.failure();
     if (context.binary_count() != binaries) {
         InitializationRules(context).check_full_expression(*value);
         unused_result(*value);
     }
-    /* [expr.context]/2: "If the (possibly converted) expression is a
-       glvalue of volatile-qualified type and it is one of" an
-       id-expression or an indirection (of the model's), "the
-       lvalue-to-rvalue conversion is applied": the object is read (an
-       array is not: [conv.lval]/1 takes a non-array type, and clang reads
-       none; [impl.clang]: nor of a class, which it does not copy) */
-    Expression discarded = *value;
-    if (!discarded.is_prvalue() && discarded.type().is_volatile() &&
-        !discarded.type().as_array() && !discarded.type().as_class() &&
-        (discarded.kind() == ExpressionKind::Name ||
-         discarded.kind() == ExpressionKind::Indirection)) {
-        discarded = new (context) LvalueToRvalue{discarded};
-    }
-    return new (context) ExpressionStatementNode(at, discarded);
+    return new (context) ExpressionStatementNode(at, *discarded);
 }
 
 /* [impl.clang] -Wunused-comparison: a comparison's result discarded,

@@ -1634,9 +1634,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 return;
         }
         if (x->a) {
-            CodegenValue v = walk_value_emit_t<Target>(e, x->a);
-
-            walk_value_free_t<Target>(e, &v);
+            walk_discarded_emit_t<Target>(e, x->a);
         }
         return;
     case cc::AstNodeDeclaration:
@@ -1779,11 +1777,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_statement_emit_t<Target>(e, body);
         state->loop_count--;
         walk_label_place_t<Target>(e, lcont);
-        if (step) {
-            CodegenValue v = walk_value_emit_t<Target>(e, step);
-
-            walk_value_free_t<Target>(e, &v);
-        }
+        if (step)
+            walk_discarded_emit_t<Target>(e, step);
         walk_loop_back_jump_t<Target>(e, x->b, lhead);
         walk_label_place_t<Target>(e, lbrk);
         if (state->cleanups.size() > cmark) {

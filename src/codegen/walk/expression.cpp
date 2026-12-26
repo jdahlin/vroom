@@ -1487,6 +1487,33 @@ CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
     return v;
 }
 
+/* An expression whose value is dropped (6.8.3p2, 6.5.17p2, 6.3.2.2).  An object
+   passed by its address, a record or a complex, is read all the same when it is
+   volatile, as clang does: into a temporary */
+template <class Target>
+void walk_discarded_emit_t(CodegenContext *e, uint32_t n)
+{
+    cc::Unit *c = e->compile_context;
+    cc::AstQualifiedType t = N(n)->ty;
+    CodegenValue v = walk_value_emit_t<Target>(e, n);
+
+    if ((N(n)->flags & cc::AstNodeFlagLvalue) &&
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+        !codegen_type_is_array(c, t) &&
+        walk_type_is_in_memory_t<Target>(e, t)) {
+        uint32_t align = codegen_type_alignment(c, t);
+        CodegenLvalue copy = {.kind = CodegenLvalueFrame,
+                              .align = align,
+                              .offset = walk_slot_temporary_t<Target>(
+                                  e, codegen_type_size(c, t), align)};
+
+        e->volatile_untag_depth++;
+        v = walk_lvalue_store_memory_t<Target>(e, &copy, t, v);
+        e->volatile_untag_depth--;
+    }
+    walk_value_free_t<Target>(e, &v);
+}
+
 template <class Target>
 static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
 {
@@ -6140,6 +6167,10 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeCast: {
         if (x->c)
             return walk_value_emit_t<Target>(e, x->c);
+        if (KIND(c, x->ty) == cc::AstTypeVoid) {
+            walk_discarded_emit_t<Target>(e, x->a);
+            return codegen_value_constant(0);
+        }
         cc::Value cv;
 
         /* (int)k for a const double k = 1.0: folded, as clang -O2 */
@@ -6176,9 +6207,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeConditional:
         return walk_ternary_emit_t<Target>(e, n);
     case cc::AstNodeComma: {
-        CodegenValue v = walk_value_emit_t<Target>(e, x->a);
-
-        walk_value_free_t<Target>(e, &v);
+        walk_discarded_emit_t<Target>(e, x->a);
         return walk_value_emit_t<Target>(e, x->b);
     }
     case cc::AstNodeCall:

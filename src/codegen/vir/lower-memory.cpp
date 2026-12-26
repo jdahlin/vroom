@@ -928,11 +928,52 @@ VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
     return type;
 }
 
+/* a volatile copy: volatile loads and stores of words, then of the 4, 2 and 1
+   bytes left, which no pass drops as it does a memcpy into a slot that nothing
+   reads.  Past 128 words a memcpy, as clang calls one */
+static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
+                                   uint64_t n)
+{
+    if (!e->volatile_untag_depth || n > 1024)
+        return false;
+    uint64_t size = 8;
+    for (uint64_t at = 0; at < n; at += size) {
+        while (size > n - at)
+            size /= 2;
+        vir::Type type = vir::Type::I64;
+        if (size < 8)
+            type = vir::Type::I32;
+        uint32_t fl =
+            virbuild_memory_flags_make(static_cast<int>(size), 1, false) |
+            vir::VirInsnFlagVol;
+        uint32_t from = s, to = d;
+        if (at)
+            from = virbuild_insn_append(
+                e, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
+                virbuild_constant_integer(e, vir::Type::I64,
+                                          static_cast<int64_t>(at)),
+                0);
+        uint32_t word =
+            virbuild_insn_append(e, vir::Op::Load, type, fl, from, 0, 0);
+        if (at)
+            to = virbuild_insn_append(
+                e, vir::Op::Ptradd, vir::Type::Ptr, 0, d,
+                virbuild_constant_integer(e, vir::Type::I64,
+                                          static_cast<int64_t>(at)),
+                0);
+        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, to, word,
+                             0);
+    }
+    return true;
+}
+
 VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
 {
     uint32_t d = virbuild_register_read(e, rdst, vir::Type::Ptr),
              s = virbuild_register_read(e, rsrc, vir::Type::Ptr);
 
+    if (virbuild_volatile_copy(e, d, s, n))
+        return;
     vir::Type wide = virbuild_wide_type(e, n);
 
     if ((n == 16 || wide != vir::Type::Void) && e->copied_vector &&
@@ -1021,11 +1062,8 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
         /* A local on either side can become two SSA fields. Read both
 		 * words before writing either, including for self-assignment. */
         /* (each high word's address right before its access, which the lowering makes
-           one operand: g+8(%rip), not a lea held across the copy; a volatile copy's words
-           are volatile accesses, both read) */
+           one operand: g+8(%rip), not a lea held across the copy) */
         uint32_t fl = virbuild_memory_flags_make(8, 1, false);
-        if (e->volatile_untag_depth)
-            fl |= vir::VirInsnFlagVol;
         uint32_t lo =
             virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl, s, 0, 0);
         uint32_t sh = virbuild_copy_high_word(e, s);

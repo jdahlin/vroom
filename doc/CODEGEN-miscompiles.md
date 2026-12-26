@@ -63,6 +63,19 @@ Template:
 
 ## Entries
 
+### 2026-12-26 Discarded reads of volatile objects are dropped
+- **Symptom**: `volatile S *p; p->n;` makes no load; nor do `(void)v;`, `k, v;`, `k ? v : w;`, `for (;; v)`, in C++ at every level.
+  In C, `*p;` of a volatile record or `_Complex` makes none, and `x = *p;` none where nothing reads `x`.
+- **Reduced**: `volatile/discarded.{cpp,c}`.  Found by a review of another change.
+- **Root cause**: C++ applied [expr.context]/2 to an expression statement that is a name or an indirection, not to the other forms,
+  nor to a cast to `void`, a comma's right operand or a `for`'s increment; a comma's left operand was read whatever its form, so
+  `v = i, k` read `v` again.  C's walker dropped the address of an object it had not copied, and a volatile copy of other than 16
+  bytes was a `memcpy`, which has no volatile bit.
+- **Why nothing caught it**: the `volatile` suite had one discarded read, `*p;`.
+- **Fix and test**: the commit that adds this entry; one rule, `ExpressionRules::discarded`, for all four places.
+- **Class**: a rule of the standard written for its usual case; an access that lost its volatile bit.
+- **Structure**: none known.
+
 ### 2026-12-26 x86-64: records whose class is clang's choice, in another place than clang's
 - **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, every level.
 - **Reduced**: C: `struct S { int b; int z[]; }; int f(struct S s, int k) { return k; }` (clang: `edi`, vcc read `esi`); an
