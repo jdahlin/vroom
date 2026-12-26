@@ -19,6 +19,9 @@ unreachable-patterns.rs:14:9: error: unreachable pattern
 unreachable-patterns.rs:29:10: error: unreachable pattern
    29 |         (true | false, None | Some(true | false)) => {}
       |          ^
+unreachable-patterns.rs:29:36: error: unreachable pattern
+   29 |         (true | false, None | Some(true | false)) => {}
+      |                                    ^
 unreachable-patterns.rs:31:21: error: unreachable pattern
    31 |     if let (_, _) | (true, None) = a {}
       |                     ^

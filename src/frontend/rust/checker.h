@@ -218,6 +218,12 @@ class Checker
     void check_parameters_used(Impl &i);
     void check_sized_items(const Impl &i, Type *self);
     void check_impl_function(const Impl &i, Function *own, Function *declared);
+    void check_impl_type(const Alias &own, const Alias &declared);
+    List<Type *> declared_parameters(const Generics &own,
+                                     const Generics &declared);
+    void check_not_stricter(Impl &i, const Generics &own,
+                            const Generics &declared, const Function *f);
+    void require_declared(const Path &bound, Type *t, const Environment &in);
     /* the types that the traits of what was found so far decide, for those
        not known yet */
     void settle();

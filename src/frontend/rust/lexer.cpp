@@ -228,6 +228,7 @@ class Lexer
     {
         return how.edition >= 2021;
     }
+    void check_documented(TokenKind behind);
     void skip_blanks();
     bool at_shebang();
     void skip_frontmatter();
@@ -253,6 +254,9 @@ class Lexer
     const char *text;
     uint32_t length, base;
     uint32_t at = 0;
+    /* the last documentation comment that no macro is given, if nothing is
+       behind it yet */
+    Location documented;
     uint32_t in_macro = 0; /* the delimiters open since a macro's first */
     OwnedArray<Token> &out;
     const Tokenizing &how;
@@ -393,6 +397,9 @@ void Lexer::skip_blanks()
             at++;
         } else if (c == '/' && in_macro && is_documentation()) {
             documentation();
+        } else if (c == '/' && next(2) != '!' && !documented.at &&
+                   is_documentation()) {
+            documented = here();
         } else if (c == '/' && next() == '/') {
             const void *end = memchr(text + at, '\n', length - at);
             if (!end) {
@@ -876,6 +883,21 @@ void Lexer::skip_frontmatter()
     unit.error({.at = base + from}, nullptr, "unclosed frontmatter");
 }
 
+/* reference.comments.doc: what is behind one has to be an item, a field ... */
+void Lexer::check_documented(TokenKind behind)
+{
+    const Location is = std::exchange(documented, {});
+    if (behind == TokenKind::RightBrace ||
+        behind == TokenKind::RightParenthesis ||
+        behind == TokenKind::RightBracket || behind == TokenKind::Comma ||
+        behind == TokenKind::Semicolon)
+        unit.error(is, "E0585",
+                   "found a documentation comment that doesn't document "
+                   "anything");
+    else if (behind == TokenKind::End)
+        unit.error(is, nullptr, "expected item after doc comment");
+}
+
 void Lexer::run()
 {
     if (at_shebang())
@@ -889,6 +911,8 @@ void Lexer::run()
         made.at = here();
         if (at >= length) {
             made.at = {.at = base + length};
+            if (documented.at)
+                check_documented(TokenKind::End);
             if (!check_delimiters())
                 out.resize(0);
             out.append(made);
@@ -899,6 +923,8 @@ void Lexer::run()
         made.length = at - start;
         if (made.kind == TokenKind::Count)
             continue;
+        if (documented.at)
+            check_documented(made.kind);
         follow_macro(made);
         out.append(made);
     }

@@ -3,6 +3,7 @@
  * checked once every type in it is known (checker.h).
  */
 #include "checker.h"
+#include "regions.h"
 #include "flow.h"
 #include "intrinsics.h"
 #include "lifetimes.h"
@@ -272,6 +273,14 @@ void Checker::check_impl_function(const Impl &i, Function *own,
                    "method `%.*s` does not have the generic parameters its "
                    "trait declares",
                    unit.length_of(own->name), unit.text_of(own->name));
+        return;
+    }
+    if (early_lifetimes(*own) != early_lifetimes(*declared)) {
+        unit.error(
+            own->at, "E0195",
+            "lifetime parameters or bounds on %s `%.*s` do not match the "
+            "trait declaration",
+            what, unit.length_of(own->name), unit.text_of(own->name));
         return;
     }
     /* (for any arguments: what the parameters stand for is not looked at) */
@@ -723,13 +732,21 @@ void Checker::check_parameters_used(Impl &i)
     Environment in{.module = i.module};
     program.open_generics(i.generics, in);
     OwnedArray<Type *> used;
+    const uint32_t hushed = unit.hushed;
+    unit.quiet++;
     in.self = program.self_of(i, in);
     used.append(in.self);
     if (i.trait)
         for (Type *t :
              program.convert_trait(*i.trait_path, in.self, in, false).arguments)
             used.append(t);
+    unit.quiet--;
     program.scope = nullptr;
+    /* (what is wrong names none of them) */
+    const bool is_wrong = unit.hushed != hushed;
+    unit.hushed = hushed;
+    if (is_wrong)
+        return;
     for (uint32_t n = 0; n < i.generics.count; n++) {
         const Generic &g = i.generics[n];
         bool is_used = g.is_implicit;
@@ -793,6 +810,22 @@ void Checker::check_sized_items(const Impl &i, Type *self)
                    unit.length_of(missing), unit.text_of(missing));
 }
 
+/* reference.items.impl.trait: a type's parameters are those of the trait's */
+void Checker::check_impl_type(const Alias &own, const Alias &declared)
+{
+    if (own.generics.count != declared.generics.count)
+        unit.error(own.at, "E0049",
+                   "associated type `%.*s` has %u generic parameters but its "
+                   "trait declaration has %u",
+                   unit.length_of(own.name), unit.text_of(own.name),
+                   own.generics.count, declared.generics.count);
+    else if (own.generics.lifetimes.count != declared.generics.lifetimes.count)
+        unit.error(own.at, "E0195",
+                   "lifetime parameters or bounds on associated type `%.*s` do "
+                   "not match the trait declaration",
+                   unit.length_of(own.name), unit.text_of(own.name));
+}
+
 void Checker::check_impl(Impl &i)
 {
     check_generics(i.generics, *i.module);
@@ -809,13 +842,34 @@ void Checker::check_impl(Impl &i)
         check_sized_items(i, in.self);
     }
     for (Function *own : i.functions)
-        for (Function *declared : i.trait->functions)
-            if (own->name == declared->name)
-                check_impl_function(i, own, declared);
+        for (Function *declared : i.trait->functions) {
+            if (own->name != declared->name)
+                continue;
+            const uint32_t errors = unit.errors;
+            check_impl_function(i, own, declared);
+            if (unit.errors == errors)
+                check_not_stricter(i, own->generics, declared->generics, own);
+        }
     for (const Constant *own : i.constants)
-        for (const Constant *declared : i.trait->constants)
-            if (own->name == declared->name)
-                check_impl_function(i, own->function, declared->function);
+        for (const Constant *declared : i.trait->constants) {
+            if (own->name != declared->name)
+                continue;
+            const uint32_t errors = unit.errors;
+            check_impl_function(i, own->function, declared->function);
+            if (unit.errors == errors)
+                check_not_stricter(i, own->function->generics,
+                                   declared->function->generics, nullptr);
+        }
+    for (const Alias *own : i.types)
+        for (const Alias *declared : i.trait->types) {
+            if (own->name != declared->name)
+                continue;
+            const uint32_t errors = unit.errors;
+            check_impl_type(*own, *declared);
+            if (unit.errors == errors)
+                check_not_stricter(i, own->generics, declared->generics,
+                                   nullptr);
+        }
     if (unit.errors == before) {
         Environment opened{.module = i.module};
         program.open_generics(i.generics, opened);

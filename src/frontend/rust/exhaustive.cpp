@@ -33,6 +33,13 @@ struct Column {
     bool is_hidden = false;
 };
 
+/* an alternative of a pattern, and the one it is written in */
+struct Choice {
+    const Pattern *of = nullptr;
+    uint32_t which = 0;
+    const Choice *outer = nullptr;
+};
+
 class CoverageSearch
 {
   public:
@@ -52,8 +59,7 @@ class CoverageSearch
     /* whether there is a wanted row, and which alternative of this pattern is
        meant there; another row that has it has those before */
     bool wants = false;
-    const Pattern *chosen = nullptr;
-    uint32_t which = 0;
+    const Choice *chosen = nullptr;
 
   private:
     static constexpr uint32_t most_steps = 200000;
@@ -216,9 +222,13 @@ void CoverageSearch::expand(Row row, OwnedArray<Row> &out)
     }
     for (uint32_t n = 0; n < head->alternatives.count; n++) {
         /* (of what is asked about only the alternative that is) */
-        const bool is_after = n > which || (n == which && !row.is_wanted);
-        const bool is_before = n < which && row.is_wanted;
-        if (head == chosen && (is_after || is_before))
+        bool is_there = true;
+        for (const Choice *c = chosen; c; c = c->outer)
+            if (c->of == head)
+                is_there = n == c->which || (n < c->which && !row.is_wanted);
+        if (!row.is_wanted && chosen && chosen->of == head)
+            is_there = n < chosen->which;
+        if (!is_there)
             continue;
         made[0] = head->alternatives[n];
         expand(made, out);
@@ -582,13 +592,13 @@ class UnreachedPatterns
     }
     void arm(Pattern *p, bool is_guarded);
     /* the alternatives in part, which is p or in it */
-    void parts(Pattern *p, Pattern *part, bool is_guarded);
+    void parts(Pattern *p, Pattern *part, bool is_guarded,
+               const Choice *within = nullptr);
 
   private:
     /* whether a value matches p, or the one alternative of a pattern in it,
        and none of those before it */
-    bool is_reached(Pattern *p, const Pattern *chosen, uint32_t which,
-                    bool is_guarded);
+    bool is_reached(Pattern *p, const Choice *chosen, bool is_guarded);
 
     Program &program;
     const Module &in;
@@ -596,34 +606,35 @@ class UnreachedPatterns
     OwnedArray<Pattern *> before;
 };
 
-bool UnreachedPatterns::is_reached(Pattern *p, const Pattern *chosen,
-                                   uint32_t which, bool is_guarded)
+bool UnreachedPatterns::is_reached(Pattern *p, const Choice *chosen,
+                                   bool is_guarded)
 {
     CoverageSearch search(program, in);
     search.wants = true;
     search.chosen = chosen;
-    search.which = which;
     OwnedArray<Row> rows;
     for (Pattern *other : before)
         rows.append({program.unit.pool.list(&other, 1), false});
-    if (chosen && which && !is_guarded)
+    if (chosen && !is_guarded)
         rows.append({program.unit.pool.list(&p, 1), false});
     rows.append({program.unit.pool.list(&p, 1), true});
     return search.misses(rows, {.items = &column, .count = 1}) ||
            search.is_too_large();
 }
 
-void UnreachedPatterns::parts(Pattern *p, Pattern *part, bool is_guarded)
+void UnreachedPatterns::parts(Pattern *p, Pattern *part, bool is_guarded,
+                              const Choice *within)
 {
     if (part->element)
-        parts(p, part->element, is_guarded);
+        parts(p, part->element, is_guarded, within);
     for (const FieldPattern &f : part->fields)
         if (f.pattern)
-            parts(p, f.pattern, is_guarded);
+            parts(p, f.pattern, is_guarded, within);
     for (uint32_t n = 0; n < part->alternatives.count; n++) {
         Pattern *one = part->alternatives[n];
-        if (is_reached(p, part, n, is_guarded))
-            parts(p, one, is_guarded);
+        const Choice chosen{.of = part, .which = n, .outer = within};
+        if (is_reached(p, &chosen, is_guarded))
+            parts(p, one, is_guarded, &chosen);
         else
             program.unit.lint(Lint::UnreachablePatterns, one->at,
                               "unreachable pattern");
@@ -632,7 +643,7 @@ void UnreachedPatterns::parts(Pattern *p, Pattern *part, bool is_guarded)
 
 void UnreachedPatterns::arm(Pattern *p, bool is_guarded)
 {
-    if (is_reached(p, nullptr, 0, is_guarded))
+    if (is_reached(p, nullptr, is_guarded))
         parts(p, p, is_guarded);
     else
         program.unit.lint(Lint::UnreachablePatterns, p->at,

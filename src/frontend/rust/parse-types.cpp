@@ -106,9 +106,32 @@ Name Parser::field_name()
     return name;
 }
 
+/* reference.keywords.reserved */
+bool Parser::is_reserved() const
+{
+    constexpr uint32_t added = 2018, added_later = 2024;
+    if (current.is_raw || scope->in_core)
+        return false;
+    for (const char *word :
+         {"abstract", "become", "box", "do", "final", "macro", "override",
+          "priv", "typeof", "unsized", "virtual", "yield"})
+        if (unit.is_named(current.name, word))
+            return true;
+    const uint32_t edition = scope->edition;
+    return (edition >= added && unit.is_named(current.name, "try")) ||
+           (edition >= added_later && unit.is_named(current.name, "gen"));
+}
+
 Name Parser::identifier()
 {
     Name name = current.name;
+    if (at(TokenKind::Identifier) && is_reserved()) {
+        unit.error(current.at, nullptr,
+                   "expected identifier, found reserved keyword `%.*s`",
+                   unit.length_of(name), unit.text_of(name));
+        stop();
+        return {};
+    }
     if (!at(TokenKind::Identifier)) {
         fail("an identifier");
         return {};

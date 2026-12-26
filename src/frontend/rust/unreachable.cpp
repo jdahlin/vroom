@@ -268,6 +268,13 @@ void ReachCheck::expression(Expression *e, bool is_read)
     case Kind::MethodCall:
         require(e->name_at, "call");
         break;
+    case Kind::Cast:
+        /* (`return as u32` says of what type it is: nothing is told) */
+        if (now == Reach::No && e->left->type &&
+            TypeTable::known(e->left->type)->is(Type::Kind::Never))
+            now = Reach::Reported;
+        require(e->at, "expression");
+        break;
     default:
         require(e->at, "expression");
         break;

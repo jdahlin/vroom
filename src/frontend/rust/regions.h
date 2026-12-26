@@ -166,6 +166,10 @@ class RegionTable
 
     /* an item's own names: `in` has its Environment.  its bounds are known */
     void open(RegionScope &in, const Generics &all);
+    /* what `all`, whose names are those of `in`, says holds */
+    void know(const Generics &all, const RegionScope &in);
+    /* ... has to hold, of lifetimes */
+    void require_known(const Generics &all, const RegionScope &in);
     /* ... and those of a type in it, `type A<'a> where Self: 'a` */
     void open_type(RegionScope &in, const Alias &a);
     /* a value of the type is there as long as `shorter`, for an item at `at` */
@@ -244,6 +248,7 @@ class RegionTable
     uint32_t object_of(const Generics &all, uint32_t which, const uint32_t *own,
                        const RegionScope &in) const;
     bool leaves_out(const TypeSyntax &t) const;
+    bool is_unknown(const TypeSyntax &t, const RegionScope &in) const;
     bool leaves_out(const PathSegment &s) const;
     bool fill_function(const TypeSyntax &s, Type *actual, const RegionScope &in,
                        OwnedArray<uint32_t> &out);
@@ -280,7 +285,7 @@ class RegionTable
     uint32_t region_of(Type *parameter);
     void know_bound(uint32_t type, const Lifetime &one, const TraitRef &from);
     uint32_t bounds_of(const Type &t, const Trait &of,
-                       const PathSegment *&found) const;
+                       const Path *&found) const;
     void formed(const RegionType &of, uint32_t nested);
     void formed_adt(const RegionType &of, uint32_t nested);
     /* whatever is an `of` outlives 'static, or a lifetime of the trait's */
@@ -296,6 +301,7 @@ class RegionTable
     void prove(const RegionType &t, const Trait &of, const Path &bound,
                const RegionScope &in);
     bool is_given(const Trait &of) const;
+    List<RegionName> binder_of(const Path &bound);
     RegionScope scope_of(const RegionType &t, const RegionTrait &asked,
                          const TraitRef &wanted, const FoundImpl &found);
     RegionTrait trait_as(const PathSegment &s, const TraitRef &wanted,
@@ -364,6 +370,8 @@ class RegionTable
 
 /* whether the lifetime is written in t */
 bool names_lifetime(const TypeSyntax &t, Name name);
+/* how many of f's own lifetimes are no call's */
+uint32_t early_lifetimes(const Function &f);
 
 /* which of the generics (their lifetimes, then the others) the adt changes
    with; 0: it uses it nowhere */
@@ -373,6 +381,10 @@ void check_generics_used(Unit &unit, Adt &a);
    parameters are open */
 void check_formed(Program &program, const Adt &a, const Environment &in);
 void check_formed(Program &program, const Impl &i, const Environment &in);
+/* what `own`, the generics of an item of i's, says of lifetimes is known by the
+   trait's item.  `in` is the item's, f its signature */
+void check_not_stricter(Program &program, const Impl &i, const Environment &in,
+                        const Generics &declared, const Function *f);
 /* #[rustc_dump_variances] */
 void dump_variances(Unit &unit, Adt &a);
 

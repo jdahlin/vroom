@@ -29,17 +29,21 @@ class OutlivesCheck
     void run_closure();
     /* the constraints, each by itself: an item has nothing to be found */
     void run_item();
+    void run_declared();
 
   private:
     /* what `from` leads to, and by which constraint */
     void follow(uint32_t from);
     bool is_known(uint32_t longer, uint32_t shorter) const;
+    /* T: 'a, and that 'a does not outlive `to` is an error of its own */
+    bool is_reported(uint32_t parameter, uint32_t to);
     bool is_declared(uint32_t longer, uint32_t shorter) const;
     /* the types of the signature are well-formed */
     void imply();
     const RegionConstraint &blamed(uint32_t from, uint32_t to) const;
     void report(uint32_t from, uint32_t to);
     void report_closure(uint32_t from, uint32_t to);
+    void require_all_above(uint32_t own);
     /* one from outside that `own` outlives; 0: none */
     uint32_t outer_below(uint32_t own) const;
     /* E0309 to E0311 */
@@ -89,6 +93,20 @@ bool OutlivesCheck::is_known(uint32_t longer, uint32_t shorter) const
                 return false;
     }
     return true;
+}
+
+bool OutlivesCheck::is_reported(uint32_t parameter, uint32_t to)
+{
+    for (uint32_t i = static_region + 1; i < table.regions.size(); i++) {
+        if (table.regions[i].kind != Region::Kind::Named ||
+            !is_known(parameter, i))
+            continue;
+        follow(i);
+        if (by[to])
+            return true;
+    }
+    follow(parameter);
+    return false;
 }
 
 bool OutlivesCheck::is_declared(uint32_t longer, uint32_t shorter) const
@@ -232,7 +250,7 @@ void OutlivesCheck::run()
             if (!is_known(from, i))
                 to = i;
         }
-        if (to)
+        if (to && !(is_parameter && is_reported(from, to)))
             report(from, to);
     }
 }
@@ -263,6 +281,47 @@ void OutlivesCheck::report_closure(uint32_t from, uint32_t to)
     unit.error(c.at, nullptr, "lifetime may not live long enough");
 }
 
+/* what goes into one of a closure's own, which is all that is known of it: it
+   has to outlive each that is known to be above `own` */
+void OutlivesCheck::require_all_above(uint32_t own)
+{
+    OwnedArray<uint32_t> above;
+    for (const RegionConstraint &c : table.known)
+        if (c.shorter == own && c.longer < table.first_region &&
+            c.longer != static_region)
+            above.append(c.longer);
+    if (above.empty())
+        above.append(static_region);
+    const uint32_t count = table.regions.size();
+    OwnedArray<bool> leads;
+    leads.resize(count);
+    for (bool &one : leads)
+        one = false;
+    open.resize(0);
+    open.append(own);
+    for (uint32_t i = 0; i < open.size(); i++)
+        for (uint32_t n = table.first_constraint; n < table.constraints.size();
+             n++) {
+            const RegionConstraint &c = table.constraints[n];
+            if (c.shorter != open[i] || leads[c.longer] || c.longer == own)
+                continue;
+            leads[c.longer] = true;
+            open.append(c.longer);
+        }
+    for (uint32_t from = static_region + 1; from < table.first_region; from++) {
+        if (!leads[from] || is_declared(from, own))
+            continue;
+        /* (what it leads to has been asked) */
+        follow(from);
+        bool is_done = false;
+        for (uint32_t i = static_region + 1; i < table.first_region; i++)
+            is_done = is_done || (by[i] && leads[i] && is_declared(i, own));
+        const RegionConstraint c = blamed(from, own);
+        for (uint32_t n = 0; !is_done && n < above.size(); n++)
+            table.outlives(from, above[n], c.at, c.cause);
+    }
+}
+
 void OutlivesCheck::run_closure()
 {
     const uint32_t first = table.first_region, count = table.regions.size();
@@ -284,23 +343,9 @@ void OutlivesCheck::run_closure()
             table.outlives(below, to, c.at, c.cause);
         }
     }
-    /* what goes into one of its own has to outlive each it may be */
-    for (uint32_t own = first; own < count; own++) {
-        if (table.regions[own].kind != Region::Kind::Named)
-            continue;
-        const Location at = body.closure->expression->at;
-        bool is_below = false;
-        for (uint32_t i = 0; i < table.known.size(); i++) {
-            const RegionConstraint c = table.known[i];
-            if (c.shorter != own || c.longer >= first ||
-                c.longer == static_region)
-                continue;
-            table.outlives(own, c.longer, at, Cause::Other);
-            is_below = true;
-        }
-        if (!is_below)
-            table.outlives(own, static_region, at, Cause::Other);
-    }
+    for (uint32_t own = first; own < count; own++)
+        if (table.regions[own].kind == Region::Kind::Named)
+            require_all_above(own);
     for (uint32_t own = first; own < count; own++)
         if (table.regions[own].kind == Region::Kind::Named)
             table.regions[own].kind = Region::Kind::Found;
@@ -328,6 +373,15 @@ void OutlivesCheck::run_item()
         else
             unit.error(c.at, "E0478", "lifetime bound not satisfied");
     }
+}
+
+/* reference.items.impl.trait: no bound that the trait's item has not */
+void OutlivesCheck::run_declared()
+{
+    for (const RegionConstraint &c : table.constraints)
+        if (!is_known(c.longer, c.shorter))
+            unit.error(c.at, "E0276",
+                       "impl has stricter requirements than trait");
 }
 
 } // namespace
@@ -362,17 +416,11 @@ void check_formed(Program &program, const Adt &a, const Environment &in)
     OutlivesCheck(program, table, {}).run_item();
 }
 
-void check_formed(Program &program, const Impl &i, const Environment &in)
+/* what i's header, whose names are `own`, gives to the trait */
+static RegionScope trait_scope(Program &program, RegionTable &table,
+                               const Impl &i, const RegionScope &own)
 {
-    RegionTable table(program);
-    table.is_item = true;
-    RegionScope own{.in = in};
-    table.body = &own;
-    table.open(own, i.generics);
-    program.unit.quiet++;
-    own.self = table.convert(*i.self_type, in.self, own);
-    table.imply(own.self);
-    /* what the header gives to the trait */
+    const Environment &in = own.in;
     RegionScope of{.in = {.outer = i.trait->generics,
                           .self = in.self,
                           .trait = in.trait,
@@ -401,8 +449,23 @@ void check_formed(Program &program, const Impl &i, const Environment &in)
             table.convert(*last.arguments[n], in.trait.arguments[n + 1], own));
         table.imply(arguments.back());
     }
-    of.names = {.items = names.data(), .count = names.size()};
-    of.arguments = {.items = arguments.data(), .count = arguments.size()};
+    of.names = program.unit.pool.list(names);
+    of.arguments = program.unit.pool.list(arguments);
+    return of;
+}
+
+void check_formed(Program &program, const Impl &i, const Environment &in)
+{
+    RegionTable table(program);
+    table.is_item = true;
+    RegionScope own{.in = in};
+    table.body = &own;
+    table.open(own, i.generics);
+    program.unit.quiet++;
+    own.self = table.convert(*i.self_type, in.self, own);
+    table.imply(own.self);
+    const RegionScope of = trait_scope(program, table, i, own);
+    const List<RegionName> &names = of.names;
     program.unit.quiet--;
     table.require_bounds(own.self, i.trait->outlives, of, i.self_type->at);
     for (const Alias *a : i.types) {
@@ -432,6 +495,63 @@ void check_formed(Program &program, const Impl &i, const Environment &in)
         }
     }
     OutlivesCheck(program, table, {}).run_item();
+}
+
+void check_not_stricter(Program &program, const Impl &i, const Environment &in,
+                        const Generics &declared, const Function *f)
+{
+    const Generics &all = in.inner;
+    const uint32_t lifetimes = all.lifetimes.count;
+    if (lifetimes != declared.lifetimes.count)
+        return;
+    RegionTable table(program);
+    table.is_item = true;
+    RegionScope own{.in = in};
+    table.body = &own;
+    OwnedArray<RegionName> names;
+    for (const Generics *of : {&in.outer, &in.inner})
+        for (const LifetimeParameter &p : of->lifetimes)
+            names.append({.name = p.name,
+                          .region = table.fresh(Region::Kind::Named, p.name)});
+    own.names = program.unit.pool.list(names);
+    OwnedArray<RegionType> arguments;
+    for (Type *argument : in.arguments)
+        arguments.append(table.fresh(argument));
+    own.arguments = program.unit.pool.list(arguments);
+    program.unit.quiet++;
+    own.self = table.convert(*i.self_type, in.self, own);
+    table.imply(own.self);
+    table.know(i.generics, own);
+    RegionScope there = trait_scope(program, table, i, own);
+    names.resize(0);
+    for (const RegionName &one : there.names)
+        names.append(one);
+    for (uint32_t n = 0; n < lifetimes; n++)
+        names.append(
+            {.name = declared.lifetimes[n].name,
+             .region = own.names[i.generics.lifetimes.count + n].region});
+    arguments.resize(0);
+    for (const RegionType &one : there.arguments)
+        arguments.append(one);
+    for (uint32_t n = i.generics.count; n < own.arguments.count; n++)
+        arguments.append(own.arguments[n]);
+    there.names = program.unit.pool.list(names);
+    there.arguments = program.unit.pool.list(arguments);
+    there.in.inner = declared;
+    there.in.arguments = program.joined(
+        {.items = in.trait.arguments.items + 1,
+         .count = in.trait.arguments.count - 1},
+        {.items = in.arguments.items + i.generics.count, .count = all.count});
+    table.know(declared, there);
+    /* (what the signature says is known too) */
+    for (uint32_t n = 0; f && n < f->parameters.count; n++) {
+        const TypeSyntax &t = *f->parameters[n].type;
+        table.imply(table.convert(t, program.convert(t, in), own));
+    }
+    table.constraints.resize(0);
+    table.require_known(all, own);
+    program.unit.quiet--;
+    OutlivesCheck(program, table, {}).run_declared();
 }
 
 void check_outlives(Program &program, RegionTable &regions,

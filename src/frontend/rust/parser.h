@@ -204,6 +204,7 @@ class Parser
     void stop();
     void unsupported(const char *what);
     Name field_name();
+    bool is_reserved() const;
     Name identifier();
     bool at_word(const char *word) const;
     bool at_box() const;

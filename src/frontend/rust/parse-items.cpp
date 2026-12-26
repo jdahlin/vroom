@@ -1644,6 +1644,7 @@ Generics Parser::generics()
     OwnedArray<LifetimeParameter> of_life;
     OwnedArray<Predicate> predicates;
     Generics made;
+    bool is_misplaced = false;
     if (!take(TokenKind::Less))
         return {};
     while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
@@ -1656,6 +1657,12 @@ Generics Parser::generics()
                                 .may_dangle = given.may_dangle};
             if (take(TokenKind::Colon))
                 p.bounds = lifetimes();
+            if (!found.empty() && !is_misplaced && !given.is_left_out) {
+                unit.error(named.at, nullptr,
+                           "lifetime parameters must be declared prior to type "
+                           "and const parameters");
+                is_misplaced = true;
+            }
             if (!given.is_left_out)
                 of_life.append(p);
         } else if (take(TokenKind::Const)) {

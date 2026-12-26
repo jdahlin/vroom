@@ -72,6 +72,8 @@ struct GenericScope {
     uint32_t known_subjects = 0;
     bool is_converting = false;
     Type *projected = nullptr; /* TypeParameter::next */
+    /* what holds beside, by other names: of the trait's item (stricter.cpp) */
+    GenericScope *also = nullptr;
     /* its parameters may be anything (open_generics) */
     bool is_for_any = false;
 };
@@ -276,6 +278,7 @@ class Program
     void open_generics(const Generics &of, Environment &in);
     /* an argument a parameter could stand for */
     Type *some_argument(const Generic &g);
+    List<Type *> joined(const List<Type *> &outer, const List<Type *> &inner);
     /* f for such arguments */
     Type *any_instance(Function &f);
     /* ... or the one of what is not generic */
@@ -338,6 +341,9 @@ class Program
     TraitRef open_ref(const Trait &t, Type *self);
     /* the trait a bound or an impl names.  infers: arguments that are left out
        are to be found, not the default ones.  None: reported */
+    /* what the `where` predicates of a scope say of self */
+    void predicate_bounds(GenericScope &of, Type *self, const Trait &wanted,
+                          OwnedArray<Bound *> &out);
     void collect_bounds(const Bound &from, const Trait &wanted,
                         OwnedArray<Bound *> &out);
     void collect_bounds(const List<Path *> &paths, Type *self,
@@ -611,7 +617,6 @@ class Program
     /* an inherent impl's type (inherent_associated_types), or null */
     Type *inherent_type(Type *of, const PathSegment &s, const Environment &in);
     /* f's generics behind those of what it is in */
-    List<Type *> joined(const List<Type *> &outer, const List<Type *> &inner);
     bool is_transparent(const List<Path *> &bounds) const;
     /* the bound says something of a parameter: any other is true or not
        whatever the function is called with, and decides nothing in it */

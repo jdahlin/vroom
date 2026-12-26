@@ -492,6 +492,48 @@ static bool is_name(const TypeSyntax &t)
            !t.path->last().has_arguments;
 }
 
+static bool has_predicates(const GenericScope &s)
+{
+    return s.in.outer.predicates.count || s.in.inner.predicates.count;
+}
+
+/* what the `where` predicates say of self.  (one's type may need the ones
+   before it, and T::A one of T that comes later) */
+void Program::predicate_bounds(GenericScope &of, Type *self,
+                               const Trait &wanted, OwnedArray<Bound *> &out)
+{
+    uint32_t n = 0;
+    const Generics *outer = &of.in.outer, *inner = &of.in.inner;
+    struct Round {
+        const Generics *generics;
+        bool is_named;
+    };
+    for (const Round &round : {Round{.generics = outer, .is_named = true},
+                               Round{.generics = inner, .is_named = true},
+                               Round{.generics = outer, .is_named = false},
+                               Round{.generics = inner, .is_named = false}})
+        for (const Predicate &p : round.generics->predicates) {
+            if (is_name(*p.type) != round.is_named)
+                continue;
+            /* (what Self is may be what is being found out) */
+            if (n == of.known_subjects && !of.is_converting &&
+                (of.in.self || of.in.adt || !names_self(unit, *p.type))) {
+                of.is_converting = true;
+                predicate_depth++;
+                of.subjects[n] = types.resolve(convert(*p.type, of.in), false);
+                predicate_depth--;
+                of.is_converting = false;
+                of.known_subjects++;
+            }
+            if (n < of.known_subjects &&
+                (of.subjects[n] == self ||
+                 (self->is(Type::Kind::Unknown) && self->is_number() &&
+                  of.subjects[n]->is_number())))
+                collect_bounds(p.bounds, of.subjects[n], of.in, wanted, out);
+            n++;
+        }
+}
+
 Match Program::match_bounds(const TraitRef &wanted, bool commits,
                             const Bound *&by)
 {
@@ -503,8 +545,9 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
             return found;
     }
     /* (where f64: Mul<T>, of a literal too) */
-    const bool may_be_subject = scope && (scope->in.outer.predicates.count ||
-                                          scope->in.inner.predicates.count);
+    bool may_be_subject = false;
+    for (const GenericScope *s = scope; s; s = s->also)
+        may_be_subject = may_be_subject || has_predicates(*s);
     if ((!scope && !self->is(Type::Kind::Opaque)) ||
         (!self->has_parameter && !may_be_subject))
         return Match::None;
@@ -523,46 +566,8 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
                        *wanted.trait, bounds);
     }
-    /* (a predicate's type may need the ones before it, and T::A one of T that
-       comes later) */
-    uint32_t n = 0;
-    static const Generics none;
-    const Generics *outer = &none, *inner = &none;
-    if (scope) {
-        outer = &scope->in.outer;
-        inner = &scope->in.inner;
-    }
-    struct Round {
-        const Generics *generics;
-        bool is_named;
-    };
-    for (const Round &round : {Round{.generics = outer, .is_named = true},
-                               Round{.generics = inner, .is_named = true},
-                               Round{.generics = outer, .is_named = false},
-                               Round{.generics = inner, .is_named = false}})
-        for (const Predicate &p : round.generics->predicates) {
-            if (is_name(*p.type) != round.is_named)
-                continue;
-            /* (what Self is may be what is being found out) */
-            if (n == scope->known_subjects && !scope->is_converting &&
-                (scope->in.self || scope->in.adt ||
-                 !names_self(unit, *p.type))) {
-                scope->is_converting = true;
-                predicate_depth++;
-                scope->subjects[n] =
-                    types.resolve(convert(*p.type, scope->in), false);
-                predicate_depth--;
-                scope->is_converting = false;
-                scope->known_subjects++;
-            }
-            if (n < scope->known_subjects &&
-                (scope->subjects[n] == self ||
-                 (self->is(Type::Kind::Unknown) && self->is_number() &&
-                  scope->subjects[n]->is_number())))
-                collect_bounds(p.bounds, scope->subjects[n], scope->in,
-                               *wanted.trait, bounds);
-            n++;
-        }
+    for (GenericScope *s = scope; s; s = s->also)
+        predicate_bounds(*s, self, *wanted.trait, bounds);
     size_t before = types.mark();
     Bound *chosen = nullptr;
     for (Bound *bound : bounds) {
@@ -1801,9 +1806,10 @@ Match Program::match_concrete(const TraitRef &wanted, bool commits,
                               const Bound *&by)
 {
     by = nullptr;
-    if (!scope || takes_concrete ||
-        (!scope->in.outer.predicates.count &&
-         !scope->in.inner.predicates.count))
+    bool has_any = false;
+    for (const GenericScope *s = scope; s; s = s->also)
+        has_any = has_any || has_predicates(*s);
+    if (takes_concrete || !has_any)
         return Match::None;
     takes_concrete = true;
     const Match found = match_bounds(wanted, commits, by);
