@@ -905,7 +905,7 @@ static_assert(S(0).i == S{0}.i);
 static_assert(S(0).j == S{0}.j);
 static_assert(S(0).j == S{0}.i);
 }
-#endif /*% differs why=clang 23 fails the static assertions after the #line directive that names TestLambda.cpp; the test expects none */
+#endif /*% differs why=the record is taken with a bare file name, for which clang fails the assertion that this one is not the test's name */
 
 namespace GH78128 {
 

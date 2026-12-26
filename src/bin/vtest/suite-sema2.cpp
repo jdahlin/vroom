@@ -121,28 +121,6 @@ bool marked(const char *source, int line)
     return marker && marker < at + strcspn(at, "\n");
 }
 
-/* a difference from clang 23's verdict on the line that is not an error: the test's copy here has a
-   marker on it, with the reason; or the test says that it may have an error ("0+"), or, of an error
-   of OURS that clang has not, that it has one */
-bool excused(Run &r, int line, bool ours)
-{
-    char *source = file_text(r.path, nullptr);
-    if (!source)
-        return false;
-    if (marked(source, line)) {
-        /* (line 0's marker is on the first) */
-        r.excused.push_back(line + (line == 0));
-        free(source);
-        return true;
-    }
-    VerifyLines lines;
-    verify_lines_read(source, r.standard, r.defines, &lines);
-    free(source);
-    const LineExpectation said = lines.at(line);
-    return said == LineExpectation::Any ||
-           (ours && said == LineExpectation::Some);
-}
-
 /* [N,N,...] -> numbers */
 void numbers_read(const char *field, common::vector<int> *out)
 {
@@ -187,6 +165,13 @@ common::vector<char *> run_options(const Run &r)
         *end = ' ';
         p = end;
     }
+    if (r.arm64) {
+        args.push_back(text_dup("--target=aarch64-linux-gnu"));
+        if (suite.resource) {
+            args.push_back(text_dup("-isystem"));
+            args.push_back(suite.resource);
+        }
+    }
     return args;
 }
 
@@ -197,6 +182,51 @@ char *run_directory(const Run &r)
     char *directory = text_dup(r.original);
     *strrchr(directory, '/') = 0;
     return directory;
+}
+
+/* what is left of the conditional directives of the test's SOURCE in this run */
+char *conditions_preprocessed(const Run &r, const char *source)
+{
+    const char *text = conditional_text(source);
+    std::array<char, 4096> path = {};
+    int fd = port::file_temporary("conditions", path.data(), path.size());
+    (void)port::file_write_all(fd, text, strlen(text));
+    common::vector<char *> args = run_options(r);
+    char *directory = run_directory(r);
+    for (const char *option : {"-E", "-P", "-iquote"})
+        args.push_back(text_dup(option));
+    args.push_back(directory);
+    args.push_back(path.data());
+    char *diagnostics = nullptr;
+    char *out = nullptr;
+    compile_capture(directory, args.data(), static_cast<int>(args.size()),
+                    &diagnostics, &out);
+    port::file_temporary_close(fd, path.data());
+    free(diagnostics);
+    return out;
+}
+
+/* a difference from clang 23's verdict on the line that is not an error: the test's copy here has a
+   marker on it, with the reason; or the test says that it may have an error ("0+"), or, of an error
+   of OURS that clang has not, that it has one */
+bool excused(Run &r, int line, bool ours)
+{
+    char *source = file_text(r.path, nullptr);
+    if (!source)
+        return false;
+    if (marked(source, line)) {
+        /* (line 0's marker is on the first) */
+        r.excused.push_back(line + (line == 0));
+        free(source);
+        return true;
+    }
+    VerifyLines lines;
+    verify_lines_read(source, r.standard, r.defines,
+                      conditions_preprocessed(r, source), &lines);
+    free(source);
+    const LineExpectation said = lines.at(line);
+    return said == LineExpectation::Any ||
+           (ours && said == LineExpectation::Some);
 }
 
 /* whether the line at `line` is another "in instantiation of" note */
@@ -220,13 +250,6 @@ void run_one(Run &r)
          {"-fsyntax-only", "-fcxx-analysis-notes", "-fno-color-diagnostics",
           "-fno-caret-diagnostics"})
         args.push_back(text_dup(option));
-    if (r.arm64) {
-        args.push_back(text_dup("--target=aarch64-linux-gnu"));
-        if (suite.resource) {
-            args.push_back(text_dup("-isystem"));
-            args.push_back(suite.resource);
-        }
-    }
     char *directory = run_directory(r);
     if (strcmp(r.path, r.original)) {
         args.push_back(text_dup("-iquote"));

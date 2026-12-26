@@ -32,9 +32,15 @@ struct VerifyLines {
     LineExpectation at(int line) const;
 };
 
-/* the lines SOURCE expects of its runs in STANDARD with DEFINES (as cxx20 and defines_of give them) */
+/* SOURCE's conditional directives, with what they may depend on (#define, #undef, #include), and a name after
+   each: what is left of them after preprocessing tells which lines are active */
+char *conditional_text(const char *source);
+
+/* the lines SOURCE expects of its runs in STANDARD with DEFINES (as cxx20 and defines_of give them);
+   PREPROCESSED: its conditional_text after preprocessing with the run's options */
 void verify_lines_read(const char *source, const char *standard,
-                       const char *defines, VerifyLines *out);
+                       const char *defines, const char *preprocessed,
+                       VerifyLines *out);
 
 } // namespace vtest_suite
 #endif

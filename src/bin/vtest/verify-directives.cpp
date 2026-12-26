@@ -1,4 +1,5 @@
 #include "verify-directives.h"
+#include "common/buffer.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -241,7 +242,79 @@ bool has(const common::vector<int> &lines, int line)
     return found > 0;
 }
 
+/* the directive's name when the line at AT is one, else "" */
+char *directive_name(const char *at)
+{
+    at += strspn(at, " \t");
+    if (*at != '#')
+        return text_dup("");
+    at++;
+    at += strspn(at, " \t");
+    return text_format(
+        "%.*s", static_cast<int>(strspn(at, "abcdefghijklmnopqrstuvwxyz")), at);
+}
+
+bool is_conditional(const char *directive)
+{
+    return !strncmp(directive, "if", 2) || !strncmp(directive, "el", 2) ||
+           !strcmp(directive, "endif");
+}
+
+/* the length of the line at AT, with those that a backslash at its end continues it on; LINES: how many */
+size_t directive_length(const char *at, int *lines)
+{
+    size_t n = strcspn(at, "\n");
+    *lines = 1;
+    while (n && at[n - 1] == '\\' && at[n]) {
+        n += 1 + strcspn(at + n + 1, "\n");
+        ++*lines;
+    }
+    return n;
+}
+
+/* the name that stands for the lines after the conditional directive on LINE */
+char *region_name(int line)
+{
+    return text_format("vtest_region_%d;", line);
+}
+
 } // namespace
+
+char *conditional_text(const char *source)
+{
+    common::Buffer out = {};
+    int line = 1;
+    for (const char *at = source; *at;) {
+        int lines = 1;
+        const size_t n = directive_length(at, &lines);
+        const char *directive = directive_name(at);
+        const bool conditional = is_conditional(directive);
+        /* (#pragma push_macro and pop_macro too) */
+        bool kept = conditional || !strcmp(directive, "define") ||
+                    !strcmp(directive, "undef") ||
+                    !strncmp(directive, "include", 7);
+        if (!strcmp(directive, "pragma")) {
+            const char *macro = strstr(at, "_macro");
+            kept = macro && macro < at + n;
+        }
+        if (kept) {
+            common::buffer_append(&out, at, n);
+            common::buffer_append(&out, "\n", 1);
+        }
+        if (conditional) {
+            const char *name = region_name(line);
+            common::buffer_append(&out, name, strlen(name));
+            common::buffer_append(&out, "\n", 1);
+        }
+        line += lines;
+        at += n;
+        at += *at == '\n';
+    }
+    const char *end = region_name(0);
+    common::buffer_append(&out, end, strlen(end));
+    common::buffer_append(&out, "\n", 1);
+    return out.p;
+}
 
 LineExpectation VerifyLines::at(int line) const
 {
@@ -255,17 +328,33 @@ LineExpectation VerifyLines::at(int line) const
 }
 
 void verify_lines_read(const char *source, const char *standard,
-                       const char *defines, VerifyLines *out)
+                       const char *defines, const char *preprocessed,
+                       VerifyLines *out)
 {
     common::vector<char *> prefixes;
-    if (!prefixes_find(source, standard, defines, &prefixes))
+    /* (region 0 is the end of the text: preprocessing got there) */
+    if (!strstr(preprocessed, region_name(0)) ||
+        !prefixes_find(source, standard, defines, &prefixes))
         return;
     out->known = true;
     int line = 1;
+    bool active = true;
+    int conditional = 0; /* the line of the last conditional directive */
+    int until = 0;       /* ... and the last one of its text */
     for (const char *at = source; *at; at++) {
-        if (*at == '\n')
-            line++;
-        if (!strncmp(at, error_kind, strlen(error_kind)))
+        if (at == source || at[-1] == '\n') {
+            line += at != source;
+            if (conditional && line > until) {
+                active = strstr(preprocessed, region_name(conditional));
+                conditional = 0;
+            }
+            if (is_conditional(directive_name(at))) {
+                conditional = line;
+                (void)directive_length(at, &until);
+                until += line - 1;
+            }
+        }
+        if (active && !strncmp(at, error_kind, strlen(error_kind)))
             directive_read(source, at, line, prefixes, out);
     }
 }
