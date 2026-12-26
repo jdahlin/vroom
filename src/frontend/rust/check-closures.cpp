@@ -43,6 +43,12 @@ bool Checker::expects_call(const List<Path *> &bounds, Type *of,
         if (is_async)
             return true;
         out.called_by = program.use_of(*t);
+        if (bound->last().is_parenthesized) {
+            auto *known = unit.pool.make<Environment>();
+            *known = in;
+            out.bound = bound;
+            out.bound_in = known;
+        }
         for (const TypeBinding &binding : bound->last().bindings)
             out.result = program.convert(*binding.type, in);
         return true;
@@ -185,11 +191,14 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     c.captures = {};
     c.once = nullptr;
     c.stops = 0;
+    c.is_flow_checked = false;
     SignatureTypes wanted;
     if (!expected_call(expected, wanted) ||
         wanted.parameters.count != e->parameters.count)
         wanted = {};
     c.most = wanted.called_by;
+    c.bound = wanted.bound;
+    c.bound_in = wanted.bound_in;
     Type *outer_result = result, *outer_closure = closure;
     OpenLoop *outer_loops = loops, *outer_around = loops_around;
     if (loops)

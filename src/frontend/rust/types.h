@@ -184,6 +184,11 @@ struct ClosureType {
     Type *once = nullptr;
     uint32_t once_symbol = 0;
     bool is_once = false; /* it is one's `once` */
+    /* the bound on what it is written as the argument for, Fn(A) -> B, and what
+       its names are; null: there is none, or it is not known */
+    const Path *bound = nullptr;
+    const Environment *bound_in = nullptr;
+    bool is_flow_checked = false;
     /* Read: it is Fn; Write: FnMut; Move: FnOnce.  At most `most`, which is
        what it is written as the argument for: a body that needs more is wrong
        itself (check_moves) */

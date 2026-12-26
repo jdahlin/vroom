@@ -37,12 +37,12 @@ mutability.rs:88:5: error: cannot assign to data in an index of `Shared` [E0594]
 mutability.rs:89:13: error: cannot borrow data in an index of `Shared` as mutable [E0596]
    89 |     let r = &mut s[2];
       |             ^
-mutability.rs:96:5: error: cannot borrow `d` as mutable, as it is not declared as mutable [E0596]
-   96 |     d();
-      |     ^
 mutability.rs:93:20: error: cannot assign to `x`, as it is not declared as mutable [E0594]
    93 |     let mut c = || x = 1;
       |                    ^
+mutability.rs:96:5: error: cannot borrow `d` as mutable, as it is not declared as mutable [E0596]
+   96 |     d();
+      |     ^
 mutability.rs:108:13: error: cannot assign to `x`, as it is captured by a `Fn` closure [E0594]
   108 |     call(|| x = 1);
       |             ^

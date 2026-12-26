@@ -98,10 +98,32 @@ namespace variance
 inline constexpr uint8_t Covariant = 1, Contravariant = 2, Invariant = 3;
 } // namespace variance
 
+/* a trait with what it is given */
+struct RegionTrait {
+    const Trait *of = nullptr;
+    List<uint32_t> lifetimes;
+    List<RegionType> arguments; /* without Self */
+};
+
+/* a bound for<'a> A<'a> that holds for some 'a only */
+struct NotGeneral {
+    Location at;
+    const Trait *of = nullptr;
+};
+
 struct RegionSignature {
+    const Function *of = nullptr;
     List<RegionType> parameters;
     RegionType result;
     RegionScope scope;
+};
+
+/* what a closure takes and gives.  the lifetimes that a call of it chooses are
+   bound_region's, the others are found with those of the body around it */
+struct ClosureRegions {
+    const ClosureType *of = nullptr;
+    List<RegionType> parameters;
+    RegionType result;
 };
 
 /* [A; 0] */
@@ -160,19 +182,46 @@ class RegionTable
     /* ... with what the path to it gives, which is written `in` */
     void name_arguments(const RegionSignature &of, const Path &p,
                         const RegionScope &in, Location at);
+    void name_arguments(const RegionSignature &of, const PathSegment &last,
+                        const RegionScope &in, Location at);
     /* a t as p, a struct or a variant, writes it */
     RegionType written(const Path &p, Type *t, const RegionScope &in);
+    /* an async function's own: what its body gives */
+    RegionType output;
+    const Expression *output_by = nullptr;
     /* the regions that have to be there while one is dropped */
     void dropped(const RegionType &of, OwnedArray<uint32_t> &out);
 
     OwnedArray<Region> regions;
     OwnedArray<RegionConstraint> constraints;
+    OwnedArray<NotGeneral> not_general;
     /* what the signature of the function itself says */
     OwnedArray<RegionConstraint> known;
     /* ... and the types that are in it */
     OwnedArray<RegionType> signed_types;
     /* `known` gets what a type of that kind declares of its generics */
     void imply(const RegionType &of);
+    /* f, whose signature is `of`, as a fn pointer: its regions */
+    void pointer_to(const Function &f, const RegionSignature &of,
+                    OwnedArray<uint32_t> &out);
+    /* a closure's, which is written where the names are those of `in` */
+    ClosureRegions closure(const ClosureType &c, const RegionScope &in);
+    /* ... for one call, or, Named, for its own body */
+    ClosureRegions instance(const ClosureRegions &of, Region::Kind kind);
+    /* null: it is not of this body */
+    const ClosureRegions *known_closure(const Type &t) const;
+    /* not one that is to be found in the body that is checked: its regions and
+       constraints are those from `first_region` and `first_constraint` on */
+    bool is_outer(uint32_t region) const
+    {
+        return region < first_region ||
+               regions[region].kind != Region::Kind::Found;
+    }
+    uint32_t first_region = 0, first_constraint = 0;
+    /* a closure's: those of what it captures, and the one of the reference to
+       itself that a call has (0: none) */
+    List<uint32_t> captured_regions;
+    uint32_t called_with = 0;
     /* a type that is written has to be well-formed */
     void require_formed(const RegionType &of, Location at);
     /* the types are those of an item: Cause::Assignment is said of what a
@@ -203,7 +252,8 @@ class RegionTable
     bool fill_projection(const Path &p, Type *actual, const RegionScope &in,
                          OwnedArray<uint32_t> &out);
     bool fill_associated(const RegionType &self, const TraitRef &of, Name name,
-                         Type *actual, OwnedArray<uint32_t> &out);
+                         Type *actual, OwnedArray<uint32_t> &out,
+                         const RegionTrait *as = nullptr);
     void fill_lifetimes(const PathSegment &s, uint32_t count,
                         const RegionScope &in, OwnedArray<uint32_t> &out);
     void fill_arguments(const PathSegment &s, const Type &actual,
@@ -238,6 +288,25 @@ class RegionTable
                        const RegionScope &in, uint32_t nested);
     void outlive_bound(const RegionType &t, const Path &bound,
                        const RegionScope &in, uint32_t nested);
+    void name_lifetimes(const PathSegment &s, const List<uint32_t> &own,
+                        const RegionScope &in, Location at);
+    RegionType output_of(const Function &f, const RegionScope &in);
+    /* what a closure is called with by one that asks for `bound` of it */
+    void call_closure(const Type &t, const Path &bound, const RegionScope &in);
+    void prove(const RegionType &t, const Trait &of, const Path &bound,
+               const RegionScope &in);
+    bool is_given(const Trait &of) const;
+    RegionScope scope_of(const RegionType &t, const RegionTrait &asked,
+                         const TraitRef &wanted, const FoundImpl &found);
+    RegionTrait trait_as(const PathSegment &s, const TraitRef &wanted,
+                         const RegionScope &in);
+    void know_trait(const RegionType &of, RegionScope &in);
+    void prove_parameter(const Type &t, const RegionTrait &asked);
+    void prove_impl(const RegionType &t, const RegionTrait &asked,
+                    const TraitRef &wanted, const FoundImpl &found);
+    void equate(uint32_t asked, uint32_t has, const Trait *of);
+    void equate(const RegionType &a, const RegionType &b, const Trait *of);
+    void equate(const RegionTrait &asked, const RegionTrait &has);
     /* a trait's function is called for a parameter of the body */
     void bind_trait(const Function &f, const RegionScope &in);
     void append(const RegionType &of, OwnedArray<uint32_t> &out)
@@ -267,7 +336,12 @@ class RegionTable
     Program &program;
     Unit &unit;
     TypeTable &types;
+    OwnedArray<ClosureRegions> closure_regions;
     uint32_t bound_count = 0;
+    static constexpr uint32_t deepest_proof = 5;
+    uint32_t nested_proofs = 0;
+    /* the lifetimes of the `for<'a>` that is proved are those from here on */
+    uint32_t first_asked = 0;
     /* where the lifetimes that a signature's parameters have are collected */
     OwnedArray<uint32_t> *seen = nullptr;
     /* ... and were, for its result */

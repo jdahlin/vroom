@@ -264,18 +264,20 @@ E0506, E0515, E0597, E0713, E0716), as Rust's RFC 2094 does it: every lifetime i
 type is a region (`regions.cpp`), a use, a call's signature and an annotation say which
 outlives which, a loan is there where a region that it reaches is live, and a type's
 own parameters say how they vary (`variances.cpp`, which also finds one that nothing
-uses, E0392).  It costs regex no time that can be measured.  427 of the 659 of rustc's
+uses, E0392).  It costs regex no time that can be measured.  441 of the 659 of rustc's
 tests that ask for one of these errors match.
 
 `outlives.cpp` finds what is asked of a lifetime or a type parameter that the signature
 does not say ("lifetime may not live long enough", E0309 to E0311, E0521, E0621, E0700),
 in functions, and in the types of a struct's fields and an impl's associated types
-(E0477, E0478, E0491).  194 of the 482 tests that ask for one of them match.
+(E0477, E0478, E0491).  290 of the 499 tests that ask for one of them match.  A
+closure is checked with the regions of the function around it, when the flow graph
+meets it; what it asks of those is then the function's to show.  A bound on a trait is
+proved with its lifetimes, by the impl or the bound that is found ("implementation of
+`A` is not general enough").
 Not done:
-- what a closure's or an async function's body asks of the lifetimes around it;
+- what a coroutine's `resume` and `yield` ask of the lifetimes around it;
 - what an impl's functions, constants and `where` clauses ask for;
-- lifetimes that the checker does not follow: of a trait's impl that a call finds, and
-  of a method's type arguments;
 - a closure takes only the parts that its patterns name, but not where a pattern looks
   through a reference (`match x { [] => ... }` of an `x: &mut [T]` takes `x`), nor
   where one part is moved into it and another is not: valid code is refused;

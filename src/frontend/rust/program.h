@@ -44,6 +44,9 @@ struct SignatureTypes {
     Type *result = nullptr;
     /* of a bound on a closure: Fn, FnMut or, Move, any */
     Use called_by = Use::Move;
+    /* that bound, and what the names in it are */
+    const Path *bound = nullptr;
+    const Environment *bound_in = nullptr;
 };
 
 /* an impl and the arguments of its generics */

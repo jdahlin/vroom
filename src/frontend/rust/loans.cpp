@@ -168,16 +168,19 @@ void LoanCheck::find_carriers()
     first.resize(regions + 1);
     for (uint32_t &n : first)
         n = 0;
-    for (const RegionConstraint &c : table.constraints)
-        first[c.longer + 1]++;
+    const uint32_t constraints = table.constraints.size();
+    for (uint32_t i = table.first_constraint; i < constraints; i++)
+        first[table.constraints[i].longer + 1]++;
     for (uint32_t i = 0; i < regions; i++)
         first[i + 1] += first[i];
     shorter.resize(table.constraints.size());
     OwnedArray<uint32_t> next;
     for (uint32_t i = 0; i < regions; i++)
         next.append(first[i]);
-    for (const RegionConstraint &c : table.constraints)
+    for (uint32_t i = table.first_constraint; i < constraints; i++) {
+        const RegionConstraint &c = table.constraints[i];
         shorter[next[c.longer]++] = c.shorter;
+    }
 
     BitTable reached;
     reached.size(loans, regions);
@@ -196,7 +199,7 @@ void LoanCheck::find_carriers()
             const uint32_t region = open.back();
             open.resize(open.size() - 1);
             is_wanted[region] = true;
-            if (table.regions[region].kind != Region::Kind::Found)
+            if (table.is_outer(region))
                 escapes[i] = true;
             for (uint32_t n = first[region]; n < first[region + 1]; n++) {
                 if (BitTable::has(own, shorter[n]))
@@ -433,7 +436,7 @@ const RegionConstraint *LoanCheck::way_out(uint32_t loan) const
     open.append(start);
     for (uint32_t i = 0; i < open.size(); i++) {
         const uint32_t region = open[i];
-        if (table.regions[region].kind != Region::Kind::Found) {
+        if (table.is_outer(region)) {
             const RegionConstraint *found = nullptr;
             for (uint32_t at = region; at != start;) {
                 const RegionConstraint &c = table.constraints[by[at] - 1];
@@ -448,7 +451,8 @@ const RegionConstraint *LoanCheck::way_out(uint32_t loan) const
             }
             return found;
         }
-        for (uint32_t n = 0; n < table.constraints.size(); n++) {
+        for (uint32_t n = table.first_constraint; n < table.constraints.size();
+             n++) {
             const RegionConstraint &c = table.constraints[n];
             if (c.longer != region || by[c.shorter] || c.shorter == start)
                 continue;
@@ -530,6 +534,14 @@ void LoanCheck::report_dead(uint32_t at, uint32_t loan)
         unit.error(p.at, "E0716", "temporary value dropped while borrowed");
         return;
     }
+    /* (what the closure has from outside gets it) */
+    if (out && out->cause == Cause::Assignment)
+        for (const uint32_t region : table.captured_regions)
+            if (region == out->shorter) {
+                unit.error(out->at, "E0521",
+                           "borrowed data escapes outside of closure");
+                return;
+            }
     Location shown = lent.at;
     if (lent.is_captured)
         shown = lent.used_at;

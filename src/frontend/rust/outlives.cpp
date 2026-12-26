@@ -24,6 +24,9 @@ class OutlivesCheck
     {
     }
     void run();
+    /* a closure's, whose own lifetimes are those that a call of it chooses.
+       what the others are asked is left to the body around it */
+    void run_closure();
     /* the constraints, each by itself: an item has nothing to be found */
     void run_item();
 
@@ -36,6 +39,9 @@ class OutlivesCheck
     void imply();
     const RegionConstraint &blamed(uint32_t from, uint32_t to) const;
     void report(uint32_t from, uint32_t to);
+    void report_closure(uint32_t from, uint32_t to);
+    /* one from outside that `own` outlives; 0: none */
+    uint32_t outer_below(uint32_t own) const;
     /* E0309 to E0311 */
     void report_parameter(uint32_t from, uint32_t to, Location at);
     /* E0621: a parameter's type could name the other lifetime */
@@ -58,7 +64,8 @@ void OutlivesCheck::follow(uint32_t from)
     open.resize(0);
     open.append(from);
     for (uint32_t i = 0; i < open.size(); i++)
-        for (uint32_t n = 0; n < table.constraints.size(); n++) {
+        for (uint32_t n = table.first_constraint; n < table.constraints.size();
+             n++) {
             const RegionConstraint &c = table.constraints[n];
             if (c.longer != open[i] || by[c.shorter] || c.shorter == from)
                 continue;
@@ -198,6 +205,14 @@ void OutlivesCheck::report(uint32_t from, uint32_t to)
 
 void OutlivesCheck::run()
 {
+    for (const NotGeneral &one : table.not_general)
+        if (!one.of)
+            unit.error(one.at, nullptr, "lifetime may not live long enough");
+        else
+            unit.error(one.at, nullptr,
+                       "implementation of `%.*s` is not general enough",
+                       unit.length_of(one.of->name),
+                       unit.text_of(one.of->name));
     const uint32_t count = table.regions.size();
     for (uint32_t from = static_region + 1; from < count; from++) {
         const bool is_parameter = table.regions[from].type != nullptr;
@@ -220,6 +235,75 @@ void OutlivesCheck::run()
         if (to)
             report(from, to);
     }
+}
+
+uint32_t OutlivesCheck::outer_below(uint32_t own) const
+{
+    for (const RegionConstraint &c : table.known)
+        if (c.shorter < table.first_region && c.shorter != static_region &&
+            is_declared(own, c.shorter))
+            return c.shorter;
+    return 0;
+}
+
+void OutlivesCheck::report_closure(uint32_t from, uint32_t to)
+{
+    const RegionConstraint &c = blamed(from, to);
+    if (c.cause == Cause::Return && from == table.called_with &&
+        body.closure->use == Use::Write) {
+        unit.error(c.at, nullptr,
+                   "captured variable cannot escape `FnMut` closure body");
+        return;
+    }
+    if ((c.cause == Cause::Argument || c.cause == Cause::Assignment) &&
+        to < table.first_region) {
+        unit.error(c.at, "E0521", "borrowed data escapes outside of closure");
+        return;
+    }
+    unit.error(c.at, nullptr, "lifetime may not live long enough");
+}
+
+void OutlivesCheck::run_closure()
+{
+    const uint32_t first = table.first_region, count = table.regions.size();
+    for (uint32_t from = first; from < count; from++) {
+        if (table.regions[from].kind != Region::Kind::Named)
+            continue;
+        follow(from);
+        for (uint32_t to = static_region; to < count; to++) {
+            if (!by[to] || !table.is_outer(to) ||
+                table.regions[to].kind == Region::Kind::Parameter ||
+                is_declared(from, to))
+                continue;
+            const uint32_t below = outer_below(from);
+            if (!below) {
+                report_closure(from, to);
+                break;
+            }
+            const RegionConstraint c = blamed(from, to);
+            table.outlives(below, to, c.at, c.cause);
+        }
+    }
+    /* what goes into one of its own has to outlive each it may be */
+    for (uint32_t own = first; own < count; own++) {
+        if (table.regions[own].kind != Region::Kind::Named)
+            continue;
+        const Location at = body.closure->expression->at;
+        bool is_below = false;
+        for (uint32_t i = 0; i < table.known.size(); i++) {
+            const RegionConstraint c = table.known[i];
+            if (c.shorter != own || c.longer >= first ||
+                c.longer == static_region)
+                continue;
+            table.outlives(own, c.longer, at, Cause::Other);
+            is_below = true;
+        }
+        if (!is_below)
+            table.outlives(own, static_region, at, Cause::Other);
+    }
+    for (uint32_t own = first; own < count; own++)
+        if (table.regions[own].kind == Region::Kind::Named)
+            table.regions[own].kind = Region::Kind::Found;
 }
 
 void OutlivesCheck::run_item()
@@ -355,6 +439,8 @@ void check_outlives(Program &program, RegionTable &regions,
 {
     if (body.function)
         OutlivesCheck(program, regions, body).run();
+    else if (body.closure)
+        OutlivesCheck(program, regions, body).run_closure();
 }
 
 } // namespace rust

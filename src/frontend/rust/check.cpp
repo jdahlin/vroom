@@ -1923,9 +1923,12 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
 {
     Flow flow;
     RegionTable regions(program);
+    /* (what a type of the library's is asked again says nothing of the body) */
+    const uint32_t hushed = unit.hushed;
     unit.quiet++;
     build_flow(program, body, regions, flow);
     unit.quiet--;
+    unit.hushed = hushed;
     check_moves(program, flow, of_closure);
     check_unused(program, flow, of_closure);
     check_loans(program, flow, regions);
@@ -1960,7 +1963,8 @@ bool Checker::check_flow()
     body.value = nullptr;
     for (const Type *t : closures) {
         body.closure = t->closure;
-        check_flow(body, t);
+        if (!t->closure->is_flow_checked)
+            check_flow(body, t);
     }
     for (const Local *local : locals)
         report_unused(unit, *local);
