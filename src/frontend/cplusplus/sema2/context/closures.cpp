@@ -52,11 +52,11 @@ Class Context::declare_closure(Location at, Optional<Function> enclosing)
     if (enclosing) {
         /* (one list a function: a name counts the earlier ones in it) */
         record.context = enclosing->index();
-        record.previous = get_record(*enclosing).last_closure;
+        record.previous = rare_record(*enclosing).last_closure;
     }
     ClosureIndex index = storage.closures.append(record);
     if (enclosing)
-        get_record(*enclosing).last_closure = index;
+        rare_record(*enclosing).last_closure = index;
     get_record(made).closure = index;
     return made;
 }
@@ -305,7 +305,7 @@ void Context::closures_before(ClosureIndex first, Closure outer)
     auto around = declaration(*moved.context).as_function();
     if (!around)
         return;
-    Optional<ClosureIndex> &last = get_record(*around).last_closure;
+    Optional<ClosureIndex> &last = rare_record(*around).last_closure;
     for (ClosureIndex at = first; at.precedes(storage.closures.next());
          at = storage.closures.following(at)) {
         ClosureRecord &record = storage.closures[at];

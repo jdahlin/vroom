@@ -97,6 +97,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     representation<Storage::ClassRecord>(fd, "ClassRecord");
     representation<Storage::TemplateRecord>(fd, "TemplateRecord");
     representation<Storage::FunctionRecord>(fd, "FunctionRecord");
+    representation<Storage::RareFunctionRecord>(fd, "RareFunctionRecord");
     representation<Storage::VariableRecord>(fd, "VariableRecord");
     representation<Context>(fd, "Context");
     table(fd, "expressions", storage.expressions);
@@ -107,6 +108,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "trait_arguments", storage.trait_arguments);
     table(fd, "declarations", storage.declarations);
     table(fd, "functions", storage.functions);
+    table(fd, "rare functions", storage.rare_functions);
     table(fd, "parameters", storage.parameters);
     table(fd, "variables", storage.variables);
     table(fd, "scopes", storage.scopes);
