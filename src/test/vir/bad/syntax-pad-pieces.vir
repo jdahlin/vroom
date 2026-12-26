@@ -1,0 +1,6 @@
+; pad: before two pieces
+vir 1
+target x86_64-linux
+sig %s = (pad:int:int) -> int
+; ---
+bad/syntax-pad-pieces.vir:4:19: one piece after pad
