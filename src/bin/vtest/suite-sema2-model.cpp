@@ -25,6 +25,7 @@
  *                 enumerators per E::name grows sixteenfold; where the CPU's counters are not
  *                 readable the bound is not checked)
  *
+ * A rare workload: plain functions make no record of what few functions have.
  * A separate depth workload lowers two addition chains to assembly and bounds the
  * number of constant probes; a chain workload bounds the expressions of a chain of
  * member calls, p->next()->self()..., to linear in its length; a conversions workload converts a
@@ -288,6 +289,31 @@ bool check_call_chain(int depth)
     return ok;
 }
 
+/* The records of `table` after the analysis of the program at `path`
+   (freed here), or -1 when it is not analysed. */
+long table_records(char *path, const char *table)
+{
+    std::array<char *, 4> all = {text_dup("-std=c++20"),
+                                 text_dup("-fsyntax-only"),
+                                 text_dup("-fcxx-analysis-statistics"), path};
+    char *diagnostics = nullptr;
+    int status = compile_capture(nullptr, all.data(),
+                                 static_cast<int>(all.size()), &diagnostics);
+    char *line = text_format("analysis-statistics: table\t%s\t", table);
+    const char *report = strstr(text_or_empty(diagnostics), line);
+    long records = -1;
+    if (status != 0 || !report ||
+        sscanf(report + strlen(line), "%ld", &records) != 1) {
+        printf("FAIL %s: not analysed\n%s", path, text_or_empty(diagnostics));
+        records = -1;
+    }
+    free(line);
+    free(diagnostics);
+    for (char *arg : all)
+        free(arg);
+    return records;
+}
+
 /* One conversion of a class with `functions` conversion functions: each
    is a candidate ([over.match.conv]) whose call is made to read its type
    and given back, so the expressions do not grow with the candidates
@@ -313,26 +339,40 @@ long conversion_candidates(int functions)
         free(path);
         return -1;
     }
-    std::array<char *, 4> all = {text_dup("-std=c++20"),
-                                 text_dup("-fsyntax-only"),
-                                 text_dup("-fcxx-analysis-statistics"), path};
-    char *diagnostics = nullptr;
-    int status = compile_capture(nullptr, all.data(),
-                                 static_cast<int>(all.size()), &diagnostics);
-    for (char *arg : all)
-        free(arg);
-    const char *report = strstr(text_or_empty(diagnostics),
-                                "analysis-statistics: table\texpressions\t");
-    long records = -1;
-    if (status != 0 || !report ||
-        sscanf(report, "analysis-statistics: table\texpressions\t%ld",
-               &records) != 1) {
-        printf("FAIL conversions-%d: not analysed\n%s", functions,
-               text_or_empty(diagnostics));
-        records = -1;
+    return table_records(path, "expressions");
+}
+
+/* Functions with nothing few have (a virtual table slot, attributes, a
+   deduced return type, ...) make no record of those; a virtual one does. */
+bool check_rare_functions()
+{
+    char *path = text_dup("build/vtest-sema2-model/rare-functions.cpp");
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "sema2-model: cannot write %s\n", path);
+        free(path);
+        return false;
     }
-    free(diagnostics);
-    return records;
+    for (int i = 0; i < 64; i++)
+        fprintf(f, "int f%d(int x) { return x + %d; }\n", i, i);
+    fputs("struct S {\n    S() {}\n    int m(int x) const { return x; }\n"
+          "    virtual int v();\n};\n",
+          f);
+    if (fclose(f)) {
+        free(path);
+        return false;
+    }
+    long records = table_records(path, "rare functions");
+    if (records < 0)
+        return false;
+    if (records != 1) {
+        printf("FAIL rare: %ld records of what few functions have, for one "
+               "virtual function among 66 plain ones\n",
+               records);
+        return false;
+    }
+    printf("sema2-model: rare functions, 1 record of 67 functions\n");
+    return true;
 }
 
 bool check_conversion_candidates()
@@ -449,6 +489,9 @@ int run_sema2_model(const Host &, const Options &o)
                 failures++;
     if (o.filters.empty() || strstr("conversions", o.filters[0]))
         if (!check_conversion_candidates())
+            failures++;
+    if (o.filters.empty() || strstr("rare", o.filters[0]))
+        if (!check_rare_functions())
             failures++;
     printf("sema2-model: %d workloads failed\n", failures);
     return failures != 0;

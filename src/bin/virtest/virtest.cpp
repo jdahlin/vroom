@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1856,8 +1857,8 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     virtest_out = out_stream;
     virtest_err = err_stream;
     if (common::cmdlib_wants_help(argc, argv)) {
-        common::cmdlib_print_help("Usage: virtest [OPTIONS] FILE",
-                                  virtest_options);
+        port::cmdlib_print_help("Usage: virtest [OPTIONS] FILE",
+                                virtest_options);
         return 0;
     }
 

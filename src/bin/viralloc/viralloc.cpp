@@ -28,6 +28,7 @@
 #include "port/clock.h"
 #include <array>
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -600,8 +601,8 @@ static const auto viralloc_options = std::to_array<const common::CmdlibOption>(
 int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
-        common::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
-                                  viralloc_options.data());
+        port::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
+                                viralloc_options.data());
         return 0;
     }
 

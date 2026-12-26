@@ -713,7 +713,7 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
         refuse(e.where(), "abi:calls", "lowering a va_arg of this type");
         return none;
     }
-    Passing how = passed.passing;
+    Passing how = codegen::gen::PassingRules::unnamed(passed.passing);
     if (!passed.aggregate) {
         uint32_t size = codegen::gen::scalar_size(passed.scalar);
         uint8_t register_class = vir::VirClassInt;

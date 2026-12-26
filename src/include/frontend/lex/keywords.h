@@ -7,7 +7,7 @@
 #ifndef VCC_FRONTEND_LEX_KEYWORDS_H
 #define VCC_FRONTEND_LEX_KEYWORDS_H
 
-#include "common/intern.h"
+#include "port/intern.h"
 
 #define KEYWORDS(X)                                                                                                                                                                          \
         X(auto) X(break) X(case) X(char) X(const) X(continue) X(default) X(do) \

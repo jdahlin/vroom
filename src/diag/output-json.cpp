@@ -3,6 +3,7 @@
 #include "port/fd.h"
 #include "common/attributes.h"
 #include "diag-internal.h"
+#include "port/file.h"
 
 namespace diag
 {

@@ -3714,8 +3714,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 			   __bad_copy_to): clang -O2 removed it with value ranges vcc lacks.  The kernel's
 			   own -O0 fallback drops it (arm64's call.c does the same); elsewhere an error */
             if (!e->unit->options->vcc_kernel) {
-                const common::Vident *nm =
-                    &common::intern_ents[c->syms[s].name];
+                const port::Vident *nm = &port::intern_ents[c->syms[s].name];
                 const Attrs *at = codegen_symbol_attributes(c, s);
 
                 const char *selected_4 = nullptr;

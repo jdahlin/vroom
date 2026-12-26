@@ -126,11 +126,10 @@ VPRIV void virbuild_statistics_print(CodegenUnit *unit)
             static_cast<unsigned long long>(unit->vir_cost_lower_failed));
     for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
-        const common::Vident *id =
-            &common::intern_ents[SymbolInfo::of(unit->compile_context,
-                                                unit->vir_failures[k].sym,
-                                                false)
-                                     .name_id];
+        const port::Vident *id =
+            &port::intern_ents[SymbolInfo::of(unit->compile_context,
+                                              unit->vir_failures[k].sym, false)
+                                   .name_id];
 
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
@@ -165,9 +164,9 @@ static int virbuild_mode_get(const cc::Options *o)
 static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
                                        size_t n)
 {
-    const common::Vident *id =
-        &common::intern_ents[SymbolInfo::of(e->compile_context, s, false)
-                                 .name_id];
+    const port::Vident *id =
+        &port::intern_ents[SymbolInfo::of(e->compile_context, s, false)
+                               .name_id];
 
     snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
@@ -758,9 +757,9 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
         detail = e->vir_builder->failure_detail;
         separator = ": ";
     }
-    const common::Vident *id =
-        &common::intern_ents[SymbolInfo::of(e->compile_context, s, false)
-                                 .name_id];
+    const port::Vident *id =
+        &port::intern_ents[SymbolInfo::of(e->compile_context, s, false)
+                               .name_id];
     if (virbuild_failure_is_internal(why)) {
         e->unit->internal_error = true;
         codegen_error_report(

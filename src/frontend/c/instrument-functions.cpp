@@ -10,7 +10,7 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
                                     uint32_t fn, uint32_t loc)
 {
     /* a literal is not padded as intern_find reads it: intern_cstr copies it */
-    uint32_t id = common::intern_cstr(name), f = 0, v = 0, n = 0;
+    uint32_t id = port::intern_cstr(name), f = 0, v = 0, n = 0;
     cc::AstQualifiedType vp =
         cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
     cc::IdList args;

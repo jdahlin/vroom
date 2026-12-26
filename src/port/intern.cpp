@@ -1,5 +1,5 @@
 /*
- * The identifier table behind common/intern.h: an open-addressing table of
+ * The identifier table behind port/intern.h: an open-addressing table of
  * 64-bit slots (hash << 32 | id) shared by all threads, the entries
  * (spelling, length, hash, first 16 bytes) indexed by id, and the
  * registration of a language's preset names (its keywords).
@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
 #include "common/fail.h"
 #include "port/job-regions.h"
 #include "port/cpu.h"
@@ -34,7 +34,7 @@ constexpr auto SLOT_BITS_FIRST = 15;
 constexpr auto SLOT_BITS_MAX = 24;
 #define MAX_ENT ((1u << VINTERN_ID_BITS) / 4 * 3)
 
-namespace common
+namespace port
 {
 static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
               "ids must fit the id-indexed tables");
@@ -56,10 +56,10 @@ struct InternTable {
     std::atomic<uint64_t> slot[];
 };
 
-static std::atomic<common::InternTable *> table;
+static std::atomic<port::InternTable *> table;
 static port::Mutex table_lock = PORT_MUTEX_INIT;
 static uint32_t table_used; /* slots in use (table_lock) */
-common::Vident *intern_ents;
+port::Vident *intern_ents;
 static std::atomic<uint32_t> nent = 1; /* id 0 = none */
 
 /* mapped where touched (port/reserve.h): the records and spellings are
@@ -89,7 +89,7 @@ uint32_t intern_hash(const char *s, size_t len)
 
     if (len <= 16) {
         /* as vintern_fast: always two words, zero padded */
-        common::intern_words(s, len, &w0, &w1);
+        port::intern_words(s, len, &w0, &w1);
         return vcrc32c_two(h, w0, w1) * 0x9E3779B1u;
     }
     for (i = 0; i + 8 <= len; i += 8) {
@@ -126,10 +126,10 @@ static VNORETURN VNOINLINE void intern_full()
     common::job_fail_table_full(m.data());
 }
 
-static common::InternTable *table_new(uint32_t bits)
+static port::InternTable *table_new(uint32_t bits)
 {
-    auto *t = static_cast<common::InternTable *>(
-        calloc(1, sizeof(common::InternTable) +
+    auto *t = static_cast<port::InternTable *>(
+        calloc(1, sizeof(port::InternTable) +
                       (static_cast<size_t>(1) << bits) * sizeof(uint64_t)));
 
     if (!t)
@@ -143,13 +143,13 @@ static int entry_is(uint64_t v, uint32_t hash, const char *s, size_t len,
 {
     if (static_cast<uint32_t>(v >> 32) != hash)
         return 0;
-    const common::Vident *e = &common::intern_ents[static_cast<uint32_t>(v)];
+    const port::Vident *e = &port::intern_ents[static_cast<uint32_t>(v)];
     return e->len == len && e->w0 == w0 && e->w1 == w1 &&
            (len <= 16 || same(e->s + 16, s + 16, len - 16));
 }
 
 /* the id of s in t, or 0 with *empty the slot where it would go */
-static inline uint32_t probe(common::InternTable *t, const char *s, size_t len,
+static inline uint32_t probe(port::InternTable *t, const char *s, size_t len,
                              uint32_t hash, uint64_t w0, uint64_t w1,
                              uint32_t *empty)
 {
@@ -169,17 +169,17 @@ static inline uint32_t probe(common::InternTable *t, const char *s, size_t len,
 }
 
 /* the table twice as large, from the entries (table_lock held) */
-static void grow(common::InternTable *t)
+static void grow(port::InternTable *t)
 {
     if (t->bits >= SLOT_BITS_MAX)
         return;
-    common::InternTable *n = table_new(t->bits + 1);
+    port::InternTable *n = table_new(t->bits + 1);
     uint32_t mask = (1u << n->bits) - 1;
     uint32_t count =
         std::atomic_load_explicit(&nent, std::memory_order_relaxed);
 
     for (uint32_t id = 1; id < count; id++) {
-        uint32_t hash = common::intern_ents[id].hash;
+        uint32_t hash = port::intern_ents[id].hash;
         uint32_t i = hash >> (32 - n->bits);
         while (
             std::atomic_load_explicit(&n->slot[i], std::memory_order_relaxed))
@@ -199,17 +199,17 @@ static VNOINLINE uint32_t insert(const char *s, size_t len, uint32_t hash,
     uint32_t empty = 0, id = 0;
 
     port::mutex_lock(&table_lock);
-    common::InternTable *t =
+    port::InternTable *t =
         std::atomic_load_explicit(&table, std::memory_order_relaxed);
     id = probe(t, s, len, hash, w0, w1, &empty);
     if (!id) {
         id = std::atomic_load_explicit(&nent, std::memory_order_relaxed);
         if (id >= MAX_ENT) {
             port::mutex_unlock(&table_lock);
-            common::intern_full();
+            port::intern_full();
         }
-        common::intern_ents[id] =
-            VCC_LITERAL(common::Vident, s, (uint32_t)len, hash, w0, w1);
+        port::intern_ents[id] =
+            VCC_LITERAL(port::Vident, s, (uint32_t)len, hash, w0, w1);
         std::atomic_store_explicit(&nent, id + 1, std::memory_order_release);
         std::atomic_store_explicit(&t->slot[empty],
                                    static_cast<uint64_t>(hash) << 32 | id,
@@ -241,7 +241,7 @@ static
     uint64_t w0 = 0, w1 = 0;
     uint32_t empty = 0;
 
-    common::intern_words(s, len, &w0, &w1);
+    port::intern_words(s, len, &w0, &w1);
     uint32_t id =
         probe(std::atomic_load_explicit(&table, std::memory_order_acquire), s,
               len, hash, w0, w1, &empty);
@@ -252,7 +252,7 @@ static
 
 uint32_t intern_long(const char *s, size_t len)
 {
-    return common::vintern(s, len, common::intern_hash(s, len));
+    return port::vintern(s, len, port::intern_hash(s, len));
 }
 
 /* the id of s if interned, else 0 (no insert) */
@@ -261,7 +261,7 @@ uint32_t intern_find(const char *s, size_t len, uint32_t hash)
     uint64_t w0 = 0, w1 = 0;
     uint32_t empty = 0;
 
-    common::intern_words(s, len, &w0, &w1);
+    port::intern_words(s, len, &w0, &w1);
     return probe(std::atomic_load_explicit(&table, std::memory_order_acquire),
                  s, len, hash, w0, w1, &empty);
 }
@@ -273,8 +273,7 @@ constexpr auto COPY_MAX = 256u << 20;
 
 uint32_t intern_copy(const char *s, size_t len)
 {
-    uint32_t h = common::intern_hash(s, len),
-             id = common::intern_find(s, len, h);
+    uint32_t h = port::intern_hash(s, len), id = port::intern_find(s, len, h);
     size_t off = 0;
     char *d = nullptr;
 
@@ -285,9 +284,9 @@ uint32_t intern_copy(const char *s, size_t len)
     d = copy_buf + off;
 
     if (off + len + 16 > COPY_MAX)
-        common::intern_full();
+        port::intern_full();
     memcpy(d, s, len);
-    return common::vintern(d, len, h);
+    return port::vintern(d, len, h);
 }
 
 size_t intern_spellings_keep(bool (*leaving)(const char *s))
@@ -324,7 +323,7 @@ uint32_t intern_cstr(const char *s)
     if (n + 16 > sizeof(b))
         VBUG("vintern_cstr: string of 64 bytes or more");
     memcpy(b.data(), s, n);
-    return common::intern_copy(b.data(), n);
+    return port::intern_copy(b.data(), n);
 }
 
 uint32_t intern_count()
@@ -349,11 +348,11 @@ static void init_once()
     /* lazily backed: only touched pages cost anything */
     std::atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
                                std::memory_order_release);
-    common::intern_ents = static_cast<common::Vident *>(
-        reserve(MAX_ENT * sizeof(*common::intern_ents)));
+    port::intern_ents = static_cast<port::Vident *>(
+        reserve(MAX_ENT * sizeof(*port::intern_ents)));
     copy_buf = static_cast<char *>(reserve(COPY_MAX));
     for (size_t i = 0; i < npreset; i++) {
-        uint32_t id = common::intern_cstr(preset[i]);
+        uint32_t id = port::intern_cstr(preset[i]);
 
         if (id != i + 1) {
             VBUG("duplicate keyword in the preset names");
@@ -368,13 +367,13 @@ void intern_init()
     port::once(&once, init_once);
 }
 
-common::InternCache *intern_local()
+port::InternCache *intern_local()
 {
-    static thread_local common::InternCache *c;
+    static thread_local port::InternCache *c;
 
     if (!c)
-        c = static_cast<common::InternCache *>(reserve(sizeof(*c)));
+        c = static_cast<port::InternCache *>(reserve(sizeof(*c)));
     return c;
 }
 
-} // namespace common
+} // namespace port

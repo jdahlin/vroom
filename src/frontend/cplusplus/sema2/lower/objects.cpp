@@ -30,6 +30,12 @@ using codegen::gen::Value;
    scalar the lowering has none for */
 bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
 {
+    /* ([impl.clang]: SysV has no class for _Atomic; passed_as takes the
+       whole objects of such a type, this is a member's or an element's) */
+    if (type.as_atomic() && back_end.target() == vir::Target::X8664linux) {
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     if (auto scalar = scalar_of(type)) {
         out.append({.offset = base, .scalar = *scalar});
         return true;
@@ -104,6 +110,11 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         auto whole = context.layout(type);
         if (!element || !whole)
             return false;
+        /* ([impl.clang], SysV: over 16 bytes, of several elements, it gives
+           its class nothing: a union's vector may still be in a register) */
+        if (back_end.target() == vir::Target::X8664linux && whole->size > 16 &&
+            whole->size != element->size)
+            return true;
         for (uint64_t at = 0; at < whole->size; at += element->size)
             if (!fields_of(array->element(), base + at, out))
                 return false;
@@ -112,22 +123,59 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     auto class_ = type.as_class();
     if (!class_)
         return false;
+    if (back_end.target() != vir::Target::X8664linux)
+        return class_fields_of(*class_, base, out);
     /* [abi:calls], SysV's: "If a C++ object is non-trivial for the purpose
        of calls", class MEMORY (a subobject of a class that trivial_abi was
        dropped from, settle_trivial_abi) */
-    if (back_end.target() == vir::Target::X8664linux) {
-        auto nontrivial = class_->is_nontrivial_for_calls();
-        if (!nontrivial)
-            return false;
-        if (*nontrivial) {
-            out.append({.offset = base, .memory = true});
-            return true;
-        }
+    auto nontrivial = class_->is_nontrivial_for_calls();
+    auto whole = context.layout(type);
+    if (!nontrivial || !whole)
+        return false;
+    bool memory = *nontrivial || sysv_in_memory(*class_, whole->size);
+    uint32_t first = out.size();
+    if (!memory && !class_fields_of(*class_, base, out))
+        return false;
+    /* SysV 3.2.3, "post merger cleanup": over 16 bytes, SSE and SSEUPs (a
+       vector as large as the class), or in memory, a member's class too */
+    if (!memory && whole->size > 16) {
+        memory = true;
+        for (uint32_t i = first; i < out.size(); i++)
+            memory = memory && out[i].vector != whole->size;
     }
-    for (BaseClass b : class_->bases())
+    if (memory)
+        out.append({.offset = base, .memory = true});
+    return true;
+}
+
+/* [impl.clang], SysV: a class of class MEMORY for its form alone: one that ends
+   in a flexible array member; one of over 16 bytes, no union, with a member
+   of another size, an empty one too */
+bool Lowering::sysv_in_memory(Class c, uint64_t size) const
+{
+    if (c.has_flexible_array_member())
+        return true;
+    if (size <= 16 || c.key() == ClassKey::Union)
+        return false;
+    bool other_size = false;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || (member->bit_width() && member->name() == Name(0)))
+            continue;
+        auto layout = context.layout(member->type());
+        other_size = other_size || !layout || layout->size != size;
+    }
+    return other_size;
+}
+
+/* ... those of the bases and members of `c` */
+bool Lowering::class_fields_of(Class c, uint64_t base,
+                               OwnedArray<Field> &out) const
+{
+    for (BaseClass b : c.bases())
         if (!fields_of(Type::of_class(b.base), base + b.offset, out))
             return false;
-    for (Declaration d : class_->members()) {
+    for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         /* (an unnamed bit-field is ignored, as clang does) */
         if (member && member->bit_width() && member->name() == Name(0))
@@ -222,13 +270,16 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return true;
     }
     if (auto vector = type.as_vector())
-        return vector_passed_as(*vector, result, out.passing);
+        return vector_passed_as(*vector, false, result, out.passing);
     auto layout = context.layout(type);
     if (!layout)
         return false;
     codegen::gen::Extent extent = {.size = layout->size,
                                    .align = layout->alignment,
                                    .natural_align = layout->alignment};
+    if (type.as_atomic())
+        if (auto vector = type.atomic_value().as_vector())
+            return vector_passed_as(*vector, true, result, out.passing);
     if (type.as_atomic())
         return rules.atomic_aggregate(extent, result, out.passing);
     if (auto complex = type.as_complex();
@@ -360,6 +411,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
                 out.described = Described::Nothing;
             return;
         }
+        if (taken.unnamed)
+            p.passing = codegen::gen::PassingRules::unnamed(p.passing);
         parameters.append(p);
     }
     uint32_t i = 0;

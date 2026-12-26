@@ -63,6 +63,35 @@ Template:
 
 ## Entries
 
+### 2026-12-26 x86-64: records whose class is clang's choice, in another place than clang's
+- **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, every level.
+- **Reduced**: C: `struct S { int b; int z[]; }; int f(struct S s, int k) { return k; }` (clang: `edi`, vcc read `esi`); an
+  `_Atomic(_Complex long double)` result; with `-march=x86-64-v3` an `_Atomic` record of one 256-bit vector.  C++ with
+  `-march=x86-64-v3`: `struct { int z[0]; v4 a; }` (memory in clang), `union { v4 a; double b[4]; }` (`ymm0`); an argument or
+  result that is an `_Atomic` vector (in a register).
+- **Root cause**: three rules of clang's.  A record that ends in a flexible array member is MEMORY.  One of over 16 bytes is in a
+  register only if each of its members is as large as it, or it is a union; an array of several elements in it gives no class.
+  `_Atomic` of a vector is passed as the vector, one of a record or `_Complex` is MEMORY.  C had the second, not the others.
+  Behind an ellipsis a class that is one 256- or 512-bit vector is in memory: `PassingRules::unnamed` said so and nothing had
+  called it since the first C++ analysis went, so `struct { v4 a; }` through `...` was read back as its first 8 bytes.
+- **Why nothing caught it**: the abi suites build both sides with vcc.
+- **Fix and test**: the commits of #1690; `asm-shape/x86-record-classes.{c,cpp}`,
+  `cxx/run/wide-vector-arguments-v3.cpp`, `diag/sema2-atomic-vector-arguments-not-yet.cpp`.  By hand some 60 types were compared
+  with clang's code at x86-64, v3 and v4, and run with clang on either side.
+- **Class**: an ABI rule of clang's that the psABI does not state.
+- **Structure**: two classifiers for one ABI, C's and C++'s.
+
+### 2026-12-25 x86-64: a record with an _Atomic member passed in registers
+- **Symptom**: a call between an object of vcc's and one of clang's reads garbage or crashes, C and C++, every level.
+- **Reduced**: `struct S { _Atomic(int) a; long t; }; long f(struct S s) { return s.t; }`: clang reads `16(%rsp)`.
+- **Root cause**: both classifiers looked through `_Atomic` at a member's value; the psABI has no class for it and clang
+  gives MEMORY.  C also passed a whole `_Atomic(struct P)` in registers.
+- **Why nothing caught it**: the abi suites build both sides with vcc; no test had an atomic member.
+- **Fix and test**: the commit that adds this entry; `asm-shape/x86-atomic-member-in-memory.{c,cpp}` pins the convention,
+  `abi/atomic_records` and `cxx/abi/atomic_records` were linked by hand with clang's halves in every combination.
+- **Class**: an ABI rule of clang's that the psABI does not state.
+- **Structure**: two classifiers for one ABI, C's and C++'s.
+
 ### 2026-12-25 The temporaries of `T({x})` live too long
 - **Symptom**: `H h({'a'});` and `H h = H({'a'});` of an aggregate with a reference member destroyed the temporary at the end of `h`'s scope,
   not of the declaration; every level and target.

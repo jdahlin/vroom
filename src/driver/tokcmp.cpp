@@ -179,7 +179,7 @@ static void tokens_hash_cache_write(const char *refpath,
 int tokens_compare(const char *ours, size_t on, const char *refpath,
                    bool use_cache)
 {
-    common::intern_init();
+    port::intern_init();
     port::File fd = port::file_open_read(refpath);
     port::FileStat st{};
     lex::File file{}, b{};
@@ -297,7 +297,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
             }
             add(sp, sl);
             if (t.kind == lex::LexTokenIdentifier)
-                add(common::intern_ents[t.id].s, common::intern_ents[t.id].len);
+                add(port::intern_ents[t.id].s, port::intern_ents[t.id].len);
         }
         common::Owned<common::vector<const char *>> names;
         pp::file_names(p, &names, 0);
