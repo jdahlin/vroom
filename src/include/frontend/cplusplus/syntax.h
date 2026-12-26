@@ -381,6 +381,17 @@ class SyntaxElement : public SyntaxRef
     {
         return is_punctuator(c, op);
     }
+    /* the punctuator this child is (Count for a node or another token): for
+       a switch over several, the token read once */
+    PreprocessingOpOrPunc punctuator() const
+    {
+        if (!c.is_token())
+            return PreprocessingOpOrPunc::Count;
+        const Token &t = syntax_ambient->tokens[TokenIndex{c.index()}];
+        if (t.kind != TokenKind::OperatorOrPunctuator)
+            return PreprocessingOpOrPunc::Count;
+        return t.op_or_punc;
+    }
     /* whether the child is one of the punctuators */
     template <class... K>
     bool is(PreprocessingOpOrPunc op, PreprocessingOpOrPunc op2,

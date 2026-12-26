@@ -1539,21 +1539,23 @@ struct EachAttribute {
     }
 };
 
-struct FindNoreturn {
+struct FindOfFunction {
     Context &context;
-    NoreturnAttribute found{};
+    FunctionAttributes found{};
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
         if (a.other)
             return;
         SourceReader::AttributeToken token = context.attribute_token(a);
+        if (token.names("nonnull"))
+            found.nonnull = true;
         if (!token.names("noreturn"))
             return;
         if (token.scope == Namespace::None)
-            found.standard = true;
+            found.noreturn = true;
         else
-            found.vendor = true;
+            found.vendor_noreturn = true;
     }
 };
 
@@ -1592,35 +1594,18 @@ struct TakeMadeType {
     Context &context;
     AttributeEffects &effects;
     Failures failed;
+    FindThread thread;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
+        thread(a);
         auto rule = attribute_rule(context, a);
         if (rule && makes_type(*rule))
             failed.add(effect(context, a, *rule, effects));
     }
 };
 
-struct FindNonnull {
-    Context &context;
-    bool found = false;
-
-    void operator()(const syntax::SyntaxAttribute &a)
-    {
-        if (a.other)
-            return;
-        found = found || context.attribute_token(a).names("nonnull");
-    }
-};
-
 } // namespace
-
-bool has_nonnull(Context &context, SyntaxElement seq)
-{
-    FindNonnull find{.context = context};
-    syntax::each_attribute(seq, find);
-    return find.found;
-}
 
 bool makes_type(Context &context, SyntaxElement seq)
 {
@@ -1630,25 +1615,24 @@ bool makes_type(Context &context, SyntaxElement seq)
 }
 
 Checked type_making_attributes(Context &context, SyntaxElement seq,
-                               AttributeEffects &effects)
+                               AttributeEffects &effects,
+                               Optional<SyntaxElement &> thread)
 {
-    TakeMadeType take{.context = context, .effects = effects, .failed = {}};
+    TakeMadeType take{.context = context,
+                      .effects = effects,
+                      .failed = {},
+                      .thread = {.context = context}};
     syntax::each_attribute(seq, take);
+    if (thread)
+        *thread = take.thread.found;
     if (take.failed)
         return take.failed.failed();
     return done;
 }
 
-NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq)
+FunctionAttributes function_attributes(Context &context, SyntaxElement seq)
 {
-    FindNoreturn find{.context = context};
-    syntax::each_attribute(seq, find);
-    return find.found;
-}
-
-SyntaxElement thread_attribute(Context &context, SyntaxElement seq)
-{
-    FindThread find{.context = context};
+    FindOfFunction find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
 }
