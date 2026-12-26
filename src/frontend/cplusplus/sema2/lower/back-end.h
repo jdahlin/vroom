@@ -220,6 +220,9 @@ class BackEnd final : public codegen::gen::LaneTables
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
+    /* -fsanitize=array-bounds, a trap; -fstrict-flex-arrays=N */
+    bool checks_array_bounds() const;
+    int strict_flexible_arrays() const;
     /* -fwrapv: signed arithmetic wraps round */
     bool signed_wraps() const;
     /* -mstrict-align */

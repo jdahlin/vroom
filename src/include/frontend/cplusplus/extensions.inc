@@ -234,6 +234,9 @@ EXTENSION(ClangGenericSelection, "clang_generic_selection", Clang,
 EXTENSION(GnuAutoType, "gnu_auto_type", Gnu,
           "GCC manual 6.7, Referring to a Type with typeof: __auto_type, the type of a "
           "variable's initializer (clang takes it in C++ as auto)")
+EXTENSION(ClangArrayBounds, "clang_array_bounds", Clang,
+          "clang UndefinedBehaviorSanitizer: -fsanitize=array-bounds: an index outside an "
+          "array whose bound is known, here with -fsanitize-trap; no_sanitize")
 EXTENSION(ClangVla, "clang_vla", Clang,
           "clang Language Extensions: variable length arrays in C++ (C99's, GCC manual 6.20 "
           "Arrays of Variable Length): an automatic array whose bound is a run-time value")

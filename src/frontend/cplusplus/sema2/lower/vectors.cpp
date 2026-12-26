@@ -980,6 +980,7 @@ VectorLowering::Value VectorLowering::lane_address(Expression e)
     auto from = lowering.scalar_of(e.right().type());
     Value index = b.convert(lowering.expression(e.right(), b),
                             from.value_or(Scalar::I32), Scalar::I64);
+    lowering.check_index(index, word(type.as_vector()->lanes()), true, b);
     return b.offset(at, op(Binary::Mul, index, word(x->step)));
 }
 

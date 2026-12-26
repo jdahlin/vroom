@@ -165,9 +165,11 @@ struct Job {
     int comments, no_line_markers;
     int dump_macros, show_includes, dump_defines, syntax_only,
         preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
-        short_wchar, strict_flex_arrays, token_hash, token_count_only,
-        compare_no_cache, report_time, codegen_threads, emit_assembly,
-        object_mode;
+        short_wchar, strict_flex_arrays,
+        /* array-bounds among -fsanitize= and among -fsanitize-trap= */
+        sanitize_array_bounds, sanitize_trap_array_bounds, token_hash,
+        token_count_only, compare_no_cache, report_time, codegen_threads,
+        emit_assembly, object_mode;
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,

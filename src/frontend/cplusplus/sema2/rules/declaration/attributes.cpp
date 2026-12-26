@@ -215,9 +215,11 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("novtable"),
     /* Out of an instrumentation or hardening the driver refuses or vcc
        does not have (-fsanitize, -fsplit-stack, coverage, CFI, LTO's) */
-    hint("no_sanitize"),
+    rule("no_sanitize", AttributeMeaning::NoSanitize, vendor, anything, "",
+         "ext:gnu_attributes", true),
     hint("no_sanitize_address"),
-    hint("no_sanitize_undefined"),
+    rule("no_sanitize_undefined", AttributeMeaning::NoSanitize, vendor,
+         anything, "", "ext:gnu_attributes", true),
     hint("no_sanitize_memory"),
     hint("no_sanitize_thread"),
     hint("no_split_stack"),
@@ -469,6 +471,20 @@ Analysed<Name> string_argument(Context &context,
     return context.not_yet(a.name, "ext:gnu_attributes",
                            "an attribute whose argument is not one "
                            "string-literal");
+}
+
+/* [ext:gnu_attributes] no_sanitize("NAME", ...): the names have array-bounds,
+   itself or in a group */
+static bool excludes_bounds(Context &context, SyntaxElement arguments)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_tokens(arguments, &items);
+    bool found = false;
+    for (SyntaxElement item : items)
+        for (const char *name :
+             {"\"array-bounds\"", "\"bounds\"", "\"undefined\"", "\"all\""})
+            found = found || (item.is_token() && context.spells(item, name));
+    return found;
 }
 
 /* [ext:gnu_attributes] visibility("default"), "hidden", "internal" (hidden
@@ -1387,6 +1403,12 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
+    /* (of what sema2 has no check of, nothing) */
+    case AttributeMeaning::NoSanitize:
+        /* (no_sanitize_undefined has none) */
+        if (taken && (!a.arguments || excludes_bounds(context, a.arguments)))
+            effects->symbol.unchecked_bounds = true;
+        return done;
     case AttributeMeaning::NoDebug:
         if (taken)
             effects->symbol.no_debug.asked = true;

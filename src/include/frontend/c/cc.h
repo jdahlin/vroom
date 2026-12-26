@@ -646,6 +646,7 @@ struct
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
+    int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */
     int std;          /* -std=: 89, 99, 11, 17, 23 (0: gnu17) */

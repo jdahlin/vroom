@@ -64,6 +64,16 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: a constexpr local returned by value leaves the result uninitialized
+- **Symptom**: `constexpr T made(...); return made;` gave the caller an object of whatever bytes were there.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-local-returned.cpp`; found by Chromium's `ImmutableStringTest.LargeStringAtCompileTimeCopy`.
+- **Root cause**: the variable was found to be the function's result object ([class.copy.elision]/1.1), so the `return` copied nothing, but
+  `Lowering::constant_local` wrote the value to a frame slot of its own; only `automatic_variable` knew of the elision.
+- **Why nothing caught it**: the elision tests had no constexpr locals.
+- **Fix and test**: `Lowering::variable_object` places the variable for both.  The program exits with 1 without it.
+- **Class**: one decision (where a variable lives) taken in one place and assumed in another.
+- **Structure**: one function answers where a variable's object is.
+
 ### 2026-12-26 C++: `&object == __start_section` is folded to false
 - **Symptom**: a comparison with the address of an array of unknown bound was false at compile time, so a section's first object was not where
   `__start_` said.  All levels and targets.

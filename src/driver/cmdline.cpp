@@ -583,6 +583,36 @@ bool handle_strict_flex_arrays(Job *job, const char *, const char *val)
     return true;
 }
 
+/* the one sanitizer there is, clang's array-bounds with a trap: whether
+   `list`, separated by commas, has it (itself or in a group) */
+bool names_array_bounds(const char *list)
+{
+    bool found = false;
+    for (const char *at = list; at;) {
+        size_t length = strcspn(at, ",");
+        for (const char *name : {"array-bounds", "bounds", "undefined", "all"})
+            found =
+                found || (strlen(name) == length && !strncmp(at, name, length));
+        at = strchr(at, ',');
+        if (at)
+            at++;
+    }
+    return found;
+}
+
+/* -fsanitize=, -fno-sanitize=, -fsanitize-trap= and -fno-sanitize-trap= */
+bool handle_sanitize(Job *job, const char *a, const char *list)
+{
+    if (!names_array_bounds(list))
+        return true;
+    int on = static_cast<int>(strncmp(a, "-fno-", 5) != 0);
+    if (strstr(a, "sanitize-trap="))
+        job->sanitize_trap_array_bounds = on;
+    else
+        job->sanitize_array_bounds = on;
+    return true;
+}
+
 bool handle_exceptions(Job *job, const char *a, const char *)
 {
     bool off = a[2] == 'n';
@@ -1314,6 +1344,15 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::unwind_tables, 1),
     opt_flag(OptionGroup::Optimization, "-fno-unwind-tables", nullptr,
              &Job::unwind_tables, 0),
+    opt_fn(OptionGroup::C, "-fsanitize=", "NAMES",
+           "Check at run time: array-bounds, with -fsanitize-trap (C++).",
+           ArgKind::Equals, handle_sanitize),
+    opt_fn(OptionGroup::C, "-fno-sanitize=", nullptr, nullptr, ArgKind::Equals,
+           handle_sanitize),
+    opt_fn(OptionGroup::C, "-fsanitize-trap=", "NAMES",
+           "Trap where these checks fail.", ArgKind::Equals, handle_sanitize),
+    opt_fn(OptionGroup::C, "-fno-sanitize-trap=", nullptr, nullptr,
+           ArgKind::Equals, handle_sanitize),
     opt_flag(OptionGroup::Optimization, "-fwrapv",
              "Treat signed integer overflow as two's complement wrap.",
              &Job::wrapv, 1),

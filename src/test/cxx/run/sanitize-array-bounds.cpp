@@ -1,0 +1,157 @@
+/* cxx-run-flags: -std=c++20 -w -fsanitize=array-bounds,return -fsanitize-trap=array-bounds,return */
+/* vtest-expect exit=0
+   [ext:clang_array_bounds]: an index outside an array of known bound traps;
+   the bound itself is an index only where no element is accessed.  Each
+   form is called with -1 and up, and `from` is the first index that traps */
+#include <setjmp.h>
+
+typedef int Four __attribute__((vector_size(16)));
+struct Point {
+    int x, y;
+};
+struct Members {
+    int inner[3];
+    int last[3];
+};
+int a[10], m[3][5];
+Point points[3];
+char text[] = "abc";
+int total;
+
+int load(int i) { return a[i]; }
+int swapped(int i) { return i[a]; }
+int store(int i) { return a[i] = 1; }
+int compound(int i) { return a[i] += 1; }
+int unsigned_index(int i) { return a[static_cast<unsigned>(i)]; }
+int inner(int i) { return m[0][i]; }
+int outer(int i) { return m[i][0]; }
+int member(int i) { return points[i].x; }
+int inside(int i) { return Members{}.inner[i]; }
+int through(int i)
+{
+    int(&r)[10] = a;
+    return r[i];
+}
+int four = 4;
+int variable(int i)
+{
+    int v[four];
+    return (v[i] = 1);
+}
+int lane(int i)
+{
+    Four v = {1, 2, 3, 4};
+    return v[i];
+}
+int address(int i) { return &a[i] != nullptr; }
+int bound(int i)
+{
+    int &r = a[i];
+    return &r != nullptr;
+}
+int plus(int i) { return a + i != nullptr; }
+int minus(int i) { return a - -i != nullptr; }
+int copy(int i)
+{
+    Point p = points[i];
+    return p.x;
+}
+template <int N> int in_template(int i)
+{
+    int t[N] = {};
+    return t[i];
+}
+
+/* no check: the last member may have more elements, the bound is unknown,
+   the attribute asks for none */
+Members spare[4];
+int last_member(int i) { return spare[0].last[i]; }
+int pointer(int i)
+{
+    int *p = spare[0].last;
+    return p[i];
+}
+[[clang::no_sanitize("array-bounds")]] int unchecked(int i)
+{
+    return spare[0].inner[i];
+}
+__attribute__((no_sanitize("address", "bounds"))) int unchecked_gnu(int i)
+{
+    return spare[0].inner[i];
+}
+
+jmp_buf back;
+void trapped(int) { longjmp(back, 1); }
+
+/* rt_sigaction, which the tests' runtime does not have: `signal` calls
+   trapped, not blocked meanwhile (SA_NODEFER), for it does not return */
+struct Action {
+    void (*handler)(int);
+    unsigned long flags;
+    void (*restorer)(int);
+    unsigned long mask;
+};
+void handle(long signal)
+{
+    Action action = {trapped, 0x44000000, trapped, 0};
+#if defined(__x86_64__)
+    long result = 13;
+    register long size __asm__("r10") = 8;
+    __asm__ volatile("syscall"
+                     : "+a"(result)
+                     : "D"(signal), "S"(&action), "d"(0L), "r"(size)
+                     : "rcx", "r11", "memory");
+#else
+    register long x0 __asm__("x0") = signal;
+    register Action *x1 __asm__("x1") = &action;
+    register long x2 __asm__("x2") = 0;
+    register long x3 __asm__("x3") = 8;
+    register long x8 __asm__("x8") = 134;
+    __asm__ volatile("svc #0"
+                     : "+r"(x0)
+                     : "r"(x1), "r"(x2), "r"(x3), "r"(x8)
+                     : "memory");
+#endif
+}
+
+bool traps(int (*f)(int), int i)
+{
+    if (setjmp(back))
+        return true;
+    total += f(i);
+    return false;
+}
+
+struct Case {
+    int (*f)(int);
+    int from;
+};
+Case cases[] = {{load, 10},    {swapped, 10},        {store, 10},
+                {compound, 10}, {unsigned_index, 10}, {inner, 5},
+                {outer, 3},    {member, 3},          {inside, 3},
+                {through, 10}, {variable, 4},        {lane, 4},
+                {address, 11}, {bound, 11},          {plus, 11},
+                {minus, 11},   {copy, 4},            {in_template<6>, 6}};
+int (*no_checks[])(int) = {last_member, pointer, unchecked, unchecked_gnu};
+
+int main()
+{
+    handle(4); /* SIGILL */
+    handle(5); /* SIGTRAP */
+    int number = 0;
+    for (Case &c : cases) {
+        number++;
+        if (!traps(c.f, -1))
+            return number;
+        for (int i = 0; i < 12; i++)
+            if (traps(c.f, i) != (i >= c.from))
+                return number;
+    }
+    for (int (*f)(int) : no_checks)
+        if (traps(f, 4))
+            return 100;
+    if (__has_cpp_attribute(clang::no_sanitize) != 1 ||
+        __has_cpp_attribute(clang::flag_enum) != 1)
+        return 101;
+    return 0;
+}
