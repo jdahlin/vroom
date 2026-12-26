@@ -7,6 +7,7 @@
 #pragma once
 
 #include <pthread.h>
+#include <sys/types.h>
 #include <condition_variable>
 #include <cstdint>
 #include <map>
@@ -215,9 +216,70 @@ bool read_depfile(const std::string &path, std::vector<std::string> *deps);
 std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
                                                      bool *simple);
 
-// `vbuild --compile COMPILER ARGS` (server.cpp) and `vbuild --link COMPILER
+// Compiles that differ only in the names of their files share the analysis
+// of their -include files: a server compiles as far as the main file and
+// forks a child for each (boundary-server.cpp, doc/PLAN-header-sharing.md)
+enum class SharedResult {
+    Alone,    // not a compile of a group, or the group's first
+    Shared,   // the child's result is the compile's
+    Missed,   // the child says its result is not the compile's: compiled alone
+    Failed,   // the child failed: compiled alone, whose result it is
+    NoServer, // the group's server did not get to a child: compiled alone
+};
+const char *shared_result_name(SharedResult result);
+
+// What running an edge's command gave
+struct Finished {
+    Edge *edge;
+    int status;
+    std::string output;
+    int64_t duration_ms;
+    int64_t peak_rss_kb;
+    int64_t cpu_ms;
+    // a compile of a group: how it went as a child of the group's server
+    SharedResult shared;
+};
+
+struct SharedJob {
+    std::string main_file, output, depfile, depfile_target;
+};
+
+bool shared_compile_key(const std::vector<std::string> &argv,
+                        const std::string &cwd,
+                        const std::vector<std::string> &sources,
+                        std::string *key, SharedJob *job);
+
+struct SharedGroup {
+    std::mutex mu;
+    // the server: where jobs are sent, and its process (none: -1, 0)
+    int requests = -1;
+    pid_t process = 0;
+    // children the server now running has forked
+    int forked = 0;
+    bool disabled = false;
+    // the servers that ended, and what they used
+    int servers = 0;
+    int64_t server_cpu_ms = 0, server_peak_rss_kb = 0;
+    // the group's compiles that are dirty and not started (the builder's)
+    int waiting = 0;
+    bool begun = false;
+
+    ~SharedGroup();
+    SharedResult compile(const std::vector<std::string> &argv,
+                         const std::string &cwd, const SharedJob &job,
+                         Finished *r);
+    void end();
+
+  private:
+    bool start(const std::vector<std::string> &argv, const std::string &cwd);
+    void gone(pid_t served);
+};
+
+// `vbuild --compile COMPILER ARGS` (server.cpp), `vbuild --compile-server
+// COMPILER ARGS` (boundary-server.cpp) and `vbuild --link COMPILER
 // ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
 int compile_driver(int argc, char **argv);
+int compile_server(int argc, char **argv);
 int link_driver(int argc, char **argv);
 // @FILE arguments replaced by FILE's words, FILE relative to dir (empty: here);
 // false when one cannot be read or they nest too deeply (a cycle)

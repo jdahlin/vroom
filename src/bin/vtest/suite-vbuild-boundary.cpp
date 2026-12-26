@@ -1,0 +1,563 @@
+/*
+ * The vbuild-boundary suite: compiles that vbuild runs as children of one server, forked at the boundary after
+ * their -include files (src/bin/vbuild/boundary-server.cpp, doc/PLAN-header-sharing.md HS3), give what each
+ * command gives alone.  A build is a manifest of compiles that differ in their file names only; every compile is
+ * also run here, in this process, without a boundary, and vbuild's build must agree with it: the object and the
+ * depfile byte for byte, no object where the compile fails, and the lines the build printed are the lines the
+ * compiles printed.  vbuild's report (-d report=) says how each compile went, which a test states:
+ *
+ *   shared      the child's result was taken
+ *   missed      the child said its result is not the compile's, which then ran alone
+ *   failed      the child failed, and the compile alone, whose diagnostics the build shows, fails too
+ *   no-server   the server did not get to a child for it (its -include files do not compile to a boundary, or
+ *               changed), and it ran alone
+ *
+ * The builds:
+ *   cxx-run     the tests of src/test/cxx/run, grouped by their #include lines (the group's file P), groups of
+ *               two or more, at -j 1 and -j 6.  A test is shared unless it says `cxx-boundary: missed` or
+ *               `vbuild-boundary: no-server`.
+ *   warn        src/test/vbuild/boundary/warn-*.cpp with warn.h: warnings of the header and of a file, an error,
+ *               a miss (each file's first comment word is its result)
+ *   dated       dated-*.cpp with dated.h, which expands __DATE__: no child
+ *   changed     changed-*.cpp with changed.h, which includes a file that the build writes again between the
+ *               `before` compiles and the `after` ones: the server ends, the after compiles run alone or with
+ *               another server
+ */
+#include "check.h"
+#include "check-internal.h"
+#include "collect.h"
+#include "collector.h"
+#include "driver/driver.h"
+#include "port/fd.h"
+#include "port/tree.h"
+#include <algorithm>
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct VbuildSuite {
+    const Host *host = nullptr;
+    const Options *options = nullptr;
+    char *run_tests = nullptr; /* src/test/cxx/run */
+    char *fixtures = nullptr;  /* src/test/vbuild/boundary */
+    char *scratch = nullptr;
+    char *vbuild = nullptr;
+};
+VbuildSuite suite;
+
+/* one compile of a build */
+struct Unit {
+    char *source = nullptr; /* absolute */
+    char *name = nullptr;   /* of its files in the scratch directory */
+    char *prefix = nullptr; /* the file of -include */
+    char *expect = nullptr; /* its row in the report; "failed": none */
+    bool after = false; /* changed: compiled after the header is rewritten */
+    /* the compile alone */
+    int status = 0;
+    char *diagnostics = nullptr;
+    char *object = nullptr;
+    size_t object_length = 0;
+    char *depfile = nullptr;
+};
+
+struct Build {
+    const char *tag = nullptr;
+    common::vector<Unit> units;
+    bool quiet = false;   /* -w */
+    bool changed = false; /* the build rewrites changed-generated.h */
+    char *directory = nullptr;
+};
+
+void flags_of(const Build &build, const Unit &unit,
+              common::vector<char *> *flags)
+{
+    const Host &h = *suite.host;
+    for (const char *flag : {"-nostdinc", "-I"})
+        flags->push_back(text_dup(flag));
+    flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
+    flags->push_back(text_dup("-isystem"));
+    flags->push_back(text_format("%s/freestanding", h.headers));
+    for (const char *flag :
+         {"-x", "c++", "-std=c++20", "-fno-PIE", "-MD", "-MT", "unit",
+          static_cast<const char *>(suite.options->level), "-iquote"})
+        flags->push_back(text_dup(flag));
+    flags->push_back(text_dup(suite.run_tests));
+    flags->push_back(text_dup("-iquote"));
+    flags->push_back(text_dup(build.directory));
+    if (build.quiet)
+        flags->push_back(text_dup("-w"));
+    flags->push_back(text_dup("-include"));
+    flags->push_back(text_dup(unit.prefix));
+}
+
+/* the compile alone, in this process */
+void compile_alone(const Build &build, Unit &unit)
+{
+    static thread_local int scratch_err = -1;
+    if (scratch_err < 0) {
+        std::array<char, 4096> path = {};
+        scratch_err =
+            port::file_temporary("diagnostics", path.data(), path.size());
+    }
+    if (ftruncate(scratch_err, 0) == 0)
+        port::file_seek(scratch_err, 0, SEEK_SET);
+    char *output = text_format("%s/%s.alone.o", build.directory, unit.name);
+    char *depfile = text_format("%s/%s.alone.d", build.directory, unit.name);
+    common::vector<char *> argv;
+    argv.push_back(text_dup("v++"));
+    flags_of(build, unit, &argv);
+    for (const char *word : {"-c", static_cast<const char *>(unit.source), "-o",
+                             static_cast<const char *>(output), "-MF",
+                             static_cast<const char *>(depfile)})
+        argv.push_back(text_dup(word));
+    driver::Environment e = {.cwd = nullptr,
+                             .outfd = 1,
+                             .errfd = scratch_err,
+                             .direct_output = true};
+    remove(output);
+    remove(depfile);
+    unit.status =
+        driver::job_run(static_cast<int>(argv.size()), argv.data(), &e);
+    size_t length = 0;
+    unit.diagnostics = bytes_of(scratch_err, &length);
+    unit.object = file_text(output, &unit.object_length);
+    unit.depfile = file_text(depfile, &length);
+    for (char *word : argv)
+        free(word);
+    free(output);
+    free(depfile);
+}
+
+bool copy_file(const char *from, const char *to)
+{
+    size_t length = 0;
+    char *text = file_text(from, &length);
+    if (!text)
+        return false;
+    FILE *f = fopen(to, "w");
+    bool written = f && fwrite(text, 1, length, f) == length;
+    if (f)
+        fclose(f);
+    free(text);
+    return written;
+}
+
+/* the lines of `text` (which is cut into them) added to `lines` */
+void lines_of(char *text, common::vector<char *> *lines)
+{
+    char *line = text;
+    while (line && *line) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        lines->push_back(line);
+        if (!end)
+            break;
+        line = end + 1;
+    }
+}
+
+bool line_before(const char *a, const char *b)
+{
+    return strcmp(a, b) < 0;
+}
+
+/* a line of vbuild's own: progress, a failed edge, its last words */
+bool starts_with(const char *line, const char *prefix)
+{
+    return !strncmp(line, prefix, strlen(prefix));
+}
+
+/* the last field of the report's row of `output`; null when it has none */
+char *report_of(const char *report, const char *output)
+{
+    char *key = text_format("\t%s\t", output);
+    const char *row = strstr(report, key);
+    free(key);
+    if (!row)
+        return nullptr;
+    const char *end = strchr(row + 1, '\n');
+    if (!end)
+        end = row + strlen(row);
+    const char *field = end;
+    while (field > row && field[-1] != '\t')
+        field--;
+    char *value = text_dup(field);
+    value[end - field] = 0;
+    return value;
+}
+
+/* vbuild builds the units with `jobs`; null when the build is what the compiles alone are */
+char *build_and_compare(Build &build, int jobs)
+{
+    char *directory = text_format("%s/j%d", build.directory, jobs);
+    if (!port::tree_make(directory))
+        return text_format("cannot make %s", directory);
+    char *manifest = text_format("%s/build.ninja", directory);
+    FILE *f = fopen(manifest, "w");
+    if (!f)
+        return text_format("cannot write %s", manifest);
+    char *before = text_dup("");
+    for (size_t i = 0; i < build.units.size(); i++) {
+        const Unit &unit = build.units[i];
+        common::vector<char *> flags;
+        flags_of(build, unit, &flags);
+        fprintf(f, "rule cxx%zu\n  command = v++", i);
+        for (char *flag : flags) {
+            fprintf(f, " %s", flag);
+            free(flag);
+        }
+        fprintf(f, " -c $in -o $out -MF $out.d\n");
+        fprintf(f, "build %s/%s.o: cxx%zu %s", directory, unit.name, i,
+                unit.source);
+        if (unit.after)
+            fprintf(f, " || %s/rewritten", directory);
+        fprintf(f, "\n");
+        if (build.changed && !unit.after) {
+            char *more =
+                text_format("%s %s/%s.o", before, directory, unit.name);
+            free(before);
+            before = more;
+        }
+    }
+    if (build.changed) {
+        fprintf(f,
+                "rule rewrite\n  command = cp %s/changed-second.h.in "
+                "%s/changed-generated.h && touch $out\n",
+                suite.fixtures, build.directory);
+        fprintf(f, "build %s/rewritten: rewrite ||%s\n", directory, before);
+    }
+    fclose(f);
+    if (build.changed) {
+        char *first = text_format("%s/changed-first.h.in", suite.fixtures);
+        char *generated =
+            text_format("%s/changed-generated.h", build.directory);
+        copy_file(first, generated);
+        /* (the server takes a file written as it begins for one being
+           written) */
+        struct timespec pause = {.tv_sec = 0, .tv_nsec = 50 * 1000 * 1000};
+        nanosleep(&pause, nullptr);
+    }
+    char *command =
+        text_format("cd '%s' && rm -rf .vbuild && '%s' -k 0 -j %d -d "
+                    "report=report.tsv 2>&1",
+                    directory, suite.vbuild, jobs);
+    char *printed = command_output(command);
+    char *report_path = text_format("%s/report.tsv", directory);
+    size_t length = 0;
+    char *report = file_text(report_path, &length);
+    if (!report)
+        return text_format("-j %d: vbuild wrote no report\n%s", jobs, printed);
+
+    char *why = nullptr;
+    for (size_t i = 0; i < build.units.size() && !why; i++) {
+        const Unit &unit = build.units[i];
+        char *output = text_format("%s/%s.o", directory, unit.name);
+        char *depfile = text_format("%s.d", output);
+        size_t object_length = 0;
+        char *object = file_text(output, &object_length);
+        char *dependencies = file_text(depfile, &length);
+        char *row = report_of(report, output);
+        if (unit.status) {
+            if (object || row)
+                why = text_format("-j %d: %s fails alone and was built", jobs,
+                                  unit.name);
+        } else if (!object || object_length != unit.object_length ||
+                   memcmp(object, unit.object, object_length)) {
+            why = text_format("-j %d: %s: the object is not the compile's "
+                              "alone",
+                              jobs, unit.name);
+        } else if (!dependencies || !unit.depfile ||
+                   strcmp(dependencies, unit.depfile)) {
+            why = text_format("-j %d: %s: the depfile is not the compile's "
+                              "alone",
+                              jobs, unit.name);
+        } else if (!row || strcmp(row, unit.expect)) {
+            const char *got = "no row";
+            if (row)
+                got = row;
+            /* after the header is rewritten the first compile finds the
+               server gone; another is told so too, or goes to a new one */
+            if (!(unit.after && row && !strcmp(row, "shared")))
+                why = text_format("-j %d: %s: %s, the test says %s", jobs,
+                                  unit.name, got, unit.expect);
+        }
+        free(output);
+        free(depfile);
+        free(object);
+        free(dependencies);
+        free(row);
+    }
+    /* what the build printed: the compiles' lines, in any order */
+    if (!why) {
+        common::vector<char *> expected, got;
+        common::vector<char *> copies;
+        for (const Unit &unit : build.units) {
+            copies.push_back(text_dup(unit.diagnostics));
+            lines_of(copies.back(), &expected);
+        }
+        char *shown = text_dup(printed);
+        common::vector<char *> all;
+        lines_of(shown, &all);
+        for (size_t i = 0; i < all.size(); i++) {
+            const char *line = all[i];
+            if (starts_with(line, "FAILED: ")) {
+                i++; /* its command */
+                continue;
+            }
+            if (starts_with(line, "vbuild: ") ||
+                (line[0] == '[' && strstr(line, "] ")))
+                continue;
+            got.push_back(all[i]);
+        }
+        std::sort(expected.begin(), expected.end(), line_before);
+        std::sort(got.begin(), got.end(), line_before);
+        if (expected.size() != got.size())
+            why = text_format("-j %d: the build printed %u lines, the "
+                              "compiles alone %u\n%s",
+                              jobs, got.size(), expected.size(), printed);
+        for (size_t i = 0; i < expected.size() && !why; i++)
+            if (strcmp(expected[i], got[i]))
+                why = text_format("-j %d: the build printed\n%s\nand a "
+                                  "compile alone\n%s",
+                                  jobs, got[i], expected[i]);
+        for (char *copy : copies)
+            free(copy);
+        free(shown);
+    }
+    free(printed);
+    free(report);
+    free(command);
+    free(directory);
+    return why;
+}
+
+/* the first word of a file's first comment */
+char *first_word(const char *source)
+{
+    const char *at = source;
+    while (*at == '/' || *at == ' ')
+        at++;
+    const char *end = at;
+    while (*end && *end != ':' && *end != ',' && *end != ' ' && *end != '\n')
+        end++;
+    char *word = text_dup(at);
+    word[end - at] = 0;
+    return word;
+}
+
+/* a fixture build: NAME-*.cpp with NAME.h */
+void fixture_units(Build *build, const char *name)
+{
+    const std::array<const char *, 1> suffixes = {".cpp"};
+    common::vector<char *> files;
+    files_below(suite.fixtures, suffixes.data(), 1, &files);
+    size_t length = strlen(name);
+    for (char *file : files) {
+        if (strncmp(file, name, length) || file[length] != '-')
+            continue;
+        Unit unit;
+        unit.source = text_format("%s/%s", suite.fixtures, file);
+        unit.name = text_dup(file);
+        unit.prefix = text_format("%s/%s.h", suite.fixtures, name);
+        size_t size = 0;
+        char *source = file_text(unit.source, &size);
+        unit.expect = first_word(source);
+        unit.after = !strcmp(unit.expect, "after");
+        if (unit.after || !strcmp(unit.expect, "before")) {
+            free(unit.expect);
+            unit.expect = text_dup("shared");
+            if (unit.after)
+                unit.expect = text_dup("no-server");
+        }
+        free(source);
+        build->units.push_back(unit);
+    }
+}
+
+/* the tests of src/test/cxx/run by their #include lines: a file P for each
+   set that two tests or more have */
+void run_units(Build *build)
+{
+    const std::array<const char *, 1> suffixes = {".cpp"};
+    common::vector<char *> files;
+    files_below(suite.run_tests, suffixes.data(), 1, &files);
+    common::vector<char *> includes; /* of each unit */
+    for (char *file : files) {
+        char *path = text_format("%s/%s", suite.run_tests, file);
+        size_t size = 0;
+        char *source = file_text(path, &size);
+        common::vector<char *> own;
+        if (source)
+            directive_words(source, "cxx-run-flags", &own);
+        if (!source || !own.empty()) {
+            free(path);
+            free(source);
+            continue;
+        }
+        char *lines = text_dup("");
+        const char *line = source;
+        while (*line) {
+            const char *end = strchr(line, '\n');
+            size_t length = strlen(line);
+            if (end)
+                length = static_cast<size_t>(end - line) + 1;
+            if (!strncmp(line, "#include", 8)) {
+                char *more = text_format("%s%.*s", lines,
+                                         static_cast<int>(length), line);
+                free(lines);
+                lines = more;
+            }
+            line += length;
+        }
+        if (!*lines) {
+            free(lines);
+            free(path);
+            free(source);
+            continue;
+        }
+        Unit unit;
+        unit.source = path;
+        unit.name = text_dup(file);
+        for (char *c = unit.name; *c; c++)
+            if (*c == '/')
+                *c = '.';
+        unit.expect = text_dup("shared");
+        if (strstr(source, "vbuild-boundary: no-server")) {
+            unit.expect = text_dup("no-server");
+        } else if (strstr(source, "cxx-boundary: missed")) {
+            unit.expect = text_dup("missed");
+        }
+        free(source);
+        build->units.push_back(unit);
+        includes.push_back(lines);
+    }
+    /* the sets: a unit's is the first unit's with the same lines */
+    common::vector<Unit> grouped;
+    for (size_t i = 0; i < build->units.size(); i++) {
+        size_t first = i, members = 0;
+        for (size_t k = 0; k < build->units.size(); k++) {
+            if (strcmp(includes[k], includes[i]))
+                continue;
+            if (!members)
+                first = k;
+            members++;
+        }
+        if (members < 2)
+            continue;
+        Unit unit = build->units[i];
+        unit.prefix = text_format("%s/set-%zu.h", build->directory, first);
+        if (first == i) {
+            FILE *f = fopen(unit.prefix, "w");
+            if (f) {
+                fputs(includes[i], f);
+                fclose(f);
+            }
+        }
+        grouped.push_back(unit);
+    }
+    build->units.clear();
+    for (const Unit &unit : grouped)
+        build->units.push_back(unit);
+}
+
+char *judge_build(void *, const Instance &instance)
+{
+    Build build;
+    build.tag = instance.test;
+    build.directory = text_format("%s/%s", suite.scratch, build.tag);
+    if (!port::tree_make(build.directory))
+        return text_format("cannot make %s", build.directory);
+    const bool run = !strcmp(build.tag, "cxx-run");
+    if (run) {
+        build.quiet = true;
+        run_units(&build);
+    } else {
+        fixture_units(&build, build.tag);
+    }
+    build.changed = !strcmp(build.tag, "changed");
+    if (build.units.size() < 2)
+        return text_format("%s: no compiles to share", build.tag);
+    /* the compiles alone; of `changed`, those after the header's second
+       text first, so that the build begins with the first */
+    char *generated = text_format("%s/changed-generated.h", build.directory);
+    for (const bool after : {true, false}) {
+        if (build.changed) {
+            const char *text = "changed-first.h.in";
+            if (after)
+                text = "changed-second.h.in";
+            char *from = text_format("%s/%s", suite.fixtures, text);
+            if (!copy_file(from, generated))
+                return text_format("cannot write %s", generated);
+            free(from);
+        }
+        for (Unit &unit : build.units)
+            if (unit.after == after)
+                compile_alone(build, unit);
+    }
+    free(generated);
+    char *why = build_and_compare(build, 1);
+    if (!why && run)
+        why = build_and_compare(build, 6);
+    /* a test's result is one it gets: a build where nothing is shared
+       passes none of the above by being the compiles alone */
+    return why;
+}
+
+int run_vbuild_boundary(const Host &h, const Options &o)
+{
+    suite.host = &h;
+    suite.options = &o;
+    suite.run_tests = text_format("%s/src/test/cxx/run", h.source_root);
+    suite.fixtures = text_format("%s/src/test/vbuild/boundary", h.source_root);
+    char *scratch = text_format("%s/build", h.source_root);
+    if (o.out_directory)
+        scratch = text_dup(o.out_directory);
+    suite.scratch = text_format("%s/vbuild-boundary", scratch);
+    if (!port::tree_make(suite.scratch)) {
+        fprintf(stderr, "vtest: cannot make %s\n", suite.scratch);
+        return 1;
+    }
+    /* vbuild is built beside vtest (the target vbuild) */
+    std::array<char, 4096> self = {};
+    ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    if (length <= 0)
+        return 1;
+    char *slash = strrchr(self.data(), '/');
+    if (slash)
+        *slash = 0;
+    suite.vbuild = text_format("%s/vbuild", self.data());
+    if (!file_exists(suite.vbuild)) {
+        fprintf(stderr,
+                "vtest: vbuild-boundary: no %s (build the target "
+                "vbuild)\n",
+                suite.vbuild);
+        return 1;
+    }
+    Collector collector;
+    for (const char *build : {"cxx-run", "warn", "dated", "changed"})
+        collector.test(build);
+    return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
+}
+
+Suite vbuild_boundary_suite = {
+    .name = "vbuild-boundary",
+    .covers = "src/bin/vbuild src/driver src/frontend/cplusplus",
+    .about = "vbuild's compiles forked at the boundary after their -include "
+             "files = each compile alone (src/test/cxx/run, "
+             "src/test/vbuild/boundary)",
+    .run = run_vbuild_boundary};
+SuiteRegistration vbuild_boundary_registration(&vbuild_boundary_suite);
+
+} // namespace
+
+} // namespace vtest_suite

@@ -25,6 +25,10 @@ struct BoundaryFiles {
     const char *output_file;    /* -o, or null */
     const char *depfile;        /* -MF, or null */
     const char *depfile_target; /* -MT/-MQ, or null */
+    /* the files read so far, as spelled (not to change): what the analysis
+       at the boundary is the analysis of */
+    const char *const *read;
+    size_t read_count;
 };
 
 struct Environment {
@@ -50,7 +54,8 @@ struct Environment {
        line without a boundary, and is to be run again without one.  Before
        the callback when that is so whatever the main file (the -include
        files' own template definitions, made before the stop, have an
-       error); else at the job's end, which then fails and writes no
+       error, or their text expanded __DATE__, __TIME__, __TIMESTAMP__ or
+       __BASE_FILE__); else at the job's end, which then fails and writes no
        output (the main file declares a function one of those definitions
        would have called).  Null: the job fails with an error instead */
     bool *cxx_boundary_missed;
@@ -58,6 +63,10 @@ struct Environment {
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);
+/* off: the jobs of this process read no file ahead on threads of their own,
+   so that a job with no thread stays so (a process that forks in
+   Environment::cxx_boundary); on, the default, also after it was off */
+void read_ahead_set(bool on);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
 using LinkerFunction = int(int argc, char **argv, void *ctx);

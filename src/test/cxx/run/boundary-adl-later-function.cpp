@@ -1,3 +1,4 @@
+// vbuild-boundary: no-server
 // cxx-boundary: missed
 // [temp.point]/7, [basic.lookup.argdep]: the header uses call<n::S>, whose
 // body calls a function that argument-dependent lookup finds only at the end

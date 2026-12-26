@@ -553,14 +553,14 @@ bool read_depfile(const std::string &path, std::vector<std::string> *deps)
 namespace
 {
 
-struct Finished {
-    Edge *edge;
-    int status;
-    std::string output;
-    int64_t duration_ms;
-    int64_t peak_rss_kb;
-    int64_t cpu_ms;
-};
+// The paths of an edge's explicit inputs
+std::vector<std::string> sources_of(const Edge *e)
+{
+    std::vector<std::string> paths;
+    for (size_t i = 0; i < e->explicit_ins; i++)
+        paths.push_back(e->inputs[i]->path);
+    return paths;
+}
 
 struct Runner {
     std::mutex mu;
@@ -568,24 +568,39 @@ struct Runner {
     std::deque<Finished> finished;
     int running = 0;
 
-    void start(Edge *edge, const std::string &cmd, bool console)
+    // group: the edge is a compile that goes to its group's server
+    void start(Edge *edge, const std::string &cmd, bool console,
+               SharedGroup *group)
     {
         running++;
-        std::thread([this, edge, cmd, console]() {
+        std::thread([this, edge, cmd, console, group]() {
             if (!edge->outputs.empty())
                 name_thread("a", edge->outputs[0]->path);
-            Finished r = run(edge, cmd, console);
+            Finished r = run(edge, cmd, console, group);
             std::lock_guard<std::mutex> lock(mu);
             finished.push_back(std::move(r));
             cv.notify_one();
         }).detach();
     }
 
-    static Finished run(Edge *edge, const std::string &cmd, bool console)
+    static Finished run(Edge *edge, const std::string &cmd, bool console,
+                        SharedGroup *group)
     {
-        Finished r{edge, -1, std::string(), 0, 0, 0};
+        Finished r{edge, -1, std::string(), 0, 0, 0, SharedResult::Alone};
         JobSlot slot;
         int64_t t0 = now_ms();
+        if (group) {
+            std::vector<std::string> words;
+            std::string cwd, key;
+            SharedJob job;
+            if (compile_argv(edge, &words, &cwd) &&
+                shared_compile_key(words, cwd, sources_of(edge), &key, &job))
+                r.shared = group->compile(words, cwd, job, &r);
+            if (r.shared == SharedResult::Shared) {
+                r.duration_ms = now_ms() - t0;
+                return r;
+            }
+        }
         int fds[2] = {-1, -1};
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
@@ -692,6 +707,41 @@ struct Builder {
     bool ran_any = false;
     std::string err;
     FILE *report = nullptr;
+    // the compiles that share their -include files' analysis, by key; and
+    // each such edge's group
+    std::unordered_map<std::string, std::unique_ptr<SharedGroup>> groups;
+    std::unordered_map<Edge *, SharedGroup *> group_of;
+
+    // Groups of two wanted compiles or more
+    void find_groups()
+    {
+        std::unordered_map<std::string, std::vector<Edge *>> by_key;
+        for (Edge *e : wanted) {
+            std::vector<std::string> words;
+            std::string cwd, key;
+            SharedJob job;
+            if (compile_argv(e, &words, &cwd) &&
+                shared_compile_key(words, cwd, sources_of(e), &key, &job))
+                by_key[key].push_back(e);
+        }
+        for (auto &[key, edges] : by_key) {
+            if (edges.size() < 2)
+                continue;
+            SharedGroup *group =
+                groups.emplace(key, std::make_unique<SharedGroup>())
+                    .first->second.get();
+            for (Edge *e : edges)
+                group_of[e] = group;
+        }
+    }
+
+    SharedGroup *group(Edge *e) const
+    {
+        auto it = group_of.find(e);
+        if (it == group_of.end())
+            return nullptr;
+        return it->second;
+    }
 
     Builder(State &s, BuildLog &l, const Options &o) : state(s), log(l), opts(o)
     {
@@ -880,10 +930,11 @@ struct Builder {
             log.entries[o->path] = entry;
         }
         if (report)
-            std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\n",
+            std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\t%s\n",
                          edge_kind_name(e->kind()), e->outputs[0]->path.c_str(),
                          (long long)f.duration_ms, (long long)f.cpu_ms,
-                         (long long)f.peak_rss_kb);
+                         (long long)f.peak_rss_kb,
+                         shared_result_name(f.shared));
     }
 
     int run(const std::vector<Node *> &targets)
@@ -901,6 +952,8 @@ struct Builder {
             }
         }
         compute_priorities();
+        if (!opts.dry_run)
+            find_groups();
         std::vector<Edge *> ready;
         for (Edge *e : wanted) {
             e->pending = 0;
@@ -914,8 +967,9 @@ struct Builder {
         if (!opts.report.empty()) {
             report = std::fopen(opts.report.c_str(), "w");
             if (report)
-                std::fputs("kind\toutput\twall_ms\tcpu_ms\tpeak_rss_kb\n",
-                           report);
+                std::fputs(
+                    "kind\toutput\twall_ms\tcpu_ms\tpeak_rss_kb\tshared\n",
+                    report);
         }
         int jobs = opts.jobs;
         if (jobs <= 0) {
@@ -960,6 +1014,8 @@ struct Builder {
                                  explain.c_str());
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
+                if (SharedGroup *g = group(e))
+                    g->waiting++;
             }
             // start what the job limit and the pools allow (JobSlot)
             std::vector<Edge *> held;
@@ -999,7 +1055,18 @@ struct Builder {
                 }
                 if (e->pool)
                     e->pool->running++;
-                runner.start(e, e->command(), e->pool == &state.console);
+                // a group's server is for two compiles or more: the first
+                // goes to it when another waits (an edit of one file
+                // compiles as it did)
+                SharedGroup *g = group(e);
+                if (g) {
+                    g->waiting--;
+                    if (!g->begun && g->waiting == 0)
+                        g = nullptr;
+                    else
+                        g->begun = true;
+                }
+                runner.start(e, e->command(), e->pool == &state.console, g);
             }
             for (Edge *e : held) {
                 waiting.push_back(e);
@@ -1040,6 +1107,14 @@ struct Builder {
             e->ran = true;
             record(f);
             on_done(e, ready);
+        }
+        // the servers end; what each group's used, a row of its own
+        for (auto &[key, g] : groups) {
+            g->end();
+            if (report && g->servers)
+                std::fprintf(report, "boundary\t%d\t0\t%lld\t%lld\t-\n",
+                             g->servers, (long long)g->server_cpu_ms,
+                             (long long)g->server_peak_rss_kb);
         }
         if (report)
             std::fclose(report);

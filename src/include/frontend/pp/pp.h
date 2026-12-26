@@ -178,6 +178,10 @@ bool location_is_hidden(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 unsigned counter_value(const Context *p);
+/* the text so far expanded __DATE__, __TIME__, __TIMESTAMP__ or
+   __BASE_FILE__: it is that of this compile, at this time, of this main
+   file alone */
+bool names_time_or_main(const Context *p);
 /* after main_enter's search path is gone: the unit's own options again */
 void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);

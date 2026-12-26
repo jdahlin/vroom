@@ -359,6 +359,12 @@ static void cxx_boundary_reached(void *context, const char **path)
                                    .output_file = job->output_file,
                                    .depfile = job->depfile,
                                    .depfile_target = job->depfile_target};
+    common::vector<const char *> read;
+    pp::file_names(b->p, &read, 0);
+    files.read = read.data();
+    files.read_count = read.size();
+    if (b->env->cxx_boundary_missed && pp::names_time_or_main(b->p))
+        *b->env->cxx_boundary_missed = true;
     b->env->cxx_boundary(b->env->cxx_boundary_context, &files);
     if (strcmp(files.main_file, job->main_file)) {
         pp::dependency_main_set(b->p, files.main_file);
@@ -891,6 +897,11 @@ static bool job_run_several(int argc, char **argv,
     }
     *status = driver::job_run_inputs(&given, env);
     return true;
+}
+
+void read_ahead_set(bool on)
+{
+    lex::file_prefetch_set(on);
 }
 
 /* the words of the command line's response files (@FILE), from the job's directory */

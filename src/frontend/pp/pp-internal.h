@@ -460,6 +460,8 @@ struct Context {
     lex::File builtin_file;
     const char *base_file_name;
     uint32_t base_file_name_length;
+    /* pp::names_time_or_main */
+    bool time_or_main_named;
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */

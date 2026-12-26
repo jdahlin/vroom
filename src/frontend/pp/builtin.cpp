@@ -432,6 +432,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     }
     case pp::PpBuiltinBaseFile:
         PP_HEADER_CACHE_REGION_REJECT(p);
+        p->time_or_main_named = true;
         pp::token_string_make(p, t, p->base_file_name,
                               p->base_file_name_length);
         break;
@@ -471,6 +472,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     case pp::PpBuiltinTime:
     case pp::PpBuiltinTimestamp: {
         time_t now = 0;
+        p->time_or_main_named = true;
         if (p->options->has_epoch) {
             now = static_cast<time_t>(p->options->epoch);
         } else {

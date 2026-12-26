@@ -774,4 +774,9 @@ unsigned counter_value(const pp::Context *p)
     return p->counter_value;
 }
 
+bool names_time_or_main(const pp::Context *p)
+{
+    return p->time_or_main_named;
+}
+
 } // namespace pp

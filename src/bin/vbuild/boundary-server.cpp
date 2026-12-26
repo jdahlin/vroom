@@ -1,0 +1,571 @@
+// Compiles that share the analysis of their -include files
+// (doc/PLAN-header-sharing.md, HS3).
+//
+// `vbuild --compile-server COMPILER ARGS` runs one compile of a group as far
+// as the boundary (driver::Environment::cxx_boundary: the -include files are
+// analysed, the main file is not entered) and stays there.  For each job
+// vbuild sends it, it forks; the child takes the job's names and goes on
+// into the compile.  The process has one thread, and vbuild, which has many,
+// never forks: it starts the server as it starts any command.
+//
+// The other half is what vbuild does with a group (SharedCompiles): which
+// compiles are one, starting and ending its server, a job sent and its
+// result read.  A job whose child did not end as the compile alone would
+// have ended is compiled alone, by the caller.
+#include "vbuild.h"
+
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "driver/driver.h"
+
+extern char **environ;
+
+namespace vbuild
+{
+
+namespace
+{
+
+// What a child tells of its compile, after the server's 'F' (forked)
+struct ChildRecord {
+    int32_t status;
+    int32_t missed;
+    int64_t cpu_ms;
+    int64_t peak_rss_kb;
+};
+
+// A file the server read, as it was at the boundary
+struct FileState {
+    std::string path;
+    dev_t device;
+    ino_t inode;
+    off_t size;
+    struct timespec modified;
+};
+
+struct Server {
+    // when the compile began, by the clock file times are taken from
+    struct timespec began;
+    // what the compile printed before the boundary: each child prints it
+    int printed = -1;
+    std::vector<FileState> read;
+    bool reached = false;
+    bool missed = false;
+    // in a child: where its record goes, and its job's names
+    int record = -1;
+    std::vector<std::string> names;
+};
+
+Server server;
+
+bool state_of(const std::string &path, FileState *state)
+{
+    struct stat st;
+    if (stat(path.c_str(), &st) != 0)
+        return false;
+    state->path = path;
+    state->device = st.st_dev;
+    state->inode = st.st_ino;
+    state->size = st.st_size;
+    state->modified = st.st_mtim;
+    return true;
+}
+
+bool before(const struct timespec &a, const struct timespec &b)
+{
+    if (a.tv_sec != b.tv_sec)
+        return a.tv_sec < b.tv_sec;
+    return a.tv_nsec < b.tv_nsec;
+}
+
+// the files are those the boundary's analysis read
+bool files_unchanged()
+{
+    for (const FileState &was : server.read) {
+        FileState now;
+        if (!state_of(was.path, &now) || now.device != was.device ||
+            now.inode != was.inode || now.size != was.size ||
+            now.modified.tv_sec != was.modified.tv_sec ||
+            now.modified.tv_nsec != was.modified.tv_nsec)
+            return false;
+    }
+    return true;
+}
+
+int thread_count()
+{
+    std::ifstream status("/proc/self/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (line.rfind("Threads:", 0) == 0)
+            return std::atoi(line.c_str() + 8);
+    }
+    return 0;
+}
+
+void write_all(int fd, const void *bytes, size_t size)
+{
+    const char *at = static_cast<const char *>(bytes);
+    while (size) {
+        ssize_t n = write(fd, at, size);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return;
+        at += n;
+        size -= size_t(n);
+    }
+}
+
+// A job: main file, output, depfile and depfile target (each ends in a NUL;
+// an empty one is none), with the two descriptors its child writes to: its
+// output, and its record
+struct Request {
+    std::vector<std::string> names;
+    int output = -1;
+    int record = -1;
+};
+
+constexpr size_t request_names = 4;
+
+bool receive(Request *request)
+{
+    static char text[1 << 16];
+    union {
+        char bytes[CMSG_SPACE(2 * sizeof(int))];
+        struct cmsghdr align;
+    } control;
+    struct iovec io = {.iov_base = text, .iov_len = sizeof text};
+    struct msghdr message = {};
+    message.msg_iov = &io;
+    message.msg_iovlen = 1;
+    message.msg_control = control.bytes;
+    message.msg_controllen = sizeof control.bytes;
+    ssize_t n;
+    do {
+        n = recvmsg(0, &message, 0);
+    } while (n < 0 && errno == EINTR);
+    if (n <= 0)
+        return false;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&message); c;
+         c = CMSG_NXTHDR(&message, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS ||
+            c->cmsg_len != CMSG_LEN(2 * sizeof(int)))
+            continue;
+        int fds[2];
+        std::memcpy(fds, CMSG_DATA(c), sizeof fds);
+        request->output = fds[0];
+        request->record = fds[1];
+    }
+    size_t at = 0;
+    while (at < size_t(n) && request->names.size() < request_names) {
+        size_t end = at;
+        while (end < size_t(n) && text[end])
+            end++;
+        if (end == size_t(n))
+            break;
+        request->names.emplace_back(text + at, end - at);
+        at = end + 1;
+    }
+    return request->names.size() == request_names && request->output >= 0;
+}
+
+const char *name_or_none(const std::string &name)
+{
+    if (name.empty())
+        return nullptr;
+    return name.c_str();
+}
+
+// A child, from the fork on: the job's output is its own, with what the
+// compile printed so far
+void become_job(Request &request, driver::BoundaryFiles *files)
+{
+    signal(SIGCHLD, SIG_DFL);
+    int null = open("/dev/null", O_RDONLY);
+    if (null >= 0) {
+        dup2(null, 0);
+        close(null);
+    }
+    dup2(request.output, 1);
+    dup2(request.output, 2);
+    close(request.output);
+    char bytes[4096];
+    off_t at = 0;
+    for (;;) {
+        ssize_t n = pread(server.printed, bytes, sizeof bytes, at);
+        if (n <= 0)
+            break;
+        write_all(1, bytes, size_t(n));
+        at += n;
+    }
+    close(server.printed);
+    driver::read_ahead_set(true);
+    server.record = request.record;
+    server.names = std::move(request.names);
+    files->main_file = server.names[0].c_str();
+    files->output_file = name_or_none(server.names[1]);
+    files->depfile = name_or_none(server.names[2]);
+    files->depfile_target = name_or_none(server.names[3]);
+}
+
+// driver::Environment::cxx_boundary.  In the server it returns never; in a
+// child, once, with the job's names
+void at_boundary(void *, driver::BoundaryFiles *files)
+{
+    server.reached = true;
+    // (a thread would not be in the child: the compile has none here, and
+    // this keeps it so)
+    if (server.missed || thread_count() != 1)
+        _exit(3);
+    for (size_t i = 0; i < files->read_count; i++) {
+        FileState state;
+        // written since the compile began: which of its texts was read is
+        // not known
+        if (!state_of(files->read[i], &state) ||
+            !before(state.modified, server.began))
+            _exit(3);
+        server.read.push_back(state);
+    }
+    std::fflush(nullptr);
+    struct sigaction reap = {};
+    reap.sa_handler = SIG_IGN;
+    reap.sa_flags = SA_NOCLDWAIT;
+    sigaction(SIGCHLD, &reap, nullptr);
+    for (;;) {
+        Request request;
+        if (!receive(&request) || !files_unchanged())
+            _exit(0);
+        write_all(request.record, "F", 1);
+        pid_t child = fork();
+        if (child == 0) {
+            become_job(request, files);
+            return;
+        }
+        close(request.output);
+        close(request.record);
+    }
+}
+
+} // namespace
+
+// argv: vbuild --compile-server COMPILER ARGS; the requests come on
+// descriptor 0
+int compile_server(int argc, char **argv)
+{
+    driver::Environment env{};
+    env.outfd = 1;
+    env.errfd = 2;
+    env.cxx_boundary = at_boundary;
+    env.cxx_boundary_missed = &server.missed;
+    std::vector<std::string> args;
+    if (!expand_response_files(std::vector<std::string>(argv + 2, argv + argc),
+                               &args))
+        return 1;
+    std::vector<char *> a;
+    for (std::string &s : args)
+        a.push_back(s.data());
+    a.push_back(nullptr);
+    server.printed = memfd_create("vbuild-printed", MFD_CLOEXEC);
+    if (server.printed < 0)
+        return 1;
+    dup2(server.printed, 1);
+    dup2(server.printed, 2);
+    driver::read_ahead_set(false);
+    clock_gettime(CLOCK_REALTIME_COARSE, &server.began);
+    int status = driver::job_run(int(args.size()), a.data(), &env);
+    // (a compile that did not get to the boundary, or is not one that has
+    // one: nothing to share)
+    if (server.record < 0)
+        return 1;
+    struct rusage used;
+    std::memset(&used, 0, sizeof used);
+    getrusage(RUSAGE_SELF, &used);
+    ChildRecord record = {
+        .status = status,
+        .missed = server.missed,
+        .cpu_ms =
+            (int64_t(used.ru_utime.tv_sec) + used.ru_stime.tv_sec) * 1000 +
+            (used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1000,
+        .peak_rss_kb = used.ru_maxrss,
+    };
+    std::fflush(nullptr);
+    write_all(server.record, &record, sizeof record);
+    return status;
+}
+
+// ---- vbuild's side ---------------------------------------------------------
+
+// The compile's names in its argv, and the argv without them: equal keys are
+// compiles that differ in those names alone.  False when the compile is not
+// one to share: no -include, a name given in a way this does not read, or
+// one the driver would make from another.
+bool shared_compile_key(const std::vector<std::string> &argv,
+                        const std::string &cwd,
+                        const std::vector<std::string> &sources,
+                        std::string *key, SharedJob *job)
+{
+    *key = cwd;
+    bool includes = false, depends = false;
+    size_t mains = 0;
+    for (size_t i = 0; i < argv.size(); i++) {
+        const std::string &word = argv[i];
+        if (!word.empty() && word[0] == '@')
+            return false;
+        std::string *name = nullptr;
+        if (word == "-o")
+            name = &job->output;
+        else if (word == "-MF")
+            name = &job->depfile;
+        else if (word == "-MT")
+            name = &job->depfile_target;
+        if (name) {
+            if (i + 1 >= argv.size() || !name->empty())
+                return false;
+            *name = argv[++i];
+            *key += '\0' + word;
+            continue;
+        }
+        includes = includes || word == "-include";
+        depends = depends || word == "-MD" || word == "-MMD";
+        bool main = false;
+        for (const std::string &source : sources)
+            main = main || word == source || canonicalize_path(word) == source;
+        if (main) {
+            mains++;
+            job->main_file = word;
+            *key += std::string(1, '\0') + "<main>";
+            continue;
+        }
+        *key += '\0' + word;
+    }
+    if (!includes || mains != 1 || job->output.empty())
+        return false;
+    // (the driver names a depfile after the output, before the boundary)
+    if (depends && job->depfile.empty())
+        return false;
+    // -MT's default: the output
+    if (job->depfile_target.empty())
+        job->depfile_target = job->output;
+    return true;
+}
+
+SharedGroup::~SharedGroup()
+{
+    end();
+}
+
+// (mu held, or no job left) The server is told to end, and waited for
+void SharedGroup::end()
+{
+    if (requests >= 0) {
+        close(requests);
+        requests = -1;
+    }
+    if (process <= 0)
+        return;
+    int status = 0;
+    struct rusage ru;
+    std::memset(&ru, 0, sizeof ru);
+    while (wait4(process, &status, 0, &ru) < 0 && errno == EINTR) {
+    }
+    process = 0;
+    servers++;
+    if (ru.ru_maxrss > server_peak_rss_kb)
+        server_peak_rss_kb = ru.ru_maxrss;
+    server_cpu_ms += (int64_t(ru.ru_utime.tv_sec) + ru.ru_stime.tv_sec) * 1000 +
+                     (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000;
+}
+
+bool SharedGroup::start(const std::vector<std::string> &argv,
+                        const std::string &cwd)
+{
+    int ends[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends) != 0)
+        return false;
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa, ends[1], 0);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    if (!cwd.empty())
+        posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
+    std::vector<std::string> words = argv;
+    words.insert(words.begin(), {"vbuild", "--compile-server"});
+    std::vector<char *> a;
+    for (std::string &w : words)
+        a.push_back(w.data());
+    a.push_back(nullptr);
+    pid_t pid = 0;
+    int e =
+        posix_spawn(&pid, "/proc/self/exe", &fa, nullptr, a.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    close(ends[1]);
+    if (e != 0) {
+        close(ends[0]);
+        return false;
+    }
+    requests = ends[0];
+    process = pid;
+    return true;
+}
+
+// The job's compile as a child of the group's server.  The answer says
+// whether the child's result is the compile's (Shared: r has it); otherwise
+// why not, and the caller compiles the job alone.
+SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
+                                  const std::string &cwd, const SharedJob &job,
+                                  Finished *r)
+{
+    int output[2] = {-1, -1}, record[2] = {-1, -1};
+    pid_t served = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (disabled)
+            return SharedResult::NoServer;
+        if (requests < 0 && !start(argv, cwd)) {
+            disabled = true;
+            return SharedResult::NoServer;
+        }
+        if (pipe2(output, O_CLOEXEC) != 0)
+            return SharedResult::NoServer;
+        if (pipe2(record, O_CLOEXEC) != 0) {
+            close(output[0]);
+            close(output[1]);
+            return SharedResult::NoServer;
+        }
+        std::string text;
+        for (const std::string *name :
+             {&job.main_file, &job.output, &job.depfile, &job.depfile_target}) {
+            text += *name;
+            text += '\0';
+        }
+        union {
+            char bytes[CMSG_SPACE(2 * sizeof(int))];
+            struct cmsghdr align;
+        } control;
+        std::memset(&control, 0, sizeof control);
+        struct iovec io = {.iov_base = text.data(), .iov_len = text.size()};
+        struct msghdr message = {};
+        message.msg_iov = &io;
+        message.msg_iovlen = 1;
+        message.msg_control = control.bytes;
+        message.msg_controllen = sizeof control.bytes;
+        struct cmsghdr *c = CMSG_FIRSTHDR(&message);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(2 * sizeof(int));
+        int fds[2] = {output[1], record[1]};
+        std::memcpy(CMSG_DATA(c), fds, sizeof fds);
+        ssize_t sent;
+        do {
+            sent = sendmsg(requests, &message, MSG_NOSIGNAL);
+        } while (sent < 0 && errno == EINTR);
+        close(output[1]);
+        close(record[1]);
+        served = process;
+        if (sent < 0) {
+            close(output[0]);
+            close(record[0]);
+            gone(served);
+            return SharedResult::NoServer;
+        }
+    }
+    char buf[65536];
+    for (;;) {
+        ssize_t n = read(output[0], buf, sizeof buf);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        r->output.append(buf, size_t(n));
+    }
+    close(output[0]);
+    char answer[1 + sizeof(ChildRecord)];
+    size_t have = 0;
+    while (have < sizeof answer) {
+        ssize_t n = read(record[0], answer + have, sizeof answer - have);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        have += size_t(n);
+    }
+    close(record[0]);
+    if (have == 0) {
+        // the server ended before this job: its -include files do not
+        // compile to a boundary, or they changed
+        std::lock_guard<std::mutex> lock(mu);
+        gone(served);
+        r->output.clear();
+        return SharedResult::NoServer;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        forked++;
+    }
+    ChildRecord child;
+    if (have < sizeof answer) {
+        r->output.clear();
+        return SharedResult::Failed;
+    }
+    std::memcpy(&child, answer + 1, sizeof child);
+    if (child.missed || child.status != 0) {
+        r->output.clear();
+        if (child.missed)
+            return SharedResult::Missed;
+        return SharedResult::Failed;
+    }
+    r->status = 0;
+    r->cpu_ms = child.cpu_ms;
+    r->peak_rss_kb = child.peak_rss_kb;
+    return SharedResult::Shared;
+}
+
+// (mu held) The server ended by itself.  One that never forked has nothing
+// to share, and no other is started for the group; after one that did, the
+// next job starts another
+void SharedGroup::gone(pid_t served)
+{
+    if (process != served)
+        return;
+    end();
+    if (forked == 0)
+        disabled = true;
+    forked = 0;
+}
+
+const char *shared_result_name(SharedResult result)
+{
+    switch (result) {
+    case SharedResult::Alone:
+        return "-";
+    case SharedResult::Shared:
+        return "shared";
+    case SharedResult::Missed:
+        return "missed";
+    case SharedResult::Failed:
+        return "failed";
+    case SharedResult::NoServer:
+        return "no-server";
+    }
+    return "-";
+}
+
+} // namespace vbuild
