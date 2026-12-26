@@ -6,8 +6,8 @@ or run, so every behavioural consequence below is marked *inferred* and needs
 a test before it is called a bug.  Three reading passes (rules, rules again
 on what the first left, lowering with context and storage) and my own
 measurements; each finding listed was read at the cited lines, the top ones
-twice.  What was not read is at the end: this is the widest review so far,
-but not every line.
+twice.  A second round of four passes then read most of what the first left
+(its findings are in "Second pass").  What is still unread is at the end.
 
 Earlier reviews: `REVIEW-sema2-lowering.md` and `REVIEW-sema2-simplicity.md`
 (2026-12-23).  Their correctness findings are fixed; what they left open is
@@ -26,7 +26,7 @@ recorded them.  Those two are the review's subject.
 | Layering | 9/10 | Include directions clean; one `storage/` include in `lower/`. |
 | Textual duplication | 9/10 | 0.4% of lines in a repeated 8-line block, 2.1% in a 5-line one. |
 | Rule duplication | 5/10 | Calls built in seven places, conversions and reference binding ruled twice, substitution restating analysis. |
-| Semantic ownership | 6/10 | Linkage decided three times in lowering, key function by two rules, facts in `Context` side lists. |
+| Semantic ownership | 6/10 | Linkage decided three times in lowering, key function by two rules, facts in `Context` side lists; specialization identity is clean. |
 | Simplicity | 5/10 | ~60 per-function fields in `Lowering`, ~150 in `Context`, results returned through object fields, 12-parameter calls. |
 | Performance | 6/10 | Structors lowered twice, virtual table layouts rebuilt per use, linear memo tables, an uncached recursive dependence query. |
 | Memory | 7/10 | Hot records tight and asserted; unit-sized tables for sparse data, a duplicated parameter list per function. |
@@ -420,6 +420,250 @@ The hot records are tight and their sizes asserted
 Measure with `-fcxx-analysis-statistics` on a header-heavy unit before
 choosing; these are sizes, not peaks.
 
+## Second pass: what the first left unread
+
+Four more reading passes over lookup, the rest of expressions and overload
+resolution, conversions, declarations, classes, list and aggregate
+initialization, statements, template deduction and declaration, the constant
+evaluator, the two class layouts and the rest of lowering.  Same method;
+findings continue the letters above (F rules written twice, G facts derived
+again, H simplicity, I performance and memory).
+
+### What is clean
+
+- **Specialization identity**: one hashed table
+  (`storage/specialization-keys.cpp`), one find-or-make per kind.
+- **The deduction matcher**: `deduce_type` and `deduce_list` serve call,
+  conversion, address, declaration, partial matching and ordering.
+- **Subsumption** and the satisfaction cache with its self-dependence guard.
+- **The constant evaluator's cost model**: values travel as `Evaluated`,
+  a call is one frame and a block per parameter, step and depth limits
+  exist, arithmetic and conversions go through the context's one owner; no
+  third builtin table.
+- **The two class layouts**: the placement rules differ for real; about 30
+  lines (members in order, the pack cap) are shared, and no common core is
+  warranted.
+- **Itanium and Microsoft exceptions** share landing pads and regions.
+- Brace elision (one cursor for classes, arrays, unions and vectors),
+  `list_initialize`'s single dispatch, `conversion/`'s
+  classify/sequence/apply, `module/`, `exception/`, jump and label checks,
+  range-for's desugaring, enumerator values.
+
+### F. One rule, written twice (continued)
+
+**F1. "Same function?" and redeclaration agreement, five times, differing
+(P2).**  Matching at `rules/declaration/functions.cpp:269-341`,
+`rules/class/members.cpp:1191-1237`, `rules/declaration/block-declaration.cpp:34-83`,
+`rules/declaration/using-declaration.cpp:245-320`; agreement at
+`functions.cpp:345-425`, `:429-473`, `block-declaration.cpp:118-139`.  Only
+`redeclared_function` applies [temp.over.link] to dependent return types;
+`block-declaration.cpp:231` compares `return_type()` where the others compare
+`declared_return_type()`.  One `FunctionRules::matches` and one `agrees`:
+about -120 lines.
+
+**F2. "Declare a function from a pattern's signature", at least seven times
+(P2).**  `rules/template/argument-deduction.cpp:2012-2094`,
+`instantiation.cpp:2002-2092`, `:2925-3055`, `:3153-3187`,
+`class-deduction.cpp:326-341`, `:578-590`, `friend-template.cpp:503-525`,
+`alias-deduction.cpp:366-383`.  They differ in which marks (inline, deleted,
+explicit) they copy.  One `declared_from(pattern, substitution, scope)`:
+about -120 lines.
+
+**F3. The declarator pipeline, five times in different orders (P2).**
+declarator, `through_function_type`, `return_placeholder`, `constrained`,
+`entity_attributes`, `take_alias` at
+`rules/declaration/simple-declaration.cpp:487-527`,
+`rules/class/members.cpp:540-562`, `:921-947`, `:1374-1389` and in
+`function-definition.cpp`.  `init_declarator` applies attributes before
+`constrained`, `member_declarator` after.
+
+**F4. [special]/7's potentially constructed subobjects, six times; one
+differs (P2; P1 if confirmed).**  `rules/class/special-members.cpp:109-116`,
+`:160-197`, `:291-297`, `implicit-members.cpp:207-218`,
+`rules/declaration/function-definition.cpp:500-531`, `:535-558`.
+`deletes_destructor` (`special-members.cpp:106-117`) walks `c.bases()`, the
+direct bases, where the others add `virtual_bases()`: an indirect virtual
+base with an inaccessible destructor is not seen.  One model iterator: about
+-60 lines.  The "implicitly deleted because ..." notes are built three times.
+
+**F5. Class deallocation functions are found by two rules (P2; P1 if
+confirmed).**  `class_deallocation_functions`
+(`rules/basic/usual-deallocation.cpp:121-135`) takes the class's own scope,
+else the first base depth-first, with no ambiguity or using-declaration
+handling; `AllocationRules::lookup` (`rules/basic/allocation-functions.cpp:288-304`)
+goes through member lookup.  The first serves the array cookie and
+new-expressions (`new-expression.cpp:465`, `:943`), the second delete.  A
+class with `operator delete` in two bases gets two answers; the cookie also
+asks without the alignment preference that delete passes.  One lookup
+returning the function with its usual parameters: about -60 lines.
+
+**F6. The end of a function definition, four times; the lambda's lacks
+steps (P2, inferred).**  `rules/expression/lambda-expression.cpp:51-103`
+against `rules/declaration/function-definition.cpp:988-1014`,
+`rules/template/instantiation.cpp:1333-1359`,
+`rules/class/defaulted-comparison.cpp:538-539`.  The lambda's has no
+`LocalClassRules::definition` and no completion of parameter types.  About
+-50 lines.
+
+**F7. More sites of A1, A3 and A4.**  `allocation_for`
+(`new-expression.cpp:819-894`) is an eighth call assembly, without the
+enable_if diagnosis or `call_made`.  `scalar_cast`
+(`cast-expression.cpp:308-420`) is a third hand dispatch of scalar
+conversions.  `reference_cast` (`pointer-casts.cpp:403-570`) asks
+`class_relation` twice, binds under a trap and then again for real, and
+resolves a user conversion to look at it before `bind_reference` resolves it.
+
+**F8. Which attributes an entity accepts is a subtraction mask per site
+(P2).**  `rules/class/class-specifier.cpp:147-158`, `:826-833`,
+`rules/class/members.cpp:424-431`, `:654-656`,
+`rules/declaration/simple-declaration.cpp:246-254`, `variables.cpp:167-284`.
+The two class lists differ.  A subject mask on each attribute's row.
+
+**F9. A structured binding restates a variable's linkage and duration
+(P2, inferred).**  `rules/declaration/structured-binding.cpp:191-203` against
+`variables.cpp:910-951`, without the volatile, extern and inline conditions.
+
+**F10. Smaller (P3).**  Tag redeclaration per kind with different messages
+(`class-specifier.cpp:1074-1152`, `enum-specifier.cpp:969-987`, `:1147-1180`,
+`:1273-1316`); the pack-expansion driver four times
+(`pack-expansion.cpp:156-181`, `:207-233`, `:337-367`, `:512-557`); the
+instantiation state epilogue seven times in `instantiation.cpp`; template
+argument arranging three times (`argument-deduction.cpp:55-101`,
+`template-arguments.cpp:361-436`, `:577-602`); cv-decomposition's array-bound
+rule and [conv.fctptr] three times each in `conversion/`; the chain-of-lambdas
+capture walk four times in `lambda-capture.cpp`; narrowing arithmetic three
+times in `initialization.cpp`; the 24 generic-bit builtins listed in
+`lower/builtins.cpp:1000-1031`, `lower/wide-builtins.cpp:196-219` and
+`rules/expression/builtin-signatures.cpp:563-580`; `pointer_at` file-static
+in four lowering files; the "operand already held" prelude per representation
+(`lower/objects.cpp:537-565`, `lower/wide.cpp:486-503`,
+`lower/member-pointers.cpp:175-183`).
+
+### G. Facts derived again (continued)
+
+**G1. Deduction checks everything before it looks for the specialization
+(P2).**  `deduced_specialization` (`argument-deduction.cpp:503-657`) runs
+defaults, satisfaction, `obligations_hold` (`:631`) and `guide_holds` before
+`published.find` (`:1978`); only satisfaction is cached, so each call of an
+existing specialization substitutes its obligations again.
+`function_specialization` declares the hidden function (`:2066`) before its
+failure exits and before `published.add` (`:2108`).
+
+**G2. The chosen partial specialization and its arguments are not kept
+(P2).**  `instantiate_variable` (`variable-template.cpp:674`) and
+`define_specialization` (`:877`) both match the partials; `complete(Class)`
+matches (`instantiation.cpp:1835-1843`) before its "pattern incomplete" exit,
+so each attempt deduces against every partial again.
+
+**G3. Visible conversion functions per conversion (P2).**
+`UserConversionRules::visible` (`rules/overload/user-conversion.cpp:72-119`)
+walks all bases with fresh sets on each of eight call sites, once per
+implicit conversion sequence from a class type; `result()` (`:132-138`)
+allocates a permanent `MemberCall` per conversion function per attempt to
+carry a type.  Store the set on the completed class.
+
+**G4. Overridden functions searched two to four times per member (P2).**
+`rules/class/virtual-functions.cpp:562` then `:237`, and per virtual member
+at completion (`:321`, `:503`), each a depth-first walk over the polymorphic
+bases with a new array and set.
+
+**G5. Class properties by recursive walk in lowering and the evaluator
+(P2).**  `assigns_nontrivially`, `returned_in_memory`, `sysv_in_memory`
+(`lower/objects.cpp:154-256`), `holds_reference`
+(`lower/initialization.cpp:454-470`), `null_data_members`
+(`lower/member-pointers.cpp:444-481`), `in_const_part`
+(`context/evaluation/object.cpp:1340-1389`, on every constexpr store).  The
+shape of B4.  Argument classification (`lower/objects.cpp:258-429`) is
+rebuilt per call for the same reason.
+
+**G6. The special-member kind (P3).**  `copy_member()` has 35 call sites;
+`rules/class/members.cpp:1283` computes the kind at declaration and does not
+store it.
+
+**G7. Lowering decides what analysis did not (P2).**
+`lower/new-delete.cpp:692-697` refuses a virtual destructor whose
+deallocation function is a class template's member without a body: analysis
+chose it and did not instantiate it, so this is an error on valid code.
+Lowering also picks the thrown object's destructor (`lower/exceptions.cpp:578`)
+and computes [except.handle]/3's bases
+(`lower/microsoft-exceptions.cpp:159-189`).
+
+**G8. More `Context` side lists.**  `specialization_access` scanned whole per
+instantiation (`rules/class/access.cpp:583`), `open_classes` (`:166`),
+`requirement_access` (`:614`), `instantiated_captures`
+(`lambda-capture.cpp:480-521`), `alias_guides`, `friend_defaults`,
+`friend_constraints`, `written_values`, `types_by_alias`.
+
+### H. Simplicity (continued)
+
+**H1. Results read from `Context` counters (P2).**  96 reads of
+`context.errors()`, `refusals()` or `binary_count()` in `rules/`, most as a
+before/after pair around a call (`declaration/declaration.cpp:65-81`,
+`class/members.cpp:103`, `:211-218`, `class/defaulted-comparison.cpp:621`,
+`:684-704`, `initialization/aggregate-initialization.cpp:851-855`).  The same
+kind of channel: `unnamed_types.unknown`, `return_refused`/`return_accepted`,
+`class_head_assertions`, `comparisons_declared_before`.  The callee knows
+what happened; it should say so in its result.
+
+**H2. `ConstraintOrder` (P2).**  Built anew for each comparison at ten sites
+(13 arrays, `constraint-order.h:116-136`), normalising both sides per
+candidate pair.  `no_normal_form` is tested at `constraint-order.cpp:442`
+only: the other three entry points treat a failed normalisation as an atom.
+
+**H3. The evaluator's 28 mode fields (P3).**
+`context/evaluation/evaluator.h:753-865`; `chosen_field` is a return value
+and `copied_array` an argument, each through a member; `constructing_from`
+exists here and in `Lowering`.  C1 again.
+
+**H4. Rules in layout files (P3).**  `context/class.cpp:135-243`
+(`mark_constructed` and the odr-use of subobjects) belongs in `rules/class/`.
+
+**H5. Dead code and helpers (P3).**  `initialization.cpp:465-470` is
+unreachable (`:460` returns); `decl-specifier.cpp:1233-1235` repeats
+`:1227-1229`; the attribute row `hint("lock_returned")`
+(`attributes.cpp:307`) is shadowed by `:296`.  About 40 more helper lambdas
+against the plain-loops rule, most in `lower/builtins.cpp`,
+`context/evaluation/` and `declaration/enum-specifier.cpp`.  `depth` is
+assigned without `Restore` at `argument-deduction.cpp:327`, `:781`, `:921`.
+
+### I. Performance and memory (continued)
+
+1. **Lookup in a namespace with inline namespaces allocates for good, per
+   lookup** (P2).  `NameLookup::in_scope` has its fast path only without
+   inline namespaces (`rules/basic/name-lookup.cpp:198-225`); otherwise it
+   collects and calls `together`, which appends the declarations to
+   `storage.found_together` (`context/context.cpp:838-847`), never released.
+   `unqualified` computes the using-directive closure again per lookup
+   (`:60-81`, `:112-167`).  libc++'s `std` has an inline namespace, so this is
+   presumably every `std::` lookup of an overloaded name; worth measuring
+   first of all.
+2. **Access checks** (P2): a fresh reachability walk per direct base and
+   access level (`rules/class/access.cpp:229-248`), at each level of
+   `named_through` and `base_through`: quadratic in the hierarchy.
+3. **`attribute_rule` scans about 300 rows by name**, up to four times per
+   attribute (`rules/declaration/attributes.cpp:1640-1650`).
+4. **The evaluator finds a subobject from the root at each pointer step**
+   (`context/evaluation/pointer.cpp:41-57`, `subobject.cpp:208-267`),
+   iterating member functions too: `p[i]` in a constexpr loop over an array
+   member.
+5. **Defaulted comparisons resolve each subobject two or three times**
+   (`rules/class/defaulted-comparison.cpp:594`, `:606`, `:711`, `:1131-1154`).
+6. **CTAD makes its guides again at each use**
+   (`rules/template/class-deduction.cpp:216-233`, `:368-421`): a hidden
+   function and template per deduction, kept.
+7. **Built-in operator candidates**: 14 heap arrays per operator on a class
+   operand and about 100 candidates for arithmetic, each ranking through G3
+   (`rules/overload/built-in-candidates.cpp:478-541`).
+8. **Copies before the lookup that makes them needless**:
+   `variable_specialization` (`variable-template.cpp:613-618`, on every hit),
+   `satisfies_constraints`, `constraints_hold`.  `allocation_types`
+   (four lookups, three interns) at 13 sites, about five per new-expression.
+9. **Memory**: kept constant blocks store their initialization mask for the
+   unit (`context/evaluation/memory.cpp:75-89`), about half of the kept
+   bytes; up to three permanent parameter lists per instantiated function
+   (`instantiation.cpp:986-995`, `:1021-1028`, `:1255-1265`); `labels` sized by
+   the unit's labels (`lower/statements.cpp:82-89`).
+
 ## Carried over from the earlier reviews
 
 Still open: the mangler's `same_encoding` (two fresh encodings on a miss,
@@ -433,39 +677,49 @@ target classification partly in `lower/objects.cpp`.
 
 1. **Tests for the inferred behaviour**: an awaited operator call (A1), a
    constructor's default argument and parameter class (A2), the key function
-   on arm64 Darwin (B2), `overloads_by_object` in an instantiation (A5).
-   Each either finds a bug or closes the question.
-2. **One call tail and one argument pass** (A1, A2): the largest rule
+   on arm64 Darwin (B2), `overloads_by_object` in an instantiation (A5), an
+   indirect virtual base's inaccessible destructor (F4), `operator delete` in
+   two bases and the cookie of an over-aligned class (F5), a virtual
+   destructor with a class template's `operator delete` (G7), a local class in
+   a lambda (F6).  Each either finds a bug or closes the question.
+2. **Measure lookup in `std`** (I1) with `-fcxx-analysis-statistics` on a
+   libc++ unit; if it is as read, it is the cheapest large win here.
+3. **One call tail and one argument pass** (A1, A2): the largest rule
    duplication, and where the steps already differ.
-3. **Linkage and key function recorded by analysis** (B1, B2): removes state
+4. **Linkage and key function recorded by analysis** (B1, B2): removes state
    from both manglers.
-4. **Structors once, layouts kept, keyed memo tables** (D1, D2, D4): the
+5. **Structors once, layouts kept, keyed memo tables** (D1, D2, D4): the
    lowering costs with the clearest growth.
-5. **Conversions and reference binding once** (A3, A4).
-6. **`FunctionState`** (C1), then result structs for substitution (C2).
-7. **Substitution's restated rules** (A5), one at a time.
-8. **Records** (E) and `model.cpp` (C4), with the statistics before and after.
+6. **Conversions and reference binding once** (A3, A4).
+7. **`FunctionState`** (C1), then result structs for substitution (C2).
+8. **Substitution's restated rules** (A5), then one function matcher, one
+   `declared_from` and one declarator pipeline (F1-F3), one at a time.
+9. **Records** (E) and `model.cpp` (C4), with the statistics before and after.
 
-Line estimates above sum to roughly -1,300 without `model.cpp`'s accessors
-and -2,800 with them.
+Line estimates sum to roughly -1,300 for the first pass and -700 for the
+second, without `model.cpp`'s accessors; -3,500 with them.
 
 ## Not read
 
-- `rules/`: `basic/` (name lookup, qualified lookup, ADL), `module/`,
-  `exception/`, the bodies of `conversion/` other than standard conversions;
-  `declaration/decl-specifier.cpp`, `function-definition.cpp`,
-  `enum-specifier.cpp`, `structured-binding.cpp`, the coroutine files;
-  `initialization/list-initialization.cpp`, `aggregate-initialization.cpp`;
-  `template/argument-deduction.cpp` (sampled), `class-deduction.cpp`,
-  `template-arguments.cpp`; `expression/` lambda, new and delete, casts,
-  member access; `overload/user-conversion.cpp`, `built-in-candidates.cpp`.
-- `lower/`: `vectors.cpp`, `x86-builtins.cpp`, `inline-assembly.cpp`, the
-  atomic, wide, half, complex and extended-floating files, `coroutines.cpp`,
-  `new-delete.cpp`, `back-end.cpp`, `statements.cpp`, `member-pointers.cpp`,
-  most of `exceptions.cpp`, Microsoft's tables and types.
-- `context/`: `class-layout.cpp` against `microsoft-layout.cpp`,
-  `diagnostics.cpp`, `specializations.cpp`, most of `evaluation/`.
-- `syntax/` beyond its head.
+After both passes:
 
-So duplication between the two class layouts, inside the builtin and vector
-lowering, and in lookup is not assessed.
+- `rules/declaration/`: using-directive, namespace-definition,
+  exception-specification, operator-function, type-transformation, and the
+  small extension files (vector, atomic, typeof, nullability, ptrauth,
+  pragmas).
+- `rules/class/`: friends, member-using, inheriting-constructors,
+  anonymous-unions, deferred-members, member-lookup, conversion-functions,
+  abstract-classes.
+- `rules/statement/`: iteration-statement, the assembly files, musttail,
+  statement-expression.
+- `rules/template/`: abbreviated-template, builtin-templates,
+  member-definition, deduction-guide, unexpanded-packs.
+- `rules/overload/`: better-function, overloaded-address.
+- `lower/`: `coroutines.cpp`, `coroutine-builtins.cpp`, `back-end.cpp`,
+  `x86-builtins.cpp`, `vectors.cpp`, `inline-assembly.cpp`, the bodies of the
+  atomic and half files, Microsoft's mangling, types, arguments and
+  initialization.
+- `context/diagnostics.cpp`, `syntax/`.
+
+So duplication inside the vector and x86 builtin lowering, and between the
+two manglers beyond their prologue, is not assessed.
