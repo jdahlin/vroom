@@ -1207,6 +1207,8 @@ class Context : public Diagnostics
     /* the namespace the using-directive at `cursor` (from
        Scope::first_directive) nominates; `cursor` moves to the next */
     Namespace next_directive(Optional<UsingDirectiveIndex> &cursor) const;
+    /* the declaration that followed the directive, or will */
+    DeclarationIndex declared_after(UsingDirectiveIndex directive) const;
     /* a lookup's result of declarations found in several namespaces
        (introductions, two or more) */
     LookupResult found_together(CheckedSpan<const Declaration> found);
@@ -2001,6 +2003,11 @@ class Context : public Diagnostics
        it */
     Optional<DeclarationIndex>
     namespace_limit(Optional<DeclarationIndex> before) const;
+    /* the point a dependent name written here and looked up from `scope` is
+       looked up at when it is instantiated; from a namespace (a qualified
+       name's), which does not tell the body it is in, what follows the
+       definition */
+    DeclarationIndex written_at(Scope scope) const;
     Optional<Location> open_definition(Function f) const;
     Optional<Function> enclosing_function() const
     {

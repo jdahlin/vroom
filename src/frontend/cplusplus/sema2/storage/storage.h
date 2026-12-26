@@ -320,9 +320,11 @@ struct ClosurePackRecord {
 };
 
 /* [namespace.udir]/1: a using-directive of a scope: the namespace it
-   nominates, and the next directive of the same scope */
+   nominates, the declaration that followed it, and the next directive of
+   the same scope */
 struct UsingDirectiveRecord {
     DeclarationIndex nominated;
+    DeclarationIndex before;
     Optional<UsingDirectiveIndex> next;
 };
 

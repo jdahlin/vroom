@@ -552,6 +552,13 @@ Context::namespace_limit(Optional<DeclarationIndex> before) const
     return before;
 }
 
+DeclarationIndex Context::written_at(Scope scope) const
+{
+    if (waiting_body && scope.kind() == ScopeKind::Namespace)
+        return waiting_body->next;
+    return next_declaration();
+}
+
 DeclarationIndex Context::next_declaration() const
 {
     return storage.declarations.next();
@@ -850,8 +857,15 @@ bool Context::declared_unbounded(Variable variable) const
 void Context::nominate(Namespace nominated)
 {
     Storage::ScopeRecord &here = storage.scopes[current.index()];
-    here.directives = storage.using_directives.append(
-        {.nominated = nominated.index(), .next = here.directives});
+    here.directives =
+        storage.using_directives.append({.nominated = nominated.index(),
+                                         .before = next_declaration(),
+                                         .next = here.directives});
+}
+
+DeclarationIndex Context::declared_after(UsingDirectiveIndex directive) const
+{
+    return storage.using_directives[directive].before;
 }
 
 Namespace Context::next_directive(Optional<UsingDirectiveIndex> &cursor) const

@@ -45,25 +45,79 @@ bool NameLookup::considers(Declaration target) const
     return which == LookupFor::Qualifier && target.as_namespace();
 }
 
+Optional<DeclarationIndex> NameLookup::limit_in(Scope region) const
+{
+    if (region.kind() == ScopeKind::Namespace)
+        return context.namespace_limit(horizon);
+    if (region.is_block())
+        return horizon;
+    return none_value;
+}
+
+LookupResult NameLookup::declared_in(Scope region, Name name) const
+{
+    if (!limited())
+        return context.lookup_in(region, name);
+    LookupResult here = context.lookup_in(region, name);
+    auto limit = limit_in(region);
+    if (!limit)
+        return here;
+    if (!name.is_allocation() || !region.is_global())
+        return here.declared_before(*limit);
+    /* [basic.stc.dynamic]/2: those every translation unit declares
+       implicitly are declared from its start, though sema2 makes them where
+       the first is used */
+    ScratchFrame<Declaration> found(context.scratch);
+    for (auto entry = here.begin(); entry != here.end(); ++entry) {
+        Declaration introduction = entry.entry().introduction();
+        auto function = introduction.as_function();
+        if (introduction.index().precedes(*limit) ||
+            (function && function->is_implicitly_declared_allocation()))
+            found.append(introduction);
+    }
+    if (found.empty())
+        return {};
+    return context.found_together(found.span());
+}
+
+bool NameLookup::follows(Scope region, UsingDirectiveIndex directive) const
+{
+    if (!limited())
+        return true;
+    auto limit = limit_in(region);
+    if (!limit)
+        return true;
+    DeclarationIndex next = context.declared_after(directive);
+    /* (a namespace's before the template has the template after it; a
+       block's may have nothing declared between it and the name) */
+    return next.precedes(*limit) || (region.is_block() && next == *limit);
+}
+
 Optional<Declaration> NameLookup::considered(Scope region, Name name) const
 {
-    LookupResult here = context.lookup_in(region, name);
+    LookupResult here = declared_in(region, name);
     for (auto entry = here.begin(); entry != here.end(); ++entry)
         if (considers(*entry))
             return entry.entry().introduction();
     /* [basic.scope.hiding]/2: a class or enumeration another name of the
        scope hides */
-    if (which == LookupFor::Type || which == LookupFor::Qualifier)
-        return region.class_or_enumeration(name);
-    return none_value;
+    if (which != LookupFor::Type && which != LookupFor::Qualifier)
+        return none_value;
+    auto hidden = region.class_or_enumeration(name);
+    if (auto limit = limit_in(region);
+        hidden && limit && !hidden->index().precedes(*limit))
+        return none_value;
+    return hidden;
 }
 
 void NameLookup::nominations(Scope directive, Scope region,
                              Nominations &nominated)
 {
     for (auto cursor = region.first_directive(); cursor;) {
+        UsingDirectiveIndex written = *cursor;
         Scope named = context.next_directive(cursor).members();
-        if (named == directive || !nominated.known.insert(named.index()))
+        if (!follows(region, written) || named == directive ||
+            !nominated.known.insert(named.index()))
             continue;
         nominated.list.append(
             {.region = named,
@@ -131,14 +185,6 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
-            /* (a class's members are found wherever they are declared) */
-            Optional<DeclarationIndex> limit = horizon;
-            if (region->kind() == ScopeKind::Namespace)
-                limit = context.namespace_limit(horizon);
-            else if (!region->is_block())
-                limit = none_value;
-            if (limit)
-                found = found->declared_before(*limit);
             if (!found->empty())
                 return resolved(context, found, name, at);
             if (outermost && *outermost == *region)
@@ -218,7 +264,7 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
             naming = class_;
         }
     if (which == LookupFor::Any && !region.has_inline_namespaces())
-        return context.lookup_in(region, name);
+        return declared_in(region, name);
     Found found(context.scratch);
     collect(region, name, found);
     auto types = together(found.list, name, at);
@@ -263,8 +309,9 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
                 searched.append(
                     {.region = inner->members(), .declares = false});
         for (auto cursor = in.first_directive(); cursor;) {
+            UsingDirectiveIndex written = *cursor;
             Scope named = context.next_directive(cursor).members();
-            if (known.insert(named.index()))
+            if (follows(in, written) && known.insert(named.index()))
                 searched.append({.region = named, .declares = false});
         }
     }
@@ -322,11 +369,6 @@ static bool function_or_template(Declaration target)
 
 void NameLookup::add(Declaration introduction, Found &found)
 {
-    Optional<DeclarationIndex> limit = horizon;
-    if (introduction.scope().kind() == ScopeKind::Namespace)
-        limit = context.namespace_limit(horizon);
-    if (limit && !introduction.index().precedes(*limit))
-        return;
     Declaration target = LookupEntry(introduction).target();
     if (!found.targets.insert(target.index()))
         return;
@@ -341,7 +383,7 @@ void NameLookup::add(Declaration introduction, Found &found)
 void NameLookup::collect(Scope region, Name name, Found &found)
 {
     if (which == LookupFor::Any) {
-        LookupResult here = context.lookup_in(region, name);
+        LookupResult here = declared_in(region, name);
         for (auto entry = here.begin(); entry != here.end(); ++entry)
             add(entry.entry().introduction(), found);
     } else if (auto one = considered(region, name)) {

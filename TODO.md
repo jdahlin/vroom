@@ -101,6 +101,10 @@ by its effect, whoever found it and however sure it is.
   is folded in the default rounding mode.  C honours it (`cc::AstBodyFlagFenvAccess`); C++ functions carry no such flag
   (`codegen_body_flags`).
 - [ ] **R24-102 [R] sema2: a chain of 20,000 `__int128` operators is refused** ("nested deeper than the stack allows").  Each operation makes a temporary object (`Lowering::continues_chain`).
+- [ ] **R24-184 [R] sema2: a chain of about 700 to 1,000 function templates with a deduced return type is refused** ("nested deeper
+  than the stack allows"), each calling the one before with arguments that do not depend.  Their bodies are analysed when the first is
+  instantiated, one inside the other; `-fcheck-uninstantiated-templates` analyses each at its definition and takes 3,000.
+  *Validate:* such a chain of 3,000 compiles without the option.
 - [ ] **R24-108 [R] C++: a template sees private members that only its user may name**.  With
   `template <class T, class = void> struct Sees { static constexpr int v = 0; };`, a partial specialization for
   `decltype(void(T::hidden))` with `v = 1`, and `C::hidden` private, `Sees<C>::v` is 1 inside a member or friend of `C` (0 with
