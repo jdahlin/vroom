@@ -1,0 +1,30 @@
+auto-traits.rs:60:5: error: the trait bound `No: Kept` is not satisfied [E0277]
+   60 |     keep(No);
+      |     ^
+auto-traits.rs:61:5: error: the trait bound `Part: Kept` is not satisfied [E0277]
+   61 |     keep(Part { a: 1, b: No });
+      |     ^
+auto-traits.rs:62:5: error: the trait bound `(i32, Around<No>): Kept` is not satisfied [E0277]
+   62 |     keep((1, Around(No)));
+      |     ^
+auto-traits.rs:63:5: error: the trait bound `Either: Kept` is not satisfied [E0277]
+   63 |     keep(Either::A(1));
+      |     ^
+auto-traits.rs:64:5: error: the trait bound `Given<No>: Kept` is not satisfied [E0277]
+   64 |     keep(Given(No, No));
+      |     ^
+auto-traits.rs:65:5: error: the trait bound `impl Named: Kept` is not satisfied [E0277]
+   65 |     keep(hidden());
+      |     ^
+auto-traits.rs:66:5: error: the trait bound `&u16: Kept` is not satisfied [E0277]
+   66 |     keep(&1u16);
+      |     ^
+auto-traits.rs:67:5: error: the trait bound `*const i32: Kept` is not satisfied [E0277]
+   67 |     keep(&number as *const i32);
+      |     ^
+auto-traits.rs:72:5: error: the trait bound `{closure@auto-traits.rs:72:10}: Kept` is not satisfied [E0277]
+   72 |     keep(move || {
+      |     ^
+auto-traits.rs:43:5: error: the trait bound `T: Kept` is not satisfied [E0277]
+   43 |     keep(t);
+      |     ^

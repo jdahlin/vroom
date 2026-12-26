@@ -16,23 +16,12 @@ using codegen::gen::scalar_is_signed;
 using codegen::gen::scalar_size;
 using codegen::gen::scalar_type;
 
-/* "file:line:column", what a panic says of where it is */
-Value FunctionLowering::place_text(Location at)
-{
-    Place place = unit.place_of(unit.outermost_call(at));
-    std::array<char, 1024> made{};
-    snprintf(made.data(), made.size(), "%s:%u:%u", place.source->path,
-             place.line, place.column);
-    return text(made.data());
-}
-
-void FunctionLowering::panic_if(Value condition, Location at,
-                                const char *message)
+void FunctionLowering::panic_if(Value condition, const char *message)
 {
     Label bad = b.label(), good = b.label();
     b.branch_if(condition, bad, good);
     b.place(bad);
-    std::array<Value, 2> arguments = {text(message), place_text(at)};
+    std::array<Value, 2> arguments = {text(message), location()};
     call_prelude("__panic_text", arguments.data());
     b.place(good);
 }
@@ -40,9 +29,7 @@ void FunctionLowering::panic_if(Value condition, Location at,
 Value FunctionLowering::number(Type *t, Bits bits)
 {
     if (t->is_wide())
-        return make_wide(
-            {.low = size_constant(static_cast<uint64_t>(bits)),
-             .high = size_constant(static_cast<uint64_t>(bits >> 64))});
+        return wide_number(bits);
     return b.integer(scalar_type(scalar_of(*t)), static_cast<int64_t>(bits));
 }
 
@@ -97,8 +84,7 @@ Value FunctionLowering::integer_arithmetic(Binary op, Type *t, Value x, Value y,
     return stored;
 }
 
-Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y,
-                               Location at)
+Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y)
 {
     const char *by_zero = "attempt to divide by zero";
     const char *too_large = "attempt to divide with overflow";
@@ -108,20 +94,20 @@ Value FunctionLowering::divide(Operator op, Type *t, Value x, Value y,
         by_zero = "attempt to calculate the remainder with a divisor of zero";
         too_large = "attempt to calculate the remainder with overflow";
     }
-    panic_if(compare_numbers(Compare::Eq, t, y, number(t, 0)), at, by_zero);
+    panic_if(compare_numbers(Compare::Eq, t, y, number(t, 0)), by_zero);
     if (t->is_signed) {
         Value is_least =
             compare_numbers(Compare::Eq, t, x, number(t, integer_least(*t)));
         Value is_minus_one =
             compare_numbers(Compare::Eq, t, y, number(t, ~Bits{0}));
         panic_if(b.binary(Binary::And, is_least, is_minus_one, false, false),
-                 at, too_large);
+                 too_large);
     }
     return integer_arithmetic(how, t, x, y, nullptr);
 }
 
 Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
-                              Type *amount, Location at)
+                              Type *amount)
 {
     const char *message = "attempt to shift left with overflow";
     if (op == Operator::ShiftRight)
@@ -136,7 +122,7 @@ Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
                                 integer_wrapped(~Bits{t->bits - 1u}, *amount)),
                          nullptr),
                      number(amount, 0)),
-                 at, message);
+                 message);
     /* (only as many bits of the amount count as say how far) */
     if (amount->is_wide()) {
         y = wide_word(y, 0);
@@ -163,14 +149,14 @@ Value FunctionLowering::shift(Operator op, Type *t, Value x, Value y,
 }
 
 Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
-                                   Type *amount, Location at)
+                                   Type *amount)
 {
     if (operator_shifts(op))
-        return shift(op, t, x, y, amount, at);
+        return shift(op, t, x, y, amount);
     bool is_float = t->is(Type::Kind::Float);
     if (op == Operator::Divide || op == Operator::Remainder) {
         if (!is_float)
-            return divide(op, t, x, y, at);
+            return divide(op, t, x, y);
         if (op == Operator::Divide)
             return b.binary(Binary::Div, x, y, true, false);
         Scalar s = scalar_of(*t);
@@ -206,7 +192,7 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
         return integer_arithmetic(how, t, x, y, nullptr);
     Value overflows;
     Value v = integer_arithmetic(how, t, x, y, &overflows);
-    panic_if(overflows, at, message);
+    panic_if(overflows, message);
     return v;
 }
 
@@ -247,6 +233,13 @@ Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
     return load(to, made);
 }
 
+Value FunctionLowering::cast_number(Value v, Type *from, Type *to)
+{
+    if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
+        return float_to_integer(v, from, to);
+    return convert_number(v, from, to);
+}
+
 /* ---- comparisons ---- */
 
 static bool compares_directly(Program &program, const Type &t)
@@ -265,6 +258,29 @@ static bool compares_directly(Program &program, const Type &t)
     }
 }
 
+/* two pointers of an address and a length or a table: by the address, then by
+   the other */
+Value FunctionLowering::compare_wide(Compare how, Value x, Value y)
+{
+    const Reached a = open_fat(x), c = open_fat(y);
+    const Value left = b.convert(a.address, Scalar::Ptr, Scalar::U64);
+    const Value right = b.convert(c.address, Scalar::Ptr, Scalar::U64);
+    const Value rest = b.compare(how, a.length, c.length, false);
+    if (how == Compare::Ne)
+        return b.binary(Binary::Or, b.compare(how, left, right, false), rest,
+                        false, false);
+    const Value decides =
+        b.binary(Binary::And, b.compare(Compare::Eq, left, right, false), rest,
+                 false, false);
+    if (how == Compare::Eq)
+        return decides;
+    Compare strictly = Compare::Lt;
+    if (how == Compare::Gt || how == Compare::Ge)
+        strictly = Compare::Gt;
+    return b.binary(Binary::Or, b.compare(strictly, left, right, false),
+                    decides, false, false);
+}
+
 /* reference.expressions.operator-expr.comparison: two references are
    compared by what they lead to */
 Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
@@ -274,10 +290,13 @@ Value FunctionLowering::equals(Type *t, Value x, Value y, bool is_negated)
         how = Compare::Ne;
     if (compares_directly(program, *t))
         return compare_numbers(how, t, x, y);
+    if (t->is(Type::Kind::Pointer))
+        return compare_wide(how, x, y);
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
-        if (compares_directly(program, *t) || t->is(Type::Kind::Reference))
+        if (compares_directly(program, *t) || t->is(Type::Kind::Reference) ||
+            t->is(Type::Kind::Pointer))
             return equals(t, load(t, x), load(t, y), is_negated);
     } else {
         arguments = {spill(t, x), spill(t, y)};
@@ -315,7 +334,7 @@ Value FunctionLowering::tuples_differ(Type *t, Value x, Value y)
 /* <, <=, > or >= */
 Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
 {
-    if (compares_directly(program, *t)) {
+    if (compares_directly(program, *t) || t->is(Type::Kind::Pointer)) {
         Compare how = Compare::Lt;
         if (op == Operator::LessEqual)
             how = Compare::Le;
@@ -323,12 +342,15 @@ Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
             how = Compare::Gt;
         else if (op == Operator::GreaterEqual)
             how = Compare::Ge;
+        if (!compares_directly(program, *t))
+            return compare_wide(how, x, y);
         return compare_numbers(how, t, x, y);
     }
     std::array<Value, 2> arguments = {x, y};
     if (t->is(Type::Kind::Reference)) {
         t = t->element;
-        if (compares_directly(program, *t) || t->is(Type::Kind::Reference))
+        if (compares_directly(program, *t) || t->is(Type::Kind::Reference) ||
+            t->is(Type::Kind::Pointer))
             return compares(op, t, load(t, x), load(t, y));
     } else {
         arguments = {spill(t, x), spill(t, y)};

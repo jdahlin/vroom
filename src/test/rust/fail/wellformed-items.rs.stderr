@@ -1,0 +1,48 @@
+wellformed-items.rs:13:6: error: the trait bound `Text: Copy` is not satisfied [E0277]
+   13 | impl Bar<Text> for u8 { type B = u8; }
+      |      ^
+wellformed-items.rs:14:33: error: the trait bound `Text: Copy` is not satisfied [E0277]
+   14 | impl Bar<u8> for u16 { type B = Text; }
+      |                                 ^
+wellformed-items.rs:15:9: error: the trait bound `T: Foo` is not satisfied [E0277]
+   15 | impl<T> S<T> { }
+      |         ^
+wellformed-items.rs:16:9: error: the trait bound `T: Copy` is not satisfied [E0277]
+   16 | impl<T> Bar<T> for (T,) { type B = u8; }
+      |         ^
+wellformed-items.rs:24:17: error: the trait bound `[T; 2]: Sup` is not satisfied [E0277]
+   24 | impl<T> Sub for [T; 2] { }
+      |                 ^
+wellformed-items.rs:5:16: error: the trait bound `u32: Foo` is not satisfied [E0277]
+    5 | struct F1 { a: S<u32> }
+      |                ^
+wellformed-items.rs:19:13: error: the trait bound `T: Foo` is not satisfied [E0277]
+   19 | struct P<T>(S<T>);
+      |             ^
+wellformed-items.rs:20:12: error: the trait bound `u8: Foo` is not satisfied [E0277]
+   20 | enum E { A(S<u8>) }
+      |            ^
+wellformed-items.rs:7:10: error: the trait bound `u32: Foo` is not satisfied [E0277]
+    7 | fn f2(x: S<u32>) {}
+      |          ^
+wellformed-items.rs:8:12: error: the trait bound `u32: Foo` is not satisfied [E0277]
+    8 | fn f3() -> S<u32> { loop {} }
+      |            ^
+wellformed-items.rs:9:13: error: the trait bound `T: Foo` is not satisfied [E0277]
+    9 | fn f4<T>(x: S<T>) {}
+      |             ^
+wellformed-items.rs:17:10: error: the trait bound `Text: Copy` is not satisfied [E0277]
+   17 | fn f6<T: Bar<Text>>(t: T) {}
+      |          ^
+wellformed-items.rs:21:10: error: the trait bound `u8: Foo` is not satisfied [E0277]
+   21 | fn f8(x: &[S<u8>], y: fn(S<u8>)) {}
+      |          ^
+wellformed-items.rs:21:23: error: the trait bound `u8: Foo` is not satisfied [E0277]
+   21 | fn f8(x: &[S<u8>], y: fn(S<u8>)) {}
+      |                       ^
+wellformed-items.rs:18:26: error: the trait bound `Self: Foo` is not satisfied [E0277]
+   18 | trait Q { fn q(&self, x: S<Self>) where Self: Sized; fn r() -> S<u8>; }
+      |                          ^
+wellformed-items.rs:18:64: error: the trait bound `u8: Foo` is not satisfied [E0277]
+   18 | trait Q { fn q(&self, x: S<Self>) where Self: Sized; fn r() -> S<u8>; }
+      |                                                                ^

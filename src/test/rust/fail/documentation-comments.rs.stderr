@@ -1,0 +1,6 @@
+documentation-comments.rs:4:5: error: found a documentation comment that doesn't document anything [E0585]
+    4 |     /// nothing
+      |     ^
+documentation-comments.rs:8:5: error: found a documentation comment that doesn't document anything [E0585]
+    8 |     /// nothing either
+      |     ^

@@ -1,0 +1,24 @@
+outlives-items.rs:20:16: error: the parameter type `T` may not live long enough [E0309]
+   20 |     type Out = &'a T;
+      |                ^
+outlives-items.rs:23:16: error: a reference has a longer lifetime than the data it references [E0491]
+   23 |     type Out = &'a &'b u8;
+      |                ^
+outlives-items.rs:33:16: error: the type does not fulfill the required lifetime [E0477]
+   33 |     type Out = &'a u8;
+      |                ^
+outlives-items.rs:36:16: error: the parameter type `T` may not live long enough [E0310]
+   36 |     type Out = T;
+      |                ^
+outlives-items.rs:55:23: error: cannot find type `Box` in this scope [E0425]
+   55 | struct Object<'a, 'b>(Box<dyn Wants<'a> + 'b>);
+      |                       ^
+outlives-items.rs:7:19: error: the parameter type `T` may not live long enough [E0310]
+    7 | struct Forever<T>(&'static T);
+      |                   ^
+outlives-items.rs:9:15: error: the parameter type `U` may not live long enough [E0310]
+    9 | struct Has<U>(Needs<U>);
+      |               ^
+outlives-items.rs:12:17: error: the parameter type `T` may not live long enough [E0310]
+   12 | struct Calls<T>(fn(&'static T) -> u8);
+      |                 ^

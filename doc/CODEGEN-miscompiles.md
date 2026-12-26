@@ -488,6 +488,44 @@ Template:
   `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+### 2026-12-25 Rust: a `let`'s variable is not dropped if a temporary's destructor panics
+- **Symptom**: a destructor does not run, for a program that catches the panic; every level and target.
+- **Reduced**: `let (_x, _) = (Loud(1), Loud(2));` where dropping `Loud(2)` panics: `_x` leaked.
+- **Root cause**: the variables were given to the block after the statement's temporaries were dropped,
+  so the way out of a panic in between knew neither owner.
+- **Why nothing caught it**: the tests of unwinding panic in a call, not in the drop at a `let`'s end.
+  rustc's `drop/dynamic-drop.rs` does.
+- **Fix and test**: `FunctionLowering::lower_let`.  `rust/run/small-syntax.rs`, which fails without the fix.
+- **Class**: a new one: a value has no owner for a while.
+- **Structure**: a value's old owner gives it up in the call that names the new one.
+
+### 2026-12-25 Rust: `==` of two wide raw pointers calls itself
+- **Symptom**: the stack overflows.  Rust only, found by a program with regex and Rust 1.97's library; every
+  level and target.
+- **Reduced**: `p == q` or `p < q` of a `p: *const [u8]` or `*const dyn Display`, `ptr::eq` of two `Arc<[u8]>`.
+- **Root cause**: the operator was made a call of the pointer's `PartialEq`, which core writes with the
+  operator.  Only a pointer of one word was compared here.
+- **Why nothing caught it**: the suite compared thin pointers.
+- **Fix and test**: `FunctionLowering::compare_wide`.  `rust/run/wide-pointers.rs`, which fails without
+  the fix.
+- **Class**: a new one: an operator the language has is left to an impl that is written with it.
+- **Structure**: a call that lowering makes for an operator of a type that has it in the language is an
+  internal error.
+
+### 2026-12-25 Rust: `Deref::deref` of an unsized struct gets no length
+- **Symptom**: a wrong length, then a crash.  Rust only, found by the `Debug` of Rust 1.97's `CStr`; every
+  level and target, in programs without the library's files too.
+- **Reduced**: `struct B([u8]);` with a `Deref` to `[u8]`, and `b.len()` or `(**b).len()` of a `b: &B`.
+- **Root cause**: a place that is dereferenced by a function handed it its own address alone, as if what
+  has a `Deref` of its own had a size.  The function read the two words of a reference to it at the bytes
+  themselves.
+- **Why nothing caught it**: the suite's types with a `Deref` were all sized; where a reference is
+  coerced (`Adjustment::Dereference`), the whole reference was passed.
+- **Fix and test**: `FunctionLowering::reach_place` passes the length or table too.
+  `rust/run/dereferenced-unsized.rs`, which fails without the fix.
+- **Class**: a new one: an address stands for a wide reference.
+- **Structure**: a value that is a pair is a type of its own in the front end's lowering, so that an
+  address cannot be passed where one is wanted.
 
 ### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
 - **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
@@ -2032,3 +2070,76 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
+### 2026-12-25 `let (u, b);`, given values later, drops what was never there (Rust)
+- **Symptom**: a crash in the destructor of the old `u` at `u = make();`, at every level.
+- **Reduced**: `late` of `test/rust/run/late-and-unsized-patterns.rs`; found by rustc's own `tests/ui/issues/issue-27240.rs`.
+- **Root cause**: a `let` without a value made only a variable that is its whole pattern one that has no value yet
+  (`FunctionLowering::evaluate_block`).  One inside a tuple pattern was taken to have one.
+- **Why nothing caught it**: the tests declared one variable at a time.
+- **Fix and test**: `own_bindings` takes whether the variables have their values, and is asked for any pattern.  The test crashed without it.
+- **Class**: a case that only the simplest form of a pattern had.
+- **Structure**: one function schedules the variables of a pattern, whichever statement they come from.
+
+### 2026-12-25 A pattern on a struct whose last field has no size reads another address (Rust)
+- **Symptom**: `let &Foo { a: _, b: ref bar } = f;`, with `f: &Foo<dyn Bar>`, crashed: `bar` was the address of the reference.
+- **Reduced**: `main` of the same test; found by rustc's own `tests/ui/dst/dst-field-align.rs`.
+- **Root cause**: `match_pattern` added a field's offset to the address it was given, which for a type without a size is where a
+  reference to it is; the last field's offset depends on the alignment the table says besides.
+- **Fix and test**: the fields of such a type are found by `field_of`, as an expression's are.  The test crashed without it.
+- **Class**: an address of two meanings, of which a function knew one.
+- **Structure**: none asked for: `Reached` in place of the address would keep the two apart.
+
+### 2026-12-25 A temporary of which one field is read is never dropped (Rust)
+- **Symptom**: `match D(3).0 { n => .. }`, `if let 6 = make(6).0` and `let 7 = make(7).0 else ..` did not run the destructor of
+  the `D`, at every level.
+- **Reduced**: `test/rust/run/drop-read-field.rs`; found by rustc's own `tests/ui/let-else/let-else-temporary-lifetime.rs`.
+- **Root cause**: looking up what owns a place (`FunctionLowering::owned_place`) made the temporary's field a part of its own, as
+  if something could move out of it.  A value with parts is dropped part by part, and its own destructor was left out.
+- **Why nothing caught it**: the tests moved a part out of a temporary, which only a type without a destructor allows, or read it
+  as an operand.
+- **Fix and test**: a type with a destructor has no parts when it is looked up.  The test failed without it.
+- **Class**: a question that changes what it asks about.
+- **Structure**: parts are made where a move is planned, and only looked for elsewhere.
+
+### 2026-12-25 Of three impls the most general one's function is called (Rust)
+- **Symptom**: `a.iter().zip(b).zip(c)` panicked with 1.97's library: "Always specialized".
+- **Reduced**: `test/rust/run/iterator-zip-nested.rs`; found by rustc's own `tests/ui/let-else/let-else-drop-order.rs`.
+- **Root cause**: a matched impl had room for one more general impl, and the last that fitted was kept.  `Zip` has three in a row,
+  and the function is in the middle one.
+- **Why nothing caught it**: no test zipped twice; 1.49's library has two.
+- **Fix and test**: all of them are kept, from the most special to the most general.  The test failed without it.
+- **Class**: a list kept as one element.
+- **Structure**: none asked for.
+
+### 2026-12-25 A panic among operands drops them after the temporaries (Rust)
+- **Symptom**: `(D(4), &D(5), D(6), &D(7), panic!())` dropped 7, 6, 5, 4; rustc 6, 4, 7, 5.
+- **Reduced**: `test/rust/run/drop-order-chains.rs`; found by rustc's own `tests/ui/mir/mir_drop_order.rs`.
+- **Root cause**: the landing pads (`FunctionLowering::unwinds_to`) followed the order in which values were made, where
+  `drop_scheduled` follows their scopes.
+- **Why nothing caught it**: the tests of unwinding had operands or temporaries, not both.
+- **Fix and test**: the pads are in the order of the scopes.  The test failed without it.
+- **Class**: one order decided in two places.
+- **Structure**: one function gives the order, for both.
+
+### 2026-12-25 A call through an object of a supertrait it has twice calls the first one's function (Rust)
+- **Symptom**: with `trait Both: Gives<u8> + Gives<u16>`, `let x: u16 = both.give();` called `Gives<u8>`'s function.
+- **Reduced**: `test/rust/run/upcast-again.rs`, `large` left out; found by writing that test.
+- **Root cause**: `FunctionLowering::call_dispatched` found the table's slot by the trait's function alone, though the table has
+  one for each instance of the trait.
+- **Why nothing caught it**: rustc's tests with a supertrait twice convert the object first, which was refused.
+- **Fix and test**: the slot is that of the same arguments; several that fit and none that is the same is an error.  The test
+  failed without it.
+- **Class**: a key that leaves out the arguments.
+- **Structure**: tables are looked up by definition, never by `Function`.
+
+### 2026-12-26 A constant behind a reference is gone when the function returns (Rust)
+- **Symptom**: a function returned a pointer to its dead frame, silently, for `&((None::<D>, 4).0, 7)` and
+  `&{ K }`, where `D` has a destructor.
+- **Reduced**: `test/rust/run/promoted-parts.rs`; found by a review of the front end's first version.
+- **Root cause**: `CrateLowering::is_promotable` asked whether the type may have a destructor, where Rust asks whether the value has
+  one; what it did not promote became a temporary, and nothing said that a reference to it was returned.
+- **Why nothing caught it**: references to temporaries were not checked at all, so a wrong answer looked like any other temporary.
+- **Fix and test**: a part and a block's value are promoted as the value they are, and the borrow checker (`loans.cpp`) refuses a
+  returned reference to a temporary (E0515), promoted or not.  The test failed without it.
+- **Class**: a check left out where the code relies on it.
+- **Structure**: what the lowering promotes is what the borrow checker takes as static: both ask one function.

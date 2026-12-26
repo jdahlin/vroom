@@ -1,0 +1,12 @@
+same-names.rs:11:8: error: duplicate definitions with name `first` [E0592]
+   11 |     fn first(&self) {}
+      |        ^
+same-names.rs:13:8: error: duplicate definitions with name `BOTH` [E0592]
+   13 |     fn BOTH() {}
+      |        ^
+same-names.rs:22:8: error: duplicate definitions with name `of_all` [E0592]
+   22 |     fn of_all(&self) {}
+      |        ^
+same-names.rs:35:8: error: duplicate definitions with name `of_known` [E0592]
+   35 |     fn of_known(&self) {}
+      |        ^

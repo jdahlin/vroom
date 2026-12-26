@@ -1,0 +1,21 @@
+discriminant-types.rs:6:9: error: mismatched types: expected `isize`, found `i64` [E0308]
+    6 |     A = 1i64,
+      |         ^
+discriminant-types.rs:7:9: error: mismatched types: expected `isize`, found `u8` [E0308]
+    7 |     B = 2u8,
+      |         ^
+discriminant-types.rs:8:9: error: mismatched types: expected `isize`, found `u8` [E0308]
+    8 |     C = K,
+      |         ^
+discriminant-types.rs:13:9: error: mismatched types: expected `u8`, found `i32` [E0308]
+   13 |     B = 4i32,
+      |         ^
+discriminant-types.rs:15:19: error: mismatched types: expected `usize`, found `u8` [E0308]
+   15 | struct Bytes([u8; 3u8]);
+      |                   ^
+discriminant-types.rs:16:21: error: mismatched types: expected `usize`, found `u8` [E0308]
+   16 | const LONG: usize = 4u8;
+      |                     ^
+discriminant-types.rs:18:19: error: mismatched types: expected `usize`, found `i32` [E0308]
+   18 |     let _ = [0u8; 3i32];
+      |                   ^

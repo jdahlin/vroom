@@ -1,0 +1,9 @@
+vtest-expect exit=0
+("unit", true)
+("unit", true)
+("i32", true)
+a b a
+3 1
+None Some("1 two{}")
+a 255 "a"    7|b
+Some(2) Some("3")

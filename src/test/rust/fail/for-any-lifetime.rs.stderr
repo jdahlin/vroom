@@ -1,0 +1,42 @@
+for-any-lifetime.rs:10:12: error: mismatched types: one type is more general than the other [E0308]
+   10 |     let a: for<'a> fn(&'a u8) = of_static;
+      |            ^
+for-any-lifetime.rs:10:9: error: mismatched types: one type is more general than the other [E0308]
+   10 |     let a: for<'a> fn(&'a u8) = of_static;
+      |         ^
+for-any-lifetime.rs:11:12: error: mismatched types: one type is more general than the other [E0308]
+   11 |     let b: for<'a> fn(&'a u8) = some();
+      |            ^
+for-any-lifetime.rs:15:12: error: mismatched types: one type is more general than the other [E0308]
+   15 |     let c: for<'a, 'b> fn(Changes<'a>, Changes<'b>) = f;
+      |            ^
+for-any-lifetime.rs:15:9: error: mismatched types: one type is more general than the other [E0308]
+   15 |     let c: for<'a, 'b> fn(Changes<'a>, Changes<'b>) = f;
+      |         ^
+for-any-lifetime.rs:18:5: error: mismatched types: one type is more general than the other [E0308]
+   18 |     f
+      |     ^
+for-any-lifetime.rs:23:12: error: mismatched types: one type is more general than the other [E0308]
+   23 |     let b: &dyn for<'a, 'b> Pair<'a, 'b> = a;
+      |            ^
+for-any-lifetime.rs:23:9: error: mismatched types: one type is more general than the other [E0308]
+   23 |     let b: &dyn for<'a, 'b> Pair<'a, 'b> = a;
+      |         ^
+for-any-lifetime.rs:33:5: error: implementation of `Of` is not general enough
+   33 |     takes_each::<Same>();
+      |     ^
+for-any-lifetime.rs:46:5: error: implementation of `Shown` is not general enough
+   46 |     shows(&1u8);
+      |     ^
+for-any-lifetime.rs:48:5: error: implementation of `Shown` is not general enough
+   48 |     is_shown::<fn(&u8)>();
+      |     ^
+for-any-lifetime.rs:59:5: error: implementation of `Fn` is not general enough
+   59 |     calls(f);
+      |     ^
+for-any-lifetime.rs:60:5: error: implementation of `Fn` is not general enough
+   60 |     gives::<_, &u8>(same);
+      |     ^
+for-any-lifetime.rs:69:5: error: lifetime may not live long enough
+   69 |     has_get::<&'min T>();
+      |     ^

@@ -1,0 +1,6 @@
+generic-order.rs:2:13: error: lifetime parameters must be declared prior to type and const parameters
+    2 | struct A<T, 'a>(&'a T);
+      |             ^
+generic-order.rs:3:22: error: lifetime parameters must be declared prior to type and const parameters
+    3 | fn f<const N: usize, 'a>(a: &'a u8) {}
+      |                      ^

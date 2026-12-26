@@ -1,0 +1,48 @@
+attribute-conditions.rs:2:3: error: malformed `cfg` attribute input [E0539]
+    2 | #[cfg] struct A;
+      |   ^
+attribute-conditions.rs:3:3: error: malformed `cfg` attribute input [E0805]
+    3 | #[cfg()] struct B;
+      |   ^
+attribute-conditions.rs:4:3: error: malformed `cfg` attribute input [E0805]
+    4 | #[cfg(a, b)] struct C;
+      |   ^
+attribute-conditions.rs:5:3: error: malformed `cfg` attribute input [E0805]
+    5 | #[cfg(not())] struct D;
+      |   ^
+attribute-conditions.rs:6:3: error: malformed `cfg` attribute input [E0805]
+    6 | #[cfg(not(a, b))] struct E;
+      |   ^
+attribute-conditions.rs:7:3: error: malformed `cfg` attribute input [E0539]
+    7 | #[cfg(a::b)] struct F;
+      |   ^
+attribute-conditions.rs:8:3: error: malformed `cfg` attribute input [E0539]
+    8 | #[cfg("a")] struct G;
+      |   ^
+attribute-conditions.rs:9:3: error: malformed `cfg` attribute input [E0539]
+    9 | #[cfg(a = 1)] struct H;
+      |   ^
+attribute-conditions.rs:10:7: error: invalid predicate `some` [E0537]
+   10 | #[cfg(some(a))] struct I;
+      |       ^
+attribute-conditions.rs:11:3: error: malformed `cfg` attribute input [E0539]
+   11 | #[cfg(all(a, any(b, 1)))] struct J;
+      |   ^
+attribute-conditions.rs:12:3: error: malformed `cfg_attr` attribute input [E0539]
+   12 | #[cfg_attr()] struct K;
+      |   ^
+attribute-conditions.rs:13:13: error: expected `,`, found end of `cfg_attr` input
+   13 | #[cfg_attr(a)] struct L;
+      |             ^
+attribute-conditions.rs:14:19: error: malformed `cold` attribute input [E0565]
+   14 | #[cfg_attr(all(), cold = 1)] fn m() {}
+      |                   ^
+attribute-conditions.rs:17:8: error: malformed `cfg` macro input [E0539]
+   17 |     if cfg!(a = 1) || cfg!(a, b) || cfg!(none(b)) || cfg!(not(b),) {}
+      |        ^
+attribute-conditions.rs:17:23: error: expected 1 cfg-pattern
+   17 |     if cfg!(a = 1) || cfg!(a, b) || cfg!(none(b)) || cfg!(not(b),) {}
+      |                       ^
+attribute-conditions.rs:17:42: error: invalid predicate `none` [E0537]
+   17 |     if cfg!(a = 1) || cfg!(a, b) || cfg!(none(b)) || cfg!(not(b),) {}
+      |                                          ^

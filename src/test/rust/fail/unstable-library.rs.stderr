@@ -1,0 +1,9 @@
+unstable-library.rs:2:5: error: use of unstable library feature `coroutine_trait` [E0658]
+    2 | use core::ops::Coroutine;
+      |     ^
+unstable-library.rs:5:14: error: use of unstable library feature `coroutine_trait` [E0658]
+    5 | fn is_one<T: Coroutine>(_x: T) {}
+      |              ^
+unstable-library.rs:6:15: error: use of unstable library feature `coroutine_trait` [E0658]
+    6 | fn by_path<T: std::ops::Coroutine>(_x: T) {}
+      |               ^

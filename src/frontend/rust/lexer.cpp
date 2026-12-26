@@ -6,9 +6,11 @@
  */
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <algorithm>
 #include <array>
+#include <string_view>
 
 #include "unit.h"
 
@@ -50,6 +52,7 @@ static constexpr auto spellings = std::to_array<const char *>({
     "$",
     "?",
     "@",
+    "~",
     "!",
     "=",
     "==",
@@ -125,6 +128,45 @@ static constexpr uint32_t keyword_count =
     static_cast<uint32_t>(TokenKind::Count) -
     static_cast<uint32_t>(TokenKind::As);
 
+bool is_keyword(Name name)
+{
+    return name.id && name.id <= keyword_count;
+}
+
+/* the punctuation that begins with one character, the longest first */
+struct Marks {
+    struct Mark {
+        char second = 0, third = 0;
+        uint8_t length = 0;
+        TokenKind kind = TokenKind::Count;
+    };
+    static constexpr size_t most = 4;
+    std::array<Mark, most> marks{};
+    uint8_t count = 0;
+};
+static constexpr size_t mark_characters = 128;
+
+static consteval std::array<Marks, mark_characters> marks_by_character()
+{
+    std::array<Marks, mark_characters> made{};
+    for (auto k = static_cast<size_t>(TokenKind::LeftParenthesis);
+         k < static_cast<size_t>(TokenKind::As); k++) {
+        const std::string_view text = spellings[k];
+        Marks &of = made[static_cast<size_t>(text[0])];
+        size_t at = of.count++;
+        for (; at && of.marks[at - 1].length < text.size(); at--)
+            of.marks[at] = of.marks[at - 1];
+        of.marks[at] = {.length = static_cast<uint8_t>(text.size()),
+                        .kind = static_cast<TokenKind>(k)};
+        if (text.size() > 1)
+            of.marks[at].second = text[1];
+        if (text.size() > 2)
+            of.marks[at].third = text[2];
+    }
+    return made;
+}
+static constexpr auto marks = marks_by_character();
+
 const char *token_spelling(TokenKind kind)
 {
     return spellings[static_cast<size_t>(kind)];
@@ -161,9 +203,10 @@ static uint32_t digit_value(char c)
 class Lexer
 {
   public:
-    Lexer(Unit &in, const SourceText &source, OwnedArray<Token> &tokens)
+    Lexer(Unit &in, const SourceText &source, OwnedArray<Token> &tokens,
+          const Tokenizing &options)
         : unit(in), text(source.text), length(source.length), base(source.base),
-          out(tokens)
+          out(tokens), how(options)
     {
     }
     void run();
@@ -180,24 +223,44 @@ class Lexer
             return 0;
         return text[at + ahead];
     }
+    /* reference.tokens.reserved-prefix: a name right before a quote or # is
+       part of one token */
+    bool has_prefixes() const
+    {
+        return how.edition >= 2021;
+    }
+    void check_documented(TokenKind behind);
     void skip_blanks();
+    bool at_shebang();
+    void skip_frontmatter();
+    bool at_name_part() const;
+    bool is_documentation() const;
+    void documentation();
+    void follow_macro(const Token &t);
     void skip_block_comment();
     void token(Token &made);
     void word(Token &made);
     void number(Token &made);
     void quote(Token &made);
     void string(Token &made, TokenKind kind);
+    void end_c_string(Location start);
     void raw_string(Token &made, TokenKind kind);
     uint32_t escape(bool bytes);
     uint32_t character();
     bool check_delimiters();
     void punctuation(Token &made);
+    uint32_t wide_space(uint32_t from) const;
 
     Unit &unit;
     const char *text;
     uint32_t length, base;
     uint32_t at = 0;
+    /* the last documentation comment that no macro is given, if nothing is
+       behind it yet */
+    Location documented;
+    uint32_t in_macro = 0; /* the delimiters open since a macro's first */
     OwnedArray<Token> &out;
+    const Tokenizing &how;
     OwnedArray<uint8_t> bytes;
 };
 
@@ -222,15 +285,129 @@ void Lexer::skip_block_comment()
     unit.error(start, "E0758", "unterminated block comment");
 }
 
+/* how many bytes at `from` are a blank outside ASCII, or a file's byte order
+   mark (reference.whitespace); 0: it is none */
+uint32_t Lexer::wide_space(uint32_t from) const
+{
+    if (static_cast<uint8_t>(text[from]) < 0x80)
+        return 0;
+    for (const std::string_view space :
+         {"\xC2\x85", "\xE2\x80\x8E", "\xE2\x80\x8F", "\xE2\x80\xA8",
+          "\xE2\x80\xA9"})
+        if (std::string_view(text + from, length - from).starts_with(space))
+            return static_cast<uint32_t>(space.size());
+    if (!from && std::string_view(text, length).starts_with("\xEF\xBB\xBF"))
+        return 3;
+    return 0;
+}
+
+/* at a comment's /: reference.comments.doc */
+bool Lexer::is_documentation() const
+{
+    const char kind = next(2);
+    if (next() == '/')
+        return kind == '!' || (kind == '/' && next(3) != '/');
+    return next() == '*' &&
+           (kind == '!' || (kind == '*' && next(3) != '*' && next(3) != '/'));
+}
+
+/* ... which a macro is given as the attribute #[doc = "..."] */
+void Lexer::documentation()
+{
+    constexpr uint32_t mark = 3;
+    Token made;
+    made.at = here();
+    made.is_comment = true;
+    const bool is_inner = next(2) == '!';
+    const uint32_t start = at + mark;
+    uint32_t end = length;
+    if (next() == '*') {
+        skip_block_comment();
+        end = at - 2;
+    } else {
+        if (const void *line = memchr(text + at, '\n', length - at))
+            end = static_cast<uint32_t>(static_cast<const char *>(line) - text);
+        at = end;
+    }
+    bytes.clear();
+    for (uint32_t i = start; i < end; i++)
+        bytes.push_back(static_cast<uint8_t>(text[i]));
+    for (const TokenKind kind :
+         {TokenKind::Hash, TokenKind::Not, TokenKind::LeftBracket,
+          TokenKind::Identifier, TokenKind::Equal, TokenKind::String,
+          TokenKind::RightBracket}) {
+        if (kind == TokenKind::Not && !is_inner)
+            continue;
+        made.kind = kind;
+        made.name = {};
+        made.text = {};
+        if (kind == TokenKind::Identifier)
+            made.name = unit.intern("doc");
+        if (kind == TokenKind::String)
+            made.text = unit.pool.list(bytes);
+        out.push_back(made);
+    }
+}
+
+/* whether the delimiter that is next begins what a macro is given, or is one
+   inside it */
+void Lexer::follow_macro(const Token &t)
+{
+    switch (t.kind) {
+    case TokenKind::LeftParenthesis:
+    case TokenKind::LeftBrace:
+    case TokenKind::LeftBracket:
+        break;
+    case TokenKind::RightParenthesis:
+    case TokenKind::RightBrace:
+    case TokenKind::RightBracket:
+        if (in_macro)
+            in_macro--;
+        return;
+    default:
+        return;
+    }
+    const size_t before = out.size();
+    /* name!(, macro_rules! name {, macro name { */
+    const bool is_call = before > 1 && out[before - 1].kind == TokenKind::Not &&
+                         out[before - 2].kind == TokenKind::Identifier;
+    bool is_definition = false;
+    if (before > 1 && out[before - 1].kind == TokenKind::Identifier) {
+        const Token &word = out[before - 2];
+        is_definition =
+            word.kind == TokenKind::Not || unit.is_named(word.name, "macro");
+    }
+    if (in_macro || is_call || is_definition)
+        in_macro++;
+}
+
+bool Lexer::at_name_part() const
+{
+    return at < length && is_name_part(text[at]) && !wide_space(at);
+}
+
 void Lexer::skip_blanks()
 {
     while (at < length) {
         char c = text[at];
-        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        if (const uint32_t wide = wide_space(at)) {
+            at += wide;
+            continue;
+        }
+        if (c == ' ' || (c >= '\t' && c <= '\r')) {
             at++;
+        } else if (c == '/' && in_macro && is_documentation()) {
+            documentation();
+        } else if (c == '/' && next(2) != '!' && !documented.at &&
+                   is_documentation()) {
+            documented = here();
         } else if (c == '/' && next() == '/') {
-            while (at < length && text[at] != '\n')
-                at++;
+            const void *end = memchr(text + at, '\n', length - at);
+            if (!end) {
+                at = length;
+                return;
+            }
+            at = static_cast<uint32_t>(static_cast<const char *>(end) - text);
         } else if (c == '/' && next() == '*') {
             skip_block_comment();
         } else {
@@ -246,11 +423,12 @@ void Lexer::word(Token &made)
     if (raw)
         at += 2;
     uint32_t start = at;
-    while (at < length && is_name_part(text[at]))
+    while (at_name_part())
         at++;
     uint32_t n = at - start;
     made.kind = TokenKind::Identifier;
     made.name = unit.intern(text + start, n);
+    made.is_raw = raw;
     if (raw)
         return;
     /* (the keywords are the first names: tokenize) */
@@ -317,7 +495,7 @@ void Lexer::number(Token &made)
                 bytes.push_back(static_cast<uint8_t>(text[at]));
     }
     uint32_t suffix = at;
-    while (at < length && is_name_part(text[at]))
+    while (at_name_part())
         at++;
     if (at > suffix)
         made.suffix = unit.intern(text + suffix, at - suffix);
@@ -446,11 +624,15 @@ void Lexer::quote(Token &made)
     if (is_name_start(next())) {
         uint32_t saved = at;
         at++;
+        /* 'r#a */
+        if (has_prefixes() && text[at] == 'r' && next() == '#' &&
+            is_name_start(next(2)))
+            at += 2;
         uint32_t name = at;
         character();
         bool one = at < length && text[at] == '\'';
         if (!one) {
-            while (at < length && is_name_part(text[at]))
+            while (at_name_part())
                 at++;
             made.kind = TokenKind::Lifetime;
             made.name = unit.intern(text + name, at - name);
@@ -469,6 +651,18 @@ void Lexer::quote(Token &made)
         return;
     }
     at++;
+}
+
+void Lexer::end_c_string(Location start)
+{
+    for (const uint8_t byte : bytes)
+        if (!byte) {
+            unit.error(start, nullptr,
+                       "null characters in C string literals are not "
+                       "supported");
+            break;
+        }
+    bytes.push_back(0);
 }
 
 void Lexer::string(Token &made, TokenKind kind)
@@ -503,7 +697,7 @@ void Lexer::string(Token &made, TokenKind kind)
         unit.error(start, "E0765", "unterminated double quote string");
     at++;
     if (kind == TokenKind::CString)
-        bytes.push_back(0);
+        end_c_string(start);
     made.text = unit.pool.list(bytes);
 }
 
@@ -529,7 +723,7 @@ void Lexer::raw_string(Token &made, TokenKind kind)
         if (text[at] == '"' && closing == hashes) {
             at += 1 + hashes;
             if (kind == TokenKind::CString)
-                bytes.push_back(0);
+                end_c_string(start);
             made.text = unit.pool.list(bytes);
             return;
         }
@@ -541,19 +735,18 @@ void Lexer::raw_string(Token &made, TokenKind kind)
 /* the longest punctuation at `at` */
 void Lexer::punctuation(Token &made)
 {
-    size_t longest = 0;
-    for (auto k = static_cast<size_t>(TokenKind::LeftParenthesis);
-         k < static_cast<size_t>(TokenKind::As); k++) {
-        size_t n = strlen(spellings[k]);
-        if (n > longest && n <= length - at &&
-            !memcmp(spellings[k], text + at, n)) {
-            longest = n;
-            made.kind = static_cast<TokenKind>(k);
+    const auto first = static_cast<uint8_t>(text[at]);
+    if (first < marks.size()) {
+        const Marks &of = marks[first];
+        for (size_t i = 0; i < of.count; i++) {
+            const Marks::Mark &m = of.marks[i];
+            if ((m.length > 1 && next() != m.second) ||
+                (m.length > 2 && next(2) != m.third))
+                continue;
+            made.kind = m.kind;
+            at += m.length;
+            return;
         }
-    }
-    if (longest) {
-        at += static_cast<uint32_t>(longest);
-        return;
     }
     unit.error(here(), nullptr, "unknown start of token");
     character();
@@ -572,13 +765,13 @@ void Lexer::token(Token &made)
     } else if (c == 'r' && raw_after) {
         at++;
         raw_string(made, TokenKind::String);
-    } else if ((c == 'b' || c == 'c') && next() == '"') {
+    } else if ((c == 'b' || (c == 'c' && has_prefixes())) && next() == '"') {
         at++;
         TokenKind kind = TokenKind::ByteString;
         if (c == 'c')
             kind = TokenKind::CString;
         string(made, kind);
-    } else if ((c == 'b' || c == 'c') && next() == 'r' &&
+    } else if ((c == 'b' || (c == 'c' && has_prefixes())) && next() == 'r' &&
                (next(2) == '"' || next(2) == '#')) {
         at += 2;
         TokenKind kind = TokenKind::ByteString;
@@ -649,17 +842,78 @@ bool Lexer::check_delimiters()
     return false;
 }
 
+/* reference.input.shebang-removal: `#!` begins one, unless a [ is behind it
+   and the blanks and comments */
+bool Lexer::at_shebang()
+{
+    if (length < 2 || text[0] != '#' || text[1] != '!')
+        return false;
+    at = 2;
+    skip_blanks();
+    const bool is_attribute = at < length && text[at] == '[';
+    at = 0;
+    return !is_attribute;
+}
+
+/* RFC 3503: from a line of three or more - to the next of as many, for other
+   programs */
+void Lexer::skip_frontmatter()
+{
+    uint32_t from = at;
+    while (from < length && (text[from] == ' ' || text[from] == '\t' ||
+                             text[from] == '\r' || text[from] == '\n'))
+        from++;
+    if (from && text[from - 1] != '\n')
+        return;
+    uint32_t dashes = 0;
+    while (from + dashes < length && text[from + dashes] == '-')
+        dashes++;
+    if (dashes < 3)
+        return;
+    for (uint32_t i = from + dashes; i < length; i++) {
+        if (text[i - 1] != '\n')
+            continue;
+        uint32_t closing = 0;
+        while (i + closing < length && text[i + closing] == '-')
+            closing++;
+        if (closing == dashes) {
+            at = i + closing;
+            return;
+        }
+    }
+    unit.error({.at = base + from}, nullptr, "unclosed frontmatter");
+}
+
+/* reference.comments.doc: what is behind one has to be an item, a field ... */
+void Lexer::check_documented(TokenKind behind)
+{
+    const Location is = std::exchange(documented, {});
+    if (behind == TokenKind::RightBrace ||
+        behind == TokenKind::RightParenthesis ||
+        behind == TokenKind::RightBracket || behind == TokenKind::Comma ||
+        behind == TokenKind::Semicolon)
+        unit.error(is, "E0585",
+                   "found a documentation comment that doesn't document "
+                   "anything");
+    else if (behind == TokenKind::End)
+        unit.error(is, nullptr, "expected item after doc comment");
+}
+
 void Lexer::run()
 {
-    if (length > 1 && text[0] == '#' && text[1] == '!' && next(2) != '[')
+    if (at_shebang())
         while (at < length && text[at] != '\n')
             at++;
+    if (how.may_have_frontmatter)
+        skip_frontmatter();
     for (;;) {
         skip_blanks();
         Token made;
         made.at = here();
         if (at >= length) {
             made.at = {.at = base + length};
+            if (documented.at)
+                check_documented(TokenKind::End);
             if (!check_delimiters())
                 out.clear();
             out.push_back(made);
@@ -668,8 +922,12 @@ void Lexer::run()
         uint32_t start = at;
         token(made);
         made.length = at - start;
-        if (made.kind != TokenKind::Count)
-            out.push_back(made);
+        if (made.kind == TokenKind::Count)
+            continue;
+        if (documented.at)
+            check_documented(made.kind);
+        follow_macro(made);
+        out.push_back(made);
     }
 }
 
@@ -682,9 +940,10 @@ void intern_keywords(Unit &unit)
     }
 }
 
-void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out)
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
+              const Tokenizing &how)
 {
-    Lexer(unit, source, out).run();
+    Lexer(unit, source, out, how).run();
 }
 
 } // namespace rust

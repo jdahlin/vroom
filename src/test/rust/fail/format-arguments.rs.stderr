@@ -22,6 +22,9 @@ format-arguments.rs:20:41: error: mismatched types: expected `&usize`, found `&c
 format-arguments.rs:21:17: error: `&Plain` doesn't implement `Debug` [E0277]
    21 | fn compared() { assert_eq!(Plain, Plain); }
       |                 ^
+format-arguments.rs:21:17: error: operator `==` cannot be applied to type `Plain` [E0369]
+   21 | fn compared() { assert_eq!(Plain, Plain); }
+      |                 ^
 format-arguments.rs:22:18: error: mismatched types: expected `bool`, found `{integer}` [E0308]
    22 | fn condition() { assert!(1); }
       |                  ^

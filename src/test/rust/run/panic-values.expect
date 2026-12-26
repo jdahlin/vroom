@@ -1,0 +1,10 @@
+vtest-expect exit=0
+3 Some(101) Some("plain {}")
+3 Some(101) Some("a string {}")
+3 Some(101) Some("text")
+3 Some(101) Some("1 2")
+3 Some(101) Some("Box<dyn Any>")
+3 Some(101) Some("explicit panic")
+3 Some(101) Some("asserted {}")
+3 Some(101) Some("asserted {}")
+3 Some(101) Some("{} is not a format")

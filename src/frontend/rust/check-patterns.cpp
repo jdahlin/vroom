@@ -64,6 +64,8 @@ const char *Checker::shadowed(const Pattern &p) const
 /* whether path is one to an associated constant, not to a variant */
 bool Checker::names_associated(const Path &path)
 {
+    if (program.generic_constant(path, environment))
+        return true;
     if (path.segments.count < 2 && !path.of)
         return false;
     if (!path.of) {
@@ -88,6 +90,18 @@ bool Checker::names_associated(const Path &path)
 }
 
 /* the struct or the enum's variant a path names, type then its type */
+/* E::A::<T>: the enum's arguments behind its variant */
+Type *Checker::given_arguments(Type *of, const PathSegment &variant)
+{
+    if (!variant.has_arguments)
+        return of;
+    Type *given = types.adt(
+        of->adt, program.arguments_of(variant, of->adt->generics, environment));
+    if (!types.unify(of, given))
+        mismatch(variant.at, of, given);
+    return of;
+}
+
 Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
 {
     const PathSegment &last = path.last();
@@ -114,7 +128,16 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
         if (of->is(Type::Kind::Adt) && of->adt->is_enum)
             for (Variant &v : of->adt->variants)
                 if (v.name == last.name) {
-                    type = of;
+                    type = given_arguments(of, last);
+                    if (!path.is_made)
+                        unit.require_stable(*environment.module, path.at, v.at,
+                                            *v.adt->module);
+                    if (n == Namespace::Value &&
+                        v.shape != Variant::Shape::Named &&
+                        is_open_to(*environment.module, *v.adt, v.is_open))
+                        unit.error(last.at, "E0603", "`%.*s` is private",
+                                   unit.length_of(v.name),
+                                   unit.text_of(v.name));
                     return &v;
                 }
     }
@@ -131,6 +154,9 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
         for (const FieldSyntax &f : only.fields)
             may_be_named =
                 may_be_named && sees(environment.module, f.visibility);
+    if (n == Namespace::Value &&
+        is_open_to(*environment.module, *only.adt, only.is_open))
+        may_be_named = false;
     if (!may_be_named)
         unit.error(last.at, "E0423",
                    "tuple struct `%.*s` has private fields: its constructor "
@@ -155,19 +181,92 @@ static bool borrows_mutable(const Pattern *p)
     return found;
 }
 
+/* box p, deref!(p): what a Box or a type with Deref leads to */
+void Checker::check_dereferenced(Pattern *p, Type *type, Binding mode)
+{
+    if (!type->is_open() && program.is_box(*type)) {
+        p->callee = nullptr;
+        check_pattern(p->element, type->arguments[0], mode);
+        return;
+    }
+    const bool is_mutable =
+        mode == Binding::MutableReference || borrows_mutable(p->element);
+    if (dereference_depth > environment.module->root()->recursion_limit) {
+        endless_dereference(p->at);
+        return;
+    }
+    Type *target = dereferenced(type, is_mutable, p->callee);
+    if (!target) {
+        Spelled spelled(types, type);
+        unit.error(p->at, "E0614", "type `%s` cannot be dereferenced",
+                   spelled.c_str());
+        target = types.unknown();
+    }
+    dereference_depth++;
+    check_pattern(p->element, target, mode);
+    dereference_depth--;
+}
+
+/* whether p, which looks through references, asks for something else than a
+   t, which has a Deref (the feature deref_patterns) */
+bool Checker::looks_behind(const Pattern &p, const Type &t)
+{
+    if (!t.is(Type::Kind::Adt) ||
+        !environment.module->root()->has_deref_patterns)
+        return false;
+    switch (p.kind) {
+    case Pattern::Kind::Slice:
+    case Pattern::Kind::Tuple:
+        return true;
+    case Pattern::Kind::Literal:
+    case Pattern::Kind::Range:
+        return !p.first || p.first->kind != Expression::Kind::Path;
+    case Pattern::Kind::Path:
+    case Pattern::Kind::TupleStruct:
+    case Pattern::Kind::Struct: {
+        Type *of = nullptr;
+        Namespace n = Namespace::Value;
+        if (p.kind == Pattern::Kind::Struct)
+            n = Namespace::Type;
+        if (p.kind == Pattern::Kind::Path && program.constant_of_path(*p.path))
+            return false;
+        const Variant *v = variant_of_path(*p.path, n, of);
+        return v && v->adt != t.adt;
+    }
+    default:
+        return false;
+    }
+}
+
 /* p against e, which has been checked and is of type t */
 void Checker::check_matched(Expression *e, Pattern *p, Type *t)
 {
-    check_pattern(p, t, Binding::Value);
+    check_whole_pattern(p, t);
     if (e->adjustment == Adjustment::None && is_place(e) && borrows_mutable(p))
-        require_mutable(e, p->at);
+        require_mutable(e, p->at, false);
 }
 
 void Checker::check_binding(Pattern *p, Type *type, Binding mode)
 {
+    if (p->by_reference && mode != Binding::Value)
+        not_implicit(p->at, explicit_parts.borrows);
+    /* (reference.patterns.ident.binding: `mut` makes it one by value) */
+    if (p->is_mutable && !p->by_reference && mode != Binding::Value &&
+        eats_reference() &&
+        unit.edition_at(p->at, *environment.module) >= 2024) {
+        if (!unit.has_feature(*environment.module->root(), "mut_ref"))
+            unit.error(p->at, "E0658",
+                       "binding cannot be both mutable and by-reference");
+    } else if (p->is_mutable && !p->by_reference && mode != Binding::Value) {
+        not_implicit(p->at, explicit_parts.is_mutable);
+        mode = Binding::Value;
+    }
     p->binds_reference = p->by_reference || mode != Binding::Value;
     bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
-    if (p->reference_mutable && mode == Binding::Reference)
+    if (p->reference_mutable && is_behind_and)
+        unit.error(p->at, "E0596",
+                   "cannot borrow as mutable inside an `&` pattern");
+    else if (p->reference_mutable && mode == Binding::Reference)
         unit.error(p->at, "E0596",
                    "cannot borrow as mutable what is behind a `&` reference");
     if (p->element)
@@ -207,18 +306,22 @@ void Checker::check_alternatives(Pattern *p, Type *type, Binding mode)
     size_t from = scope.size();
     bool outer = in_alternative;
     size_t wanted = 0;
+    bool has_bound = false; /* an alternative that binds what the others do */
     for (uint32_t i = 0; i < p->alternatives.count; i++) {
         size_t seen = patterns.size();
-        in_alternative = outer || i > 0;
+        in_alternative = outer || has_bound;
         check_pattern(p->alternatives[i], type, mode);
         in_alternative = outer;
         size_t bound = 0;
         for (size_t k = seen; k < patterns.size(); k++)
             if (patterns[k]->kind == Pattern::Kind::Binding)
                 bound++;
-        if (!i)
+        if (matches_nothing(*p->alternatives[i]))
+            continue;
+        if (!has_bound)
             wanted = bound;
-        if (bound != wanted || (i > 0 && scope.size() - from > wanted))
+        has_bound = true;
+        if (bound != wanted || scope.size() - from > wanted)
             unit.error(p->alternatives[i]->at, "E0408",
                        "a variable is not bound in all patterns");
     }
@@ -230,12 +333,13 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     Namespace n = Namespace::Value;
     if (p->kind == Pattern::Kind::Struct)
         n = Namespace::Type;
+    const uint32_t failures = unit.failures();
     p->variant = variant_of_path(*p->path, n, of);
     if (!p->variant) {
         const PathSegment &last = p->path->last();
         if (p->is_assigned)
             unit.error(p->at, "E0070", "invalid left-hand side of assignment");
-        else
+        else if (unit.failures() == failures)
             unit.error(p->at, "E0531",
                        "cannot find struct, variant or constant `%.*s`",
                        unit.length_of(last.name), unit.text_of(last.name));
@@ -256,6 +360,10 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         unit.error(p->at, "E0023",
                    "this pattern has %u fields, but the tuple variant has %u",
                    p->fields.count, v.fields.count);
+    if (p->kind == Pattern::Kind::Struct && !p->has_rest &&
+        is_open_to(*environment.module, *v.adt, v.is_open))
+        unit.error(p->at, "E0638",
+                   "`..` required with what is marked as non-exhaustive");
     const bool is_union = v.adt->is_union;
     if (is_union && p->kind == Pattern::Kind::Struct &&
         (p->fields.count != 1 || p->has_rest))
@@ -282,8 +390,7 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                            unit.length_of(f.name), unit.text_of(f.name));
             given[f.position] = true;
             const FieldSyntax &field = v.fields[f.position];
-            require_visible(f.at, "E0451", "field", field.name,
-                            field.visibility);
+            require_field(f.at, "E0451", v, field);
             check_pattern(f.pattern, program.field_type(of, v, f.position),
                           mode);
             continue;
@@ -334,6 +441,13 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     for (const FieldPattern &f : p->fields)
         if (f.is_rest)
             count--;
+    /* ([a, b] of what is not known is an array of two) */
+    const bool is_unknown =
+        type->is(Type::Kind::Unknown) ||
+        (type->is(Type::Kind::Array) && settled(type->arguments[0])->is_open());
+    if (is_unknown && !p->has_rest &&
+        types.unify(type, types.array(types.unknown(), count)))
+        p->type = type = TypeTable::known(type);
     const bool is_array = type->is(Type::Kind::Array);
     uint32_t length = count;
     Type *element = types.unknown(), *rest = types.unknown();
@@ -381,17 +495,106 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     }
 }
 
+/* p, a & or &mut, matches a reference of type t */
+bool Checker::fits_mutability(const Pattern &p, const Type &t,
+                              Binding mode) const
+{
+    if (p.is_mutable == t.is_mutable)
+        return true;
+    /* (a & then does for either, and may be for what is behind one already) */
+    return (!p.is_mutable || mode != Binding::Value) && eats_reference();
+}
+
+/* a & in a pattern is for the reference that it borrows by, too */
+bool Checker::eats_reference() const
+{
+    const Module &root = *environment.module->root();
+    return unit.has_feature(root, "ref_pat_eat_one_layer_2024") ||
+           unit.has_feature(root, "ref_pat_eat_one_layer_2024_structural");
+}
+
+/* which references p, a & that matches a t, is for */
+Checker::Layers Checker::eaten_by(const Pattern &p, const Type &t,
+                                  Binding mode) const
+{
+    if (mode == Binding::Value || !eats_reference())
+        return Layers::Both;
+    const bool is_reference = t.is(Type::Kind::Reference);
+    if (unit.edition_at(p.at, *environment.module) < 2024) {
+        if (is_reference || (p.is_mutable && mode == Binding::Reference))
+            return Layers::Both;
+        return Layers::Inherited;
+    }
+    const bool eats_outer = unit.has_feature(*environment.module->root(),
+                                             "ref_pat_eat_one_layer_2024");
+    if (!eats_outer && is_reference && (!p.is_mutable || t.is_mutable))
+        return Layers::Written;
+    return Layers::Inherited;
+}
+
+/* `ref`, `mut` or & is written at `at`, where the pattern borrows already
+   (edition-guide.rust-2024.match-ergonomics) */
+void Checker::not_implicit(Location at, bool &what)
+{
+    if (unit.edition_at(at, *environment.module) < 2024)
+        return;
+    const bool is_first = !explicit_parts.borrows &&
+                          !explicit_parts.dereferences &&
+                          !explicit_parts.is_mutable;
+    if (is_first)
+        explicit_parts.at = at;
+    what = true;
+}
+
+void Checker::check_whole_pattern(Pattern *p, Type *type)
+{
+    explicit_parts = {};
+    is_behind_and = is_behind_shared = false;
+    check_pattern(p, type, Binding::Value);
+    const auto [at, borrows, dereferences, is_mutable] = explicit_parts;
+    const char *what = nullptr;
+    if (borrows && is_mutable && dereferences)
+        what = "write explicit binding modifiers or explicitly dereference";
+    else if (borrows && is_mutable)
+        what = "write explicit binding modifiers";
+    else if (is_mutable && dereferences)
+        what = "mutably bind by value or explicitly dereference";
+    else if (is_mutable)
+        what = "mutably bind by value";
+    else if (borrows && dereferences)
+        what = "explicitly borrow or dereference";
+    else if (borrows)
+        what = "explicitly borrow";
+    else if (dereferences)
+        what = "explicitly dereference";
+    if (what)
+        implicit_patterns.push_back({.at = at, .what = what});
+}
+
 /* reference.patterns.ident.binding: a pattern that is no reference looks
    through the references of what it matches, and its variables borrow */
 void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
 {
+    if (p->kind == Pattern::Kind::Dereferenced && p->is_implicit) {
+        /* (another instance may have another type here) */
+        const Pattern written = *p->element;
+        *p = written;
+    }
+    if (p->kind == Pattern::Kind::Or && p->is_implicit) {
+        p->kind = Pattern::Kind::Reference;
+        p->element = p->alternatives[0];
+        p->alternatives = {};
+        p->is_implicit = false;
+    }
     patterns.push_back(p);
     p->peeled = 0;
     p->local = nullptr;
     p->variant = nullptr;
     p->constant = nullptr;
     p->known = nullptr;
+    p->callee = nullptr;
     Type *written = type;
+    p->whole = type;
     type = settled(type);
     Pattern::Kind kind = p->kind;
     if (kind == Pattern::Kind::Binding && !p->element && !p->by_reference &&
@@ -422,6 +625,8 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
     }
     const bool is_string =
         p->first && p->first->kind == Expression::Kind::String;
+    /* (a literal that is a reference is otherwise one of what it matches) */
+    const bool derefs_literals = environment.module->root()->has_deref_patterns;
     const bool is_bytes =
         p->first && p->first->kind == Expression::Kind::ByteString;
     /* (a constant may be a reference itself) */
@@ -429,27 +634,55 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         (kind == Pattern::Kind::Path && program.constant_of_path(*p->path)) ||
         (kind == Pattern::Kind::Literal && p->first &&
          p->first->kind == Expression::Kind::Path);
+    const bool may_look_behind = !names_constant && !p->is_assigned;
     bool looks_through = !names_constant && kind != Pattern::Kind::Wildcard &&
                          kind != Pattern::Kind::Binding &&
                          kind != Pattern::Kind::Reference &&
-                         kind != Pattern::Kind::Or && !p->is_assigned;
+                         kind != Pattern::Kind::Or && !p->is_assigned &&
+                         ((!is_string && !is_bytes) || derefs_literals);
+    if (looks_through)
+        type = opened(type);
     while (looks_through && type->is(Type::Kind::Reference)) {
-        Type *element = TypeTable::known(type->element);
-        if (is_string && !element->is(Type::Kind::Reference))
+        Type *element = opened(type->element);
+        if (is_string && !element->is(Type::Kind::Reference) &&
+            (element->is(Type::Kind::Str) || !looks_behind(*p, *element))) {
+            /* (what a `&mut str` leads to is only read) */
+            if (type->is_mutable && element->is(Type::Kind::Str))
+                type = types.reference(element, false);
             break;
+        }
         /* (b"." is a slice where one is matched) */
         if (is_bytes &&
-            (element->is(Type::Kind::Slice) || element->is(Type::Kind::Array)))
+            (element->is(Type::Kind::Slice) ||
+             element->is(Type::Kind::Array)) &&
+            !type->is_mutable)
             break;
         if (!type->is_mutable)
             mode = Binding::Reference;
         else if (mode == Binding::Value)
             mode = Binding::MutableReference;
+        /* (what is mutable behind a & is not: RFC 3627, rule 3) */
+        if (is_behind_shared && mode == Binding::MutableReference &&
+            unit.has_feature(*environment.module->root(),
+                             "ref_pat_eat_one_layer_2024_structural"))
+            mode = Binding::Reference;
         type = element;
         p->peeled++;
     }
+    if (may_look_behind && looks_behind(*p, *type)) {
+        auto *inner = unit.pool.make<Pattern>();
+        *inner = *p;
+        inner->peeled = 0;
+        p->element = inner;
+        p->is_implicit = true;
+        p->kind = kind = Pattern::Kind::Dereferenced;
+        p->fields = {};
+    }
     p->type = type;
     switch (kind) {
+    case Pattern::Kind::Dereferenced:
+        check_dereferenced(p, type, mode);
+        return;
     case Pattern::Kind::Wildcard:
         return;
     case Pattern::Kind::Binding:
@@ -457,15 +690,59 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
         return;
     case Pattern::Kind::Reference: {
         Type *element = types.unknown();
-        if (type->is(Type::Kind::Reference))
+        if (mode != Binding::Value && !eats_reference())
+            not_implicit(p->at, explicit_parts.dereferences);
+        const Layers eaten = eaten_by(*p, *type, mode);
+        const bool was_shared = is_behind_shared, was_changed = is_behind_and;
+        if (!p->is_mutable && eats_reference()) {
+            is_behind_shared = true;
+            is_behind_and =
+                is_behind_and ||
+                (type->is(Type::Kind::Reference) && type->is_mutable) ||
+                (eaten == Layers::Inherited &&
+                 mode == Binding::MutableReference);
+        }
+        if (eaten == Layers::Inherited) {
+            if (p->is_mutable && mode == Binding::Reference)
+                mismatch(p->at, type, types.reference(element, true));
+            check_pattern(p->element, type, Binding::Value);
+            /* (no reference is read: it is its element alone) */
+            p->alternatives = unit.pool.list(&p->element, 1);
+            p->element = nullptr;
+            p->kind = Pattern::Kind::Or;
+            p->is_implicit = true;
+            is_behind_shared = was_shared;
+            is_behind_and = was_changed;
+            return;
+        }
+        if (type->is(Type::Kind::Reference)) {
             element = type->element;
-        else if (!types.unify(type, types.reference(element, p->is_mutable)))
+            if (!fits_mutability(*p, *type, mode))
+                mismatch(p->at, type, types.reference(element, p->is_mutable));
+        } else if (!types.unify(type, types.reference(element, p->is_mutable)))
             mismatch(p->at, type, types.reference(element, p->is_mutable));
-        check_pattern(p->element, element, Binding::Value);
+        if (eaten == Layers::Both)
+            mode = Binding::Value;
+        if (mode == Binding::MutableReference && is_behind_shared)
+            mode = Binding::Reference;
+        check_pattern(p->element, element, mode);
+        is_behind_shared = was_shared;
+        is_behind_and = was_changed;
         return;
     }
     case Pattern::Kind::Literal:
     case Pattern::Kind::Range:
+        /* (a place without a size is reached by the reference to it) */
+        if (is_string && type->is(Type::Kind::Str) && derefs_literals) {
+            type = types.reference(type, false);
+            p->type = type;
+        }
+        if (is_bytes && derefs_literals &&
+            (type->is(Type::Kind::Slice) || type->is(Type::Kind::Array))) {
+            p->known = bytes_pattern(unit, *p);
+            check_pattern(p->known, type, mode);
+            return;
+        }
         for (Expression *end : {p->first, p->last}) {
             if (!end)
                 continue;
@@ -552,6 +829,8 @@ Bits Checker::pattern_value(Expression *e, Type *type)
 void Checker::finish_pattern(Pattern *p)
 {
     Type *t = p->type;
+    if (p->known)
+        return;
     bool is_literal = p->kind == Pattern::Kind::Literal;
     if (!is_literal && p->kind != Pattern::Kind::Range && !p->constant)
         return;

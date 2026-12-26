@@ -1,0 +1,36 @@
+constant-borrows.rs:8:27: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+    8 | const WRITTEN: &mut i32 = &mut 5;
+      |                           ^
+constant-borrows.rs:9:36: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+    9 | const IN_TUPLE: (&mut i32, i32) = (&mut 1, 2);
+      |                                    ^
+constant-borrows.rs:10:44: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+   10 | const IN_STRUCT: Holder<&mut i32> = Holder(&mut 1);
+      |                                            ^
+constant-borrows.rs:11:39: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+   11 | const IN_BRANCH: &mut i32 = if true { &mut 1 } else { &mut 2 };
+      |                                       ^
+constant-borrows.rs:11:55: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+   11 | const IN_BRANCH: &mut i32 = if true { &mut 1 } else { &mut 2 };
+      |                                                       ^
+constant-borrows.rs:12:35: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+   12 | static OF_STATIC: &mut [i32; 2] = &mut [1, 2];
+      |                                   ^
+constant-borrows.rs:14:44: error: temporary value dropped while borrowed [E0716]
+   14 | const PASSED: Holder<&mut i32> = held(&mut 1);
+      |                                            ^
+constant-borrows.rs:15:53: error: temporary value dropped while borrowed [E0716]
+   15 | static mut PASSED_TOO: Holder<&mut i32> = held(&mut 1);
+      |                                                     ^
+constant-borrows.rs:18:5: error: `x` does not live long enough [E0597]
+   18 |     &x
+      |     ^
+constant-borrows.rs:23:5: error: cannot assign to `*OF_STATIC`, as it is an immutable static item [E0594]
+   23 |     *OF_STATIC = [3, 4];
+      |     ^
+constant-borrows.rs:24:5: error: cannot assign to `*OF_STATIC[..]`, as it is an immutable static item [E0594]
+   24 |     OF_STATIC[0] = 3;
+      |     ^
+constant-borrows.rs:28:21: error: mutable borrows of temporaries that have their lifetime extended until the end of the program are not allowed [E0764]
+   28 |     let _ = const { &mut 1 };
+      |                     ^

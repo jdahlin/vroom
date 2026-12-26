@@ -1,0 +1,12 @@
+replaced-items.rs:27:8: error: `area` specializes an item from a parent `impl`, but that item is not marked `default` [E0520]
+   27 |     fn area(&self) -> u32 {
+      |        ^
+replaced-items.rs:23:11: error: `SIDES` specializes an item from a parent `impl`, but that item is not marked `default` [E0520]
+   23 |     const SIDES: u32 = 2;
+      |           ^
+replaced-items.rs:22:10: error: `Unit` specializes an item from a parent `impl`, but that item is not marked `default` [E0520]
+   22 |     type Unit = u16;
+      |          ^
+replaced-items.rs:53:8: error: `a` specializes an item from a parent `impl`, but that item is not marked `default` [E0520]
+   53 |     fn a(&self) -> u32 {
+      |        ^

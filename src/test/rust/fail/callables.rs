@@ -9,4 +9,13 @@ fn main() {
     f(a);
     g(a);
     f(3);
+    f(c);
+    f(c as extern "C" fn(u8) -> i32);
+    f(r as fn(u8) -> i32);
+}
+extern "C" fn c(_: u8) -> i32 {
+    1
+}
+fn r(_: u8) -> i32 {
+    1
 }

@@ -1,0 +1,491 @@
+/*
+ * lower-coroutines.cpp: `async` and `gen` blocks and coroutines, whose body
+ * can stop in the middle.
+ *
+ * A coroutine's value is what it captures, a number that says where it goes
+ * on, and what its body needs behind the place where it stopped.  Its body is
+ * one function,
+ *
+ *     fn(frame, given, out, is_dropping)
+ *
+ * that runs it to the next stop: `given` is a future's Context, or where the
+ * value is that a coroutine is resumed with, and at `out` it writes what the
+ * trait's function returns.  To drop the value is to run it with is_dropping:
+ * where it had stopped it drops what is there, and ends.  The body is lowered
+ * as any other; vir::coroutine_split() finds what it keeps, so its size is
+ * known once it is made (Program::lay_out_coroutine).
+ */
+#include <algorithm>
+
+#include "lower.h"
+
+namespace rust
+{
+
+namespace state
+{
+/* nothing of it has run; it has ended; it runs, or panicked */
+constexpr uint32_t New = 0, Ended = 1, Running = 2, Suspended = 3;
+} // namespace state
+
+void FunctionLowering::coroutine_signature(Signature &signature)
+{
+    for (Scalar s : {Scalar::Ptr, Scalar::Ptr, Scalar::Ptr, Scalar::I32})
+        signature.parameter(s, false);
+}
+
+/* ---- the body as a whole ---- */
+
+void Program::lay_out_coroutine(Type *t, const List<FieldLayout> &captures,
+                                Layout &made)
+{
+    ClosureType &c = *t->closure;
+    constexpr uint32_t most_in_byte = 256, most_in_two = 65536;
+    c.placed = captures;
+    uint32_t size = 1;
+    if (c.stops + state::Suspended > most_in_byte)
+        size = 2;
+    if (c.stops + state::Suspended > most_in_two)
+        size = 4;
+    c.state = (made.size + size - 1) & ~uint64_t{size - 1};
+    c.state_scalar = Scalar::U8;
+    if (size == 2)
+        c.state_scalar = Scalar::U16;
+    else if (size == 4)
+        c.state_scalar = Scalar::U32;
+    vir::CoroutineFrame frame{.state = c.state,
+                              .state_size = size,
+                              .first_suspended = state::Suspended,
+                              .running = state::Running,
+                              .size = c.state + size,
+                              .align = std::max<uint32_t>(made.align, size)};
+    VCHECK(lowering);
+    lowering->make_coroutine(t, frame);
+    made.size = frame.size;
+    made.align = frame.align;
+}
+
+/* what a coroutine whose body is being made is, as far as is known in that
+   body: Box::pin(f()) in f.  Its size is found by making the body, so it is
+   made twice then: the first time only for the size, which a value of the
+   coroutine's own type does not change unless it is kept in it */
+const Layout &Program::assumed_layout(const Type &t)
+{
+    size_t n = open_coroutines.size() - 1;
+    while (open_coroutines[n].type != &t)
+        n--;
+    OpenCoroutine &c = open_coroutines[n];
+    if (!c.assumed) {
+        constexpr uint32_t word = 8;
+        c.assumed = unit.pool.make<Layout>();
+        *c.assumed = {.size = t.closure->state + word, .align = word};
+        c.laid = laid.size();
+        c.tables = lowering->table_count();
+    }
+    if (!c.is_found && (!first_assumed || *first_assumed > n))
+        first_assumed = n;
+    return *c.assumed;
+}
+
+Layout *Program::coroutine_layout(Type *t)
+{
+    const size_t n = open_coroutines.size();
+    if (!n)
+        laid.clear();
+    open_coroutines.push_back({.type = t});
+    Layout *made = laid_out(t);
+    const OpenCoroutine c = open_coroutines[n];
+    if (c.assumed && !has_infinite_type) {
+        /* (what was laid out since then may have it in it) */
+        for (size_t i = c.laid; i < laid.size(); i++)
+            laid[i]->layout = nullptr;
+        laid.resize(c.laid);
+        lowering->forget_tables(c.tables);
+        if (first_assumed && *first_assumed == n)
+            first_assumed.reset();
+        made->niche = niche_of(t, *made);
+        *c.assumed = *made;
+        open_coroutines[n].is_found = true;
+        made = laid_out(t);
+        if (made->size != c.assumed->size || made->align != c.assumed->align) {
+            unit.error(t->closure->expression->at, "E0733",
+                       "recursion in an async block requires boxing");
+            has_infinite_type = true;
+        }
+    }
+    open_coroutines.resize(n);
+    return made;
+}
+
+void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
+{
+    ClosureType &c = *coroutine->closure;
+    const vir::ContextScope inner;
+    const Type *outer = instance;
+    if (c.in) {
+        Function &f = *c.in->function;
+        if (f.checked_for != c.in) {
+            if (f.is_being_made) {
+                program.unit.unsupported(c.expression->at,
+                                         "a coroutine of another instance of "
+                                         "the function around it");
+                return;
+            }
+            Checker other(program);
+            if (!other.check_function(c.in))
+                return;
+            called_symbol(c.in);
+        }
+        instance = c.in;
+    }
+    /* (the function around it may be in the middle of being made: its
+       variables are where they are) */
+    OwnedArray<Local> saved;
+    for (const Capture &capture : c.captures)
+        saved.push_back(*capture.held);
+    c.is_made = true;
+    lower_body(coroutine, closure_symbol(coroutine), Role::Coroutine, {},
+               c.expression->at, &frame);
+    for (uint32_t i = 0; i < c.captures.count; i++)
+        *c.captures[i].held = saved[i];
+    instance = outer;
+}
+
+void FunctionLowering::set_state(uint32_t state)
+{
+    const ClosureType &c = *instance->closure;
+    store_scalar(c.state_scalar,
+                 b.offset(resumption.frame, static_cast<int64_t>(c.state)),
+                 b.integer(vir::Type::I32, state));
+}
+
+/* what the trait's function that runs it returns */
+Type *FunctionLowering::resumed_type(Type *coroutine)
+{
+    const Trait *t = program.future_trait;
+    if (coroutine->closure->coroutine == Coroutine::Gen)
+        t = program.iterator_trait;
+    else if (coroutine->closure->coroutine == Coroutine::AsyncGen)
+        t = program.async_iterator_trait;
+    OwnedArray<Type *> arguments;
+    arguments.push_back(coroutine);
+    if (coroutine->closure->coroutine == Coroutine::Yielding) {
+        t = program.coroutine_trait;
+        arguments.push_back(coroutine->closure->resumed);
+    }
+    Type *definition =
+        types.definition(t->functions[0], unit.pool.list(arguments));
+    return program.lowered_signature(definition).result;
+}
+
+void FunctionLowering::run_coroutine()
+{
+    const ClosureType &c = *instance->closure;
+    result = c.result;
+    resumption.frame = b.parameter(0, Scalar::Ptr);
+    resumption.given = b.parameter(1, Scalar::Ptr);
+    resumption.out = b.parameter(2, Scalar::Ptr);
+    resumption.how = b.parameter(3, Scalar::I32);
+    resumption.type = resumed_type(instance);
+    captured = &c.captures;
+    const Value now =
+        load_scalar(c.state_scalar,
+                    b.offset(resumption.frame, static_cast<int64_t>(c.state)));
+    Label begins = b.label(), over = b.label();
+    b.branch_if(b.compare(Compare::Eq, now,
+                          b.integer(vir::Type::I32, state::New), false),
+                begins, over);
+
+    b.place(over);
+    Label ends = b.label(), again = b.label();
+    b.branch_if(is_dropping(), ends, again);
+    b.place(again);
+    const char *ended = "coroutine resumed after completion";
+    const char *panicked = "coroutine resumed after panicking";
+    if (c.coroutine == Coroutine::Async) {
+        ended = "`async fn` resumed after completion";
+        panicked = "`async fn` resumed after panicking";
+    } else if (c.coroutine == Coroutine::AsyncGen) {
+        panicked = "`async gen fn` resumed after panicking";
+    } else if (c.coroutine == Coroutine::Gen) {
+        panicked = "`gen fn` should just keep returning `None` after panicking";
+    }
+    const Value is_over = b.compare(
+        Compare::Ne, now, b.integer(vir::Type::I32, state::Ended), false);
+    panic_if(is_over, panicked);
+    if (c.coroutine == Coroutine::Gen || c.coroutine == Coroutine::AsyncGen)
+        write_end({});
+    else
+        panic_if(b.integer(vir::Type::I32, 1), ended);
+    if (!b.is_terminated())
+        b.branch(ends);
+    b.place(ends);
+    b.return_void();
+
+    b.place(begins);
+    plan_moves(c.expression->left, nullptr);
+    hold_captures(resumption.frame);
+    Label drops = b.label(), runs = b.label();
+    b.branch_if(is_dropping(), drops, runs);
+    b.place(drops);
+    drop_scheduled(0, scheduled.size());
+    set_state(state::Ended);
+    b.return_void();
+    b.place(runs);
+    set_state(state::Running);
+    if (!c.parameters.empty()) {
+        Type *t = c.parameters[0];
+        const Value given = slot_of(t);
+        store(t, given, load(t, resumption.given));
+        bind_owned(c.expression->parameters[0].pattern, t, given);
+    }
+    Value into;
+    if (form_of(result) == Form::Memory)
+        into = slot_of(result);
+    const Value v = evaluate(c.expression->left, into);
+    end_scope(0);
+    return_value(v);
+}
+
+/* as run_closure, for a coroutine that has what the closure had */
+void FunctionLowering::run_once(const SignatureTypes &signature)
+{
+    Expression *made = instance->closure->expression->left;
+    Type *borrowing = made->type;
+    makes_once = true;
+    made->type = instance->closure->once;
+    run_closure(signature);
+    made->type = borrowing;
+}
+
+/* the trait's function */
+void FunctionLowering::run_resuming(Type *definition,
+                                    const SignatureTypes &signature)
+{
+    OwnedArray<Value> received;
+    receive(signature, received);
+    Type *coroutine = definition->arguments[0];
+    program.layout_of(coroutine);
+    /* (a &mut to it, or a Pin of one) */
+    std::array<Value, 4> given{load_scalar(Scalar::Ptr, received[0]),
+                               {},
+                               {},
+                               b.integer(vir::Type::I32, 0)};
+    given[1] = b.integer(vir::Type::Ptr, 0);
+    if (coroutine->closure->coroutine == Coroutine::Yielding)
+        given[1] = received[1];
+    else if (received.size() > 1)
+        given[1] = load_scalar(Scalar::Ptr, received[1]);
+    given[2] = result_address;
+    if (!given[2].id)
+        given[2] = slot_of(result);
+    given[3] = b.to_piece(given[3], Scalar::I32);
+    Signature of_body;
+    coroutine_signature(of_body);
+    b.call(b.symbol_address(crate.closure_symbol(coroutine)), of_body,
+           given.data(), given.size(), Scalar::I32, false);
+    return_value(load(result, given[2]));
+}
+
+void FunctionLowering::drop_coroutine(Type *t, Value address)
+{
+    program.layout_of(t);
+    const Value none = b.integer(vir::Type::Ptr, 0);
+    const std::array<Value, 4> given{
+        address, none, none,
+        b.to_piece(b.integer(vir::Type::I32, 1), Scalar::I32)};
+    Signature of_body;
+    coroutine_signature(of_body);
+    b.unwind_to(unwinds_to());
+    b.call(b.symbol_address(crate.closure_symbol(t)), of_body, given.data(),
+           given.size(), Scalar::I32, false);
+    b.unwind_to({});
+}
+
+/* ---- where it stops ---- */
+
+/* t's variant with v, a `payload`, or with nothing, at `at` */
+void FunctionLowering::write_variant(Type *t, uint32_t variant, Type *payload,
+                                     Value v, Value at)
+{
+    if (payload) {
+        const FieldLayout &field = program.layout_of(t).variants[variant][0];
+        store(payload, b.offset(at, static_cast<int64_t>(field.offset)), v);
+    }
+    set_tag(t, t->adt->variants[variant], at);
+}
+
+/* enum Option { None, Some(T) }; Poll { Ready(T), Pending };
+   CoroutineState { Yielded(Y), Complete(R) } */
+void FunctionLowering::write_yielded(Type *payload, Value v)
+{
+    Type *t = resumption.type;
+    switch (instance->closure->coroutine) {
+    case Coroutine::Gen:
+        write_variant(t, 1, payload, v, resumption.out);
+        return;
+    case Coroutine::AsyncGen: {
+        const FieldLayout &field = program.layout_of(t).variants[0][0];
+        write_variant(
+            field.type, 1, payload, v,
+            b.offset(resumption.out, static_cast<int64_t>(field.offset)));
+        set_tag(t, t->adt->variants[0], resumption.out);
+        return;
+    }
+    default:
+        write_variant(t, 0, payload, v, resumption.out);
+        return;
+    }
+}
+
+void FunctionLowering::write_pending()
+{
+    write_variant(resumption.type, 1, nullptr, {}, resumption.out);
+}
+
+/* what it gives where it ends with v */
+void FunctionLowering::write_end(Value v)
+{
+    Type *t = resumption.type;
+    switch (instance->closure->coroutine) {
+    case Coroutine::Gen:
+        write_variant(t, 0, nullptr, {}, resumption.out);
+        return;
+    case Coroutine::AsyncGen: {
+        const FieldLayout &field = program.layout_of(t).variants[0][0];
+        write_variant(
+            field.type, 0, nullptr, {},
+            b.offset(resumption.out, static_cast<int64_t>(field.offset)));
+        set_tag(t, t->adt->variants[0], resumption.out);
+        return;
+    }
+    case Coroutine::Yielding:
+        write_variant(t, 1, result, v, resumption.out);
+        return;
+    default:
+        write_variant(t, 0, result, v, resumption.out);
+        return;
+    }
+}
+
+void FunctionLowering::finish_coroutine(Value v)
+{
+    if (result->is(Type::Kind::Never)) {
+        b.trap();
+        return;
+    }
+    write_end(v);
+    set_state(state::Ended);
+    b.return_void();
+}
+
+/* (of the call that runs it now: it is not to be kept from the one before) */
+Value FunctionLowering::is_dropping()
+{
+    return b.from_piece(resumption.how, Scalar::I32);
+}
+
+/* it stops here, with what it gives at `out`, until it runs again */
+void FunctionLowering::suspend()
+{
+    Label next = b.label();
+    OwnedArray<Value> over;
+    for (const Slot &slot : slots)
+        if (slot.is_free)
+            over.push_back(slot.address);
+    b.suspend(next, over.data(), over.size());
+    b.place(next);
+    Label drops = b.label(), runs = b.label();
+    b.branch_if(is_dropping(), drops, runs);
+    b.place(drops);
+    drop_scheduled(0, scheduled.size());
+    set_state(state::Ended);
+    b.return_void();
+    b.place(runs);
+}
+
+Value FunctionLowering::evaluate_yield(Expression *e, Value into)
+{
+    Value v;
+    if (e->left)
+        v = evaluate(e->left);
+    if (b.is_terminated())
+        return anything(e->type, into);
+    write_yielded(instance->closure->yielded, v);
+    suspend();
+    Type *t = e->type;
+    if (instance->closure->coroutine != Coroutine::Yielding)
+        return {};
+    if (form_of(t) != Form::Memory)
+        return load(t, resumption.given);
+    if (!into.id)
+        into = slot_of(t);
+    store(t, into, resumption.given);
+    return into;
+}
+
+Value FunctionLowering::evaluate_await(Expression *e, Value into)
+{
+    Type *t = used_type(e->left);
+    if (form_of(e->type) == Form::Memory && !into.id)
+        into = slot_of(e->type);
+    Value v, future;
+    if (e->helpers[0]) {
+        t = program.lowered_signature(e->helpers[0]).result;
+        future = slot_of(t);
+        v = evaluate(e->left);
+        v = call_function(e->helpers[0], &v, future);
+    } else {
+        future = slot_of(t);
+        v = evaluate(e->left, future);
+    }
+    if (b.is_terminated())
+        return anything(e->type, into);
+    if (v.id != future.id)
+        store(t, future, v);
+    const size_t outer = scheduled.size();
+    own(t, future);
+    Label again = b.label(), ready = b.label(), waits = b.label();
+    b.branch(again);
+    b.place(again);
+    const SignatureTypes signature = program.lowered_signature(e->callee);
+    /* struct Pin { pointer } */
+    Type *pin = signature.parameters[0];
+    const size_t polls = slots.size();
+    const Value pinned = slot_of(pin);
+    store_scalar(Scalar::Ptr, pinned, future);
+    const std::array<Value, 2> given{load(pin, pinned), resumption.given};
+    Type *poll = signature.result;
+    const Value made = spill(poll, call_function(e->callee, given.data(), {}));
+    const Value tag = load_tag(poll, made);
+    b.branch_if(b.compare(Compare::Eq, tag,
+                          b.integer(tag.type, poll->adt->variants[0].value),
+                          false),
+                ready, waits);
+    b.place(waits);
+    write_pending();
+    /* (each poll writes its own) */
+    release_slots(polls);
+    suspend();
+    for (size_t i = polls; i < slots.size(); i++)
+        slots[i].is_free = false;
+    b.branch(again);
+    b.place(ready);
+    const FieldLayout &field = program.layout_of(poll).variants[0][0];
+    Value value =
+        load(field.type, b.offset(made, static_cast<int64_t>(field.offset)));
+    if (form_of(field.type) == Form::Memory) {
+        store(field.type, into, value);
+        value = into;
+    }
+    end_scope(outer);
+    /* (the temporaries of what is awaited are the statement's) */
+    for (size_t i = 0; i < slots.size(); i++)
+        if (i >= polls || slots[i].address.id == future.id)
+            slots[i].is_free = true;
+    if (field.type->is(Type::Kind::Never) && !b.is_terminated())
+        b.trap();
+    return value;
+}
+
+} // namespace rust

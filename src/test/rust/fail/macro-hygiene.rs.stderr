@@ -13,9 +13,9 @@ macro-hygiene.rs:5:30: error: use of undeclared label `out` [E0426]
 macro-hygiene.rs:15:18: note: in a call of `jumps!`
    15 |     'out: loop { jumps!() }
       |                  ^
-macro-hygiene.rs:7:41: error: mismatched types: expected `{integer}`, found `bool` [E0308]
+macro-hygiene.rs:7:39: error: no implementation for `{integer} + bool` [E0277]
     7 | macro_rules! adds { ($e:expr) => { $e + true }; }
-      |                                         ^
+      |                                       ^
 macro-hygiene.rs:16:5: note: in a call of `adds!` that this one led to
    16 |     nested!(1);
       |     ^

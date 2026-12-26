@@ -1,0 +1,28 @@
+vtest-expect exit=0
+xready3ready9
+after 3
+Ok(13)
+xready3ready9
+after 3
+Err("xready3ready9")
+after 2
+12
+after 0
+10
+after 3
+12
+block true ["y"]
+["y", "x"]
+moved true ["x"]
+["x", "y"]
+not run true []
+["y", "x"]
+body
+drop z
+drop temporary
+drop unnamed
+drop x
+after 0
+drop x
+drop unnamed
+1

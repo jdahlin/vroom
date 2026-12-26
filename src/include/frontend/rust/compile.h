@@ -45,6 +45,8 @@ struct CompileOptions {
     uint32_t edition = 2024;
     /* --cfg: each `name` or `name="value"`, and a NUL */
     std::string_view configuration;
+    /* -Zcrate-attr=: each `name(...)` of a #![name(...)], and a NUL */
+    std::string_view attributes;
     /* the crates compiled with it: each an ExternalOption's byte, what follows
        the option, and a NUL */
     std::string_view externals;
@@ -52,7 +54,11 @@ struct CompileOptions {
     bool is_library = false;
     /* --test: a program that runs the crate's #[test] functions */
     bool is_test = false;
-    bool is_msvc = false; /* cfg(target_env = "msvc") */
+    bool panic_aborts = false; /* -Cpanic=abort */
+    /* cfg!(debug_assertions), and whether arithmetic panics on overflow */
+    bool has_debug_assertions = false, checks_overflow = false;
+    bool checks_contracts = false; /* requires and ensures */
+    bool is_msvc = false;          /* cfg(target_env = "msvc") */
     int errfd = 2;
 };
 

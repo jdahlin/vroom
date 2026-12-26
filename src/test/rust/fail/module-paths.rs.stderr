@@ -28,7 +28,7 @@ module-paths.rs:29:11: error: cannot find value `absent` in this scope [E0425]
 module-paths.rs:30:11: error: failed to resolve: use of undeclared type or module `absent` [E0433]
    30 |     bank::absent::deeper();
       |           ^
-module-paths.rs:31:18: error: cannot find type `Lost` [E0412]
+module-paths.rs:31:18: error: cannot find type `Lost` in this scope [E0425]
    31 |     let x: bank::Lost = 1;
       |                  ^
 module-paths.rs:32:9: error: no method named `check` found for type `u8`: trait `Audited`, which has it, is not in scope [E0599]

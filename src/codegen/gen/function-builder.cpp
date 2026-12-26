@@ -1403,6 +1403,11 @@ Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
     return emit<vir::Op::Icmp>(code, a, b);
 }
 
+Value FunctionBuilder::select(Value condition, Value yes, Value no)
+{
+    return emit<vir::Op::Select>(yes.type, 0, condition, yes, no);
+}
+
 Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
 {
     vir::Type t = scalar_type(to);
@@ -1777,6 +1782,18 @@ Value FunctionBuilder::selects(Value selector, uint32_t type)
 {
     Value id = emit<vir::Op::Ehtypeid>(0, vir::SymbolRef{type});
     return compare(Compare::Eq, selector, id, true);
+}
+
+void FunctionBuilder::suspend(Label l, const Value *over, uint32_t count)
+{
+    /* (the slots as they are numbered: a pass before the split adds none) */
+    const uint32_t list = vir::extra_add(f, &count, 1);
+    for (uint32_t i = 0; i < count; i++) {
+        if (f->insns[over[i].id].op != vir::Op::Slotaddr)
+            VBUG("no slot ends at a suspend");
+        vir::extra_add(f, &f->insns[over[i].id].a, 1);
+    }
+    terminate(emit<vir::Op::Suspend>(0, l, vir::Extra{list}));
 }
 
 void FunctionBuilder::resume(Value exception)
@@ -2240,6 +2257,16 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     returns_twice.push_back(0);
     optimized_costs.push_back(UINT32_MAX);
     inline_costs.push_back(vir::inline_cost(&unit.functions.back()));
+}
+
+void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
+                                    uint32_t cost)
+{
+    const uint32_t at = by_symbol[s] - 1;
+    vir::function_store(&unit, at, f);
+    returns_twice[at] = 0;
+    optimized_costs[at] = cost;
+    inline_costs[at] = vir::inline_cost(&unit.functions[at]);
 }
 
 bool PrebuiltFunctions::stack_object(uint32_t s) const

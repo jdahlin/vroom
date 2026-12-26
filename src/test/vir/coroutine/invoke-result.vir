@@ -1,0 +1,74 @@
+; PASSES: coroutine-split
+; what an invoke gives is stored where it goes on, not behind the invoke; the address of a slot that
+; something else may have is an address in the frame, before and behind the suspend; an address computed
+; from it is made again, not kept
+vir 1
+target arm64-linux
+extern @make
+extern @keep
+extern @__gxx_personality_v0
+sig %f = (int) -> none
+sig %m = () -> int
+sig %k = (int, int) -> none
+func @f %f personality @__gxx_personality_v0 {
+  slot $0 size 32 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = ptradd $0, 8:i64
+  v2:i64 = invoke @make %m () -> b1 unwind b3
+b1:
+  call @keep %k ($0, v2)
+  suspend b2 []
+b2:
+  call @keep %k (v1, v2)
+  ret
+b3 lpad:
+  v3:multi = landingpad cleanup
+  v4:ptr = proj v3, 0
+  resume v4
+}
+; ---
+vir 1
+target arm64-linux
+extern @make
+extern @keep
+extern @__gxx_personality_v0
+sig %s0 = (int) -> none
+sig %s1 = () -> int
+sig %s2 = (int, int) -> none
+
+func @f %s0 personality @__gxx_personality_v0 {
+  slot $0 size 32 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.4u v0 align 4
+  switch v1, b1 [1: b4]
+b1:
+  v2:ptr = ptradd v0, 16
+  v3:ptr = ptradd v2, 8
+  v4:i64 = invoke @make %s1 () -> b2 unwind b3
+b2:
+  v5:ptr = ptradd v0, 48
+  store.8 v5, v4 align 8
+  v6:ptr = ptradd v0, 16
+  v7:ptr = ptradd v0, 48
+  v8:i64 = load.8u v7 align 8
+  call @keep %s2 (v6, v8)
+  store.4 v0, 1:i32 align 4
+  ret
+b3 lpad:
+  v9:multi = landingpad cleanup
+  v10:ptr = proj v9, 0
+  resume v10
+b4:
+  store.4 v0, 0:i32 align 4
+  br b5
+b5:
+  v11:ptr = ptradd v0, 16
+  v12:ptr = ptradd v11, 8
+  v13:ptr = ptradd v0, 48
+  v14:i64 = load.8u v13 align 8
+  call @keep %s2 (v12, v14)
+  ret
+}
+; coroutine @f: a frame of 56 bytes, aligned to 16

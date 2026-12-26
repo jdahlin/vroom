@@ -1,0 +1,12 @@
+vtest-expect exit=0
+9 36 14 10 41 (true, false) 3
+sides of 2
+sides of 2
+sides of 5
+sides of 5
+29
+sides of 1
+sides of 1
+4
+called
+8 true

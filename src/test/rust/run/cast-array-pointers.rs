@@ -30,4 +30,8 @@ fn main() {
     let small = none as *const u8;
     let wide: *const u64 = none;
     println!("{}", small.is_null() && wide.is_null());
+    let bytes = "a".as_ptr();
+    let other = bytes as *const _;
+    let signed: *const i8 = other;
+    println!("{}", unsafe { *signed });
 }

@@ -226,6 +226,7 @@ static bool ends_range(TokenKind kind, bool no_struct)
     case TokenKind::Comma:
     case TokenKind::Semicolon:
     case TokenKind::FatArrow:
+    case TokenKind::CloseGroup:
     case TokenKind::End:
         return true;
     case TokenKind::LeftBrace:
@@ -245,6 +246,14 @@ Expression *Parser::binary(uint32_t least)
     Expression *left = nullptr;
     if (!at(TokenKind::DotDot) && !at(TokenKind::DotDotEqual))
         left = unary();
+    left = operators(left, least);
+    depth--;
+    return left;
+}
+
+/* what goes on with left, by operators that bind as tightly as least */
+Expression *Parser::operators(Expression *left, uint32_t least)
+{
     for (;;) {
         Location where = current.at;
         if ((at(TokenKind::DotDot) || at(TokenKind::DotDotEqual)) &&
@@ -262,7 +271,7 @@ Expression *Parser::binary(uint32_t least)
             Expression *cast = make(Expression::Kind::Cast, where);
             advance();
             cast->left = left;
-            cast->annotation = type();
+            cast->annotation = type_in("cast expression types");
             left = cast;
             continue;
         }
@@ -290,7 +299,6 @@ Expression *Parser::binary(uint32_t least)
             next->precedence == precedence::Compare)
             fail("parentheses around a comparison");
     }
-    depth--;
     return left;
 }
 
@@ -315,8 +323,19 @@ Expression *Parser::unary()
     Location where = current.at;
     /* (`#[allow(..)] f()`: a condition may leave out only a whole element or
        statement, which read their attributes themselves) */
-    if (at(TokenKind::Hash) && attributes().is_left_out && !matching)
-        cannot_remove(where);
+    if (at(TokenKind::Hash)) {
+        const bool begins_fragment =
+            position && tokens[position - 1].kind == TokenKind::OpenGroup;
+        const Attributes given = attributes(Around::Expression);
+        if (!begins_fragment && !at(TokenKind::LeftBrace))
+            gate(where, "stmt_expr_attributes",
+                 "attributes on expressions are experimental");
+        if (given.is_tracked && !at(TokenKind::Async))
+            gate(where, "closure_track_caller",
+                 "`#[track_caller]` on closures is currently unstable");
+        if (given.is_left_out && !matching)
+            cannot_remove(where);
+    }
     if (at_box()) {
         advance();
         Expression *e = make(Expression::Kind::Box, where);
@@ -385,8 +404,11 @@ Expression *Parser::postfix(Expression *e)
             made->left = e;
             made->items = unit.pool.list(items);
             e = made;
-        } else if (take(TokenKind::LeftBracket)) {
+        } else if (at(TokenKind::LeftBracket)) {
+            const Location bracket = current.at;
+            advance();
             Expression *made = make(Expression::Kind::Index, e->at);
+            made->name_at = bracket;
             made->left = e;
             made->right = expression();
             expect(TokenKind::RightBracket);
@@ -421,8 +443,18 @@ Expression *Parser::postfix(Expression *e)
                     unsupported("`.0.name` without parentheses");
                     return e;
                 }
+            } else if (at(TokenKind::Match)) {
+                gate(current.at, "postfix_match",
+                     "postfix match is experimental");
+                made = match_expression(e);
             } else if (at(TokenKind::Await)) {
-                unsupported("`.await`");
+                made->kind = Expression::Kind::Await;
+                advance();
+            } else if (at_word("yield")) {
+                gate(current.at, "yield_expr", "yield syntax is experimental");
+                made->kind = Expression::Kind::Yield;
+                has_yield = true;
+                advance();
             } else {
                 PathSegment s = segment(true);
                 made->name = s.name;
@@ -459,7 +491,7 @@ Expression *Parser::struct_literal(Path *of)
                 e->left = expression(); /* the fields not named are its */
             break;
         }
-        const bool is_left_out = attributes().is_left_out;
+        const bool is_left_out = attributes(Around::Field).is_left_out;
         const bool was_matching = matching;
         matching = matching || is_left_out;
         FieldValue f;
@@ -486,39 +518,128 @@ Expression *Parser::struct_literal(Path *of)
     return e;
 }
 
-/* try { e } of core's files: crate::ops::Try::from_ok({ e }) */
+/* $crate::a::b of core's */
+Path *Parser::library_path(Location at,
+                           common::VspanRange<const char *const> names)
+{
+    auto *p = unit.pool.make<Path>();
+    p->at = at;
+    p->scope = scope;
+    p->macro_crate = unit.core;
+    p->is_made = true;
+    OwnedArray<PathSegment> segments;
+    segments.push_back({.name = unit.intern("crate"), .at = at});
+    for (const char *name : names)
+        segments.push_back({.name = unit.intern(name), .at = at});
+    p->segments = unit.pool.list(segments);
+    return p;
+}
+
+/* do yeet e: return FromResidual::from_residual(Yeet(e)) */
+Expression *Parser::yeet()
+{
+    static constexpr auto maker =
+        std::to_array<const char *>({"ops", "FromResidual", "from_residual"});
+    static constexpr auto residual =
+        std::to_array<const char *>({"ops", "Yeet"});
+    Expression *leaves = make(Expression::Kind::Return, current.at);
+    advance();
+    advance();
+    Expression *value = nullptr;
+    if (ends_range(current.kind, no_struct))
+        value = make(Expression::Kind::Tuple, leaves->at);
+    else
+        value = binary(precedence::Assign);
+    for (const auto &names :
+         {common::VspanRange<const char *const>(
+              residual.data(), residual.data() + residual.size()),
+          common::VspanRange<const char *const>(maker.data(),
+                                                maker.data() + maker.size())}) {
+        Expression *call = make(Expression::Kind::Call, leaves->at);
+        call->left = make(Expression::Kind::Path, leaves->at);
+        call->left->path = library_path(leaves->at, names);
+        call->items = unit.pool.list(&value, 1);
+        value = call;
+    }
+    leaves->left = value;
+    return leaves;
+}
+
+/* try { e }, as a labeled block that a `?` in it leaves:
+   core::ops::Try::from_output({ e }) */
+/* `try` with what is behind it */
+bool Parser::at_try_block(TokenKind behind) const
+{
+    return scope->edition > 2015 && at_word("try") && ahead(1).kind == behind;
+}
+
 Expression *Parser::try_block()
 {
     Expression *e = make(Expression::Kind::Call, current.at);
-    advance();
     Expression *f = make(Expression::Kind::Path, e->at);
-    f->path = unit.pool.make<Path>();
-    f->path->at = e->at;
-    f->path->scope = scope;
-    OwnedArray<PathSegment> segments;
-    for (const char *name : {"crate", "ops", "Try", "from_ok"}) {
-        PathSegment s;
-        s.name = unit.intern(name);
-        s.at = e->at;
-        segments.push_back(s);
-    }
-    f->path->segments = unit.pool.list(segments);
+    auto maker = std::to_array<const char *>({"ops", "Try", "from_ok"});
+    if (unit.has_newer_library)
+        maker[2] = "from_output";
+    f->path = library_path(e->at, {maker.data(), maker.data() + maker.size()});
     e->left = f;
     Expression *value = block_expression();
     e->items = unit.pool.list(&value, 1);
-    return e;
+    Expression *leaves = make(Expression::Kind::Break, e->at);
+    leaves->left = e;
+    leaves->is_try_block = true;
+    Expression *made = make(Expression::Kind::Loop, e->at);
+    made->is_labeled_block = made->is_try_block = true;
+    made->block = unit.pool.make<Block>();
+    made->block->at = e->at;
+    made->block->scope = value->block->scope;
+    made->block->tail = leaves;
+    return made;
 }
 
 Expression *Parser::path_expression()
 {
-    if (scope->in_core && at_word("try") &&
-        ahead(1).kind == TokenKind::LeftBrace)
+    if (at_try_block(TokenKind::LeftBrace) ||
+        (at_try_block(TokenKind::OpenGroup) &&
+         ahead(1).fragment == Fragment::Block)) {
+        gate(current.at, "try_blocks", "`try` expression is experimental");
+        advance();
         return try_block();
+    }
+    if (at_try_block(TokenKind::Identifier) && at_word_token(1, "bikeshed")) {
+        /* try bikeshed T { } */
+        gate(current.at, "try_blocks_heterogeneous",
+             "`try bikeshed` expression is experimental");
+        advance();
+        advance();
+        TypeSyntax *of = type();
+        return ascribed(try_block(), of);
+    }
+    if (at_word("become")) {
+        gate(current.at, "explicit_tail_calls",
+             "`become` expression is experimental");
+        /* (a call whose frame takes the place of this one's) */
+        Expression *leaves = make(Expression::Kind::Return, current.at);
+        advance();
+        leaves->left = binary(precedence::Assign);
+        return leaves;
+    }
+    if (at_word("yield")) {
+        gate(current.at, "yield_expr", "yield syntax is experimental");
+        return yield_expression();
+    }
+    if (at_coroutine_block())
+        return coroutine_expression();
+    if (at_word("do") && unit.is_named(ahead(1).name, "yeet")) {
+        gate(current.at, "yeet_expr", "`do yeet` expression is experimental");
+        return yeet();
+    }
     /* (`$p { x: 1 }` of a $p:path is no expression) */
     bool is_group = at(TokenKind::OpenGroup);
     Path *p = path(true);
     if (at_bang(0) && !p->of)
         return macro_expression(p);
+    if (!no_struct && !is_group && at(TokenKind::LeftBrace))
+        gate_qualified(*p);
     if (!no_struct && !is_group && take(TokenKind::LeftBrace))
         return struct_literal(p);
     Expression *e = make(Expression::Kind::Path, p->at);
@@ -555,7 +676,7 @@ Expression *Parser::parenthesized()
 /* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
 void Parser::element(OwnedArray<Expression *> &items)
 {
-    bool is_left_out = attributes().is_left_out;
+    bool is_left_out = attributes(Around::Expression).is_left_out;
     /* ($e:expr, if it is all of the element: with the attributes in it) */
     if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::Hash) {
         const Stream before = here();
@@ -565,7 +686,8 @@ void Parser::element(OwnedArray<Expression *> &items)
         go_back(before);
         if (is_all) {
             advance();
-            is_left_out = attributes().is_left_out || is_left_out;
+            is_left_out =
+                attributes(Around::Expression).is_left_out || is_left_out;
             go_back(before);
         }
     }
@@ -591,7 +713,7 @@ Expression *Parser::array()
         if (may_repeat && take(TokenKind::Semicolon)) {
             e->kind = Expression::Kind::Repeat;
             e->left = items[0];
-            e->right = expression();
+            e->right = constant_argument(false);
             break;
         }
         if (!take(TokenKind::Comma))
@@ -623,6 +745,7 @@ void Parser::match_of_if(Expression &e)
     arms.push_back({.pattern = e.left->pattern, .body = e.third});
     arms.push_back({.pattern = any, .body = e.right});
     e.kind = Expression::Kind::Match;
+    e.is_if = true;
     e.arms = unit.pool.list(arms);
     e.left = e.left->left;
     e.third = e.right = nullptr;
@@ -649,7 +772,7 @@ Expression *Parser::if_expression()
     }
     e->has_constant_block = constant_blocks != before;
     depth--;
-    if (scope->edition < 2024 && e->left &&
+    if (unit.edition_at(e->at, *scope) < 2024 && e->left &&
         e->left->kind == Expression::Kind::Let)
         match_of_if(*e);
     return e;
@@ -662,6 +785,10 @@ Expression *Parser::loop_expression(const Token &label)
         e->kind = Expression::Kind::While;
         e->left = condition();
     } else if (take(TokenKind::For)) {
+        if (at(TokenKind::Await))
+            gate(e->at, "async_for_loop", "`for await` loops are experimental");
+        if (take(TokenKind::Await))
+            return for_await(e, label);
         e->kind = Expression::Kind::For;
         e->pattern = pattern();
         expect(TokenKind::In);
@@ -673,7 +800,9 @@ Expression *Parser::loop_expression(const Token &label)
         leaves->name = label.name;
         leaves->name_at = label.at;
         leaves->left = make(Expression::Kind::Block, current.at);
+        leaves->is_labeled_block = true;
         leaves->left->block = block();
+        leaves->left->block->is_labeled = true;
         e->is_labeled_block = true;
         e->block = unit.pool.make<Block>();
         e->block->at = e->at;
@@ -688,14 +817,38 @@ Expression *Parser::loop_expression(const Token &label)
     e->name = label.name;
     e->name_at = label.at;
     e->block = block();
+    if (at(TokenKind::Else)) {
+        const char *word = "loop";
+        if (e->kind == Expression::Kind::While)
+            word = "while";
+        else if (e->kind == Expression::Kind::For)
+            word = "for";
+        unit.error(current.at, nullptr, "`%s...else` loops are not supported",
+                   word);
+        advance();
+        block();
+    }
     return e;
 }
 
-Expression *Parser::match_expression()
+/* of: `of.match { ... }` */
+/* loop {}: what is behind a pattern that nothing matches */
+Expression *Parser::endless(Location where)
+{
+    Expression *e = make(Expression::Kind::Loop, where);
+    e->block = unit.pool.make<Block>();
+    e->block->at = where;
+    e->block->scope = scope;
+    return e;
+}
+
+Expression *Parser::match_expression(Expression *of)
 {
     Expression *e = make(Expression::Kind::Match, current.at);
     advance();
-    e->left = expression_before_block();
+    e->left = of;
+    if (!of)
+        e->left = expression_before_block();
     if (matching && at(TokenKind::LeftBrace)) {
         skip_tree();
         return e;
@@ -703,28 +856,27 @@ Expression *Parser::match_expression()
     expect(TokenKind::LeftBrace);
     OwnedArray<Arm> arms;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
-        Attributes given = attributes();
+        Attributes given = attributes(Around::Arm);
         const bool was_matching = matching;
         matching = matching || given.is_left_out;
         Arm arm;
         arm.pattern = pattern();
-        if (take(TokenKind::If))
-            arm.guard = condition();
-        expect(TokenKind::FatArrow);
-        bool braced = at(TokenKind::LeftBrace);
-        if (braced) {
-            arm.body = block_expression();
-            braced = at(TokenKind::Comma) || at(TokenKind::RightBrace) ||
-                     (!at(TokenKind::Dot) && !at(TokenKind::Question));
-            if (!braced)
-                arm.body = postfix(arm.body);
+        if (take(TokenKind::If)) {
+            arm.guard = expression();
+            arm.guard->ends_temporaries = true;
+        }
+        bool is_complete = false;
+        if (!at(TokenKind::FatArrow) && matches_nothing(*arm.pattern)) {
+            arm.body = endless(arm.pattern->at);
         } else {
-            arm.body = expression();
+            expect(TokenKind::FatArrow);
+            arm.body = statement_expression(is_complete);
         }
         matching = was_matching;
         if (!given.is_left_out)
             arms.push_back(arm);
-        if (!take(TokenKind::Comma) && !braced && !at(TokenKind::RightBrace))
+        if (!take(TokenKind::Comma) && !is_complete &&
+            !at(TokenKind::RightBrace))
             fail(",");
     }
     expect(TokenKind::RightBrace);
@@ -754,8 +906,20 @@ Expression *Parser::jump()
         e->name_at = current.at;
         advance();
     }
+    /* (`if return { }` lacks its block: the braces are what is returned) */
+    const bool ends_at_brace = no_struct && e->kind != Expression::Kind::Return;
     if (e->kind != Expression::Kind::Continue &&
-        !ends_range(current.kind, no_struct))
+        !ends_range(current.kind, ends_at_brace))
+        e->left = binary(precedence::Assign);
+    return e;
+}
+
+Expression *Parser::yield_expression()
+{
+    Expression *e = make(Expression::Kind::Yield, current.at);
+    advance();
+    has_yield = true;
+    if (!ends_range(current.kind, no_struct))
         e->left = binary(precedence::Assign);
     return e;
 }
@@ -769,29 +933,57 @@ Expression *Parser::closure()
         return e;
     }
     depth++;
-    e->is_move = take(TokenKind::Move);
+    const bool is_coroutine = is_coroutine_next, had_yield = has_yield;
+    is_coroutine_next = has_yield = false;
+    /* for<'a> |x: &'a u8| -> ...; `use ||`, whose captures are its own too */
+    if (at(TokenKind::For))
+        gate(current.at, "closure_lifetime_binder",
+             "`for<...>` binders for closures are experimental");
+    e->has_binder = at(TokenKind::For);
+    higher_ranked();
+    e->binder = last_binder;
+    if (at(TokenKind::Use))
+        gate(current.at, "ergonomic_clones",
+             "ergonomic clones are experimental");
+    e->is_move = take(TokenKind::Move) || take(TokenKind::Use);
     OwnedArray<Parameter> parameters;
+    /* (`move(a)` is one to a macro only) */
+    if (e->is_move && matching && at(TokenKind::LeftParenthesis)) {
+        skip_tree();
+        depth--;
+        return e;
+    }
     if (!take(TokenKind::OrOr)) {
         expect(TokenKind::Or);
         while (!at(TokenKind::Or) && !at(TokenKind::End)) {
+            const bool is_left_out = attributes(Around::Parameter).is_left_out;
             Parameter p;
             p.pattern = pattern_alternative();
             if (take(TokenKind::Colon))
-                p.type = type();
-            parameters.push_back(p);
+                p.type = type_in("closure parameters");
+            if (!is_left_out)
+                parameters.push_back(p);
             if (!take(TokenKind::Comma))
                 break;
         }
-        expect(TokenKind::Or);
+        /* |a: i32|| b */
+        if (at(TokenKind::OrOr))
+            split(TokenKind::Or);
+        else
+            expect(TokenKind::Or);
     }
     e->parameters = unit.pool.list(parameters);
     if (take(TokenKind::Arrow)) {
-        e->annotation = type();
+        may_be_never = true;
+        e->annotation = type_in("closure return types");
         e->left = block_expression();
     } else {
         e->left = binary(precedence::Assign);
     }
     e->left->ends_temporaries = true;
+    if (is_coroutine || has_yield)
+        e->coroutine = Coroutine::Yielding;
+    has_yield = had_yield;
     depth--;
     return e;
 }
@@ -837,6 +1029,7 @@ static List<uint8_t> float_text(Unit &unit, const Token &t)
 Expression *Parser::primary()
 {
     Expression *e = make(Expression::Kind::Integer, current.at);
+    e->may_overflow = allows_overflow;
     switch (current.kind) {
     case TokenKind::Integer:
     case TokenKind::Byte:
@@ -858,6 +1051,19 @@ Expression *Parser::primary()
     case TokenKind::Unsafe:
         return block_expression();
     case TokenKind::Const: {
+        /* (one that a constant may call) */
+        const TokenKind after = ahead(1).kind;
+        if (after == TokenKind::Move || after == TokenKind::Or ||
+            after == TokenKind::OrOr || after == TokenKind::Use) {
+            gate(current.at, "const_closures",
+                 "const closures are experimental");
+            advance();
+            gate(current.at, "const_closures",
+                 "const closures are experimental");
+            Expression *made = closure();
+            made->is_constant = true;
+            return made;
+        }
         Expression *constant = make(Expression::Kind::Constant, current.at);
         advance();
         constant_blocks++;
@@ -867,9 +1073,12 @@ Expression *Parser::primary()
     case TokenKind::If:
         return if_expression();
     case TokenKind::Match:
-        return match_expression();
-    case TokenKind::While:
+        return match_expression(nullptr);
     case TokenKind::For:
+        if (at_closure_binder())
+            return closure();
+        return loop_expression({});
+    case TokenKind::While:
     case TokenKind::Loop:
         return loop_expression({});
     case TokenKind::Lifetime: {
@@ -885,7 +1094,16 @@ Expression *Parser::primary()
     case TokenKind::Or:
     case TokenKind::OrOr:
     case TokenKind::Move:
+    case TokenKind::Use:
         return closure();
+    case TokenKind::Async:
+        return coroutine_expression();
+    case TokenKind::Static: {
+        advance();
+        Expression *made = closure();
+        made->is_static = true;
+        return made;
+    }
     case TokenKind::Identifier:
     case TokenKind::PathSeparator:
     case TokenKind::Crate:
@@ -964,6 +1182,8 @@ Block *Parser::block()
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
     b->scope->edition = scope->edition;
+    b->scope->function = body_of;
+    body_of = nullptr;
     scope = b->scope;
     const MacroRules *outside = textual;
     bool saved = no_struct;
@@ -975,7 +1195,8 @@ Block *Parser::block()
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
         statement(statements, b->tail);
     expect(TokenKind::RightBrace);
-    if (b->tail && scope->edition >= 2024)
+    b->ends_tail = unit.edition_at(b->at, *scope) >= 2024;
+    if (b->tail && b->ends_tail)
         b->tail->ends_temporaries = true;
     no_struct = saved;
     scope = scope->parent;
@@ -991,15 +1212,31 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     s.at = current.at;
     advance();
     s.pattern = pattern();
-    if (take(TokenKind::Colon))
-        s.annotation = type();
+    if (take(TokenKind::Colon)) {
+        const char *where = "the type of variable bindings";
+        if (!matching &&
+            unit.has_feature(*scope->root(), "impl_trait_in_bindings"))
+            where = nullptr;
+        const bool was_variable = std::exchange(is_variable_type, true);
+        s.annotation = type_in(where);
+        is_variable_type = was_variable;
+    }
     if (take(TokenKind::Equal))
         s.value = expression();
-    if (s.value && take(TokenKind::Else))
+    if (s.value && at(TokenKind::Else)) {
+        if (position && tokens[position - 1].kind == TokenKind::RightBrace)
+            unit.error(tokens[position - 1].at, nullptr,
+                       "right curly brace `}` before `else` in a `let...else` "
+                       "statement not allowed");
+        advance();
         s.otherwise = block();
+    }
     s.has_semicolon = true;
     expect(TokenKind::Semicolon);
     out.push_back(s);
+    if (matches_nothing(*s.pattern))
+        out.push_back(
+            {.value = endless(s.at), .has_semicolon = true, .at = s.at});
 }
 
 /* `{ 1 } #[cfg(...)] { 2 }`: behind what is left out, the block's end is that
@@ -1019,8 +1256,27 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 {
     if (take(TokenKind::Semicolon))
         return;
-    Attributes given = attributes();
+    Attributes given = attributes(Around::Block);
     size_t before = out.size();
+    if (at(TokenKind::Super) && ahead(1).kind == TokenKind::Let) {
+        gate(current.at, "super_let", "`super let` is experimental");
+        advance();
+        let_statement(out);
+        if (!out.empty() && !failed)
+            out[out.size() - 1].is_super = true;
+        if (given.is_left_out)
+            out.resize(before);
+        return;
+    }
+    if (given.macro.macro && !given.is_left_out && !matching) {
+        Stream outside;
+        if (!enter_attribute(given, given.macro, outside))
+            return;
+        while (!at(TokenKind::End))
+            statement(out, tail);
+        leave(outside);
+        return;
+    }
     if (at_item()) {
         if (!scope->number)
             scope->number = ++unit.blocks_numbered;
@@ -1033,6 +1289,15 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
             out.push_back(s);
         if (given.is_left_out)
             last_is_tail(out, tail);
+        for (const AttributeMacro &by : given.derived_by) {
+            Stream outside;
+            if (given.is_left_out || matching ||
+                !enter_attribute(given, by, outside))
+                return;
+            while (!at(TokenKind::End))
+                statement(out, tail);
+            leave(outside);
+        }
         return;
     }
     bool was_matching = matching;
@@ -1067,6 +1332,14 @@ static bool starts_with_block(TokenKind first)
     }
 }
 
+/* for<'a>, whose names are a closure's */
+bool Parser::at_closure_binder() const
+{
+    const TokenKind behind = ahead(2).kind;
+    return at(TokenKind::For) && ahead(1).kind == TokenKind::Less &&
+           (behind == TokenKind::Lifetime || behind == TokenKind::Greater);
+}
+
 /* whether the group here has no more in it than what a primary() reads */
 bool Parser::is_one_primary()
 {
@@ -1081,11 +1354,12 @@ bool Parser::is_one_primary()
     return is_all;
 }
 
-void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+/* a statement's expression or a match arm's; it is complete, nothing has to
+   be behind it, if it is block-like */
+Expression *Parser::statement_expression(bool &is_complete)
 {
-    Statement s;
-    s.at = current.at;
-    bool starts_block = starts_with_block(current.kind);
+    bool starts_block =
+        starts_with_block(current.kind) || at_try_block(TokenKind::LeftBrace);
     /* ($e:expr too, if a block is all it is) */
     if (at(TokenKind::OpenGroup) && (current.fragment == Fragment::Block ||
                                      current.fragment == Fragment::Expression))
@@ -1093,18 +1367,30 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     /* reference.statements.expression: a block-like expression is a statement
        of its own, `*x` after it another one; only a . or ? goes on with it */
     if (starts_block) {
-        s.value = primary();
+        Expression *made = primary();
         if (at(TokenKind::Dot) || at(TokenKind::Question))
-            s.value = postfix(s.value);
-    } else {
-        s.value = expression();
+            made = postfix(made);
+        is_complete = is_block_like(*made);
+        if (is_complete)
+            return made;
+        return operators(made, precedence::Assign);
     }
-    if (at(TokenKind::RightBrace) || at(TokenKind::End)) {
+    return expression();
+}
+
+void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
+{
+    Statement s;
+    s.at = current.at;
+    bool is_complete = false;
+    s.value = statement_expression(is_complete);
+    /* (a contract's condition is in parentheses) */
+    if (closes(current.kind) || at(TokenKind::End)) {
         tail = s.value;
         return;
     }
     s.has_semicolon = take(TokenKind::Semicolon);
-    if (!s.has_semicolon && !(starts_block && is_block_like(*s.value)))
+    if (!s.has_semicolon && !is_complete)
         fail(";");
     out.push_back(s);
 }

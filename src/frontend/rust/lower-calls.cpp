@@ -16,7 +16,8 @@ namespace rust
 /* unnamed: the arguments for a variadic function's ... */
 Value FunctionLowering::call(Value callee, List<Type *> parameters,
                              Type *returned, const Value *arguments, Value into,
-                             const OwnedArray<Expression *> *unnamed)
+                             const OwnedArray<Expression *> *unnamed,
+                             bool may_panic)
 {
     Signature signature;
     OwnedArray<Value> pieces;
@@ -65,10 +66,13 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     if (crate.object.is_windows())
         signature.microsoft();
     auto count = pieces.size();
+    if (may_panic)
+        b.unwind_to(unwinds_to());
     if (returned_form == Form::Memory) {
         std::array<Value, 4> results;
         b.call(callee, signature, pieces.data(), count, &result_passing,
                results.data());
+        b.unwind_to({});
         if (result_passing.kind == Passing::Kind::Registers)
             b.store_pieces(result_passing, into,
                            program.layout_of(returned).align, results.data());
@@ -76,10 +80,13 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     }
     if (returned_form == Form::Scalar) {
         Scalar s = scalar_of(*returned);
-        return b.from_piece(
-            b.call(callee, signature, pieces.data(), count, s, true), s);
+        const Value made =
+            b.call(callee, signature, pieces.data(), count, s, true);
+        b.unwind_to({});
+        return b.from_piece(made, s);
     }
     b.call(callee, signature, pieces.data(), count, Scalar::I32, false);
+    b.unwind_to({});
     if (returned->is(Type::Kind::Never))
         b.trap();
     return {};
@@ -90,29 +97,38 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
 {
     if (definition->function->intrinsic != Intrinsic::None)
         return intrinsic(definition, arguments, into);
-    if (definition->function->trait &&
+    if (definition->function->trait && !definition->function->is_final &&
         definition->arguments[0]->is(Type::Kind::Object) &&
         program.object_ref(definition->arguments[0],
                            *definition->function->trait))
         return call_dispatched(definition, arguments, into);
     if (definition->function->trait &&
-        definition->function->trait->marker == Marker::Callable &&
+        (definition->function->trait->marker == Marker::Callable ||
+         definition->function->trait->marker == Marker::AsyncCallable) &&
         !program.implementation_of(definition)) {
         std::array<Value, 2> given = {arguments[0], arguments[1]};
         if (program.takes_value(*definition->function)) {
             Type *of = definition->arguments[0];
             given[0] = spill(of, given[0]);
             if (form_of(of) == Form::Nothing)
-                given[0] = b.slot(1, 1);
+                given[0] = make_slot(1, 1);
         }
         const SignatureTypes own = program.callable_signature(definition);
         return call(b.symbol_address(crate.callable_symbol(definition)),
                     own.parameters, own.result, given.data(), into, nullptr);
     }
     SignatureTypes signature = program.lowered_signature(definition);
-    return call(b.symbol_address(crate.function_symbol(definition)),
-                signature.parameters, signature.result, arguments, into,
-                nullptr);
+    const Value callee = b.symbol_address(crate.called_symbol(definition));
+    if (!program.is_tracked(definition))
+        return call(callee, signature.parameters, signature.result, arguments,
+                    into, nullptr, definition->function->may_unwind());
+    OwnedArray<Value> given;
+    for (uint32_t i = 0; i < signature.parameters.count; i++)
+        given.push_back(arguments[i]);
+    given.push_back(location());
+    return call(callee, with_location(program, signature.parameters),
+                signature.result, given.data(), into, nullptr,
+                definition->function->may_unwind());
 }
 
 Value FunctionLowering::call_prelude(const char *name, const Value *arguments,
@@ -150,11 +166,14 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
         hold(*e, t, at.address);
     evaluate_arguments(*e, e->items, arguments);
     consume(first);
-    Value made =
+    /* (one that is called once drops itself) */
+    const size_t callee = scheduled.size();
+    if (is_moved && t->closure->use != Use::Move)
+        own(t, at.address);
+    const Value made =
         call(b.symbol_address(crate.closure_symbol(t)), signature.parameters,
              signature.result, arguments.data(), into, nullptr);
-    if (is_moved && t->closure->use != Use::Move)
-        drop_at(t, at.address);
+    end_scope(callee);
     return made;
 }
 
@@ -191,6 +210,8 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         trait = program.call_mutable_trait;
     else if (e->calls_by == Use::Move)
         trait = program.call_trait;
+    if (e->async_call)
+        trait = e->async_call;
     OwnedArray<Type *> elements;
     for (const Expression *item : e->items)
         elements.push_back(used_type(item));
@@ -219,8 +240,18 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     const std::array<Type *, 2> of = {t, tuple};
     Type *called =
         types.definition(trait->functions[0], unit.pool.list(of.data(), 2));
+    if (e->async_call && !program.implementation_of(called))
+        return call_function(called, arguments.data(), into);
     if (!t->is(Type::Kind::Object))
         called = program.implementation_of(called);
+    /* (core's `impl FnMut for &mut Drain`: what is called is the reference) */
+    if (!called && e->peeled) {
+        Type *reference = types.reference(t, e->calls_by == Use::Write);
+        arguments[0] = spill(reference, reference_to(at, {}));
+        const std::array<Type *, 2> by = {reference, tuple};
+        called = program.implementation_of(types.definition(
+            trait->functions[0], unit.pool.list(by.data(), 2)));
+    }
     VCHECK(called);
     return call_function(called, arguments.data(), into);
 }
@@ -229,8 +260,10 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
 Value FunctionLowering::evaluate_closure(Expression *e, Value into)
 {
     Type *t = e->type;
+    if (makes_once && e->has_parameters_of && t->closure->outer == instance)
+        t = instance->closure->once;
     crate.closure_symbol(t);
-    if (t->closure->captures.empty())
+    if (t->closure->captures.empty() && !t->is_coroutine())
         return {};
     if (!into.id)
         into = slot_of(t);
@@ -248,6 +281,10 @@ Value FunctionLowering::evaluate_closure(Expression *e, Value into)
         if (!capture.is_reference && program.needs_drop(capture.type))
             moved_from(owned_capture(capture, false));
     }
+    if (t->is_coroutine())
+        store_scalar(t->closure->state_scalar,
+                     b.offset(into, static_cast<int64_t>(c.state)),
+                     b.integer(vir::Type::I32, 0));
     return into;
 }
 
@@ -287,6 +324,43 @@ Value FunctionLowering::held_reference(const Expression &e, uint32_t peeled)
 {
     if (const Local *held = held_place(e, peeled))
         return reference_to(held_at(*held), {});
+    return {};
+}
+
+Value FunctionLowering::captured_whole(const Expression &e)
+{
+    if (!captured || !e.is_whole())
+        return {};
+    OwnedArray<PlaceStep> steps;
+    Local *local = place_of(program, e, 0, steps);
+    uint32_t used = 0;
+    if (!local || capture_of(local, steps.data(), steps.size(), used))
+        return {};
+    for (const Capture &c : *captured) {
+        used = 0;
+        while (c.local == local && used < c.steps.count &&
+               used < steps.size() && c.steps[used].leads_as(steps[used]))
+            used++;
+        if (c.local != local || used != steps.size())
+            continue;
+        Type *t = TypeTable::known(e.type);
+        int64_t offset = 0;
+        bool is_beside = true;
+        for (; used < c.steps.count; used++) {
+            is_beside = is_beside && !c.steps[used].is_dereference;
+            if (is_beside)
+                offset +=
+                    static_cast<int64_t>(program.layout_of(t)
+                                             .variants[0][c.steps[used].field]
+                                             .offset);
+            t = TypeTable::known(c.steps[used].type);
+        }
+        if (is_beside)
+            return b.offset(held_at(*c.held).address, -offset);
+    }
+    /* (the pattern asks nothing of it: any address does) */
+    if (local->slot_of != self)
+        static_cast<void>(local_slot(local));
     return {};
 }
 
@@ -352,6 +426,8 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     if (e->variant)
         return evaluate_parts(e, into);
     if (!e->callee) {
+        if (e->async_call)
+            return call_callable(e, into);
         const Type *t = e->left->type;
         for (uint32_t i = 0; i < e->peeled; i++)
             t = t->element;
@@ -379,7 +455,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         if (t->convention.is_variadic)
             rest = &unnamed;
         return call(callee, t->arguments, t->element, arguments.data(), into,
-                    rest);
+                    rest, !t->convention.is_c || t->convention.is_unwinding);
     }
     const Function &f = *e->callee->function;
     if (!crate.has_good_immediate(*e->callee)) {
@@ -387,24 +463,30 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         return anything(e->type, into);
     }
     const size_t first = scheduled.size();
+    const uint64_t since = slots_made;
     const uint32_t named = std::min(e->items.count, f.parameters.count);
     evaluate_arguments(*e, {.items = e->items.items, .count = named},
                        arguments);
     consume(first);
     for (uint32_t i = named; i < e->items.count; i++)
         unnamed.push_back(e->items[i]);
-    if (!f.is_variadic)
-        return call_function(e->callee, arguments.data(), into);
+    calling = e->at;
+    if (!f.is_variadic) {
+        const Value made = call_function(e->callee, arguments.data(), into);
+        release_arguments(since, e->callee, arguments, made);
+        return made;
+    }
     SignatureTypes signature = program.lowered_signature(e->callee);
     return call(b.symbol_address(crate.function_symbol(e->callee)),
                 signature.parameters, signature.result, arguments.data(), into,
-                &unnamed);
+                &unnamed, false);
 }
 
 Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 {
     OwnedArray<Value> arguments;
     const size_t first = scheduled.size();
+    const uint64_t since = slots_made;
     if (!e->borrows && !e->peeled) {
         arguments.push_back(evaluate(e->left));
         hold(*e, used_type(e->left), arguments[0]);
@@ -439,7 +521,10 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
     }
     evaluate_arguments(*e, e->items, arguments);
     consume(first);
-    return call_function(e->callee, arguments.data(), into);
+    calling = e->at;
+    const Value made = call_function(e->callee, arguments.data(), into);
+    release_arguments(since, e->callee, arguments, made);
+    return made;
 }
 
 /* ---- intrinsics ---- */
@@ -448,8 +533,14 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 Value FunctionLowering::call_generic(const char *name, Type *definition,
                                      const Value *arguments, Value into)
 {
+    return call_generic_of(name, program.signature_of(definition).result,
+                           arguments, into);
+}
+
+Value FunctionLowering::call_generic_of(const char *name, Type *t,
+                                        const Value *arguments, Value into)
+{
     Function *f = program.prelude_function(name);
-    Type *t = program.signature_of(definition).result;
     return call_function(types.definition(f, unit.pool.list(&t, 1)), arguments,
                          into);
 }
@@ -472,6 +563,34 @@ Value FunctionLowering::overflowing(Binary op, Type *definition,
                  b.offset(into, static_cast<int64_t>(fields[1].offset)),
                  overflows);
     return into;
+}
+
+/* core's rotate_left(x, n), whose n is a u32 since 1.80 */
+Value FunctionLowering::rotated(const char *name, Type *definition,
+                                const Value *arguments)
+{
+    Type *t = definition->arguments[0];
+    const std::array<Value, 2> given = {
+        arguments[0],
+        convert_number(arguments[1],
+                       program.signature_of(definition).parameters[1], t)};
+    return call_generic(name, definition, given.data(), {});
+}
+
+/* |x| of a float, without its sign's bit */
+Value FunctionLowering::absolute(Type *t, Value x)
+{
+    constexpr uint32_t single = 32;
+    Scalar s = Scalar::U64;
+    int64_t mask = INT64_MAX;
+    if (t->bits == single) {
+        s = Scalar::U32;
+        mask = INT32_MAX;
+    }
+    const Value at = spill(t, x);
+    const Value bits = load_scalar(s, at);
+    store_scalar(s, at, combine(Binary::And, bits, b.integer(bits.type, mask)));
+    return load(t, at);
 }
 
 Value FunctionLowering::swap_bytes(Type *t, Value x)
@@ -563,6 +682,49 @@ Value FunctionLowering::instruction(const Type &definition,
     return into;
 }
 
+/* C's memcmp */
+Value FunctionLowering::compare_bytes(Value x, Value y, Value size)
+{
+    Signature signature;
+    signature.result(Scalar::I32);
+    signature.parameter(Scalar::Ptr);
+    signature.parameter(Scalar::Ptr);
+    signature.parameter(Scalar::U64);
+    if (crate.object.is_windows())
+        signature.microsoft();
+    const std::array<Value, 3> pieces = {x, y, size};
+    return b.call(b.symbol_address(crate.c_function("memcmp")), signature,
+                  pieces.data(), 3, Scalar::I32, true);
+}
+
+/* core's intrinsics that take a pointer apart, or make one */
+Value FunctionLowering::pointer_parts(Type *definition, const Value *arguments,
+                                      Value into)
+{
+    Type *t = definition->arguments[0];
+    Type *made = program.signature_of(definition).result;
+    if (definition->function->intrinsic == Intrinsic::Metadata) {
+        if (!program.unsized_tail(t))
+            return {};
+        if (!into.id)
+            into = slot_of(made);
+        store_scalar(Scalar::U64, into, open_fat(arguments[0]).length);
+        return load(made, into);
+    }
+    if (definition->function->intrinsic == Intrinsic::JoinPointer) {
+        if (!program.unsized_tail(t->element))
+            return arguments[0];
+        return make_fat(arguments[0],
+                        load_scalar(Scalar::U64, spill(definition->arguments[2],
+                                                       arguments[1])),
+                        into);
+    }
+    const Value bytes =
+        combine(Binary::Mul, arguments[1],
+                size_constant(program.layout_of(t->element).size));
+    return b.offset(open_fat(arguments[0]).address, bytes);
+}
+
 Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                   Value into)
 {
@@ -570,6 +732,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     if (!definition->arguments.empty())
         t = definition->arguments[0];
     const Layout &layout = program.layout_of(t);
+    const SignatureTypes signature_types = program.signature_of(definition);
     switch (definition->function->intrinsic) {
     case Intrinsic::WrappingAdd:
         return integer_arithmetic(Binary::Add, t, arguments[0], arguments[1],
@@ -600,6 +763,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::AtomicGreater:
     case Intrinsic::AtomicFence:
         return atomic(definition, arguments, into);
+    case Intrinsic::Lanes:
+        return lanes_intrinsic(definition, arguments, into);
     case Intrinsic::Instruction:
         return instruction(*definition, arguments, into);
     case Intrinsic::Splat: {
@@ -621,19 +786,19 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return integer_arithmetic(Binary::Rem, t, arguments[0], arguments[1],
                                   nullptr);
     case Intrinsic::ShiftLeft:
-        return shift(Operator::ShiftLeft, t, arguments[0], arguments[1], t,
-                     definition->function->at);
+        return shift(Operator::ShiftLeft, t, arguments[0], arguments[1],
+                     signature_types.parameters[1]);
     case Intrinsic::ShiftRight:
-        return shift(Operator::ShiftRight, t, arguments[0], arguments[1], t,
-                     definition->function->at);
+        return shift(Operator::ShiftRight, t, arguments[0], arguments[1],
+                     signature_types.parameters[1]);
     case Intrinsic::Convert:
         return convert_number(arguments[0], t, definition->arguments[1]);
     case Intrinsic::SwapBytes:
         return swap_bytes(t, arguments[0]);
     case Intrinsic::RotateLeft:
-        return call_generic("__rotate_left", definition, arguments, into);
+        return rotated("__rotate_left", definition, arguments);
     case Intrinsic::RotateRight:
-        return call_generic("__rotate_right", definition, arguments, into);
+        return rotated("__rotate_right", definition, arguments);
     case Intrinsic::SaturatingAdd:
         return call_generic("__saturating_add", definition, arguments, into);
     case Intrinsic::SaturatingSubtract:
@@ -647,6 +812,10 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::CountOnes:
     case Intrinsic::LeadingZeros:
     case Intrinsic::TrailingZeros:
+        if (!t->is(Type::Kind::Integer)) {
+            static_cast<void>(refuse_intrinsic("expected basic integer type"));
+            return anything(signature_types.result, into);
+        }
         /* (core's are of the type counted in) */
         return convert_number(
             count_bits(definition->function->intrinsic, t, arguments[0]),
@@ -663,6 +832,14 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return open_fat(arguments[0]).address;
     case Intrinsic::MakeSlice:
         return make_fat(arguments[0], arguments[1], into);
+    case Intrinsic::Reinterpret: {
+        Type *to = definition->arguments[1];
+        if (program.layout_of(to).size > layout.size)
+            return anything(to, into);
+        return load(to, spill(t, arguments[0]));
+    }
+    case Intrinsic::FunctionAddress:
+        return arguments[0];
     case Intrinsic::Transmute: {
         Type *to = definition->arguments[1];
         if (program.layout_of(to).size != layout.size) {
@@ -673,8 +850,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return load(to, spill(t, arguments[0]));
     }
     case Intrinsic::Offset: {
-        Value bytes = b.binary(Binary::Mul, arguments[1],
-                               size_constant(layout.size), false, false);
+        /* (offset<Ptr, Delta> since 1.71) */
+        uint64_t size = layout.size;
+        if (definition->arguments.count > 1)
+            size = program.layout_of(t->element).size;
+        Value bytes = b.binary(Binary::Mul, arguments[1], size_constant(size),
+                               false, false);
         return b.offset(arguments[0], bytes);
     }
     case Intrinsic::EqualParts:
@@ -702,15 +883,96 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return extent.size;
         return extent.align;
     }
+    case Intrinsic::TableSize:
+        return table_word(Scalar::U64, arguments[0], 1);
+    case Intrinsic::TableAlign:
+        return table_word(Scalar::U64, arguments[0], 2);
+    case Intrinsic::Metadata:
+    case Intrinsic::JoinPointer:
+    case Intrinsic::ElementPointer:
+        return pointer_parts(definition, arguments, into);
+    case Intrinsic::Select: {
+        Type *chosen = TypeTable::known(definition->arguments[2]);
+        if (chosen->is(Type::Kind::Definition)) {
+            OwnedArray<Value> fields;
+            const List<FieldLayout> &parts = layout.variants[0];
+            for (const FieldLayout &part : parts)
+                fields.push_back(load(
+                    part.type,
+                    b.offset(arguments[0], static_cast<int64_t>(part.offset))));
+            crate.has_other_in_constant(chosen, definition->arguments[1]);
+            return call_function(chosen, fields.data(), into);
+        }
+        const std::array<Type *, 2> of = {definition->arguments[2], t};
+        Type *called = program.implementation_of(types.definition(
+            program.call_trait->functions[0], unit.pool.list(of.data(), 2)));
+        VCHECK(called);
+        const std::array<Value, 2> given = {arguments[2], arguments[0]};
+        return call_function(called, given.data(), into);
+    }
+    case Intrinsic::CompareBytes:
+        return compare_bytes(arguments[0], arguments[1], arguments[2]);
+    case Intrinsic::BytesEqual:
+        return b.compare(Compare::Eq,
+                         compare_bytes(arguments[0], arguments[1],
+                                       size_constant(layout.size)),
+                         b.integer(vir::Type::I32, 0), false);
+    case Intrinsic::ThreeWay: {
+        /* (Less is -1, Equal 0, Greater 1) */
+        Type *ordering = program.signature_of(definition).result;
+        if (!into.id)
+            into = slot_of(ordering);
+        const Value above =
+            compare_numbers(Compare::Gt, t, arguments[0], arguments[1]);
+        const Value below =
+            compare_numbers(Compare::Lt, t, arguments[0], arguments[1]);
+        store_scalar(Scalar::I8, into, combine(Binary::Sub, above, below));
+        return load(ordering, into);
+    }
+    case Intrinsic::CatchUnwind:
+        return catch_unwind(definition, arguments);
+    case Intrinsic::TheAllocator:
+        return static_address(*unit.allocator);
+    case Intrinsic::CallerLocation:
+        return location();
+    case Intrinsic::ChecksOn:
+        return b.integer(vir::Type::I32,
+                         static_cast<int64_t>(unit.has_debug_assertions));
     case Intrinsic::DropInPlace:
         drop_at(t, arguments[0]);
         return {};
     case Intrinsic::NeedsDrop:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(program.needs_drop(t)));
-    case Intrinsic::TypeNumber:
-        return b.integer(vir::Type::I64,
-                         std::bit_cast<int64_t>(type_number(program, t)));
+    case Intrinsic::Absolute:
+        return absolute(t, arguments[0]);
+    case Intrinsic::TypeNumber: {
+        const Value number = b.integer(
+            vir::Type::I64, std::bit_cast<int64_t>(type_number(program, t)));
+        /* (1.97's is a struct of 128 bits) */
+        if (!signature_types.result->is(Type::Kind::Adt))
+            return number;
+        if (!into.id)
+            into = slot_of(signature_types.result);
+        store_scalar(Scalar::U64, into, number);
+        store_scalar(Scalar::U64, b.offset(into, int64_t{8}), number);
+        return load(signature_types.result, into);
+    }
+    case Intrinsic::TypeName: {
+        OwnedArray<char> name;
+        types.spell_paths(t, name);
+        name.push_back('\0');
+        return text(name.data());
+    }
+    case Intrinsic::StoreInBox: {
+        /* (the pointer is its first field: a Unique) */
+        const FieldLayout &pointer =
+            program.layout_of(signature_types.result).variants[0][0];
+        const Value at =
+            b.offset(arguments[0], static_cast<int64_t>(pointer.offset));
+        store(t, load(types.pointer(t, true), at), arguments[1]);
+        return arguments[0];
+    }
     case Intrinsic::Distance:
         return b.binary(Binary::Div, b.difference(arguments[0], arguments[1]),
                         size_constant(std::max<uint64_t>(layout.size, 1)), true,
@@ -755,12 +1017,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         if (t->is_wide())
             return convert_number(
                 count_bits(Intrinsic::TrailingZeros, t, arguments[0]),
-                types.u32, t);
+                types.u32, signature_types.result);
         Scalar s = scalar_of(*t);
         return b.convert(b.bits(vir::Op::Ctz,
                                 b.convert(arguments[0], s, Scalar::U64),
                                 vir::VirInsnFlagNz),
-                         Scalar::U64, s);
+                         Scalar::U64, scalar_of(*signature_types.result));
     }
     case Intrinsic::Same:
         return arguments[0];
@@ -768,7 +1030,10 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         b.trap();
         return {};
     case Intrinsic::Discriminant:
-        return discriminant(t, arguments[0]);
+        if (signature_types.result->is_wide())
+            return wide_discriminant(t, arguments[0]);
+        return b.convert(discriminant(t, arguments[0]), Scalar::I64,
+                         scalar_of(*signature_types.result));
     case Intrinsic::Nothing:
     case Intrinsic::None:
         break;
@@ -782,7 +1047,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
    differ */
 Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
 {
-    Value made = b.slot(1, 1);
+    Value made = make_slot(1, 1);
     Label differs = b.label(), end = b.label();
     store_scalar(Scalar::Bool, made, b.integer(vir::Type::I32, 0));
     if (t->is(Type::Kind::Array)) {
@@ -798,13 +1063,16 @@ Value FunctionLowering::equal_parts(Type *t, Value x, Value y)
     if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
         if (!layout.size)
             return b.integer(vir::Type::I32, 1);
-        tag = load_tag(t, x);
+        if (!layout.is_single)
+            tag = load_tag(t, x);
+    }
+    if (tag.id) {
         test(b.compare(Compare::Eq, tag, load_tag(t, y), false), differs);
     }
     Label equal = b.label();
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
-        if (tag.id && fields.empty())
+        if ((tag.id && fields.empty()) || !layout.may_be(n))
             continue;
         Label next = b.label();
         if (tag.id)
@@ -851,11 +1119,11 @@ Value FunctionLowering::order_parts(const Trait &trait, Type *made, Type *t,
     test(equals(made, load(made, found), equal), end);
     const Layout &layout = program.layout_of(t);
     Value tag;
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size)
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, x);
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
-        if (tag.id && fields.empty())
+        if ((tag.id && fields.empty()) || !layout.may_be(n))
             continue;
         Label next = b.label();
         if (tag.id)
@@ -900,7 +1168,7 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
     }
     const Layout &layout = program.layout_of(t);
     Value tag;
-    if (t->is(Type::Kind::Adt) && t->adt->is_enum && layout.size)
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, from);
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         Label next = b.label();
@@ -909,8 +1177,11 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
                            b.integer(tag.type, t->adt->variants[n].value),
                            false),
                  next);
-        for (const FieldLayout &field : layout.variants[n]) {
-            if (program.is_copy(field.type))
+        const size_t rest = scheduled.size();
+        const List<FieldLayout> &fields = layout.variants[n];
+        for (uint32_t i = 0; i < fields.count; i++) {
+            const FieldLayout &field = fields[i];
+            if (program.is_copy(field.type) || !layout.may_be(n))
                 continue;
             auto offset = static_cast<int64_t>(field.offset);
             Value x = b.offset(from, offset), to = b.offset(into, offset);
@@ -919,7 +1190,16 @@ void FunctionLowering::clone_parts(Type *t, Value from, Value into)
                   call_function(
                       types.definition(clone, {.items = &of, .count = 1}), &x,
                       to));
+            /* (the next one's may panic) */
+            if (program.needs_drop(of))
+                leave({.kind = Rest::Kind::Part,
+                       .type = t,
+                       .address = into,
+                       .part = of,
+                       .variant = n,
+                       .index = i});
         }
+        scheduled.resize(rest);
         b.place(next);
     }
 }
@@ -937,12 +1217,14 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
                                program.prelude_function("__debug_parts"), {}))
                            .result);
     Value tag;
-    if (t->adt->is_enum && layout.size)
+    if (t->adt->is_enum && !layout.is_single)
         tag = load_tag(t, x);
     constexpr uint32_t word = 8, reference = 2 * word;
     for (uint32_t n = 0; n < layout.variants.count; n++) {
         const List<FieldLayout> &fields = layout.variants[n];
         const Variant &v = t->adt->variants[n];
+        if (!layout.may_be(n))
+            continue;
         OwnedArray<uint8_t> name;
         append_name(v.name, name);
         Label next = b.label();
@@ -952,7 +1234,8 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
                  next);
         const bool is_named = v.shape == Variant::Shape::Named;
         const uint32_t size = std::max(fields.count, 1u) * reference;
-        const Value names = b.slot(size, word), values = b.slot(size, word);
+        const Value names = make_slot(size, word),
+                    values = make_slot(size, word);
         for (uint32_t i = 0; i < fields.count; i++) {
             const Value from = aligned_field(t, fields[i], x);
             unsize(from, fields[i].type, object,

@@ -23,6 +23,7 @@ namespace rust
 enum class Fragment : uint8_t {
     Block,
     Expression,
+    Guard, /* if a && let b = c */
     Identifier,
     Item,
     Lifetime,
@@ -41,13 +42,24 @@ enum class Fragment : uint8_t {
 /* a rule's matcher or what it becomes, in a row: a repetition is its Repeat,
    the nodes in it and its RepeatEnd */
 struct MacroNode {
-    enum class Kind : uint8_t { Token, Variable, Repeat, RepeatEnd };
+    enum class Kind : uint8_t {
+        Token,
+        Variable,
+        Repeat,
+        RepeatEnd,
+        Ignored,     /* ${ignore($a)}: only that its repetition is $a's */
+        RoundNumber, /* ${index()} */
+        RoundCount,  /* ${len()} */
+        TimesCount,  /* ${count($a)} */
+        Joined,      /* ${concat(a, $b)}: parts */
+    };
     Kind kind = Kind::Token;
     Fragment fragment = Fragment::TokenTree;
     /* a Repeat's: Star, Plus or Question */
     TokenKind operation = TokenKind::Star;
     bool has_separator = false;
     bool may_be_empty = false; /* a Repeat's round, of no token */
+    bool is_older = false;     /* a variable of an edition before 2024 */
     /* the token, the variable's name, the separator */
     Token token;
     Location at;
@@ -55,9 +67,18 @@ struct MacroNode {
     uint32_t variable = 0, variables = 0;
     /* a Repeat's RepeatEnd, and back */
     uint32_t other = 0;
+    /* ${index(1)}, ${len(1)}: of the repetition that many further out;
+       ${count($a, 1)}: not of the innermost.  0 too if there is none */
+    uint32_t level = 0;
+    /* tokens and variables */
+    List<MacroNode> parts;
 };
 
 struct MacroRule {
+    /* `(...) =>`, `attr(...) (...) =>`, whose matcher begins with the first
+       parentheses, or `derive() (...) =>` */
+    enum class Use : uint8_t { Call, Attribute, Derive };
+    Use use = Use::Call;
     List<MacroNode> matcher, body;
     uint32_t variables = 0;
 };
@@ -71,7 +92,10 @@ struct MacroRules {
        (reference.macros-by-example.scope.textual) */
     const MacroRules *before = nullptr;
     List<MacroRule> rules;
+    List<Name> allowed; /* unstable features its text may use */
     bool is_exported = false;
+    bool is_item = false; /* `macro name`, and no macro_rules! */
+    uint32_t inside = 0;  /* Unit::nestings */
 };
 
 /* #[macro_use] extern crate: the macros that the crate exports are known by
@@ -98,6 +122,9 @@ bool opens(TokenKind kind);
 bool closes(TokenKind kind);
 /* the crate of the macro that $crate is written in */
 Module *crate_of(const Unit &unit, Location at);
+
+/* parse-items.cpp: a source's tokens, by the keywords of the edition */
+List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how);
 /* an identifier's or keyword's name, or none */
 Name word_of(Unit &unit, const Token &token);
 /* whether a matcher's token is the call's */
@@ -120,6 +147,14 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
 /* the macro that `crate` lets others see under the name, or null */
 const MacroRules *exported_macro(const Unit &unit, const Module *crate,
                                  Name name);
+/* what gives the name in m, `*`s only where nothing else does */
+struct MacroGiver {
+    const MacroRules *macro = nullptr;
+    bool is_glob = false;
+    uint32_t inside = 0;
+};
+void macro_givers(const Unit &unit, const Module *m, Name name,
+                  OwnedArray<MacroGiver> &out);
 /* whether a path may name one of the language's own */
 bool may_be_built_in(const Unit &unit, const Path &path);
 /* whether a `use` names a macro */

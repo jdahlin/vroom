@@ -80,6 +80,8 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
         return {};
     }
     Type *t = definition->arguments[0];
+    if (!atomic_fits(*t))
+        return anything(program.signature_of(definition).result, into);
     const Scalar own = scalar_of(*t);
     const Scalar s = atomic_scalar(program.layout_of(t).size);
     const codegen::gen::Place at{.address = arguments[0],
@@ -108,7 +110,7 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
         Type *pair = program.signature_of(definition).result;
         if (!into.id)
             into = slot_of(pair);
-        store(t, into, b.convert(old, s, own));
+        store(t, b.offset(into, offset_in(pair, 0, 0)), b.convert(old, s, own));
         store(types.boolean, b.offset(into, offset_in(pair, 0, 1)),
               b.compare(Compare::Eq, old, given, false));
         return into;

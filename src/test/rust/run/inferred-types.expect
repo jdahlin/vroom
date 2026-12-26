@@ -1,0 +1,9 @@
+vtest-expect exit=0
+"none" [3, 3]
+["a", "b"]
+22
+0 3 6
+0 2 1
+42 42
+Err(ParseIntError { kind: InvalidDigit })
+(4, "five")

@@ -1,0 +1,102 @@
+borrows.rs:173:38: error: cannot find type `Cell` in this scope [E0425]
+  173 | fn changed() -> &'static core::cell::Cell<u8> {
+      |                                      ^
+borrows.rs:172:25: error: cannot find type `Cell` in this scope [E0425]
+  172 | const CELL: core::cell::Cell<u8> = core::cell::Cell::new(1);
+      |                         ^
+borrows.rs:172:42: error: failed to resolve: use of undeclared type or module `cell` [E0433]
+  172 | const CELL: core::cell::Cell<u8> = core::cell::Cell::new(1);
+      |                                          ^
+borrows.rs:39:10: error: cannot use `x` because it was mutably borrowed [E0503]
+   39 |     keep(x);
+      |          ^
+borrows.rs:40:5: error: cannot use `x` because it was mutably borrowed [E0503]
+   40 |     x += 1;
+      |     ^
+borrows.rs:44:13: error: cannot borrow `x` as mutable because it is also borrowed as immutable [E0502]
+   44 |     let m = &mut x;
+      |             ^
+borrows.rs:47:13: error: cannot borrow `x` as immutable because it is also borrowed as mutable [E0502]
+   47 |     let s = &x;
+      |             ^
+borrows.rs:50:13: error: cannot borrow `x` as mutable more than once at a time [E0499]
+   50 |     let s = &mut x;
+      |             ^
+borrows.rs:53:5: error: cannot assign to `x` because it is borrowed [E0506]
+   53 |     x = 4;
+      |     ^
+borrows.rs:57:10: error: cannot move out of `l` because it is borrowed [E0505]
+   57 |     keep(l);
+      |          ^
+borrows.rs:64:17: error: cannot borrow `both` as immutable because it is also borrowed as mutable [E0502]
+   64 |     let whole = &both;
+      |                 ^
+borrows.rs:67:13: error: cannot borrow `many[..]` as mutable more than once at a time [E0499]
+   67 |     let b = &mut many[1];
+      |             ^
+borrows.rs:76:5: error: cannot borrow `l` as mutable because it is also borrowed as immutable [E0502]
+   76 |     l.set(1);
+      |     ^
+borrows.rs:79:12: error: cannot borrow `l` as mutable more than once at a time [E0499]
+   79 |     l.set(*l.change());
+      |            ^
+borrows.rs:87:15: error: `y` does not live long enough [E0597]
+   87 |         first(&y, &other)
+      |               ^
+borrows.rs:96:13: error: `inner` does not live long enough [E0597]
+   96 |         r = &inner;
+      |             ^
+borrows.rs:99:13: error: temporary value dropped while borrowed [E0716]
+   99 |     let t = make().part();
+      |             ^
+borrows.rs:106:19: error: `second` does not live long enough [E0597]
+  106 |     first = Tells(&second);
+      |                   ^
+borrows.rs:112:23: error: cannot return value referencing temporary value [E0515]
+  112 |         return make().part();
+      |                       ^
+borrows.rs:114:5: error: cannot return value referencing local variable `y` [E0515]
+  114 |     first(&y, x)
+      |     ^
+borrows.rs:118:5: error: cannot return reference to local variable `y` [E0515]
+  118 |     &y
+      |     ^
+borrows.rs:130:24: error: cannot borrow `*x` as mutable more than once at a time [E0499]
+  130 |         kept[i] = Some(&mut *x);
+      |                        ^
+borrows.rs:137:11: error: cannot assign to `l.0` because it is borrowed [E0506]
+  137 |         l.0 = 0;
+      |           ^
+borrows.rs:144:10: error: cannot use `x` because it was mutably borrowed [E0503]
+  144 |     keep(x);
+      |          ^
+borrows.rs:147:5: error: cannot assign to `x` because it is borrowed [E0506]
+  147 |     x = 2;
+      |     ^
+borrows.rs:149:5: error: closure may outlive the current function, but it borrows `x`, which is owned by the current function [E0373]
+  149 |     || x
+      |     ^
+borrows.rs:154:11: error: cannot use `l.1` because it was mutably borrowed [E0503]
+  154 |     match l {
+      |           ^
+borrows.rs:161:15: error: cannot assign to `l.1` because it is borrowed [E0506]
+  161 |             l.1 = None;
+      |               ^
+borrows.rs:170:5: error: cannot return reference to temporary value [E0515]
+  170 |     &Some(Loud(1))
+      |     ^
+borrows.rs:178:5: error: cannot return reference to temporary value [E0515]
+  178 |     &LOUD
+      |     ^
+borrows.rs:181:5: error: cannot return reference to temporary value [E0515]
+  181 |     &mut [1]
+      |     ^
+borrows.rs:184:5: error: cannot return reference to temporary value [E0515]
+  184 |     &make()
+      |     ^
+borrows.rs:187:5: error: cannot return reference to temporary value [E0515]
+  187 |     &(1 / 0)
+      |     ^
+borrows.rs:190:5: error: cannot return reference to temporary value [E0515]
+  190 |     &if which { 1 } else { 2 }
+      |     ^

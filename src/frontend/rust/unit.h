@@ -11,6 +11,8 @@
 #include <string_view>
 
 #include "common/attributes.h"
+#include "lints.h"
+#include "stability.h"
 #include "syntax.h"
 
 namespace rust
@@ -98,7 +100,9 @@ struct Import {
     bool is_resolved = false;
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
+    uint32_t inside = 0; /* Unit::nestings */
     Definitions *made = nullptr;
+    Import *next_in_module = nullptr;
 };
 
 /* what the first `next` segments of a path name; found null: segment `next`
@@ -107,6 +111,13 @@ struct Resolved {
     const Definitions *found = nullptr;
     Module *in = nullptr;
     uint32_t next = 0;
+};
+
+/* the types whose variances are being found, one by another */
+struct VaryingAdts {
+    bool is_running = false, changes = false;
+    uint32_t round = 0;
+    OwnedArray<Adt *> visited;
 };
 
 struct NameEntry {
@@ -125,6 +136,23 @@ struct Expansion {
     const MacroRules *macro = nullptr;
     uint32_t outside = 0;
     Location call;
+};
+
+/* a macro called by its name alone, or by a path, looked at again when all is
+   read (ambiguous.cpp) */
+struct MacroCall {
+    const Path *path = nullptr;
+    const MacroRules *textual = nullptr;
+    uint32_t inside = 0;
+};
+
+/* #[define_opaque(A)]: the function or constant whose body says which type a
+   `type A = impl B` is */
+struct Definer {
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+    List<Path *> aliases;
+    bool is_refused = false; /* it says of one nothing */
 };
 
 /* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says
@@ -158,8 +186,22 @@ class Unit
     const char *directory = nullptr;
     /* what cfg() asks of the target */
     int target = 0; /* pp::PpLinuxX8664, ... */
-    bool has_debug_assertions = false;
+    bool has_debug_assertions = false, checks_overflow = false;
+    /* a macro has an `attr` or `derive` rule */
+    bool has_attribute_macros = false;
+    bool checks_contracts = false;
     bool is_msvc = false;
+    /* the library is 1.97's, not 1.49's or the stand-in */
+    bool has_newer_library = false;
+    /* --sysroot gives one; else core is prelude.cpp's own */
+    bool has_library = false;
+    VaryingAdts varying;
+    /* a panic runs the destructors on its way: with std's own files */
+    bool unwinds = false;
+    /* where the library's files are; null: there are none */
+    const char *library_directory = nullptr;
+    Constant *allocator = nullptr; /* #[global_allocator] */
+    Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     int errfd = 2;
     uint32_t errors = 0;
 
@@ -167,11 +209,68 @@ class Unit
     OwnedArray<Adt *> adts;
     OwnedArray<Constant *> constants;
     OwnedArray<Impl *> impls;
+    OwnedArray<Impl *> refusals;    /* impl !A for B */
+    OwnedArray<Impl *> typed_impls; /* without a trait, with types */
     OwnedArray<Trait *> traits;
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    void add(Module *m);
+    void add(Import *i);
     OwnedArray<LangItem> lang_items;
+    Trait *lang_trait(Name name) const;
+    OwnedArray<Definer> definers;
+    /* ---- features (gates.cpp) ---- */
+    /* a use of what the crate has to ask for with #![feature] */
+    struct Gated {
+        const Module *crate = nullptr;
+        Location at;
+        std::string_view feature, what;
+        const char *code = "E0658";
+    };
+    OwnedArray<Gated> gated;
+    /* what is at `at`, in a file of `in`, asks for the feature */
+    void gate(const Module &in, Location at, std::string_view feature,
+              std::string_view what);
+    /* ... once the crate is read: the error, if it has not */
+    void require_feature(const Module &in, Location at,
+                         std::string_view feature, std::string_view what);
+    bool has_feature(const Module &crate, std::string_view feature) const;
+    std::string_view joined(std::string_view before, std::string_view name,
+                            std::string_view after);
+    void report_gates();
+    /* ... without what is wrong since there were `first` */
+    void drop_refusals(uint32_t first);
+    /* ---- what is not stable (stability.cpp) ---- */
+    OwnedArray<StableRange> stable_ranges;
+    std::string_view written(Name name) const
+    {
+        return {text_of(name), static_cast<size_t>(length_of(name))};
+    }
+    bool is_withheld(const Module &user, Location at, const Module &in);
+    /* ... is an error at `use` */
+    void require_stable(const Module &user, Location use, Location at,
+                        const Module &in);
+    /* ... of the program's crate */
+    void require_stable(Location use, Location at, const Module &in)
+    {
+        if (!is_of_library(use))
+            require_stable(*root, use, at, in);
+    }
+    void require_stable(const Module &user, Location use, const MacroRules &m);
+    void check_stable(const Path &path, const Resolved &r, Namespace n);
+    /* ---- lints (lints.cpp) ---- */
+    OwnedArray<LintRange> lint_ranges;
+    OwnedArray<FoundLint> found_lints;
+    VFORMAT(4, 5)
+    void lint(Lint lint, Location at, const char *format, ...);
+    LintLevel level_of(Lint lint, Location at) const;
+    bool is_of_library(Location at) const;
+    /* once all is checked: those that are errors here */
+    void report_lints();
+    /* some crate is #![no_core]: it writes what the library has */
+    bool has_own_core = false;
+    bool has_opaque_items = false; /* an impl's `type A = impl B` */
 
     /* the crate; core, alloc and std, the last two null without core's files;
        the library's items in core (prelude.cpp); what every module has
@@ -181,6 +280,7 @@ class Unit
            *externs = nullptr, *library_externs = nullptr;
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
+    void write_crate(const Module &of, OwnedArray<char> &out) const;
     const Module *externs_of(const Module *scope) const
     {
         if (scope->in_core)
@@ -191,6 +291,10 @@ class Unit
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
+    /* the calls of macros, each with the call whose text it is in: 0 is no
+       call.  (An expansion is of one token, and here it is where that is) */
+    OwnedArray<uint32_t> nestings;
+    OwnedArray<MacroCall> macro_calls;
     /* #![no_main] */
     bool no_main = false;
     bool is_library = false;
@@ -223,8 +327,14 @@ class Unit
     /* text added to the sources: its number.  The bytes are the caller's */
     uint32_t add_source(const char *path, const char *text, size_t length);
     /* the file added to the sources; false: it cannot be read (errno) */
-    bool load(const char *path, uint32_t &source);
+    /* is_raw: with its \r\n, which are \n in a program
+       (reference.input.crlf) */
+    bool load(const char *path, uint32_t &source, bool is_raw = false);
     bool is_readable(const char *path) const;
+    /* a path as the host writes them: `text` may not end in a zero */
+    static bool is_absolute(std::string_view text);
+    /* how much of it is the directory, with its last separator */
+    static size_t directory_length(const char *path);
     bool is_in_core(Location at) const
     {
         return !first_source || at.at < sources[first_source].base;
@@ -232,6 +342,9 @@ class Unit
     Place place_of(Location at);
     /* a token as it is written */
     std::string_view text_at(const Token &token) const;
+    /* that of the crate which wrote what is at `at`, in a file of `in`: a
+       macro's text is of the macro's crate */
+    uint32_t edition_at(Location at, const Module &in) const;
     /* the call in the crate's own text that led to what is at `at` */
     Location outermost_call(Location at) const;
 
@@ -250,22 +363,42 @@ class Unit
                      bool reports);
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
+    void refuse_trait(const Path &path, const List<Generic> &generics);
+    /* where Self: Sized, of the parameter of that name */
+    bool asks_size(const Generics &of, Name name);
+    bool gives_size(const Trait *t, uint32_t depth);
     /* whether a method of t can be called from scope by its name */
-    bool is_trait_in_scope(const Module *scope, const Trait &t) const;
+    bool is_trait_in_scope(const Module *scope, const Trait &t);
+    bool stands_for(const Trait *t, const Trait &wanted);
     /* i32, bool, str, ... */
     bool is_primitive(Name name) const;
 
     /* one error at `at`; code: rustc's number of it ("E0308"), or null */
     VFORMAT(4, 5)
     void error(Location at, const char *code, const char *format, ...);
+    /* while it is not 0, errors are not reported: what is looked at was
+       looked at before */
+    uint32_t quiet = 0;
+    uint32_t hushed = 0; /* the errors that were not said for that */
+    /* to know, by what it was before, whether something had an error */
+    [[nodiscard]] uint32_t failures() const
+    {
+        return errors + hushed;
+    }
     /* a part of the language this front end does not have yet */
     void unsupported(Location at, const char *what);
 
   private:
     const SourceText *place_of_source(Location at) const;
+    bool written_level(Lint lint, Location at, LintLevel &level) const;
 
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
+    bool is_not_for(const Module &user, const Stability *is) const;
+    void refuse_unstable(const Module &user, Location use, Name feature);
+    const Stability *stability_at(Location at);
+    const Stability *stability_of(Location at, const Module *in);
+    size_t sorted_stable_ranges = 0;
     struct Reported {
         Location at;
         const char *code = nullptr;
@@ -287,11 +420,14 @@ class Unit
 
 /* whether code in `from` may name what is visible so */
 bool sees(const Module *from, Visibility visibility);
+/* is_marked: `of`, or a variant of it, is #[non_exhaustive].  To another crate
+   it may have more than is written */
+bool is_open_to(const Module &from, const Adt &of, bool is_marked);
 
 /* the stand-in core's Rust source */
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
-std::string_view prelude_source(bool has_core);
+std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer);
 std::string_view arch_source(bool is_arm); /* core::arch */
 /* more of a module of core or alloc: what later versions have in it */
 struct NewerSource {
@@ -301,19 +437,42 @@ struct NewerSource {
     const char *replaced = nullptr;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
-std::string_view standard_source(bool has_files);
+using StandardSource = std::array<std::string_view, 3>;
+StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);
+/* which is written r#name (in some edition) */
+bool is_keyword(Name name);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
-void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out);
+/* how a source's tokens are read */
+struct Tokenizing {
+    uint32_t edition = 2024;
+    bool may_have_frontmatter = true;
+};
+void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
+              const Tokenizing &how = {});
 /* c in UTF-8 */
 void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c);
 /* a crate from its root file's text on, its modules' files too */
 void parse_crate(Unit &unit, uint32_t source, Module *root);
+bool is_crate_name(std::string_view text);
+/* #![written].  false: there is no crate */
+bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root);
+/* a crate of the library that a program names by `extern crate`; null: the
+   library has none of the name */
+Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
-void collect_items(Unit &unit);
+/* whether every module's names are known: an item may still be wrong */
+bool collect_items(Unit &unit);
+/* ambiguous.cpp: E0659, of macros and of the crates and modules that a `use`
+   begins with */
+void check_ambiguous(Unit &unit);
+
+/* the type is Self::name, or made of it (objects.cpp) */
+bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name);
+bool names_own_type(const Unit &unit, const PathSegment &s, Name name);
 
 } // namespace rust
 #endif

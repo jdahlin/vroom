@@ -22,24 +22,22 @@ static constexpr std::string_view macros = R"rust(
 /* ---- std's macros ---- */
 
 #[macro_export]
-macro_rules! __place { () => (concat!(file!(), ":", line!(), ":", column!())) }
-#[macro_export]
 macro_rules! print {
-    ($($arg:tt)*) => ({ $crate::__library::__print(1, $crate::format_args!($($arg)*), $crate::__place!()); })
+    ($($arg:tt)*) => ({ $crate::__library::__print(1, $crate::format_args!($($arg)*), $crate::__library::__location()); })
 }
 #[macro_export]
 macro_rules! println {
     () => ($crate::print!("\n"));
-    ($($arg:tt)*) => ({ $crate::__library::__print(1, $crate::format_args_nl!($($arg)*), $crate::__place!()); })
+    ($($arg:tt)*) => ({ $crate::__library::__print(1, $crate::format_args_nl!($($arg)*), $crate::__library::__location()); })
 }
 #[macro_export]
 macro_rules! eprint {
-    ($($arg:tt)*) => ({ $crate::__library::__print(2, $crate::format_args!($($arg)*), $crate::__place!()); })
+    ($($arg:tt)*) => ({ $crate::__library::__print(2, $crate::format_args!($($arg)*), $crate::__library::__location()); })
 }
 #[macro_export]
 macro_rules! eprintln {
     () => ($crate::eprint!("\n"));
-    ($($arg:tt)*) => ({ $crate::__library::__print(2, $crate::format_args_nl!($($arg)*), $crate::__place!()); })
+    ($($arg:tt)*) => ({ $crate::__library::__print(2, $crate::format_args_nl!($($arg)*), $crate::__library::__location()); })
 }
 #[macro_export]
 macro_rules! write {
@@ -52,10 +50,10 @@ macro_rules! writeln {
 }
 #[macro_export]
 macro_rules! dbg {
-    () => ($crate::eprintln!("[{}]", $crate::__place!()));
+    () => ($crate::eprintln!("[{}]", $crate::__library::__location()));
     ($e:expr $(,)?) => (match $e {
         value => {
-            $crate::eprintln!("[{}] {} = {:#?}", $crate::__place!(), stringify!($e), &value);
+            $crate::eprintln!("[{}] {} = {:#?}", $crate::__library::__location(), stringify!($e), &value);
             value
         }
     });
@@ -63,59 +61,89 @@ macro_rules! dbg {
 }
 #[macro_export]
 macro_rules! panic {
-    () => ($crate::__library::__panic_text("explicit panic", $crate::__place!()));
-    ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__place!()))
+    () => ($crate::__library::__panic_text("explicit panic", $crate::__library::__location()));
+    ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__library::__location()))
+}
+/* the same in a crate from before 2021: what is alone is a value, whatever its
+   type, and a string there is no format (Parser::expand) */
+#[macro_export]
+macro_rules! __panic_2015 {
+    () => ($crate::__library::__panic_text("explicit panic", $crate::__library::__location()));
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!($message), $crate::__library::__location()));
+    ($message:expr $(,)?) => ($crate::__library::__panic_value($message, $crate::__library::__location()));
+    ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__library::__location()))
+}
+#[macro_export]
+macro_rules! __unreachable_2015 {
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!("internal error: entered unreachable code: ", $message), $crate::__library::__location()))
 }
 #[macro_export]
 macro_rules! unreachable {
-    () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__place!()));
+    () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__library::__location()));
     ($($arg:tt)+) => ($crate::panic!("internal error: entered unreachable code: {}", $crate::format_args!($($arg)+)))
 }
 #[macro_export]
 macro_rules! todo {
-    () => ($crate::__library::__panic_text("not yet implemented", $crate::__place!()));
+    () => ($crate::__library::__panic_text("not yet implemented", $crate::__library::__location()));
     ($($arg:tt)+) => ($crate::panic!("not yet implemented: {}", $crate::format_args!($($arg)+)))
 }
 #[macro_export]
 macro_rules! unimplemented {
-    () => ($crate::__library::__panic_text("not implemented", $crate::__place!()));
+    () => ($crate::__library::__panic_text("not implemented", $crate::__library::__location()));
     ($($arg:tt)+) => ($crate::panic!("not implemented: {}", $crate::format_args!($($arg)+)))
 }
 #[macro_export]
 macro_rules! assert {
     ($e:expr $(,)?) => (if !$e {
-        $crate::__library::__panic_text(concat!("assertion failed: ", stringify!($e)), $crate::__place!())
+        $crate::__library::__panic_text(concat!("assertion failed: ", stringify!($e)), $crate::__library::__location())
     });
     ($e:expr, $($arg:tt)+) => (if !$e { $crate::panic!($($arg)+) })
 }
 #[macro_export]
 macro_rules! assert_eq {
     ($a:expr, $b:expr $(,)?) => (match (&$a, &$b) {
-        (a, b) => if !(*a == *b) {
-            $crate::__library::__assert_failed("==", &a, &b, $crate::option::Option::None, $crate::__place!())
+        (left_val, right_val) => if !(*left_val == *right_val) {
+            $crate::__library::__assert_failed("==", &left_val, &right_val, $crate::option::Option::None, $crate::__library::__location())
         }
     });
     ($a:expr, $b:expr, $($arg:tt)+) => (match (&$a, &$b) {
-        (a, b) => if !(*a == *b) {
-            $crate::__library::__assert_failed("==", &a, &b,
-                $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__place!())
+        (left_val, right_val) => if !(*left_val == *right_val) {
+            $crate::__library::__assert_failed("==", &left_val, &right_val,
+                $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__library::__location())
         }
     })
 }
 #[macro_export]
 macro_rules! assert_ne {
     ($a:expr, $b:expr $(,)?) => (match (&$a, &$b) {
-        (a, b) => if *a == *b {
-            $crate::__library::__assert_failed("!=", &a, &b, $crate::option::Option::None, $crate::__place!())
+        (left_val, right_val) => if *left_val == *right_val {
+            $crate::__library::__assert_failed("!=", &left_val, &right_val, $crate::option::Option::None, $crate::__library::__location())
         }
     });
     ($a:expr, $b:expr, $($arg:tt)+) => (match (&$a, &$b) {
-        (a, b) => if *a == *b {
-            $crate::__library::__assert_failed("!=", &a, &b,
-                $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__place!())
+        (left_val, right_val) => if *left_val == *right_val {
+            $crate::__library::__assert_failed("!=", &left_val, &right_val,
+                $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__library::__location())
         }
     })
 }
+#[macro_export]
+macro_rules! assert_matches {
+    ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)? $(,)?) => (match $e {
+        $($p)|+ $(if $guard)? => {}
+        ref left_val => $crate::__library::__assert_failed("matches", &left_val,
+            &$crate::__library::__Text(stringify!($($p)|+ $(if $guard)?)), $crate::option::Option::None,
+            $crate::__library::__location())
+    });
+    ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)?, $($arg:tt)+) => (match $e {
+        $($p)|+ $(if $guard)? => {}
+        ref left_val => $crate::__library::__assert_failed("matches", &left_val,
+            &$crate::__library::__Text(stringify!($($p)|+ $(if $guard)?)),
+            $crate::option::Option::Some($crate::format_args!($($arg)+)), $crate::__library::__location())
+    })
+}
+#[macro_export]
+macro_rules! debug_assert_matches { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert_matches!($($arg)*) }) }
 #[macro_export]
 macro_rules! debug_assert { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert!($($arg)*) }) }
 #[macro_export]
@@ -123,8 +151,15 @@ macro_rules! debug_assert_eq { ($($arg:tt)*) => (if cfg!(debug_assertions) { $cr
 #[macro_export]
 macro_rules! debug_assert_ne { ($($arg:tt)*) => (if cfg!(debug_assertions) { $crate::assert_ne!($($arg)*) }) }
 #[macro_export]
+macro_rules! r#try {
+    ($e:expr $(,)?) => { match $e {
+        $crate::result::Result::Ok(val) => val,
+        $crate::result::Result::Err(err) => { return $crate::result::Result::Err($crate::convert::From::from(err)); }
+    } }
+}
+#[macro_export]
 macro_rules! matches {
-    ($e:expr, $p:pat $(if $guard:expr)? $(,)?) => (match $e { $p $(if $guard)? => true, _ => false })
+    ($e:expr, $(|)? $($p:pat_param)|+ $(if $guard:expr)? $(,)?) => (match $e { $($p)|+ $(if $guard)? => true, _ => false })
 }
 )rust";
 
@@ -157,6 +192,8 @@ extern "intrinsic" {
     pub safe fn __data<T>(a: &[T]) -> *const T;
     pub safe fn __make_slice<T>(data: *const T, length: usize) -> &[T];
     pub safe fn __transmute<A, B>(a: A) -> B;
+    /* where the call is, or in what is #[track_caller] the call of that */
+    pub safe fn __location() -> &'static Location<'static>;
     pub safe fn __offset<T>(a: *const T, count: usize) -> *const T;
     pub safe fn __equal_parts<T>(a: &T, b: &T) -> bool;
     pub safe fn __variant<T>(a: &T) -> isize;
@@ -683,6 +720,11 @@ impl Ordering {
 
 /* what core's own option.rs, result.rs, mem, ptr, iter and ranges replace */
 static constexpr std::string_view values = R"rust(
+/* where a panic is */
+pub struct Location<'a> { file: &'a str, line: u32, column: u32 }
+impl Display for Location<'_> {
+    fn fmt(&self, f: &mut Formatter) -> crate::fmt::Result { write!(f, "{}:{}:{}", self.file, self.line, self.column) }
+}
 pub trait From<T> { fn from(x: T) -> Self; }
 impl<T> From<T> for T { fn from(x: T) -> T { x } }
 pub trait Into<T> { fn into(self) -> T; }
@@ -1309,16 +1351,24 @@ impl crate::fmt::Write for __Stream {
         Ok(())
     }
 }
-pub fn __print(stream: i32, args: Arguments, place: &str) {
+pub fn __print(stream: i32, args: Arguments, place: &'static Location<'static>) {
     if let Err(_) = crate::fmt::write(&mut __Stream(stream), args) {
         __panic_text("a formatting trait implementation returned an error when the underlying stream did not", place)
     }
 }
 
+)rust";
+
+/* a panic ends the process */
+static constexpr std::string_view ending_panics = R"rust(
 /* the test that this process runs (testing.cpp), or empty */
 pub static mut __TEST: &str = "";
+pub fn __run_test(name: &'static str, call: fn(fn()) -> i32, function: fn()) -> i32 {
+    unsafe { __TEST = name; }
+    call(function)
+}
 /* (what a panic at compile time is known by) */
-pub fn __open_panic(place: &str) -> __Stream {
+pub fn __open_panic(place: &'static Location<'static>) -> __Stream {
     let mut to = __Stream(2);
     let test = unsafe { __TEST };
     if test.is_empty() {
@@ -1328,32 +1378,54 @@ pub fn __open_panic(place: &str) -> __Stream {
         let _ = to.write_str(test);
     }
     let _ = to.write_str("' panicked at ");
-    let _ = to.write_str(place);
-    let _ = to.write_str(":\n");
+    let _ = crate::fmt::write(&mut to, format_args!("{}:\n", place));
     to
 }
-pub fn __panic_text(message: &str, place: &str) -> ! {
+pub fn __panic_text(message: &str, place: &'static Location<'static>) -> ! {
     let mut to = __open_panic(place);
     let _ = to.write_str(message);
     let _ = to.write_str("\n");
     exit(101)
 }
-pub fn __panic(message: Arguments, place: &str) -> ! {
+/* panic!(a), before 2021 */
+pub use crate::__values::*;
+pub fn __panic(message: Arguments, place: &'static Location<'static>) -> ! {
     let mut to = __open_panic(place);
     let _ = crate::fmt::write(&mut to, message);
     let _ = to.write_str("\n");
     exit(101)
 }
-pub fn __assert_failed(operator: &str, a: &dyn Debug, b: &dyn Debug, message: Option<Arguments>, place: &str) -> ! {
+)rust";
+
+/* ... or is std's, or that of the program */
+static constexpr std::string_view newer_panics = R"rust(
+pub use crate::__values::*;
+extern "Rust" {
+    fn panic_impl(info: &crate::panic::PanicInfo<'_>) -> !;
+    fn __run_test(name: &'static str, call: fn(fn()) -> i32, function: fn()) -> i32;
+}
+pub fn __panic(message: Arguments, place: &'static Location<'static>) -> ! {
+    unsafe { panic_impl(&crate::panic::PanicInfo::new(&message, place, true, false)) }
+}
+pub fn __panic_text(message: &'static str, place: &'static Location<'static>) -> ! {
+    __panic(Arguments::from_str(message), place)
+}
+)rust";
+
+static constexpr std::string_view assertions = R"rust(
+pub fn __assert_failed(operator: &str, a: &dyn Debug, b: &dyn Debug, message: Option<Arguments>, place: &'static Location<'static>) -> ! {
     match message {
         None => __panic(format_args!("assertion `left {} right` failed\n  left: {:?}\n right: {:?}", operator, a, b), place),
         Some(m) => __panic(format_args!("assertion `left {} right` failed: {}\n  left: {:?}\n right: {:?}", operator, m, a, b), place),
     }
 }
-pub fn __index_out_of_bounds(index: usize, length: usize, place: &str) -> ! {
+/* a pattern, as assert_matches! prints it */
+pub struct __Text<'a>(pub &'a str);
+impl Debug for __Text<'_> { fn fmt(&self, f: &mut Formatter) -> crate::fmt::Result { f.write_str(self.0) } }
+pub fn __index_out_of_bounds(index: usize, length: usize, place: &'static Location<'static>) -> ! {
     __panic(format_args!("index out of bounds: the len is {} but the index is {}", length, index), place)
 }
-pub fn __range_out_of_bounds(start: usize, end: usize, length: usize, place: &str) -> ! {
+pub fn __range_out_of_bounds(start: usize, end: usize, length: usize, place: &'static Location<'static>) -> ! {
     if start > end {
         __panic(format_args!("slice index starts at {} but ends at {}", start, end), place)
     }
@@ -1851,7 +1923,59 @@ pub mod default { pub use crate::__library::Default; }
 pub mod cmp {
     pub use crate::__library::{PartialEq, Eq, PartialOrd, Ord, Ordering, min, max};
 }
+/* (what `async` and coroutines are written with, as little as they need) */
+pub mod pin {
+    #[lang = "pin"]
+    #[repr(transparent)]
+    pub struct Pin<P> { pub __pointer: P }
+    #[lang = "unpin"]
+    pub auto trait Unpin {}
+    impl<'a, T> crate::__library::Deref for Pin<&'a mut T> {
+        type Target = T;
+        fn deref(&self) -> &T { &*self.__pointer }
+    }
+    impl<'a, T> crate::__library::DerefMut for Pin<&'a mut T> {
+        fn deref_mut(&mut self) -> &mut T { &mut *self.__pointer }
+    }
+    impl<'a, T> Pin<&'a mut T> {
+        pub fn new(of: &'a mut T) -> Self { Pin { __pointer: of } }
+        pub unsafe fn new_unchecked(of: &'a mut T) -> Self { Pin { __pointer: of } }
+        pub unsafe fn get_unchecked_mut(self) -> &'a mut T { self.__pointer }
+        pub fn as_mut(&mut self) -> Pin<&mut T> { Pin { __pointer: &mut *self.__pointer } }
+    }
+}
+pub mod future {
+    #[lang = "future_trait"]
+    pub trait Future {
+        type Output;
+        #[lang = "poll"]
+        fn poll(self: crate::pin::Pin<&mut Self>, cx: &mut crate::task::Context<'_>) -> crate::task::Poll<Self::Output>;
+    }
+}
+pub mod task {
+    #[lang = "Poll"]
+    pub enum Poll<T> { Ready(T), Pending }
+    pub struct Waker(());
+    impl Waker {
+        pub const fn noop() -> &'static Waker { static NOOP: Waker = Waker(()); &NOOP }
+    }
+    #[lang = "Context"]
+    pub struct Context<'a> { __waker: &'a Waker }
+    impl<'a> Context<'a> {
+        pub const fn from_waker(waker: &'a Waker) -> Self { Context { __waker: waker } }
+        pub const fn waker(&self) -> &'a Waker { self.__waker }
+    }
+}
 pub mod ops {
+    #[lang = "coroutine_state"]
+    pub enum CoroutineState<Y, R> { Yielded(Y), Complete(R) }
+    #[lang = "coroutine"]
+    #[unstable(feature = "coroutine_trait", issue = "43122")]
+    pub trait Coroutine<R = ()> {
+        type Yield;
+        type Return;
+        fn resume(self: crate::pin::Pin<&mut Self>, arg: R) -> CoroutineState<Self::Yield, Self::Return>;
+    }
     pub use crate::__library::{Deref, DerefMut, Add, Sub, Mul, Div, Rem, BitAnd, BitOr, BitXor,
         Shl, Shr, Neg, Not, AddAssign, SubAssign, MulAssign, DivAssign,
         RemAssign, BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign,
@@ -1881,6 +2005,7 @@ pub mod iter {
 
 /* the same with core's own files: what of them the rest here uses, and them */
 static constexpr std::string_view core_modules = R"rust(
+use crate::panic::Location;
 pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
 pub use crate::clone::Clone;
 pub use crate::default::Default;
@@ -1981,7 +2106,132 @@ impl<T, const N: usize> IntoIterator for [T; N] {
 }
 )rust";
 
+/* the same for the library since 1.97, whose num, prelude and error differ */
+static constexpr std::string_view newer_core_modules = R"rust(
+use crate::panic::Location;
+/* Arguments::new, which is unsafe and of each number of bytes */
+pub const fn __format<'a, T>(template: &'a [u8], args: &'a [T]) -> Arguments<'a> {
+    unsafe { Arguments::new::<0, 0>(&*(template.as_ptr() as *const _), &*(args.as_ptr() as *const _)) }
+}
+/* what a `for await` waits for */
+pub struct __Next<'a, S>(&'a mut S);
+pub fn __next<S: crate::async_iter::AsyncIterator>(of: &mut S) -> __Next<'_, S> { __Next(of) }
+impl<S: crate::async_iter::AsyncIterator> crate::future::Future for __Next<'_, S> {
+    type Output = Option<S::Item>;
+    fn poll(self: crate::pin::Pin<&mut Self>, cx: &mut crate::task::Context<'_>) -> crate::task::Poll<Option<S::Item>> {
+        unsafe { S::poll_next(crate::pin::Pin::new_unchecked(&mut *self.get_unchecked_mut().0), cx) }
+    }
+}
+/* (cfg(miri) is what leaves out the assembler) */
+unsafe fn miri_promise_symbolic_alignment(_: *const (), _: usize) {}
+fn miri_spin_loop() {}
+pub use crate::marker::{Sized, Send, Sync, Copy, Unpin, PhantomData};
+pub use crate::clone::Clone;
+pub use crate::default::Default;
+pub use crate::cmp::{PartialEq, Eq, PartialOrd, Ord, Ordering, Reverse, min, max};
+pub use crate::ops::*;
+pub use crate::option::Option::{self, Some, None};
+pub use crate::result::Result::{self, Ok, Err};
+pub use crate::iter::{Iterator, DoubleEndedIterator, ExactSizeIterator, IntoIterator};
+pub use crate::mem::drop;
+pub use crate::convert::{TryFrom, TryInto};
+pub use crate::iter::FromIterator;
+}
+#[macro_use]
+mod internal_macros;
+#[path = "num/shells/legacy_int_modules.rs"] mod legacy_int_modules;
+pub use legacy_int_modules::{i8, i16, i32, i64, isize, u8, u16, u32, u64, usize};
+pub use legacy_int_modules::{i128, u128};
+#[path = "num/f32.rs"] pub mod f32;
+#[path = "num/f64.rs"] pub mod f64;
+#[macro_use]
+pub mod num;
+pub mod prelude;
+pub mod hint;
+pub mod intrinsics;
+pub mod mem;
+pub mod ptr;
+pub mod ub_checks;
+pub mod borrow;
+pub mod clone;
+pub mod cmp;
+pub mod from { pub use crate::convert::From; }
+pub mod convert;
+pub mod default;
+pub mod error;
+pub mod field;
+pub mod index;
+pub mod marker;
+pub mod ops;
+pub mod any;
+pub mod array;
+pub mod ascii;
+pub mod asserting;
+pub mod async_iter;
+pub mod bstr;
+pub mod cell;
+pub mod char;
+pub mod contracts;
+pub mod ffi;
+pub mod io;
+pub mod iter;
+pub mod net;
+pub mod option;
+pub mod panic;
+pub mod panicking;
+pub mod pat;
+pub mod unsafe_binder;
+pub mod pin;
+pub mod primitive;
+pub mod random;
+pub mod range;
+pub mod result;
+pub mod sync;
+pub mod fmt;
+pub mod hash;
+pub mod slice;
+pub mod str;
+pub mod time;
+pub mod wtf8;
+pub mod unicode;
+pub mod future;
+pub mod task;
+pub mod alloc;
+mod bool;
+mod escape;
+mod tuple;
+mod unit;
+)rust";
+
+/* panic!(a) before 2021, with the library's files */
+static constexpr std::string_view any_values = R"rust(
+mod __values {
+    use crate::any::Any;
+    use crate::__library::__panic_text;
+    use crate::panic::Location;
+    /* std's, which knows String */
+    pub static mut __TEXT_OF: Option<fn(&dyn Any) -> Option<&str>> = None;
+    pub fn __panic_value<M: Any>(message: M, place: &'static Location<'static>) -> ! {
+        let value: &dyn Any = &message;
+        if let Some(text) = value.downcast_ref::<&'static str>() { __panic_text(text, place) }
+        if let Some(text_of) = unsafe { __TEXT_OF } {
+            if let Some(text) = text_of(value) { __panic_text(text, place) }
+        }
+        __panic_text("Box<dyn Any>", place)
+    }
+}
+)rust";
+
+/* (std's macro has the others) */
+static constexpr std::string_view newer_values = R"rust(
+mod __values {
+    use crate::panic::Location;
+    pub fn __panic_value(message: &'static str, place: &'static Location<'static>) -> ! { crate::__library::__panic_text(message, place) }
+}
+)rust";
+
 static constexpr std::string_view own_facade = R"rust(
+mod __values { pub fn __panic_value(message: &str, place: &'static crate::__library::Location<'static>) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
 pub mod str { pub use crate::__library::{Chars, CharIndices, Bytes}; }
 pub mod f64 {
@@ -2006,40 +2256,42 @@ pub mod process { pub use crate::__library::exit; }
 )rust";
 
 /* (a string literal has a limit of its own) */
-using Parts = std::array<std::string_view, 12>;
-
-template <size_t Size>
-static consteval std::array<char, Size> joined(const Parts &parts)
-{
-    std::array<char, Size> text{};
-    size_t n = 0;
-    for (std::string_view part : parts)
-        for (char c : part)
-            text[n++] = c;
-    return text;
-}
-
-static consteval size_t size_of(const Parts &parts)
-{
-    size_t size = 0;
-    for (std::string_view part : parts)
-        size += part.size();
-    return size;
-}
+using Parts = std::array<std::string_view, 14>;
 
 static constexpr Parts own_parts = {
-    macros,    basis,    numbers,     replaced,   values, traits,
-    sequences, printing, own_modules, formatting, facade, own_facade};
-static constexpr Parts core_parts = {macros,   basis,        traits,
-                                     printing, core_modules, facade};
-static constexpr auto own_source = joined<size_of(own_parts)>(own_parts);
-static constexpr auto core_source = joined<size_of(core_parts)>(core_parts);
+    macros,      basis,      numbers,  replaced,      values,
+    traits,      sequences,  printing, ending_panics, assertions,
+    own_modules, formatting, facade,   own_facade};
+static constexpr Parts core_parts = {macros,       basis,         traits,
+                                     printing,     ending_panics, assertions,
+                                     core_modules, any_values,    facade};
+static constexpr Parts newer_core_parts = {macros,
+                                           basis,
+                                           traits,
+                                           printing,
+                                           newer_panics,
+                                           assertions,
+                                           newer_core_modules,
+                                           newer_values,
+                                           facade};
 
-std::string_view prelude_source(bool has_core)
+std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
 {
-    if (has_core)
-        return {core_source.data(), core_source.size()};
-    return {own_source.data(), own_source.size()};
+    const Parts *parts = &own_parts;
+    if (is_newer)
+        parts = &newer_core_parts;
+    else if (has_core)
+        parts = &core_parts;
+    size_t size = 0;
+    for (const std::string_view part : *parts)
+        size += part.size();
+    char *text = static_cast<char *>(pool.allocate(size));
+    size_t n = 0;
+    for (const std::string_view part : *parts) {
+        memcpy(text + n, part.data(), part.size());
+        n += part.size();
+    }
+    return {text, size};
 }
 
 /* what modules of the library have in versions after 1.49, whose files are

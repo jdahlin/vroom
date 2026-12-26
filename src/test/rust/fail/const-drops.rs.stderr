@@ -1,0 +1,21 @@
+const-drops.rs:36:12: error: const `impl` for trait `Drop` which is not `const`
+   36 | impl const Drop for Quiet {
+      |            ^
+const-drops.rs:35:8: error: `Loud` does not implement `[const] Destruct` [E0367]
+   35 | struct Quiet(Loud);
+      |        ^
+const-drops.rs:12:21: error: destructor of `T` cannot be evaluated at compile-time [E0493]
+   12 | const fn ignores<T>(_: T) {}
+      |                     ^
+const-drops.rs:18:24: error: destructor of `Option<T>` cannot be evaluated at compile-time [E0493]
+   18 | const fn by_variant<T>(x: Option<T>) -> Option<T> {
+      |                        ^
+const-drops.rs:25:5: error: destructor of `T` cannot be evaluated at compile-time [E0493]
+   25 |     *x = y;
+      |     ^
+const-drops.rs:24:22: error: destructor of `&mut T` cannot be evaluated at compile-time [E0493]
+   24 | const fn replaces<T>(x: &mut T, y: T) {
+      |                      ^
+const-drops.rs:7:19: error: destructor of `One<T>` cannot be evaluated at compile-time [E0493]
+    7 |     const fn into(self) -> T { self.0 }
+      |                   ^

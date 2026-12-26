@@ -1,0 +1,9 @@
+impl-trait-in-bodies.rs:5:17: error: `impl Trait` is not allowed in closure parameters [E0562]
+    5 |     let y = |x: impl Copy| {};
+      |                 ^
+impl-trait-in-bodies.rs:6:18: error: `impl Trait` is not allowed in cast expression types [E0562]
+    6 |     let z = 1 as impl Copy;
+      |                  ^
+impl-trait-in-bodies.rs:4:12: error: `impl Trait` is not allowed in the type of variable bindings [E0562]
+    4 |     let x: impl Copy = 1;
+      |            ^

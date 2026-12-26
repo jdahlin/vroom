@@ -1,0 +1,51 @@
+const-traits.rs:51:12: error: const `impl` for trait `Plain` which is not `const`
+   51 | impl const Plain for Not {
+      |            ^
+const-traits.rs:64:22: error: the trait bound `Not: [const] Show` is not satisfied [E0277]
+   64 | impl const Below for Not {}
+      |                      ^
+const-traits.rs:69:15: error: the trait bound `Not: [const] Show` is not satisfied [E0277]
+   69 |     type Of = Not;
+      |               ^
+const-traits.rs:75:23: error: impl has stricter requirements than trait [E0276]
+   75 |     fn ask<T: [const] Show>(t: &T) {}
+      |                       ^
+const-traits.rs:50:25: error: `const` can only be applied to `const` traits
+   50 | const fn wrong<T: const Plain>() {}
+      |                         ^
+const-traits.rs:26:23: error: the trait bound `Not: const Show` is not satisfied [E0277]
+   26 | const A: u32 = Not(1).show();
+      |                       ^
+const-traits.rs:27:29: error: the trait bound `Not: const Show` is not satisfied [E0277]
+   27 | const B: u32 = Pair(Not(1)).show();
+      |                             ^
+const-traits.rs:28:25: error: cannot call non-const method `plain` in constants [E0015]
+   28 | const C: u32 = Const(1).plain();
+      |                         ^
+const-traits.rs:35:16: error: the trait bound `Not: const Show` is not satisfied [E0277]
+   35 | const D: u32 = by_own(&Not(1));
+      |                ^
+const-traits.rs:43:5: error: the trait bound `Not: const Show` is not satisfied [E0277]
+   43 |     always(n) + by_own(n)
+      |     ^
+const-traits.rs:59:19: error: cannot use `const` closures outside of const contexts
+   59 |     let f = const || 1;
+      |                   ^
+const-traits.rs:30:7: error: the trait bound `T: [const] Show` is not satisfied [E0277]
+   30 |     t.show()
+      |       ^
+const-traits.rs:47:17: error: `[const]` is not allowed here
+   47 | struct Holds<T: [const] Show>(T);
+      |                 ^
+const-traits.rs:48:13: error: `[const]` is not allowed here
+   48 | fn plain<T: [const] Show>(t: T) {}
+      |             ^
+const-traits.rs:49:15: error: const trait bounds are not allowed in trait object types
+   49 | fn object(t: &dyn const Show) {}
+      |               ^
+const-traits.rs:55:5: error: functions in traits cannot be declared const [E0379]
+   55 |     const fn one() {}
+      |     ^
+const-traits.rs:57:18: error: auto traits cannot be const
+   57 | const auto trait Auto {}
+      |                  ^

@@ -86,6 +86,11 @@ foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc arm64-apple-macos)
   vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target}-status PROPERTIES LABELS fast WILL_FAIL TRUE)
 endforeach()
+# rustc's options are no options of a C program, as in clang
+foreach(option -Cpanic=abort -Zcrate-attr=no_std)
+  vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/v++ ${option} -fsyntax-only ${SRC}/test/driver/link-linux.c)
+  vcc_test_properties(driver-rust-option${option} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "error: unknown argument: '${option}'")
+endforeach()
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
 vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups

@@ -16,6 +16,7 @@
 
 #include "checker.h"
 #include "object.h"
+#include "vir/coroutine.h"
 #include "vir/interpret.h"
 
 namespace rust
@@ -61,12 +62,20 @@ class CrateLowering
     Symbol closure_symbol(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
+    /* ... that a call by its name calls: with where that is, if the function
+       asks (Program::is_tracked) */
+    Symbol called_symbol(Type *definition);
+    /* the memory of core's Location for a place of the program */
+    Symbol location_symbol(Location at);
     /* of the C library */
     Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
+    void place(Symbol s, const Placement &placement);
+    Symbol dispatching_symbol(Type *definition);
     /* a promoted constant's memory (reference.destructors.scope.const-
        promotion), or 0: e is none.  is_run: any value is, by running it */
-    Symbol promoted(Expression &e, Type *t, bool is_run = false);
+    Symbol promoted(Expression &e, Type *t, bool is_run = false,
+                    bool is_changed = false);
     /* what a value may have in it that keeps it from being a constant's data */
     enum class Part : uint8_t {
         Destructor, /* that would run */
@@ -90,6 +99,15 @@ class CrateLowering
     void not_structural(Type *t, Location where);
     Pattern *elements_in(Type *t, uint64_t count, uint64_t at,
                          const cc::RawData &data, Location where);
+    /* what the reference at `at` of data leads to: `count` elements of a slice
+       or bytes of a str, from `start` on */
+    struct Referred {
+        cc::RawData data{};
+        uint64_t start = 0, count = 0;
+    };
+    bool lead(Type *to, uint64_t at, const cc::RawData &data, Referred &out);
+    /* the t at `at` of data as a type's constant; null: it cannot be one */
+    Type *part_in(Type *t, uint64_t at, const cc::RawData &data);
     Pattern *referred_in(Type *t, uint64_t at, const cc::RawData &data,
                          Location where);
     bool is_promotable(Expression &e);
@@ -98,6 +116,20 @@ class CrateLowering
     /* the functions of `of` that the object's type calls, behind its
        destructor, size and alignment (objects.cpp) */
     Symbol table_symbol(Type *of, Type *as);
+    /* a number for the body that is lowered next */
+    uint32_t next_body()
+    {
+        return ++lowered_count;
+    }
+    size_t table_count() const
+    {
+        return tables.size();
+    }
+    /* those made later: they have the size of a type that was assumed */
+    void forget_tables(size_t from)
+    {
+        tables.resize(from);
+    }
     /* the function of a call through the Fn traits (objects.cpp) */
     Symbol callable_symbol(Type *definition);
     /* the function that drops a t at its parameter */
@@ -105,6 +137,8 @@ class CrateLowering
     void refuse_destructor(Type *t, Location at);
     /* the type that the function of that symbol drops, or null */
     Type *dropped_by(Symbol symbol) const;
+    void has_other_in_constant(Type *f, Type *in_constant);
+    Symbol symbol_in_constant(Symbol symbol);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
     OwnedArray<Type *> drops;           /* by their symbols */
@@ -146,9 +180,15 @@ class CrateLowering
 
     Program &program;
     ObjectUnit &object;
-    Symbol panic_symbol = 0; /* what every panic calls */
+    /* what every panic calls, core's or std's */
+    std::array<Symbol, 2> panic_symbols{};
+    Symbol personality();
 
   private:
+    /* of the function with definition's own body */
+    static Symbol body_symbol(const Type &definition);
+    void ask_for(Type *definition);
+    void name_function(Type *definition, OwnedArray<char> &out);
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
     bool keep_address(const vir::RunMemory &memory, const Type &t, uint64_t at,
@@ -157,7 +197,8 @@ class CrateLowering
     Evaluation run_checked(Type *own, Type *t, StaticData &out);
     bool evaluate_used(const Checker &by);
     bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
-    Symbol constant_data(const StaticData &data, uint32_t align);
+    Symbol constant_data(const StaticData &data, uint32_t align,
+                         bool is_changed = false);
     void report_cycle(const Constant &c);
     static void write_address(StaticData &out, uint64_t at, Symbol symbol);
     Symbol private_function(const char *format);
@@ -172,6 +213,7 @@ class CrateLowering
     bool write_fields(Expression &e, Type *t, uint64_t at, StaticData &out);
     static void write_bytes(StaticData &out, uint64_t at, Bits bits,
                             uint64_t size);
+    void write_tag(StaticData &out, uint64_t at, Type *t, const Variant &v);
     void lower_main();
     void find_tests(OwnedArray<Function *> &out);
     void name_test(const Function &f, OwnedArray<char> &out) const;
@@ -181,21 +223,48 @@ class CrateLowering
     void allow_features(Symbol function, Features features);
     /* an instance, checked with `with`, and its closures */
     void make(Type *definition, Checker &with);
-    void check_unused();
+    void make_later(Function &f);
+    [[nodiscard]] bool check_unused();
+    void evaluate_constants();
+    bool has_constants(const Checker &with);
+    /* no type or impl is wrong: bodies are not only checked */
+    bool is_sound = true;
     void check_unused(Function &f);
+    Type *next_pending();
     void make_closures(Checker &with);
     void make_closure(Type *closure);
+
+  public:
+    Symbol once_symbol(Type *closure);
+    /* the coroutine's body, and with it how much it keeps */
+    void make_coroutine(Type *coroutine, vir::CoroutineFrame &frame);
+
+  private:
     /* an instance's function, a closure's, one of the Fn traits' for what has
-       no impl (callable_symbol), or one that drops a value */
-    enum class Role : uint8_t { Function, Closure, Callable, Drop };
+       no impl (callable_symbol), one that drops a value, or one that calls
+       an instance that is told where from (function_symbol) */
+    enum class Role : uint8_t {
+        Function,
+        Closure,
+        Once, /* the async closure's, if the call takes it */
+        Callable,
+        Drop,
+        Untracked,
+        Coroutine, /* a coroutine's body (lower-coroutines.cpp) */
+        Resuming   /* the trait's function that runs it */
+    };
+    void verify_unsplit(vir::Function &built, Location at);
     void lower_body(Type *of, Symbol symbol, Role role,
-                    const SignatureTypes &types, Location at);
+                    const SignatureTypes &types, Location at,
+                    vir::CoroutineFrame *frame = nullptr);
 
     Checker checker;
     OwnedArray<Type *> pending;
     /* of constants: their trees keep what was found */
     OwnedArray<Type *> pending_closures;
     OwnedArray<Type *> pending_drops;
+    /* by a function's symbol: what a run has in its place, or null */
+    OwnedArray<Type *> others_in_constant;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     struct Table {
@@ -204,6 +273,11 @@ class CrateLowering
         Symbol symbol = 0;
     };
     OwnedArray<Table> tables;
+    struct Written {
+        uint32_t at = 0;
+        Symbol symbol = 0;
+    };
+    OwnedArray<Written> locations;             /* in the order of `at` */
     OwnedArray<const Constant *> open_statics; /* being written */
     /* what a run's references are to, once it is data */
     struct Kept {
@@ -213,9 +287,14 @@ class CrateLowering
         Symbol symbol = 0;
     };
     OwnedArray<Kept> interned;
+    Symbol personality_symbol = 0;
     uint32_t run_depth = 0; /* of constants that use others */
-    uint32_t promoted_count = 0, run_count = 0, private_count = 0;
+    uint32_t promoted_count = 0, private_count = 0;
+    uint32_t lowered_count = 0;
 };
+
+void resize_to_zeros(StaticData &data, uint64_t size);
+List<Type *> with_location(Program &program, List<Type *> parameters);
 
 /* a place that owns a value with a destructor: a variable, a temporary, or a
    part of one that something moves out of (lower-drops.cpp) */
@@ -245,11 +324,49 @@ struct Owned {
 Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
                  uint32_t index);
 
+/* the rest of a destructor or an assignment, if a part of it panics
+   (lower-unwind.cpp) */
+struct Rest {
+    enum class Kind : uint8_t {
+        Parts,    /* the type's own destructor runs: its parts' are left */
+        Part,     /* a part, `part`, of the type */
+        Elements, /* those from the number at counter to end */
+        Box,      /* its memory */
+        Assigned, /* what is at `from` was to go to address */
+    };
+    Kind kind = Kind::Parts;
+    Type *type = nullptr;
+    Value address;
+    Type *part = nullptr;
+    uint32_t variant = 0, index = 0;
+    Owned *place = nullptr;
+    Value counter, end;
+    Value from;
+};
+
 struct Scheduled {
     Owned *value = nullptr; /* null: it has another owner now */
+    const Rest *rest = nullptr;
     bool is_operand = false;
     bool is_extended = false;
+    bool is_gone = false; /* the code being made has dropped it */
+    /* a `super let`'s: how many of the blocks around it it outlives */
+    uint32_t outlives = 0;
     uint32_t scope = 0; /* the later one begins inside the others */
+    /* where a call that panics lands, if this is the last value there is, and
+       what then drops it; that is its pads' number `pad`, right as long as the
+       next one and what is known of the value are */
+    Label lands, cleans;
+    uint32_t next = 0, shape = 0;
+    size_t pad = 0;
+};
+
+/* what is made at the function's end for one that was scheduled */
+struct Pad {
+    Label lands, cleans;
+    Owned *value = nullptr;
+    const Rest *rest = nullptr;
+    uint32_t next = 0; /* the label behind it; 0: the panic goes on */
 };
 
 /* memory: where it is, how many elements a slice or str there has, and, of a
@@ -279,20 +396,41 @@ struct LoopTarget {
 class FunctionLowering
 {
   public:
-    FunctionLowering(CrateLowering &of, Type *definition, Symbol symbol,
+    FunctionLowering(CrateLowering &of, Type *definition,
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
-          types(of.program.types), instance(definition), self(symbol),
-          b(builder), checks_overflow(of.object.is_unoptimized() ||
+          types(of.program.types), instance(definition), self(of.next_body()),
+          b(builder), checks_overflow(may_overflow(definition) ||
                                       is_of_constant(definition))
     {
+        unwinds = unit.unwinds;
+    }
+    /* whether arithmetic that overflows is to panic in it: the library's own
+       is as it is without checks */
+    bool may_overflow(const Type *definition) const
+    {
+        const Function *f = nullptr;
+        if (definition && definition->is(Type::Kind::Definition))
+            f = definition->function;
+        return unit.checks_overflow &&
+               (!f || !f->module->in_core || !unit.has_newer_library ||
+                f->inherits_overflow);
     }
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
+    void run_coroutine();
+    bool makes_once = false;
+    void run_once(const SignatureTypes &signature);
+    void run_resuming(Type *definition, const SignatureTypes &signature);
+    static void coroutine_signature(Signature &signature);
     /* calls the value of type `of` at its first parameter with the elements
        of the tuple that is the second */
     void run_callable(Type *definition, const SignatureTypes &signature);
     void run_drop(Type *of);
+    /* the code for a call that panics, behind the function's own */
+    void finish_unwinding();
+    /* calls definition from where it is */
+    void run_untracked(Type *definition, const SignatureTypes &signature);
     /* writes e's value, or what `called` returns, to its parameter */
     void refuse_drop(Type *t, Location at);
     void run_constant(Expression *e, Type *called, Type *t, bool may_fail);
@@ -306,6 +444,11 @@ class FunctionLowering
         return !definition || !definition->function ||
                definition->function->constant;
     }
+    /* where the code being made is, for a panic: a Location */
+    Value location();
+    /* the place of the expression being made; the function's own caller's */
+    Location current;
+    Value caller;
     /* the parameters' values, each in memory of its own */
     void receive(const SignatureTypes &signature, OwnedArray<Value> &out);
 
@@ -337,9 +480,11 @@ class FunctionLowering
     /* e's value, its coercion done.  into: where a value of Form::Memory
        is to be made; it is returned then */
     Value evaluate(Expression *e, Value into = {});
+    Value evaluate_adjusted(Expression *e, Value into);
     Value evaluate_kind(Expression *e, Value into);
     Reached reach(Expression *e);
     Reached reach_place(Expression *e);
+    Value static_address(Constant &c);
     /* what e, a reference or a place, leads to through `peeled` references;
        t: the type there */
     Reached reach_through(Expression *e, uint32_t peeled, Type *&t);
@@ -377,21 +522,21 @@ class FunctionLowering
     /* an integer, a bool or a character */
     Value number(Type *t, Bits bits);
     Value compare_numbers(Compare how, Type *t, Value x, Value y);
-    Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount,
-                     Location at);
+    Value arithmetic(Operator op, Type *t, Value x, Value y, Type *amount);
     Value integer_arithmetic(Binary op, Type *t, Value x, Value y,
                              Value *overflows);
-    Value divide(Operator op, Type *t, Value x, Value y, Location at);
-    Value shift(Operator op, Type *t, Value x, Value y, Type *amount,
-                Location at);
+    Value divide(Operator op, Type *t, Value x, Value y);
+    Value shift(Operator op, Type *t, Value x, Value y, Type *amount);
     Value convert_number(Value v, Type *from, Type *to);
     Value float_to_integer(Value v, Type *from, Type *to);
+    /* `as` between numbers */
+    Value cast_number(Value v, Type *from, Type *to);
     /* is_negated: != */
     Value tuples_differ(Type *t, Value x, Value y);
+    Value compare_wide(Compare how, Value x, Value y);
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
-    void panic_if(Value condition, Location at, const char *message);
-    Value place_text(Location at);
+    void panic_if(Value condition, const char *message);
 
     /* ---- 128-bit integers, by address (lower-wide.cpp) ---- */
     Value wide_word(Value x, uint32_t i);
@@ -410,10 +555,48 @@ class FunctionLowering
     /* where one of the two types is wide */
     Value wide_convert(Value v, Type *from, Type *to);
     Value count_bits(Intrinsic what, Type *t, Value x);
+    Value wide_number(Bits bits);
+    Value wide_discriminant(Type *t, Value address);
+
+    /* ---- vectors, by address (lower-vectors.cpp) ---- */
+    struct Lanes {
+        Type *element = nullptr;
+        uint64_t count = 0, size = 0; /* one's */
+        Value address;
+    };
+    Lanes lanes_of(Type *t, Value v);
+    Value lane_address(const Lanes &of, uint64_t at);
+    Value lane(const Lanes &of, uint64_t at);
+    Value lane_at(const Lanes &of, Value index);
+    Value is_set(const Lanes &mask, uint64_t at);
+    Value bit_of(Value bytes, uint64_t at);
+    void choose(Type *t, Value condition, Value yes, Value no, Value into);
+    Value lane_binary(codegen::gen::Binary op, Type *t, Value x, Value y);
+    Value lane_funnel(bool is_left, Type *t, const Value *of);
+    Value lane_library(const char *name, Type *t, const Value *of,
+                       uint32_t count);
+    Value lane_each(Intrinsic does, Type *t, const Value *of);
+    Value lane_result(const LaneIntrinsic &row, Type *t, Type *made,
+                      const Value *of, uint32_t count);
+    Value reduce(const LaneIntrinsic &row, const Lanes &of, const Value *begin);
+    void store_where(const Lanes &of, Value condition, uint64_t at,
+                     Value address);
+    void lane_memory(const LaneIntrinsic &row, Type *definition,
+                     const Value *arguments, const Lanes &to);
+    /* the call that is being made, for what is wrong with an intrinsic's */
+    Location calling;
+    bool refuse_intrinsic(const char *why);
+    bool lanes_fit(const LaneIntrinsic &row, const SignatureTypes &signature);
+    bool memory_fits(const LaneIntrinsic &row, const SignatureTypes &signature);
+    bool shuffle_fits(const Lanes &x, const SignatureTypes &signature);
+    bool reduction_fits(const LaneIntrinsic &row, const Lanes &x,
+                        const Type *made);
+    bool atomic_fits(const Type &t);
+    Value lanes_intrinsic(Type *definition, const Value *arguments, Value into);
 
     /* ---- control flow (lower-control.cpp) ---- */
     Value evaluate_block(const Block *block, Value into);
-    void lower_let(const Statement &s);
+    void lower_let(const Statement &s, bool is_extended);
     void condition(Expression *e, Label yes, Label no);
     Value evaluate_if(Expression *e, Value into);
     Value evaluate_match(Expression *e, Value into);
@@ -427,6 +610,45 @@ class FunctionLowering
     void return_value(Value v);
     void open_loop(LoopTarget &target, const Expression *e);
     void lower_body(LoopTarget &target, const Expression *e);
+
+    /* ---- coroutines (lower-coroutines.cpp) ---- */
+    /* what a coroutine's body is called with */
+    struct Resumption {
+        Value frame, given, out;
+        Value how; /* not 0: it is dropped */
+        /* what it writes to `out` */
+        Type *type = nullptr;
+    };
+    Resumption resumption;
+    struct Slot {
+        Value address;
+        uint64_t size = 0;
+        uint32_t align = 0;
+        bool is_free = false;
+        uint64_t made = 0; /* the how manieth */
+    };
+    OwnedArray<Slot> slots;
+    Value make_slot(uint64_t size, uint32_t align);
+    void release_slots(size_t first);
+    /* those made since then that a call of definition took as its arguments,
+       which gave `given`: it has moved out of them */
+    void release_arguments(uint64_t since, Type *definition,
+                           const OwnedArray<Value> &arguments, Value given);
+    uint64_t slots_made = 0;
+    void set_state(uint32_t state);
+    void suspend();
+    Value is_dropping();
+    Type *resumed_type(Type *coroutine);
+    void write_variant(Type *t, uint32_t variant, Type *payload, Value v,
+                       Value at);
+    void write_yielded(Type *payload, Value v);
+    void write_pending();
+    void write_end(Value v);
+    void finish_coroutine(Value v);
+    void hold_captures(Value from);
+    Value evaluate_await(Expression *e, Value into);
+    Value evaluate_yield(Expression *e, Value into);
+    void drop_coroutine(Type *t, Value address);
 
     /* ---- patterns (lower-patterns.cpp) ---- */
     /* binds p's variables to what is at address, of type t, or goes to no */
@@ -456,6 +678,9 @@ class FunctionLowering
     /* e's value, if what it refers to is captured */
     Value held_reference(const Expression &e, uint32_t peeled);
     Reached reach_captured(const Capture &c);
+    /* where e is, a place of which the closure has only parts; none: it has it
+       all, or nothing of it */
+    Value captured_whole(const Expression &e);
     Owned *owned_capture(const Capture &c, bool make);
     /* in a closure's body: what it has */
     const List<Capture> *captured = nullptr;
@@ -498,7 +723,7 @@ class FunctionLowering
     void hold(const Expression &of, Type *t, Value v);
     void consume(size_t first);
     void own_local(Local *local, bool is_there);
-    void own_bindings(const Pattern *p);
+    void own_bindings(const Pattern *p, bool is_there = true);
     void bind_owned(Pattern *p, Type *t, Value address);
     bool has_scheduled(size_t first) const;
     void schedule(Owned *value)
@@ -514,30 +739,55 @@ class FunctionLowering
         return outer;
     }
     void drop_scheduled(size_t first, size_t last);
+    /* ... where those behind them are not there yet */
+    void drop_failed(size_t first, size_t last);
     void end_scope(size_t first);
-    void end_branch(size_t first, Location at);
-    static void extend(Expression *e);
-    static bool extends(const Pattern *p);
-    void drop_owned(const Owned &place);
+    void leave_block(size_t &first, size_t &last);
+    /* what begins before e, whose branches may keep temporaries, and is given
+       to end_branches() */
+    struct Branches {
+        Label unset, start;
+        size_t first = 0;
+    };
+    Branches begin_branches(const Expression &e);
+    void end_branch(size_t first);
+    void end_branches(const Branches &of);
+    void drop_owned(Owned &place);
     void drop_at(Type *t, Value address);
     void call_drop(Value function, Type *of, Value address);
     void drop_elements(Type *element, Value address, Value at, Value end);
-    void drop_parts(Type *t, Value address, const Owned *place);
-    void drop_part(Type *whole, Type *t, Value address, const Owned *place,
+    void drop_parts(Type *t, Value address, Owned *place);
+    void drop_part(Type *whole, Type *t, Value address, Owned *place,
                    uint32_t variant, uint32_t index);
-    void drop_box(Type *t, Value address, const Owned *place);
+    void drop_box(Type *t, Value address, Owned *place);
     void free_box(Type *t, Value address);
+
+    /* ---- panics (lower-unwind.cpp) ---- */
+    Label unwinds_to();
+    Label ends_unwinding();
+    size_t leave(const Rest &rest);
+    void finish_rest(const Rest &rest);
+    Value catch_unwind(Type *definition, const Value *arguments);
+    bool unwinds = false;     /* one runs what is scheduled */
+    bool aborts = false;      /* no panic leaves the function */
+    bool is_cleaning = false; /* the code being made is a pad's */
+    Label catches;            /* where the call being made lands */
+    Label terminates;
+    OwnedArray<Pad> pads;
 
     /* ---- calls (lower-calls.cpp) ---- */
     Value call(Value callee, List<Type *> parameters, Type *returned,
                const Value *arguments, Value into,
-               const OwnedArray<Expression *> *unnamed);
+               const OwnedArray<Expression *> *unnamed, bool may_panic = true);
     /* an instance by its definition, arguments as its parameters' values */
     Value call_function(Type *definition, const Value *arguments, Value into);
     Value call_prelude(const char *name, const Value *arguments,
                        Value into = {});
     Value call_generic(const char *name, Type *definition,
                        const Value *arguments, Value into);
+    /* ... with t alone */
+    Value call_generic_of(const char *name, Type *t, const Value *arguments,
+                          Value into);
     Value overflowing(Binary op, Type *definition, const Value *arguments,
                       Value into);
     Value swap_bytes(Type *t, Value x);
@@ -552,12 +802,17 @@ class FunctionLowering
     Value call_dispatched(Type *definition, const Value *arguments, Value into);
     Value table_part(Scalar s, Value object, uint32_t part);
     Value table_word(Scalar s, Value table, uint32_t part);
+    Value no_more_than(Value align, uint32_t packed);
     Value rounded_up(Value n, Value align);
     Extent extent_of(Type *t, Value length);
     Reached field_of(Type *t, const Reached &whole, uint32_t index);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
     Value evaluate_method_call(Expression *e, Value into);
+    Value rotated(const char *name, Type *definition, const Value *arguments);
+    Value absolute(Type *t, Value x);
+    Value compare_bytes(Value x, Value y, Value size);
+    Value pointer_parts(Type *definition, const Value *arguments, Value into);
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value instruction(const Type &definition, const Value *arguments,
                       Value into);
@@ -579,7 +834,8 @@ class FunctionLowering
     Unit &unit;
     TypeTable &types;
     Type *instance;
-    Symbol self;
+    /* which of the bodies made this is: a local's slot is one's */
+    uint32_t self;
     FunctionBuilder &b;
     bool checks_overflow;
     /* it runs, or may run, as a constant is evaluated: no destructor does

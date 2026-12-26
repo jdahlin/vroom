@@ -1,0 +1,9 @@
+offset-of.rs:4:37: error: no field `b` on type `S` [E0609]
+    4 |     let _ = std::mem::offset_of!(S, b);
+      |                                     ^
+offset-of.rs:5:39: error: no field `2` on type `(u8, u16)` [E0609]
+    5 |     let _ = std::mem::offset_of!(S, t.2);
+      |                                       ^
+offset-of.rs:6:44: error: field `x` is private [E0616]
+    6 |     let _ = std::mem::offset_of!(inner::P, x);
+      |                                            ^

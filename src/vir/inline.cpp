@@ -135,9 +135,56 @@ struct Site {
     std::array<uint32_t, RESULT_PIECE_MAX> results = {};
 };
 
+/* the `proj`s of each call of f with several results: a list is found once for all the calls */
+class CallResults
+{
+  public:
+    explicit CallResults(const vir::Function *of) : f(of)
+    {
+    }
+    ~CallResults()
+    {
+        free(links);
+    }
+    CallResults(const CallResults &) = delete;
+    CallResults &operator=(const CallResults &) = delete;
+    /* the first `proj` of call, and the one after `proj`; 0: none */
+    uint32_t first(uint32_t call)
+    {
+        if (!links)
+            find();
+        return links[call];
+    }
+    uint32_t after(uint32_t proj) const
+    {
+        return links[f->insn_count + proj];
+    }
+
+  private:
+    void find()
+    {
+        links = static_cast<uint32_t *>(
+            calloc(2 * size_t{f->insn_count}, sizeof(uint32_t)));
+        if (!links)
+            common::out_of_memory();
+        for (const vir::Block &block : f->blocks_range())
+            for (uint32_t i = block.first; i < block.first + block.insn_count;
+                 i++) {
+                const vir::Insn &in = f->insns[i];
+                if (in.op != vir::Op::Proj)
+                    continue;
+                links[f->insn_count + i] = links[in.a];
+                links[in.a] = i;
+            }
+    }
+
+    const vir::Function *f;
+    uint32_t *links = nullptr;
+};
+
 /* whether the call at s.insn matches s.callee: the same signature, and
    values of the types its parameters and returns have; sets the results */
-bool site_matches(const vir::Function *f, Site &s)
+bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
 {
     const vir::Function *g = s.callee;
     uint32_t i = s.insn;
@@ -182,14 +229,11 @@ bool site_matches(const vir::Function *f, Site &s)
         s.result_types[0] = call.type;
         return returned_count == 1 && returned[0] == call.type;
     }
-    for (const vir::Block &block : f->blocks_range())
-        for (uint32_t k = block.first; k < block.first + block.insn_count;
-             k++) {
-            const vir::Insn &in = f->insns[k];
-            if (in.op == vir::Op::Proj && in.a == i &&
-                (in.b >= returned_count || returned[in.b] != in.type))
-                return false;
-        }
+    for (uint32_t k = projections.first(i); k; k = projections.after(k)) {
+        const vir::Insn &in = f->insns[k];
+        if (in.b >= returned_count || returned[in.b] != in.type)
+            return false;
+    }
     s.result_count = returned_count;
     for (uint32_t p = 0; p < returned_count; p++)
         s.result_types[p] = returned[p];
@@ -460,15 +504,17 @@ bool calls_symbol(const vir::Function *g, uint32_t symbol)
 }
 
 /* g's instructions with those of the callees it would inline in turn (a copy of g in a caller
-   brings them all, as LLVM's bottom-up sizes), `budget` calls deep and wide at most */
+   brings them all, as LLVM's bottom-up sizes), `budget` calls deep and wide at most.
+   Past `most` it is not counted on: the caller has no room for it */
 uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
-                       uint32_t depth, uint32_t *budget)
+                       uint32_t depth, uint32_t most, uint32_t *budget)
 {
     uint32_t size = g->insn_count;
 
     if (!depth)
         return size;
-    for (uint32_t i = g->constant_count; i < g->insn_count && *budget; i++) {
+    for (uint32_t i = g->constant_count;
+         i < g->insn_count && *budget && size <= most; i++) {
         const vir::Insn &in = g->insns[i];
 
         if (!vir::op_is_call(in.op) || g->insns[in.a].op != vir::Op::Symaddr ||
@@ -479,14 +525,48 @@ uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
         if (!h || h == g)
             continue;
         --*budget;
-        size += expanded_size(h, host, depth - 1, budget);
+        size += expanded_size(h, host, depth - 1, most - size, budget);
     }
     return size;
 }
 
-uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
-                    uint32_t max, bool first)
+/* what expanded_size said of the callees asked for last: the calls of one caller, and its rounds,
+   are of the same few */
+class ExpandedSizes
 {
+  public:
+    explicit ExpandedSizes(const vir::InlineHost &of) : host(of)
+    {
+    }
+    bool fits(const vir::Function *g, uint32_t room)
+    {
+        constexpr uint32_t depth = 32, calls = 4096;
+        Entry &e = entries[(std::bit_cast<uintptr_t>(g) >> 4) % entries.size()];
+        /* (a size above its `room` was not counted to the end) */
+        if (e.callee != g || (e.size > e.room && room > e.room)) {
+            uint32_t budget = calls;
+            e = {.callee = g,
+                 .size = expanded_size(g, host, depth, room, &budget),
+                 .room = room};
+        }
+        return e.size <= room;
+    }
+
+  private:
+    struct Entry {
+        const vir::Function *callee = nullptr;
+        uint32_t size = 0, room = 0;
+    };
+    static constexpr size_t entry_count = 256;
+
+    const vir::InlineHost &host;
+    std::array<Entry, entry_count> entries{};
+};
+
+uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
+                    ExpandedSizes &sizes, Site *sites, uint32_t max, bool first)
+{
+    CallResults projections(f);
     /* (the instructions the function has once canon has dropped the dead
        ranges and the nops of the rounds before) */
     uint32_t count = 0, size = f->constant_count;
@@ -512,9 +592,8 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                 host.callee(host.context, f->insns[in.a].a);
             if (!g)
                 continue;
-            uint32_t budget = 4096;
-
-            if (size + expanded_size(g, host, 32, &budget) > host.caller_max)
+            if (size > host.caller_max ||
+                !sizes.fits(g, host.caller_max - size))
                 continue;
             /* (a recursive callee is copied into f once: the calls its copy
                holds stay calls, as LLVM's inliner leaves them) */
@@ -535,7 +614,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                 g->personality != personality)
                 continue;
             Site site = {.insn = i, .callee = g};
-            if (!site_matches(f, site))
+            if (!site_matches(f, projections, site))
                 continue;
             if (g->flags & vir::VirFunctionFlagEh) {
                 has_personality = true;
@@ -619,14 +698,15 @@ void called_variables_resolve(vir::Function *f)
 }
 
 /* one round: false if it found nothing */
-uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
+uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
+                   ExpandedSizes &sizes, bool first)
 {
     constexpr uint32_t SITE_MAX = 512;
     auto *sites = static_cast<Site *>(malloc(SITE_MAX * sizeof(Site)));
     if (!sites)
         common::out_of_memory();
     called_variables_resolve(f);
-    uint32_t count = sites_find(f, host, sites, SITE_MAX, first);
+    uint32_t count = sites_find(f, host, sizes, sites, SITE_MAX, first);
     if (!count) {
         free(sites);
         return 0;
@@ -641,7 +721,14 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
     if (!values)
         common::out_of_memory();
     uint32_t *ids = values + words;
-    uint32_t old_blocks = f->block_count;
+    const uint32_t old_blocks = f->block_count, old_insns = f->insn_count;
+    /* by the call's number: its site's, from 1 */
+    common::AutoFree site_at =
+        static_cast<uint32_t *>(calloc(old_insns, sizeof(uint32_t)));
+    if (!site_at)
+        common::out_of_memory();
+    for (uint32_t i = 0; i < count; i++)
+        site_at[sites[i].insn] = i + 1;
     /* the constants go into a block nothing reaches, which canon drops */
     vir::block_add(f, 0);
     size_t at = 0;
@@ -685,12 +772,13 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
                 vir::Insn &in = f->insns[i];
                 if (in.op != vir::Op::Proj)
                     continue;
-                for (uint32_t k = 0; k < count; k++)
-                    if (in.a == sites[k].insn && in.b < sites[k].result_count) {
-                        edit.replace(i, sites[k].results[in.b]);
-                        in.op = vir::Op::Nop;
-                        break;
-                    }
+                if (in.a >= old_insns || !site_at[in.a])
+                    continue;
+                const Site &site = sites[site_at[in.a] - 1];
+                if (in.b < site.result_count) {
+                    edit.replace(i, site.results[in.b]);
+                    in.op = vir::Op::Nop;
+                }
             }
         edit.rename();
     }
@@ -820,8 +908,9 @@ uint32_t inline_optimized_cost(const vir::Function *g)
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
+    ExpandedSizes sizes(host);
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
-        uint32_t n = round_run(f, host, r == 0);
+        uint32_t n = round_run(f, host, sizes, r == 0);
         if (!n)
             break;
         made += n;

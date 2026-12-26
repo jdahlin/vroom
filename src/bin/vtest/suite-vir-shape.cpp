@@ -1,7 +1,7 @@
 /*
  * The vir-shape suite: shape tests of the VIR builder's passes (doc/PLAN-vir-passes.md V0).  C in, the
  * function's VIR after canon (-fvir-dump-after=canon) checked, with the verifier after every pass
- * (-fvir-passes=verify).  A test, src/test/vir-shape/NAME.c (or .cpp), says in comments at its top:
+ * (-fvir-passes=verify).  A test, src/test/vir-shape/NAME.c (or .cpp, .rs), says in comments at its top:
  *   // ROW: NAME          the row of codegen/vir/pass-table.cpp whose effect it shows: the checks must hold, and
  *                         must not all hold with -fvir-passes=-NAME (`none`: only compile and match)
  *   // TARGETS: a64 x64   where it runs (default both: aarch64-linux-gnu, x86_64-linux-gnu)
@@ -426,9 +426,9 @@ int run_shape(const Host &h, const Options &o)
     workspace = collector.fixtures().add<ShapeSuite, workspace_up>(
         "workspace", FixtureSuite);
     char *directory = text_format("%s/src/test/vir-shape", h.source_root);
-    const std::array<const char *, 2> suffixes = {".c", ".cpp"};
+    const std::array<const char *, 3> suffixes = {".c", ".cpp", ".rs"};
     common::vector<char *> files;
-    files_below(directory, suffixes.data(), 2, &files);
+    files_below(directory, suffixes.data(), 3, &files);
     for (char *file : files) {
         size_t length = 0;
         char *text = file_text(text_format("%s/%s", directory, file), &length);

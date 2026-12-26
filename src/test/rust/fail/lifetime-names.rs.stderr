@@ -1,0 +1,75 @@
+lifetime-names.rs:9:20: error: use of undeclared lifetime name `'a` [E0261]
+    9 | struct Undeclared(&'a u8);
+      |                    ^
+lifetime-names.rs:11:11: error: use of undeclared lifetime name `'b` [E0261]
+   11 |     A(One<'b>),
+      |           ^
+lifetime-names.rs:31:16: error: missing lifetime specifier [E0106]
+   31 | struct Missing(&u8);
+      |                ^
+lifetime-names.rs:32:18: error: missing lifetime specifier [E0106]
+   32 | struct MissingIn(One);
+      |                  ^
+lifetime-names.rs:19:10: error: use of undeclared lifetime name `'c` [E0261]
+   19 | impl One<'c> {}
+      |          ^
+lifetime-names.rs:26:14: error: lifetime name `'a` shadows a lifetime name that is already in scope [E0496]
+   26 |     fn hides<'a>(_: &'a u8) {}
+      |              ^
+lifetime-names.rs:46:20: error: implicit elided lifetime not allowed here [E0726]
+   46 | impl Named<'_> for One {}
+      |                    ^
+lifetime-names.rs:48:17: error: missing lifetime in associated type
+   48 |     type Item = &u8;
+      |                 ^
+lifetime-names.rs:13:18: error: use of undeclared lifetime name `'a` [E0261]
+   13 | fn parameter(_: &'a u8) {}
+      |                  ^
+lifetime-names.rs:14:19: error: use of undeclared lifetime name `'a` [E0261]
+   14 | fn bound<T: Named<'a>>(_: T) {}
+      |                   ^
+lifetime-names.rs:23:14: error: the name `'a` is already used for a generic parameter in this item's generic parameters [E0403]
+   23 | fn twice<'a, 'a>(_: &'a u8) {}
+      |              ^
+lifetime-names.rs:24:13: error: invalid lifetime parameter name: `'static` [E0262]
+   24 | fn reserved<'static>() {}
+      |             ^
+lifetime-names.rs:28:33: error: lifetime name `'a` shadows a lifetime name that is already in scope [E0496]
+   28 | fn binder<'a>(_: &'a u8, _: for<'a> fn(&'a u8)) {}
+      |                                 ^
+lifetime-names.rs:34:22: error: missing lifetime specifier [E0106]
+   34 | fn no_parameter() -> &u8 {
+      |                      ^
+lifetime-names.rs:37:38: error: missing lifetime specifiers [E0106]
+   37 | fn two_parameters(_: &u8, _: &u8) -> Two {
+      |                                      ^
+lifetime-names.rs:40:49: error: missing lifetime specifier [E0106]
+   40 | fn two_of_them<'a, 'b>(_: &'a u8, _: &'b u8) -> &u8 {
+      |                                                 ^
+lifetime-names.rs:43:26: error: missing lifetime specifier [E0106]
+   43 | fn of_pointer(_: fn() -> &u8) {}
+      |                          ^
+lifetime-names.rs:44:21: error: `&` without an explicit lifetime name cannot be used here [E0637]
+   44 | fn in_bound<T: Into<&u8>>(_: T) {}
+      |                     ^
+lifetime-names.rs:45:16: error: `'_` cannot be used here [E0637]
+   45 | fn outlives<T: '_>(_: T) {}
+      |                ^
+lifetime-names.rs:55:16: error: struct takes 1 lifetime argument but 2 lifetime arguments were supplied [E0107]
+   55 | fn too_many(_: One<'static, 'static>) {}
+      |                ^
+lifetime-names.rs:56:19: error: struct takes 2 lifetime arguments but 1 lifetime argument was supplied [E0107]
+   56 | fn too_few<'a>(_: Two<'a>) {}
+      |                   ^
+lifetime-names.rs:59:36: error: return type references lifetime `'a`, which is not constrained by the fn input types [E0581]
+   59 | fn result_alone(_: for<'a> fn() -> &'a u8) {}
+      |                                    ^
+lifetime-names.rs:60:32: error: binding for associated type `Output` references lifetime `'a`, which does not appear in the trait input types [E0582]
+   60 | fn of_trait<F: for<'a> Fn() -> &'a u8>(_: F) {}
+      |                                ^
+lifetime-names.rs:33:15: error: missing lifetime specifier [E0106]
+   33 | type Alias = &'_ u8;
+      |               ^
+lifetime-names.rs:16:20: error: use of undeclared lifetime name `'a` [E0261]
+   16 |     let x: Option<&'a u8> = None;
+      |                    ^

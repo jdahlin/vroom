@@ -29,10 +29,17 @@ Words FunctionLowering::open_wide(Value x)
 Value FunctionLowering::make_wide(Words words)
 {
     constexpr uint32_t word = 8;
-    Value made = b.slot(2 * word, 2 * word);
+    Value made = make_slot(2 * word, 2 * word);
     store_scalar(Scalar::U64, made, words.low);
     store_scalar(Scalar::U64, b.offset(made, int64_t{word}), words.high);
     return made;
+}
+
+Value FunctionLowering::wide_number(Bits bits)
+{
+    return make_wide(
+        {.low = size_constant(static_cast<uint64_t>(bits)),
+         .high = size_constant(static_cast<uint64_t>(bits >> 64))});
 }
 
 Value FunctionLowering::wide_compare(Compare how, Type *t, Value x, Value y)

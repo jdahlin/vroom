@@ -1,0 +1,30 @@
+vtest-expect exit=0
+yielded 0
+yielded 10
+yielded 30
+yielded 2
+drop kept
+ended with [20, 1]
+1
+true
+left after 0
+drop first
+drop second
+left after 1
+drop b
+drop a
+drop first
+drop second
+drop b
+drop first
+left after 2
+drop second
+drop a
+1
+42
+true
+yielded 1
+1
+yielded 2
+2
+1

@@ -1,0 +1,5 @@
+vtest-expect exit=0
+true
+3
+true
+4

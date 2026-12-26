@@ -273,6 +273,8 @@ enum class Op : uint8_t {
         119, /* i16 lanes, signed, clamped to 0..255: the 8 bytes of an f64 */
     X86GatherMask =
         120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
+    Suspend =
+        121, /* returns; the next call goes on in block a (a terminator; SPEC-vir.md 8.9) */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -883,7 +885,8 @@ enum { /* text forms, 11.4 */
        VirFormVconst,     /* `vconst w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
-       VirFormSymbol      /* `ehtypeid @T` */
+       VirFormSymbol,     /* `ehtypeid @T` */
+       VirFormSuspend     /* `suspend bN [$S, ...]` */
 };
 struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */
@@ -1265,9 +1268,10 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1);
 
 /* ---- verifier (12) ---- */
 /* checks every rule of section 12; each failure is appended to out as
- * `@func bN.I: RULE: message` (the first max); returns the number of failures */
+ * `@func bN.I: RULE: message` (the first max); returns the number of failures.
+ * has_suspends: f is one that coroutine_split() is to be given (C8) */
 uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
-                uint32_t max);
+                uint32_t max, bool has_suspends = false);
 /* the rules of section 12 about instruction idx alone (T1-T6, M2, A1's signature): whether it
    keeps them; the first it breaks is appended to out (may be null) */
 bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out);

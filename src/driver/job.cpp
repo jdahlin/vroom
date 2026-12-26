@@ -377,9 +377,19 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
     o.is_test = job->rust_test;
+    o.panic_aborts = job->rust_panic_aborts;
+    o.has_debug_assertions = !co.opt;
+    if (job->rust_debug_assertions)
+        o.has_debug_assertions = job->rust_debug_assertions == 1;
+    o.checks_overflow = o.has_debug_assertions;
+    o.checks_contracts = job->rust_contract_checks == 1;
+    if (job->rust_overflow_checks)
+        o.checks_overflow = job->rust_overflow_checks == 1;
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
+    if (job->rust_attributes.n)
+        o.attributes = {job->rust_attributes.p, job->rust_attributes.n};
     if (job->rust_externals.n)
         o.externals = {job->rust_externals.p, job->rust_externals.n};
     if (job->rust_edition)
@@ -857,6 +867,12 @@ static bool job_parse_and_validate(driver::Job *job, int argc, char **argv,
 static bool job_resolve_mode_and_outputs(driver::Job *job,
                                          const driver::Environment *env)
 {
+    if (job->rust_option && !job->rust) { /* (as clang, which has none) */
+        dprintf(job->errfd, "clang: error: unknown argument: '%s'\n",
+                job->rust_option);
+        job->status = 1;
+        return false;
+    }
     if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
         job->object_mode = 0;
         job->emit_assembly = 0;
@@ -984,6 +1000,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->include_text);
     common::buffer_release(&job->include_macros_text);
     common::buffer_release(&job->rust_configuration);
+    common::buffer_release(&job->rust_attributes);
     common::buffer_release(&job->rust_externals);
     driver::object_state_release();
 }

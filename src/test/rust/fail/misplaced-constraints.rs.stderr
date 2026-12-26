@@ -1,0 +1,39 @@
+misplaced-constraints.rs:15:26: error: generic arguments are not allowed on `Self` [E0109]
+   15 | impl<T> S<T> { fn i() -> Self<T> { loop {} } }
+      |                          ^
+misplaced-constraints.rs:6:15: error: associated item constraints are not allowed here [E0229]
+    6 | fn a(x: S<u8, C = u8>) {}
+      |               ^
+misplaced-constraints.rs:8:12: error: generic arguments are not allowed on `X` [E0109]
+    8 | fn c<X>(x: X<u8>) {}
+      |            ^
+misplaced-constraints.rs:9:9: error: generic arguments are not allowed on `u32` [E0109]
+    9 | fn d(x: u32<u8>, y: u32<'static>, z: u32<C = u8>) {}
+      |         ^
+misplaced-constraints.rs:9:21: error: generic arguments are not allowed on `u32` [E0109]
+    9 | fn d(x: u32<u8>, y: u32<'static>, z: u32<C = u8>) {}
+      |                     ^
+misplaced-constraints.rs:9:42: error: associated item constraints are not allowed here [E0229]
+    9 | fn d(x: u32<u8>, y: u32<'static>, z: u32<C = u8>) {}
+      |                                          ^
+misplaced-constraints.rs:10:9: error: generic arguments are not allowed on `m` [E0109]
+   10 | fn e(x: m::<u8>::T) {}
+      |         ^
+misplaced-constraints.rs:14:9: error: `S` takes 1 generic arguments but 0 were supplied [E0107]
+   14 | fn h(x: S<C: Copy>) {}
+      |         ^
+misplaced-constraints.rs:18:5: error: generic arguments are not allowed on `v` [E0109]
+   18 |     v::<u8>;
+      |     ^
+misplaced-constraints.rs:19:15: error: associated item constraints are not allowed here [E0229]
+   19 |     1.clone::<T = u8>();
+      |               ^
+misplaced-constraints.rs:7:23: error: associated item constraints are not allowed here [E0229]
+    7 | fn b<X: A>(x: <X as A<C = u8>>::C) {}
+      |                       ^
+misplaced-constraints.rs:13:8: error: associated item constraints are not allowed here [E0229]
+   13 | impl A<C = u8> for S<u8> { type C = u8; }
+      |        ^
+misplaced-constraints.rs:14:11: error: associated item constraints are not allowed here [E0229]
+   14 | fn h(x: S<C: Copy>) {}
+      |           ^

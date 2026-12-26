@@ -10,6 +10,6 @@ generic-impls.rs:16:11: error: const `N` has an incompatible type for trait `Sha
 generic-impls.rs:28:8: error: method `into2` has an incompatible type for trait `Into2` [E0053]
    28 |     fn into2(self) -> B {
       |        ^
-generic-impls.rs:33:23: error: cannot find type `Unknown` [E0412]
+generic-impls.rs:33:23: error: cannot find type `Unknown` in this scope [E0425]
    33 |     fn into2(self) -> Unknown {
       |                       ^

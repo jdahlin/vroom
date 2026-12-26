@@ -7,6 +7,8 @@
 
 #include <stdint.h>
 
+#include <string_view>
+
 namespace rust
 {
 
@@ -25,16 +27,34 @@ enum class Intrinsic : uint8_t {
     SquareRoot,
     SizeOf,
     AlignOf,
-    Length,    /* a slice's or str's */
-    Data,      /* ... and its first element's address */
-    MakeSlice, /* one from the two */
-    Transmute, /* a value's bytes as another type of the size */
-    Offset,    /* a pointer some elements on */
+    Length,      /* a slice's or str's */
+    Data,        /* ... and its first element's address */
+    MakeSlice,   /* one from the two */
+    Reinterpret, /* ... of any size, where it is not run if they differ */
+    Transmute,   /* a value's bytes as another type of the size */
+    Offset,      /* a pointer some elements on */
     /* core's */
     SizeOfValue,
     AlignOfValue,
+    TableSize, /* what a vtable says */
+    TableAlign,
+    Metadata,       /* what a pointer has beside its address */
+    JoinPointer,    /* one of the two */
+    ElementPointer, /* a slice's, by its number */
+    Select,         /* the call for a run, not the one for a constant */
+    CompareBytes,
+    BytesEqual,      /* of two values */
+    ThreeWay,        /* an Ordering */
+    FunctionAddress, /* FnPtr::addr */
+    ChecksOn,
+    Absolute, /* of a float */
+    CallerLocation,
+    CatchUnwind,
+    TheAllocator, /* the program's own, &'static A */
     NeedsDrop,
     TypeNumber,
+    TypeName,
+    StoreInBox, /* the value of a Box<MaybeUninit<T>>, and the box */
     DropInPlace,
     Distance, /* between two pointers, in elements */
     PointersEqual,
@@ -88,7 +108,60 @@ enum class Intrinsic : uint8_t {
     Splat, /* 64 bits in each lane of a vector */
     LoadUnaligned,
     StoreUnaligned,
+    Lanes, /* core::intrinsics::simd's (Function::lanes) */
 };
+
+/* what one of core::intrinsics::simd does with its vectors, one lane after
+   the other (lower-vectors.cpp) */
+enum class OnLanes : uint8_t {
+    Each, /* the lanes' own intrinsic, of each */
+    And,
+    Or,
+    Xor,
+    Negate,
+    FunnelLeft, /* the high half of two lanes shifted as one */
+    FunnelRight,
+    Library, /* a function of C's library */
+    Equal,   /* the comparisons: all bits set, or none */
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Cast,
+    Insert,
+    Extract,
+    Splat,
+    Shuffle,
+    Gather,
+    Scatter,
+    MaskedLoad,
+    MaskedStore,
+    Select,
+    SelectBits, /* its mask is an integer or bytes, a bit for a lane */
+    Bitmask,    /* ... which this one makes */
+    OffsetEach, /* pointers */
+    /* one value of all lanes */
+    ReduceAdd,
+    ReduceMultiply,
+    ReduceLesser,
+    ReduceGreater,
+    ReduceAnd,
+    ReduceOr,
+    ReduceXor,
+    ReduceAll, /* of a mask */
+    ReduceAny
+};
+
+struct LaneIntrinsic {
+    std::string_view name; /* after simd_ */
+    OnLanes does;
+    Intrinsic each = Intrinsic::None;
+    const char *function = nullptr;
+};
+
+/* null: none that is known */
+const LaneIntrinsic *lanes_named(std::string_view name);
 
 } // namespace rust
 #endif

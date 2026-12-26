@@ -375,6 +375,10 @@ uint32_t repeated(vir::Editor &ed, const Merge &m, uint32_t at)
         vir::Type type = vir::Type::I64x2;
         if (ed.f->insns[v].type == vir::Type::F64)
             type = vir::Type::F64x2;
+        /* (there is no vector of pointers) */
+        if (ed.f->insns[v].type == vir::Type::Ptr)
+            v = ed.insert({.op = vir::Op::P2i, .type = vir::Type::I64, .a = v},
+                          at);
         return ed.insert({.op = vir::Op::Vsplat, .type = type, .a = v}, at);
     } else if (ed.f->insns[v].type == vir::Type::I64) {
         v = ed.insert({.op = vir::Op::Trunc, .type = vir::Type::I32, .a = v},

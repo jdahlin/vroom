@@ -266,6 +266,8 @@ void ast_builder_symbol_preserve(cc::Unit *unit, uint32_t s,
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a
    function with a cleanup variable is emitted; no effect without options->eh (doc/PLAN-vir-eh.md). */
 void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx);
+/* ... with a personality routine of the unit's own */
+void ast_builder_exceptions_ready_with(cc::Unit *unit, uint32_t personality);
 /* after ast_builder_exceptions_ready(c, true): the personality routine,
    __cxa_begin_catch and std::terminate */
 void ast_builder_exception_symbols(const cc::Unit *unit, uint32_t *personality,
