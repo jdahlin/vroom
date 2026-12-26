@@ -109,8 +109,19 @@ Checked VariableTemplateRules::variable_template(
     /* [class.static.data]/3: a static data member's declaration in its
        class is a definition when it is inline; [dcl.pre]/11: an extern
        one's when it is initialized */
+    bool imported = context.is_windows() &&
+                    meaning.effects.symbol.asks(SymbolRequest::Imported);
+    if (imported && static_ && !member)
+        return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                                  "'{}' must have external linkage when "
+                                  "declared 'dllimport'",
+                                  name);
+    if (imported && initializer && !member)
+        return context.ill_formed(meaning.id, "ext:microsoft_declspec",
+                                  "definition of dllimport data");
     bool defines =
-        initializer || specifiers.storage.kind != StorageClass::Extern;
+        initializer ||
+        (specifiers.storage.kind != StorageClass::Extern && !imported);
     if (member)
         defines = constexpr_ || inline_;
     /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
@@ -239,6 +250,11 @@ Checked VariableTemplateRules::variable_template(
                                       name, type, pattern->type());
         if (auto array = type.as_array(); array && array->states_bound())
             context.complete_variable_type(*pattern, type);
+        if (Checked agrees =
+                same_import(context, *pattern, meaning.effects.symbol,
+                            context.location(meaning.id));
+            !agrees)
+            return agrees;
         if (!defines)
             return done;
         if (pattern->is_defined())
@@ -264,6 +280,10 @@ Checked VariableTemplateRules::variable_template(
              .inline_ = inline_ || constexpr_,
              .constinit_ = static_cast<bool>(specifiers.constinit_),
              .thread_ = specifiers.thread_storage()});
+        if (imported)
+            pattern->add_symbol_attributes(
+                context,
+                {.requests = static_cast<uint16_t>(SymbolRequest::Imported)});
         declared->set_pattern(context, *pattern);
         if (pattern->has_internal_linkage())
             declared->mark_internal(context);

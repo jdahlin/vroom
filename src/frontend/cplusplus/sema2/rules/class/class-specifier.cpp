@@ -151,6 +151,7 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
     rest.coroutine_return_type = false;
     rest.nullable = false;
     rest.abi_tag = none_value;
+    rest.guid = none_value;
     rest.take_back(SymbolRequest::Excluded);
     rest.take_back(SymbolRequest::Unavailable);
     rest.unavailable_message = none_value;
@@ -417,6 +418,10 @@ Analysed<Class> ClassRules::class_specifier(syntax::ClassSpecifier written,
         pattern_of->set_pattern(context, *defined);
     if (Checked same = same_abi_tag(context, *defined, effects.symbol,
                                     context.location(id));
+        !same)
+        return same.failure();
+    if (Checked same =
+            same_guid(context, *defined, effects.symbol, context.location(id));
         !same)
         return same.failure();
     defined->add_symbol_attributes(context, effects.symbol);
@@ -795,7 +800,12 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             type->as_class()->add_symbol_attributes(context, effects.symbol);
         return type;
     }
-    if (!key || (written.attribute_specifier_seq() && !declaration_alone))
+    /* ([ext:microsoft_declspec]: `struct __declspec(uuid("...")) C *p;` gives
+       the class its GUID; nothing else is asked there) */
+    SyntaxElement attributes_written = written.attribute_specifier_seq();
+    bool names_guid =
+        attributes_written && syntax::is_declspec(attributes_written);
+    if (!key || (attributes_written && !declaration_alone && !names_guid))
         return context.not_yet(written, "dcl.type.elab",
                                "this elaborated-type-specifier");
     /* [dcl.type.elab]/1: of `class-key attribute-specifier-seq identifier
@@ -805,6 +815,10 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
+    if (names_guid && !declaration_alone &&
+        !(effects.symbol == SymbolAttributes{.guid = effects.symbol.guid}))
+        return context.not_yet(written, "dcl.type.elab",
+                               "this elaborated-type-specifier");
     effects.symbol.nullable =
         context.nullable_class(written, written.identifier());
     /* (trivial_abi or _Nullable on a declaration alone is the class's,
@@ -814,6 +828,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     others.trivial_abi = false;
     others.nullable = false;
     others.signs_vtable = none_value;
+    others.guid = none_value;
     if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
@@ -846,6 +861,10 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                         context.location(written.identifier()));
             !same)
             return same.failure();
+        if (Checked same = same_guid(context, *declared, effects.symbol,
+                                     context.location(written.identifier()));
+            !same)
+            return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
         if (!declared->is_defined()) {
@@ -864,6 +883,14 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
         if (place.explicit_instantiation && named &&
             !(effects.symbol == SymbolAttributes()))
             named->add_symbol_attributes(context, effects.symbol);
+        else if (names_guid && named) {
+            if (Checked same = same_guid(context, *named, effects.symbol,
+                                         context.location(written));
+                !same)
+                return same.failure();
+            named->add_symbol_attributes(context,
+                                         {.guid = effects.symbol.guid});
+        }
         return **found;
     }
     /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
@@ -874,6 +901,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     if (!declared)
         return declared.failure();
     note_displacement(written.identifier(), *declared);
+    declared->add_symbol_attributes(context, {.guid = effects.symbol.guid});
     return Type::of_class(*declared);
 }
 

@@ -64,8 +64,7 @@ static bool is_entry_point(const Context &context, Function function)
    and a variable of the global namespace with internal linkage */
 bool MicrosoftMangler::is_decorated(Declaration entity) const
 {
-    if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
-        !entity.symbol_attributes().overloadable)
+    if (entity.has_c_symbol() && !entity.symbol_attributes().overloadable)
         return false;
     if (auto function = entity.as_function())
         return !is_entry_point(context, *function);

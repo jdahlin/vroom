@@ -574,7 +574,9 @@ VariableRules::ObjectDeclaration VariableRules::object_declaration(
         .inline_ = static_cast<bool>(specifiers.inline_),
         .class_member = owner && owner->as_class(),
         .in_class = initialized_in_class(id),
-        .destruction_omitted = asked.asks(SymbolRequest::NoDestroy)};
+        .destruction_omitted = asked.asks(SymbolRequest::NoDestroy),
+        .imported =
+            context.is_windows() && asked.asks(SymbolRequest::Imported)};
     /* [ext:microsoft_declspec]: a dllimport variable without an
        initializer is declared, not defined */
     if (asked.asks(SymbolRequest::Imported) && !initializer && !object.static_)
@@ -600,6 +602,20 @@ Checked VariableRules::object_specifiers(const ObjectDeclaration &object)
         return context.ill_formed(object.id, "dcl.constexpr",
                                   "constexpr variable declaration must be a "
                                   "definition");
+    /* [ext:microsoft_declspec] (clang's words) */
+    if (object.imported && object.static_ && !object.class_member)
+        return context.ill_formed(object.id, "ext:microsoft_declspec",
+                                  "'{}' must have external linkage when "
+                                  "declared 'dllimport'",
+                                  object.name);
+    if (object.imported && specifiers.thread_)
+        return context.ill_formed(object.id, "ext:microsoft_declspec",
+                                  "'{}' cannot be thread local when declared "
+                                  "'dllimport'",
+                                  object.name);
+    if (object.imported && object.defines && !object.class_member)
+        return context.ill_formed(object.id, "ext:microsoft_declspec",
+                                  "definition of dllimport data");
     if (!object.block)
         return done;
     /* [dcl.inline]/4: "The inline specifier shall not appear on a block

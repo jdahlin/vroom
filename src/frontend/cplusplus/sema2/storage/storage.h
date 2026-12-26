@@ -614,11 +614,11 @@ struct Storage {
             ExpressionIndex operand;
             bool given;
         };
-        /* TypeId: the type; the operand, whether evaluated */
+        /* TypeId: the type; the operand, whether evaluated; __uuidof's */
         struct Identified {
             StoredType type;
             ExpressionIndex operand;
-            bool of_expression, evaluated;
+            bool of_expression, evaluated, guid;
         };
         union Payload {
             Literal literal{};

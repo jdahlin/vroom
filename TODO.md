@@ -298,9 +298,9 @@ by its effect, whoever found it and however sure it is.
   A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
   but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
-  built in, so a program that calls one does not link.  A plain `<windows.h>`, without
-  `WIN32_LEAN_AND_MEAN`, is refused: `__declspec(dllimport)` on a typedef (`wincrypt.h:22394`) and on any variable
-  (`winscard.h:71`), and `__uuidof` in the inline members of `unknwnbase.h`, `objidlbase.h` and `servprov.h`.
+  built in, so a program that calls one does not link.  `__declspec(dllexport)`, and `__declspec(dllimport)` of a whole
+  class (`_CRTIMP2_PURE_IMPORT` with `/MD`), are refused, as is `[uuid("...")]` before a class. and
+  `__declspec(uuid("..."))` of an explicit specialization without a body.
   `static` after a declaration that is not is accepted of a function at namespace scope, not of a template, a variable, or
   a function first declared by a friend or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
   and a `musttail` call with a class in memory are refused.
@@ -313,6 +313,12 @@ by its effect, whoever found it and however sure it is.
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
 - [ ] **R24-180 `_alloca` in C for `x86_64-pc-windows-msvc`** with `-fms-extensions`, as `<malloc.h>` declares it, is a call
   of a function `_alloca`, which no library has; clang's is its builtin.  *Validate:* `asm-shape`: no `callq _alloca`.
+- [ ] **R24-181 `#pragma comment(lib, "user32.lib")`** is ignored, in C and C++: cl and clang put `/DEFAULTLIB:user32.lib` in
+  the object's `.drectve`, so a program that names its libraries so does not link here without them on the command line;
+  `linker` and `#pragma detect_mismatch` likewise.  *Validate:* the `.drectve` text of an object, C and C++.
+- [ ] **R24-182 `operator<` as a template argument, and `extern "C"` overloads across namespaces.**  `P<&operator< >` is kept
+  as tokens and refused ([temp.names]); `extern "C" int g(S, S); namespace N { extern "C" int g(int, S); }` is accepted, where
+  clang has "conflicting types" ([dcl.link]/6).  *Validate:* `cxx/run` and a `diag` case.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.

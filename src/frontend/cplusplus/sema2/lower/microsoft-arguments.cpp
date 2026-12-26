@@ -207,6 +207,15 @@ void MicrosoftMangler::address(ConstantAddress address, Type of)
         parameter_object(*object);
         return;
     }
+    /* (cl's: the object's type is the predeclared __s_GUID) */
+    if (auto guid = named.symbol_attributes().guid) {
+        text("1?");
+        source_name(*guid);
+        text("@3U");
+        source_name("__s_GUID");
+        text("@B");
+        return;
+    }
     text("1?");
     name(named);
     if (auto function = named.as_function())

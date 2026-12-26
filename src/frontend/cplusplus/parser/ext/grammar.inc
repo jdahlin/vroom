@@ -91,6 +91,10 @@ PRODUCTION(microsoft_declspec, "attribute-specifier", "microsoft-declspec")
 PRODUCTION(microsoft_declspec, "decl-specifier", "microsoft-declspec")
 /* MSVC's __unaligned (clang's ParseMicrosoftTypeAttributes) */
 PRODUCTION(microsoft_unaligned, "cv-qualifier", "__unaligned")
+/* MSVC's __uuidof (clang's ParseCXXUuidof) */
+PRODUCTION(microsoft_uuidof, "primary-expression", "microsoft-uuidof-expression")
+PRODUCTION(microsoft_uuidof, "microsoft-uuidof-expression", "__uuidof ( type-id )")
+PRODUCTION(microsoft_uuidof, "microsoft-uuidof-expression", "__uuidof ( expression )")
 /* MSVC's structured exception handling (clang's ParseSEHTryBlock,
    ParseSEHLeaveStatement); __except is an identifier, not a keyword */
 PRODUCTION(microsoft_seh, "statement", "microsoft-seh-try-statement")
