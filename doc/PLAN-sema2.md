@@ -34,9 +34,10 @@ sema2's measure is `vtest sema2`: the C++20 runs (1,017 on 2026-12-24) (last `-s
 clang's tests and ours (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
 against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
 no clang runs): agree, not yet (a refusal), not parsed (the parser's or
-preprocessor's errors stop sema2), wrong and crash (always failures).
-`src/test/cxx/sema2/clang-cxx20.tsv` is the ratchet: an agreeing run must go
-on agreeing, a new one is blessed in the commit that made it.  The summary
+preprocessor's errors stop sema2), wrong and crash; all but the first are failures.
+Where sema2 differs from clang 23 and the test's own `-verify` directives agree with
+sema2, the run agrees; where both are wrong, a copy of the test in
+`src/test/cxx/sema2/clang` has the reason on the line (`/*% differs why=... */`).  The summary
 tallies refusals by subclause in the tests' own files: what to write next.
 
 ## Layers

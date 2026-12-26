@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 /* PR middle-end/71494 */
 /* { dg-require-effective-target label_values } */
 

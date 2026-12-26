@@ -193,32 +193,6 @@ bool selected(const Selection &s, const char *path)
     return has_suffix_in(path, s);
 }
 
-bool baseline_read(const Context &c, const char *name,
-                   common::vector<char *> *lines)
-{
-    char *relative = vtest_suite::text_format("src/scripts/%s.baseline", name);
-    char *absolute = c.path(relative);
-    size_t length = 0;
-    char *text = vtest_suite::file_text(absolute, &length);
-    free(relative);
-    free(absolute);
-    if (!text)
-        return false;
-    char *rest = text;
-    while (*rest) {
-        char *end = strchr(rest, '\n');
-        if (end)
-            *end = 0;
-        if (*rest && *rest != '#')
-            lines->push_back(vtest_suite::text_dup(rest));
-        if (!end)
-            break;
-        rest = end + 1;
-    }
-    free(text);
-    return true;
-}
-
 char *mask_code(const char *text, size_t n, char fill, int min_char_length,
                 bool preprocessor)
 {

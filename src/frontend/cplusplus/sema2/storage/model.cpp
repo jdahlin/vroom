@@ -1306,9 +1306,12 @@ bool Function::is_templated() const
     if (!kept && (specialization() || instantiated_from()))
         return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
-        if (s->kind() == ScopeKind::TemplateParameters)
+        ScopeKind kind = s->kind();
+        if (kind == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*s) || known_closure(*s))
+        if (kind == ScopeKind::FunctionParameters && instantiated_body(*s))
+            return false;
+        if (kind == ScopeKind::Class && known_closure(*s))
             return false;
         auto owner = s->owner();
         if (!owner)
@@ -2298,9 +2301,13 @@ Scope Scope::namespace_or_block() const
 bool Scope::is_templated() const
 {
     for (Optional<Scope> region = *this; region; region = region->enclosing()) {
-        if (region->is_template_parameters())
+        /* (each test is of one kind of scope: most are of neither) */
+        ScopeKind kind = region->kind();
+        if (kind == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*region) || known_closure(*region))
+        if (kind == ScopeKind::FunctionParameters && instantiated_body(*region))
+            return false;
+        if (kind == ScopeKind::Class && known_closure(*region))
             return false;
     }
     return false;
@@ -2852,23 +2859,34 @@ Optional<Declaration> Declaration::instantiated_from() const
 {
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<DeclarationIndex> pattern;
-    if (as_function())
+    switch (kind()) {
+    case DeclarationKind::Function:
         pattern = home->functions[detail.function_record()].instantiated_from;
-    else if (as_data_member() || as_variable())
+        break;
+    case DeclarationKind::DataMember:
+    case DeclarationKind::Variable:
         pattern = home->variables[detail.variable_record()].instantiated_from;
-    else if (as_template())
+        break;
+    case DeclarationKind::Template:
         pattern = home->templates[detail.template_record()].instantiated_from;
-    else if (auto c = as_class()) {
+        break;
+    case DeclarationKind::Class:
         /* (a specialization is instantiated from its template) */
-        if (!c->specialization())
+        if (!as_class()->specialization())
             pattern =
                 home->classes[detail.class_record()].instantiation_pattern;
-    } else if (as_enumeration())
+        break;
+    case DeclarationKind::Enumeration:
         pattern =
             home->enumerations[detail.enumeration_record()].instantiated_from;
-    else if (as_enumerator())
+        break;
+    case DeclarationKind::Enumerator:
         pattern =
             home->enumerators[detail.enumerator_record()].instantiated_from;
+        break;
+    default:
+        break;
+    }
     if (!pattern)
         return none_value;
     return Declaration(*home, *pattern);
@@ -2895,9 +2913,10 @@ bool Declaration::is_pattern() const
     if (auto c = as_class(); c && c->is_closure())
         return !c->is_defined();
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
-        if (s->is_template_parameters())
+        ScopeKind kind = s->kind();
+        if (kind == ScopeKind::TemplateParameters)
             return true;
-        if (instantiated_body(*s))
+        if (kind == ScopeKind::FunctionParameters && instantiated_body(*s))
             return false;
         /* (the body of an instantiation is in the template's scope) */
         auto owner = s->owner();

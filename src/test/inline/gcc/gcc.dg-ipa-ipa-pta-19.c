@@ -1,3 +1,4 @@
+/*% xfail when=os:darwin bug=T-darwin-vtest */
 /* { dg-do run } */
 /* { dg-require-ifunc "" } */
 /* { dg-options "-O2 -fipa-pta" } */

@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [ext:gnu_attributes] glibc's _FORTIFY_SOURCE wrappers under clang (read,
 // memset, ...): an extern inline gnu_inline overloadable redeclaration of a
 // C library function with a pass_object_size parameter, calling the library

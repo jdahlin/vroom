@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_va_arg_pack, a GCC builtin clang does not have either */
 /* { dg-do run } */
 /* { dg-options "-fPIC" { target fpic } } */
 __attribute__ ((noinline, noclone)) int

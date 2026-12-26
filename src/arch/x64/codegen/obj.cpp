@@ -4,7 +4,7 @@
 #include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
-#include "../as/operand.h"
+#include "../as/operand.h" /* layering: as's own */
 namespace codegen
 {
 

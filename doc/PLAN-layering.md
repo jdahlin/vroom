@@ -109,9 +109,9 @@ CI, with three rules:
 - `io`: `common` uses no stdio stream and no header of the system's I/O.
   `<stdio.h>` itself is allowed, for `snprintf`.
 
-A file no row of the table matches is an error.  Known violations are in
-`src/scripts/layering.baseline`, which only shrinks: `--bless` takes out the lines
-that are fixed and adds none.  It sees includes, not calls: a prototype
+A file no row of the table matches is an error.  An include that
+is wrong and still there says so on its line (`/* layering: ... */`): the check fails
+on any other, and on a line that says so and is right.  It sees includes, not calls: a prototype
 written where it does not belong hides an edge, as `pp.h` did for `diag/`.
 
 **LY1. The keywords** to `frontend/lex/` (`include/frontend/lex/keywords.h`), not to
@@ -228,5 +228,5 @@ LY5 done 2026-12-25: 25 lines left, as before; the hidden edge had none.
 
 LY6 done 2026-12-25: 24 lines left.
 
-LY8 done 2026-12-25: 6 lines left, all `internal`: `driver` on 5 `ppdata-*.inc` and
+LY8 done 2026-12-25: 6 includes left, all `internal`: `driver` on 5 `ppdata-*.inc` and
 `codegen` on the assembler's `operand.h`.

@@ -245,8 +245,9 @@ Checked LinkageRules::named_by_typedef(Class of)
 
 void LinkageRules::use(Declaration used, Location at)
 {
+    /* (the walk up the scopes last: most of what is used is defined) */
     if (context.within.unevaluated || context.nesting.discarded ||
-        context.scope().is_templated() || used.is_defined())
+        used.is_defined() || context.scope().is_templated())
         return;
     if (auto function = used.as_function();
         function && (function->is_implicit() || function->is_defaulted() ||

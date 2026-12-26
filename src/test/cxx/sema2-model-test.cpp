@@ -764,11 +764,10 @@ struct ParsedUnit {
     pp::Opts opts{};
     pp::Context *source{};
     NodeIndex root;
-    ParsedUnit()
+    explicit ParsedUnit(const char *text = "int f();\n")
     {
         diagnostics.files = files;
         pp_opts.predefined_macros = false;
-        static const char text[] = "int f();\n";
         opts.main_src = text;
         opts.main_len = strlen(text);
         opts.main = "<sema2-model-test>";
@@ -963,6 +962,43 @@ static void released_names_check()
     VCHECK(names.lookup_unqualified(f) == NameKind::NotDeclared);
 }
 
+/* SyntaxRelease: what was kept reads as it did, in a copy after the tree's
+   own nodes; what the reader is past and did not keep is gone (the check's
+   0xa5, of less than a page); what it has not reached is as it was */
+static void released_syntax_check()
+{
+    using namespace cplusplus;
+    sema2::ParsedUnit unit("int kept_one(int a, char b);\n"
+                           "int dropped_one(long c);\n"
+                           "int still_ahead(short d);\n");
+    OwnedArray<NodeIndex> declarations;
+    unit.tree.declarations(&declarations);
+    VCHECK(declarations.size() == 3);
+    OwnedBuffer kept_before, ahead_before, kept_after, ahead_after;
+    unit.tree.dump(declarations[0], unit.tokens, kept_before.get());
+    unit.tree.dump(declarations[2], unit.tokens, ahead_before.get());
+    uint32_t own_nodes = unit.tree.size();
+    SyntaxRelease release(unit.tree);
+    release.check_reads();
+    NodeIndex kept = release.keep(declarations[0]);
+    VCHECK(kept.index() >= own_nodes);
+    release.release_through(declarations[1]);
+    unit.tree.dump(kept, unit.tokens, kept_after.get());
+    unit.tree.dump(declarations[2], unit.tokens, ahead_after.get());
+    VCHECK(kept_before.size() == kept_after.size() &&
+           !memcmp(kept_before.data(), kept_after.data(), kept_before.size()));
+    VCHECK(ahead_before.size() == ahead_after.size() &&
+           !memcmp(ahead_before.data(), ahead_after.data(),
+                   ahead_before.size()));
+    for (uint32_t i = 0; i < 2; i++) {
+        const SyntaxNode &gone = unit.tree[declarations[i]];
+        VCHECK(static_cast<uint16_t>(gone.kind) == 0xa5a5);
+        VCHECK(gone.child_count == 0xa5a5a5a5);
+    }
+    /* (node 0, what a view of an absent child reads, is never given back) */
+    VCHECK(unit.tree[NodeIndex(0)].kind == SyntaxKind::Count);
+}
+
 int main()
 {
     using namespace cplusplus::sema2;
@@ -1053,6 +1089,7 @@ int main()
     expect(fails(analyses, anothers_function_asked), true,
            "the instance in another context's function");
     released_names_check();
+    released_syntax_check();
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }

@@ -26,6 +26,17 @@ static void predeclare_size_t(Context &context, syntax::TranslationUnit written)
                                    Type::fundamental(context.size_type()));
 }
 
+/* [basic.link]/1: one declaration of the translation unit's sequence; the
+   syntax before the next one is not read again (Context::keeps_syntax) */
+static void sequence_declaration(Context &context,
+                                 DeclarationRules &declarations,
+                                 syntax::Declaration d)
+{
+    context.analysed_declaration = d;
+    declarations.declaration(d);
+    context.declaration_analysed();
+}
+
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
 {
     predeclare_size_t(context, written);
@@ -38,7 +49,7 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
                                "missing 'module' declaration at end of global "
                                "module fragment introduced here");
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
-            declarations.declaration(d);
+            sequence_declaration(context, declarations, d);
     }
     /* [module.unit]/1: a module unit is one with a module-declaration */
     if (ModuleDeclaration module = written.module_declaration())
@@ -46,11 +57,11 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
     /* [basic.link]/1: "A translation unit consists of a sequence of
        declarations." */
     for (syntax::Declaration d : written.declaration_seq().declarations())
-        declarations.declaration(d);
+        sequence_declaration(context, declarations, d);
     if (PrivateModuleFragment fragment = written.private_module_fragment()) {
         ModuleRules(context).private_fragment(fragment);
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
-            declarations.declaration(d);
+            sequence_declaration(context, declarations, d);
     }
 }
 

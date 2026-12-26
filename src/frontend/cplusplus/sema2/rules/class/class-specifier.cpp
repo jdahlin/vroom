@@ -17,6 +17,7 @@
 #include "base-classes.h"
 #include "class-completion.h"
 #include "classes.h"
+#include "../../context/written-signature.h"
 #include "conversion-functions.h"
 #include "deferred-members.h"
 #include "abstract-classes.h"
@@ -608,6 +609,16 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
         context.defined_with_key(defined, *key);
     ImmediateAccess immediate(context);
     syntax::ClassHead head = written.class_head();
+    /* (a specialization's template-id, which the names of its members'
+       functions spell: [ext:clang_predefined_names]) */
+    if (SyntaxElement named = head.class_head_name()) {
+        SyntaxElement id = named;
+        if (!SimpleTemplateId::accepts(named.kind()))
+            id = syntax::qualified_class_head_name(ClassHeadName(named))
+                     .class_name;
+        if (id && id.is_node() && SimpleTemplateId::accepts(id.kind()))
+            context.keep_declaration(defined.where(), context.kept_syntax(id));
+    }
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier
        final and it appears as a class-or-decltype in a base-clause, the
        program is ill-formed" (the base-clause's check) */

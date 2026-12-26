@@ -1,3 +1,4 @@
+/*% skip when=arch:aarch64 why=x86 assembly (jmp) */
 static int simple_jump(void)
 {
   asm goto ("jmp %l[label]" : : : : label);

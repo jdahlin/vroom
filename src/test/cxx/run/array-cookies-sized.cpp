@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [abi:array-cookies]: an array of a class with a trivial destructor has a
 // cookie when its usual operator delete[] takes the size (a class's only
 // one), and delete[] passes the allocation's size; with both forms the

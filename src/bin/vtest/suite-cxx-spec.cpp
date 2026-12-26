@@ -1,10 +1,9 @@
 /*
  * The cxx-spec suite: vcc on the C++ standard's examples (doc/PLAN-spec-examples.md).  The
  * examples are rendered into work/spec/conformance-examples/DRAFT by src/tools/gen-spec-examples.py
- * --render; their verdict lines (accept, reject) are the manifest in src/test/cxx/spec/DRAFT, and
- * results.tsv there is the expectation: the outcome (pass, refused, wrong) of every verdict line.
- * A line that passes there must pass now, and a line listed as failing must not pass now (then
- * `vtest cxx-spec --bless` rewrites the file, in the commit that made the fix).
+ * --render; their verdict lines (accept, reject) are the manifest in src/test/cxx/spec/DRAFT.  Every
+ * one of them must be as vcc has it: there is no list of those that are not.  A verdict that is the
+ * example's own mistake is taken back in src/test/cxx/spec/overlay.tsv, with the reason.
  *
  * Per example: the example with every error line blanked scores the accept lines and the example as
  * a whole; then one variant per error line, the other error lines blanked (vcc may stop at a
@@ -58,10 +57,7 @@ struct SpecContext {
     char *examples = nullptr;
     char *library = nullptr;
     char *work = nullptr;
-    char *expectation_text = nullptr;
     common::vector<Entry> entries;
-    common::vector<Verdicts>
-        results; /* by index; filled by an unforked run (--bless) */
 };
 
 SpecContext spec;
@@ -214,7 +210,8 @@ char *variant_make(const common::vector<Piece> &src,
     return out;
 }
 
-/* vcc's errors on one variant of the example: line (0: a crash) and message */
+/* vcc's errors on one variant of the example: line (0: a crash) and message;
+   one in a header is at the line of the example that instantiates it */
 bool variant_compile(const char *standard, const char *directory,
                      const char *name, const char *text,
                      common::vector<Error> *errors)
@@ -241,6 +238,7 @@ bool variant_compile(const char *standard, const char *directory,
                         &diagnostics, nullptr);
     bool crashed = status != 0 && status != 1;
     size_t name_length = strlen(name);
+    const char *in_header = nullptr;
     for (char *line = diagnostics; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
@@ -248,6 +246,9 @@ bool variant_compile(const char *standard, const char *directory,
         /* [^:\n]*NAME:LINE:COL: (fatal )?error: MESSAGE */
         const char *colon = strchr(line, ':');
         const char *at = strstr(line, name);
+        const char *message = strstr(line, ": error: ");
+        if (message && !at)
+            in_header = message + 9;
         if (at && (!colon || colon >= at + name_length) &&
             at[name_length] == ':') {
             const char *p = at + name_length + 1;
@@ -260,7 +261,14 @@ bool variant_compile(const char *standard, const char *directory,
                     p = end + 2;
                     if (!strncmp(p, "fatal ", 6))
                         p += 6;
+                    if (in_header && !strncmp(p, "note: in ", 9)) {
+                        Error &er = errors->emplace_back();
+                        er.line = static_cast<int>(ln);
+                        er.message = text_dup(in_header);
+                        in_header = nullptr;
+                    }
                     if (!strncmp(p, "error: ", 7)) {
+                        in_header = nullptr;
                         const char *m = p + 7;
                         if (col == 1 && strstr(m, "expected"))
                             ln--;
@@ -419,47 +427,22 @@ void example_run(int index, Verdicts *v)
     free(path);
 }
 
-/* the expectation of one line: -1 when results.tsv has none */
-int expected_kind(const char *file, int line)
-{
-    char *key = text_format("\n%s:%d\t", file, line);
-    const char *at = strstr(spec.expectation_text, key);
-    free(key);
-    if (!at)
-        return -1;
-    at = strchr(at + 1, '\t') + 1;
-    for (size_t k = 0; k < kind_names.size(); k++)
-        if (!strncmp(at, kind_names[k], strlen(kind_names[k])) &&
-            (at[strlen(kind_names[k])] == '\n' || !at[strlen(kind_names[k])]))
-            return static_cast<int>(k);
-    return -1;
-}
-
 char *judge_example(void *, const Instance &instance)
 {
     int index = instance.index;
-    Verdicts local;
-    Verdicts *v = &local;
-    if (spec.results.data())
-        v = &spec.results[index];
-    example_run(index, v);
+    Verdicts verdicts;
+    example_run(index, &verdicts);
+    const Verdicts *v = &verdicts;
     const Entry &e = spec.entries[index];
     if (v->why && v->lines.empty())
         return text_dup(v->why);
     char *problem = nullptr;
     for (int i = 0; i < std::ssize(v->lines); i++) {
-        int now = v->lines[i].kind;
-        int before = expected_kind(e.file, v->lines[i].line);
-        /* an unlisted line counts as passing, as in the Python's check */
-        char *piece = nullptr;
-        if (before == 0 && now != 0)
-            piece = text_format("LOST %s:%d: %s", e.file, v->lines[i].line,
-                                kind_names[static_cast<size_t>(now)]);
-        else if (before > 0 && now == 0)
-            piece = text_format("GAINED %s:%d: passes now, rerun with --bless",
-                                e.file, v->lines[i].line);
-        if (!piece)
+        int kind = v->lines[i].kind;
+        if (kind == 0)
             continue;
+        char *piece = text_format("%s:%d: %s", e.file, v->lines[i].line,
+                                  kind_names[static_cast<size_t>(kind)]);
         if (problem)
             problem = text_format("%s; %s", problem, piece);
         else
@@ -498,15 +481,12 @@ int run_spec(const Host &h, const Options &o)
     char *base =
         text_format("%s/src/test/cxx/spec/%s", h.source_root, draft_name);
     char *manifest_path = text_format("%s/manifest.tsv", base);
-    char *results_path = text_format("%s/results.tsv", base);
     size_t n = 0;
     char *manifest = file_text(manifest_path, &n);
-    char *old = file_text(results_path, &n);
-    if (!manifest || !old) {
-        fprintf(stderr, "cannot read %s or %s\n", manifest_path, results_path);
+    if (!manifest) {
+        fprintf(stderr, "cannot read %s\n", manifest_path);
         return 1;
     }
-    spec.expectation_text = text_format("\n%s", old);
     for (char *line = manifest; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
@@ -550,38 +530,8 @@ int run_spec(const Host &h, const Options &o)
     Collector collector;
     for (int i = 0; i < std::ssize(spec.entries); i++)
         collector.test(spec.entries[i].file);
-    for (int i = 0; i < std::ssize(spec.entries) && o.bless; i++)
-        spec.results.emplace_back();
-    int status = collector_run("cxx-spec", collector, judge_example, nullptr, o,
-                               !o.bless);
-    if (o.bless && !o.list) {
-        FILE *f = fopen(results_path, "wb");
-        if (!f)
-            return 1;
-        fputs("# FILE:LINE (0: the example as a whole)\toutcome; vtest "
-              "cxx-spec --bless\n",
-              f);
-        /* the manifest order is the file order; lines sorted as text, as the Python did */
-        common::vector<char *> rows;
-        for (int i = 0; i < std::ssize(spec.results); i++)
-            for (int k = 0; k < std::ssize(spec.results[i].lines); k++)
-                rows.push_back(
-                    text_format("%s:%d\t%s\n", spec.entries[i].file,
-                                spec.results[i].lines[k].line,
-                                kind_names[static_cast<size_t>(
-                                    spec.results[i].lines[k].kind)]));
-        for (int a = 1; a < std::ssize(rows); a++)
-            for (int b = a; b > 0 && strcmp(rows[b - 1], rows[b]) > 0; b--) {
-                char *t = rows[b];
-                rows[b] = rows[b - 1];
-                rows[b - 1] = t;
-            }
-        for (int i = 0; i < std::ssize(rows); i++)
-            fputs(rows[i], f);
-        fclose(f);
-        return 0;
-    }
-    return status;
+    return collector_run("cxx-spec", collector, judge_example, nullptr, o,
+                         true);
 }
 
 Suite spec_suite = {.name = "cxx-spec",

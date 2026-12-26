@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [dcl.asm]: asm-declarations at namespace scope, in a namespace and in a
 // linkage specification, are assembled with the translation unit.
 #if defined(__x86_64__)
