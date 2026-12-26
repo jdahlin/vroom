@@ -4,7 +4,7 @@
 // StringLiteral x = "graph-zone"; (V8's turboshaft
 // ComponentWithZone<kGraphZoneName>).
 
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 template <size_t N> struct StringLiteral {
     constexpr StringLiteral(const char (&s)[N])

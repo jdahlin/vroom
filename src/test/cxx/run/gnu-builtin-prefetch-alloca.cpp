@@ -3,7 +3,7 @@
    __builtin_return_address(unsigned), __builtin_frame_address(unsigned)
    (GCC manual 6.63, 6.56): pointer-typed parameters that take the standard
    conversions of [expr.call]. */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 static int sum(int n)
 {

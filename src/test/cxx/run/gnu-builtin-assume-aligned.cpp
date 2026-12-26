@@ -2,7 +2,7 @@
    size_t, ...) (GCC manual 6.63; clang's Builtins.td): the pointer
    returned is the first argument; libc++'s std::assume_aligned wraps it.
    The alignment is a power of two, the optional third argument an offset. */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 static int buffer[8] __attribute__((aligned(16))) = {1, 2, 3, 4, 5, 6, 7, 8};
 

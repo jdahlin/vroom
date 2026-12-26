@@ -1,7 +1,7 @@
 /* cxx-run-flags: -std=c++20 */
 // [temp.deduct.call]/4.3, /5: a base class that gives no deduction with the
 // explicit argument has its own bases tried
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 template <size_t I, class... T> struct Impl;
 template <size_t I> struct Impl<I> {
 };

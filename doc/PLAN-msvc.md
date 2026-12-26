@@ -148,8 +148,11 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
 
 ## CI on a Windows runner (`.github/workflows/msvc.yml`)
 
-Status 2026-12-26: all of its jobs run again, with sema2 (they were off from 2026-12-21).  All 817 sources compile and
-`vxx-self.exe` links with no symbol missing; under Wine it compiles the selected programs of `cxx/run`, and they pass.
+Status 2026-12-26: all of its jobs run again, with sema2 (they were off from 2026-12-21).  All 818 sources compile and
+`vxx-self.exe` links with no symbol missing.  Under Wine it compiles the selected programs of `cxx/run`, and they pass; of
+all 3396 selectable ones, compiled on Linux at the job's flags and linked by lld-link, one fails, on a function that Wine
+does not have (`csqrtl`).  A new program shifts the selection, so run them all after changing one:
+`vtest --msvc-run emit TGZ -n 1000000`.
 
 Its jobs run in `premerge.yml`, the same scripts as the local VM flow:
 
@@ -170,7 +173,6 @@ The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and fin
 
 There is no list of known failures: any result but `PASS` fails the job.  The selection is the `cxx-run` suite's: a program whose values
 are the Microsoft ABI's has a twin in `src/test/cxx/run-msvc`, one the target has no form of says `cxx-run-requires: os!=windows`.
-On 2026-12-16 all 2504 selectable programs passed under Wine, compiled with the job's flags and linked with lld-link.
 
 Not covered by CI: `-n 150` of the 2350 programs (the VM runs all), the EH/interop tests that need cl.exe-built
 objects (`vcc-msvc-throw.py`, `vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics

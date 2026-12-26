@@ -6,7 +6,7 @@
 // printf), emitted it where its address was taken (PartitionAlloc's
 // WrapEINTR(read)), and the alias call bound to that local copy: V8's d8
 // recursed until the stack ended.
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 extern "C" void *memset(void *, int, size_t);
 extern "C" void *memset_alias(void *, int, size_t) __asm__("memset");
 extern "C" __inline __attribute__((__always_inline__))

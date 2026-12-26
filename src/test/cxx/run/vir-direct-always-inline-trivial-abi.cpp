@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 // [expr.call]/7 a trivial_abi class parameter of an always_inline function
 // is destroyed by the callee, when its body is left
 //% flags -fvir-cxx=only

@@ -293,7 +293,8 @@ by its effect, whoever found it and however sure it is.
   and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
   A `__ptr32` pointer has cl's size and name, and code that reads, writes or converts one is refused; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
-  built in, so a program that calls one does not link.  Overloads that differ in an `enable_if` alone are refused.
+  built in, so a program that calls one does not link.  Overloads that differ in an `enable_if` alone, `trivial_abi`
+  and a `musttail` call with a class in memory are refused.
   In `runtime/seh-handler.c`: `__uncaught_exceptions()` stays one too high once a foreign exception (an access violation)
   has left a destructor that ran during unwinding, and an object rethrown with `throw;` that only a `__except` then
   catches is never destroyed (cl's is).

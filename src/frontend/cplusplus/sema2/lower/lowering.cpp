@@ -2504,6 +2504,12 @@ Symbol Lowering::function_symbol(Function f)
     if (auto builtin = f.builtin_descriptor();
         builtin && !f.symbol_attributes().asm_label) {
         const char *library = builtin->library;
+        /* ([impl.clang]: Microsoft's library has these two inline, in
+           <math.h>, and a long double there is a double) */
+        if (context.microsoft_layout() && !strcmp(library, "ceill"))
+            library = "ceil";
+        else if (context.microsoft_layout() && !strcmp(library, "floorl"))
+            library = "floor";
         Symbol made = back_end.library_function(library);
         symbols[f.index()] = made;
         return made;

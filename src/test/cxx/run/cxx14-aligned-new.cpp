@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (posix_memalign) */
 /* [diff.cpp14.expr]: before C++17 an over-aligned type is allocated by the
    ordinary operator new; before C++14 no size is given to operator delete */
 //% flags -std=c++11

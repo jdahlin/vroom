@@ -1,4 +1,6 @@
 /* cxx-run-flags: -w */
+/* cxx-run-requires: os!=windows */
+/* (a name that is refused there) */
 /* [dcl.fct]/5: an array or a function parameter is printed as the pointer it is
    adjusted to; [impl.clang] unnamed types by their place */
 #line 1 "names.cpp"
