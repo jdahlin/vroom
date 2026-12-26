@@ -262,6 +262,14 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::Diverges, to);
         return true;
     }
+    /* (NonNull::from(&mut a) as a NonNull<[u8]>: what it is made of says the
+       one it is first) */
+    if (from->is(Type::Kind::Adt) && from->has_unknown &&
+        to->is(Type::Kind::Adt) && from->adt == to->adt &&
+        !to->arguments.empty() &&
+        TypeTable::known(to->arguments[0])->is_unsized() &&
+        program.is_coercible(*from))
+        settle();
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference))
         return coerce_reference(e, from, to);
     if ((from->is(Type::Kind::Reference) || from->is(Type::Kind::Pointer)) &&
@@ -552,7 +560,8 @@ void Checker::read_operand(Expression *e)
 {
     uint32_t count = 0;
     Type *t = peel(used_type(e), count);
-    if (count && (t->is_number() || t->is(Type::Kind::Bool))) {
+    if (count && (t->is_number() || t->is(Type::Kind::Bool) ||
+                  t->is(Type::Kind::Unknown))) {
         adjust(e, Adjustment::Read, t);
         e->adjusted_count = count;
     }

@@ -400,7 +400,8 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
         return t;
     }
     std::array<char, 32> name{};
-    snprintf(name.data(), name.size(), "impl#%u", f.generics.count);
+    snprintf(name.data(), name.size(), "impl#%u",
+             f.generics.count + open_impls);
     const List<char> kept = unit.pool.list(
         name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
     Generic made{
@@ -409,7 +410,9 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
     OwnedArray<Predicate> predicates;
     for (const Predicate &p : f.generics.predicates)
         predicates.push_back(p);
+    open_impls++;
     bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    open_impls--;
     made.outlives = bound_lifetimes;
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;

@@ -18,6 +18,10 @@ Local *Checker::find_local(Name name, uint32_t expansion) const
         if (local->macro) {
             if (expansion && unit.expansions[expansion].macro == local->macro)
                 expansion = unit.expansions[expansion].outside;
+        } else if (local->block) {
+            const Definitions *d = unit.definitions(local->block, name);
+            if (d && d->has(Namespace::Value))
+                return nullptr;
         } else if (local->name == name && local->expansion == expansion) {
             return local;
         }

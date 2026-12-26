@@ -645,6 +645,8 @@ class Parser
        a `let` too (impl_trait_in_bindings) */
     const char *no_impl_in = "paths";
     bool is_variable_type = false; /* it is that of a `let` */
+    /* the `impl A` parameters whose bounds are being read */
+    uint32_t open_impls = 0;
     /* within the bounds of one, where another is not */
     bool is_nested_impl = false;
     /* a type that is `where`, for no_impl_in */

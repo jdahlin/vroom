@@ -704,6 +704,7 @@ class Program
     Type *bound_by_super(const TraitRef &from, const ObjectType &which,
                          const TraitRef &owner);
     bool is_dispatched(const Function &f);
+    bool is_hidden(Name name, const Environment &in) const;
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);

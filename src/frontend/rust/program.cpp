@@ -424,6 +424,19 @@ Type *Program::constant_type(Name name, const Environment &in)
     return nullptr;
 }
 
+/* whether a block of the function's body around has a type of that name, which
+   hides the function's parameter (reference.names.scopes) */
+bool Program::is_hidden(Name name, const Environment &in) const
+{
+    bool found = false;
+    for (const Module *m = in.block; m && m != in.module && m->is_block;
+         m = m->parent) {
+        const Definitions *d = unit.definitions(m, name);
+        found = found || (d && d->has(Namespace::Type));
+    }
+    return found;
+}
+
 /* Self, or a generic parameter in scope; null: s names an item, if anything */
 Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
 {
@@ -443,7 +456,7 @@ Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
             which = in.outer.count + i;
             is_generic = true;
         }
-    if (!is_generic)
+    if (!is_generic || is_hidden(s.name, in))
         return nullptr;
     /* (one that is not given has been reported) */
     if (which >= in.arguments.count)

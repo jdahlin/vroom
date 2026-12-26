@@ -513,6 +513,9 @@ struct Local {
     /* no variable, but where a macro is defined among them: what that writes
        may name those before (reference.macros-by-example.hygiene) */
     const MacroRules *macro = nullptr;
+    /* no variable either, but where a block with items begins: those hide the
+       variables before (reference.names.scopes) */
+    const Module *block = nullptr;
     bool is_mutable = false;
     bool is_late = false; /* given a value after its `let` */
     /* something is wrong in its `let`: that its type is, is not said too */

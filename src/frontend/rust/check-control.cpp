@@ -111,6 +111,11 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
     size_t outer = scope.size();
     Module *around = environment.block;
     environment.block = b->scope;
+    if (b->scope && b->scope->is_block && b->scope->first) {
+        auto *place = unit.pool.make<Local>();
+        place->block = b->scope;
+        scope.push_back(place);
+    }
     bool before = ended;
     ended = false;
     for (Statement &s : b->statements)
@@ -207,6 +212,17 @@ void Checker::check_statement(Statement &s)
 
 /* ---- if, match ---- */
 
+/* `match return { 1 => a }`: a value of any type */
+Type *Checker::matched_type(Expression *e)
+{
+    if (!TypeTable::known(e->type)->is(Type::Kind::Never) ||
+        e->adjustment != Adjustment::None || is_place(e))
+        return e->type;
+    Type *any = types.unknown();
+    adjust(e, Adjustment::Diverges, any);
+    return any;
+}
+
 /* `a && let p = b && c`: what the patterns name stays in scope */
 void Checker::check_condition(Expression *e)
 {
@@ -232,9 +248,9 @@ void Checker::check_condition(Expression *e)
         depth--;
         return;
     }
-    Type *t = check(e->left, nullptr);
+    check(e->left, nullptr);
     pattern_scope = scope.size();
-    check_matched(e->left, e->pattern, t);
+    check_matched(e->left, e->pattern, matched_type(e->left));
 }
 
 /* branches whose type is asked for but not known yet say it themselves, all of
@@ -288,14 +304,10 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
 
 Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
 {
-    Type *matched = check(e->left, nullptr);
-    /* (`match return { 1 => a }`: a value of any type) */
-    if (!e->arms.empty() &&
-        TypeTable::known(e->left->type)->is(Type::Kind::Never) &&
-        e->left->adjustment == Adjustment::None && !is_place(e->left)) {
-        matched = types.unknown();
-        adjust(e->left, Adjustment::Diverges, matched);
-    }
+    check(e->left, nullptr);
+    Type *matched = e->left->type;
+    if (!e->arms.empty())
+        matched = matched_type(e->left);
     bool before = ended, ends = true;
     const bool says_type = demanded && is_unsaid(expected);
     Join j;
