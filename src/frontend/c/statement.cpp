@@ -320,10 +320,12 @@ static bool asm_matching_is_valid(cc::Context *c, const char *s,
 /* whether an object of type t is const, or has a const member */
 static bool asm_type_is_read_only(cc::Context *c, cc::AstQualifiedType t)
 {
-    while (cc::type_is_array(c, t))
-        t = AST_TYPE(c, t)->base;
-    if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst)
+    cc::AstQualifiedType element = t;
+    while (cc::type_is_array(c, element))
+        element = AST_TYPE(c, element)->base;
+    if (AST_QUALIFIED_TYPE_QUALIFIERS(element) & cc::AstQualifierConst)
         return true;
+    /* (clang looks into a member that is a class, not an array of them) */
     if (!cc::type_is_record(c, t) || !cc::type_complete(c, t))
         return false;
     const cc::Tag *record = &c->types.tags[AST_TYPE(c, t)->aux];
@@ -342,7 +344,8 @@ static bool asm_lvalue_check(cc::Context *c, uint32_t e, const char *cons,
     const uint32_t loc = AST_NODE(e)->loc;
 
     if (AST_NODE(e)->op == cc::AstNodeDereference &&
-        !cc::type_complete(c, type) && (out || !cc::type_is_void(c, type))) {
+        !cc::type_complete(c, type) && !cc::type_is_array(c, type) &&
+        (out || !cc::type_is_void(c, type))) {
         cc::report_error(c, loc,
                          "dereference of pointer to incomplete type "
                          "'%s'",
@@ -379,7 +382,8 @@ static void asm_immediate_check(cc::Context *c, uint32_t e, const char *cons)
         return;
     if (cc::eval(c, e, &value) && value.kind == cc::CcValueInteger &&
         !cc::type_is_float(c, AST_NODE(e)->ty) &&
-        !wanted.admits(static_cast<int64_t>(value.i)))
+        !wanted.admits(value.i, static_cast<uint32_t>(
+                                    cc::type_size(c, AST_NODE(e)->ty) * 8)))
         cc::report_error(c, AST_NODE(e)->loc,
                          "value '%lld' out of range for constraint '%s'",
                          static_cast<long long>(value.i), cons);
@@ -444,7 +448,7 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
             /* (a cast is clang's warning under -fheinous-gnu-extensions) */
             if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
                 AST_NODE(e)->op == cc::AstNodeCast && *c->strs[cons - 1].s &&
-                !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,")])
+                !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,*?!")])
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid use of a cast in an inline asm "
                                  "context requiring an lvalue");
@@ -452,7 +456,7 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
                      AST_NODE(e)->op != cc::AstNodeCast &&
                      *c->strs[cons - 1].s &&
                      !c->strs[cons - 1]
-                          .s[strspn(c->strs[cons - 1].s, "moV%&,")])
+                          .s[strspn(c->strs[cons - 1].s, "moV%&,*?!")])
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid lvalue in asm input for constraint "
                                  "'%s'",
@@ -563,8 +567,7 @@ static frontend::AssemblyTied asm_tied_operand(cc::Context *c, uint32_t e,
         tied.domain = frontend::AssemblyDomain::Integer;
     else if (cc::type_is_float(c, type))
         tied.domain = frontend::AssemblyDomain::Floating;
-    tied.aggregate = cc::type_is_record(c, type) || cc::type_is_array(c, type);
-    if (tied.aggregate || tied.domain != frontend::AssemblyDomain::Other)
+    if (cc::type_complete(c, type))
         tied.size = cc::type_size(c, type);
     return tied;
 }
@@ -650,7 +653,10 @@ static void asm_statement_check(cc::Context *c, const AstAsmStatement *a,
             }
         const cc::AstQualifiedType to =
             AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(output)->ty);
-        if (to == AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty))
+        const cc::AstQualifiedType from =
+            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty);
+        /* (a typedef's alignment makes no other type) */
+        if (to == from || cc::type_is_compatible(c, to, from))
             continue;
         cc::Value value = {};
         const bool constant = cc::eval(c, e, &value);
@@ -770,13 +776,16 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
 
                         if (clobber)
                             name = c->strs[clobber - 1].s;
-                        if (clobber && strcmp(name, "memory") != 0 &&
+                        if (clobber && !invalid &&
+                            strcmp(name, "memory") != 0 &&
                             strcmp(name, "cc") != 0 &&
                             strcmp(name, "unwind") != 0 &&
-                            !cc::asm_register_name_is_known(c, name))
+                            !cc::asm_register_name_is_known(c, name)) {
+                            invalid = true; /* (clang: one per statement) */
                             cc::report_error(
                                 c, clobber_loc,
                                 "unknown register name '%s' in asm", name);
+                        }
                         if (clobber)
                             clobber = cc::asm_register_word(c, clobber);
                         cc::id_list_append(&clob, clobber);

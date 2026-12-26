@@ -179,10 +179,8 @@ frontend::AssemblyTied AssemblyChecks::tied(uint32_t number) const
         made.domain = frontend::AssemblyDomain::Integer;
     else if (type.is_floating_point())
         made.domain = frontend::AssemblyDomain::Floating;
-    made.aggregate = type.as_class() || type.as_array();
-    if (made.aggregate || made.domain != frontend::AssemblyDomain::Other)
-        if (auto layout = context.layout(type))
-            made.size = layout->size;
+    if (auto layout = context.layout(type))
+        made.size = layout->size;
     return made;
 }
 
@@ -324,7 +322,16 @@ Checked AssemblyChecks::immediate(Context &context, Expression input,
         input, ConstantExpressionRules::Report::Nothing);
     if (!value)
         return value.failure();
-    if (!*value || wanted.admits(static_cast<int64_t>((*value)->low)))
+    if (!*value)
+        return done;
+    auto number =
+        static_cast<common::Int128>(static_cast<int64_t>((*value)->low));
+    uint32_t bits = 0;
+    if (auto layout = context.layout(type))
+        bits = static_cast<uint32_t>(layout->size * 8);
+    if (bits > 64)
+        number = static_cast<common::Int128>((*value)->bits());
+    if (wanted.admits(number, bits))
         return done;
     return context.ill_formed(
         input.where(), "ext:gnu_asm_statements",

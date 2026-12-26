@@ -11,6 +11,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "host/int128.h"
+
 namespace frontend
 {
 
@@ -125,11 +127,23 @@ struct AssemblyImmediate {
     /* x86-64's "L": the masks movzb, movzw and movl stand for */
     bool mask = false;
 
-    bool admits(int64_t value) const
+    /* the constant `value` of a type of `bits` bits: clang compares it as a
+       signed number of that width (its "L" is -1 of an int), GCC as it is;
+       what one of them takes is taken */
+    bool admits(common::Int128 value, uint32_t bits) const
     {
+        common::Int128 narrow = value;
+        if (bits && bits <= 64) {
+            const uint32_t unused = 64 - bits;
+            narrow =
+                static_cast<int64_t>(static_cast<uint64_t>(value) << unused) >>
+                unused;
+        }
         if (mask)
-            return value == 0xff || value == 0xffff || value == 0xffffffff;
-        return value >= least && value <= most;
+            return value == 0xff || value == 0xffff || value == 0xffffffff ||
+                   narrow == -1;
+        return (value >= least && value <= most) ||
+               (narrow >= least && narrow <= most);
     }
 };
 
@@ -177,8 +191,6 @@ enum class AssemblyDomain : uint8_t { Integer, Floating, Other };
 struct AssemblyTied {
     AssemblyDomain domain = AssemblyDomain::Other;
     uint64_t size = 0;
-    /* a class or an array, which an output may be where a register holds it */
-    bool aggregate = false;
     /* the template prints the operand */
     bool printed = false;
 };
@@ -187,13 +199,14 @@ enum class AssemblyTie : uint8_t { Valid, Mismatch, Impossible };
 
 /* whether `input`, of another type than `output`, may be tied to it: the
    same bytes, or the narrower one is extended and the template does not show
-   it; an aggregate in a register is an integer of its size ([impl.clang]) */
+   it; an output that is no number (a class, an array, a vector, a scoped
+   enumeration) is in a register an integer of its size ([impl.clang]) */
 inline AssemblyTie assembly_tie(const AssemblyTied &input,
                                 const AssemblyTied &output,
                                 bool output_in_register, bool input_constant)
 {
     AssemblyDomain to = output.domain;
-    if (output.aggregate && output_in_register &&
+    if (output.domain == AssemblyDomain::Other && output_in_register &&
         input.domain == AssemblyDomain::Integer) {
         if (output.size != 1 && output.size != 2 && output.size != 4 &&
             output.size != 8)
@@ -326,9 +339,11 @@ inline const char *assembly_letter_register(bool x64, const char *constraint)
 inline uint32_t assembly_global_register_bits(bool x64, const char *name)
 {
     if (!x64) {
-        if (!strcmp(name, "sp") || !strcmp(name, "x0"))
+        /* (x18: clang wants -ffixed-x18 or a platform that reserves it; vcc
+           never gives it to anything) */
+        if (!strcmp(name, "sp") || !strcmp(name, "x0") || !strcmp(name, "x18"))
             return 64;
-        if (!strcmp(name, "w0"))
+        if (!strcmp(name, "w0") || !strcmp(name, "w18"))
             return 32;
         return 0;
     }
@@ -443,6 +458,8 @@ inline bool assembly_name_is_numbered(const char *s, const char *prefix,
 
     if (strncmp(s, prefix, n) != 0 || !s[n])
         return false;
+    if (s[n] == '0' && s[n + 1])
+        return false;
     int v = 0;
     for (const char *p = s + n; *p; p++) {
         if (*p < '0' || *p > '9' || v > limit)
@@ -452,8 +469,9 @@ inline bool assembly_name_is_numbered(const char *s, const char *prefix,
     return v <= limit;
 }
 
-/* whether the target has a register of this name, as clang's
-   isValidGCCRegisterName answers (a register variable's, a clobber's) */
+/* whether the target has a register of this name (a register variable's, a
+   clobber's): clang's isValidGCCRegisterName, and a few it lacks (arm64's
+   q0, x86-64's cr1) */
 inline bool assembly_register_is_known(bool x64, const char *s)
 {
     struct Numbered {

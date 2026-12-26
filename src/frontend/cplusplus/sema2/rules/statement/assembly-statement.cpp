@@ -29,7 +29,16 @@ static bool memory_alone(const Context &context, StringUnits constraint)
             return i + 1 < constraint.count &&
                    static_cast<char>(context.code_unit(constraint, i + 1)) ==
                        'm';
+        case '#':
+            /* (a comment, up to the next alternative) */
+            while (i + 1 < constraint.count &&
+                   context.code_unit(constraint, i + 1) != ',')
+                i++;
+            break;
         /* (modifiers) */
+        case '?':
+        case '!':
+        case '*':
         case '=':
         case '+':
         case '&':
@@ -55,7 +64,8 @@ static bool is_read_only(Type type)
 {
     if (type.is_const())
         return true;
-    auto class_ = type.element_type().as_class();
+    /* (clang looks into a member that is a class, not an array of them) */
+    auto class_ = type.as_class();
     if (!class_)
         return false;
     bool found = false;
@@ -132,8 +142,10 @@ Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
         AssemblyChecks checks(context, form, parts);
         for (syntax::AssemblyItem item : items)
             if (item.section == 3)
-                if (Checked checked = checks.clobber(item.string); !checked)
+                if (Checked checked = checks.clobber(item.string); !checked) {
                     failed.add(checked.failure());
+                    break; /* (clang: one per statement) */
+                }
         if (Checked checked = checks.references(context.location(words.text));
             !checked)
             failed.add(checked.failure());
@@ -207,7 +219,7 @@ StatementRules::assembly_operand(const AssemblyPart &part,
     context.characters(part.constraint, constraint.get());
     common::buffer_append(constraint.get(), "", 1);
     if (operand.kind() == ExpressionKind::Indirection &&
-        !type.as_function_type() && !type.is_complete() &&
+        !type.as_function_type() && !type.as_array() && !type.is_complete() &&
         (part.kind == AssemblyPartKind::Output || !type.is_void()))
         return context.ill_formed(at, "ext:gnu_asm_statements",
                                   "dereference of pointer to incomplete type "

@@ -118,3 +118,10 @@ lab:
     asm goto("" : : : : );
     asm("" : : : : lab);
 }
+
+void one_error_each(int i)
+{
+    asm("" : : : "a\0b");
+    asm("" : : : "nosuch1", "nosuch2");
+    asm("" : : "*m"(i + 1));
+}

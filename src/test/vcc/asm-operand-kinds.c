@@ -5,6 +5,11 @@ typedef unsigned long u64;
 
 int table[4] = {10, 20, 30, 40};
 
+#if defined(__aarch64__) && !defined(__cplusplus)
+/* vcc keeps x18 free always; nothing reads this */
+register u64 platform __asm__("x18");
+#endif
+
 __attribute__((noinline)) static int below(unsigned a, unsigned b)
 {
     int flag;
@@ -256,6 +261,56 @@ __attribute__((noinline)) static long numbered_clobbers(long a)
     return out + a;
 }
 
+/* memory of any size: an array of unknown bound (GCC manual 6.48.2.6), and "*", which hides no letter */
+__attribute__((noinline)) static int unknown_bound(char *p, int *q)
+{
+#if defined(__aarch64__)
+    __asm__("strb %w1, %0" : "=Q"(*(char(*)[])p) : "r"(7));
+    __asm__("add %w0, %w0, #1" : "+r"(*q) : "m"(*(const char(*)[])p));
+    __asm__("" : "+m"(*(char(*)[])p) : "*m"(*q));
+#else
+    __asm__("movb $7, %0" : "=m"(*(char(*)[])p));
+    __asm__("incl %0" : "+m"(*q) : "m"(*(const char(*)[])p));
+    __asm__("" : "+m"(*(char(*)[])p) : "*m"(*q));
+#endif
+    return *p + *q;
+}
+
+#if defined(__x86_64__)
+/* a constant is in its range as a signed number of its type's width, as clang has it, or as it is */
+__attribute__((noinline)) static unsigned narrow_constants(unsigned v)
+{
+    __asm__("andl %1, %0" : "+r"(v) : "K"(0xffffffffu));
+    __asm__("addb %b1, %b0" : "+q"(v) : "N"((unsigned char)255));
+    __asm__("" : : "L"(-1), "K"((unsigned char)255), "L"(0xffffffff), "I"(1 == 1));
+    return v;
+}
+
+typedef long long wide_pair __attribute__((vector_size(16)));
+typedef wide_pair unaligned_pair __attribute__((aligned(1)));
+
+/* the same type but for its alignment */
+__attribute__((noinline)) static long long unaligned_tie(const char *p)
+{
+    wide_pair made;
+
+    __asm__("paddq %0, %0" : "=x"(made) : "0"(*(const unaligned_pair *)p));
+    return made[1];
+}
+#endif
+
+#if defined(__cplusplus)
+enum class Scoped { Three = 3 };
+
+__attribute__((noinline)) static int scoped(int v)
+{
+    Scoped made;
+
+    __asm__("" : "=r"(made) : "0"(v));
+    return made == Scoped::Three;
+}
+#endif
+
 #if defined(__aarch64__)
 /* memory for a pair, stored to and loaded */
 __attribute__((noinline)) static u64 pair_memory(u64 a, u64 b)
@@ -297,6 +352,21 @@ int main(void)
         return 18;
     if (numbered_clobbers(30) != 37)
         return 19;
+    char bytes[24] = {0};
+    int nine = 9;
+    if (unknown_bound(bytes, &nine) != 17)
+        return 20;
+#if defined(__cplusplus)
+    if (!scoped(3))
+        return 21;
+#endif
+#if defined(__x86_64__)
+    if (narrow_constants(0x205) != 0x204)
+        return 22;
+    bytes[9] = 4;
+    if (unaligned_tie(bytes + 1) != 8)
+        return 23;
+#endif
     u64 seven = 7;
     if (commented(&seven) != 7)
         return 16;

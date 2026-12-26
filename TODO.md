@@ -653,8 +653,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* a function's nops and `__patchable_function_entries` against
   clang's.
 
-- [ ] **arm64: asm flag outputs (`"=@cc<cond>"`) are refused** ("an output in no register or memory"); x86-64 has them.
-  *Validate:* `src/test/vcc/asm_flag_out.c` with an arm64 branch.
+- [ ] **asm labels of block-scope externs and after a use** [P].  clang reports `conflicting asm label` for
+  `extern int q asm("q1")` and `asm("q2")` in two functions, which vcc's C front end takes; C++ takes a
+  label given after the function's first use.  *Validate:* `src/test/diag/c_asm_statement_checks.c` and
+  `sema2-asm-statement-checks.cpp`.
 
 - [ ] **A job that fails inside `pp_open` keeps its region set** (CodeRabbit on
   jdahlin/vroom#1234).  Any `job_fail` there (a region or arena that cannot be

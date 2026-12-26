@@ -114,4 +114,13 @@ c_asm_statement_checks.c:119:17: error: expected ')'
   119 |     asm("" : : : : lab);
       |                 ^
       |                 )
-36 errors generated.
+c_asm_statement_checks.c:124:18: error: clobber contains an embedded null character
+  124 |     asm("" : : : "a\0b");
+      |                  ^
+c_asm_statement_checks.c:125:18: error: unknown register name 'nosuch1' in asm
+  125 |     asm("" : : : "nosuch1", "nosuch2");
+      |                  ^
+c_asm_statement_checks.c:126:23: error: invalid lvalue in asm input for constraint '*m'
+  126 |     asm("" : : "*m"(i + 1));
+      |                       ^
+39 errors generated.
