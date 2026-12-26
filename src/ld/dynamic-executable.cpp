@@ -774,7 +774,7 @@ static void dyn_name_hash(void *arg, size_t i)
 }
 
 /* --dynamic-list: matched[g] = 1 for the definitions its names (globs) match */
-VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched)
+static void dynamic_list_match(ld::Context *ctx, uint8_t *matched)
 {
     ld::PatternSubject subject{};
     for (uint32_t v = ctx->script.dynamic_list_first;
@@ -792,30 +792,41 @@ VPRIV void dynamic_list_match(ld::Context *ctx, uint8_t *matched)
     ld::pattern_subject_free(&subject);
 }
 
+/* lld's isExported in an executable without --export-dynamic: exported[g] = 1 for the definitions that
+ * --dynamic-list matches or a shared object names, whether that object is needed in the end or not.
+ *   - It has an undefined symbol of the name and no version: lld looks up `f@V` under that whole name.
+ *   - It defines the name, in its default version: its own calls go through its PLT to the first
+ *     definition the loader finds, which is the executable's when it is in .dynsym (malloc, operator
+ *     delete); without the entry the library keeps calling its own.
+ * Visibility and version scripts are the caller's to apply. */
+VPRIV void executable_exports_match(ld::Context *ctx, uint8_t *exported)
+{
+    for (const ld::Dso *so : ctx->dso.dsos)
+        for (uint32_t k = 1; k < so->ndsym; k++) {
+            if (!ld::dso_sym_undefined(so, k) && !ld::dso_sym_def(so, k))
+                continue;
+            uint32_t g =
+                ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
+
+            if (g != LD_NONE &&
+                ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
+                exported[g] = 1;
+        }
+    ld::dynamic_list_match(ctx, exported);
+}
+
 VPRIV void dyn_after_scan(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
     uint32_t ng = std::atomic_load(&ctx->symbols.count);
 
-    /* exported definitions: -E, or named by a shared object's undefined symbol */
+    /* exported definitions: all under -shared and -E */
+    bool export_all = ctx->dyn.shlib || ctx->options.export_dynamic;
     ctx->dyn.xexport = static_cast<uint8_t *>(ld::region_alloc(ng + 1));
     memset(ctx->dyn.xexport, 0, ng + 1);
-    for (uint32_t d = 0; d < ctx->dso.dsos.size(); d++) {
-        const ld::Dso *so = ctx->dso.dsos[d];
-
-        for (uint32_t k = 1; k < so->ndsym; k++)
-            if (so->dsym[k].st_shndx == ld::ShnUndef) {
-                uint32_t g =
-                    ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
-
-                if (g != LD_NONE &&
-                    ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
-                    !ctx->symbols.globals[g].demoted)
-                    ctx->dyn.xexport[g] = 1;
-            }
-    }
-    ld::dynamic_list_match(ctx, ctx->dyn.xexport);
+    if (!export_all)
+        ld::executable_exports_match(ctx, ctx->dyn.xexport);
     /* .dynsym: imported (undefined), then the hashed definitions by .gnu.hash bucket */
     ctx->dyn.xdsyms.clear();
     uint32_t nund = 0;
@@ -835,8 +846,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         bool def = (s->dso1 && s->state == ld::LdSymbolStateScript) ||
                    (s->state == ld::LdSymbolStateObject && !s->demoted &&
-                    (ctx->dyn.xexport[g] || ctx->options.export_dynamic ||
-                     ctx->dyn.shlib) &&
+                    (ctx->dyn.xexport[g] || export_all) &&
                     (s->visibility == ld::StvDefault ||
                      s->visibility == ld::StvProtected) &&
                     s->binding != ld::StbLocal && s->version != 0);

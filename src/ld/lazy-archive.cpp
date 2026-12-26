@@ -132,13 +132,23 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
 VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
 {
     const ld::Dso *so = ctx->dso.dsos[d];
-    for (uint32_t k = 1; k < so->ndsym; k++)
-        if (ld::dso_sym_def(so, k)) {
-            ld::LazySymbol *l = &ctx->inputs.lazy_symbols[ld::name_key(
-                so->dstr + so->dsym[k].st_name)];
-            if (l->state != ld::LdLazySymbolLazy)
-                l->state = ld::LdLazySymbolDefined;
+    for (uint32_t k = 1; k < so->ndsym; k++) {
+        const char *name = so->dstr + so->dsym[k].st_name;
+        /* its definition takes the place of an archive's that nothing has asked for */
+        if (ld::dso_sym_def(so, k))
+            ctx->inputs.lazy_symbols[ld::name_key(name)].state =
+                ld::LdLazySymbolDefined;
+        /* its reference extracts a member as an object's does, but does not make a
+           weak one strong */
+        else if (ld::dso_sym_undefined(so, k) &&
+                 so->dsym[k].st_info >> 4 != ld::StbWeak) {
+            ld::LazySymbol *l = &ctx->inputs.lazy_symbols[ld::name_key(name)];
+            if (l->state == ld::LdLazySymbolLazy)
+                ld::lazy_member_extract(ctx, l->candidate);
+            else if (l->state == ld::LdLazySymbolNone)
+                l->state = ld::LdLazySymbolUndefined;
         }
+    }
 }
 
 } // namespace ld

@@ -96,7 +96,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     /* lld's isExported: every default or protected definition under -shared or
        --export-dynamic (-rdynamic: V8's PartitionAlloc calloc and memalign, which
        nothing in the executable calls but glibc's own calls reach), and in an
-       executable one that a shared object's undefined symbol names; none that
+       executable one that a shared object names or --dynamic-list matches; none that
        the version script makes local */
     bool export_all = ctx->options.shared || ctx->options.export_dynamic;
     for (uint32_t g = 0;
@@ -104,28 +104,14 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
         if (ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
             !ld::global_symbol_is_local(ctx, g))
             LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
-    for (uint32_t d = 0; !export_all && d < ctx->dso.dsos.size(); d++) {
-        const ld::Dso *so = ctx->dso.dsos[d];
-
-        for (uint32_t k = 1; k < so->ndsym; k++) {
-            if (so->dsym[k].st_shndx != ld::ShnUndef)
-                continue;
-            uint32_t g =
-                ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
-
-            if (g != LD_NONE &&
-                ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
-                !ld::global_symbol_is_local(ctx, g))
-                LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
-        }
-    }
-    auto *listed = static_cast<uint8_t *>(
+    auto *exported = static_cast<uint8_t *>(
         common::allocated(calloc(size_t{symbol_count} + 1, 1)));
-    ld::dynamic_list_match(ctx, listed);
+    if (!export_all)
+        ld::executable_exports_match(ctx, exported);
     for (uint32_t g = 0; g < symbol_count; g++)
-        if (listed[g] && !ld::global_symbol_is_local(ctx, g))
+        if (exported[g] && !ld::global_symbol_is_local(ctx, g))
             LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
-    free(listed);
+    free(exported);
     for (bool again = true; again;) {
         while (nw) {
             ld::InputSection *is = &ctx->inputs.sections[work[--nw]];

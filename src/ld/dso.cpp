@@ -62,6 +62,13 @@ VPRIV bool dso_sym_def(const ld::Dso *d, uint32_t k)
     return true;
 }
 
+/* an undefined .dynsym entry that names no version (`f@V` is another name to lld) */
+VPRIV bool dso_sym_undefined(const ld::Dso *d, uint32_t k)
+{
+    return d->dsym[k].st_shndx == ld::ShnUndef &&
+           (!d->versym || d->versym[k] <= 1);
+}
+
 VPRIV const char *dso_vername(const ld::Dso *d, uint32_t k)
 {
     if (!d->versym)

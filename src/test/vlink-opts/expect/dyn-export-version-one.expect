@@ -1,0 +1,4 @@
+status 0
+needed lib.so
+defined f_default function global default
+undefined f_used function global default

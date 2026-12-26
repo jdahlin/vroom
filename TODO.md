@@ -1219,6 +1219,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: arm64; general- and
   local-dynamic TLS in shared objects and against their symbols; versioned
   references (`foo@V`); `--gc-sections` with shared objects.
+- [ ] **vlink exports, what lld does besides**: `--exclude-libs` and `--defsym` are unknown options; a symbol that a linker
+  script defines is not in `.dynsym`, with `-E` neither; no error for a hidden or local definition that a shared object
+  refers to (lld: "non-exported symbol"); a shared object without a soname, named by its path, is `DT_NEEDED` by its
+  file name (lld: the path as given).  *Validate:* `dyn` cases of `vtest vlink-opts`.
 - [ ] **vlink relocations on arm64**: GLOB_DAT for imported symbols, TLS in shared objects, MOVW_*, CONDBR19, TSTBR14 and
   PREL32 to an undefined symbol.  *Validate:* T8.
 - [ ] **Dynamic linking**: `.dynamic`, `.dynsym`/`.dynstr`, `.gnu.hash`, PLT,
