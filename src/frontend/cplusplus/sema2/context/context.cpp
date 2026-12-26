@@ -198,6 +198,25 @@ void Context::keep_declaration(Location where, SyntaxElement written)
     (void)kept_declarations.try_emplace(SourceReader::number(where), written);
 }
 
+void Context::keep_redeclaration(Location where, SyntaxElement written)
+{
+    redeclarations.append({.where = SourceReader::number(where),
+                           .next = storage.declarations.next(),
+                           .written = written});
+}
+
+Optional<SyntaxElement> Context::kept_declaration_of(Function function) const
+{
+    Optional<SyntaxElement> kept = kept_declaration(function.where());
+    if (!kept || redeclarations.empty())
+        return kept;
+    uint32_t where = SourceReader::number(function.where());
+    for (const Redeclaration &again : redeclarations)
+        if (again.where == where && !function.index().precedes(again.next))
+            kept = again.written;
+    return kept;
+}
+
 Optional<Location> Context::open_definition(Function f) const
 {
     for (size_t i = open_definitions.size(); i-- > 0;)

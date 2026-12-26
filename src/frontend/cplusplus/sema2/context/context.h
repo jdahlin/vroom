@@ -1928,6 +1928,18 @@ class Context : public Diagnostics
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
     void keep_declaration(Location where, SyntaxElement written);
+    /* [impl.clang] a function template declared again: a specialization
+       is spelled from the last declaration there was when it was made, so
+       each later one is kept with the declaration that would be made next */
+    struct Redeclaration {
+        uint32_t where = 0;
+        DeclarationIndex next;
+        SyntaxElement written;
+    };
+    OwnedArray<Redeclaration> redeclarations;
+    void keep_redeclaration(Location where, SyntaxElement written);
+    /* ... the declaration `function` is spelled from, if one was kept */
+    Optional<SyntaxElement> kept_declaration_of(Function function) const;
     /* [dcl.fct.def.general]: the functions whose bodies are being
        analysed from their syntax, the innermost last, each with its
        function-body */

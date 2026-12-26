@@ -145,6 +145,96 @@ template <class U> const char *free_template(U, int)
     return __PRETTY_FUNCTION__;
 }
 
+/* [impl.clang] a template's specialization is spelled from the last
+   declaration of the template there was when the specialization was made,
+   by a use or only by naming it: before the definition that is an earlier
+   declaration, after it the definition, or a declaration after that */
+typedef int J;
+typedef const char *C;
+template <class T> C used_first(T, I);
+C use_first()
+{
+    return used_first(1, 1);
+}
+template <class T> C used_first(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+C use_first_later()
+{
+    return used_first('c', 1);
+}
+template <class T> C declared_twice(T, I);
+template <class T> C declared_twice(T, J);
+C use_twice()
+{
+    return declared_twice(1, 1);
+}
+template <class T> C declared_twice(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C used_between(T, I);
+C use_between()
+{
+    return used_between(1, 1);
+}
+template <class T> C used_between(T, J);
+template <class T> C used_between(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C only_named(T, I);
+decltype(only_named(1, 1)) *named_unevaluated;
+template <class T> C only_named(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C declared_after(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class T> C declared_after(T, I);
+template <class T> I result_spelled(T);
+I result_used = result_spelled(1);
+const char *result_name;
+template <class T> int result_spelled(T)
+{
+    result_name = __PRETTY_FUNCTION__;
+    return 0;
+}
+struct Early {
+    template <class U> C in_class(U, I);
+    C call()
+    {
+        return in_class(1, 1);
+    }
+    template <class U> static C outside(U, I);
+};
+C use_outside()
+{
+    return Early::outside(1, 1);
+}
+template <class U> C Early::in_class(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+template <class U> C Early::outside(U, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+namespace early {
+template <class T> C in_namespace(T, I);
+}
+C use_namespace()
+{
+    return early::in_namespace(1, 1);
+}
+template <class T> C early::in_namespace(T, int)
+{
+    return __PRETTY_FUNCTION__;
+}
+
 int main()
 {
     Outside o;
@@ -169,5 +259,13 @@ int main()
     printf("%s\n", members.member_template('c', 1));
     printf("%s\n", members.abbreviated(1.5, 1));
     printf("%s\n%s\n", Ordinary().member_template(1, 2), free_template(1, 2));
+    printf("%s\n%s\n", use_first(), use_first_later());
+    printf("%s\n%s\n", use_twice(), use_between());
+    printf("%s\n%s\n", only_named(1, 1), declared_after(1, 1));
+    result_spelled(1);
+    printf("%s\n", result_name);
+    printf("%s\n%s\n%s\n", Early().call(), use_outside(),
+           Early::outside('c', 1));
+    printf("%s\n%s\n", use_namespace(), early::in_namespace('c', 1));
     return 0;
 }

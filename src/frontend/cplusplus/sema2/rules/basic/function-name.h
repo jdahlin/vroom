@@ -23,6 +23,10 @@ void keep_function_declarator(Context &context, Function function,
 /* ... `member`, which the class being analysed declares: a class template's
    member's name is spelled from that declaration ([impl.clang]) */
 void keep_member_declarator(Context &context, Function member);
+/* ... a function template's declaration that is no definition, `pattern`
+   its pattern */
+void keep_template_declarator(Context &context, Function pattern,
+                              SyntaxElement declaration);
 /* (of an implicit constructor: `in` is its class) */
 void append_function_name(Context &context, DiagnosticText &out,
                           Declaration in);
