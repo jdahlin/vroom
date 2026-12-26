@@ -1,3 +1,4 @@
+/*% skip why=tests tcc's own bounds checker and backtrace (tcc -b) */
 #include <stdio.h>
 
 struct big_struct { char a[262144]; };

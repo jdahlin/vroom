@@ -391,19 +391,11 @@ literals as a constant expression (a file-scope array bound in C,
 ones for the `.` rows: atomics, overflow, elementwise, classification);
 excluded as special forms: `__builtin_counted_by_ref`, `__builtin_os_log_format*`,
 `__builtin_matrix_*` (each needs a type or layout no typed call can state),
-and the `fprintf`/`fscanf` family whose `FILE *` is not decoded. Known
-violations are in `src/test/builtins/consistency-failures.txt` (`--check`:
-no new line, no line that passes now; `--bless` rewrites it).
-
-| invariant | known lines (2026-12-24) |
-| --- | --- |
-| claimed-not-callable (`__has_builtin` 1, call rejected) | 10 |
-| c-only-callable (callable in C, rejected in C++) | 7 |
-| not-compiled (callable, `-c` fails at -O0/-O1/-O2) | 3 |
-| crash; constexpr-claimed-not-folded; constexpr-folds-unclaimed; fold-c-only | 0 |
-| fold-cxx-only (folds in C++ only) | 2 |
-
-Each step that fixes a violation removes its lines in the same commit.
+and the `fprintf`/`fscanf` family whose `FILE *` is not decoded. A
+builtin C's `__has_builtin` denies is not compared between the languages.
+What is violated today is `known_gaps` in the suite's source, each with its
+`TODO.md` item: C++ has no `ms_abi` functions, so none of `__builtin_ms_va_*`
+(x86-64).  A new violation fails, and so does a gap that is closed.
 
 ### The fold table
 

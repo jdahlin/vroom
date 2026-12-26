@@ -392,8 +392,13 @@ bool SpecialMemberRules::inherited_deleted(Function f, Location at)
 {
     Class of = *f.object_class();
     Class base = *f.inherited_from()->object_class();
-    std::array<Declaration, 1> initialized{Declaration(base)};
-    auto why = uninitialized_subobject(of, {initialized.data(), 1}, true);
+    OwnedArray<Function> called;
+    subobject_constructors(of, *f.inherited_from(), called);
+    OwnedArray<Declaration> initialized;
+    for (Function one : called)
+        initialized.append(Declaration(*one.object_class()));
+    auto why = uninitialized_subobject(
+        of, {initialized.data(), initialized.size()}, true);
     if (!why)
         return false;
     (void)context.ill_formed(at, "class.inhctor.init",

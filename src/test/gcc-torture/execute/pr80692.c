@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=_Decimal64, which clang does not have either */
 /* { dg-require-effective-target dfp } */
 /* { dg-require-effective-target dfprt } */
 

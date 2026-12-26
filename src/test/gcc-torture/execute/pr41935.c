@@ -1,3 +1,4 @@
+/*% xfail stage=signal bug=T-c-vla-member */
 /* PR middle-end/41935 */
 
 extern void abort (void);

@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=nested functions, a GCC extension clang does not have either */
 /* On ARM, BAR used to get a bogus number in E due to stack
    misalignment.  */
 

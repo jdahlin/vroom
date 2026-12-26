@@ -1,0 +1,7 @@
+kind=
+tags=
+rows=0
+case:
+unmet=its output is an address
+xfail-O2=none
+xfail-O0=none

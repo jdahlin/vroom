@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_isinff, a GCC builtin clang does not have either */
 /* { dg-add-options ieee } */
 
 extern void abort (void);

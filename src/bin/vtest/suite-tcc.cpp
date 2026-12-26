@@ -2,7 +2,8 @@
  * The tcc suite: tcc's tests2 (src/test/tcc-tests2, NNN_name.c), built for and run on this host.
  * tcc ships NAME.expect as plain standard output (exit 0); where vcc's honest output differs
  * (addresses, clang's formatting of unspecified output) NAME.vcc.expect, in vtest's format, wins.
- * skip.tsv lists the tests that test tcc itself (-b, -dt, other targets, several files ...).
+ * A directive before the first line of a source (directive.h) says which test tcc itself (-b, -dt, other
+ * targets, several files ...: skip) and what is known to fail (xfail).
  */
 #include "collect.h"
 #include "collector.h"
@@ -26,12 +27,8 @@ bool tcc_test_name(const char *file)
 
 void collect_tcc(const Host &h, const Options &o, Collected *out)
 {
-    common::vector<SkipEntry> table;
     char *dir = text_format("%s/src/test/tcc-tests2", h.source_root);
-    char *skip = text_format("%s/skip.tsv", dir);
-    skip_table_read(skip, &table);
     Collector collector;
-    collector.skip_table(&table);
     char **names = nullptr;
     int n = directory_names(dir, ".c", &names);
     for (int i = 0; i < n; i++) {
@@ -40,11 +37,20 @@ void collect_tcc(const Host &h, const Options &o, Collected *out)
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 2] = 0;
         char *path = text_format("%s/%s", dir, names[i]);
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        DirectiveSpec spec;
+        const bool runs =
+            source_directives(h, o, collector, stem, path, source, &spec);
+        free(source);
+        if (!runs)
+            continue;
         Test &test =
             collector.test(stem).source(path).native({}, true).expectation(
                 text_format("%s/%s.vcc.expect", dir, stem));
         if (!strncmp(stem, "76_dollars", 10))
             test.native_flag("-fdollars-in-identifiers");
+        test.xfail(spec, h, o);
     }
     collector_cases("tcc", collector, h, o, out);
 }

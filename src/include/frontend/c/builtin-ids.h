@@ -174,7 +174,7 @@ enum {
        added here, is its row */
     CcBuiltinX86Instruction,
     CcBuiltinX86Stencil,
-    CcBuiltinX86Generic,
+    CcBuiltinLaneGeneric,
     CcBuiltinNondeterministic,
     CcBuiltinNontemporalStore,
     CcBuiltinNontemporalLoad,

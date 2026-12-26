@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <array>
 
 namespace vtest_suite
@@ -411,6 +412,28 @@ const char *directive_apply(common::vector<Word> &d, const char *action,
 
 } // namespace
 
+namespace
+{
+
+/* the flags of GCC's that tune how it optimizes and change no program's meaning; clang and vcc have
+   none of them, and a test that has one tests the same without it */
+bool tunes_gcc_alone(const char *flag)
+{
+    static constexpr std::array<const char *, 7> tuning = {
+        "--param=",
+        "-fallow-store-data-races",
+        "-m8bit-idiv",
+        "-minline-all-stringops",
+        "-mno-prefer-avx128",
+        "-mno-stv",
+        "-mstringop-strategy="};
+    return std::ranges::any_of(tuning, [&](const char *known) {
+        return !strncmp(flag, known, strlen(known));
+    });
+}
+
+} // namespace
+
 bool dg_replaces_default_options(const char *source)
 {
     common::vector<Word> ds;
@@ -484,8 +507,13 @@ void dg_configure(const char *source, bool torture, DgConfiguration *out,
         out->flags.push_back(text_dup("-ansi"));
         out->flags.push_back(text_dup("-pedantic-errors"));
     }
-    for (int i = 0; i < std::ssize(flags); i++)
-        out->flags.push_back(flags[i]);
+    bool parameter = false; /* the word after a --param of its own */
+    for (char *flag : flags) {
+        const bool names = !strcmp(flag, "--param");
+        if (!parameter && !names && !tunes_gcc_alone(flag))
+            out->flags.push_back(flag);
+        parameter = names;
+    }
     out->action = action;
 }
 

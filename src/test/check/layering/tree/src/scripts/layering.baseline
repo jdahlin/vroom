@@ -1,3 +1,0 @@
-# a finding that is known, and one that was fixed
-internal src/driver/e.cpp src/vir/vir-internal.h
-above src/driver/e.cpp src/vir/gone.h

@@ -1,0 +1,7 @@
+vtest-expect exit=0
+V(1) W 1
+V(2) W 2
+V(3) W 3
+V(4) W 4
+V(5) W W 5
+V(6) W A() 6

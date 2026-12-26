@@ -1,1 +1,1 @@
-error: bad-empty-bug.c:1: xfail needs bug=ID
+error: bad-empty-bug.c:1: xfail needs bug=ID or why=TEXT
