@@ -156,13 +156,52 @@ file, objects byte for byte those of today's `-include P`, over `cxx-run` with e
 own system includes as P; a registered vtest suite.  *Number:* instructions within 0.1 %.
 *Risk:* a rule that reads past its declaration; the identity test finds it.
 
-## HS2. What a file pays after the boundary.  Status: not started.
+## HS2. What a file pays after the boundary.  Status: measured, one fix; the rest waits for D4 (2026-12-27).
 
 Instructions from the callback to exit for a file with an empty `main` on the ten-header
 prefix; HS0's bound is 5.6 M.  Suspects: `end_of_translation_unit` (`define_used`,
 `check_used`), the tables sized by the number of declarations, `Lowering::scope`, teardown
 (a child exits without destroying what it inherited: `process_ends_after_job` exists).
 *Number:* at most 10 M; a fix is kept only if it moves that number and keeps HS1's identity.
+
+Measured as the difference of two `v++` processes under `perf stat -e instructions:u`, one
+that exits in the callback and one that runs to its end (deterministic to about 50,000;
+the thread counters of `port/performance-counters.h` were not, on a loaded machine).
+`-std=c++20 -O2 -c`, libstdc++, P the file's own `#include` lines:
+
+| File | To the stop | After the stop, as HS1 left it | With the fix |
+|---|---:|---:|---:|
+| `<vector>`, empty `main` | 464.6 M | | 2.0 M |
+| ten headers, empty `main` | 1,658.2 M | 84.4 M | 62.4 M |
+| three headers, a `main` that uses them | 789.1 M | | 279.3 M |
+
+Where the 84.4 M of the ten-header file went: 56.5 M `TemplateRules::define_used`, 21.9 M
+giving memory back before the analysis (`process_ends_after_job`: line tables, the lexer's
+file contents, the parser's lookup), 5.0 M the lowering, 0.4 M opening the unit, 0.3 M code
+and object, 0.1 M each for the main file's parse, lambda escapes and `check_used`, and 0.1 M
+of teardown.  None of the other suspects is there: no table is sized by the number of
+declarations at a cost that shows, and `Lowering::scope` is inside the 5.0 M.
+
+- **Fixed:** memory made before the boundary is not given back after it (22 M; a forked
+  process shares those pages, so nothing was won).  HS1's suite unchanged.
+- **Not fixed, a decision (D4):** `define_used` defines, at the end of the translation unit
+  ([temp.point]/7), the specializations the headers themselves use.  Tried at the boundary
+  instead, the ten-header file pays **8.4 M** after the stop, under the bound, and the
+  objects of the suite's 232 compiling tests and of the three files above stay equal.  But
+  it is not the same program in general: a call in a template that finds its function by
+  argument-dependent lookup sees the main file's declarations at the end of the unit and
+  not at the boundary.  `template <class T> int call(T t) { return f(t); }` used in P with
+  `n::S`, and `namespace n { int f(S); }` in the main file, compiles today (as with clang
+  and gcc) and is an error with the definitions at the boundary; with another `f` already
+  in P it would be different code without an error.  The standard calls such a program
+  ill-formed, no diagnostic required ([temp.point]/7, two points of instantiation with
+  different meanings); real code has it.
+  So the choice is between 62 M a file (27 times less than 1,720 M, always the plain
+  compile's result) and 8 M a file (205 times less) with either a check that finds those
+  files or the acceptance that they differ.  A check that fits: the names looked up at
+  instantiation in the definitions made at the boundary, kept as a set, against the
+  functions the main file declares; a hit means the file is compiled alone.  It is a second
+  thing the analysis must report (beside I2), so it is the user's call.
 
 ## HS3. vbuild forks at the boundary.  Status: not started.
 
@@ -243,3 +282,7 @@ within twice HS2's bound plus the file's own work.
 - **D2. The check is after the fact** (HS4): simpler than hiding, at the price of compiling
   a file that falls back twice.
 - **D3. System headers only until HS4 has run on three projects without a miss.**
+- **D4. Where the headers' own template definitions are made** (HS2): at the end of each
+  file's translation unit (62 M a file on ten headers, always the plain compile's result),
+  or once at the boundary (8 M) with a check for the files whose own declarations those
+  definitions should have seen, or without one.  Open.

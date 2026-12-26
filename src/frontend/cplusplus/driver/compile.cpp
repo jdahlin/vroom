@@ -435,8 +435,11 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        And the parser's own lookup, which nothing asks again: a region and
        its few declarations per scope, small blocks all over the heap that
        the analysis does not allocate in place of, so their pages go back
-       too (html_element.cc of Blink: 56 MB of 902) */
-    if (process_ends_after_job) {
+       too (html_element.cc of Blink: 56 MB of 902).  Not after a boundary:
+       what was made before it is its caller's to keep (a process forked
+       there shares those pages, and giving them back costs 22 M
+       instructions on ten library headers for nothing) */
+    if (process_ends_after_job && !o->boundary) {
         pp::line_tables_complete(p);
         lex::cache_contents_release();
         (*parse.names).release();
