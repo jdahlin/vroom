@@ -358,6 +358,14 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        what the analysis of a large unit then peaks at) */
     if (process_ends_after_job)
         lex::thread_tokens_release();
+    /* ... and the parser's own lookup, which nothing asks again: a region
+       and its few declarations per scope, small blocks all over the heap
+       that the analysis does not allocate in place of, so their pages go
+       back too (html_element.cc of Blink: 56 MB of 902) */
+    if (process_ends_after_job) {
+        (*parse.names).release();
+        port::heap_freed_pages_drop();
+    }
 
     /* 2: the analysis */
     sema2::Analysis analysis(
