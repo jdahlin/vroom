@@ -1,0 +1,7 @@
+c-ms-va-list-arm64.c:6:5: error: '__builtin_ms_va_copy' is supported for x86-64 only
+    6 |     __builtin_ms_va_copy(to, from);
+      |     ^
+c-ms-va-list-arm64.c:7:5: error: '__builtin_ms_va_end' is supported for x86-64 only
+    7 |     __builtin_ms_va_end(to);
+      |     ^
+2 errors generated.

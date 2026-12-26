@@ -982,8 +982,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* the suite runs with `work/testsuites/llvm-test-suite` and perf.
 - [ ] **T-cxx-ms-abi  `ms_abi` functions in C++** (x86-64): sema2 refuses the attribute `ms_abi`, and has no
   `__builtin_ms_va_list`, `__builtin_ms_va_start`, `__builtin_ms_va_copy` or `__builtin_ms_va_end`; the C front end
-  has them all.  On arm64 C has the type, `_copy` and `_end`; `__builtin_ms_va_start` and the convention of a variadic
-  `ms_abi` function are missing, so `__has_builtin(__builtin_ms_va_start)` is 0 there and clang's is 1.  *Validate:* a run test that sums a variadic `ms_abi` function's arguments, and
+  has them all.  On arm64 neither has: C refuses the builtins and has no type, and `__has_builtin` of them
+  is 0, where clang's is 1.  It needs the convention of a variadic `ms_abi` function there, and `cc::valist_is_ms`
+  and `va_arg` for its list.  *Validate:* a run test that sums a variadic `ms_abi` function's arguments, and
   `vtest builtin-consistency` without its `known_gaps`.
 - [ ] **T-cxx-neon-fp16  `__builtin_neon_vaddh_f16`, `__builtin_neon_vsubh_f16` in C++** (arm64): sema2 has neither, and the C front end
   takes them without `+fp16`, where clang says that they need it.  *Validate:* `vtest builtin-consistency` without its `known_gaps`.

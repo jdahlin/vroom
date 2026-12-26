@@ -383,7 +383,7 @@ static constexpr cc::Builtin builtin_table[] = {
      .id = cc::CcBuiltinVaCopy,
      .flags = 0,
      .sig = "vVV"},
-    /* the Microsoft va_list (a char *) in any function, as clang (its start: x86-64 only); the same nodes as the
+    /* x86-64: the Microsoft va_list (a char *) in any function, as clang; the same nodes as the
 	   target's own, told apart by the type of the va_list argument (cc_valist_is_ms) */
     {.name = "__builtin_ms_va_start",
      .id = cc::CcBuiltinVaStart,
@@ -1642,7 +1642,7 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
     case 'S':
         return cc::type_pointer(
             c, AST_QUALIFIED_TYPE(cc::AstTypeChar, cc::AstQualifierConst));
-    case 'M': /* __builtin_ms_va_list, a char * (as Darwin's va_list: the emitter takes the operand's address) */
+    case 'M': /* x86-64: __builtin_ms_va_list, a char * (as Darwin's va_list: the emitter takes the operand's address) */
         return cc::type_pointer(c, cc::type_basic(cc::AstTypeChar));
     case 'V': /* a parameter: x86-64's array type is adjusted to the element pointer */
         return AST_TYPE_KIND(c, c->t_valist) == cc::AstTypeArray

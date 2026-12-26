@@ -513,9 +513,14 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         cc::builtin_arity_check(c, loc, 2, &args);
         return cc::node_error_new(c, loc);
     }
+    /* (the code generator knows this va_list on x86-64 alone: elsewhere it
+       would copy and read the target's own) */
+    if (!CC_X86_64(c) && !strncmp(b->name, "__builtin_ms_va_", 16)) {
+        cc::report_error(c, loc, "'%s' is supported for x86-64 only", b->name);
+        return cc::node_error_new(c, loc);
+    }
     /* (clang's err_ms_va_start_used_in_sysv_function: the Microsoft
-       va_list starts only in a function of Microsoft's convention, which
-       arm64 has none of here) */
+       va_list starts only in a function of Microsoft's convention) */
     if (b->id == cc::CcBuiltinVaStart && c->fn &&
         !strcmp(b->name, "__builtin_ms_va_start") &&
         cc::func_abi(c, c->syms[c->fn].ty) != cc::CcFnabiMs) {

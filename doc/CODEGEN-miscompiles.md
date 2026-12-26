@@ -65,6 +65,28 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C on arm64: `__builtin_ms_va_copy` copies the target's own va_list
+- **Symptom**: `char *to; __builtin_ms_va_copy(to, from);` for arm64 Linux copied 32 bytes, over the stack beside `to`; `__builtin_va_arg` of
+  such a list read a `struct __va_list`.
+- **Reduced**: `diag/c-ms-va-list-arm64.c`; found by review of the change that declared `__builtin_ms_va_list` there.
+- **Root cause**: `cc::valist_is_ms` is false for any target but x86-64, so the code generator took the size of the target's `va_list`.
+- **Why nothing caught it**: `vtest builtin-consistency` compiles the call for arm64 and does not run it; the assembly read by hand was of a
+  copy that the optimizer had removed.
+- **Fix and test**: the `__builtin_ms_va_*` builtins are an error for arm64 (`TODO.md`, T-cxx-ms-abi).  The test fails without it.
+- **Class**: a builtin accepted for a target whose code generation does not know its type.
+- **Structure**: none asked for.
+
+### 2026-12-26 An inherited constructor leaves a virtual base to its default constructor
+- **Symptom**: `struct B { using A::A; }; struct V : virtual B { using B::B; }; struct D : V { using V::V; };`: `D(3)` initialized `B` by
+  `B()`, not with 3; with no `B()` it was an error, and so was a constructor inherited through two classes with the same virtual base.
+- **Reduced**: `cxx/run/class.inhctor.init-through-virtual-base.cpp`; found through a row of the list of examples `vtest cxx-spec` gets wrong.
+- **Root cause**: `define_inherited` initialized the direct base class only; the constructor of a class between leaves its virtual base
+  class to the most derived object ([class.base.init]/13).
+- **Why nothing caught it**: the tests inherited from virtual bases directly.
+- **Fix and test**: `subobject_constructors`, every base class subobject that the constructor is inherited through.  The test fails without it.
+- **Class**: a rule for "each base class subobject" applied to the direct ones.
+- **Structure**: none asked for.
+
 ### 2026-12-26 C: a long floating constant loses its last digits and its exponent
 - **Symptom**: `2.47...e-324` with 768 digits is `2.47`, at every level and target; no
   diagnostic.  Found in GCC's `gcc.dg/float-exact-1.c`, which stood in a skip table as a
@@ -2010,14 +2032,3 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
-
-### 2026-12-26 An inherited constructor leaves a virtual base to its default constructor
-- **Symptom**: `struct B { using A::A; }; struct V : virtual B { using B::B; }; struct D : V { using V::V; };`: `D(3)` initialized `B` by
-  `B()`, not with 3; with no `B()` it was an error, and so was a constructor inherited through two classes with the same virtual base.
-- **Reduced**: `cxx/run/class.inhctor.init-through-virtual-base.cpp`; found through a row of the list of examples `vtest cxx-spec` gets wrong.
-- **Root cause**: `define_inherited` initialized the direct base class only; the constructor of a class between leaves its virtual base
-  class to the most derived object ([class.base.init]/13).
-- **Why nothing caught it**: the tests inherited from virtual bases directly.
-- **Fix and test**: `subobject_constructors`, every base class subobject that the constructor is inherited through.  The test fails without it.
-- **Class**: a rule for "each base class subobject" applied to the direct ones.
-- **Structure**: none asked for.
