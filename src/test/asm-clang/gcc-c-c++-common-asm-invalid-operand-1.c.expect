@@ -1,6 +1,4 @@
 gcc: reject
 vcc: reject
-verdict: other-lines
+verdict: agree
 error: invalid % escape in inline assembly string
-reference lines: 6
-our lines: 10

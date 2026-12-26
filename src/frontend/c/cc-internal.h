@@ -924,6 +924,7 @@ CC_PRIVATE void typo_c23_word_help(cc::Context *c, diag::Record *d,
                                    uint32_t id);
 CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a);
 CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s);
+CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word);
 CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
                                            uint32_t str, uint32_t loc);
 /* declspec.c */

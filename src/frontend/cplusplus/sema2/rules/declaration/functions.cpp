@@ -96,6 +96,10 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
                                     context.location(meaning.id));
         !same)
         return same;
+    if (Checked same = same_asm_label(context, function, asked,
+                                      context.location(meaning.id));
+        !same)
+        return same;
     function.add_symbol_attributes(context, asked);
     function.add_pragma_visibility(context, context.location(meaning.id));
     SymbolPragmaRules(context).declared(function);

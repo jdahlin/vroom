@@ -1,4 +1,4 @@
 gcc: accept
 vcc: reject
 verdict: we-reject
-error: address of register variable requested
+error: register 'xmm7' unsuitable for global register variables on this target

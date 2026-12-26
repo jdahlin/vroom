@@ -1,6 +1,4 @@
 gcc: reject
 vcc: reject
-verdict: other-lines
+verdict: agree
 error: duplicate use of asm operand name "lab"
-reference lines: 8 16 24
-our lines: 24
