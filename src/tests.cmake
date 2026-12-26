@@ -71,7 +71,7 @@ vcc_add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -
 vcc_test_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
 vcc_add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
 vcc_test_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
-vcc_add_test(NAME lex-tokens-release COMMAND ${OUT}/lex-tokens-release-test ${SRC}/frontend/lex/lex.cpp ${SRC}/test/lex/tokens-release-test.cpp)
+vcc_add_test(NAME lex-tokens-release COMMAND ${OUT}/lex-tokens-release-test ${SRC}/frontend/lex/lex.cpp ${SRC}/test/lex/tokens-release-test.cpp ${OUT}/lex-tokens-release-scratch)
 vcc_test_properties(lex-tokens-release PROPERTIES LABELS fast)
 # ... in v++ itself: an error found after the parse quotes a line with its colours
 vcc_add_test(NAME lex-tokens-release-colour COMMAND ${OUT}/v++ -fsyntax-only -fcolor-diagnostics ${SRC}/test/lex/tokens-release-colour.cpp)

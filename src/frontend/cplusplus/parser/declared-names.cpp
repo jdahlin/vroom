@@ -44,7 +44,15 @@ void DeclaredNames::release()
     answers = {};
     member_template_names = {};
     missed = {};
+    template_parameters_in_effect = {};
     current_scope = global_namespace;
+    dependent_found = 0;
+    complete_contexts = 0;
+    befriended = {};
+    ignoring_non_types = false;
+    ignoring_dependent_bases = false;
+    ignoring_non_scopes = false;
+    namespaces_only = false;
     epoch++;
     /* (it stays a table to use: the global namespace, with nothing in it) */
     start();

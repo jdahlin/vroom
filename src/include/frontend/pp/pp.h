@@ -220,6 +220,10 @@ int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */
 uint32_t location_included_from(const pp::Context *p, uint32_t loc);
 /* presumed file name, line and column of a location; 0 if it has none */
+/* the line table of every file entered, made now: what a location's line
+   and column are read from, before the lexer gives the files' bytes back
+   (lex::cache_contents_release) */
+void line_tables_complete(const pp::Context *p);
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);
 /*
