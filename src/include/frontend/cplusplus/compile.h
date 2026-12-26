@@ -39,6 +39,17 @@ struct CplusplusCompileOptions {
     const char *const *embed_directories;
     int embed_directory_count;
     int preprocessed_input; /* the main file is a .i or .ii */
+    /* the boundary (doc/PLAN-header-sharing.md, I1), or NULL.  The
+       preprocessor p was opened without the main file (main_src "",
+       main_len 0), so its tokens end after the predefines and the -include
+       files.  Their declarations are parsed and analysed, then this is
+       called once, with the analysis at rest and the main file not opened:
+       it may name another main file in *path (which is then read from
+       there, not from `text`).  The translation unit goes on with that
+       file.  What the compile gives is that of the same command line
+       without a boundary */
+    void (*boundary)(void *context, const char **path);
+    void *boundary_context;
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front

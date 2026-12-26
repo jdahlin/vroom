@@ -328,8 +328,9 @@ const uint32_t *warning_enabled_count_reference(const Engine *engine);
 
 /* ---------------- the end of a unit ---------------- */
 
-/* a fatal error reported from here on returns instead of ending the job */
-void fatal_returns_set(Engine *engine);
+/* a fatal error reported from here on returns instead of ending the job
+   (`returns`), or ends it again */
+void fatal_returns_set(Engine *engine, bool returns = true);
 /* a record still waiting for its notes, rendered now */
 void pending_text_flush(Engine *engine);
 /* the end of the unit's diagnostics: the last JSON record, the SARIF log (summary_print calls it) */

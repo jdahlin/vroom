@@ -18,6 +18,15 @@
 #include <atomic>
 namespace driver
 {
+/* the names of a job that a C++ compile's boundary may change
+   (Environment::cxx_boundary) */
+struct BoundaryFiles {
+    const char *main_file;      /* as the command line names it */
+    const char *output_file;    /* -o, or null */
+    const char *depfile;        /* -MF, or null */
+    const char *depfile_target; /* -MT/-MQ, or null */
+};
+
 struct Environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
@@ -27,6 +36,16 @@ struct Environment {
     /* write an output file where it is, not to a temporary renamed over it (a test harness that owns the
        directory: the create, stat and rename were a tenth of a small compile on macOS) */
     bool direct_output;
+    /* a C++ compile that analyses its unit (not -E) stops once at the
+       boundary (doc/PLAN-header-sharing.md, I1): what the predefines and the
+       -include files declare is analysed, the main file is not opened.  The
+       callee may give the job other names, strings that live until the job
+       returns: the main file is read then, and the object, the depfile and
+       -g's file name are those of a job started with these names.  It may
+       fork: the job goes on in both.  Null: no stop.  Not for an output
+       opened before the compile (-S, -fcxx-dump=) */
+    void (*cxx_boundary)(void *context, BoundaryFiles *files);
+    void *cxx_boundary_context;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */

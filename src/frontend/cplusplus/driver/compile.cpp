@@ -304,7 +304,6 @@ struct Parse {
         (*parser).debug_fallbacks = request.debug_fallbacks;
         if (request.speculation_limit)
             (*parser).speculation_limit = request.speculation_limit;
-        (*parser).translation_unit();
     }
     OwnedObject<SyntaxTree> tree;
     OwnedObject<DeclaredNames> names;
@@ -323,6 +322,59 @@ static cc::Unit &open_unit(pp::Context *p, const cc::Options *co,
     return unit;
 }
 
+/* what the boundary's step left for the rest of the compile */
+struct LeadingPart {
+    /* the main file */
+    const char *path = nullptr;
+    /* the syntax the analysis read, of which it kept no copy */
+    SyntaxRelease::Kept kept = {};
+    /* the errors the analysis reported: no syntax errors */
+    unsigned analysis_errors = 0;
+};
+
+/* the boundary (compile.h; doc/PLAN-header-sharing.md, I1).  The tokens end
+   after the predefines and the -include files: their declarations are
+   parsed and, when they parsed, analysed; then the caller's stop, and the
+   main file it names entered behind them.  After an error in them nothing
+   is analysed here, and the translation unit's analysis does all of it, as
+   without a boundary.  false: the main file cannot be read (reported) */
+static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
+                         TokenStream &tokens, DiagnosticConsumer &diagnostics,
+                         Parse &parse, Reporter &reporter,
+                         sema2::Analysis &analysis, LeadingPart &part)
+{
+    OwnedArray<NodeIndex> leading;
+    (*parse.parser).prefix_declarations(&leading);
+    if (!diagnostics.error_count && !diagnostics.fatal_count &&
+        !pp::error_count(p)) {
+        diag::fatal_returns_set(pp::diagnostics(p));
+        /* (the parser's messages so far before the analysis's; those of
+           the main file's parse come after these, not before) */
+        reporter.messages(diagnostics);
+        analysis.leading_declarations(leading);
+        diag::fatal_returns_set(pp::diagnostics(p), false);
+        part.kept = SyntaxRelease::so_far(*parse.tree);
+        part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
+    }
+    o->boundary(o->boundary_context, &part.path);
+    pp::LaterMain main = {.path = part.path,
+                          .text = nullptr,
+                          .text_length = 0,
+                          .definitions = nullptr,
+                          .definitions_length = 0,
+                          .search = nullptr};
+    if (part.path == o->path) {
+        main.text = o->text;
+        main.text_length = o->text_length;
+    }
+    if (!pp::main_enter(p, main)) {
+        dprintf(o->errfd, "vcc: error: cannot read %s\n", part.path);
+        return false;
+    }
+    tokens.resume();
+    return true;
+}
+
 /* (98 and 3 are the oldest editions) */
 static bool older_than_cplusplus20(int edition)
 {
@@ -339,8 +391,21 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          common::Buffer *out, Optional<cc::Unit &> &lowered)
 {
-    /* 1: the parse */
     Parse parse(tokens, diagnostics, request);
+    /* (the analysis's messages after the parser's: it reports none before
+       the parse is over, but for what the boundary has it analyse) */
+    Reporter reporter(p, tokens.files);
+    diag::fatal_returns_set(pp::diagnostics(p), false);
+    sema2::Analysis analysis(
+        *parse.parser, reporter,
+        {.statistics = tokens.files.behavior.analysis_statistics,
+         .errfd = o->errfd});
+    LeadingPart leading = {.path = o->path};
+    if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,
+                                     analysis, leading))
+        return 1;
+    /* 1: the parse */
+    (*parse.parser).translation_unit();
     if (request.phase() == DumpPhase::Parsing) {
         dump_parsing(request, *parse.tree, tokens, *parse.parser, out);
         return 0;
@@ -349,7 +414,8 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        nothing to lower or to claim then, nor anything to read after a fatal
        one */
     const bool syntax_errors =
-        diagnostics.error_count != 0 || pp::error_count(p) != 0;
+        diagnostics.error_count != 0 ||
+        static_cast<unsigned>(pp::error_count(p)) != leading.analysis_errors;
     const bool claims = request.phase() == DumpPhase::Analysis;
     const bool notes = tokens.files.behavior.analysis_notes;
     if (diagnostics.fatal_count || (syntax_errors && (co->emit || claims))) {
@@ -361,7 +427,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         dprintf(o->errfd,
                 "vcc: note: analysed what parsed, after syntax errors\n");
     /* (the parser's messages before the analysis's) */
-    Reporter reporter(p, tokens.files);
+    diag::fatal_returns_set(pp::diagnostics(p));
     reporter.messages(diagnostics);
 
     /* the preprocessor read its last file: what the lexer keeps of every
@@ -382,14 +448,11 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     /* 2: the analysis */
     /* the syntax of what the analysis is past goes back too, where nothing
        reads it after the analysis: no developer output does here */
-    SyntaxRelease release(*parse.tree);
-    sema2::Analysis::Options analysis_options{
-        .statistics = tokens.files.behavior.analysis_statistics,
-        .errfd = o->errfd};
+    SyntaxRelease release(*parse.tree, leading.kept);
+    Optional<SyntaxRelease &> released;
     if (!claims)
-        analysis_options.release = release;
-    sema2::Analysis analysis(*parse.parser, reporter, analysis_options);
-    analysis.translation_unit();
+        released = release;
+    analysis.translation_unit(released);
     if (claims)
         analysis.write_claims(
             {.declarations = request.has(DumpOutput::DeclarationClaims),
@@ -400,7 +463,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     /* 3: the lowering, of a well-formed translation unit */
     if (co->emit && !analysis.errors()) {
         cc::Unit &unit = open_unit(p, co, tokens.files);
-        analysis.lower(unit, o->path);
+        analysis.lower(unit, leading.path);
         if (analysis.errors())
             codegen::codegen_built_unit_close(&unit);
         else

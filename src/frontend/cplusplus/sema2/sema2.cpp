@@ -24,6 +24,9 @@ struct Analysis::State {
     const Parser &parser;
     Options options;
     Context context;
+    /* the translation unit's first declarations, analysed before the rest
+       was parsed (leading_declarations) */
+    uint32_t leading = 0;
 };
 
 /* Context::define_function */
@@ -48,12 +51,9 @@ Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
     : state(parser, sink, options)
 {
     Context &context = (*state).context;
-    context.syntax_release = options.release;
     context.define_function = define_function;
     context.define_initializer = define_initializer;
     context.is_trivially_copyable = is_trivially_copyable;
-    context.severities_from(parser.diagnostics);
-    context.after_syntax_errors = parser.diagnostics.error_count != 0;
 }
 
 Analysis::~Analysis() = default;
@@ -73,18 +73,34 @@ static void settle_class_passing(Context &context)
     }
 }
 
-void Analysis::translation_unit()
+void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
 {
     State &s = *state;
     Context &context = s.context;
+    context.severities_from(s.parser.diagnostics);
+    context.after_syntax_errors = s.parser.diagnostics.error_count != 0;
+    /* (the parser goes on after this step: the views are this step's) */
+    const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
+    SyntaxScope views(syntax);
+    analyse_leading_declarations(context, parsed);
+    s.leading = parsed.size();
+}
+
+void Analysis::translation_unit(Optional<SyntaxRelease &> release)
+{
+    State &s = *state;
+    Context &context = s.context;
+    context.syntax_release = release;
+    context.severities_from(s.parser.diagnostics);
+    context.after_syntax_errors = s.parser.diagnostics.error_count != 0;
     /* the views read the tree as it is now: its arrays must not move while
        this step runs */
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
     Measurement analysis(s.options.statistics);
     context.translation_unit = SyntaxRef(s.parser.tree.root);
-    analyse_translation_unit(context,
-                             syntax::TranslationUnit(context.translation_unit));
+    analyse_translation_unit(
+        context, syntax::TranslationUnit(context.translation_unit), s.leading);
     end_of_translation_unit(context);
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),

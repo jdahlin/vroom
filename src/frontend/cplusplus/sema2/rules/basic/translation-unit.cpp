@@ -18,7 +18,7 @@ namespace cplusplus::sema2
 
 /* [impl.clang]: with -fms-compatibility every translation unit starts with a
    declaration of ::size_t, as MSVC's */
-static void predeclare_size_t(Context &context, syntax::TranslationUnit written)
+static void predeclare_size_t(Context &context, SyntaxElement written)
 {
     if (context.microsoft_compatible())
         context.declare_type_alias(context.location(written),
@@ -37,9 +37,22 @@ static void sequence_declaration(Context &context,
     context.declaration_analysed();
 }
 
-void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
+void analyse_leading_declarations(Context &context,
+                                  const OwnedArray<NodeIndex> &parsed)
 {
-    predeclare_size_t(context, written);
+    if (parsed.empty())
+        return;
+    predeclare_size_t(context, SyntaxElement(SyntaxRef(parsed[0])));
+    DeclarationRules declarations(context);
+    for (NodeIndex node : parsed)
+        sequence_declaration(context, declarations, syntax::Declaration(node));
+}
+
+void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
+                              uint32_t leading)
+{
+    if (!leading)
+        predeclare_size_t(context, written);
     DeclarationRules declarations(context);
     /* [module.global.frag]/1: its declarations are attached to the global
        module; the module-declaration it needs is after it (clang's words) */
@@ -56,8 +69,11 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
         ModuleRules(context).purview(module);
     /* [basic.link]/1: "A translation unit consists of a sequence of
        declarations." */
+    /* (the leading ones are analysed: the sequence's first) */
+    uint32_t met = 0;
     for (syntax::Declaration d : written.declaration_seq().declarations())
-        sequence_declaration(context, declarations, d);
+        if (met++ >= leading)
+            sequence_declaration(context, declarations, d);
     if (PrivateModuleFragment fragment = written.private_module_fragment()) {
         ModuleRules(context).private_fragment(fragment);
         for (syntax::Declaration d : fragment.declaration_seq().declarations())

@@ -185,6 +185,15 @@ static void job_pp_options_prepare(driver::Job *job,
     }
 }
 
+/* the job is one Environment::cxx_boundary is called for: a C++ unit that
+   is analysed, with no output opened before the compile */
+static bool stops_at_boundary(const driver::Job *job,
+                              const driver::Environment *env)
+{
+    return env->cxx_boundary && job->cxx && !job->preprocess_explicit &&
+           !job->pch_build && !job->layout_checks && job->emit_assembly != 1;
+}
+
 /* the second half: what follows the predefine text (markers, the main file, diagnostics, -fmacro-prefix-map) */
 static void job_pp_options_finish(driver::Job *job,
                                   const driver::Environment *env, int argc,
@@ -252,6 +261,12 @@ static void job_pp_options_finish(driver::Job *job,
     }
     job->pp_options.main_src = job->stdin_src,
     job->pp_options.main_len = job->stdin_len;
+    if (driver::stops_at_boundary(job, env)) {
+        /* the preprocessor reads the predefines and the -include files and
+           ends; the main file is entered at the boundary (pp::main_enter) */
+        job->pp_options.main_src = "";
+        job->pp_options.main_len = 0;
+    }
     if (job->rust) {
         /* (it only reports the code generator's diagnostics) */
         job->pp_options.predef = "";
@@ -327,6 +342,35 @@ static void job_defaults(driver::Job *job)
     }
 }
 
+struct CxxBoundary {
+    driver::Job *job;
+    const driver::Environment *env;
+    pp::Context *p;
+    cc::Options *options; /* the code generator's: -g's file name */
+};
+
+/* CplusplusCompileOptions::boundary: Environment::cxx_boundary, and the
+   names it gave in the job */
+static void cxx_boundary_reached(void *context, const char **path)
+{
+    auto *b = static_cast<driver::CxxBoundary *>(context);
+    driver::Job *job = b->job;
+    driver::BoundaryFiles files = {.main_file = job->main_file,
+                                   .output_file = job->output_file,
+                                   .depfile = job->depfile,
+                                   .depfile_target = job->depfile_target};
+    b->env->cxx_boundary(b->env->cxx_boundary_context, &files);
+    if (strcmp(files.main_file, job->main_file)) {
+        pp::dependency_main_set(b->p, files.main_file);
+        *path = files.main_file;
+    }
+    job->main_file = files.main_file;
+    b->options->dbg_name = files.main_file;
+    job->output_file = files.output_file;
+    job->depfile = files.depfile;
+    job->depfile_target = files.depfile_target;
+}
+
 /* a C++ translation unit (frontend/cplusplus):
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
@@ -360,6 +404,12 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         size_t l = strlen(main);
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
+    }
+    driver::CxxBoundary boundary = {
+        .job = job, .env = env, .p = p, .options = co};
+    if (driver::stops_at_boundary(job, env)) {
+        o.boundary = driver::cxx_boundary_reached;
+        o.boundary_context = &boundary;
     }
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);

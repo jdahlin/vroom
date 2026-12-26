@@ -27,7 +27,8 @@ void Parser::prefix_declarations(OwnedArray<NodeIndex> *out)
 
 NodeIndex Parser::translation_unit()
 {
-    if (unit_begun) {
+    /* (after leading declarations; with none, the unit may be a module's) */
+    if (unit_begun && position != unit_first) {
         while (!at_end())
             declaration();
         if (position != unit_first)

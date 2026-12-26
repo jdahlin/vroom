@@ -501,7 +501,16 @@ class SyntaxTree
 class SyntaxRelease
 {
   public:
+    /* `kept`: the tree's first nodes and child lists, which stay: what a
+       reader read before this, of a tree that grew since, it reads again
+       without a copy */
+    struct Kept {
+        size_t nodes = 0, child_lists = 0;
+    };
+    /* all that `tree` has now */
+    static Kept so_far(const SyntaxTree &tree);
     explicit SyntaxRelease(SyntaxTree &tree);
+    SyntaxRelease(SyntaxTree &tree, Kept kept);
     ~SyntaxRelease();
     SyntaxRelease(const SyntaxRelease &) = delete;
     SyntaxRelease &operator=(const SyntaxRelease &) = delete;
@@ -1414,7 +1423,9 @@ class Parser
     /* [basic.link]: translation-unit; the tree's root */
     NodeIndex translation_unit();
     /* the declarations up to the tokens' end, of a translation unit that
-       translation_unit() then finishes (not a module unit); their nodes */
+       translation_unit() then finishes once the tokens go on
+       (TokenStream::resume; not a module unit, unless there were none);
+       their nodes */
     void prefix_declarations(OwnedArray<NodeIndex> *out);
     bool unit_begun = false;
     size_t unit_mark = 0;

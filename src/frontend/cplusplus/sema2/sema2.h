@@ -24,7 +24,7 @@ namespace cplusplus::sema2
  *     Parser parser(tokens, tree, names, diagnostics);
  *     parser.translation_unit();
  *     sema2::Analysis analysis(parser, sink, options);
- *     analysis.translation_unit();        // the rules: what the program means
+ *     analysis.translation_unit(release); // the rules: what the program means
  *     if (!analysis.errors())
  *         analysis.lower(unit, path);     // the model as code
  *
@@ -36,6 +36,10 @@ namespace cplusplus::sema2
  * as it completes them: nothing of the tree is read before a step is
  * called, each step reads the tree as it is then, and what belongs to the
  * end of the translation unit is a step of its own.
+ *
+ * One hand-over before the end exists (leading_declarations): the
+ * declarations parsed so far, with more of the translation unit to parse
+ * after them.
  */
 class Analysis
 {
@@ -45,10 +49,6 @@ class Analysis
            on errfd after the analysis */
         bool statistics = false;
         int errfd = 2;
-        /* the syntax of each declaration is given back once the analysis
-           is past it: for a caller that reads no syntax after the
-           analysis */
-        Optional<SyntaxRelease &> release = none_value;
     };
     /* of what `parser` parses; diagnostics go to the sink as each is made,
        with the severities the parser's diagnostics were given */
@@ -57,10 +57,19 @@ class Analysis
     Analysis(const Analysis &) = delete;
     Analysis &operator=(const Analysis &) = delete;
 
-    /* [basic.link]/1: the parsed translation unit's declarations in order,
-       then what waits for its end ([temp.point]/7's definitions, the uses
-       checked against it) */
-    void translation_unit();
+    /* [basic.link]/1: the declarations parsed so far, in order, while the
+       parser has more of the translation unit to read: `parsed` are the
+       nodes of the top-level declarations, of a tree without a root yet.
+       At most once, before translation_unit; the analysis is at rest when
+       it returns (nothing of the unit's end is done) */
+    void leading_declarations(const OwnedArray<NodeIndex> &parsed);
+    /* [basic.link]/1: the parsed translation unit's declarations in order
+       (those after the leading ones), then what waits for its end
+       ([temp.point]/7's definitions, the uses checked against it).
+       `release`: the syntax of each declaration is given back once the
+       analysis is past it, for a caller that reads no syntax after the
+       analysis */
+    void translation_unit(Optional<SyntaxRelease &> release = none_value);
     /* a translation unit analysed without error, as code in the back end's
        unit (lower/); what lowering has no rule for is an error too */
     void lower(cc::Unit &unit, const char *main_path);
