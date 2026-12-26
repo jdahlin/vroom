@@ -1310,6 +1310,8 @@ bool Function::is_templated() const
                     .is_pattern();
     if (!kept && (specialization() || instantiated_from()))
         return false;
+    if (!home->scopes[scope().index()].in_template_parameters)
+        return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         ScopeKind kind = s->kind();
         if (kind == ScopeKind::TemplateParameters)
@@ -2307,6 +2309,8 @@ Scope Scope::namespace_or_block() const
 
 bool Scope::is_templated() const
 {
+    if (!home->scopes[slot].in_template_parameters)
+        return false;
     for (Optional<Scope> region = *this; region; region = region->enclosing()) {
         /* (each test is of one kind of scope: most are of neither) */
         ScopeKind kind = region->kind();
@@ -2919,6 +2923,8 @@ bool Declaration::is_pattern() const
        same scope) */
     if (auto c = as_class(); c && c->is_closure())
         return !c->is_defined();
+    if (!home->scopes[scope().index()].in_template_parameters)
+        return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         ScopeKind kind = s->kind();
         if (kind == ScopeKind::TemplateParameters)

@@ -630,13 +630,18 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
     bool unnamed = enclosing && storage.scopes[*enclosing].unnamed;
     if (kind == ScopeKind::Namespace && owner)
         unnamed = unnamed || storage.declarations[*owner].name == Name(0);
-    return storage.scopes.append({.owner = owner,
-                                  .enclosing = enclosing,
-                                  .kind = kind,
-                                  .unnamed = unnamed,
-                                  .template_levels = levels,
-                                  .first = none_value,
-                                  .last = none_value});
+    bool in_template_parameters =
+        kind == ScopeKind::TemplateParameters ||
+        (enclosing && storage.scopes[*enclosing].in_template_parameters);
+    return storage.scopes.append(
+        {.owner = owner,
+         .enclosing = enclosing,
+         .kind = kind,
+         .unnamed = unnamed,
+         .in_template_parameters = in_template_parameters,
+         .template_levels = levels,
+         .first = none_value,
+         .last = none_value});
 }
 
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
@@ -1760,6 +1765,10 @@ void Context::enclose_members(Class c, Scope around)
 {
     Storage::ScopeRecord &members = storage.scopes[c.members().index()];
     members.enclosing = around.index();
+    /* (asked before it has a member: no scope within it holds the answer
+       of its earlier place) */
+    members.in_template_parameters =
+        storage.scopes[around.index()].in_template_parameters;
     /* (its member templates' parameters are below those around it) */
     members.template_levels = around.template_levels();
 }
