@@ -31,6 +31,15 @@ vcpkg_download_distfile(GO
     FILENAME "go1.26.6.linux-amd64.tar.gz"
     SHA512 cf7e45e63e5d2c01169e96b1d9cad57f42e4e6a98cf04daeaa0fcc979f7fdd46b11fee691731b2f9447bd262329609c8e05b3cd2f84a73e7c98e5b7293712964)
 vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
+if("unit-tests" IN_LIST FEATURES)
+    # the files the tests read, beside the sources
+    vcpkg_download_distfile(TESTDATA
+        URLS "${storage}/chromium-browser-official/chromium-${VERSION}-testdata.tar.xz"
+        FILENAME "chromium-${VERSION}-testdata.tar.xz"
+        SHA512 5d7ec726400e79988672fca420bf1206a982cae885d3706c4eb81d4fd81993a6fbe9a3999e8915059959610ccabcf34580b8a2fe5768e524d62f56e91d071c61)
+    vcpkg_execute_required_process(COMMAND tar xf "${TESTDATA}" --strip-components=1
+        WORKING_DIRECTORY "${SOURCE_PATH}" LOGNAME "extract-TESTDATA")
+endif()
 foreach(part "NODE;third_party/node/linux" "RUST;third_party/rust-toolchain" "LIBCLANG;third_party/llvm-libclang"
         "SYSROOT;build/linux/debian_bullseye_amd64-sysroot" "GO;third_party/dawn/tools/golang")
     list(GET part 0 archive)
@@ -44,6 +53,8 @@ file(RENAME "${SOURCE_PATH}/third_party/dawn/tools/golang/go" "${SOURCE_PATH}/th
 vcpkg_find_acquire_program(PYTHON3)
 file(MAKE_DIRECTORY "${SOURCE_PATH}/third_party/cpython3/host/bin")
 file(CREATE_LINK "${PYTHON3}" "${SOURCE_PATH}/third_party/cpython3/host/bin/python3" SYMBOLIC)
+# (depot_tools' name of it, which the net tests start their servers with)
+file(CREATE_LINK "${PYTHON3}" "${SOURCE_PATH}/third_party/cpython3/host/bin/vpython3" SYMBOLIC)
 get_filename_component(python_dir "${PYTHON3}" DIRECTORY)
 vcpkg_add_to_path("${python_dir}")
 
@@ -85,7 +96,12 @@ string(JOIN " " options
 )
 set(GN "${SOURCE_PATH}/buildtools/linux64/gn")
 vcpkg_configure_gn(SOURCE_PATH "${SOURCE_PATH}" OPTIONS_RELEASE "${options}")
-vcpkg_build_ninja(TARGETS headless_shell)
+set(unit_tests "")
+if("unit-tests" IN_LIST FEATURES)
+    set(unit_tests base_unittests crypto_unittests gin_unittests net_unittests skia_unittests sql_unittests
+        url_unittests wtf_unittests)
+endif()
+vcpkg_build_ninja(TARGETS headless_shell ${unit_tests})
 
 set(built "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 set(tools "${CURRENT_PACKAGES_DIR}/tools/${PORT}")
@@ -108,6 +124,16 @@ if(NOT status EQUAL 0 OR found EQUAL -1)
 endif()
 # (made by the run, empty)
 file(REMOVE_RECURSE "${tools}/locales")
+
+# each test program passes: base's launcher runs its tests in processes of their own and fails if one does
+# (net's need an IPv6 loopback address, base's a scheduling priority that nothing has lowered)
+foreach(program IN LISTS unit_tests)
+    vcpkg_execute_required_process(
+        COMMAND "${CMAKE_COMMAND}" -E env "CR_SOURCE_ROOT=${SOURCE_PATH}"
+                "PATH=${SOURCE_PATH}/third_party/cpython3/host/bin:$ENV{PATH}" "${built}/${program}"
+                "--test-launcher-jobs=${VCPKG_CONCURRENCY}" "--test-launcher-summary-output=${built}/${program}.json"
+        WORKING_DIRECTORY "${built}" LOGNAME "run-${program}")
+endforeach()
 
 file(INSTALL "${SOURCE_PATH}/LICENSE" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}" RENAME copyright)
 set(VCPKG_POLICY_EMPTY_INCLUDE_FOLDER enabled)
