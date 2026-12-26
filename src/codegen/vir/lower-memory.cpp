@@ -863,27 +863,49 @@ VPRIV int virbuild_laddr(CodegenContext *e, const CodegenLvalue *l)
     return r;
 }
 
-static uint32_t virbuild_copy_high_word(CodegenContext *e, uint32_t value)
+/* the address of byte `at` of what a copy reads or writes */
+static uint32_t virbuild_copy_address(CodegenContext *e, uint32_t value,
+                                      uint64_t at)
 {
+    if (!at)
+        return value;
     vir::Insn base = e->vir_builder->f.insns[value];
     if (base.op == vir::Op::Slotaddr &&
         e->vir_builder->slot_of[base.a] != VIRBUILD_BLOCK_NONE) {
         uint64_t offset = static_cast<uint64_t>(base.c) << 32 | base.b;
         return virbuild_slot_address(e, e->vir_builder->slot_of[base.a],
-                                     static_cast<int64_t>(offset + 8));
+                                     static_cast<int64_t>(offset + at));
     }
-    /* (a global's: its symbol 8 further on, g+8(%rip) in one operand) */
+    /* (a global's: its symbol further on, g+8(%rip) in one operand) */
     if (base.op == vir::Op::Symaddr &&
         CODEGEN_REFERENCE_KIND(base.a) == CodegenReferenceSymbol) {
-        uint64_t offset = (static_cast<uint64_t>(base.c) << 32 | base.b) + 8;
+        uint64_t offset = (static_cast<uint64_t>(base.c) << 32 | base.b) + at;
         if (static_cast<int64_t>(offset) == static_cast<int32_t>(offset))
             return virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
                                           base.a, static_cast<uint32_t>(offset),
                                           static_cast<uint32_t>(offset >> 32));
     }
-    return virbuild_insn_append(e, vir::Op::Ptradd, vir::Type::Ptr, 0, value,
-                                virbuild_constant_integer(e, vir::Type::I64, 8),
-                                0);
+    return virbuild_insn_append(
+        e, vir::Op::Ptradd, vir::Type::Ptr, 0, value,
+        virbuild_constant_integer(e, vir::Type::I64, static_cast<int64_t>(at)),
+        0);
+}
+
+/* a copy of 16 bytes: both words are read before either is written, for self-assignment.
+   Each high word's address comes right before its access, which the lowering makes one
+   operand: g+8(%rip), not a lea held across the copy */
+static void virbuild_pair_copy(CodegenContext *e, uint32_t d, uint32_t s,
+                               uint32_t load, uint32_t store)
+{
+    uint32_t lo =
+        virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, load, s, 0, 0);
+    uint32_t from = virbuild_copy_address(e, s, 8);
+    uint32_t hi = virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, load,
+                                       from, 0, 0);
+
+    virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, store, d, lo, 0);
+    uint32_t to = virbuild_copy_address(e, d, 8);
+    virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, store, to, hi, 0);
 }
 
 /* the VIR type of a 16-byte vector type (of lanes VIR has no type for: two
@@ -949,6 +971,16 @@ static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
                                  e, vir::Type::I64, static_cast<int64_t>(n)));
         return true;
     }
+    uint32_t load = 0, store = 0;
+    if (reads)
+        load = vir::VirInsnFlagVol;
+    if (writes)
+        store = vir::VirInsnFlagVol;
+    if (n == 16) {
+        const uint32_t word = virbuild_memory_flags_make(8, 1, false);
+        virbuild_pair_copy(e, d, s, word | load, word | store);
+        return true;
+    }
     uint64_t size = 8;
     for (uint64_t at = 0; at < n; at += size) {
         while (size > n - at)
@@ -956,30 +988,14 @@ static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
         vir::Type type = vir::Type::I64;
         if (size < 8)
             type = vir::Type::I32;
-        const uint32_t plain =
+        const uint32_t width =
             virbuild_memory_flags_make(static_cast<int>(size), 1, false);
-        uint32_t load = plain, store = plain;
-        if (reads)
-            load |= vir::VirInsnFlagVol;
-        if (writes)
-            store |= vir::VirInsnFlagVol;
-        uint32_t from = s, to = d;
-        if (at)
-            from = virbuild_insn_append(
-                e, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
-                virbuild_constant_integer(e, vir::Type::I64,
-                                          static_cast<int64_t>(at)),
-                0);
-        uint32_t word =
-            virbuild_insn_append(e, vir::Op::Load, type, load, from, 0, 0);
-        if (at)
-            to = virbuild_insn_append(
-                e, vir::Op::Ptradd, vir::Type::Ptr, 0, d,
-                virbuild_constant_integer(e, vir::Type::I64,
-                                          static_cast<int64_t>(at)),
-                0);
-        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, store, to,
-                             word, 0);
+        uint32_t piece =
+            virbuild_insn_append(e, vir::Op::Load, type, width | load,
+                                 virbuild_copy_address(e, s, at), 0, 0);
+        uint32_t to = virbuild_copy_address(e, d, at);
+        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, width | store,
+                             to, piece, 0);
     }
     return true;
 }
@@ -1076,20 +1092,9 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
     } else if (n == 16 &&
                (e->vir_builder->f.insns[s].op == vir::Op::Slotaddr ||
                 e->vir_builder->f.insns[d].op == vir::Op::Slotaddr)) {
-        /* A local on either side can become two SSA fields. Read both
-		 * words before writing either, including for self-assignment. */
-        /* (each high word's address right before its access, which the lowering makes
-           one operand: g+8(%rip), not a lea held across the copy) */
-        uint32_t fl = virbuild_memory_flags_make(8, 1, false);
-        uint32_t lo =
-            virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl, s, 0, 0);
-        uint32_t sh = virbuild_copy_high_word(e, s);
-        uint32_t hi = virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl,
-                                           sh, 0, 0);
-
-        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, d, lo, 0);
-        uint32_t dh = virbuild_copy_high_word(e, d);
-        virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, dh, hi, 0);
+        /* a local on either side can become two SSA fields */
+        const uint32_t fl = virbuild_memory_flags_make(8, 1, false);
+        virbuild_pair_copy(e, d, s, fl, fl);
     } else {
         virbuild_insn_append(e, vir::Op::Memcpy, vir::Type::Void, 0, d, s,
                              virbuild_constant_integer(
