@@ -90,24 +90,34 @@ static bool is_direct_virtual_base(Class derived, Class base)
     return false;
 }
 
-/* `constructor`, inherited or a class's own, is inherited from the
-   constructor of a virtual base class that `through` is, or is inherited
-   from: both initialize the one subobject of that class */
-static bool initializes_virtual_base_of(Function constructor, Function through)
+/* the constructors that a constructor of `derived` inherited from
+   `constructor`, a direct base class's, calls for virtual base classes: of
+   that one and those it is inherited from, each that a virtual base class of
+   the class inheriting it has */
+static void virtual_base_constructors(Class derived, Function constructor,
+                                      OwnedArray<Function> &out)
 {
-    for (Optional<Function> f = constructor; f && f->inherited_from();
-         f = f->inherited_from()) {
-        Function from = *f->inherited_from();
-        if (!is_direct_virtual_base(*f->object_class(), *from.object_class()))
-            continue;
-        for (Optional<Function> g = through; g && g->inherited_from();
-             g = g->inherited_from())
-            if (g->inherited_from() == Optional<Function>(from) &&
-                is_direct_virtual_base(*g->object_class(),
-                                       *from.object_class()))
-                return true;
+    Class inheriting = derived;
+    for (Optional<Function> f = constructor; f; f = f->inherited_from()) {
+        if (is_direct_virtual_base(inheriting, *f->object_class()))
+            out.append(*f);
+        inheriting = *f->object_class();
     }
-    return false;
+}
+
+/* constructors of `derived` inherited from `one` and from `other`, direct
+   base classes', initialize the one subobject of a virtual base class with
+   the same constructor */
+static bool initialize_same_virtual_base(Class derived, Function one,
+                                         Function other)
+{
+    OwnedArray<Function> of_one, of_other;
+    virtual_base_constructors(derived, one, of_one);
+    virtual_base_constructors(derived, other, of_other);
+    bool same = false;
+    for (Function f : of_one)
+        same = same || of_other.contains(f);
+    return same;
 }
 
 Optional<Function>
@@ -126,7 +136,7 @@ SpecialMemberRules::inherited_constructor(Class c, Function constructor,
            ill-formed": one inherited twice from one of them is one) */
         auto from = f->inherited_from();
         if (from == Optional<Function>(constructor) ||
-            (from && initializes_virtual_base_of(*from, constructor)))
+            (from && initialize_same_virtual_base(c, *from, constructor)))
             made = f;
         /* [namespace.udecl]/14: the class's own hides it */
         hidden = hidden || (!f->inherited_from() &&
@@ -295,14 +305,13 @@ void SpecialMemberRules::subobject_constructors(Class of, Function constructor,
                                                 OwnedArray<Function> &out)
 {
     out.append(constructor);
-    for (Optional<Function> f = constructor; f && f->inherited_from();
-         f = f->inherited_from()) {
-        Function from = *f->inherited_from();
-        if (is_direct_virtual_base(*f->object_class(), *from.object_class()))
-            out.append(from);
-    }
-    if (out.size() == 1)
+    OwnedArray<Function> of_virtual;
+    virtual_base_constructors(of, constructor, of_virtual);
+    if (of_virtual.empty())
         return;
+    for (Function f : of_virtual)
+        if (f != constructor)
+            out.append(f);
     Class direct = *constructor.object_class();
     for (Declaration d : of.members()) {
         auto using_ = d.as_base_using();
@@ -314,8 +323,8 @@ void SpecialMemberRules::subobject_constructors(Class of, Function constructor,
         Name name = Name::constructor_of(Declaration(base).name());
         for (Declaration one : context.lookup_in(base.members(), name))
             if (auto f = one.as_function();
-                f && f->inherited_from() &&
-                initializes_virtual_base_of(*f, constructor))
+                f && !out.contains(*f) &&
+                initialize_same_virtual_base(of, *f, constructor))
                 out.append(*f);
     }
 }
