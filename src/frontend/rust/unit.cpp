@@ -231,6 +231,16 @@ static void show_line(int fd, const Place &place)
     dprintf(fd, "^\n");
 }
 
+bool Unit::is_first(Location at, const char *code)
+{
+    for (const Reported &r : reported)
+        if (r.at.at == at.at && r.at.expansion == at.expansion &&
+            !strcmp(r.code, code))
+            return false;
+    reported.push_back({.at = at, .code = code});
+    return true;
+}
+
 void Unit::report(Location at, const char *code, const char *format,
                   va_list arguments)
 {
@@ -246,15 +256,10 @@ void Unit::report(Location at, const char *code, const char *format,
         at = expansions[at.expansion].call;
     /* (a path is resolved more than once, a generic function checked for each
        set of arguments) */
-    if (code)
-        for (const Reported &r : reported)
-            if (r.at.at == at.at && r.at.expansion == at.expansion &&
-                !strcmp(r.code, code))
-                return;
-    if (code)
-        reported.push_back({.at = at, .code = code});
     std::array<char, 1024> message{};
     vsnprintf(message.data(), message.size(), format, arguments);
+    if (code && !is_first(at, code))
+        return;
     Place place = place_of(at);
     dprintf(errfd, "%s:%u:%u: error: %s", place.source->path, place.line,
             place.column, message.data());

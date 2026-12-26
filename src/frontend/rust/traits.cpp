@@ -825,6 +825,16 @@ Type *Program::metadata_of(Type *t)
     return types.adt(lang_adt("dyn_metadata"), {.items = &tail, .count = 1});
 }
 
+bool Program::is_thin(Type *t)
+{
+    const Trait *pointee = core_trait("Pointee");
+    if (!pointee)
+        return false;
+    Type *metadata = associated_type(open_ref(*pointee, t),
+                                     {.name = unit.intern("Metadata")});
+    return metadata && TypeTable::known(metadata) == types.unit_type;
+}
+
 List<Type *> Program::joined(const List<Type *> &outer,
                              const List<Type *> &inner)
 {

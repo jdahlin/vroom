@@ -295,6 +295,7 @@ void Checker::check_trait(Trait &t)
     const Environment in = program.open_trait(t);
     check_written(t.generics, 0, in);
     check_defaults(t.generics, in);
+    check_conflicts(t.generics, 0, t.supertraits, in);
     for (const Path *super : t.supertraits)
         if (const TraitRef of =
                 program.convert_trait(*super, in.self, in, false))
@@ -441,6 +442,7 @@ void Checker::check_signature(Function &f)
         program.with_parameters(program.any_instance(f)));
     const uint32_t errors = unit.failures();
     check_written(f.generics, in.outer.count, in);
+    check_conflicts(f.generics, in.outer.count, {}, in);
     for (const Parameter &p : f.parameters)
         check_written(*p.type, in);
     if (f.result && !f.opaques.count)
@@ -460,6 +462,12 @@ void Checker::check_static(Constant &c)
         check_signature(*c.function);
     else if (c.annotation)
         check_written(*c.annotation, {.module = c.module});
+    if (c.is_external && c.annotation) {
+        Type *of = program.constant_type(c);
+        const Type *tail = program.unsized_tail(of);
+        if (tail && !tail->is(Type::Kind::Adt))
+            require_size(c.annotation->at, of);
+    }
     if (!c.is_static || c.is_mutable || c.is_external ||
         c.placement.is_thread || !program.sync_trait)
         return;
@@ -598,6 +606,7 @@ void Checker::check_header(Impl &i)
     in.self = program.self_of(i, in);
     program.scope->in.self = in.self;
     check_written(i.generics, 0, in);
+    check_conflicts(i.generics, 0, {}, in);
     check_written(i.self_type->at, in.self);
     if (i.trait && unit.errors == errors)
         in.trait = program.convert_trait(*i.trait_path, in.self, in, false);

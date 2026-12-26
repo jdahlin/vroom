@@ -484,6 +484,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.is_msvc = options.is_msvc;
     unit.is_library = options.is_library;
     unit.is_test = options.is_test;
+    unit.is_built = code->emit != 0;
     unit.has_debug_assertions = options.has_debug_assertions;
     unit.checks_overflow = options.checks_overflow;
     unit.checks_contracts = options.checks_contracts;

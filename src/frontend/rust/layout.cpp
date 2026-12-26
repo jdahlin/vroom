@@ -835,8 +835,26 @@ void Program::no_field(const Expression &e, Type *t)
                    static_cast<unsigned long long>(e.value), spelled.c_str());
 }
 
+/* offset_of!(A, b), where A is an enum; is_there: b is a variant of it */
+void Program::no_field_of_variant(const Expression &e, const Type &t,
+                                  bool is_there)
+{
+    if (is_there)
+        unit.error(e.at, "E0795",
+                   "`%.*s` is an enum variant; expected field at end of "
+                   "`offset_of`",
+                   unit.length_of(e.name), unit.text_of(e.name));
+    else
+        unit.error(e.at, "E0599",
+                   "no variant named `%.*s` found for enum "
+                   "`%.*s`",
+                   unit.length_of(e.name), unit.text_of(e.name),
+                   unit.length_of(t.adt->name), unit.text_of(t.adt->name));
+}
+
 /* core::mem::offset_of: a field of a field..., an enum's behind its variant */
-uint64_t Program::offset_of(const FieldOffset &e, const Environment &in)
+uint64_t Program::offset_of(const FieldOffset &e, const Environment &in,
+                            OwnedArray<Type *> *parts)
 {
     Type *t = types.resolve(convert(*e.of, in), false);
     uint64_t offset = 0;
@@ -845,14 +863,18 @@ uint64_t Program::offset_of(const FieldOffset &e, const Environment &in)
         const bool is_enum = t->is(Type::Kind::Adt) && t->adt->is_enum;
         uint32_t variant = 0, field = 0;
         if (is_enum) {
+            if (in.module)
+                unit.gate(*in.module->root(), e.at, "offset_of_enum",
+                          "using enums in offset_of is experimental");
             const List<Variant> &variants = t->adt->variants;
             while (variant < variants.count &&
                    variants[variant].name != part->name)
                 variant++;
-            if (variant < variants.count && i + 1 < e.parts.count)
-                part = e.parts[++i];
-            else
-                variant = variants.count;
+            if (variant == variants.count || i + 1 == e.parts.count) {
+                no_field_of_variant(*part, *t, variant < variants.count);
+                return 0;
+            }
+            part = e.parts[++i];
         }
         const Variant *v = nullptr;
         if (t->is(Type::Kind::Adt) && variant < t->adt->variants.count)
@@ -867,7 +889,8 @@ uint64_t Program::offset_of(const FieldOffset &e, const Environment &in)
                                  (v && !names_field(*v, field, *part))))
             field++;
         if (field == count) {
-            no_field(*part, t);
+            if (!t->is(Type::Kind::Unknown))
+                no_field(*part, t);
             return 0;
         }
         /* (a constant's own check has its module) */
@@ -875,10 +898,16 @@ uint64_t Program::offset_of(const FieldOffset &e, const Environment &in)
             unit.error(part->at, "E0616", "field `%.*s` is private",
                        unit.length_of(part->name), unit.text_of(part->name));
         if (v)
-            unit.require_stable(part->at, v->fields[field].at, *v->adt->module);
+            unit.require_stable(e.at, v->fields[field].at, *v->adt->module);
         const FieldLayout &at = layout_of(t).variants[variant][field];
         offset += at.offset;
-        t = types.resolve(at.type, false);
+        /* (a layout has no parameters in it) */
+        if (v)
+            t = types.resolve(field_type(t, *v, field), false);
+        else
+            t = types.resolve(at.type, false);
+        if (parts)
+            parts->push_back(t);
     }
     return offset;
 }

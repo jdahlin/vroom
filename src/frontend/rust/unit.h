@@ -299,6 +299,9 @@ class Unit
     bool no_main = false;
     bool is_library = false;
     bool is_test = false; /* --test */
+    /* an object is made of it: rustc says of some errors that they are only
+       those of a build, not of `cargo check` */
+    bool is_built = false;
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);
@@ -387,6 +390,8 @@ class Unit
     }
     /* a part of the language this front end does not have yet */
     void unsupported(Location at, const char *what);
+    /* `code` has not been reported there.  now it is taken to be */
+    bool is_first(Location at, const char *code);
 
   private:
     const SourceText *place_of_source(Location at) const;

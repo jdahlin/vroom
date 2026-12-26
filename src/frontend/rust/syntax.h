@@ -517,6 +517,9 @@ struct Local {
     bool is_late = false; /* given a value after its `let` */
     /* something is wrong in its `let`: that its type is, is not said too */
     bool is_doubtful = false;
+    /* it never changes, and is this number (known-panics.cpp) */
+    bool is_known = false;
+    Bits known = 0;
     /* what is done with it anywhere, for the lints (unused.cpp) */
     bool is_read = false, is_assigned = false, is_changed = false;
     bool is_reached = false;
@@ -681,6 +684,7 @@ enum class Coroutine : uint8_t { None, Async, Gen, AsyncGen, Yielding };
 
 /* offset_of!(of, a.b): each part a Field without a left */
 struct FieldOffset {
+    Location at;
     TypeSyntax *of = nullptr;
     List<Expression *> parts;
 };

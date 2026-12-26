@@ -1,0 +1,6 @@
+symbols-twice.rs:7:16: error: symbol `first` is already defined
+    7 |     pub static SECOND: u8 = 0;
+      |                ^
+symbols-twice.rs:17:4: error: symbol `third` is already defined
+   17 | fn other() {}
+      |    ^

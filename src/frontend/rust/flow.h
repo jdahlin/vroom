@@ -171,6 +171,9 @@ void build_flow(Program &program, const FlowBody &body, RegionTable &regions,
 void check_moves(Program &program, const Flow &flow, const Type *closure);
 /* the lint unreachable_code, in a function or constant and its closures */
 void check_reachable(Unit &unit, const FlowBody &body);
+
+/* the lints arithmetic_overflow and unconditional_panic (known-panics.cpp) */
+void check_known_panics(Program &program, const FlowBody &body);
 /* the lints unused_variables, unused_assignments and unused_mut */
 void check_unused(Program &program, const Flow &flow, const Type *closure);
 /* ... that nothing in its body or the closures there does what they ask for */

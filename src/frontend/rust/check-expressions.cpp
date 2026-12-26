@@ -1318,7 +1318,15 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     switch (e->kind) {
     case Expression::Kind::Integer:
         if (e->offset) {
-            e->value = program.offset_of(*e->offset, environment);
+            require_parts(e->offset->of->at,
+                          program.convert(*e->offset->of, environment));
+            OwnedArray<Type *> parts;
+            e->value = program.offset_of(*e->offset, environment, &parts);
+            for (Type *part : parts)
+                if (!part->is(Type::Kind::Slice) ||
+                    !unit.has_feature(*environment.module->root(),
+                                      "offset_of_slice"))
+                    require_size(e->at, part);
             return types.usize;
         }
         return check_integer(e, expected);

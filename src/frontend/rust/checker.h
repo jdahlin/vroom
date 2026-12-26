@@ -243,6 +243,10 @@ class Checker
                      bool is_constant);
     uint32_t parameters_in(const TraitRef &wanted, const Environment &in);
     void check_defaults(const Generics &generics, const Environment &in);
+    /* first: which of in's arguments is the first generic's */
+    void check_conflicts(const Generics &generics, uint32_t first,
+                         const List<Path *> &supertraits,
+                         const Environment &in);
     bool check_object(Location at, Type *t);
     void check_supertraits(const Impl &i, const Environment &in);
     void check_lifetimes_used(Impl &i);

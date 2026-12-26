@@ -364,10 +364,13 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
                                 const Environment &in, Type *kind)
 {
     if (!g.constant) {
-        if (syntax.kind != TypeSyntax::Kind::Constant)
-            return convert(syntax, in);
-        unit.error(syntax.at, "E0747",
-                   "constant provided when a type was expected");
+        if (syntax.kind != TypeSyntax::Kind::Constant) {
+            is_argument = true;
+            Type *t = convert(syntax, in);
+            is_argument = false;
+            return t;
+        }
+        provides_constant(syntax);
         return types.unknown();
     }
     if (!kind)
@@ -393,6 +396,15 @@ Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
         if (may_be_any || constant_parameter(*syntax.path, in) ||
             constant_of_path(*syntax.path))
             return constant_of(named, of, in);
+        Type *owner = nullptr;
+        if (syntax.path->segments.count > 1)
+            owner =
+                type_of_path(*syntax.path, syntax.path->segments.count - 1, in);
+        if (const char *what = kind_named(*syntax.path, owner)) {
+            const PathSegment &last = syntax.path->last();
+            unit.error(last.at, "E0573", "expected type, found %s `%.*s`", what,
+                       unit.length_of(last.name), unit.text_of(last.name));
+        }
     }
     unit.error(syntax.at, "E0747",
                "type provided when a constant was expected");
@@ -622,8 +634,43 @@ Type *Program::bare_object(const TypeSyntax &syntax, const Environment &in)
     return converted_object(object, in);
 }
 
+void Program::provides_constant(const TypeSyntax &syntax)
+{
+    unit.error(syntax.at, "E0747",
+               "constant provided when a type was expected");
+}
+
+const char *Program::kind_named(const Path &path, Type *of)
+{
+    if (of && TypeTable::known(of)->is(Type::Kind::Adt)) {
+        const Adt &adt = *TypeTable::known(of)->adt;
+        for (const Variant &v : adt.variants)
+            if (adt.is_enum && v.name == path.last().name)
+                return "variant";
+    }
+    if (of || path.of || path.as_trait)
+        return nullptr;
+    const uint32_t segments = path.segments.count;
+    const Resolved module = unit.resolve(path, segments, Namespace::Type, true);
+    if (module.found && module.next == segments && module.found->submodule)
+        return "module";
+    const Resolved r = unit.resolve(path, segments, Namespace::Value, true);
+    if (!r.found || r.next != segments)
+        return nullptr;
+    if (r.found->variant)
+        return "variant";
+    if (r.found->function)
+        return "function";
+    if (r.found->constant && r.found->constant->is_static)
+        return "static";
+    if (r.found->constant)
+        return "constant";
+    return nullptr;
+}
+
 Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
 {
+    const bool as_argument = std::exchange(is_argument, false);
     switch (syntax.kind) {
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
@@ -635,6 +682,10 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             static_cast<List<Generic> &>(items.inner) = {};
             static_cast<List<Generic> &>(items.outer) = {};
             t = type_of_path(path, path.segments.count, items);
+        }
+        if (is_constant && !t && as_argument) {
+            provides_constant(syntax);
+            return types.unknown();
         }
         if (is_constant && !t) {
             unit.error(syntax.at, "E0573",
@@ -681,6 +732,17 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                 unit.hushed++;
                 return types.unknown();
             }
+        }
+        if (const char *what = kind_named(path, of)) {
+            /* (a path there that names no type may be a constant's) */
+            const std::string_view kind = what;
+            if (as_argument && (kind == "constant" || kind == "static")) {
+                provides_constant(syntax);
+                return types.unknown();
+            }
+            unit.error(last.at, "E0573", "expected type, found %s `%.*s`", what,
+                       unit.length_of(last.name), unit.text_of(last.name));
+            return types.unknown();
         }
         /* (Checker::open_impl: of any generics, whose bounds are not known) */
         bool is_open = false;

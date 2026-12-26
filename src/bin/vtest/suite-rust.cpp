@@ -121,13 +121,17 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
     Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", dir, names[i]);
-        Test &test = collector.test(names[i]).source(path).directory(dir).probe(
-            {.argv = {"v++", "-fsyntax-only"},
-             .format = ProbeFormat::Refusal,
-             .expectation = text_format("%s.stderr", path)});
         size_t length = 0;
         char *source = file_text(path, &length);
         char *flags = directive_text(source, "rust-fail-flags");
+        /* (-c: what is only refused where an object is made) */
+        const char *what = "-fsyntax-only";
+        if (flags && strstr(flags, "-c "))
+            what = "-w";
+        Test &test = collector.test(names[i]).source(path).directory(dir).probe(
+            {.argv = {"v++", what},
+             .format = ProbeFormat::Refusal,
+             .expectation = text_format("%s.stderr", path)});
         char *rest = flags;
         for (char *word = nullptr; (word = strsep(&rest, " \t"));)
             if (*word)

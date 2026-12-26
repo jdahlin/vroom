@@ -409,6 +409,13 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
             bits = integer_wrapped(bits, *type);
             break;
         }
+        if (e.left->kind == Expression::Kind::Float &&
+            type->is(Type::Kind::Integer) && e.left->floating < 1e18) {
+            bits = std::min(Bits{static_cast<uint64_t>(e.left->floating)},
+                            integer_greatest(*type));
+            done = Evaluation::Done;
+            break;
+        }
         Type *from = stated_type(*e.left, in);
         if (!from)
             from = types.i32;
@@ -440,6 +447,11 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        if (!in.is_stale && e.local && e.local->is_known) {
+            bits = e.local->known;
+            done = Evaluation::Done;
+            break;
+        }
         if (Type *parameter = constant_parameter(path, in)) {
             parameter = types.erase(parameter);
             if (parameter->is(Type::Kind::Constant) && is_number(*type)) {
@@ -765,8 +777,22 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
                     return types.constant(of, i);
     }
     if (named->kind == Expression::Kind::Path)
-        if (Type *t = constant_parameter(*named->path, in))
+        if (Type *t = constant_parameter(*named->path, in)) {
+            const Name name = named->path->segments[0].name;
+            if (Type *stated = constant_type(name, in))
+                if (is_number(*stated) && is_number(*of) && stated != of) {
+                    const Spelled wanted(types, of);
+                    if (unit.quiet || unit.is_first(e.at, "constant's type"))
+                        unit.error(e.at, nullptr,
+                                   "the constant `%.*s` is not of type `%s`",
+                                   unit.length_of(name), unit.text_of(name),
+                                   wanted.c_str());
+                    else
+                        unit.hushed++;
+                    return types.unknown();
+                }
             return t;
+        }
     OwnedArray<Type *> known;
     if (!where->root()->has_generic_constants) {
         if (is_generic(e, in, false)) {

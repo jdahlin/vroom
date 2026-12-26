@@ -223,9 +223,12 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
 Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
 {
     of = TypeTable::known(of);
+    Type *of_bound = nullptr;
     if (of->is_bounded())
-        if (Type *found = find_bounded(of, s, mode))
-            return found;
+        of_bound = find_bounded(of, s, mode);
+    /* (what a `dyn A` has of A is its own, and so is what an impl gives it) */
+    if (of_bound && !of->is(Type::Kind::Object))
+        return of_bound;
     Function *chosen = nullptr;
     List<Type *> chosen_arguments;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
@@ -246,9 +249,11 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
                 break;
         }
     }
-    if (chosen)
-        return instance_of(chosen, chosen_arguments, s);
-    return nullptr;
+    if (chosen && of_bound)
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
+    if (of_bound || !chosen)
+        return of_bound;
+    return instance_of(chosen, chosen_arguments, s);
 }
 
 /* x.into_iter() goes over an array's elements by reference until edition 2021,

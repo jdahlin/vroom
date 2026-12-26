@@ -822,6 +822,30 @@ void Checker::check_generics(const Generics &of, const Module &in)
     }
 }
 
+/* whether a value of t may have to be dropped, whatever its parameters are */
+static bool may_need_drop(Program &program, Type *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 50;
+    t = TypeTable::known(t);
+    if (!t->has_parameter || depth > deepest)
+        return program.needs_drop(t);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        return may_need_drop(program, t->element, depth + 1);
+    bool found = t->is(Type::Kind::Parameter) && !program.is_copy(t);
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || may_need_drop(program, element, depth + 1);
+    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
+        program.is_lang(*t, "manually_drop"))
+        return found;
+    found = program.has_destructor(t);
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found =
+                may_need_drop(program, program.field_type(t, v, i), depth + 1);
+    return found;
+}
+
 /* the types of a struct's fields, whatever it is made of */
 void Checker::check_fields(Adt &a)
 {
@@ -833,8 +857,11 @@ void Checker::check_fields(Adt &a)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             const FieldSyntax &field = v.fields[i];
             Type *t = program.convert(*field.type, in);
-            /* (a struct's last field may have no size) */
-            if (a.is_enum || a.is_union || i + 1 < v.fields.count)
+            /* (a struct's last field may have no size, if it need not be moved
+               to where it can be dropped) */
+            const bool is_moved =
+                a.representation.packed && may_need_drop(program, t, 0);
+            if (a.is_enum || a.is_union || i + 1 < v.fields.count || is_moved)
                 require_size(field.type->at, t);
             else
                 require_parts(field.type->at, t);
@@ -842,6 +869,7 @@ void Checker::check_fields(Adt &a)
         }
     check_written(a.generics, 0, in);
     check_defaults(a.generics, in);
+    check_conflicts(a.generics, 0, {}, in);
     check_formed(program, a, in);
     program.scope = nullptr;
 }
@@ -2465,6 +2493,7 @@ bool Checker::check_flow()
     }
     body.in = &environment;
     check_reachable(unit, body);
+    check_known_panics(program, body);
     check_flow(body, nullptr);
     body.function = nullptr;
     body.value = nullptr;

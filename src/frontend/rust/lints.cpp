@@ -62,6 +62,14 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::OverflowingLiterals,
      .level = LintLevel::Deny,
      .group = nullptr},
+    {.name = "arithmetic_overflow",
+     .lint = Lint::ArithmeticOverflow,
+     .level = LintLevel::Deny,
+     .group = nullptr},
+    {.name = "unconditional_panic",
+     .lint = Lint::UnconditionalPanic,
+     .level = LintLevel::Deny,
+     .group = nullptr},
 });
 
 void lints_named(const Unit &unit, Name name, OwnedArray<Lint> &out)
@@ -140,7 +148,9 @@ void Unit::report_lints()
     /* (it is looked for once all bodies are right) */
     const bool is_right = !errors;
     for (const FoundLint &found : found_lints)
-        if ((is_right || found.lint != Lint::OverflowingLiterals) &&
+        if ((is_right || (found.lint != Lint::OverflowingLiterals &&
+                          found.lint != Lint::ArithmeticOverflow &&
+                          found.lint != Lint::UnconditionalPanic)) &&
             level_of(found.lint, found.at) >= LintLevel::Deny)
             error(found.at, nullptr, "%s", found.message.items);
 }

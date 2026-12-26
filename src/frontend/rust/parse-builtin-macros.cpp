@@ -98,6 +98,7 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
     call->kind = Expression::Kind::Integer;
     auto *offset = unit.pool.make<FieldOffset>();
     call->offset = offset;
+    offset->at = call->at;
     offset->of = type_in("`offset_of!` parameters");
     expect(TokenKind::Comma);
     OwnedArray<Expression *> parts;

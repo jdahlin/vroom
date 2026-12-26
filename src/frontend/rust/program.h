@@ -203,6 +203,13 @@ class Program
                       const Environment &in);
     void refuse_named(const Path &path, const PathSegment &s);
     bool names_trait_item(const Path &path);
+    /* what the path names that is no type, `of` the type before its last name;
+       null: nothing */
+    const char *kind_named(const Path &path, Type *of);
+    /* E0747: one where a type is expected */
+    void provides_constant(const TypeSyntax &syntax);
+    /* the type that is converted next is a generic's argument */
+    bool is_argument = false;
     Type *ambiguous_type(Type *of, const PathSegment &s, const Environment &in);
     void misses_generics(Location at, const TraitRef &of, Name name);
     Associated associated(const TraitRef &from, const TypeBinding &binding,
@@ -228,6 +235,8 @@ class Program
     const Trait *structural_trait = nullptr;
     Function *lang_function(const char *name) const;
     Type *metadata_of(Type *t);
+    /* a type parameter t: Pointee<Metadata = ()> */
+    bool is_thin(Type *t);
     /* the library's trait of the name, or null */
     Trait *core_trait(const char *name) const;
     /* ... which it has */
@@ -354,8 +363,11 @@ class Program
         return first_assumed.has_value();
     }
     void no_field(const Expression &e, Type *t);
+    void no_field_of_variant(const Expression &e, const Type &t, bool is_there);
     /* what offset_of! is; what is wrong with it is reported */
-    uint64_t offset_of(const FieldOffset &e, const Environment &in);
+    /* parts: gets the types of the fields on the way */
+    uint64_t offset_of(const FieldOffset &e, const Environment &in,
+                       OwnedArray<Type *> *parts = nullptr);
     /* a type without a finite size was reported: layouts are not to be used */
     bool has_infinite_type = false;
     /* layout_of was asked for a packed type (see

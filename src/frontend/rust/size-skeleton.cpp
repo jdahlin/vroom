@@ -159,7 +159,7 @@ Skeleton Skeletons::of(Type *t)
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
         if (Type *tail = program.unsized_tail(t->element);
-            tail && tail->is(Type::Kind::Parameter))
+            tail && tail->is(Type::Kind::Parameter) && !program.is_thin(tail))
             made = {.kind = Skeleton::Kind::Pointer,
                     .is_never_null = t->is(Type::Kind::Reference),
                     .tail = tail};

@@ -900,8 +900,11 @@ bool CrateLowering::run()
                 checker.check_constant(*c);
             }
     is_sound = !unit.errors;
-    if (is_sound)
+    if (is_sound) {
         evaluate_constants();
+        if (unit.is_built)
+            check_symbols();
+    }
     /* (the last is made first: errors come in the source's order) */
     for (size_t n = unit.impls.size(); n-- > 0;) {
         const Impl &i = *unit.impls[n];
@@ -943,6 +946,41 @@ bool CrateLowering::run()
     return check_unused();
 }
 
+/* no two items with a value may ask for one symbol */
+void CrateLowering::check_symbols()
+{
+    struct Named {
+        Name symbol;
+        Location at;
+    };
+    const Unit &unit = program.unit;
+    OwnedArray<Named> all;
+    for (const Constant *c : unit.constants)
+        if (!c->module->in_core && c->link_name && !c->is_external &&
+            !c->placement.is_weak)
+            all.push_back({.symbol = c->link_name, .at = c->at});
+    for (const Function *f : unit.functions)
+        if (!f->module->in_core && f->link_name && f->body &&
+            !f->placement.is_weak)
+            all.push_back({.symbol = f->link_name, .at = f->at});
+    for (const Impl *i : unit.impls)
+        for (const Function *f : i->functions)
+            if (!i->module->in_core && f->link_name && f->body &&
+                !f->placement.is_weak)
+                all.push_back({.symbol = f->link_name, .at = f->at});
+    for (uint32_t n = 0; n < all.size(); n++)
+        for (uint32_t before = 0; before < n; before++)
+            if (all[before].symbol == all[n].symbol) {
+                Location at = all[n].at;
+                if (at.at < all[before].at.at)
+                    at = all[before].at;
+                program.unit.error(
+                    at, nullptr, "symbol `%.*s` is already defined",
+                    unit.length_of(all[n].symbol), unit.text_of(all[n].symbol));
+                break;
+            }
+}
+
 /* the generic functions nothing has made an instance of, and what a trait
    gives: they are checked as what they are for any type.  With an error before
    this, all functions that have not been checked yet.  false: there are
@@ -954,13 +992,30 @@ bool CrateLowering::check_unused()
     size_t functions = 0, impls = 0, traits = 0;
     while (functions < unit.functions.size())
         check_unused(*unit.functions[functions++]);
-    while (impls < unit.impls.size())
-        for (Function *f : unit.impls[impls++]->functions)
+    while (impls < unit.impls.size()) {
+        const Impl &i = *unit.impls[impls++];
+        for (Function *f : i.functions)
             check_unused(*f);
-    while (traits < unit.traits.size())
-        for (Function *f : unit.traits[traits++]->functions)
+        for (const Constant *c : i.constants)
+            check_unused(*c, !i.generics.empty());
+    }
+    while (traits < unit.traits.size()) {
+        const Trait &t = *unit.traits[traits++];
+        for (Function *f : t.functions)
             check_unused(*f);
+        for (const Constant *c : t.constants)
+            check_unused(*c, true);
+    }
     return !unit.errors;
+}
+
+/* one of an impl's or a trait's; the others have been evaluated */
+void CrateLowering::check_unused(const Constant &c, bool is_generic)
+{
+    Function &f = *c.function;
+    if (c.value && f.body && !c.is_refused &&
+        (is_generic || !f.generics.empty()))
+        check_unused(f);
 }
 
 void CrateLowering::check_unused(Function &f)
