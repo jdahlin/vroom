@@ -400,7 +400,8 @@ char *case_missing_response_file(const char *name)
     return nullptr;
 }
 
-/* vtest build --msvc: compile and link in one process, vlink through ld::ld_main */
+/* vtest build --msvc: two programs compiled and linked in one process, vlink through ld::ld_main; the second link
+   reads LIB anew, not what the first one freed */
 char *case_vtest_build(const char *name)
 {
     FILE *f = fopen(path_of("vt.c"), "w");
@@ -413,18 +414,21 @@ char *case_vtest_build(const char *name)
         return no(name, "cannot write vt.txt");
     fprintf(f,
             "vt\x1f%s\x1f--target=x86_64-pc-windows-msvc\x1f-"
+            "ffreestanding\x1fvt.c\n"
+            "vt2\x1f%s\x1f--target=x86_64-pc-windows-msvc\x1f-"
             "ffreestanding\x1fvt.c\n",
-            fx.dir);
+            fx.dir, fx.dir);
     fclose(f);
-    char *command = text_format("%s --internal build '%s/vt.txt' -d "
+    char *command = text_format("LIB='%s' %s --internal build '%s/vt.txt' -d "
                                 "'%s/vt-out' --msvc -j 1 >/dev/null 2>&1",
-                                fx.vtest, fx.dir, fx.dir);
+                                fx.dir, fx.vtest, fx.dir, fx.dir);
     int status = system(command);
     size_t n = 0;
     char *tsv = file_text(path_of("vt-out/build.tsv"), &n);
     Pe pe;
     pe_read(path_of("vt-out/vt.exe"), &pe);
-    if (status || !tsv || strncmp(tsv, "vt\tbuilt", 8) || !pe.ok)
+    if (status || !tsv || strncmp(tsv, "vt\tbuilt", 8) ||
+        !strstr(tsv, "\nvt2\tbuilt") || !pe.ok)
         return no(name, "vtest build --msvc: not a PE image", tsv);
     return nullptr;
 }

@@ -45,5 +45,21 @@ static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
 #define CODEGEN_IDENTIFIER_IS(id, literal)                                     \
     codegen_identifier_is_equal((id), (literal), sizeof(literal) - 1)
 
+/* the C library's _setjmp, and Microsoft's _setjmpex, which <setjmpex.h> makes setjmp */
+static inline bool codegen_name_is_underscore_setjmp(uint32_t id)
+{
+    return CODEGEN_IDENTIFIER_IS(id, "_setjmp") ||
+           CODEGEN_IDENTIFIER_IS(id, "_setjmpex");
+}
+
+/* a function of this name returns twice: the headers do not all declare it returns_twice */
+static inline bool codegen_name_returns_twice(uint32_t id)
+{
+    return codegen_name_is_underscore_setjmp(id) ||
+           CODEGEN_IDENTIFIER_IS(id, "setjmp") ||
+           CODEGEN_IDENTIFIER_IS(id, "sigsetjmp") ||
+           CODEGEN_IDENTIFIER_IS(id, "__sigsetjmp");
+}
+
 } // namespace codegen
 #endif

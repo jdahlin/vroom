@@ -311,6 +311,8 @@ by its effect, whoever found it and however sure it is.
   `asm-shape/x64-windows-long-double-libcalls.cpp`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
+- [ ] **R24-180 `_alloca` in C for `x86_64-pc-windows-msvc`** with `-fms-extensions`, as `<malloc.h>` declares it, is a call
+  of a function `_alloca`, which no library has; clang's is its builtin.  *Validate:* `asm-shape`: no `callq _alloca`.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
@@ -325,9 +327,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-175 arm64: a vector under 8 bytes as a parameter or result** (`typedef short v __attribute__((vector_size(4)))`) is
   refused, on Linux and macOS: clang passes it in a general register (1 to 4 bytes, on Apple's stack 4) and returns
   2 lanes of `char` in v0 widened.  *Validate:* `cxx/run/{sema2-vector-operators,vector-lane-operations*}` for arm64.
-- [ ] **R24-172 C's `setjmp` on Windows.**  Microsoft's `_setjmp(buffer)` is told its caller's frame in `%rdx`, which `longjmp`
-  unwinds to; C++ passes it (`sets_jump`, `sema2/lower/lowering.cpp`), C leaves the register as it is.
-  *Validate:* `asm-shape`, as `x64-msvc-exceptions.cpp`'s `jumps`, in C.
 - [ ] **R24-168 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
   library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
   the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s
@@ -677,11 +676,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* a function's nops and `__patchable_function_entries` against
   clang's.
 
-- [ ] **x86-64 assembler: registers of another class or width are taken by their number** [P], in inline asm and in `.s`
-  files: `movl %xmm0,%eax` is encoded as `mov %eax,%eax`, `addl %rax,%eax` as `add %eax,%eax`, `addps %eax,%xmm1` as
-  `addps %xmm0,%xmm1`; clang refuses each.  Of 72 such lines 53 are taken: `x64_i_int`, `x64_i_movx`, `x64_i_bits`,
-  `x64_i_setcc`, `x64_i_jump` and the SSE family do not ask for an operand's class (xmm, mm, st, cr, segment) or, with a
-  suffix, its size.  *Validate:* a `vas` refusal test with those lines, against clang.
 - [ ] **C++: asm operands that C takes** [P]: every `__int128` in `"r"` or tied, `"=A"` for a 16-byte type, and 12 tied
   inputs in one statement on x86-64 ("more asm operands than registers").  *Validate:* `cxx/run/asm-tied-values.cpp`
   without its `__cplusplus` exclusions.
@@ -1545,6 +1539,11 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
   `src/test/volatile/wide-values.c`.
 - `return ++s->f` on a volatile `_Bool` bit-field reads its unit twice before the store, as clang 23 does at `-O0` to
   `-O2`; gcc reads it once.  Validate: `src/test/volatile/access.c`.
+
+## Intel syntax in the assembler (review of #1707, 2026-12-26)
+
+- Expressions have the precedence of AT&T's operators: `and ecx, 1&2+3` gives 3, `llvm-mc` gives 1, and
+  `[rbp + 1 + 1<<1]` adds 2 for 4.  Intel's `+` binds tighter than `<<` and `&`.  Validate: `vas-obj/x86-intel-operands.s`.
 
 ## MSVC target, from CodeRabbit on PR 1391 (2026-12-15)
 - `__vectorcall` is parsed and dropped (frontend/c/attribute.cpp): the function keeps the default convention, so it does

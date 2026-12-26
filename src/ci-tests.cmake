@@ -139,6 +139,7 @@ ci_test(asan cxx-run "" [=[     for L in $(echo "$CXX_RUN_LEVELS" | fold -w1); d
 ci_test(asan stress "" [=["$B/vtest" stress -j "$J" -k v++/]=])
 ci_test(asan vlink-bad "" [=[   "$B/vtest" vlink-bad]=])
 ci_test(asan vlink-pe-bad "" [=[ "$B/vtest" vlink-pe-bad]=])
+ci_test(asan vlink-msvc-cmdline "" [=[ "$B/vtest" vlink-msvc-cmdline]=])
 ci_test(tsan vtest-vcc "" [=[   VCC_TIMEOUT_SCALE=6 "$B/vtest" vcc -j "$J"]=])
 # C and C++ side by side in one process: what the front ends share
 ci_test(tsan asm-random "" [=[   VCC_TIMEOUT_SCALE=6 VTEST_PROGRAMS=12 "$B/vtest" asm-random -j "$J"]=])

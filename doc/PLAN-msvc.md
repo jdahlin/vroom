@@ -204,8 +204,8 @@ entry of a pad is `seh-pad.S`).  A frame needs nothing else of the frames around
 - An exception that is not a C++ one (an access violation that a `__except` around us recovers from) destroys nothing
   (`/EHsc`) but what the handlers it leaves had caught; `-fasync-exceptions` (`/EHa`) is refused.  `__builtin_alloca` in a handler is refused,
   as cl's: the handler's end would give it back.  A call of an `extern "C"` function may throw, as clang's
-  (cl's `/EHs`).  `longjmp` runs the cleanups it passes and ends the handlers it leaves; C++ tells `_setjmp` its frame, C
-  does not (TODO.md R24-172).
+  (cl's `/EHs`).  `longjmp` runs the cleanups it passes and ends the handlers it leaves; a call of
+  `_setjmp` or `_setjmpex` (`<setjmpex.h>`) passes its frame too, in C and C++.
 
 Checked by hand under Wine, at `-O0` to `-O2`: the programs of `cxx/run` that throw; three files, each by v++ or cl, in all 27
 mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux, and a selection in the Windows jobs of `msvc.yml`),

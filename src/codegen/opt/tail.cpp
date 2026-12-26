@@ -56,14 +56,9 @@ VPRIV bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 
     if (target->kind != cc::AstSymbolFunction)
         return false;
-    /* The standard nonlocal-jump entry points are special even when a caller
-	   supplies a plain prototype without the usual returns_twice attribute. */
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
-           CODEGEN_IDENTIFIER_IS(target->name, "setjmp") ||
-           CODEGEN_IDENTIFIER_IS(target->name, "_setjmp") ||
-           CODEGEN_IDENTIFIER_IS(target->name, "sigsetjmp") ||
-           CODEGEN_IDENTIFIER_IS(target->name, "__sigsetjmp");
+           codegen_name_returns_twice(target->name);
 }
 
 /* the call node under casts that keep the register's value, else 0 */

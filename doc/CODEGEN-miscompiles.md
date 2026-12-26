@@ -58,6 +58,7 @@ Template:
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
@@ -105,6 +106,44 @@ Template:
 - **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
 - **Class**: a shortcut that decides by a list which holds more than its rule is about.
 - **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
+
+### 2026-12-26 x86-64 assembler: Intel syntax's "size ptr" dropped; x87 pops and VEX operands
+- **Symptom**: `.intel_syntax`: `fld dword ptr [rax]` loaded 8 bytes and `fstp dword ptr [rax]` stored 8; `cvtsi2sd xmm0, qword ptr
+  [rax]` read 4; `vcvtpd2ps xmm0, ymmword ptr [rax]` was the 128-bit form; `mov ecx, [rax][rbx*4]` read address 0; `fsub`/`fdiv`
+  to a register other than `st`, and `fsubp`/`fdivp`, were the reversed instruction.  AT&T: `faddp %st(3),%st` and its like took
+  `%st(0)`; `vptest %xmm1,%xmm2,%xmm3` and other two-operand VEX instructions took a third operand, which is an invalid
+  instruction at run time.  A word before a bracket was dropped (`lgdt fword ptr [rax]` read at a symbol `fword`), and
+  `[(rax)]` was address 0.  Either syntax: `foo@GOTPCREL+4(%rip)` got a relocation the linker may relax.
+- **Reduced**: `__asm__(".intel_syntax noprefix\n fstp dword ptr [%0]\n .att_syntax" :: "r"(p));`
+- **Root cause**: the Intel parser turns its operands into AT&T's, where the width of memory is in the mnemonic.  It added a
+  suffix only where no register was written, and only b, w, l and q; elsewhere the width was read and forgotten.
+- **Why nothing caught it**: the one `vas-obj` test of Intel syntax has integer instructions; clang's Intel output was never
+  compared.  Of its files for 300 programs at four settings a quarter assembled, now four fifths, all but one byte for byte (a
+  jump that clang leaves long).
+- **Fix and test**: `src/arch/x64/as/intel-memory-width.cpp`: the width written becomes the suffix or is checked against the one
+  the mnemonic and the registers give.  `vas-obj/x86-intel-operands.s` (the assembler before it refuses 20 of its lines and
+  encodes others wrongly), `vas/x86-refused-intel.s`.  Against `llvm-mc` on 86,000 Intel lines: 25,562 were taken by vcc
+  alone, now 22, none with a wrong meaning.
+- **Class**: a value's representation known only to some of its readers.
+- **Structure**: the same as the entry below: rows that state each operand's class and width.
+
+### 2026-12-26 x86-64 assembler: a register of another class or width taken by its number
+- **Symptom**: in `.s` files and inline asm.  Lines clang refuses were encoded with the register's number: `movl %xmm0,%eax` as
+  `movl %eax,%eax`, `addl %rax,%eax` as `addl %eax,%eax`.  Valid lines were encoded as another instruction: `movsw %ax,%eax`,
+  `movsb (%rbx),%eax` and `movsl %eax,%rax` as string instructions, `pmovmskb %mm1,%eax` and `pextrw`/`pinsrw` with an mm
+  register as their xmm forms, `imulb %sil` and `cmpxchgb %al,%sil` as `%dh`, `xchgl %eax,%eax` as a nop (which does not clear
+  the upper half of `%rax`), `lodsb %gs:(%rsi)` without its segment, `sldt %ax` and `smsw %rax` at another width.
+- **Reduced**: `__asm__("movsw %w1, %k0" : "=r"(y) : "r"(x));`
+- **Root cause**: the encoders read `reg` of an operand and assumed its class and size from the mnemonic; each form had to ask
+  for itself, and most did not.  A name both a string instruction and a sign extension has was decided without its operands.
+- **Why nothing caught it**: `vas-obj` compares valid files, and none had these forms; compilers do not emit them.  Nothing gave
+  the assembler lines that are wrong.
+- **Fix and test**: the operand checks in `src/arch/x64/as/`; `vas/x86-refused.s` (120 of its lines were taken before) and
+  `vas-obj/x86-register-forms.s` (the assembler before it fails on it).  Measured against `llvm-mc` on 2.2 million generated
+  and mutated lines: of about 68,000 that only vcc took, the branches without `*` are left, which GNU as takes, and the
+  `vcvtpd2ps (%rbx),%xmm1` family, whose memory operand has no width.
+- **Class**: a value's representation known only to some of its readers.
+- **Structure**: instruction rows that name each operand's class and width, as `vexforms.h` does for EVEX, matched in one place.
 
 ### 2026-12-26 Volatile accesses are dropped: discarded reads, record copies
 - **Symptom**: `volatile S *p; p->n;` makes no load; nor do `(void)v;`, `k, v;`, `k ? v : w;`, `for (;; v)`, in C++ at every level.
