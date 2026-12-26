@@ -150,12 +150,18 @@ if(NOT MSVC) # (the command is sh's)
 endif()
 # the assembler refuses each instruction of a file, one a run (it stops after some errors)
 if(NOT MSVC) # (the command is sh's)
-  vcc_add_test(NAME vasm-refused COMMAND sh -c
-    [=[grep -v '^#' "$2" | { bad=0; while read -r line; do printf '%s\n' "$line" > "$3.s"
-      if "$1" --target=x86_64-linux-gnu "$3.s" -o "$3.o" 2> "$3.err" || ! grep -q 'error: ' "$3.err"; then echo "accepted: $line"; bad=1; fi
-      done; exit $bad; }]=]
-    sh ${OUT}/vasm ${SRC}/test/vas/x86-refused.s ${OUT}/vasm-refused)
-  vcc_test_properties(vasm-refused PROPERTIES LABELS "x86;fast")
+  foreach(refused IN ITEMS "vasm-refused|x86-refused.s|.att_syntax" "vasm-refused-intel|x86-refused-intel.s|.intel_syntax noprefix")
+    string(REPLACE "|" ";" refused "${refused}")
+    list(GET refused 0 name)
+    list(GET refused 1 file)
+    list(GET refused 2 syntax)
+    vcc_add_test(NAME ${name} COMMAND sh -c
+      [=[grep -v '^#' "$2" | { bad=0; while read -r line; do printf '%s\n%s\n' "$4" "$line" > "$3.s"
+        if "$1" --target=x86_64-linux-gnu "$3.s" -o "$3.o" 2> "$3.err" || ! grep -q 'error: ' "$3.err"; then echo "accepted: $line"; bad=1; fi
+        done; exit $bad; }]=]
+      sh ${OUT}/vasm ${SRC}/test/vas/${file} ${OUT}/${name} ${syntax})
+    vcc_test_properties(${name} PROPERTIES LABELS "x86;fast")
+  endforeach()
 endif()
 # virtest --equiv-dump on the dumps of two made-up pipelines (src/test/vir-equiv): one that drops a slot and keeps what
 # the function does, and one whose `simplify` adds 2 for 1, which it must name

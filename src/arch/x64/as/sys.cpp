@@ -98,9 +98,13 @@ VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "cqto", .b = {0x48, 0x99}, .k = 2},
             {.n = "cqo", .b = {0x48, 0x99}, .k = 2},
             {.n = "cltq", .b = {0x48, 0x98}, .k = 2},
+            {.n = "cdqe", .b = {0x48, 0x98}, .k = 2},
             {.n = "cwtl", .b = {0x98}, .k = 1},
+            {.n = "cwde", .b = {0x98}, .k = 1},
             {.n = "cwtd", .b = {0x66, 0x99}, .k = 2},
+            {.n = "cwd", .b = {0x66, 0x99}, .k = 2},
             {.n = "cbtw", .b = {0x66, 0x98}, .k = 2},
+            {.n = "cbw", .b = {0x66, 0x98}, .k = 2},
             {.n = "nop", .b = {0x90}, .k = 1},
             {.n = "ud2", .b = {0x0f, 0x0b}, .k = 2},
             {.n = "hlt", .b = {0xf4}, .k = 1},
@@ -633,6 +637,14 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                           .rep = entry.pre == 0xf3 ? 0xf3 : 0, .op = ops.data(),
                           .nop = 2, .reg = entry.d, .rm = &o[0]));
                 }
+        /* the nop with an operand, which takes room */
+        int width = as::sfxsize(mn[3]);
+        static constexpr std::array<uint8_t, 2> nop = {0x0f, 0x1f};
+        if (!strncmp(mn, "nop", 3) && nops == 1 && width > 1 && !mn[4] &&
+            as::x64_general_or_memory(&o[0], width))
+            return as::x64_emit_form(a, F(.w = width == 8, .opsz16 = width == 2,
+                                          .op = nop.data(), .nop = 2,
+                                          .rm = &o[0]));
         /* rdrand/rdseed/rdpid reg */
         if (nops == 1 && o[0].kind == as::XkReg &&
             (!strncmp(mn, "rdrand", 6) || !strncmp(mn, "rdseed", 6) ||

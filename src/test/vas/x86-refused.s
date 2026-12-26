@@ -265,3 +265,16 @@ vpextrd $1,%ymm1,%eax
 vpblendvb %xmm1,%ymm2,%ymm3,%ymm4
 vblendvps %eax,%xmm2,%xmm3,%xmm4
 vaesimc (%rax),%ymm1
+vptest %xmm1,%xmm2,%xmm3
+vpabsd %xmm1,%xmm2,%xmm3
+vmovaps %xmm1,%xmm2,%xmm3
+vcvtps2pd (%rbx),%xmm4,%xmm1
+vaesimc %xmm1,%xmm2,%xmm3,%xmm4
+vcvtpd2ps (%rbx),%xmm1
+vcvtpd2psx %ymm1,%xmm2
+vcvttpd2dqy (%rbx),%ymm2
+vmovlps (%rbx),%xmm1
+vmovhpd %xmm1,%xmm2,(%rbx)
+fld %st(9)
+faddp %st(1),%st(2)
+nopl %rax

@@ -31,14 +31,14 @@ VPRIV void value_fold(as::Context *a, as::Value *v)
     if (v->add) {
         obj::ElfSym *y = obj::elf_symp(o, v->add);
         if (y->flags & obj::EsymAbs) {
-            v->c += static_cast<int64_t>(y->value);
+            v->c = static_cast<int64_t>(static_cast<uint64_t>(v->c) + y->value);
             v->add = 0;
         }
     }
     if (v->sub) {
         obj::ElfSym *y = obj::elf_symp(o, v->sub);
         if (y->flags & obj::EsymAbs) {
-            v->c -= static_cast<int64_t>(y->value);
+            v->c = static_cast<int64_t>(static_cast<uint64_t>(v->c) - y->value);
             v->sub = 0;
         }
     }
@@ -457,7 +457,7 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
         if (op == '-') {
             r.add = y->sub;
             r.sub = y->add;
-            r.c = -y->c;
+            r.c = static_cast<int64_t>(0 - static_cast<uint64_t>(y->c));
         }
         if ((x->add && r.add) || (x->sub && r.sub)) {
             /* try to cancel: x.add - r.sub etc. handled by fold below */
@@ -474,7 +474,12 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
                 return as::error_report(
                     a, "expression too complex for a relocation");
             }
-            as::Value res = {.add = 0, .sub = 0, .c = x->c + r.c + t.c + u.c};
+            as::Value res = {
+                .add = 0,
+                .sub = 0,
+                .c = static_cast<int64_t>(
+                    static_cast<uint64_t>(x->c) + static_cast<uint64_t>(r.c) +
+                    static_cast<uint64_t>(t.c) + static_cast<uint64_t>(u.c))};
             if (t.add)
                 res.add = t.add;
             if (t.sub)
@@ -499,7 +504,8 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
         if (!(x->sub)) {
             x->sub = r.sub;
         }
-        x->c += r.c;
+        x->c = static_cast<int64_t>(static_cast<uint64_t>(x->c) +
+                                    static_cast<uint64_t>(r.c));
         as::value_fold(a, x);
         return 0;
     }
@@ -522,14 +528,9 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
                                  static_cast<uint64_t>(q));
         break;
     case '/':
-        if (!q)
-            return as::error_report(a, "division by zero");
-        r = p / q;
-        break;
     case '%':
-        if (!q)
+        if (!obj::elf_expr_op(op, p, q, &r))
             return as::error_report(a, "division by zero");
-        r = p % q;
         break;
     case 'L':
         r = static_cast<int64_t>(static_cast<uint64_t>(p) << (q & 63));
