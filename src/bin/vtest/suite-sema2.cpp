@@ -9,23 +9,25 @@
  * arm64 Linux and with clang's resource headers alone where the oracle is (the builtins: for x86-64), and the line's -D and -U options.  Its outcome:
  *
  *   agree      no refusal, and the error lines are clang's
- *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is recorded
+ *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is named
  *   not-parsed the parser reported errors (the parser's to fix, not sema2's): sema2 checked what
  *              parsed, and its lines are not yet clang's
- *   wrong      no refusal, and the error lines differ from clang's: always a failure
- *   crash      v++ ended by a signal: always a failure
+ *   wrong      no refusal, and the error lines differ from clang's
+ *   crash      v++ ended by a signal
  *
- * A line of src/test/cxx/sema/known-differences.txt (a mistake of clang 23's, with the reason) may
- * differ, and one the test marks "0+ {{}}" need not have an error: whatever is said there passes it (a
- * test that the front end does not crash).  A line that no run needs any more fails a run of the
- * whole suite: it goes.  src/test/cxx/sema2/clang-cxx20.tsv is the expectation: a run that agreed there must agree now, and
- * a run that agrees now and did not there asks for `vtest sema2 --bless` in the commit that made
- * the fix.  The summary counts the outcomes and the subclauses most refused: what to write next.
+ * Every other outcome than "agree" is a failure.  A line may differ from clang 23's when the test's
+ * own -verify directives say what sema2 does (the tests are newer than that clang, and some it
+ * fails), or when the line ends in a block comment "% differs why=REASON": why clang and the test are
+ * wrong.  A test that has one is a copy in src/test/cxx/sema2/clang, which runs in place of the fetched one.
+ * A marker that no run needs fails a run of the whole suite.  The summary counts the outcomes and
+ * the subclauses most refused.
  */
 #include "check.h"
+#include "collect.h"
 #include "collector.h"
 #include "port/tree.h"
 #include "sema2-inventory.h"
+#include "verify-directives.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,7 +85,7 @@ struct Run {
     common::vector<int> errors; /* clang's error lines */
     common::vector<int>
         syntax; /* ... of those its parser reports: an error of ours there is right */
-    common::vector<int> excused; /* the known differences it needed */
+    common::vector<int> excused; /* the marked lines it needed */
     int fatal = 0; /* the line of clang's fatal error, which ends its run */
     int crash = 0; /* the line clang crashed at: it judged none from there on */
     Outcome outcome = Outcome::NotYet;
@@ -95,40 +97,45 @@ struct Sema2Suite {
     char *tests = nullptr;    /* clang/test */
     char *root = nullptr;     /* the checkout */
     char *resource = nullptr; /* clang's include directory */
-    /* known-differences.txt: a "TEST:LINE" a line, where clang 23 departs
-       from the standard or from its own test, and why */
-    char *differences = nullptr;
     common::vector<Run> runs;
-    char *expectation = nullptr; /* the expectation file's text, "\n" first */
 };
 
 Sema2Suite suite;
 
-/* clang's verdict on the line is a documented mistake */
-bool differs(const Run &r, int line)
+/* LINE of the test's source carries a "differs why=" marker */
+bool marked(const char *source, int line)
 {
-    char *entry = text_format("\n%s:%d ", r.test, line);
-    return suite.differences && strstr(suite.differences, entry);
-}
-
-/* the test takes any answer on the line: its directive is "0+ {{}}", none
-   or more diagnostics of any text */
-bool any_answer(const Run &r, int line)
-{
-    char *text = file_text(r.path, nullptr);
-    const char *at = text;
+    const char *at = source;
     for (int i = 1; at && i < line; i++) {
         at = strchr(at, '\n');
         if (at)
             at++;
     }
-    bool any = false;
-    if (at) {
-        const char *directive = strstr(at, " 0+ {{}}");
-        any = directive && directive < at + strcspn(at, "\n");
+    if (!at || line < 1)
+        return false;
+    const char *marker = strstr(at, "/*% differs why=");
+    return marker && marker < at + strcspn(at, "\n");
+}
+
+/* clang 23's verdict on the line is not the one asked for: the test says otherwise (it is newer than
+   the compiler, or clang fails it), or its copy here has a marker on the line, with the reason */
+bool excused(Run &r, int line, bool ours)
+{
+    char *source = file_text(r.path, nullptr);
+    if (!source)
+        return false;
+    if (marked(source, line)) {
+        r.excused.push_back(line);
+        free(source);
+        return true;
     }
-    free(text);
-    return any;
+    VerifyLines lines;
+    verify_lines_read(source, r.standard, r.defines, &lines);
+    free(source);
+    const LineExpectation said = lines.at(line);
+    if (ours)
+        return said == LineExpectation::Some || said == LineExpectation::Any;
+    return said == LineExpectation::None || said == LineExpectation::Any;
 }
 
 /* [N,N,...] -> numbers */
@@ -152,68 +159,6 @@ bool contains(const common::vector<int> &a, int v)
         if (a[i] == v)
             return true;
     return false;
-}
-
-/* the run's -std= option when its last one is C++20, else null */
-char *cxx20(const char *options)
-{
-    const char *last = nullptr;
-    for (const char *p = strstr(options, "-std="); p;
-         p = strstr(p + 5, "-std="))
-        last = p;
-    if (!last)
-        return nullptr;
-    size_t n = strcspn(last, " ");
-    char *mode = text_format("%.*s", static_cast<int>(n), last);
-    for (const char *edition : {"-std=c++20", "-std=c++2a"})
-        if (!strcmp(mode, edition))
-            return text_dup("-std=c++20");
-    for (const char *edition : {"-std=gnu++20", "-std=gnu++2a"})
-        if (!strcmp(mode, edition))
-            return text_dup("-std=gnu++20");
-    return nullptr;
-}
-
-/* the -D, -U, -I, -isystem, -Wno-, -Werror=,
-   -fblocks, -fenable-matrix, -fms- and -pedantic-errors options of a RUN line's options (-I and -isystem with
-   their directory as the next word) */
-char *defines_of(const char *options)
-{
-    char *out = text_dup("");
-    for (const char *p = options; *p;) {
-        while (*p == ' ')
-            p++;
-        const char *end = strchr(p, ' ');
-        if (!end)
-            end = p + strlen(p);
-        auto n = static_cast<size_t>(end - p);
-        bool include = (n == 8 && !memcmp(p, "-isystem", 8)) ||
-                       (n == 2 && !memcmp(p, "-I", 2));
-        if (include && *end) {
-            /* the option and its directory */
-            const char *word = end + 1;
-            end = strchr(word, ' ');
-            if (!end)
-                end = word + strlen(word);
-            n = static_cast<size_t>(end - p);
-        }
-        /* -DX, -UX, -IDIR, -isystemDIR, or one with its word */
-        bool joined =
-            n > 2 && p[0] == '-' && (p[1] == 'D' || p[1] == 'U' || p[1] == 'I');
-        joined = joined || (n > 8 && !memcmp(p, "-isystem", 8));
-        /* -Wno-X, -Werror=X and -pedantic-errors decide which of clang's
-           warnings are errors */
-        joined = joined || (n == 16 && !memcmp(p, "-pedantic-errors", 16)) ||
-                 (n > 5 && !memcmp(p, "-Wno-", 5)) ||
-                 (n > 8 && !memcmp(p, "-Werror=", 8)) ||
-                 (n == 8 && !memcmp(p, "-fblocks", 8)) ||
-                 (n == 15 && !memcmp(p, "-fenable-matrix", 15)) ||
-                 (n > 5 && !memcmp(p, "-fms-", 5));
-        if (include || joined)
-            out = text_format("%s %.*s", out, static_cast<int>(n), p);
-        p = end;
-    }
-    return out;
 }
 
 /* the language and the RUN line's options of a run */
@@ -413,23 +358,17 @@ void run_one(Run &r)
         bool clangs = contains(r.errors, number);
         if (!clangs && contains(r.syntax, number))
             continue;
-        if (!clangs && differs(r, number))
-            r.excused.push_back(number);
-        else
+        if (clangs || !excused(r, number, true))
             counted++;
     }
     bool same = true;
     for (int i = 0; i < std::ssize(r.errors); i++) {
         bool ours = contains(lines, r.errors[i]);
         /* (clang's own mistake, which sema2 need not make) */
-        if (!ours && differs(r, r.errors[i])) {
-            r.excused.push_back(r.errors[i]);
+        if (!ours && excused(r, r.errors[i], false))
             counted++;
-        } else if (!ours && any_answer(r, r.errors[i])) {
-            counted++;
-        } else {
+        else
             same = same && ours;
-        }
     }
     same = same && counted == std::ssize(r.errors);
     if (same) {
@@ -451,36 +390,16 @@ void run_one(Run &r)
     r.detail = text_format("errors on lines [%s], clang's [%s]", ours, clangs);
 }
 
-/* the run agreed in the expectation */
-bool agreed_before(const Run &r)
-{
-    char *needle = text_format("\n%s\tagree\n", r.name);
-    bool found = strstr(suite.expectation, needle) != nullptr;
-    free(needle);
-    return found;
-}
-
 char *judge_run(void *, const Instance &instance)
 {
     Run &r = suite.runs[instance.index];
     run_one(r);
-    switch (r.outcome) {
-    case Outcome::Crash:
-        return text_format("crash: %s", r.detail);
-    case Outcome::Wrong:
-        return text_format("wrong: %s", r.detail);
-    case Outcome::NotParsed:
-    case Outcome::NotYet:
-        if (agreed_before(r))
-            return text_format("LOST: agreed, now %s",
-                               outcome_names[static_cast<size_t>(r.outcome)]);
+    const char *outcome = outcome_names[static_cast<size_t>(r.outcome)];
+    if (r.outcome == Outcome::Agree)
         return nullptr;
-    case Outcome::Agree:
-        if (!agreed_before(r))
-            return text_dup("GAINED: agrees now, rerun with --bless");
-        return nullptr;
-    }
-    return nullptr;
+    if (!r.detail)
+        return text_dup(outcome);
+    return text_format("%s: %s", outcome, r.detail);
 }
 
 /* SUBCLAUSE's count in the tally, made 0 when new */
@@ -545,30 +464,34 @@ void summary_print()
     tally_print("refusals by subclause", every, every_counts);
 }
 
-/* the known differences that no run needed, printed; how many */
+/* the marked lines that no run needed, printed; how many */
 int stale_differences()
 {
     int stale = 0;
-    for (const char *row = suite.differences; row; row = strchr(row, '\n')) {
-        row++;
-        const char *line = row + strcspn(row, " \n");
-        while (line > row && *line != ':')
-            line--;
-        if (line == row)
+    for (int i = 0; i < std::ssize(suite.runs); i++) {
+        const Run &first = suite.runs[i];
+        /* (a test's runs follow each other) */
+        if (i && !strcmp(suite.runs[i - 1].test, first.test))
             continue;
-        int number = atoi(line + 1);
-        bool needed = false;
-        for (const Run &r : suite.runs)
-            needed =
-                needed || (strlen(r.test) == static_cast<size_t>(line - row) &&
-                           !strncmp(r.test, row, strlen(r.test)) &&
-                           contains(r.excused, number));
-        if (needed)
-            continue;
-        printf("FAIL known-differences.txt: %.*s:%d is no difference any "
-               "more: remove its line\n",
-               static_cast<int>(line - row), row, number);
-        stale++;
+        char *source = file_text(first.path, nullptr);
+        int line = 0;
+        for (const char *at = source; at; at = strchr(at, '\n')) {
+            at += line > 0;
+            line++;
+            if (!marked(at, 1))
+                continue;
+            bool needed = false;
+            for (int k = i; k < std::ssize(suite.runs) &&
+                            !strcmp(suite.runs[k].test, first.test);
+                 k++)
+                needed = needed || contains(suite.runs[k].excused, line);
+            if (needed)
+                continue;
+            printf("FAIL %s:%d: no difference any more: remove the marker\n",
+                   first.path, line);
+            stale++;
+        }
+        free(source);
     }
     return stale;
 }
@@ -615,7 +538,8 @@ bool record_load(const Host &h, const char *relative, bool arm64)
             if (!strncmp(f[0], "src/", 4))
                 r.path = text_format("%s/%s", h.source_root, f[0]);
             else
-                r.path = text_format("%s/%s", suite.tests, f[0]);
+                r.path = marked_copy(h, "cxx/sema2/clang", f[0],
+                                     text_format("%s/%s", suite.tests, f[0]));
             r.standard = standard;
             r.arm64 = arm64;
             r.defines = defines_of(f[1]);
@@ -643,12 +567,6 @@ bool runs_load(const Host &h)
     suite.tests =
         text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
     suite.resource = clang_resource_find();
-    size_t length = 0;
-    if (char *known =
-            file_text(text_format("%s/src/test/cxx/sema/known-differences.txt",
-                                  h.source_root),
-                      &length))
-        suite.differences = text_format("\n%s", known);
     struct stat st = {};
     if (stat(suite.tests, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
@@ -664,11 +582,6 @@ int run_sema2(const Host &h, const Options &o)
 {
     if (!runs_load(h))
         return 1;
-    char *expectation_path =
-        text_format("%s/src/test/cxx/sema2/clang-cxx20.tsv", h.source_root);
-    size_t n = 0;
-    suite.expectation =
-        text_format("\n%s", text_or_empty(file_text(expectation_path, &n)));
     Collector collector;
     for (int i = 0; i < std::ssize(suite.runs); i++)
         collector.test(suite.runs[i].name);
@@ -692,28 +605,7 @@ int run_sema2(const Host &h, const Options &o)
         if (inventory_write(o.inventory, "sema2", units, partial))
             return 1;
     }
-    if (!o.bless)
-        return status;
-    if (partial) {
-        fprintf(stderr, "sema2: --bless needs every run\n");
-        return 1;
-    }
-    FILE *out = fopen(expectation_path, "wb");
-    if (!out)
-        return 1;
-    fputs("# RUN\toutcome [subclause]: the C++20 runs of clang/test/CXX; "
-          "vtest sema2 --bless\n",
-          out);
-    for (int i = 0; i < std::ssize(suite.runs); i++) {
-        const Run &r = suite.runs[i];
-        fprintf(out, "%s\t%s", r.name,
-                outcome_names[static_cast<size_t>(r.outcome)]);
-        if (r.outcome == Outcome::NotYet)
-            fprintf(out, "\t%s", r.detail);
-        fputc('\n', out);
-    }
-    fclose(out);
-    return 0;
+    return status;
 }
 
 Suite sema2_suite = {.name = "sema2",
