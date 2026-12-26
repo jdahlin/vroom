@@ -451,6 +451,9 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         }
         if (!temporaries)
             flow = leave(first, flow);
+        else if (f.is_constructor() && flow.jump != Jump::Failed &&
+                 !end_kept_temporaries(mark, call))
+            flow = failed();
     }
     if (temporaries && flow.jump != Jump::Failed)
         for (uint32_t i = memory.top(); i-- > first;) {

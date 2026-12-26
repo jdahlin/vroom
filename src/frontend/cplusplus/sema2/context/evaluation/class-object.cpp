@@ -462,7 +462,18 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
     if (c->has_trivial_default_constructor() && !c->is_polymorphic())
         return true;
     Restore<ConstantAddress> self(frame.object, place);
-    return default_members(place, *c, none_value, at);
+    uint32_t mark = memory.top();
+    return default_members(place, *c, none_value, at) &&
+           end_kept_temporaries(mark, at);
+}
+
+/* the constructor is left: so end the temporaries made since `mark` that its
+   default member initializers keep (ConstructedMember::keeps_temporaries) */
+bool Evaluator::end_kept_temporaries(uint32_t mark, Expression at)
+{
+    for (uint32_t i = mark; i < memory.top(); i++)
+        memory[i].extended = false;
+    return end_full_expression(mark, at);
 }
 
 /* [class.base.init]/13: the bases, then the members, in order, each from
@@ -536,10 +547,9 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
             Beginning{.object = place, .of = c, .member = member.index()});
         bool made = false;
         if (found->initializer)
-            made =
-                initialize_member(place, member, *found->initializer,
-                                  constructor && found->keeps_temporaries()) &&
-                end_full_expression(temporaries, *found->initializer);
+            made = initialize_member(place, member, *found->initializer,
+                                     found->keeps_temporaries()) &&
+                   end_full_expression(temporaries, *found->initializer);
         else if (found->anonymous)
             made =
                 initialize_members(there, *found->anonymous, constructor, at);

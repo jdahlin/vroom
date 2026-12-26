@@ -370,6 +370,8 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     } else {
         initialize_subobjects(member.of, *this_value, none_value,
                               member.complete, b);
+        /* (the temporaries the default member initializers keep) */
+        destroy_live(0, live.size(), b);
     }
     (void)finish_void_body(member.of.where(), built, b);
 }
@@ -1619,7 +1621,7 @@ void Lowering::initialize_members(Class c, Value at,
         Type type = member.type();
         if (found->initializer)
             initialize_member(member, *found->initializer, place,
-                              constructor && found->keeps_temporaries(), b);
+                              found->keeps_temporaries(), b);
         else
             default_initialize(type, place, b);
         this_value = object;

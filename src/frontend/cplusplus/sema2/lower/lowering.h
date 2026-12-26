@@ -1420,6 +1420,7 @@ class Lowering
                       codegen::gen::FunctionBuilder &b,
                       bool result_made = false, bool suspended = false);
     void end_scope(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void leave_by_gotos(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void initialize_aggregate(Expression aggregate, codegen::gen::Value at,
                               bool extended, codegen::gen::FunctionBuilder &b);

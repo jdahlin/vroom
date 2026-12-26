@@ -3,7 +3,12 @@ body abd ~d ~c ~b ~a |1
 ~d ~c ~b ~a |2
 body n ~d ~c ~b |3
 body t ~t |4
-~i |5
+see i ~i |5
+~Sees see i ~i |5b
+~Sees see i ~i see i ~i |5c
+~Sees ~Sees see i ~i ~Sees |5d
+see i ~i |5e
+~Sees see i ~Sees ~i |5f
 body g ~g |6
 ~w body |7
 ~l body |8

@@ -95,3 +95,24 @@ struct OfBase {
 constexpr List direct({1, 2});
 constexpr List copied = List({1, 2});
 constexpr D member{List({1, 2})};
+
+/* kept until the constructor is left, not longer, whatever temporaries its
+   arguments have */
+struct V {
+    int v;
+};
+struct Kept {
+    struct R {
+        const V &v;
+    } r = {V{7}};
+    int x;
+    constexpr Kept(const int &a) : x(a + r.v.v) {}
+};
+static_assert(Kept(5).x == 12);
+constexpr Kept kept(5);
+static_assert(Kept(5).r.v.v == 7);
+struct KeptImplicitly {
+    Kept::R r = {V{7}};
+    KeptImplicitly() = default;
+};
+constexpr KeptImplicitly implicitly;

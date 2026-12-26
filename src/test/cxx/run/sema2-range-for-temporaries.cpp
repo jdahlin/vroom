@@ -32,6 +32,25 @@ Range range(const Loud &l) { return {l}; }
 Range by_default(const Loud &l = Loud('d')) { return {l}; }
 Range beside(Loud, const Loud &l) { return {l}; }
 
+/* (the arguments of a placement operator new are no temporaries either) */
+struct Placed : Range {
+    void *operator new(decltype(sizeof 0), void *at, Loud) { return at; }
+    void operator delete(void *, void *, Loud) {}
+};
+/* a goto out of the initializer ends what it leaves */
+void left(bool leaves)
+{
+    for (auto &c :
+         beside(Loud('p'), (Loud('g'), ({
+                                if (leaves)
+                                    goto out;
+                                Loud('h');
+                            }))))
+        printf("%c ", c.name);
+out:
+    printf("out ");
+}
+
 template <class T> void in_template()
 {
     for (auto &c : range('x'))
@@ -103,4 +122,12 @@ int main(int count, char **)
         printf("caught ");
     }
     printf("|11\n");
+    left(true);
+    printf("|12\n");
+    left(false);
+    printf("|13\n");
+    alignas(Placed) char place[sizeof(Placed)];
+    for (auto &c : *new (place, 'p') Placed{{Loud('x')}})
+        printf("%c ", c.name);
+    printf("|14\n");
 }

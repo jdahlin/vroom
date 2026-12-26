@@ -616,16 +616,6 @@ void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
         end_scope(mark, b);
         return;
     }
-    /* (the goto's own path would destroy the temporaries, those extended
-       too) */
-    if (!pending_gotos.empty() &&
-        pending_gotos[pending_gotos.size() - 1].mark > mark) {
-        context.not_yet(pending_gotos[pending_gotos.size() - 1].to.where(),
-                        "class.temporary",
-                        "a goto out of an initializer whose temporaries a "
-                        "reference extends");
-        failed = true;
-    }
     if (!b.is_terminated())
         for (uint32_t i = live.size(); i > mark; i--) {
             LiveObject object = live[i - 1];
@@ -634,6 +624,9 @@ void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
             Restore<Optional<uint32_t>> depth(unwinding_depth, i - 1);
             clean_up(object, b);
         }
+    /* ([stmt.dcl]/2: a goto out of the initializer leads past the scope of
+       the reference, so it destroys the extended ones too) */
+    leave_by_gotos(mark, b);
     uint32_t kept = mark;
     for (uint32_t i = mark; i < live.size(); i++)
         if (live[i].extended) {

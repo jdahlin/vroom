@@ -83,4 +83,16 @@ sema2-temporary-bound-to-member.cpp:97:13: error: constexpr variable 'member' mu
    97 | constexpr D member{List({1, 2})};
       |             ^     - read of object outside its lifetime is not allowed in a constant expression
 sema2-temporary-bound-to-member.cpp:97:19: note: read of object outside its lifetime is not allowed in a constant expression
-14 errors generated.
+sema2-temporary-bound-to-member.cpp:112:16: error: constexpr variable 'kept' must be initialized by a constant expression [dcl.constexpr]
+  112 | constexpr Kept kept(5);
+      |                ^ read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:112:16: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:113:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+  113 | static_assert(Kept(5).r.v.v == 7);
+      |               ^ read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:113:15: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:118:26: error: constexpr variable 'implicitly' must be initialized by a constant expression [dcl.constexpr]
+  118 | constexpr KeptImplicitly implicitly;
+      |                          ^ read of object outside its lifetime is not allowed in a constant expression
+sema2-temporary-bound-to-member.cpp:118:26: note: read of object outside its lifetime is not allowed in a constant expression
+17 errors generated.

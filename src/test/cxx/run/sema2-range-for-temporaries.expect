@@ -10,3 +10,6 @@ y ~y |8
 x ~x ~z |9
 x ~x |10
 x ~x caught |11
+~g ~p out |12
+~p h ~h ~g out |13
+~p x ~x |14

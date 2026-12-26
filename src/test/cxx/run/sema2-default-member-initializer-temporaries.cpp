@@ -52,8 +52,27 @@ struct Tried {
     } catch (...) {
     }
 };
+struct Sees {
+    Sees(const Holds &h) { printf("see %c ", h.loud.name); }
+    ~Sees() { printf("~Sees "); }
+};
 struct Implicit {
     Holds h = {'i'};
+    Sees later{h};
+};
+struct Defaulted {
+    Holds h = {'i'};
+    Sees later{h};
+    Defaulted() = default;
+};
+struct Derived : virtual Implicit {};
+struct Throws {
+    Throws() { throw 1; }
+};
+struct Unfinished {
+    Holds h = {'i'};
+    Sees later{h};
+    Throws last;
 };
 template <class T> struct Template {
     T h = {'g'};
@@ -79,6 +98,20 @@ struct Constant {
     constexpr Constant() : read(0) { read = r.value.v; }
 };
 static_assert(Constant().read == 7);
+struct ImplicitConstant {
+    Constant::Refers r = {Value{7}};
+    int read = r.value.v;
+};
+struct DefaultedConstant : ImplicitConstant {
+    DefaultedConstant() = default;
+};
+constexpr int read_implicitly()
+{
+    ImplicitConstant one, two[2];
+    DefaultedConstant three;
+    return one.read + two[1].read + three.read;
+}
+static_assert(read_implicitly() == 21);
 
 int main()
 {
@@ -102,6 +135,25 @@ int main()
     {
         Implicit s;
         printf("|5\n");
+    }
+    {
+        Defaulted s;
+        printf("|5b\n");
+    }
+    {
+        Implicit s[2];
+        printf("|5c\n");
+    }
+    delete new Implicit;
+    printf("|5d\n");
+    {
+        Derived s;
+        printf("|5e\n");
+    }
+    try {
+        Unfinished s;
+    } catch (int) {
+        printf("|5f\n");
     }
     {
         Template<Holds> s;

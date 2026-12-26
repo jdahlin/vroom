@@ -531,6 +531,7 @@ class Evaluator
     bool string_elements(ConstantAddress place, ArrayType array,
                          Expression literal);
     bool default_initialize(ConstantAddress place, Type type, Expression at);
+    bool end_kept_temporaries(uint32_t mark, Expression at);
     bool default_members(ConstantAddress place, Class c,
                          Optional<Function> constructor, Expression at);
     bool initialize_members(ConstantAddress place, Class c,
