@@ -483,9 +483,6 @@ void MemberRules::member_declarator(SyntaxElement member,
     SyntaxElement gnu = syntax::gnu_declarator(member);
     member = syntax::declarator_of_gnu(member);
     syntax::MemberDeclaratorParts parts{.declarator = member};
-    /* [class.mem]/1: a bit-field's attribute-specifier-seq, after its
-       identifier, appertains to it */
-    SyntaxElement own_attributes;
     VirtualSpecifiers virtuals{
         .virtual_ = flags.virtual_, .override_ = {}, .final_ = {}};
     if (!member.is_token() &&
@@ -497,7 +494,6 @@ void MemberRules::member_declarator(SyntaxElement member,
                 if (!requires_clause)
                     requires_clause = with.requires_clause();
                 virtuals.pure = SyntaxElement(with.pure_specifier());
-                own_attributes = with.attribute_specifier_seq();
                 VirtualFunctionRules(context).virt_specifiers(
                     parts.virt_specifiers, virtuals);
             },
@@ -508,8 +504,12 @@ void MemberRules::member_declarator(SyntaxElement member,
         return;
     }
     AttributeEffects own;
-    if (!attributes(context, own_attributes, AttributeSubject::DataMember,
+    /* [class.mem]/1: a bit-field's attribute-specifier-seq appertains to
+       it */
+    if (!attributes(context, parts.attributes, AttributeSubject::DataMember,
                     own) ||
+        !attributes(context, parts.attributes_after_width,
+                    AttributeSubject::DataMember, own) ||
         (!parts.bit_field && !no_effects(context, own)))
         return;
     /* [dcl.inline]/1: not on a bit-field or a non-static data member

@@ -695,6 +695,9 @@ void Mangler::dependent(Expression e)
     case DependentForm::Fold:
         fold(e);
         return;
+    /* (its operand's, "[gs] nw <expression>* _ <type> ...") */
+    case DependentForm::DeducedNew:
+        break;
     case DependentForm::VaArg:
     case DependentForm::Suspend:
     case DependentForm::GenericSelection:

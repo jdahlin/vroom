@@ -360,6 +360,8 @@ enum class DependentForm : uint8_t {
                            the last operand */
     GenericAssociation, /* operands[0] for the expression's type; `op` 1:
                            default's */
+    DeducedNew, /* [dcl.type.auto.deduct]: operands[0] the New of a type whose
+                   placeholder is deduced from a dependent initializer */
 };
 
 enum class CoroutineKeyword : uint8_t { Await, Yield, Return };

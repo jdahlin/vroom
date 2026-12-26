@@ -277,6 +277,9 @@ Substitution::dependent(Expression pattern,
             return member.failure();
         return expressions.member_expression(*member);
     }
+    /* (deduced as its operand, the New, was substituted) */
+    if (pattern.dependent_form() == DependentForm::DeducedNew)
+        return operands[0];
     if (pattern.dependent_form() == DependentForm::Suspend) {
         Optional<Expression> operand;
         if (!operands.empty())

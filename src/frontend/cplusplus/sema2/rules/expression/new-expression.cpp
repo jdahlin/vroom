@@ -310,15 +310,6 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
                                       "from {} initializer list",
                                       parts.allocated, around);
         }
-        if (clauses[0].is_type_dependent())
-            return context.not_yet(named->placeholder, "dcl.type.auto.deduct",
-                                   "a new-expression's placeholder deduced "
-                                   "from a dependent expression");
-        auto deduced = PlaceholderRules(context).deduced_type(
-            written, parts.allocated, clauses[0]);
-        if (!deduced)
-            return deduced.failure();
-        parts.allocated = deduced->completed;
     }
     return new_values(parts, placement, clauses);
 }
@@ -349,6 +340,30 @@ ExpressionRules::deduce_allocated(NewParts &parts,
     return done;
 }
 
+/* [dcl.type.auto.deduct]/2.2: a placeholder, from the one expression
+   `clauses` are (a pack expanded may be another number of them) */
+Checked
+ExpressionRules::deduce_placeholder(NewParts &parts,
+                                    const ScratchFrame<Expression> &clauses)
+{
+    if (clauses.empty())
+        return context.ill_formed(
+            parts.at, "dcl.type.auto.deduct",
+            "new expression for type '{}' requires a constructor argument",
+            parts.allocated);
+    if (clauses.size() > 1)
+        return context.ill_formed(clauses[1].where(), "dcl.type.auto.deduct",
+                                  "new expression for type '{}' contains "
+                                  "multiple constructor arguments",
+                                  parts.allocated);
+    auto deduced = PlaceholderRules(context).deduced_type(
+        parts.at, none_value, parts.allocated, clauses[0]);
+    if (!deduced)
+        return deduced.failure();
+    parts.allocated = deduced->completed;
+    return done;
+}
+
 /* a new-expression of a template, its operands kept for the instantiations */
 Expression
 ExpressionRules::new_in_template(const NewParts &parts, NewForm form,
@@ -370,8 +385,14 @@ ExpressionRules::new_in_template(const NewParts &parts, NewForm form,
         allocated = array->element();
     }
     /* [temp.dep.expr]/3: type-dependent when its type is */
-    return new (context) NewNode(parts.at, context.pointer_to(allocated), form,
-                                 kept.span(), none_value, none_value);
+    Expression made =
+        new (context) NewNode(parts.at, context.pointer_to(allocated), form,
+                              kept.span(), none_value, none_value);
+    if (!allocated.has_placeholder() || allocated.as_deduced_class())
+        return made;
+    /* (/2: ... or the new-initializer that its placeholder is deduced from) */
+    return made_dependent(parts.at, DependentForm::DeducedNew, 0,
+                          CheckedSpan<const Expression>(&made, 1), none_value);
 }
 
 /* [expr.new]/1: an object of type `allocated`, or an array of them, may be
@@ -486,6 +507,15 @@ ExpressionRules::new_values(NewParts parts,
     if (parts.allocated.as_deduced_class())
         if (Checked deduced = deduce_allocated(parts, clauses); !deduced)
             return deduced.failure();
+    if (parts.allocated.has_placeholder() &&
+        !parts.allocated.as_deduced_class()) {
+        bool known = true;
+        for (Expression clause : clauses)
+            known = known && !clause.is_type_dependent();
+        if (known)
+            if (Checked deduced = deduce_placeholder(parts, clauses); !deduced)
+                return deduced.failure();
+    }
     bool dependent = parts.allocated.is_dependent() ||
                      of_current_instantiation(parts.allocated.element_type()) ||
                      (parts.count && parts.count->is_type_dependent());

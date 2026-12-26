@@ -82,6 +82,10 @@ PRODUCTION(gnu_attributes, "gnu-scoped-attribute", "gnu-attribute")
    declarator-id), after a namespace's name */
 PRODUCTION(gnu_attributes, "attribute-specifier", "gnu-attribute-specifier")
 PRODUCTION(gnu_attributes, "decl-specifier", "gnu-attribute-specifier")
+/* after a bit-field's width */
+PRODUCTION(gnu_attributes, "member-declarator",
+           "identifier_opt attribute-specifier-seq_opt : constant-expression "
+           "gnu-attribute-specifier-seq brace-or-equal-initializer_opt")
 /* after a member's virt-specifiers */
 PRODUCTION(gnu_attributes, "virt-specifier-seq", "virt-specifier-seq gnu-attribute-specifier")
 /* MSVC's (clang's ParseMicrosoftDeclSpecs), where GCC's attributes go; the

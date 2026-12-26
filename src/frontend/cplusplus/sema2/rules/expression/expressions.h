@@ -757,6 +757,8 @@ class ExpressionRules
     /* ... its steps */
     Checked deduce_allocated(NewParts &parts,
                              const ScratchFrame<Expression> &clauses);
+    Checked deduce_placeholder(NewParts &parts,
+                               const ScratchFrame<Expression> &clauses);
     Expression new_in_template(const NewParts &parts, NewForm form,
                                const ScratchFrame<Expression> &placement,
                                const ScratchFrame<Expression> &clauses);
