@@ -762,6 +762,8 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
 /* clang: with Microsoft's extensions _alloca is __builtin_alloca, declared
    (<malloc.h>) or not, -fno-builtin too */
 CC_PRIVATE bool is_microsoft_alloca(const cc::Context *c, uint32_t id);
+/* void *(size_t), or without a prototype */
+CC_PRIVATE bool has_type_of_alloca(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
                                           size_t length,
                                           cc::AstQualifiedType result,

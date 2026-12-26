@@ -311,6 +311,10 @@ by its effect, whoever found it and however sure it is.
   `asm-shape/x64-windows-long-double-libcalls.cpp`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
+- [ ] **R24-183 The rest of `_alloca` and `alloca`.**  `p = _alloca;` compiles to a reference that no library satisfies, where
+  clang has "builtin functions must be directly called", and `int _alloca;` and C++'s `static void *_alloca(size_t)` are accepted (Microsoft's extensions);
+  an `alloca` where a variable length array is in scope is refused in C++.  *Validate:* `diag/microsoft_alloca.c`,
+  `diag/sema2-microsoft-alloca.cpp`; a `cxx/run` case with both.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.

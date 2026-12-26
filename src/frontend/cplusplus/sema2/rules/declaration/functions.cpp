@@ -23,7 +23,6 @@ static Failed exception_specification_mismatch(Context &context,
                                                SyntaxElement id,
                                                Function earlier);
 static bool is_memcpy(Context &context, Function declared);
-static bool is_alloca(Context &context, Function declared);
 
 /* [dcl.fct]/12: a declarator that is no function declarator but gives its
    declarator-id a function type (a typedef-name's, `int (f)(int)`), as the
@@ -496,8 +495,8 @@ FunctionRules::first_declared_function(const WrittenFunction &written,
             context.microsoft_layout())
             declared.mark_library_builtin(context, BuiltinId::Setjmp);
     }
-    if (is_alloca(context, declared))
-        declared.mark_library_builtin(context, BuiltinId::Alloca);
+    if (Checked checked = alloca_declared(written.meaning, declared); !checked)
+        return checked.failure();
     if (Checked merged = merge_default_arguments(context, declared,
                                                  written.meaning.parameters);
         !merged)
@@ -611,27 +610,36 @@ static bool is_memcpy(Context &context, Function declared)
 }
 
 /* [impl.clang]: <malloc.h>'s _alloca with Microsoft's extensions, mangled or
-   not, and <alloca.h>'s alloca, void *(size_t): __builtin_alloca, since no
-   library has a function of these */
-static bool is_alloca(Context &context, Function declared)
+   not, and in a GNU mode <alloca.h>'s alloca, void *(size_t):
+   __builtin_alloca, since no library has a function of these */
+Checked FunctionRules::alloca_declared(const DeclaratorMeaning &meaning,
+                                       Function declared)
 {
-    if (!declared.scope().is_global() || !declared.name().is_identifier() ||
-        declared.declared_internal())
-        return false;
+    Scope region = declared.scope();
+    bool c = Declaration(declared).has_c_language_linkage();
+    if (region.kind() != ScopeKind::Namespace || (!region.is_global() && !c) ||
+        !declared.name().is_identifier() || declared.declared_internal())
+        return done;
     size_t length = 0;
     const char *spelled = context.spelling(declared.name(), &length);
     std::string_view name(spelled, length);
-    if (!(name == "_alloca" && context.microsoft_extensions()) &&
-        !(name == "alloca" && context.c_linkage() && context.builtin_memcpy() &&
-          !context.microsoft_layout()))
-        return false;
-    ParameterList parameters = declared.parameters();
-    if (parameters.size() != 1 || parameters.variadic())
-        return false;
+    bool microsoft = name == "_alloca" && context.microsoft_extensions();
+    if (!microsoft && !(name == "alloca" && c && context.builtin_alloca() &&
+                        !context.microsoft_layout()))
+        return done;
     Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
     Type size = Type::fundamental(context.size_type());
-    return declared.return_type() == pointer &&
-           (*parameters.begin()).type.unqualified() == size;
+    ParameterList parameters = declared.parameters();
+    bool same = parameters.size() == 1 && !parameters.variadic() &&
+                declared.return_type() == pointer &&
+                (*parameters.begin()).type.unqualified() == size;
+    if (!same && microsoft && c)
+        return context.ill_formed(meaning.id, "ext:gnu_library_builtins",
+                                  "conflicting types for '{}'",
+                                  declared.name());
+    if (same)
+        declared.mark_library_builtin(context, BuiltinId::Alloca);
+    return done;
 }
 
 Checked defaults_to_the_end(Context &context, ParameterList parameters)

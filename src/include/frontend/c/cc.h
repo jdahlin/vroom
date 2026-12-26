@@ -645,6 +645,7 @@ struct
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
+    int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */

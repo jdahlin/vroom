@@ -125,6 +125,8 @@ struct ImplementationDefinedBehavior {
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin
        (no -fno-builtin or -fno-builtin-memcpy) */
     bool builtin_memcpy = true;
+    /* ... and alloca, in a GNU mode alone */
+    bool builtin_alloca = true;
     StandardEdition edition = StandardEdition::Cplusplus17;
     /* [intro.compliance]/8 extensions: GNU (-std=gnu++NN), Microsoft */
     bool gnu_extensions = true;

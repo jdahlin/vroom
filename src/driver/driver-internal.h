@@ -165,6 +165,7 @@ struct Job {
     int comments, no_line_markers;
     int dump_macros, show_includes, dump_defines, syntax_only,
         preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
+        ms_extensions, /* 0: the target's default, -1: none */
         short_wchar, strict_flex_arrays, token_hash, token_count_only,
         compare_no_cache, report_time, codegen_threads, emit_assembly,
         object_mode;

@@ -415,6 +415,10 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         auto length = static_cast<size_t>(cc::identifier_length(y->name));
         bool known = !c->o->no_builtin &&
                      !cc::library_builtin_is_disabled(c->o, name, length);
+        /* (clang: GNU's name of it, no strict mode's; one of another type is
+           the program's) */
+        if (known && length == 6 && !memcmp(name, "alloca", 6))
+            known = !c->o->strict_std && cc::has_type_of_alloca(c, y->ty);
 
         if (cc::is_microsoft_alloca(c, y->name)) {
             name = "alloca";

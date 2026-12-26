@@ -246,7 +246,10 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
         return one.failure();
     /* [ext:gnu_library_builtins]: a builtin of clang's headers is not the
        program's to define (they define some of them static) */
-    if (function->header_instruction() != X86Operation::None &&
+    bool of_microsoft = function->library_builtin() == BuiltinId::Alloca &&
+                        function->name() == context.name_of("_alloca");
+    if ((of_microsoft ||
+         function->header_instruction() != X86Operation::None) &&
         !function->declared_internal())
         return context.ill_formed(meaning->id, "ext:gnu_library_builtins",
                                   "definition of builtin function '{}'",

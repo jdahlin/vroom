@@ -1176,7 +1176,9 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
         else if (!c->o->implicit_fn)
             cc::primary_implicit_call_report(c, id, loc);
         if (cc::identifier_length(id) == 6 &&
-            !memcmp(cc::identifier_string(id), "alloca", 6)) {
+            !memcmp(cc::identifier_string(id), "alloca", 6) &&
+            !c->o->strict_std && !c->o->no_builtin &&
+            !cc::library_builtin_is_disabled(c->o, "alloca", 6)) {
             /* clang: an implicitly declared library builtin is the builtin */
             uint32_t bid =
                 port::intern_find("__builtin_alloca", 16,

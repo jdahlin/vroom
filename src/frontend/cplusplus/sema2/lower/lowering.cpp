@@ -2101,7 +2101,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             return *made;
         if (e.called().library_builtin() == BuiltinId::VaStart)
             return microsoft_list_start(e, b);
-        if (e.called().library_builtin() == BuiltinId::Alloca)
+        /* (an asm label, any declaration's, names a function of the
+           program's) */
+        if (e.called().library_builtin() == BuiltinId::Alloca &&
+            !e.called().symbol_attributes().asm_label)
             return stack_space(e, expression(e.argument(0), b), b);
         if (!into)
             if (auto made = library_copy(e, b))
