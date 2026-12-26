@@ -347,6 +347,11 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.entry = a + 2;
             continue;
         }
+        /* (where a shared input's own dependencies would be searched for:
+           they are not read, as in lld, which ignores the option) */
+        if (LD_ARGUMENT_VALUE("-rpath-link") ||
+            LD_ARGUMENT_VALUE("--rpath-link"))
+            continue;
         if ((v = LD_ARGUMENT_VALUE("-rpath")) ||
             (v = LD_ARGUMENT_VALUE("--rpath"))) {
             if (ctx->options.rpath) {
