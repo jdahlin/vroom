@@ -30,11 +30,11 @@ compare within a row or a table, not between attempts.
    writes by trapping them (`mprotect`, soft-dirty bits) and patched tables one by one; a new
    member that was not added to the sharing list was a silent miscompile.  That is the
    reason to decide the next attempt now, while `sema2/`'s tables are still few.
-6. **Recommended:** rebuild the shared prefix on sema2 as a frozen base read in place by
-   threads, with the stop between prefix and file at a top-level declaration, the include
-   check from the start, and system headers first.  Then the trie of prefixes for cold
-   builds.  Per-header units that compose stay the end state and are not the next step.
-   Section 6.
+6. **Recommended:** rebuild the shared prefix on sema2: the stop between prefix and file at
+   a top-level declaration, a fork per file first, the include check from the start, system
+   headers first; threads over a frozen base only if the fork's numbers ask for it.
+   Per-header units that compose stay the end state and are not the next step.  Section 7;
+   the steps are [PLAN-header-sharing.md](PLAN-header-sharing.md).
 
 ## 2. What there is to share
 
@@ -360,9 +360,11 @@ The difference is that here they can be counted in one file.
 
 **Recommended: C, built so that B's check and D follow, in this order.**
 
-1. **Lowering by use** (row 9).  Independent of sharing, measurable today on a file with an
-   empty `main` after `#include <vector>`, and the first thing that scaled with the prefix in
-   every earlier attempt.
+1. **Lowering by use** (row 9).  *Measured afterwards and dropped* (PLAN-header-sharing.md,
+   HS0): lowering, code and the object of a file that uses nothing of ten large headers are
+   0.26 % of its instructions, the walk itself 0.01 %.  sema2 already emits inline functions
+   where they are used, which was the first analysis' cost.  What is left of this step is
+   one measurement after the stop exists (HS2).
 2. **The stop** (row 1): `flush_through` at a top-level declaration, driven first by
    `-include`, so that "analysed up to here" is a state the driver can name.  Byte-identical
    objects with and without the stop is the test.  This is also what PLAN-sema2.md wants for
@@ -379,10 +381,15 @@ The difference is that here they can be counted in one file.
    project context, and where early instantiation is allowed).
 6. Then D, and only with numbers from 4 and 5 the question of E.
 
-Not recommended now: B alone, because it would be the third time the fork is built and
-removed; E first, because it failed by replay and its loading design needs row 10 and
-build-wide identifiers before the first measurement; F, until someone needs PCH speed
-without vbuild.
+Not recommended now: E first, because it failed by replay and its loading design needs
+row 10 and build-wide identifiers before the first measurement; F, until someone needs PCH
+speed without vbuild.
+
+**Revised the same day**, when the order was planned with simplicity as the rule
+([PLAN-header-sharing.md](PLAN-header-sharing.md)): B comes before step 3.  The fork needs
+no change to `Storage`, proves the stop, the include check and vbuild's choice of headers
+on sema2, and is the reference that a threaded version is tested against, as it was in
+attempt 10.  Step 3 is then a decision taken with B's numbers (HS6), not a prerequisite.
 
 If step 3 is judged too large for what sema2 still has to finish, the honest alternative is
 A plus deleting the leftovers, not B.
