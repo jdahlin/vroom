@@ -271,8 +271,10 @@ void with_vectors(const PassingRules &rules, const Field *fields,
 
 /* SysV 3.2.3, 16 bytes with a long double, the fields in declaration order,
    which the merging depends on: INTEGER with X87 or X87UP is INTEGER, either
-   with SSE is MEMORY.  False: in memory */
-bool with_x87(const Field *fields, uint32_t count, Passing &out)
+   with SSE is MEMORY.  X87 before INTEGER, padding in the integer's record, is
+   in memory as an argument but in rax and rdx as a result ([impl.clang], GCC
+   too).  False: in memory */
+bool with_x87(const Field *fields, uint32_t count, bool result, Passing &out)
 {
     enum class Merged : uint8_t { None, Integer, Sse, X87, Memory };
     std::array<Merged, 2> merged = {Merged::None, Merged::None};
@@ -302,9 +304,11 @@ bool with_x87(const Field *fields, uint32_t count, Passing &out)
                 here = Merged::Memory;
         }
     }
-    if (merged[0] != merged[1] || merged[0] == Merged::Memory)
+    bool x87_first = merged[0] == Merged::X87 && merged[1] == Merged::Integer;
+    if (merged[0] == Merged::Memory ||
+        (merged[0] != merged[1] && !(result && x87_first)))
         return false;
-    if (merged[0] == Merged::Integer)
+    if (merged[1] == Merged::Integer)
         out = general_registers(out.size, out.align);
     return true;
 }
@@ -510,7 +514,7 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
     if (x87) {
         /* SysV 3.2.3: nothing but one long double (or a union of them) is
            class X87 as it is */
-        if (of.size == 16 && with_x87(fields, count, out) &&
+        if (of.size == 16 && with_x87(fields, count, result, out) &&
             out.kind == memory.kind)
             out = extended(Extended::X87, result);
         return true;

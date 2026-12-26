@@ -847,10 +847,12 @@ static uint32_t virbuild_group_unnamed(const WalkArgument *a)
 
 /* SysV: a result classified in memory that comes back in registers: an x87
    long double (or a record of one, a complex long double) in st(0) (and
-   st(1)), or a vector split into xmm registers */
+   st(1)), a union of one with an integer in its second eightbyte alone in rax
+   and rdx, or a vector split into xmm registers */
 bool virbuild_result_in_registers(const WalkArgument *r)
 {
-    return r->is_x87 || (r->is_in_memory && r->split_register_bytes);
+    return r->is_x87 || r->is_x87_then_integer ||
+           (r->is_in_memory && r->split_register_bytes);
 }
 
 /* ... as VIR's v128 pieces of 16 bytes each (an x87 value's the lowering
@@ -865,6 +867,14 @@ void virbuild_register_result(WalkArgument *r)
             static_cast<uint8_t>(r->size / r->split_register_bytes);
         for (auto &piece_class : r->classes)
             piece_class = WalkArgumentSse;
+        return;
+    }
+    if (r->is_x87_then_integer) {
+        r->is_in_memory = false;
+        r->is_record = true;
+        r->eightbyte_count = 2;
+        for (auto &piece_class : r->classes)
+            piece_class = WalkArgumentInteger;
         return;
     }
     if (!r->is_x87)

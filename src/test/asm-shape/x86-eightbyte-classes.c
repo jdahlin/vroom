@@ -14,6 +14,11 @@
  * TEXT: after_words: movl\s+%edx, %eax
  * TEXT: second_word: movq\s+%rsi, %rax
  * TEXT: after_int128: movl\s+%edx, %eax
+ * TEXT: returned_union: movq\s+%rdi, %rdx
+ * TEXT: returned_first: movl\s+%edi, %edx
+ * TEXT: returned_held: movq\s+%rdi, %rdx
+ * TEXT: received: movq\s+%rdx, %rax
+ * NO-TEXT: union_in_memory: %rsi
  */
 struct padded { int : 5; long a; };
 struct padded_double { int : 5; double a; };
@@ -26,3 +31,11 @@ struct padded returned(long a) { struct padded x; x.a = a; return x; }
 int after_words(union words x, int k) { return k; }
 long second_word(union words x) { return x.b[1]; }
 int after_int128(union int128 x, int k) { return k; }
+union padded_words { struct padded q; long double k; };
+union words_first { long double k; struct { long : 40; int a; } q; };
+struct holds_padded { union padded_words u; };
+union padded_words returned_union(long a) { union padded_words x; x.q.a = a; return x; }
+union words_first returned_first(int a) { union words_first x; x.q.a = a; return x; }
+struct holds_padded returned_held(long a) { struct holds_padded x; x.u.q.a = a; return x; }
+long received(union padded_words (*f)(void)) { return f().q.a; }
+long union_in_memory(union padded_words x, long k) { return x.q.a + k; }

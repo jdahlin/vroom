@@ -398,6 +398,7 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
     }
     if (cls[0] == X64AbiClassX87 || cls[1] == X64AbiClassX87Up) {
         a->is_in_memory = true;
+        a->is_x87_then_integer = cls[1] == X64AbiClassInteger;
         return;
     }
     /* An orphan SSEUP eightbyte (e.g. vector/integer union) is SSE. */

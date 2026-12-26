@@ -69,7 +69,8 @@ Template:
 - **Reduced**: `struct { int : 5; long a; }` (clang: one register, or the second word of its place on the stack; C gave the padding a
   register too, as GCC does, C++ read the first word), C++: `union { long double a; long b[2]; }` (two general registers, vcc memory).
 - **Root cause**: VIR's group had no way to say that its only piece is the second word; C++ put any other member beside a long double
-  in memory, where INTEGER wins over X87.
+  in memory, where INTEGER wins over X87.  `union { struct { int : 5; long a; } q; long double k; }` is X87 and
+  INTEGER: in memory as an argument, but clang and GCC return it in `rax` and `rdx`.
 - **Why nothing caught it**: the abi suites build both sides with vcc, and have no unnamed bit-field alone in an eightbyte.
 - **Fix and test**: the commit that adds this entry; `asm-shape/x86-eightbyte-classes.{c,cpp}`, `cxx/run/x86-eightbyte-classes.cpp`,
   `vcc/padding_eightbyte.c`.
