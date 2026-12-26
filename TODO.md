@@ -23,6 +23,10 @@ From building and running them, and from the review of that change; each was tri
 - [ ] **C++: `sizeof` of an array of 2^59 bytes or more, and `&a[i]` in a constant expression for an array over 4 GiB.**
 - [ ] **C++: `int * [[gnu::weak]] p` is refused**, where clang warns that the attribute is ignored.
 - [ ] **vasm: `b = a`, references to `b`, then `b = c`** is a redefinition, where MC assigns again.
+- [ ] **sema2: memcpy between `void *` in a constant expression** keeps the types converted to `void *` by address, not by
+  pointer: with `constexpr const void *gp = &g.k;` and another conversion of the same address in the evaluation a copy is
+  refused, or one too long accepted.  A class with a const member is refused ("modification of object of const-qualified type");
+  a copy from a volatile object is accepted.  Clang does neither.
 - [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
 - [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.

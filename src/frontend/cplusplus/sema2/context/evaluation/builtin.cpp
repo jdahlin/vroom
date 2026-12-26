@@ -531,7 +531,9 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
         auto by = static_cast<uint32_t>(moved * step);
         ConstantAddress there = to.address().moved(by);
         ConstantAddress here = from.address().moved(by);
-        if (element.as_class()) {
+        /* (a vector or a complex value is more than a scalar holds) */
+        if (element.as_class() || element.atomic_value().as_vector() ||
+            element.atomic_value().as_complex()) {
             if (!copy(there, here, element, call))
                 return {};
             continue;

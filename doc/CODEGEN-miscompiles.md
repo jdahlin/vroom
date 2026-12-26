@@ -65,6 +65,18 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
+- **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
+  more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-memcpy-vectors.cpp`; found by review of the copies through `void *`.
+- **Root cause**: `Evaluator::copied_bytes` copied everything but classes as a scalar, which holds two words, and the second one is
+  only read for the arithmetic types.
+- **Why nothing caught it**: the tests of memcpy had integers, classes and arrays of them.
+- **Fix and test**: vectors and complex values are copied as classes are, by their bytes (`Evaluator::copy`).  The test has six lane
+  types at 8 to 64 bytes, complex values, and scalars of two words.
+- **Class**: a value wider than what carries it, cut without a message.
+- **Structure**: only what fits a `ConstantValue` is loaded as one.
+
 ### 2026-12-26 C++: a constant initializer with memcpy between pointers to void is run at start-up
 - **Symptom**: `int early = late; int late = f();`, where `f` copies through two `void *`, gave `early` 0; it is `late`'s value.  The
   same cause refused `constexpr int v = f();`.  All levels and targets.
