@@ -17,6 +17,7 @@
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
 #include "collector.h"
+#include "frontend/builtin-fold.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -63,8 +64,8 @@ struct ConsistencyContext {
     char *scratch = nullptr;
     common::vector<Row> rows;
     common::vector<Sample> samples;
-    common::vector<char *>
-        cxx_only_folds; /* VFOLD_CXX rows of builtin-fold.inc */
+    common::vector<const char *>
+        cxx_only_folds; /* VFOLD_CXX rows of builtin-fold.h */
 };
 
 ConsistencyContext consistency;
@@ -1308,32 +1309,9 @@ int run_consistency(const Host &h, const Options &o)
         if (sample_build(consistency.rows[i], i, &s))
             consistency.samples.push_back(s);
     }
-    char *fold_path =
-        text_format("%s/src/include/frontend/builtin-fold.inc", h.source_root);
-    size_t fold_length = 0;
-    char *fold_text = file_text(fold_path, &fold_length);
-    if (!fold_text) {
-        fprintf(stderr, "cannot read %s\n", fold_path);
-        return 1;
-    }
-    for (char *line = fold_text; line && *line;) {
-        char *eol = strchr(line, '\n');
-        char *next = nullptr;
-        if (eol) {
-            *eol = 0;
-            next = eol + 1;
-        }
-        if (!strncmp(line, "BUILTIN_FOLD(\"", 14) &&
-            strstr(line, "VFOLD_CXX)")) {
-            char *name = line + 14;
-            char *end = strchr(name, '"');
-            if (end) {
-                *end = 0;
-                consistency.cxx_only_folds.push_back(name);
-            }
-        }
-        line = next;
-    }
+    for (const VfoldRow &row : vfold_spelling_rows)
+        if (row.languages == VFOLD_CXX)
+            consistency.cxx_only_folds.push_back(row.name);
     Collector collector;
     collector.test("arm64");
     collector.test("x86_64");

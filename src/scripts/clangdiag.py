@@ -463,8 +463,8 @@ def main():
     if a[0] == 'names':
         out = a[1] if len(a) > 1 else f'{R}/src/diag/clang-diagnostic-names.tsv'
         esc = lambda t: t.replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n')
-        keep = set(re.findall(r'^DID\((\w+),', open(f'{R}/src/diag/diagnostic-ids.inc').read(), re.M))
-        lines = [f'# clang {os.environ.get("CLANG_TD_VERSION") or clang_version()}: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.inc (src/scripts/clangdiag.py names; escapes \\ \\t \\n)']
+        keep = set(re.findall(r'^    \{\.name = "(\w+)",', open(f'{R}/src/diag/diagnostic-ids.h').read(), re.M))
+        lines = [f'# clang {os.environ.get("CLANG_TD_VERSION") or clang_version()}: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.h (src/scripts/clangdiag.py names; escapes \\ \\t \\n)']
         for n in sorted(diags, key=lambda x: x.encode()):
             r = diags[n]
             if n.startswith(':') or not r['text'] or (r['bucket'] != 'c' and n not in keep):

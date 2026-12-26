@@ -17,14 +17,7 @@
 #include "common/hash-table.h"
 #include "common/span.h"
 
-struct SysReg {
-    const char *name;
-    uint16_t enc;
-    uint8_t rw;
-};
-static const auto sysregs = std::to_array<const SysReg>({
-#include "../a64sysreg.inc"
-});
+#include "../a64sysreg.h"
 
 static int lc_cmp(const char *a, size_t n, const char *b)
 {
@@ -68,10 +61,11 @@ static port::Once sysreg_index_once = PORT_ONCE_INIT;
 
 static void sysreg_index_build()
 {
-    for (uint32_t i = 0; i < std::size(sysregs); i++)
-        sysreg_index.insert(common::hash_spelling_caseless(
-                                sysregs[i].name, strlen(sysregs[i].name)),
-                            i);
+    for (uint32_t i = 0; i < std::size(as::sysregs); i++)
+        sysreg_index.insert(
+            common::hash_spelling_caseless(as::sysregs[i].name,
+                                           strlen(as::sysregs[i].name)),
+            i);
 }
 
 int a64_sysreg(const char *name, size_t len, int write)
@@ -80,9 +74,9 @@ int a64_sysreg(const char *name, size_t len, int write)
     port::once(&sysreg_index_once, sysreg_index_build);
     uint32_t at = sysreg_index.find(
         common::hash_spelling_caseless(name, len),
-        [&](uint32_t i) { return !lc_cmp(name, len, sysregs[i].name); });
+        [&](uint32_t i) { return !lc_cmp(name, len, as::sysregs[i].name); });
     if (at != common::no_index)
-        return sysregs[at].enc;
+        return as::sysregs[at].enc;
     /* generic S<op0>_<op1>_C<n>_C<m>_<op2> */
     if (len >= 11 && (name[0] == 's' || name[0] == 'S')) {
         std::array<int, 5> f;

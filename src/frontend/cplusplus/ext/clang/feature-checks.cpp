@@ -25,9 +25,11 @@
  * __has_include, #ifdef sees each as a defined macro.
  */
 #include <array>
+#include <string_view>
 #include <stdio.h>
 
 #include "../../cplusplus-internal.h"
+#include "feature-checks.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/print.h"
@@ -39,35 +41,28 @@ namespace cplusplus
 static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length);
 
-/* ---- the answers, from clang once (feature-checks.inc) ---------------- */
+/* ---- the answers, from clang once (feature-checks.h) ------------------ */
 
 namespace
 {
 
-enum class CheckKind : uint8_t {
-    Attribute,
-    Builtin,
-    CAttribute,
-    ConstexprBuiltin,
-    CppAttribute,
-    DeclspecAttribute,
-    Extension,
-    Feature
-};
+/* a before b, or the same kind and operand: the order answer() bisects by */
+constexpr bool check_not_after(const FeatureCheck &a, const FeatureCheck &b)
+{
+    if (a.kind != b.kind)
+        return a.kind < b.kind;
+    return std::string_view(a.operand) <= std::string_view(b.operand);
+}
 
-struct FeatureCheck {
-    CheckKind kind;
-    const char *operand;
-    int64_t value;
-    uint64_t variants;
-};
-
-constexpr auto feature_checks = std::to_array<FeatureCheck>({
-#define FEATURE_CHECK(kind, operand, value, variants)                          \
-    {CheckKind::kind, operand, value, variants},
-#include "../../parser/ext/clang/feature-checks.inc"
-#undef FEATURE_CHECK
-});
+constexpr bool feature_checks_sorted()
+{
+    for (size_t i = 1; i < feature_checks.size(); i++)
+        if (!check_not_after(feature_checks[i - 1], feature_checks[i]))
+            return false;
+    return true;
+}
+static_assert(feature_checks_sorted(),
+              "feature-checks.h's rows are sorted by kind and operand");
 
 /* the variant bit of predefined-macros.inc's mode */
 uint64_t check_variant(const ImplementationDefinedBehavior &b)

@@ -1,7 +1,7 @@
 /*
  * The instruction forms a suite's sources cover: the (op, type, flags) triples of the VIR units its dumps contain.
  * --coverage FILE (with -j 1) makes vir-roundtrip and vir-run-check write the sources that add a triple no earlier
- * source has, as the text of their corpus .inc files; the suites then run just those (--full: every source).
+ * source has, as the rows of their corpus headers (vir-roundtrip-corpus-*.h, vir-run-check-corpus-darwin.h); the suites then run just those (--full: every source).
  */
 #ifndef VTEST_VIR_COVERAGE_H
 #define VTEST_VIR_COVERAGE_H
@@ -16,7 +16,7 @@ namespace vtest_suite
 {
 
 /* --coverage FILE (with -j 1): instead of judging, record which sources add an (op, type, flags) triple that
-   no earlier source has, and write them as vir-roundtrip-corpus.inc's text.  The suite itself runs that corpus
+   no earlier source has, and write them as the rows of the suite's corpus header.  The suite itself runs that corpus
    (--full: every source) */
 struct Coverage {
     std::array<uint64_t, 1 << 16> seen = {}; /* sorted */

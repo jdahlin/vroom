@@ -36,7 +36,7 @@ static lex::File files[NFILE];
 static bool present[NFILE];
 static int devnull, print;	/* FUZZ_PP_PRINT=1: tokens and diagnostics to stderr */
 
-/* a few predefines in the style of ppdata-predef.inc (small: <built-in> is immortal) */
+/* a few predefines in the style of driver/predef-data.h (small: <built-in> is immortal) */
 static const char predef[] =
 	"#define __STDC__ 1\n"
 	"#define __STDC_VERSION__ 201112L\n"

@@ -4,7 +4,9 @@
  * parts of the grammar that are not written yet (doc/PLAN-cxx-parse.md).
  */
 #include <array>
+#include <string_view>
 #include "../cplusplus-internal.h"
+#include "../lexer/keyword.h"
 
 namespace cplusplus
 {
@@ -12,29 +14,12 @@ namespace cplusplus
 namespace
 {
 
-/* the lexer's keyword table, in its order (keyword.cpp's
-   keyword_descriptions: the same rows), for finding a spelling's entry at
-   compile time */
-constexpr auto lexer_keywords = std::to_array<const char *>({
-#define KEYWORD(spelling, clang_name, flags) spelling,
-#include "../lexer/keyword.inc"
-#undef KEYWORD
-});
-
-/* a and b are the same string */
-consteval bool same_spelling(const char *a, const char *b)
+/* the entry of the lexer's keyword table (lexer/keyword.h) spelled so, -1 if
+   none: found at compile time */
+consteval int keyword_entry(std::string_view spelling)
 {
-    for (; *a == *b; a++, b++)
-        if (*a == '\0')
-            return true;
-    return false;
-}
-
-/* the entry of the lexer's table spelled so, -1 if none */
-consteval int keyword_entry(const char *spelling)
-{
-    for (size_t i = 0; i < lexer_keywords.size(); i++)
-        if (same_spelling(lexer_keywords[i], spelling))
+    for (size_t i = 0; i < keyword_descriptions.size(); i++)
+        if (keyword_descriptions[i].spelling == spelling)
             return static_cast<int>(i);
     return -1;
 }
@@ -91,7 +76,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     /* the standard's rows whatever the extensions, found at compile time;
        a later row of the same spelling wins, as the rows' order says */
     static constexpr auto standard_kinds = [] {
-        std::array<StandardKeyword, lexer_keywords.size()> kinds = {};
+        std::array<StandardKeyword, keyword_descriptions.size()> kinds = {};
         for (StandardKeyword &k : kinds)
             k = StandardKeyword::Extension;
         for (const Named &n : standard)
@@ -103,9 +88,6 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     static constexpr auto own_entries = keyword_entries(owns);
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     size_t size = standard_kinds.size();
-    /* (keyword.cpp's table is made from the same rows) */
-    if (static_cast<size_t>(keyword_table_size()) != size)
-        VBUG("the parser's and the lexer's keyword tables differ");
     keyword_kinds.resize(size);
     extension_kinds.resize(size);
     for (size_t i = 0; i < size; i++) {

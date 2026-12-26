@@ -25,8 +25,8 @@ TARGETS = (
     'x86_64-linux-gnu', 'x86_64-w64-mingw32',
 )
 SNAPSHOT_ROW = re.compile(
-    r'(?:\{\s*"__has_(?:constexpr_)?builtin",\s*|'
-    r'FEATURE_CHECK\((?:constexpr_)?builtin,\s*)"([A-Za-z_]\w*)"'
+    r'(?:\{\s*\.q="__has_(?:constexpr_)?builtin",\s*\.name=|'
+    r'\{\.kind = CheckKind::(?:Constexpr)?Builtin, \.operand = )"([A-Za-z_]\w*)"'
 )
 ENUMERATOR = re.compile(r'^\s*BI([A-Za-z_]\w*),\s*$', re.MULTILINE)
 
@@ -37,8 +37,8 @@ CLANG_TABLES = (
 
 
 def candidates(include_dirs):
-    snapshots = sorted((ROOT / 'src/frontend/pp').glob('ppdata*.inc'))
-    snapshots.append(ROOT / 'src/frontend/cplusplus/parser/ext/clang/feature-checks.inc')
+    snapshots = sorted((ROOT / 'src/frontend/pp').glob('ppdata*.h'))
+    snapshots.append(ROOT / 'src/frontend/cplusplus/ext/clang/feature-checks.h')
     names = set()
     sources = []
     for path in snapshots:
