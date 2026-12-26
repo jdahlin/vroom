@@ -2,7 +2,7 @@
 //% flags -fvir-cxx=only
 // the builtins of codegen/builtins.list: floating classification (long double too), the constants,
 // integers (clz, ctz, bswap, overflow), the generic and _n atomics, fences, lock-free queries,
-// launder, assume, expect; clang's library builtins (libbuiltins.inc); a constexpr enumeration constant
+// launder, assume, expect; clang's library builtins (libbuiltins.h); a constexpr enumeration constant
 enum class order : int { relaxed, acquire = 2 };
 inline constexpr order order_acquire = order::acquire;
 int as_int(order o) { return (int)o; }

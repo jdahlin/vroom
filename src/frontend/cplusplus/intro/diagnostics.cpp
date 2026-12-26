@@ -8,7 +8,7 @@
  * programs that use such extensions that are ill-formed according to this
  * document."
  *
- * The messages are clang's, word for word (diagnostic-messages.inc,
+ * The messages are clang's, word for word (diagnostic-messages.h,
  * generated from its Diagnostic*.td), so that clang's tests and our harnesses
  * can compare them; how severe each one is follows clang's command line
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
@@ -28,19 +28,10 @@ namespace cplusplus
 namespace
 {
 
-struct DiagnosticDescription : DiagnosticNature {
-    const char *name;
-    const char *format;
-};
-
-constexpr EnumArray<DiagnosticId, DiagnosticDescription> descriptions = {{
-#define DIAGNOSTIC(name, text, class, mapping, group, format)                  \
-    {{DiagnosticClass::class, DefaultMapping::mapping, group}, text, format},
-#include "frontend/cplusplus/diagnostic-messages.inc"
-#include "frontend/cplusplus/parser-messages.inc"
-#include "frontend/cplusplus/analysis-messages.inc"
-#undef DIAGNOSTIC
-}};
+const DiagnosticDescription &description(DiagnosticId id)
+{
+    return diagnostic_descriptions[std::to_underlying(id)];
+}
 
 Optional<const DiagnosticGroupDescription &> find_group(const char *name,
                                                         size_t length)
@@ -88,7 +79,7 @@ bool diagnostic_group_exists(const char *name)
 
 const char *diagnostic_group(DiagnosticId id)
 {
-    return descriptions[id].group;
+    return description(id).nature.group;
 }
 
 bool DiagnosticOptions::parse(const char *argument)
@@ -122,7 +113,7 @@ bool DiagnosticOptions::parse(const char *argument)
 
 DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
 {
-    return severity(descriptions[id], group_outcome[id]);
+    return severity(description(id).nature, group_outcome[id]);
 }
 
 DiagnosticSeverity DiagnosticOptions::severity(const DiagnosticNature &d,
@@ -280,7 +271,7 @@ DiagnosticSeverity DiagnosticConsumer::severity_now(DiagnosticId id) const
     if (severity_found_at[id] == mappings_version)
         return severity_found[id];
     DiagnosticSeverity severity =
-        mapped_severity(descriptions[id], options.severity(id), mappings);
+        mapped_severity(description(id).nature, options.severity(id), mappings);
     severity_found_at[id] = mappings_version;
     severity_found[id] = severity;
     return severity;
@@ -302,7 +293,8 @@ DiagnosticSeverity DiagnosticConsumer::severity_at_token(DiagnosticId id,
         return severity_now(id);
     OwnedArray<GroupMapping> replayed;
     mappings_at(token, replayed);
-    return mapped_severity(descriptions[id], options.severity(id), replayed);
+    return mapped_severity(description(id).nature, options.severity(id),
+                           replayed);
 }
 
 DiagnosticSeverity
@@ -389,7 +381,7 @@ bool DiagnosticConsumer::system_header_suppressed(DiagnosticId id,
     /* #warning is ShowInSystemHeader in clang's DiagnosticLexKinds.td */
     if (id == DiagnosticId::PpHashWarning)
         return false;
-    DiagnosticClass dclass = descriptions[id].kind;
+    DiagnosticClass dclass = description(id).nature.kind;
     if (dclass != DiagnosticClass::Warning &&
         dclass != DiagnosticClass::Extension &&
         dclass != DiagnosticClass::ExtensionWarning)
@@ -531,7 +523,7 @@ static void format_into(const DiagnosticMessage &message, const char *f,
 
 void diagnostic_text(const DiagnosticMessage &message, common::Buffer *out)
 {
-    const char *f = descriptions[message.id].format;
+    const char *f = description(message.id).format;
     format_into(message, f, f + strlen(f), out);
 }
 

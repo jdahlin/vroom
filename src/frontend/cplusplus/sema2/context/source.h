@@ -109,7 +109,7 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
-    /* what the edition of -std= has (language-features.inc) */
+    /* what the edition of -std= has (language-features.h) */
     bool has(LanguageFeature feature) const
     {
         return tokens.files.behavior.has(feature);

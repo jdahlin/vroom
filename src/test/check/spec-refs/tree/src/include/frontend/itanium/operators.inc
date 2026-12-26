@@ -1,1 +1,0 @@
-ITANIUM_OPERATOR(PLUS, "pl")

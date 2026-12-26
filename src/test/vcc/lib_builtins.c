@@ -1,5 +1,5 @@
 /* __builtin_X of a library function vcc has no code for: declared with
-   clang's prototype (cc/libbuiltins.inc, generated from clang), a call to X
+   clang's prototype (frontend/c/libbuiltins.h, from clang), a call to X
    (TODO.md tier 3, builtins) */
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,37 +1,18 @@
 /*
  * diff.cpp: [diff] Compatibility: what changed between editions, so that the
  * front end can ask for a named change instead of comparing years.  The table
- * is language-features.inc.
+ * is language-features.h.
  */
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
 {
 
-namespace
-{
-
-struct LanguageFeatureDescription {
-    const char *name;
-    StandardEdition since;
-    StandardEdition until; /* never: still in the language */
-    const char *reference;
-};
-
-constexpr EnumArray<LanguageFeature, LanguageFeatureDescription>
-    language_features = {{
-#define LANGUAGE_FEATURE(name, text, since, until, reference)                  \
-    {text, StandardEdition::since, StandardEdition::until, reference},
-#include "frontend/cplusplus/language-features.inc"
-#undef LANGUAGE_FEATURE
-    }};
-
-} // namespace
-
 /* whether the edition in effect has the feature */
 bool ImplementationDefinedBehavior::has(LanguageFeature feature) const
 {
-    const LanguageFeatureDescription &f = language_features[feature];
+    const LanguageFeatureDescription &f =
+        language_features[std::to_underlying(feature)];
     return edition >= f.since && edition < f.until;
 }
 

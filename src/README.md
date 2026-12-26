@@ -140,7 +140,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).
 - `arch/a64/`: arm64: instructions in GNU as syntax (`as/parse.cpp`:
-  registers, `.req`, operands, literal pools), the encoder (`as/enc.cpp`,
+  registers, `.req`, operands, literal pools), the encoder (`as/enc.cpp`, the SVE
+  forms in `as/sve.cpp`, what the two share in `as/enc-internal.h`;
   `include/arch/a64/a64.h`), system registers (`a64sysreg.h`),
   relocation types (`include/arch/a64/reloc.h`), fixups (`obj/fixup.cpp`: in place or a
   relocation, as LLVM MC), the linker's relocation scan, relocation

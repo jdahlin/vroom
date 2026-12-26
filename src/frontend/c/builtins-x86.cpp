@@ -205,7 +205,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
     return cc::conversion_apply(c, value, i);
 }
 
-/* a builtin of frontend/x86-stencil-names.inc: as above, its code the
+/* a builtin of frontend/x86-stencil-names.h: as above, its code the
    stencil of its row */
 CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
                                               const cc::Builtin *b,

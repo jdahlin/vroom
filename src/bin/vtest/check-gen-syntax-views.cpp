@@ -536,6 +536,40 @@ void macro_rows(const char *text, const char *macro,
     }
 }
 
+/* the rows of a table of TEXT, the lines that start with PREFIX after their indentation
+   ({.keyword = StandardKeyword::): each as NAME, "SPELLING", its enumerator and its .spelling */
+void table_rows(const char *text, const char *prefix,
+                common::vector<char *> *rows)
+{
+    size_t pl = strlen(prefix);
+    for (const char *p = text; *p;) {
+        const char *e = strchr(p, '\n');
+        size_t n = strlen(p);
+        if (e)
+            n = static_cast<size_t>(e - p);
+        const char *q = p;
+        while (*q == ' ')
+            q++;
+        if (!strncmp(q, prefix, pl)) {
+            const char *name = q + pl;
+            const char *z = name;
+            while (is_word(*z))
+                z++;
+            const char *spelling = strstr(z, ".spelling = \"");
+            if (spelling && spelling < p + n) {
+                spelling += strlen(".spelling = ");
+                const char *close = strchr(spelling + 1, '"');
+                rows->push_back(vtest_suite::text_format(
+                    "%.*s, %.*s", static_cast<int>(z - name), name,
+                    static_cast<int>(close + 1 - spelling), spelling));
+            }
+        }
+        if (!e)
+            break;
+        p = e + 1;
+    }
+}
+
 /* NAME, "SPELLING" at the start of ROW: the spelling, or null (the regex \w+, "([^"]+)") */
 char *row_spelling(const char *row, char **name)
 {
@@ -860,10 +894,10 @@ int run_syntax_views(Context &c)
     extras(syntax_h, &extra);
     char *extension_keywords_text = read_text(
         c, "src/frontend/cplusplus/parser/ext/extension-keywords.inc");
-    char *operators_text = read_text(
-        c, "src/include/frontend/cplusplus/operator-or-punctuator.inc");
+    char *operators_text =
+        read_text(c, "src/include/frontend/cplusplus/operator-or-punctuator.h");
     char *keywords_text =
-        read_text(c, "src/include/frontend/cplusplus/keywords.inc");
+        read_text(c, "src/include/frontend/cplusplus/keywords.h");
     if (!extension_keywords_text || !operators_text || !keywords_text)
         return 1;
     {
@@ -877,7 +911,7 @@ int run_syntax_views(Context &c)
     }
     {
         common::vector<char *> r;
-        macro_rows(operators_text, "PREPROCESSING_OP_OR_PUNC", &r);
+        table_rows(operators_text, "{.op = PreprocessingOpOrPunc::", &r);
         for (int i = 0; i < std::ssize(r); i++) {
             char *name = nullptr;
             char *s = row_spelling(r[i], &name);
@@ -895,7 +929,7 @@ int run_syntax_views(Context &c)
             }
         }
         common::vector<char *> k;
-        macro_rows(keywords_text, "STANDARD_KEYWORD", &k);
+        table_rows(keywords_text, "{.keyword = StandardKeyword::", &k);
         for (int i = 0; i < std::ssize(k); i++) {
             char *name = nullptr;
             char *s = row_spelling(k[i], &name);

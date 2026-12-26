@@ -872,9 +872,9 @@ def sema2_x86_rows(reader):
     generate_x86, the stencils and the registry's own"""
     signatures = dict(re.findall(
         r'X86_INSTRUCTION\("(\w+)", "([^"]*)"', generate_x86(reader)))
-    names = (SRC / 'include/frontend/x86-stencil-names.inc').read_text()
-    signatures |= {'__builtin_' + name: signature_ for name, signature_ in
-                   re.findall(r'X86_STENCIL\("(\w+)", "([^"]*)"', names)}
+    names = (SRC / 'include/frontend/x86-stencil-names.h').read_text()
+    signatures |= dict(re.findall(
+        r'\{\.name="(__builtin_\w+)",\.signature="([^"]*)"\}', names))
     registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
     signatures |= dict(re.findall(
         r'\.name = "(__builtin_ia32_\w+)",[^{}]*?\.sig = "([^"]*)"', registry))

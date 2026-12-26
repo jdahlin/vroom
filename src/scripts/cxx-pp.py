@@ -180,9 +180,12 @@ def lex_diagnostics(used_only=False):
     used = set()
     for path in glob.glob(os.path.join(FRONTEND, '**', '*.cpp'), recursive=True):
         used.update(re.findall(r'DiagnosticId::(\w+)', open(path).read()))
-    inc = open(os.path.join(FRONTEND, '../../include/frontend/cplusplus/diagnostic-messages.inc')).read()
+    text = open(os.path.join(FRONTEND, '../../include/frontend/cplusplus/diagnostic-messages.h')).read()
+    # clang's rows: the second part between these comments (the first is the enumerators)
+    rows = text.split("/* clang's diagnostics: ")[2].split("/* end of clang's diagnostics */")[0]
     out = []
-    for m in re.finditer(r'^DIAGNOSTIC\((\w+), "\w+", (\w+), \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
+    for m in re.finditer(r'^    \{\.id = DiagnosticId::(\w+), \.name = "\w+", \.nature = \{\.kind = DiagnosticClass::(\w+), '
+                         r'\.mapping = DefaultMapping::\w+, \.group = "[^"]*"\}, \.format = "((?:[^"\\]|\\.)*)"\},$', rows, re.M):
         if m.group(2) == 'Note' or (used_only and m.group(1) not in used):
             continue
         fmt = bytes(m.group(3), 'utf-8').decode('unicode_escape')

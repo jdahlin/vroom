@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+#include <array>
 #include <utility>
 
 namespace cplusplus
@@ -42,6 +43,21 @@ consteval EnumArray<E, T> enum_table(const T (&rows)[N])
     for (size_t i = 0; i < N; i++)
         table.elements[i] = rows[i];
     return table;
+}
+
+/* whether a table declared next to its enumeration has one row per
+   enumerator of E, row i naming enumerator i in `member`: what a
+   static_assert asks, so that the two lists cannot drift */
+template <typename E, typename Row, size_t N>
+consteval bool rows_follow_enumerators(const std::array<Row, N> &rows,
+                                       E Row::*member)
+{
+    if (N != enum_count<E>)
+        return false;
+    for (size_t i = 0; i < N; i++)
+        if (static_cast<size_t>(rows[i].*member) != i)
+            return false;
+    return true;
 }
 
 } // namespace cplusplus
