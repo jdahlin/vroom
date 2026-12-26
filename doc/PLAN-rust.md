@@ -296,7 +296,9 @@ type if it holds for all it is made of, unless an impl says so or `impl !A` deni
 
 What only a nightly rustc has, as rustc's own tests use it, asks for its
 `#![feature]` where it is written, compiled or not (`gates.cpp`, E0658).  The
-library's own unstable items do not ask yet, nor do `offset_of!` of an enum,
+library's own unstable items ask for theirs (`stability.cpp`), and an unstable method
+is passed over when there is another; 1.49's library is not asked, since it has not
+promised what the language of today uses.  Not asked yet: `offset_of!` of an enum,
 arbitrary `self` types and some attributes.  There are: `macro` items, trait aliases, `auto trait` and negative impls,
 `const trait`, `extern type`, `super let` and `pin!`, `try` blocks, `do yeet`,
 `x.match { }`, `box p`, `deref!(p)` and the patterns of `deref_patterns`,

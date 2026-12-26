@@ -265,12 +265,19 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                    const Environment &in)
 {
     OwnedArray<Type *> arguments;
-    for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++)
+    for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++) {
+        const Location at = s.arguments[i]->at;
+        if (of[i].unstable && unit.is_of_library(of[i].at) &&
+            !unit.is_of_library(at))
+            unit.gate(*unit.root, at, unit.written(of[i].unstable),
+                      unit.joined("use of unstable library feature `",
+                                  unit.written(of[i].unstable), "`"));
         arguments.append(
             convert_argument(*s.arguments[i], of[i], in,
                              constant_kind(of[i], of,
                                            {.items = arguments.data(),
                                             .count = arguments.size()})));
+    }
     bool left_out = !s.has_arguments && in.allows_unknown;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {

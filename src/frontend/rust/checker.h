@@ -128,6 +128,10 @@ class Checker
     Type *own_opened_type(const Type *opaque);
     /* a method is looked for: what an opaque type is stays open */
     bool is_probing = false;
+    bool is_passed_over(const Function &f);
+    void require_field(Location at, const char *code, const Variant &v,
+                       const FieldSyntax &field);
+    bool takes_unstable = false, passed_over = false;
     bool opens_types() const
     {
         return !hidden.empty();

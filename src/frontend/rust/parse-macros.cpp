@@ -353,6 +353,7 @@ void Parser::macro_definition(const Attributes &given)
     m->before = textual;
     m->name = identifier();
     m->is_exported = given.is_exported;
+    m->allowed = given.allowed;
     if (!opens(current.kind)) {
         fail("{");
         return;
@@ -1046,6 +1047,8 @@ bool Parser::enter_call(const Path &name, Stream &outside)
         return enter_file(name, false, outside);
     if (!m)
         m = called_macro(name);
+    if (m && !matching && !failed)
+        unit.require_stable(*scope, name.at, *m);
     return m && expand(*m, name, outside);
 }
 

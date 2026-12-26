@@ -356,6 +356,8 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             r.in = d->submodule;
         r.next++;
     }
+    if (reports)
+        check_stable(path, r, namespace_at(r.next - 1, segments, n));
     return r;
 }
 
@@ -570,21 +572,33 @@ void Collector::impl(Impl *i)
     for (Function *f : i->functions) {
         bool declared = false;
         for (const Function *wanted : i->trait->functions)
-            declared = declared || wanted->name == f->name;
+            if (wanted->name == f->name) {
+                declared = true;
+                unit.require_stable(*i->module, f->at, wanted->at,
+                                    *i->trait->module);
+            }
         if (!declared)
             undeclared(*i, "E0407", "method", f->at, f->name);
     }
     for (const Alias *a : i->types) {
         bool declared = false;
         for (const Alias *wanted : i->trait->types)
-            declared = declared || wanted->name == a->name;
+            if (wanted->name == a->name) {
+                declared = true;
+                unit.require_stable(*i->module, a->at, wanted->at,
+                                    *i->trait->module);
+            }
         if (!declared)
             undeclared(*i, "E0437", "type", a->at, a->name);
     }
     for (const Constant *c : i->constants) {
         bool declared = false;
         for (const Constant *wanted : i->trait->constants)
-            declared = declared || wanted->name == c->name;
+            if (wanted->name == c->name) {
+                declared = true;
+                unit.require_stable(*i->module, c->at, wanted->at,
+                                    *i->trait->module);
+            }
         if (!declared)
             undeclared(*i, "E0438", "const", c->at, c->name);
     }

@@ -87,6 +87,9 @@ Type *Checker::use_constant(Expression *e, Type *definition)
 Type *Checker::use_variant(Expression *e, Variant *v, Type *of)
 {
     e->variant = v;
+    if (!e->path->is_made)
+        unit.require_stable(*environment.module, e->path->at, v->at,
+                            *v->adt->module);
     if (v->shape == Variant::Shape::Named)
         unit.error(e->at, "E0533",
                    "expected value, found struct variant `%.*s`",
@@ -165,6 +168,26 @@ void Checker::require_visible(Location at, const char *code, const char *what,
         unit.error(at, code, "this %s is private", what);
 }
 
+/* `at` names v's field */
+void Checker::require_field(Location at, const char *code, const Variant &v,
+                            const FieldSyntax &field)
+{
+    require_visible(at, code, "field", field.name, field.visibility);
+    if (sees(environment.module, field.visibility))
+        unit.require_stable(*environment.module, at, field.at, *v.adt->module);
+}
+
+/* f, which a method call or a path A::f may mean, is not stable: only where
+   nothing that is has the name is it meant */
+bool Checker::is_passed_over(const Function &f)
+{
+    if (takes_unstable ||
+        !unit.is_withheld(*environment.module, f.at, *f.module))
+        return false;
+    passed_over = true;
+    return true;
+}
+
 /* the function s names of a T by its bounds, which come before the traits that
    all types have (reference.expressions.method.candidate-search) */
 Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
@@ -176,7 +199,7 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
             continue;
-        if (!f->trait)
+        if (!f->trait || is_passed_over(*f))
             continue;
         TraitRef bound = program.open_ref(*f->trait, parameter);
         const Bound *by = nullptr;
@@ -212,6 +235,8 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
                 private_method = f;
                 continue;
             }
+            if (is_passed_over(*f))
+                continue;
             chosen = f;
             chosen_arguments = arguments;
             if (!may_have_twin(*f->impl))
@@ -255,7 +280,8 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             f->trait == program.into_iterator_trait && was_borrowed(of))
             continue;
         TraitRef wanted = program.open_ref(*f->trait, of);
-        if (program.satisfies(wanted, true) == Match::None)
+        if (program.satisfies(wanted, true) == Match::None ||
+            is_passed_over(*f))
             continue;
         if (!program.is_in_scope(*f->trait, environment)) {
             out_of_scope = f->trait;
@@ -284,13 +310,21 @@ Type *Checker::check_trait_item(Expression *e, const TraitRef &from)
 {
     const PathSegment &last = e->path->last();
     for (Function *f : from.trait->functions)
-        if (f->name == last.name)
+        if (f->name == last.name) {
+            if (!e->path->is_made)
+                unit.require_stable(*environment.module, e->path->at, f->at,
+                                    *from.trait->module);
             return instance_of(f, from.arguments, last);
+        }
     for (const Constant *c : from.trait->constants)
-        if (c->name == last.name)
+        if (c->name == last.name) {
+            if (!e->path->is_made)
+                unit.require_stable(*environment.module, e->path->at, c->at,
+                                    *from.trait->module);
             return use_constant(
                 e, program.constant_definition(c->function, from.arguments,
                                                last, environment));
+        }
     unit.error(last.at, "E0576", "cannot find `%.*s` in trait `%.*s`",
                unit.length_of(last.name), unit.text_of(last.name),
                unit.length_of(from.trait->name),
@@ -374,9 +408,22 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         return constant.type;
     }
     private_method = nullptr;
-    if (!of->is(Type::Kind::Unknown))
-        if (Type *found = find_associated(written, last, SelfMode::Any))
+    if (!of->is(Type::Kind::Unknown)) {
+        passed_over = false;
+        Type *found = find_associated(written, last, SelfMode::Any);
+        if (!found && passed_over) {
+            takes_unstable = true;
+            found = find_associated(written, last, SelfMode::Any);
+            takes_unstable = false;
+        }
+        if (found) {
+            const Function &f = *found->function;
+            if (!path.is_made)
+                unit.require_stable(*environment.module, path.at, f.at,
+                                    *f.module);
             return found;
+        }
+    }
     if (private_method) {
         require_visible(last.at, "E0624", "function", last.name,
                         private_method->visibility);
@@ -948,7 +995,16 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     /* (a type that this body is to say has the methods of its bounds) */
     if (!is_open || of->unknown != Type::Unknown::Any) {
         is_probing = true;
+        passed_over = false;
         found = find_method(e, written);
+        if (!found && passed_over) {
+            without_implicit(e->left);
+            e->peeled = 0;
+            e->borrows = e->borrows_mutable = e->unsizes = false;
+            takes_unstable = true;
+            found = find_method(e, written);
+            takes_unstable = false;
+        }
         is_probing = false;
     }
     if (!found || (is_open && found->function->impl)) {
@@ -968,6 +1024,8 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
         return types.unknown();
     }
     e->callee = found;
+    unit.require_stable(*environment.module, e->at, found->function->at,
+                        *found->function->module);
     if (found->function->trait && found->function->trait == program.drop_trait)
         unit.error(e->at, "E0040", "explicit use of destructor method");
     if (found->function->is_unsafe)

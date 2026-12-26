@@ -101,8 +101,10 @@ void Parser::returns_coroutine(Function *f, OwnedArray<TypeSyntax *> &found)
         result->kind = TypeSyntax::Kind::Tuple;
         result->at = f->at;
     }
-    const TypeBinding is{
-        .name = unit.intern(binding), .at = result->at, .type = result};
+    const TypeBinding is{.name = unit.intern(binding),
+                         .at = result->at,
+                         .type = result,
+                         .is_made = true};
     Path *path =
         library_path(result->at, common::vspan(names.data(), names.size()));
     path->is_made = true;

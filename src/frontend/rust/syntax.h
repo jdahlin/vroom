@@ -418,6 +418,7 @@ struct TypeBinding {
     List<TypeSyntax *> arguments; /* of LendingIterator<Item<T> = U> */
     List<Lifetime> lifetimes;
     TypeSyntax *type = nullptr;
+    bool is_made = false; /* it is not written so: Fn(A) -> B */
 };
 
 struct PathSegment {
@@ -469,6 +470,8 @@ struct Generic {
     List<Path *> bounds;
     List<Lifetime> outlives;
     TypeSyntax *standard = nullptr;
+    /* the feature that giving it a type asks for (stability.h) */
+    Name unstable;
     TypeSyntax *constant = nullptr; /* a const parameter's type */
     bool may_be_unsized = false;    /* ?Sized */
     bool is_implicit = false;       /* a parameter's `impl A` */

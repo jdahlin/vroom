@@ -526,6 +526,7 @@ Path *Parser::library_path(Location at,
     p->at = at;
     p->scope = scope;
     p->macro_crate = unit.core;
+    p->is_made = true;
     OwnedArray<PathSegment> segments;
     segments.append({.name = unit.intern("crate"), .at = at});
     for (const char *name : names)

@@ -812,6 +812,8 @@ uint64_t Program::offset_of(const FieldOffset &e, const Environment &in)
         if (v && in.module && !sees(in.module, v->fields[field].visibility))
             unit.error(part->at, "E0616", "field `%.*s` is private",
                        unit.length_of(part->name), unit.text_of(part->name));
+        if (v)
+            unit.require_stable(part->at, v->fields[field].at, *v->adt->module);
         const FieldLayout &at = layout_of(t).variants[variant][field];
         offset += at.offset;
         t = types.resolve(at.type, false);

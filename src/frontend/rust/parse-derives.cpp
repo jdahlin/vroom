@@ -362,8 +362,10 @@ void Parser::written_items(const OwnedArray<uint8_t> &text, Location at)
     go_to(0);
     expansions++;
     const uint32_t before = unit.impls.size();
+    is_deriving = true;
     while (!this->at(TokenKind::End))
         attributed_item();
+    is_deriving = false;
     for (uint32_t n = before; n < unit.impls.size(); n++)
         unit.impls[n]->is_derived = true;
     leave(outside);

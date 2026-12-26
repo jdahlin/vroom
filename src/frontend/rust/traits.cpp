@@ -1007,6 +1007,7 @@ Type *Program::associated_type(const TraitRef &from, const PathSegment &s,
     if (!own)
         return nullptr;
     const Alias &declared = *alias_in(*own.trait, s.name);
+    unit.require_stable(s.at, declared.at, *own.trait->module);
     return associated_type(
         own,
         {.name = s.name, .arguments = arguments_of(s, declared.generics, in)});
@@ -1017,6 +1018,9 @@ Associated Program::associated(const TraitRef &from, const TypeBinding &binding,
 {
     Associated made{.name = binding.name};
     const TraitRef own = declaring(from, binding.name);
+    if (own && !binding.is_made)
+        unit.require_stable(binding.at, alias_in(*own.trait, binding.name)->at,
+                            *own.trait->module);
     if (!own || binding.arguments.empty())
         return made;
     const PathSegment s{.name = binding.name,

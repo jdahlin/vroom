@@ -820,8 +820,7 @@ Type *Checker::check_field(Expression *e)
             if (!names_field(v, i, *e))
                 continue;
             e->field = i;
-            require_visible(e->at, "E0616", "field", v.fields[i].name,
-                            v.fields[i].visibility);
+            require_field(e->at, "E0616", v, v.fields[i]);
             if (t->adt->is_union && !e->is_assigned)
                 require_unsafe(e->at, "access to union field");
             return program.field_type(t, v, i);
@@ -1096,8 +1095,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             unit.error(f.at, "E0062", "field `%.*s` specified more than once",
                        unit.length_of(f.name), unit.text_of(f.name));
         given[at] = true;
-        require_visible(f.at, "E0451", "field", f.name,
-                        v.fields[at].visibility);
+        require_field(f.at, "E0451", v, v.fields[at]);
         demand(f.value, program.field_type(t, v, at));
     }
     open_values.resize(open_values.size() - 1);

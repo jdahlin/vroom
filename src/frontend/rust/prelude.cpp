@@ -1970,6 +1970,7 @@ pub mod ops {
     #[lang = "coroutine_state"]
     pub enum CoroutineState<Y, R> { Yielded(Y), Complete(R) }
     #[lang = "coroutine"]
+    #[unstable(feature = "coroutine_trait", issue = "43122")]
     pub trait Coroutine<R = ()> {
         type Yield;
         type Return;

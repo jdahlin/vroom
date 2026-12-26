@@ -380,8 +380,10 @@ void Parser::function_arguments(PathSegment &s)
     tuple->elements = unit.pool.list(parameters);
     if (take(TokenKind::Arrow))
         returned = type();
-    TypeBinding binding{
-        .name = unit.intern("Output"), .at = returned->at, .type = returned};
+    TypeBinding binding{.name = unit.intern("Output"),
+                        .at = returned->at,
+                        .type = returned,
+                        .is_made = true};
     s.has_arguments = s.is_parenthesized = true;
     s.arguments = unit.pool.list(&tuple, 1);
     s.bindings = unit.pool.list(&binding, 1);
@@ -629,6 +631,8 @@ Path *Parser::path(bool in_expression)
         expect(TokenKind::PathSeparator);
     } else {
         p->is_global = take(TokenKind::PathSeparator);
+        /* (::core::marker::ConstParamTy_) */
+        p->is_made = p->is_global && is_deriving;
     }
     const Path *around = leading;
     do {

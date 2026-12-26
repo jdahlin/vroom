@@ -129,6 +129,9 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
             for (Variant &v : of->adt->variants)
                 if (v.name == last.name) {
                     type = given_arguments(of, last);
+                    if (!path.is_made)
+                        unit.require_stable(*environment.module, path.at, v.at,
+                                            *v.adt->module);
                     if (n == Namespace::Value &&
                         v.shape != Variant::Shape::Named &&
                         is_open_to(*environment.module, *v.adt, v.is_open))
@@ -372,8 +375,7 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                            unit.length_of(f.name), unit.text_of(f.name));
             given[f.position] = true;
             const FieldSyntax &field = v.fields[f.position];
-            require_visible(f.at, "E0451", "field", field.name,
-                            field.visibility);
+            require_field(f.at, "E0451", v, field);
             check_pattern(f.pattern, program.field_type(of, v, f.position),
                           mode);
             continue;

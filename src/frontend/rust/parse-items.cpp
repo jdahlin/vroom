@@ -631,12 +631,50 @@ void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
     while (last > first && (tokens[last].at.expansion != from.expansion ||
                             tokens[last].at.at < from.at))
         last--;
+    if (given.has_stability)
+        unit.stable_ranges.append({.expansion = from.expansion,
+                                   .from = from.at,
+                                   .to = tokens[last].at.at,
+                                   .is = given.stability});
     for (LintRange r : given.levels) {
         r.expansion = from.expansion;
         r.from = from.at;
         r.to = tokens[last].at.at;
         unit.lint_ranges.append(r);
     }
+}
+
+/* (feature = "a", issue = "1", implied_by = "b") */
+void Parser::stability(Attributes &given, bool is_stable)
+{
+    given.has_stability = true;
+    if (!at(TokenKind::LeftParenthesis))
+        return;
+    const uint32_t end = closing(position);
+    bool is_soft = false;
+    Stability is{.is_allowed_through = given.stability.is_allowed_through};
+    for (uint32_t n = position + 1; n < end; n++) {
+        const Token &t = tokens[n];
+        if (t.kind != TokenKind::Identifier)
+            continue;
+        is_soft = is_soft || unit.is_named(t.name, "soft");
+        const bool is_feature = unit.is_named(t.name, "feature");
+        if (!is_feature && !unit.is_named(t.name, "implied_by"))
+            continue;
+        while (n < end && tokens[n].kind != TokenKind::String)
+            n++;
+        if (n == end)
+            break;
+        const Name named = unit.intern(Unit::string_of(tokens[n]));
+        if (is_feature)
+            is.feature = named;
+        else
+            is.implied_by = named;
+    }
+    if (is_stable || is_soft)
+        is.feature = is.implied_by = {};
+    given.stability = is;
+    skip_attribute_arguments();
 }
 
 /* the last token of the item, statement, field or arm that is next: a `;`, a
@@ -771,6 +809,20 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "rustc_intrinsic")) {
         given.is_intrinsic = true;
+    } else if (unit.is_named(name, "stable") ||
+               unit.is_named(name, "unstable")) {
+        stability(given, unit.is_named(name, "stable"));
+    } else if (unit.is_named(name, "allow_internal_unstable")) {
+        OwnedArray<Name> allowed;
+        const uint32_t end = tokens.count;
+        for (uint32_t n = position; n < end && !closes(tokens[n].kind); n++)
+            if (tokens[n].kind == TokenKind::Identifier)
+                allowed.append(tokens[n].name);
+        given.allowed = unit.pool.list(allowed);
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "rustc_allowed_through_unstable_modules")) {
+        given.stability.is_allowed_through = true;
+        skip_attribute_arguments();
     } else if (const LintLevelName *level = lint_level_named(unit, name)) {
         lint_level(given, level->level);
     } else if (unit.is_named(name, "feature")) {
@@ -930,7 +982,8 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::RightParenthesis);
 }
 
-Attributes Parser::attributes()
+/* is_parameter: a generic one's, which keeps what is said of it itself */
+Attributes Parser::attributes(bool is_parameter)
 {
     Attributes given;
     clauses = {};
@@ -951,7 +1004,7 @@ Attributes Parser::attributes()
                 by.to = position;
             }
     }
-    if (!given.levels.empty())
+    if ((!given.levels.empty() || given.has_stability) && !is_parameter)
         keep_levels(given, given.begins, item_end());
     refuse_unknown(given);
     given.is_test = given.is_test && !given.is_left_out;
@@ -1021,7 +1074,9 @@ void Parser::inner_attributes(Attributes &given)
         attribute(given);
         expect(TokenKind::RightBracket);
     }
-    if (!given.levels.empty()) {
+    if (given.has_stability && !scope->parent)
+        scope->at = tokens[first].at;
+    if (!given.levels.empty() || given.has_stability) {
         uint32_t last = first;
         while (tokens[last].kind != TokenKind::End &&
                !closes(tokens[last].kind))
@@ -1585,7 +1640,7 @@ Generics Parser::generics()
     if (!take(TokenKind::Less))
         return {};
     while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
-        const Attributes given = attributes();
+        const Attributes given = attributes(true);
         const bool is_pointee = given.is_pointee;
         if (at(TokenKind::Lifetime)) {
             const Lifetime named = lifetime();
@@ -1616,6 +1671,7 @@ Generics Parser::generics()
             Generic g{.may_be_unsized = scope->root()->has_no_implicit_bounds};
             g.at = current.at;
             g.is_pointee = is_pointee;
+            g.unstable = given.stability.feature;
             g.may_dangle = given.may_dangle;
             g.name = identifier();
             if (take(TokenKind::Colon)) {

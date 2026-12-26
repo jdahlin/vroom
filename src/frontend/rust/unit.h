@@ -13,6 +13,7 @@
 #include "common/attributes.h"
 #include "common/string-index.h"
 #include "lints.h"
+#include "stability.h"
 #include "syntax.h"
 
 namespace rust
@@ -230,6 +231,24 @@ class Unit
     std::string_view joined(std::string_view before, std::string_view name,
                             std::string_view after);
     void report_gates();
+    /* ---- what is not stable (stability.cpp) ---- */
+    OwnedArray<StableRange> stable_ranges;
+    std::string_view written(Name name) const
+    {
+        return {text_of(name), static_cast<size_t>(length_of(name))};
+    }
+    bool is_withheld(const Module &user, Location at, const Module &in);
+    /* ... is an error at `use` */
+    void require_stable(const Module &user, Location use, Location at,
+                        const Module &in);
+    /* ... of the program's crate */
+    void require_stable(Location use, Location at, const Module &in)
+    {
+        if (!is_of_library(use))
+            require_stable(*root, use, at, in);
+    }
+    void require_stable(const Module &user, Location use, const MacroRules &m);
+    void check_stable(const Path &path, const Resolved &r, Namespace n);
     /* ---- lints (lints.cpp) ---- */
     OwnedArray<LintRange> lint_ranges;
     OwnedArray<FoundLint> found_lints;
@@ -358,6 +377,11 @@ class Unit
 
     void report(Location at, const char *code, const char *format,
                 va_list arguments);
+    bool is_not_for(const Module &user, const Stability *is) const;
+    void refuse_unstable(const Module &user, Location use, Name feature);
+    const Stability *stability_at(Location at);
+    const Stability *stability_of(Location at, const Module *in);
+    size_t sorted_stable_ranges = 0;
     struct Reported {
         Location at;
         const char *code = nullptr;

@@ -92,6 +92,7 @@ struct MacroRules {
        (reference.macros-by-example.scope.textual) */
     const MacroRules *before = nullptr;
     List<MacroRule> rules;
+    List<Name> allowed; /* unstable features its text may use */
     bool is_exported = false;
     bool is_item = false; /* `macro name`, and no macro_rules! */
 };

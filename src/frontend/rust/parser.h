@@ -28,6 +28,10 @@ struct AttributeMacro {
 };
 
 struct Attributes {
+    /* #[stable], #[unstable] */
+    bool has_stability = false;
+    Stability stability;
+    List<Name> allowed;        /* #[allow_internal_unstable(a, b)] */
     bool is_default = false;   /* #[default] */
     bool is_intrinsic = false; /* #[rustc_intrinsic]: core's */
     /* the symbol of an item that is called name, null if its path makes it */
@@ -204,7 +208,7 @@ class Parser
     bool at_box() const;
 
     /* ---- items ---- */
-    Attributes attributes();
+    Attributes attributes(bool is_parameter = false);
     void refuse_unknown(const Attributes &given);
     bool at_function() const;
     void misplaced_test();
@@ -231,6 +235,7 @@ class Parser
     void inner_attributes(Attributes &given);
     void lint_level(Attributes &given, LintLevel level);
     /* the levels are for the tokens from first to last */
+    void stability(Attributes &given, bool is_stable);
     void keep_levels(const Attributes &given, uint32_t first, uint32_t last);
     uint32_t item_end() const;
     bool configuration();
@@ -494,6 +499,8 @@ class Parser
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
     /* the calls this is in what they became of */
+    /* what is read is written for a #[derive(...)] */
+    bool is_deriving = false;
     uint32_t expansions = 0;
     /* the body being read is a function's of core: Block::refused */
     /* a pattern_type! that is never 0 was read */
