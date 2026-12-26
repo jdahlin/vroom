@@ -280,7 +280,7 @@ void Mangler::constant(const Type &t)
     }
     Bits value = integer_wrapped(TypeTable::bits_of(t), *t.element);
     type(t.element);
-    if (t.element->is_signed && static_cast<__int128>(value) < 0) {
+    if (t.element->is_signed && static_cast<SignedBits>(value) < 0) {
         out.push_back('n');
         value = Bits{0} - value;
     }

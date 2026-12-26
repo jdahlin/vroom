@@ -66,8 +66,8 @@ static constexpr auto on_demand = std::to_array<Vendored>({
 static common::VspanRange<const Vendored> crates_of(const Sources &sources)
 {
     if (sources.is_newer)
-        return {newer_vendored.begin(), newer_vendored.end()};
-    return {vendored.begin(), vendored.end()};
+        return newer_vendored;
+    return vendored;
 }
 
 static const char *file_of(Unit &unit, const Sources &sources,

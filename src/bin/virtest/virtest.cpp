@@ -604,8 +604,11 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
     return true;
 }
 
+namespace
+{
+
 /* f, canonical, without its suspends; what its frame is, as a comment */
-static bool split(const vir::Unit *u, vir::Function *f, common::Buffer *report)
+bool split(const vir::Unit *u, vir::Function *f, common::Buffer *report)
 {
     vir::CoroutineFrame frame{.size = 4, .align = 4};
     if (!vir::coroutine_split(f, frame))
@@ -616,6 +619,8 @@ static bool split(const vir::Unit *u, vir::Function *f, common::Buffer *report)
         frame.align);
     return true;
 }
+
+} // namespace
 
 /* the lines of a verifier report, each with `after PASS: ` inserted after its location (`@f bN.I: `) */
 static void report_after(common::Buffer *dst, const char *pass,

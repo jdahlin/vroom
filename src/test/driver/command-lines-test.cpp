@@ -415,8 +415,8 @@ int main(int argc, char **argv)
     port::path_make_directory(directory); /* (it may be there) */
     write_text("a.c", "int in_a(void) { return 1; }\n");
     write_text("b.c", "int in_b(void) { return 2; }\n");
-    write_text("r.txt", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
-    write_text("r.rs", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("r.txt", "#[unsafe(no_mangle)]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("r.rs", "#[unsafe(no_mangle)]\npub fn in_r() {}\nfn main() {}\n");
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     several_inputs();
