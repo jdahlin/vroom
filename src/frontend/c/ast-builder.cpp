@@ -347,7 +347,7 @@ static uint32_t ast_builder_identifier(cc::Context *c, const char *name,
     padded = static_cast<char *>(cc::heap_allocate(c, length + 17));
     memcpy(padded, name, length);
     memset(padded + length, 0, 17);
-    return common::intern_copy(padded, length);
+    return port::intern_copy(padded, length);
 }
 
 uint32_t ast_builder_symbol(cc::Unit *unit, int kind, const char *name,

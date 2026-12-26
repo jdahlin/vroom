@@ -19,6 +19,7 @@
 #include "driver/options-help.h"
 #include "driver-internal.h"
 #include "ld/usage.h"
+#include "port/fd.h"
 
 namespace driver
 {

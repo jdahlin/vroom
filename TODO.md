@@ -292,7 +292,8 @@ by its effect, whoever found it and however sure it is.
   function's `thread_local` guard differ where cl takes an initializer for dynamic that is not, as `(int)sizeof(T3)+(true?1:mk(1))`
   and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
   A `__ptr32` pointer has cl's size and name, and code that reads, writes or converts one is refused; C defines the word
-  away (`driver/predef.cpp`), so its size is wrong there.  Overloads that differ in an `enable_if` alone are refused.
+  away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
+  built in, so a program that calls one does not link.  Overloads that differ in an `enable_if` alone are refused.
   In `runtime/seh-handler.c`: `__uncaught_exceptions()` stays one too high once a foreign exception (an access violation)
   has left a destructor that ran during unwinding, and an object rethrown with `throw;` that only a `__except` then
   catches is never destroyed (cl's is).
@@ -684,6 +685,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `v++ --target=arm64-apple-macos -std=c++20 -O0 -S`; aarch64-linux-gnu has them.  A destructor's cleanup on the
   exceptional path is missing too.  Until Darwin has exception tables, such a function has to be refused.
   Validate: that refusal, or the program run on macOS.
+
+- **`_Atomic` arguments clang passes by accident of its lowering** (review of #1690): C, `ms_abi`: a whole `_Atomic` record is
+  spread over one position per member in clang (`_Atomic(struct { int a, b; })` takes `rcx` and `rdx`, the next argument is in
+  `r8`), one position here (`x64w_classify`).  C++ refuses, on System V, an `_Atomic` vector of up to 4 bytes or of
+  `__int128` as an argument or result; as an argument also one of 8 bytes (clang: 16 bytes of the stack once the registers
+  run out) and one of several registers (clang splits it there)
+  (`PassingRules::atomic_vector`).  C has no `_Atomic` vectors, and refuses `va_arg` of `struct { v4 a; }`; C++ refuses
+  `va_arg` of an `_Atomic` vector.
+  *Validate:* each side compiled by clang, linked with the other by vcc.
 
 ## Tier 3: features general C needs
 

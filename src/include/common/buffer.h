@@ -7,7 +7,7 @@
  * 4096 bytes on the first append.  vbuffer_release gives the storage back.
  *
  * What happens when an append cannot be made (out of memory, a fixed buffer
- * full, a write error) is the buffer's flags:
+ * full) is the buffer's flags:
  *   (none)           the job fails (common/fail.h: vout_of_memory, vjob_fail):
  *                    for code that cannot continue without the bytes
  *   VBUFFER_STICKY   `failed` is set and every later append does nothing and
@@ -18,9 +18,6 @@
  * Orthogonal to it, where the bytes live:
  *   VBUFFER_FIXED    the storage is the caller's (vbuffer_fixed): the buffer
  *                    never grows, an append that does not fit fails
- *   VBUFFER_FD       the storage is the caller's and is written to fd when the
- *                    next append does not fit, and by vbuffer_flush
- *                    (vbuffer_fd); a write error fails
  *   VBUFFER_INLINE   the storage is the caller's until an append does not fit
  *                    (vbuffer_inline): the bytes then move to the heap and the
  *                    flag is cleared.  For a buffer that is usually short and
@@ -28,6 +25,8 @@
  *                    bytes.  Its owner frees b.p only when the flag is clear
  *
  * Fields keep short names (p, n, cap): they are read at about 500 sites.
+ *
+ * port::file_write_all (port/file.h) writes one out.
  *
  * The appends of the code generator's hot path are in text-buffer.h: numbers and
  * names, and no NUL after the bytes.  vtest --check buffers: there is no other
@@ -47,20 +46,18 @@
 
 #include <type_traits>
 
-#include "port/file.h"
 #include "common/attributes.h"
 #include "common/fail.h"
 
 namespace common
 {
 
-enum { VbufferSticky = 1, VbufferFixed = 2, VbufferFd = 4, VbufferInline = 8 };
+enum { VbufferSticky = 1, VbufferFixed = 2, VbufferInline = 4 };
 #define VBUFFER_STICKY_INIT {.flags = common::VbufferSticky}
 
 struct Buffer {
     char *p;
     size_t n, cap; /* bytes used (without the NUL), bytes of storage */
-    int fd;        /* VBUFFER_FD: where the bytes go */
     unsigned char flags;
     bool
         failed; /* an append failed (VBUFFER_STICKY: later appends do nothing) */
@@ -73,7 +70,6 @@ static inline VNONNULL(1, 2) void buffer_fixed(common::Buffer *b, char *storage,
     b->p = storage;
     b->n = 0;
     b->cap = size;
-    b->fd = -1;
     b->flags = common::VbufferFixed;
     b->failed = false;
     storage[0] = 0;
@@ -86,19 +82,9 @@ static inline VNONNULL(1, 2) void buffer_inline(common::Buffer *b,
     b->p = storage;
     b->n = 0;
     b->cap = size;
-    b->fd = -1;
     b->flags = common::VbufferInline;
     b->failed = false;
     storage[0] = 0;
-}
-
-/* the same, flushed to fd whenever the next append does not fit */
-static inline VNONNULL(1, 2) void buffer_fd(common::Buffer *b, char *storage,
-                                            size_t size, int fd)
-{
-    common::buffer_fixed(b, storage, size);
-    b->fd = fd;
-    b->flags |= common::VbufferFd;
 }
 
 /* vbuffer_fail and vbuffer_make_room are the out-of-line slow paths: static,
@@ -117,35 +103,12 @@ buffer_fail(common::Buffer *b, const char *what, bool with_errno)
     common::job_fail(what);
 }
 
-/* write the bytes out (VBUFFER_FD); a write error fails the buffer */
-static inline void buffer_flush(common::Buffer *b)
-{
-    if (b->failed || !(b->flags & common::VbufferFd))
-        return;
-    if (!port::file_write_all(b->fd, b->p, b->n)) {
-        common::buffer_fail(b, "write error", true);
-        return;
-    }
-    b->n = 0;
-    b->p[0] = 0;
-}
-
-/* make room for `extra` more bytes and the NUL (it flushes, grows by doubling, or fails: see the flags) */
+/* make room for `extra` more bytes and the NUL (it grows by doubling, or fails: see the flags) */
 VNOINLINE VUNUSED static bool buffer_make_room(common::Buffer *b, size_t extra)
 {
     size_t cap = 0;
     char *p = nullptr;
 
-    if (b->flags & common::VbufferFd) {
-        common::buffer_flush(b);
-        if (b->failed)
-            return false;
-        if (extra + 1 <= b->cap)
-            return true;
-        common::buffer_fail(b, "a line is longer than the output buffer",
-                            false);
-        return false;
-    }
     if (b->flags & common::VbufferFixed) {
         common::buffer_fail(b, "text too long for a fixed buffer", false);
         return false;
@@ -220,8 +183,7 @@ static inline bool buffer_align(common::Buffer *b, size_t alignment)
    caller's stays its own */
 static inline void buffer_release(common::Buffer *b)
 {
-    if (!(b->flags &
-          (common::VbufferInline | common::VbufferFixed | common::VbufferFd)))
+    if (!(b->flags & (common::VbufferInline | common::VbufferFixed)))
         free(b->p);
     *b = {.flags =
               static_cast<unsigned char>(b->flags & common::VbufferSticky)};

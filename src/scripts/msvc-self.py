@@ -38,9 +38,12 @@ def system_includes(root):
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = f'{R}/src'
 SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel=ERROR']
-LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'common/archive-reader.cpp', 'common/digest-md5.cpp',
-           'common/digest-sha256.cpp', 'common/digest-blake3.cpp', 'common/digest-xxh3.cpp', 'common/itanium-demangle.cpp',
-           'port/reserve.cpp', 'port/job-regions.cpp', 'port/page-snapshot.cpp', 'port/task.cpp', 'port/windows/directory.cpp']
+
+
+def sources():
+    """v++'s sources, as the build lists them"""
+    listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
+    return [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
 
 
 LEVEL = '-O1'
@@ -138,9 +141,7 @@ def main():
         if a.sources:
             objs = f'{tmp}/msvc'
             os.makedirs(objs)
-            listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
-            names = [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
-            if compile_all(a.vxx, names, objs, a.j):
+            if compile_all(a.vxx, sources(), objs, a.j):
                 sys.exit(1)
             vccrt(a.vxx, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/objs.tgz', '-C', tmp, 'msvc'], check=True)
@@ -150,11 +151,12 @@ def main():
             os.makedirs(objs)
             tests = [f'test/{d}/{f}' for d in ('common', 'port') for f in sorted(os.listdir(f'{SRC}/test/{d}'))
                      if '-test.' in f]
-            if compile_all(a.vxx, LIBRARY, objs, a.j, ['-I', 'test/common']) or compile_all(
+            library = [n for n in sources() if n.startswith(('common/', 'port/'))]
+            if compile_all(a.vxx, library, objs, a.j, ['-I', 'test/common']) or compile_all(
                     a.vxx, tests, objs, a.j, ['-I', 'test/common']):
                 sys.exit(1)
             for f in os.listdir(objs):
-                if f.startswith(tuple(n.replace('/', '_') for n in LIBRARY)):
+                if f.startswith(tuple(n.replace('/', '_') for n in library)):
                     os.rename(f'{objs}/{f}', f'{objs}/lib_{f}')
             vccrt(a.vxx, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/ut.tgz', '-C', objs, '.'], check=True)

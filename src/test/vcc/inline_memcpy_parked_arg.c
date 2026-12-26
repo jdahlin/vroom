@@ -1,7 +1,7 @@
 /*
  * __builtin_memcpy inlined with arguments parked in frame slots: inlined calls
  * two deep hold enough temporaries that gen_call parks each argument; the
- * inline copy used the freed registers, here dst == src (common/intern.c's
+ * inline copy used the freed registers, here dst == src (port/intern.cpp's
  * vintern_words16 under vintern_words: the self-built vcc's identifier hashes)
  */
 typedef unsigned long u64;

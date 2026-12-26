@@ -36,6 +36,20 @@ static int x64_abi_class_merge(int a, int b)
     return X64AbiClassSse;
 }
 
+/* [abi:calls], [impl.clang]: the psABI has no class for _Atomic; a member or
+   an element of such a type, or a whole record, gives MEMORY */
+static bool x64_abi_type_is_atomic(cc::Unit *c, cc::AstQualifiedType t)
+{
+    return T(c, t)->flags & cc::AstTypeFlagAtomic;
+}
+
+/* [impl.clang]: a record that ends in a flexible array member is of class
+   MEMORY, whatever its size without the array */
+static bool x64_abi_record_is_flexible(cc::Unit *c, cc::AstQualifiedType t)
+{
+    return c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagFlexible;
+}
+
 /* the classes of the eightbytes of t at byte offset off; false: memory */
 static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                  uint64_t off, int cls[2])
@@ -50,6 +64,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
            gives its eightbyte no class */
         if (r->flags & cc::AstRecordFlagNoData)
             return true;
+        if (x64_abi_record_is_flexible(c, t))
+            return false;
         for (const auto &entry : r->fields_range()) {
             const cc::Field *f = &entry;
             uint64_t fo = off + f->off / 8;
@@ -65,7 +81,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                     x64_abi_class_merge(cls[fo / 8], X64AbiClassInteger);
                 continue;
             }
-            if (!x64_abi_classes_find(c, f->ty, fo, cls))
+            if (x64_abi_type_is_atomic(c, f->ty) ||
+                !x64_abi_classes_find(c, f->ty, fo, cls))
                 return false;
         }
         return true;
@@ -80,7 +97,8 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                  n = es ? codegen_type_size(c, t) / es : 0;
 
         for (uint64_t i = 0; i < n; i++)
-            if (!x64_abi_classes_find(c, x->base, off + i * es, cls))
+            if (x64_abi_type_is_atomic(c, x->base) ||
+                !x64_abi_classes_find(c, x->base, off + i * es, cls))
                 return false;
         return true;
     }
@@ -167,12 +185,16 @@ static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
         const cc::Tag *r = &c->types.tags[x->aux];
         std::array<int, 8> fields = {0};
 
+        if (x64_abi_record_is_flexible(c, t))
+            return false;
         for (const auto &entry : r->fields_range()) {
             const cc::Field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
             if (f->bitfield && !f->name)
                 continue;
+            if (x64_abi_type_is_atomic(c, f->ty))
+                return false;
             if (size > 16 && x->kind != cc::AstTypeUnion &&
                 codegen_type_size(c, f->ty) != size)
                 return false;
@@ -212,7 +234,8 @@ static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
             return true;
 
         for (uint64_t i = 0; es && i < size / es; i++)
-            if (!x64_abi_wide_classes_find(c, x->base, off + i * es, cls))
+            if (x64_abi_type_is_atomic(c, x->base) ||
+                !x64_abi_wide_classes_find(c, x->base, off + i * es, cls))
                 return false;
         return true;
     }
@@ -289,7 +312,9 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
     memset(a, 0, sizeof *a);
     a->size = size;
     a->is_vector = codegen_type_is_vector(c, t);
-    a->is_wide_record = x64_abi_type_is_wide_record(c, t);
+    bool atomic_record =
+        codegen_type_is_record(c, t) && x64_abi_type_is_atomic(c, t);
+    a->is_wide_record = !atomic_record && x64_abi_type_is_wide_record(c, t);
     if (codegen_type_alignment(c, t) > 8) {
         a->align = codegen_type_alignment(c, t);
     } else {
@@ -297,6 +322,10 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
     }
     if (codegen_type_is_in_memory(c, t)) {
         /* [abi:calls]: a C++ class non-trivial for calls */
+        a->is_in_memory = true;
+        return;
+    }
+    if (atomic_record) {
         a->is_in_memory = true;
         return;
     }

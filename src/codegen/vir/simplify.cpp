@@ -36,7 +36,7 @@ VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
     const SymbolInfo y = SymbolInfo::of(c, index, false);
     if (!y.name_id)
         return nullptr;
-    const common::Vident &spelled = common::intern_ents[y.name_id];
+    const port::Vident &spelled = port::intern_ents[y.name_id];
     const vir::MathFunction *m =
         vir::math_function_find(spelled.s, spelled.len);
     if (!m || !virbuild_symbol_is_library(unit, c, index) ||

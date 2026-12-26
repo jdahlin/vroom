@@ -33,7 +33,7 @@ static uint32_t atomic_wide_call_new(cc::Context *c, const char *name,
     cc::AstQualifiedType ft =
         cc::type_function(c, result, params.data(), args->size(), 0);
     uint32_t s = cc::symbol_new(c, cc::AstSymbolFunction,
-                                common::intern_cstr(name), ft, loc);
+                                port::intern_cstr(name), ft, loc);
     c->syms[s].sc = cc::AstStorageExtern;
     c->syms[s].flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc),

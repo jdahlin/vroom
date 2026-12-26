@@ -31,8 +31,8 @@ static uint32_t macro_hash(const pp::Macro *m)
             x |= m->parameter_indices[j] << 16;
 
         h = common::hash_combine(
-            h, common::pair_key(
-                   x, common::intern_hash(m->source + v->off, v->len)));
+            h,
+            common::pair_key(x, port::intern_hash(m->source + v->off, v->len)));
     }
     return static_cast<uint32_t>(h);
 }

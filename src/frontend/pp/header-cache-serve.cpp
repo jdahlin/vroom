@@ -70,7 +70,7 @@ static VNOINLINE void header_cache_counter_spell(pp::Context *p,
     t->s = b;
     t->len = static_cast<uint32_t>(w - b);
     if (t->kind == lex::LexTokenIdentifier)
-        t->id = common::intern_copy(b, t->len);
+        t->id = port::intern_copy(b, t->len);
 }
 
 VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
@@ -297,7 +297,7 @@ static void header_cache_miss_explain(const pp::Context *p,
     PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, x)
     if (!n && static_cast<bool>(pp::macro_table_get(p, x->id)) !=
                   static_cast<bool>(x->value)) {
-        const common::Vident *d = &common::intern_ents[x->id];
+        const port::Vident *d = &port::intern_ents[x->id];
 
         const char *selected;
         if (x->value) {
@@ -315,7 +315,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                          e->once_marks[i].f->path);
     PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, x)
     if (!n && pp::macro_table_get(p, *x)) {
-        const common::Vident *d = &common::intern_ents[*x];
+        const port::Vident *d = &port::intern_ents[*x];
 
         n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s undef/def\n",
                      k->spath, static_cast<int>(d->len), d->s);
@@ -326,7 +326,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                        v = x->value;
 
         if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
-            const common::Vident *d = &common::intern_ents[x->id];
+            const port::Vident *d = &port::intern_ents[x->id];
 
             const char *selected_2;
             if (c) {

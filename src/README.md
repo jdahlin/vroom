@@ -50,12 +50,12 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`text-buffer.h`), growable arrays (`vector.h`; `owned-array.h`, checked and by typed indexes; `stable-array.h`, whose
   elements never move), tail-merged string tables
   (`string-table.h`: ELF, COFF and PE), the hash tables
-  (`hash-table.h`, the only ones) and the hashes (`hash.h`), the identifier table (`intern.cpp`), `bytes.h`,
+  (`hash-table.h`, the only ones) and the hashes (`hash.h`), `bytes.h`,
   `leb128.h`, `format.h`, the operations of constant folding
   (`constant-arithmetic.h`, over `softfloat.h`), the ar archive reader (`archive-reader.cpp`), digests (`digest-xxh3.cpp`, `digest-blake3.cpp`,
   `digest-sha256.cpp`), C++ names from their mangling (`itanium-demangle.cpp`), binary128 and x87 soft float (`softfloat.h`),
   `bigint.h`, scoped resources through `cleanup` (`scoped-cleanup.h`:
-  VAUTOFREE, VAUTOCLOSE, VLOCK; not across a longjmp), attributes
+  `AutoFree`, `ScopeExit`; not across a longjmp), attributes
   (`attributes.h`: VUSE, VNONNULL) and overflow-checked bounds for sizes
   read from input files (`checked-arithmetic.h`).  `common_SRC` in the
   CMakeLists.txt; every tool links it.
@@ -69,7 +69,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`clock.h`), `std::thread`'s interface without a C++ library (`thread.h`;
   test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`) and a job's by phase
   (`phase-times.h`), the stack guard
-  (`stack-guard.h`), CRC32C (`crc32c.h`), `-march=native` on x86
+  (`stack-guard.h`), locks (`sync.h`: `Lock`, `VLOCK`), the identifier table
+  (`intern.h`), response files (`response-files.h`), what a failure prints
+  and unlocks (`failure.cpp`), CRC32C (`crc32c.h`), `-march=native` on x86
   (`x86native.h`), the shared thread pool and CPU budget (`task.h`,
   `vtask_*`: parallel-for, jobs, blocking regions;
   `-j`/`VCC_JOBS`), Apple PMU counters

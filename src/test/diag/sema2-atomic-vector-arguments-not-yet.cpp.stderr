@@ -1,0 +1,7 @@
+sema2-atomic-vector-arguments-not-yet.cpp:9:32: error: vcc does not analyse lowering a call of this signature yet [abi:calls]
+    9 | void pass(_Atomic(Two) *two) { take(1, *two); }
+      |                                ^
+sema2-atomic-vector-arguments-not-yet.cpp:10:36: error: vcc does not analyse lowering a call of this signature yet [abi:calls]
+   10 | void pass(_Atomic(Eight) *eight) { take_split(1, *eight); }
+      |                                    ^
+2 errors generated.

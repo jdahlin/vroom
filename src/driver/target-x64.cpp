@@ -14,6 +14,7 @@
 #include <array>
 #include "driver-internal.h"
 #include "port/x86native.h"
+#include "port/fd.h"
 
 namespace driver
 {

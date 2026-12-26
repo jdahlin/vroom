@@ -92,7 +92,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
             t->flags &
             ~lex::
                 LexTokenFlagSpliced; /* (the interned spelling has no splices) */
-        z->len = common::intern_ents[t->id].len;
+        z->len = port::intern_ents[t->id].len;
     } else {
         z->v = c->nlzs;
         z->flags = t->flags;

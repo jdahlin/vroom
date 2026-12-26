@@ -1223,7 +1223,7 @@ static inline bool symbol_is_typedef_identifier(cc::Context *c, uint32_t id)
     if (s) {
         return c->syms[s].kind == cc::AstSymbolTypedef;
     }
-    return (common::intern_ents[id].len == 20) && cc::ms_valist_typedef(c, id);
+    return (port::intern_ents[id].len == 20) && cc::ms_valist_typedef(c, id);
 }
 
 /* the source range of node n began at token loc b and ends at the previous token */

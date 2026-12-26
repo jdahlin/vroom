@@ -193,7 +193,7 @@ class Lowering
     /* ... whose parameters' types are those its declaration writes, not
        made of a template's */
     bool parameters_as_written = false;
-    bool vector_passed_as(VectorType vector, bool result,
+    bool vector_passed_as(VectorType vector, bool atomic, bool result,
                           codegen::gen::Passing &out) const;
     codegen::gen::Value assign_vector(Expression e,
                                       codegen::gen::FunctionBuilder &b);
@@ -337,6 +337,9 @@ class Lowering
        `e` ("" when it can) */
     const char *no_tail_call(Expression e, bool non_throwing_callee,
                              const AbiSignature &abi, bool variadic);
+    bool sysv_in_memory(Class c, uint64_t size) const;
+    bool class_fields_of(Class c, uint64_t base,
+                         OwnedArray<codegen::gen::Field> &out) const;
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */

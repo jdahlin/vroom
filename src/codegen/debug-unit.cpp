@@ -190,8 +190,8 @@ static void debug_die_text(DebugDie *d, int attribute, const char *text,
 static void debug_die_identifier(DebugDie *d, uint32_t name)
 {
     if (name)
-        debug_die_text(d, dwarf::DW_AT_name, common::intern_ents[name].s,
-                       common::intern_ents[name].len);
+        debug_die_text(d, dwarf::DW_AT_name, port::intern_ents[name].s,
+                       port::intern_ents[name].len);
 }
 
 /* DWARF5 7.5.3: the abbreviation code of d's shape (code 1 is the compile unit's)
@@ -641,8 +641,8 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
                        strlen(c->strs[a->asmname - 1].s));
     else
         debug_die_text(&d, dwarf::DW_AT_linkage_name,
-                       common::intern_ents[y.name_id].s,
-                       common::intern_ents[y.name_id].len);
+                       port::intern_ents[y.name_id].s,
+                       port::intern_ents[y.name_id].len);
     if (function) {
         debug_die_type(w, &d, debug_result_type(c, s), 0);
     } else {
@@ -1167,10 +1167,9 @@ static bool debug_is_structor(cc::Unit *c, uint32_t s)
     if (!a->debug_name)
         return true;
     name = c->strs[a->debug_name - 1].s;
-    return name[0] == '~' ||
-           (strlen(name) == common::intern_ents[r->name].len &&
-            !memcmp(name, common::intern_ents[r->name].s,
-                    common::intern_ents[r->name].len));
+    return name[0] == '~' || (strlen(name) == port::intern_ents[r->name].len &&
+                              !memcmp(name, port::intern_ents[r->name].s,
+                                      port::intern_ents[r->name].len));
 }
 
 /* by class, then by symbol: the order does not depend on the sort */
@@ -1439,8 +1438,8 @@ static void debug_abstract_instance_write(DebugWriter *w, uint32_t function)
                            strlen(c->strs[a->asmname - 1].s));
         else
             debug_die_text(&d, dwarf::DW_AT_linkage_name,
-                           common::intern_ents[y.name_id].s,
-                           common::intern_ents[y.name_id].len);
+                           port::intern_ents[y.name_id].s,
+                           port::intern_ents[y.name_id].len);
     }
     debug_die_number(&d, dwarf::DW_AT_inline, dwarf::DW_FORM_udata,
                      dwarf::DW_INL_inlined);
@@ -1629,8 +1628,8 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
                            strlen(c->strs[a->asmname - 1].s));
         else
             debug_die_text(&d, dwarf::DW_AT_linkage_name,
-                           common::intern_ents[y.name_id].s,
-                           common::intern_ents[y.name_id].len);
+                           port::intern_ents[y.name_id].s,
+                           port::intern_ents[y.name_id].len);
     }
     /* 2.17.2: a contiguous range; DWARF 4 and later write DW_AT_high_pc as a length */
     debug_die_number(&d, dwarf::DW_AT_low_pc, dwarf::DW_FORM_addr, function);
