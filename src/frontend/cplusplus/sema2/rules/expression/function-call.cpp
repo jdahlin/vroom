@@ -309,13 +309,13 @@ static Optional<Function> current_member_template(Optional<Template> t)
 
 /* a call of `t`, a member template of the current instantiation, is the
    instantiation's: its object is type-dependent ([impl.clang]), its return
-   type is deduced from a templated body ([dcl.spec.auto]/12), or its
-   constraint may name the class's parameters */
+   type is deduced from a templated body ([dcl.spec.auto]/12), its
+   constraint or a default template argument may name the class's
+   parameters, and a specialization's type may be invalid with the class's
+   arguments, another candidate then the one called ([temp.deduct]/8) */
 static bool instantiation_decides(Optional<Template> t)
 {
-    auto pattern = current_member_template(t);
-    return pattern && (t->constraint() || pattern->has_undeduced_return() ||
-                       !pattern->is_static_member());
+    return current_member_template(t).has_value();
 }
 
 /* whether the arguments of a call may convert to `parameters`: one of a

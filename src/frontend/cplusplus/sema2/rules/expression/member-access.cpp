@@ -402,6 +402,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                  !context.declarator_object() && !context.concept_asked &&
                  !Declaration(*class_).scope().is_templated() &&
                  !class_->is_pattern();
+    /* ([temp.inst]/2: a specialization being instantiated is in its
+       definition, wherever the access substituted now was written: a
+       member function template's default template argument names it) */
+    if (class_->instantiation() == Instantiation::Defining) {
+        in_class = true;
+        early = false;
+    }
     if (!type.is_complete() && (!in_class || early)) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",
