@@ -18,7 +18,7 @@ a declaration the parser cannot finish is kept as tokens and reported as unsuppo
    "is this declaration syntactically valid?" and "what does this declarator
    declare?".  Its wording, its recovery and the number of its diagnostics
    are not matched.  Where clang and the standard differ, the standard is
-   followed and the case goes into `known-differences.txt` with the
+   followed and the case goes into the test's copy in `src/test/cxx/parse/clang` (`/*% differs why=... */` on the line) with the
    paragraph.
 3. **Extensions stay apart.**  The parser of the standard's grammar accepts
    no extension.  Each extension is a row of `extensions.inc`, its code
