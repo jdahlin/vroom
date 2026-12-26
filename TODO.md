@@ -291,9 +291,12 @@ by its effect, whoever found it and however sure it is.
   the static variables of a lambda in an inline member function have two names too (clang's as well), and the bits of a
   function's `thread_local` guard differ where cl takes an initializer for dynamic that is not, as `(int)sizeof(T3)+(true?1:mk(1))`
   and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
-  A `__ptr32` pointer has cl's size and name, and code that reads, writes or converts one is refused; C defines the word
+  A `__ptr32` pointer has cl's size and name, and code that reads, writes or converts one is refused,
+  constants too, as is one to a function; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
-  built in, so a program that calls one does not link.  Overloads that differ in an `enable_if` alone, `trivial_abi`
+  built in, so a program that calls one does not link.  `static` after a declaration that is
+  not is accepted of a function at namespace scope, not of a template, a variable, or a function first declared by a friend
+  or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
   and a `musttail` call with a class in memory are refused.
   In `runtime/seh-handler.c`: `__uncaught_exceptions()` stays one too high once a foreign exception (an access violation)
   has left a destructor that ran during unwinding, and an object rethrown with `throw;` that only a `__except` then

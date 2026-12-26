@@ -4655,6 +4655,11 @@ bool Type::is_narrow_pointer() const
                           CvQualifiers::narrow;
 }
 
+bool Type::changes_width(Type other) const
+{
+    return is_narrow_pointer() != other.is_narrow_pointer();
+}
+
 Optional<PointerType> Type::compound_as_pointer() const
 {
     auto record = stored_.compound_record();

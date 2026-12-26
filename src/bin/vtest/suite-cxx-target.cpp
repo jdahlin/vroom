@@ -331,7 +331,7 @@ char *msvc_initializers_judge()
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
-    const std::array<const char *, 15> reasons = {
+    const std::array<const char *, 28> reasons = {
         "a function with this many initialized thread_local variables",
         "the address of a subobject in a Microsoft name",
         "a function type whose parameter is written as an array",
@@ -346,7 +346,20 @@ char *msvc_refused_judge()
         "overloads with one name by Microsoft's ABI",
         "a variable that code initializes after #pragma init_seg",
         "__builtin_alloca in a handler",
-        "reading an object of this type"};
+        "reading an object of this type",
+        "the value of a __ptr32 pointer",
+        "the value of a __ptr32 pointer",
+        "the value of a __ptr32 pointer",
+        "the value of a __ptr32 pointer",
+        "lowering an assignment of this type",
+        "the value of a __ptr32 pointer",
+        "the value of a __ptr32 pointer",
+        "a conversion of a __ptr32 pointer",
+        "a conversion of a __ptr32 pointer",
+        "a conversion of a __ptr32 pointer",
+        "a conversion of a __ptr32 pointer",
+        "a conversion of a __ptr32 pointer",
+        "a conversion of a __ptr32 pointer"};
     for (size_t i = 0; i < reasons.size(); i++) {
         char *which = text_format("-DREFUSED=%zu", i + 1);
         Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",

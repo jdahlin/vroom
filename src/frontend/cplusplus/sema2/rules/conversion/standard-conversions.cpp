@@ -459,6 +459,10 @@ ConversionRules::classify_pointer(Expression value, Type source,
     }
     auto from = source.as_pointer();
     auto to = destination.as_pointer();
+    if (from && to && source.changes_width(destination))
+        return context.not_yet(value.where(),
+                               "ext:microsoft_calling_convention",
+                               "a conversion of a __ptr32 pointer");
     /* [ext:clang_blocks]: a block pointer to a pointer to void */
     if (to && source.as_block_pointer() && to->pointee().is_void()) {
         classified.operation = ConversionKind::PointerToVoid;

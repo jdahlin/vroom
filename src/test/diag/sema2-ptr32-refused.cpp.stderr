@@ -1,0 +1,26 @@
+sema2-ptr32-refused.cpp:5:25: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+    5 | constexpr U number = (U)(P)0x100000000ull;
+      |                         ^
+sema2-ptr32-refused.cpp:6:24: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+    6 | int bound = sizeof(int[(P)0x100000000ull ? 1 : 2]);
+      |                        ^
+sema2-ptr32-refused.cpp:9:16: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
+    9 |     T *__ptr32 p;
+      |                ^
+   10 | };
+   11 | int of_function = sizeof(Holds<int()>);
+      |                   - in instantiation of template class 'Holds<int ()>' requested here
+sema2-ptr32-refused.cpp:11:19: note: in instantiation of template class 'Holds<int ()>' requested here
+sema2-ptr32-refused.cpp:13:23: error: vcc does not analyse a __ptr32 pointer to this type yet [ext:microsoft_calling_convention]
+   13 | int of_alias = sizeof(Narrow<void()>);
+      |                       ^
+sema2-ptr32-refused.cpp:15:16: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+   15 | bool to_wide = __is_convertible(P, int *);
+      |                ^
+sema2-ptr32-refused.cpp:16:18: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+   16 | bool to_narrow = __is_convertible(int *, P);
+      |                  ^
+sema2-ptr32-refused.cpp:20:27: error: vcc does not analyse a conversion of a __ptr32 pointer yet [ext:microsoft_calling_convention]
+   20 | int which = sizeof(chosen(given));
+      |                           ^
+7 errors generated.

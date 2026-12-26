@@ -2623,6 +2623,13 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
                "lowering an expression nested deeper than the stack allows");
         return no_value(e.type(), b);
     }
+    /* (loaded() refuses one that is read) */
+    if (e.is_prvalue() && e.type().is_narrow_pointer() &&
+        e.kind() != ExpressionKind::LvalueToRvalue) {
+        refuse(e.where(), "ext:microsoft_calling_convention",
+               "lowering the value of a __ptr32 pointer");
+        return no_value(e.type(), b);
+    }
     /* (an assignment's right operand, emitted before its object; one kept
        in float is made a value below) */
     if (assignment && assignment->operand == e && !assignment->right_float)

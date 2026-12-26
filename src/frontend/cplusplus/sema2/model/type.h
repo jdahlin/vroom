@@ -724,6 +724,8 @@ class Type
     inline Optional<PointerType> as_pointer() const;
     /* [ext:microsoft_calling_convention]: a pointer declared __ptr32 */
     bool is_narrow_pointer() const;
+    /* ... that this one or `other` is, a pointer both, and not both are */
+    bool changes_width(Type other) const;
     /* [dcl.mptr]: the pointer to member type's view, for one */
     inline Optional<MemberPointerType> as_member_pointer() const;
     /* [ext:gnu_complex]: the complex type's view, for one */

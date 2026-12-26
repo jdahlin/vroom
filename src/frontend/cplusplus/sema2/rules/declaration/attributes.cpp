@@ -1349,6 +1349,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                                       r.applies_to);
         /* (a call of one in a constant expression is refused as any
            function's that is not constexpr) */
+        if (effects)
+            effects->microsoft_constexpr = a.name;
         return done;
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);

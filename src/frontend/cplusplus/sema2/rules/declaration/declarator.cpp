@@ -419,6 +419,18 @@ entity_attributes(Context &context, SyntaxElement leading,
                              effects.symbol.asks(SymbolRequest::NoDestroy)))
         return context.ill_formed(effects.at, "ext:gnu_attributes",
                                   "this attribute applies only to variables");
+    /* ([impl.clang]: from _MSC_VER 1933 on, which the target's is) */
+    if (context.microsoft_layout() && effects.microsoft_constexpr &&
+        effects.constexpr_specifier) {
+        const char *word = "constexpr";
+        if (effects.constexpr_specifier.is(StandardKeyword::Consteval))
+            word = "consteval";
+        return context.ill_formed(effects.microsoft_constexpr,
+                                  "dcl.attr.grammar",
+                                  "attribute 'msvc::constexpr' cannot be "
+                                  "applied to the {} function '{}'",
+                                  word, context.name(meaning.id));
+    }
     if (effects.object_size)
         context.warning(context.location(effects.at), "ignored-attributes",
                         "'pass_object_size' attribute only applies to "

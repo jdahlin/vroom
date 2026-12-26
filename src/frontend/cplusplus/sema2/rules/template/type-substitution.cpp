@@ -234,7 +234,12 @@ Substituted<Type> Substitution::type(Type pattern)
         if (!*pointee || (*pointee)->as_reference() ||
             of_object_function(**pointee))
             return invalid();
-        return made(context.pointer_to(**pointee).qualified(cv));
+        Type pointer_made = context.pointer_to(**pointee);
+        if (unqualified.is_narrow_pointer() &&
+            !pointer_made.is_narrow_pointer())
+            return context.not_yet(point, "ext:microsoft_calling_convention",
+                                   "a __ptr32 pointer to this type");
+        return made(pointer_made.qualified(cv));
     }
     if (unqualified.is_dependent_bit_int())
         return bit_int_type_of(unqualified, cv);

@@ -375,7 +375,7 @@ Checked FunctionRules::redeclared_function(const WrittenFunction &written,
        overloading of a function name shall imply the same linkage"
        (one without static keeps the earlier's: [basic.link]/3.1) */
     if (written.static_ && !earlier.has_internal_linkage()) {
-        if (!context.is_windows())
+        if (!context.microsoft_layout())
             return context.ill_formed(id, "dcl.stc",
                                       "a static declaration after a "
                                       "non-static one");
