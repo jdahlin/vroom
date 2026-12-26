@@ -7,11 +7,13 @@ _Z11read_atomici global
 _Z11row_elementi global
 _Z11store_lanesi global
 _Z12handle_trapsv global
+_Z12through_casti global
 _Z13read_extendedi global
 _Z13unchecked_gnui global
 _Z14assigned_classi global
 _Z14store_functioni global
 _Z14unsigned_indexi global
+_Z19through_static_casti global
 _Z22jump_without_unwindingv global
 _Z3rowi global
 _Z4copyi global

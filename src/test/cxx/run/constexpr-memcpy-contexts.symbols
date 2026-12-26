@@ -2,8 +2,11 @@ _GLOBAL__sub_I_constexpr_memcpy_contexts.cpp local
 _Z12static_localv global
 _ZZ12static_localvE5value local
 __cxx_global_var_init local
+__cxx_global_var_init.1 local
 array global
 constinit_variable global
 early global
+early_member global
 late global
+late_member global
 main global

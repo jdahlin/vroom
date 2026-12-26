@@ -291,7 +291,13 @@ Evaluated Evaluator::conversion(Expression e)
     case ConversionKind::VectorBits:
     case ConversionKind::VectorSplat:
         return violated(Violation::None, e);
-    case ConversionKind::PointerToVoid:
+    case ConversionKind::PointerToVoid: {
+        Evaluated pointer = prvalue(e.operand());
+        if (pointer)
+            note_void_pointer(pointer.address(),
+                              e.operand().type().as_pointer()->pointee());
+        return pointer;
+    }
     case ConversionKind::Qualification:
     case ConversionKind::Identity:
     case ConversionKind::FunctionPointer:

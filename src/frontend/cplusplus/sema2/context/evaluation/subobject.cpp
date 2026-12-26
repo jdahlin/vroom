@@ -285,6 +285,49 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
         .in(root, 0, offset);
 }
 
+/* `byte` is of the objects looked for, and `edge` where they begin or end */
+static void objects_with(const Context &context, Type type, uint32_t base,
+                         uint32_t byte, uint32_t edge, OwnedArray<Type> &found)
+{
+    auto layout = context.layout(type);
+    if (!layout || byte < base || byte - base >= layout->size)
+        return;
+    auto size = static_cast<uint32_t>(layout->size);
+    if (edge == base || (edge > byte && edge == base + size))
+        found.append(type);
+    type = type.atomic_value();
+    if (auto array = type.as_array()) {
+        auto element = context.layout(array->element());
+        if (!element || !element->size)
+            return;
+        uint32_t before = (byte - base) % static_cast<uint32_t>(element->size);
+        objects_with(context, array->element(), byte - before, byte, edge,
+                     found);
+        return;
+    }
+    auto c = type.as_class();
+    if (!c)
+        return;
+    for (BaseClass direct : c->bases())
+        objects_with(context, Type::of_class(direct.base),
+                     base + static_cast<uint32_t>(direct.offset), byte, edge,
+                     found);
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member(); member && !member->bit_width())
+            objects_with(context, member->type(),
+                         base + static_cast<uint32_t>(member->offset()), byte,
+                         edge, found);
+}
+
+void objects_at(const Context &context, Type root, uint32_t offset,
+                bool past_end, OwnedArray<Type> &found)
+{
+    uint32_t byte = offset;
+    if (past_end && offset)
+        byte--;
+    objects_with(context, root, 0, byte, offset, found);
+}
+
 namespace
 {
 

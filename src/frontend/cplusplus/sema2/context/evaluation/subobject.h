@@ -67,6 +67,12 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
                     FoundSubobject &found,
                     Optional<uint32_t> through = none_value);
 
+/* the types of the objects that begin at `offset` of an object of type `root`
+   (past_end: that end there), the outermost first: an array, its first
+   element, that one's first member ([intro.object]/2) */
+void objects_at(const Context &context, Type root, uint32_t offset,
+                bool past_end, OwnedArray<Type> &found);
+
 /* what a pointer designates of an object: a subobject of `type` at
    `offset` */
 struct Designated {

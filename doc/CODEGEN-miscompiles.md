@@ -66,13 +66,15 @@ Template:
 ## Entries
 
 ### 2026-12-26 C++: a constant initializer with memcpy between pointers to void is run at start-up
-- **Symptom**: `int early = late; int late = f(9);`, where `f` copies a class through two `void *`, gave `early` 0; it is 9.  The same
-  cause refused `constexpr int v = f();`.  All levels and targets.
+- **Symptom**: `int early = late; int late = f();`, where `f` copies through two `void *`, gave `early` 0; it is `late`'s value.  The
+  same cause refused `constexpr int v = f();`.  All levels and targets.
 - **Reduced**: `cxx/run/constexpr-memcpy-contexts.cpp`; found by review of the change that first evaluated such copies.
-- **Root cause**: the evaluator read whether the class is trivially copyable from a record that is only made once somebody asks; no
-  answer yet was taken for "no", so the initializer was not constant ([basic.start.static]/3).
-- **Why nothing caught it**: the test's `static_assert` came first, and asking there settled the class for the rest of the file.
-- **Fix and test**: the evaluator asks through `Context::is_trivially_copyable`.  The test has a class of its own for each context.
+- **Root cause**: before that change no copy with a pointer that was still `void *` was evaluated, so no such initializer was constant
+  ([basic.start.static]/3).  The change left two forms: a class whose trivial copyability nobody had asked for was taken for one that
+  is not, and the copied type was always the whole object's, never that of the member, row or base class pointed to.
+- **Why nothing caught it**: the first test copied whole objects, and its `static_assert` settled the class for the rest of the file.
+- **Fix and test**: the evaluator asks through `Context::is_trivially_copyable`, and `Evaluator::copied_types` looks among the objects
+  that begin at the address for those a converted pointer was to.  The test has a class for each context and a copy of each kind of part.
 - **Class**: "not known yet" read as "no".
 - **Structure**: the evaluator asks for an answer it lacks; its callers do not evaluate again.
 

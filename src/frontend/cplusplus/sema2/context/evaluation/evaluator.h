@@ -642,7 +642,17 @@ class Evaluator
     Evaluated searched(Expression call, Search search);
     [[gnu::cold]] Evaluated not_copied(Violation violation, Expression call,
                                        Type type);
-    Type copied_type(ConstantAddress side, Type other);
+    /* a pointer to `type` was converted to one to void */
+    void note_void_pointer(ConstantAddress at, Type type);
+    /* a pointer to void may be to an object of `type`: one to it was
+       converted, or none is known to have been */
+    bool may_be_to(ConstantAddress at, Type type) const;
+    bool copies_whole(ConstantAddress at, Type type, uint64_t bytes);
+    struct CopiedTypes {
+        Type to, from;
+    };
+    CopiedTypes copied_types(ConstantAddress to, ConstantAddress from,
+                             CopiedTypes pointed, Optional<uint64_t> bytes);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
     Evaluated extremum(Expression call, bool maximum, bool numbers);
@@ -769,6 +779,14 @@ class Evaluator
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
     uint32_t steps = 0;
+    /* the types of the pointers converted to pointers to void, by their value,
+       which is the same for an object and its first subobject */
+    struct PointedType {
+        Type type;
+        Optional<uint32_t> before;
+    };
+    OwnedArray<PointedType> void_pointed;
+    unordered_map<uint64_t, uint32_t> last_void_pointed;
     /* inside a __builtin_constant_p probe: the first object it may write */
     uint32_t probe_floor = 0;
     /* [expr.const]/11: the constexpr object whose constant destruction is
