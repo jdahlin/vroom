@@ -243,23 +243,54 @@ static bool next_line_instantiation(const char *line)
            (evaluation && (!end || evaluation < end));
 }
 
-void run_one(Run &r)
+/* the file analysed, `templates` the option that says whether a template that
+   is not instantiated is */
+int analyse(const Run &r, const char *templates, char *directory,
+            char **diagnostics)
 {
     common::vector<char *> args = run_options(r);
     for (const char *option :
          {"-fsyntax-only", "-fcxx-analysis-notes", "-fno-color-diagnostics",
-          "-fno-caret-diagnostics"})
+          "-fno-caret-diagnostics", templates})
         args.push_back(text_dup(option));
-    char *directory = run_directory(r);
     if (strcmp(r.path, r.original)) {
         args.push_back(text_dup("-iquote"));
         args.push_back(directory);
     }
     args.push_back(r.path);
+    return compile_capture(directory, args.data(),
+                           static_cast<int>(args.size()), diagnostics, nullptr);
+}
+
+/* a file sema2 agrees with clang on, as it is compiled by default: one with
+   no error has none either, a body analysed when it is instantiated making
+   none of its own (of a file's errors those of templates nothing
+   instantiates may be missing) */
+void run_by_default(Run &r, char *directory)
+{
     char *diagnostics = nullptr;
+    int status = analyse(r, "-fno-check-uninstantiated-templates", directory,
+                         &diagnostics);
+    UnitStatus found = unit_status(status, diagnostics, false);
+    if (found == UnitStatus::Internal) {
+        r.outcome = Outcome::Crash;
+        r.detail = text_format("status %d without "
+                               "-fcheck-uninstantiated-templates",
+                               status);
+    } else if (r.unit.status == UnitStatus::Analysed &&
+               found != UnitStatus::Analysed) {
+        r.outcome = Outcome::Wrong;
+        r.detail = text_dup("refused without -fcheck-uninstantiated-templates");
+    }
+}
+
+void run_one(Run &r)
+{
+    char *directory = run_directory(r);
+    char *diagnostics = nullptr;
+    /* (clang's verdicts are of every template's definition) */
     int status =
-        compile_capture(directory, args.data(), static_cast<int>(args.size()),
-                        &diagnostics, nullptr);
+        analyse(r, "-fcheck-uninstantiated-templates", directory, &diagnostics);
     r.unit.name = r.name;
     r.unit.program = r.name;
     refusals_read(diagnostics, directory, suite.root, &r.unit.refusals);
@@ -406,6 +437,7 @@ void run_one(Run &r)
     same = same && counted == std::ssize(r.errors);
     if (same) {
         r.outcome = Outcome::Agree;
+        run_by_default(r, directory);
         return;
     }
     /* after syntax errors the lines are the parser's to fix first */

@@ -103,6 +103,8 @@ class Scope : public Handle<ScopeIndex>
        declared here, found also where a variable, function or enumerator
        hides it ([basic.lookup.elab]) */
     Optional<Declaration> class_or_enumeration(Name name) const;
+    /* ... one so hidden, as the declaration that introduces it here */
+    Optional<Declaration> hidden_type(Name name) const;
 
     /* [basic.scope.namespace]/1: its members, in the order of their first
        declarations: for (Declaration d : scope) */

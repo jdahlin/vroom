@@ -57,6 +57,11 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         common::vector<char *> flags;
         flags.push_back(text_dup("v++"));
         flags.push_back(text_dup("--target=aarch64-linux-gnu"));
+        /* (the snapshots are of every template's definition; a test's own
+           flags follow and may say otherwise) */
+        size_t path_length = strlen(path);
+        if (path_length > 4 && !strcmp(path + path_length - 4, ".cpp"))
+            flags.push_back(text_dup("-fcheck-uninstantiated-templates"));
         char *mode = directive_text(source, "diag-mode");
         if (mode && strstr(mode, "-c")) {
             flags.push_back(text_dup("-c"));

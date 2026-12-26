@@ -323,6 +323,10 @@ class TemplateRules
     void note_substituting(Template of, const ScratchFrame<Deduced> &deduced,
                            uint32_t errors);
     void define_used();
+    /* -fno-check-uninstantiated-templates: the body of `pattern` that
+       waited, analysed now; and those `used` is instantiated from */
+    void analyse_waiting(Function pattern);
+    void analyse_waiting_origins(Function used);
     /* [temp.inst]/11: the destructors and virtual functions of the class template
        specializations the program makes objects of */
     void define_constructed_members(uint32_t &next);

@@ -89,7 +89,8 @@ class NameLookup
     }
     /* [temp.dep.candidate]/1: the lookup as it was at a template's
        definition: a namespace's or block's declarations made from `limit`
-       on are not found, and it goes on outward */
+       on are not found, nor what the using-directives written from there on
+       nominate, and it goes on outward */
     void before(DeclarationIndex limit)
     {
         horizon = limit;
@@ -164,6 +165,19 @@ class NameLookup
     Analysed<LookupResult> together(const ScratchFrame<Declaration> &found,
                                     Name name, Location at);
     bool considers(Declaration target) const;
+    /* whether some of what is declared by now is not found, nearly always
+       false */
+    bool limited() const
+    {
+        return horizon || context.waiting_body;
+    }
+    /* what is declared from it on in `region` is not found (none: all is, a
+       class's members wherever they are declared) */
+    Optional<DeclarationIndex> limit_in(Scope region) const;
+    /* the declarations of `name` in `region` alone, before that */
+    LookupResult declared_in(Scope region, Name name) const;
+    /* whether the using-directive of `region` was written before that */
+    bool follows(Scope region, UsingDirectiveIndex directive) const;
     /* [impl.sema2]: a declaration of the name in `region` or its inline
        namespace set was refused */
     Optional<uint32_t> refused(Scope region, Name name) const;

@@ -500,6 +500,9 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             behavior.address_field_padding = decimal_at(a + 33) > 0;
         else if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
             behavior.aligned_new = a[2] == 'a';
+        else if (!strcmp(a, "-fcheck-uninstantiated-templates") ||
+                 !strcmp(a, "-fno-check-uninstantiated-templates"))
+            behavior.check_uninstantiated_templates = a[2] == 'c';
         else if (is_template_depth(a))
             /* (the driver refused a value that is none) */
             template_depth_value(a, behavior.template_depth);

@@ -785,7 +785,7 @@ Analysed<Expression> ExpressionRules::template_id_call(
         } else
             unresolved_id = *unfound;
         Expression unresolved = new (context)
-            UnresolvedNameNode(id, name, scope, context.next_declaration(),
+            UnresolvedNameNode(id, name, scope, context.written_at(scope),
                                unresolved_id, qualifier);
         auto call = dependent_call(context.location(written.node), unresolved,
                                    arguments);
@@ -1109,9 +1109,10 @@ Analysed<Expression> ExpressionRules::waiting_qualified_call(
                 written_before, found.only_function()),
             call.arguments));
     }
-    Expression unresolved = new (context) UnresolvedNameNode(
-        identifier, name, region.members(), context.next_declaration(),
-        written_before, false, found.only_function());
+    Expression unresolved = new (context)
+        UnresolvedNameNode(identifier, name, region.members(),
+                           context.written_at(region.members()), written_before,
+                           false, found.only_function());
     return capturing(
         dependent_call(call.written.node, unresolved, call.arguments));
 }
