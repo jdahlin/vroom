@@ -498,10 +498,16 @@ uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
     /* OPTIMIZATION: a macro's tokens come in runs from one file, and the
        macros of a few files alternate (libc++'s <__config> and the header
        that uses it): the files that spelled the last ones, most recent
-       first, before every file is asked */
+       first, before every file is asked.  A file entered since then may be
+       one of them included again, whose newer entry the search from the end
+       finds: they are forgotten */
     uint32_t found = p->file_count;
     size_t slot = 0;
 
+    if (p->cxx_spelling_file_count != p->file_count) {
+        p->cxx_spelling_files.fill(p->file_count);
+        p->cxx_spelling_file_count = p->file_count;
+    }
     for (; slot < p->cxx_spelling_files.size(); slot++) {
         uint32_t candidate = p->cxx_spelling_files[slot];
 

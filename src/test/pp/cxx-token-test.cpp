@@ -52,6 +52,60 @@ static int locations(pp::Opts o)
     return 0;
 }
 
+/* a header without a guard included twice: a macro's token of the second
+   inclusion is spelled in that inclusion's entry (where it was included
+   from), also when macros of another file were expanded in between */
+static int included_twice(pp::Opts o)
+{
+    static constexpr const char *path = "cxx-token-test-twice.h";
+    static constexpr const char *text = "#define TWICE(a) a(\n"
+                                        "TWICE(x)\n"
+                                        "#undef TWICE\n";
+    static constexpr const char *source =
+        "#include \"cxx-token-test-twice.h\"\n"
+        "#define MAIN(a) a(\n"
+        "MAIN(y)\n"
+        "#include \"cxx-token-test-twice.h\"\n";
+    /* per left parenthesis: the line its file was included at (0: none) */
+    static constexpr const char *expected = "1 0 4 ";
+    FILE *w = fopen(path, "w");
+
+    if (!w || fputs(text, w) < 0 || fclose(w))
+        return 2;
+    o.main_src = source;
+    o.main_len = strlen(source);
+    /* (a replay of the header cache has no entry of its own to find) */
+    o.no_header_cache = 1;
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    std::array<char, 256> out{};
+    size_t n = 0;
+    for (;;) {
+        pp::CxxToken t{};
+        pp::cxx_token_next(p, &t);
+        if (t.token.kind == lex::LexTokenEof)
+            break;
+        if (t.token.kind != lex::LexTokenLeftParen)
+            continue;
+        const char *name = nullptr;
+        uint32_t length = 0, line = 0, column = 0;
+        uint32_t written = pp::cxx_spelling_location(p, &t);
+        uint32_t from = pp::location_included_from(p, written);
+        if (from)
+            pp::location_describe(p, from, &name, &length, &line, &column);
+        n += static_cast<size_t>(
+            snprintf(out.data() + n, out.size() - n, "%u ", line));
+    }
+    pp::pp_close(p);
+    remove(path);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 /* spellings without splices, but for those a raw string holds */
 static int spellings(pp::Opts o)
 {
@@ -357,6 +411,9 @@ int main()
         return 1;
     }
     int failed = pp::locations(o);
+    if (failed)
+        return failed;
+    failed = pp::included_twice(o);
     if (failed)
         return failed;
     failed = pp::spellings(o);
