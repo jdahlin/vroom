@@ -503,7 +503,8 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
     if (initializer.kind() == ExpressionKind::LvalueToRvalue &&
         initializer.operand().type().as_atomic()) {
         Expression from = initializer.operand();
-        AtomicAccess object = atomic_access(from.type(), address(from, b));
+        AtomicAccess object =
+            atomic_access(from.type(), accessed_address(from, b));
         Value kept = b.slot(object.size, object.align);
         atomic_load_into(object, kept, b);
         uint64_t size = context.layout(initializer.type())->size;
@@ -565,7 +566,7 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
         }
         if (initializer.kind() == ExpressionKind::LvalueToRvalue) {
             Expression from = initializer.operand();
-            Value source = address(from, b);
+            Value source = accessed_address(from, b);
             if (from.type().is_volatile()) {
                 code.volatile_copy(at, alignment, source,
                                    alignment_of(from, alignment),
@@ -649,7 +650,11 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
             copy_array(initializer, at, b);
             return;
         }
-        Value from = address(initializer.operand(), b);
+        Value from;
+        if (is_wide(type))
+            from = accessed_address(initializer.operand(), b);
+        else
+            from = address(initializer.operand(), b);
         /* (an empty one's byte may be another subobject's) */
         if (!c || !c->is_empty())
             b.copy(at, layout.alignment, from,

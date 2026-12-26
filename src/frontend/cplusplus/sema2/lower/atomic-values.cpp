@@ -231,7 +231,7 @@ Value Lowering::read_atomic(Expression glvalue, Scalar scalar,
         (void)atomic_assign(glvalue, stored, b);
         return stored;
     }
-    Value at = address(glvalue, b);
+    Value at = accessed_address(glvalue, b);
     return atomic_read(glvalue.type(), at, scalar, b);
 }
 
@@ -311,7 +311,7 @@ Value Lowering::atomic_assign(Expression e, Value &stored, FunctionBuilder &b)
     Value right;
     if (scalar || compound)
         right = expression(e.assigned_operand(), b);
-    Value left = address(object, b);
+    Value left = accessed_address(object, b);
     AtomicAccess access = atomic_access(object.type(), left);
     last_old_left = none_value;
     if (!compound) {

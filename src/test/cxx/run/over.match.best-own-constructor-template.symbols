@@ -1,0 +1,17 @@
+_Z3ownI13OwnForwardingEiv weak comdat
+_Z3ownI17ConstOfForwardingEiv weak comdat
+_Z3ownI8OwnConstEiv weak comdat
+_Z3ownI8OwnValueEiv weak comdat
+_ZN13OwnForwardingC2I1XEEOT_ weak comdat
+_ZN13OwnForwardingC2IR1XEEOT_ weak comdat
+_ZN13OwnForwardingC2IRK1XEEOT_ weak comdat
+_ZN17ConstOfForwardingC2I1XEERKT_ weak comdat
+_ZN17ConstOfForwardingCI29ReferenceI1XEEOT_ weak comdat
+_ZN17ConstOfForwardingCI29ReferenceIR1XEEOT_ weak comdat
+_ZN5ValueC2IiEET_ weak comdat
+_ZN8OwnConstC2I1XEERKT_ weak comdat
+_ZN8OwnValueC2I1XEET_ weak comdat
+_ZN9ReferenceC2I1XEEOT_ weak comdat
+_ZN9ReferenceC2IR1XEEOT_ weak comdat
+_ZN9ReferenceC2IiEEOT_ weak comdat
+main global

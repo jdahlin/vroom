@@ -1,8 +1,10 @@
 /* cxx-run-flags: -std=c++20 -w -fsanitize=array-bounds,return -fsanitize-trap=array-bounds,return */
 /* vtest-expect exit=0
    [ext:clang_array_bounds]: an index outside an array of known bound traps;
-   the bound itself is an index only where no element is accessed.  Each
-   form is called with -1 and up, and `from` is the first index that traps */
+   the bound itself is an index only where no element is accessed, also of an
+   array of arrays (the end of its last row, a row's distance from another).
+   Each form is called with -1 and up, and `from` is the first index that
+   traps */
 #include <setjmp.h>
 
 typedef int Four __attribute__((vector_size(16)));
@@ -56,6 +58,56 @@ int copy(int i)
     Point p = points[i];
     return p.x;
 }
+int row(int i)
+{
+    int *end = m[i];
+    return end != nullptr;
+}
+int rows_apart(int i) { return m[i] - m[0] != -1; }
+int row_plus(int i) { return m[i] + 0 != nullptr; }
+int row_element(int i) { return &m[i][0] != nullptr; }
+/* elements that are not held in a register, or not read by one load */
+struct Room {
+    __int128 wide[3], after[9];
+};
+Room rooms;
+long double extended[12];
+_Atomic int atomics[12];
+Four lanes[12];
+int (Point::*functions[12])();
+typedef __int128 Wide3[3];
+typedef long double Extended3[3];
+typedef _Atomic int Atomic3[3];
+typedef Four Lanes3[3];
+typedef int (Point::*Functions3[3])();
+int assigned_class(int i)
+{
+    points[i] = Point{};
+    return 0;
+}
+int read_wide(int i) { return static_cast<int>(rooms.wide[i]); }
+int store_wide(int i)
+{
+    rooms.wide[i] = 1;
+    return 0;
+}
+int read_extended(int i)
+{
+    return static_cast<int>(reinterpret_cast<Extended3 &>(extended)[i]);
+}
+int read_atomic(int i) { return reinterpret_cast<Atomic3 &>(atomics)[i]; }
+int read_lane(int i) { return reinterpret_cast<Lanes3 &>(lanes)[i][0]; }
+int store_lanes(int i)
+{
+    reinterpret_cast<Lanes3 &>(lanes)[i] = Four{};
+    return 0;
+}
+int store_function(int i)
+{
+    reinterpret_cast<Functions3 &>(functions)[i] = nullptr;
+    return 0;
+}
+int after_comma(int i) { return (0, a[i]); }
 template <int N> int in_template(int i)
 {
     int t[N] = {};
@@ -172,7 +224,12 @@ Case cases[] = {{load, 10},    {swapped, 10},        {store, 10},
                 {outer, 3},    {member, 3},          {inside, 3},
                 {through, 10}, {variable, 4},        {lane, 4},
                 {address, 11}, {bound, 11},          {plus, 11},
-                {minus, 11},   {copy, 4},            {in_template<6>, 6}};
+                {minus, 11},   {copy, 4},            {in_template<6>, 6},
+                {row, 4},      {rows_apart, 4},      {row_plus, 4},
+                {row_element, 3}, {assigned_class, 3}, {read_wide, 3},
+                {store_wide, 3}, {read_extended, 3}, {read_atomic, 3},
+                {read_lane, 3}, {store_lanes, 3},    {store_function, 3},
+                {after_comma, 10}};
 int (*no_checks[])(int) = {last_member, pointer, unchecked, unchecked_gnu};
 
 int main()

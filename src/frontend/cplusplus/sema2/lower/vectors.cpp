@@ -969,7 +969,7 @@ bool VectorLowering::packed_binary(Expression e, const Vector &out,
 VectorLowering::Value VectorLowering::lane_address(Expression e)
 {
     Type type = e.left().type();
-    Value at = lowering.address(e.left(), b);
+    Value at = lowering.accessed_address(e.left(), b);
     auto x = vector(type, at);
     if (!x || x->packed) {
         refuse(e, "lowering a lane of this vector");
@@ -1688,7 +1688,7 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
         right = b.integer(vir::Type::Ptr, 0);
     else
         right = expression(given, b);
-    Value left = address(object, b);
+    Value left = accessed_address(object, b);
     uint32_t alignment = alignment_of(object, layout.alignment);
     Value assigned = right;
     if (!(e.assigned_value() == e.assigned_operand())) {

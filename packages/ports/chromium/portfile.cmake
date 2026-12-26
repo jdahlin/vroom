@@ -126,12 +126,14 @@ endif()
 file(REMOVE_RECURSE "${tools}/locales")
 
 # each test program passes: base's launcher runs its tests in processes of their own and fails if one does
-# (net's need an IPv6 loopback address, base's a scheduling priority that nothing has lowered)
+# (a failed test is not run again: one that fails now and then is a failure;
+# net's need an IPv6 loopback address, base's a scheduling priority that nothing has lowered)
 foreach(program IN LISTS unit_tests)
     vcpkg_execute_required_process(
         COMMAND "${CMAKE_COMMAND}" -E env "CR_SOURCE_ROOT=${SOURCE_PATH}"
                 "PATH=${SOURCE_PATH}/third_party/cpython3/host/bin:$ENV{PATH}" "${built}/${program}"
-                "--test-launcher-jobs=${VCPKG_CONCURRENCY}" "--test-launcher-summary-output=${built}/${program}.json"
+                "--test-launcher-jobs=${VCPKG_CONCURRENCY}" "--test-launcher-retry-limit=0"
+                "--test-launcher-summary-output=${built}/${program}.json"
         WORKING_DIRECTORY "${built}" LOGNAME "run-${program}")
 endforeach()
 

@@ -1939,6 +1939,10 @@ class Lowering
                       codegen::gen::FunctionBuilder &b);
     void check_index(codegen::gen::Value index, codegen::gen::Value bound,
                      bool accessed, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value element_address(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value array_address(Expression e,
+                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value accessed_address(Expression e,
                                          codegen::gen::FunctionBuilder &b);
     bool is_elided(Variable v) const;
@@ -1957,9 +1961,11 @@ class Lowering
     };
     OwnedArray<VariableCount> variable_counts;
     /* [ext:clang_array_bounds] (array-bounds.cpp): this function's subscripts
-       are checked; the sum of the subscript whose element is accessed */
+       are checked; the sum of the subscript whose element is accessed; the
+       pointer operand of the subscript being lowered */
     bool checks_bounds = false;
     Optional<Expression> accessed_sum;
+    Optional<Expression> subscripted;
     /* the bytes of the blocks being lowered: a block's are free again after
        it ([basic.stc.auto]/1), so sibling blocks share them */
     uint64_t block_bytes = 0;

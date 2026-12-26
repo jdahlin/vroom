@@ -104,7 +104,7 @@ void Lowering::extend_object(Type type, Value at, FunctionBuilder &b)
 Value Lowering::wide_address(Expression e, FunctionBuilder &b)
 {
     if (!e.is_prvalue())
-        return address(e, b);
+        return accessed_address(e, b);
     return expression(e, b);
 }
 
@@ -432,7 +432,7 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
         right_float = half_operand(e.assigned_operand(), b);
     else
         right = expression(e.assigned_operand(), b);
-    Value left = address(object, b);
+    Value left = accessed_address(object, b);
     auto copy = [&](Value to, Value from, bool to_volatile,
                     bool from_volatile) {
         uint32_t size = wide_bytes(kind);
@@ -596,7 +596,7 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
             }
         if (!is_volatile)
             return false;
-        Value from = address(e.operand(), b);
+        Value from = accessed_address(e.operand(), b);
         if (is_half(kind)) {
             store_half_bits(at, half_bits(from, true, b), false, b);
             return true;

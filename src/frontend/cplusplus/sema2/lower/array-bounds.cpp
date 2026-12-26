@@ -37,14 +37,41 @@ bool Lowering::may_be_flexible(Expression array) const
     return last == member;
 }
 
-/* the address of `e`, whose object is read, written or has a member named:
-   the element past an array's last is none ([expr.add]/4) */
+/* the address of `e`, whose object is read, written, has a member named or
+   is an array with an element named: the element past an array's last is none
+   ([expr.add]/4) */
 Value Lowering::accessed_address(Expression e, FunctionBuilder &b)
 {
-    if (!checks_bounds || !e.is_array_element())
+    if (!checks_bounds)
         return address(e, b);
-    Restore<Optional<Expression>> now(accessed_sum, e.operand());
+    Expression accessed = e;
+    while (accessed.kind() == ExpressionKind::Comma)
+        accessed = accessed.right();
+    if (!accessed.is_array_element())
+        return address(e, b);
+    Restore<Optional<Expression>> now(accessed_sum, accessed.operand());
     return address(e, b);
+}
+
+/* the address of `e`, *(E1 + E2): where that is E1[E2] ([expr.sub]/1), an
+   array E1 is one with an element named */
+Value Lowering::element_address(Expression e, FunctionBuilder &b)
+{
+    Expression sum = e.operand();
+    if (!checks_bounds || !e.is_array_element() ||
+        sum.kind() != ExpressionKind::Binary)
+        return expression(sum, b);
+    Restore<Optional<Expression>> now(subscripted, sum.left());
+    return expression(sum, b);
+}
+
+/* [conv.array]/1: the address of the first element of `e`'s operand; "end =
+   m[3]" of three rows accesses none */
+Value Lowering::array_address(Expression e, FunctionBuilder &b)
+{
+    if (subscripted == e)
+        return accessed_address(e.operand(), b);
+    return address(e.operand(), b);
 }
 
 /* `sum` adds `index` to (or takes it from) a pointer: where that is an

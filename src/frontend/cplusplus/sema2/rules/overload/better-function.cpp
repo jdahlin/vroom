@@ -34,8 +34,10 @@ Optional<Template> BetterFunction::template_of(Function f)
 
 /* /2.7: "F1 is a constructor for a class D, F2 is a constructor for a base
    class B of D, and for all arguments the corresponding parameters of F1 and
-   F2 have the same type": 1; F2 of F1: -1; 0: neither */
-int BetterFunction::inherited_order(Function f1, Function f2) const
+   F2 have the same type": 1; F2 of F1: -1; 0: neither.  [impl.clang]: the
+   types are not compared: D's own D(const T &) is better than an inherited
+   B(T) */
+int BetterFunction::inherited_order(Function f1, Function f2)
 {
     if (!f1.is_constructor() || !f2.is_constructor())
         return 0;
@@ -43,23 +45,9 @@ int BetterFunction::inherited_order(Function f1, Function f2) const
     f2 = f2.original_constructor();
     Class d = *f1.object_class();
     Class b = *f2.object_class();
-    int order = 0;
     if (d.derives_from(b))
-        order = 1;
-    else if (b.derives_from(d))
-        order = -1;
-    ParameterList parameters = f2.parameters();
-    auto other = parameters.begin();
-    uint32_t argument = 0;
-    for (Parameter parameter : f1.parameters()) {
-        if (argument == given || argument == parameters.size())
-            break;
-        if (!(parameter.type == (*other).type))
-            return 0;
-        ++other;
-        argument++;
-    }
-    return order;
+        return 1;
+    return -static_cast<int>(b.derives_from(d));
 }
 
 /* /2.5: "F1 and F2 are function template specializations, and the function

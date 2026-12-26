@@ -12,6 +12,22 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by Chromium's unit tests (2026-12-26)
+
+From building and running them, and from the review of that change; each was tried against clang 23.
+
+- [ ] **C: `-fsanitize=array-bounds` checks nothing**, with a warning; in C++ only with `-fsanitize-trap` (no run-time library).
+  Validate: `cxx/run/sanitize-array-bounds`'s forms as C.
+- [ ] **C++: `-fsanitize=array-bounds` traps on `a[n]++`, `v[n].x = 1` and `(m[n])[0]`, which clang lets through**: all three
+  do access the element past the end.  Clang checks the index only as an address's there.
+- [ ] **C++: `sizeof` of an array of 2^59 bytes or more, and `&a[i]` in a constant expression for an array over 4 GiB.**
+- [ ] **C++: `int * [[gnu::weak]] p` is refused**, where clang warns that the attribute is ignored.
+- [ ] **vasm: `b = a`, references to `b`, then `b = c`** is a redefinition, where MC assigns again.
+- [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.
+- [ ] **C++: `[=] { return s.m; }` of a constexpr class object in a template captures `s`** (4 bytes, clang 1).
+- [ ] **`&&label` in a function without a computed goto is the address of a trap after the function**: base's
+  `StackTraceTest.TraceStackFramePointers` compares it with a return address.  VIR has no marker for the place.
+
 ## Review of 2026-12-24
 
 From reading main at `20d057578a` module by module; checked again in part at `94116f7718`.  R24-63 to R24-91

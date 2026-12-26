@@ -64,7 +64,7 @@ class BetterFunction
 
   private:
     int template_order(const Candidate &first, const Candidate &second);
-    int inherited_order(Function f1, Function f2) const;
+    static int inherited_order(Function f1, Function f2);
 
     Context &context;
     ConversionSequenceRules ranking;

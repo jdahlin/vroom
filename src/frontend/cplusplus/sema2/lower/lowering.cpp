@@ -1846,9 +1846,15 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         }
         discarded(e.operand(), b);
         return;
+    case ExpressionKind::Indirection:
+        /* (its index is checked all the same) */
+        if (checks_bounds && e.is_array_element())
+            (void)address(e, b);
+        else
+            discarded(e.operand(), b);
+        return;
     case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
     case ExpressionKind::BitCast:
@@ -2932,9 +2938,10 @@ Value Lowering::converted(Expression e, FunctionBuilder &b)
     /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
        "a pointer to the function": the glvalue's address */
     case ConversionKind::ArrayToPointer:
+        return array_address(e, b);
     case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
-        return accessed_address(e.operand(), b);
+        return address(e.operand(), b);
     case ConversionKind::IntegralPromotion:
     case ConversionKind::Integral:
     case ConversionKind::Boolean:
@@ -3780,7 +3787,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         return b.symbol_address(string_symbol(e).reference());
     /* [expr.unary.op]/1: the object the pointer points to */
     case ExpressionKind::Indirection:
-        return expression(e.operand(), b);
+        return element_address(e, b);
     /* [expr.ref]/6.2: the member subobject, at its offset in the object
        ([abi:class-types]) */
     case ExpressionKind::Member: {
@@ -3955,7 +3962,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         /* (the analysis bound the parameter: the value is the glvalue,
            a materialized temporary of a prvalue among them) */
         Value right = address(e.assigned_value(), b);
-        Value left = address(object, b);
+        Value left = accessed_address(object, b);
         /* (it may be a base class subobject, whose tail padding may hold
            what comes after it, [abi:class-types]) */
         Class assigned = *object.type().as_class();
@@ -4003,7 +4010,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     if (points_to_member_function(object.type()) &&
         held_in_memory(object.type())) {
         Value right = expression(e.assigned_operand(), b);
-        Value left = address(object, b);
+        Value left = accessed_address(object, b);
         Restore<Optional<AssignmentState>> active(
             assignment,
             AssignmentState{.operand = e.assigned_operand(), .right = right});
