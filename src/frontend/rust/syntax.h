@@ -813,6 +813,8 @@ struct Expression {
     bool broken = false;
     /* a break's or continue's loop */
     Expression *loop = nullptr;
+    /* a Return that is a `become`: what is here goes before the call */
+    bool is_tail = false;
     LoopSource source = LoopSource::Range;
     /* a &mut T used where a reference is wanted: it is borrowed from, not
        moved */

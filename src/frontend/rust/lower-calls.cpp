@@ -66,8 +66,24 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     if (crate.object.is_windows())
         signature.microsoft();
     auto count = pieces.size();
-    if (may_panic)
+    if (becomes_next) {
+        becomes_next = false;
+        drop_scheduled(0, scheduled.size());
+        /* (as many as every target has registers for, and none that is in this
+           frame's memory) */
+        uint32_t most = 6;
+        if (crate.object.is_windows())
+            most = 4;
+        bool can_jump = !unnamed && count <= most;
+        for (Type *t : parameters)
+            can_jump = can_jump && (form_of(t) != Form::Memory ||
+                                    crate.passing_of(t, false).kind ==
+                                        Passing::Kind::Registers);
+        if (can_jump)
+            b.musttail_next();
+    } else if (may_panic) {
         b.unwind_to(unwinds_to());
+    }
     if (returned_form == Form::Memory) {
         std::array<Value, 4> results;
         b.call(callee, signature, pieces.data(), count, &result_passing,
@@ -421,6 +437,15 @@ Owned *FunctionLowering::owned_capture(const Capture &c, bool make)
     return place;
 }
 
+/* the arguments of the call are made.  That of a `become`: its frame takes the
+   place of this one */
+void FunctionLowering::end_before(const Expression *call)
+{
+    becomes_next = call == becomes;
+    if (becomes_next)
+        becomes = nullptr;
+}
+
 Value FunctionLowering::evaluate_call(Expression *e, Value into)
 {
     if (e->variant)
@@ -454,6 +479,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         const OwnedArray<Expression *> *rest = nullptr;
         if (t->convention.is_variadic)
             rest = &unnamed;
+        end_before(e);
         return call(callee, t->arguments, t->element, arguments.data(), into,
                     rest, !t->convention.is_c || t->convention.is_unwinding);
     }
@@ -471,6 +497,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     for (uint32_t i = named; i < e->items.count; i++)
         unnamed.push_back(e->items[i]);
     calling = e->at;
+    end_before(e);
     if (!f.is_variadic) {
         const Value made = call_function(e->callee, arguments.data(), into);
         release_arguments(since, e->callee, arguments, made);
@@ -522,6 +549,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
     evaluate_arguments(*e, e->items, arguments);
     consume(first);
     calling = e->at;
+    end_before(e);
     const Value made = call_function(e->callee, arguments.data(), into);
     release_arguments(since, e->callee, arguments, made);
     return made;

@@ -1606,6 +1606,10 @@ void Checker::finish_expression(Expression *e)
     case Expression::Kind::Cast:
         finish_cast(e);
         return;
+    case Expression::Kind::Return:
+        if (e->is_tail)
+            finish_become(*e);
+        return;
     case Expression::Kind::Path:
         if (e->type->is(Type::Kind::Definition))
             check_bounds(e->at, e->type);

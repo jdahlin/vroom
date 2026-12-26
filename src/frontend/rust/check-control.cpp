@@ -446,9 +446,14 @@ Type *Checker::check_jump(Expression *e)
             e->loop = body->loop;
             body->loop->broken = true;
         }
-        if (!result)
+        if (!result && e->is_tail)
+            unit.error(e->at, "E0572",
+                       "become statement outside of function body");
+        else if (!result)
             unit.error(e->at, "E0572",
                        "return statement outside of a function");
+        else if (e->is_tail)
+            check_become(e);
         else if (e->left)
             demand(e->left, result);
         else if (!types.unify(types.unit_type, result))

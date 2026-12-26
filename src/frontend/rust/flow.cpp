@@ -239,6 +239,8 @@ class FlowBuilder
     /* what the names in the body's types are, and what it returns */
     RegionScope names;
     FlowValue returned;
+    const Expression *becomes = nullptr; /* the call of a `become` */
+    void end_before(const Expression *call);
     RegionType resumed; /* a coroutine's: what its `yield`s give */
     /* why the values of a joined expression's branches go where they go */
     Cause joins = Cause::Other;
@@ -1327,11 +1329,22 @@ void FlowBuilder::add_arguments(const Expression &call,
 }
 
 /* what is called by a Fn trait is used as that trait says */
+/* the arguments of the call are made.  That of a `become`: all that is here
+   ends */
+void FlowBuilder::end_before(const Expression *call)
+{
+    if (call != becomes)
+        return;
+    becomes = nullptr;
+    end(0, scheduled.size(), true);
+}
+
 FlowValue FlowBuilder::call(Expression *e)
 {
     OwnedArray<FlowValue> arguments;
     if (e->variant || e->callee) {
         add_arguments(*e, arguments);
+        end_before(e);
         if (e->callee)
             return called(e->callee, arguments, e->type, start_of(e),
                           e->left->path);
@@ -1367,12 +1380,15 @@ FlowValue FlowBuilder::call(Expression *e)
         e->left->adjustment = how;
         if (use == Use::Move)
             of = used(Event::Move, place, e->left->at);
+        else if (e == becomes)
+            of = used(Event::Copy, place, e->left->at);
         else
             of = borrowed(place, use == Use::Write, e->left->at, true);
     }
     arguments.push_back(of);
     for (Expression *item : e->items)
         arguments.push_back(value(item));
+    end_before(e);
     const RegionType result = table.fresh(e->type);
     if (t->is(Type::Kind::Definition)) {
         const RegionSignature own = table.signature(t, false);
@@ -1471,6 +1487,7 @@ FlowValue FlowBuilder::method_call(Expression *e)
     waiting.push_back(e->left->type);
     add_arguments(*e, arguments);
     waiting.resize(waiting.size() - 1);
+    end_before(e);
     return called(e->callee, arguments, e->type, start_of(e), nullptr,
                   e->method);
 }
@@ -1891,6 +1908,11 @@ void FlowBuilder::leave_with(const Expression *e, const FlowValue &v)
     Location at = e->at;
     if (e->left)
         at = value_at(e->left);
+    if (e->is_tail) {
+        settle(v, returned, at, Cause::Return);
+        jump(end_of_body);
+        return;
+    }
     if (!e->loop || !to)
         settle(v, returned, at, cause_of(e->left, Cause::Return));
     else
@@ -2243,6 +2265,8 @@ FlowValue FlowBuilder::plain_value(Expression *e)
         FlowValue v = nothing;
         if (!e->loop)
             joins = Cause::Return;
+        if (e->is_tail)
+            becomes = e->left;
         if (e->left)
             v = value(e->left);
         joins = Cause::Other;

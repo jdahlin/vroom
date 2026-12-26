@@ -396,8 +396,10 @@ class RegionTable
     List<RegionName> binder_of(const List<LifetimeParameter> &binder);
     RegionScope scope_of(const RegionType &t, const RegionTrait &asked,
                          const TraitRef &wanted, const FoundImpl &found);
-    RegionTrait trait_as(const PathSegment &s, const TraitRef &wanted,
-                         const RegionScope &in);
+    RegionTrait trait_as(const RegionType &t, const PathSegment &s,
+                         const TraitRef &wanted, const RegionScope &in);
+    RegionType argument_left_out(const RegionType &t, const Trait &of, Type *is,
+                                 const OwnedArray<RegionType> &before);
     void know_trait(const RegionType &of, RegionScope &in);
     void prove_parameter(const Type &t, const RegionTrait &asked);
     void prove_impl(const RegionType &t, const RegionTrait &asked,

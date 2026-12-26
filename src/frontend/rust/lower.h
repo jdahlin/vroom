@@ -850,6 +850,10 @@ class FunctionLowering
     Symbol shared_data = 0;
     Type *result = nullptr;
     Value result_address;
+    /* the call of the `become` that is made, and whether it comes next */
+    const Expression *becomes = nullptr;
+    bool becomes_next = false;
+    void end_before(const Expression *call);
     LoopTarget *loops = nullptr;
     OwnedArray<Scheduled> scheduled;
     /* the times a match's guard has been lowered, once for each choice */

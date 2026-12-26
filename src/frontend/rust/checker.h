@@ -223,6 +223,8 @@ class Checker
     void finish_known();
     static bool is_known(const Expression &e);
     void finish_cast(Expression *e);
+    void check_become(Expression *e);
+    void finish_become(const Expression &e);
     void finish_operator(Expression *e);
     void refuse_operands(const Expression *e, Type *left, Type *right);
     void refuse_operator(const Expression *e, Type *of, const char *code,
@@ -482,7 +484,7 @@ class Checker
     OwnedArray<Type *> closures;
     OwnedArray<Hidden> hidden;
     /* checked, with the parameters its body sees */
-    const Type *own_definition = nullptr;
+    Type *own_definition = nullptr;
     /* the structs and variants whose fields are being checked */
     OwnedArray<Type *> open_values;
     /* an associated type that is not what was taken for it */

@@ -654,6 +654,15 @@ Value FunctionLowering::evaluate_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return && !e->loop) {
         Value v;
+        if (e->is_tail) {
+            becomes = e->left;
+            Value into;
+            if (form_of(result) == Form::Memory &&
+                crate.passing_of(result, true).kind == Passing::Kind::Result)
+                into = result_address;
+            return_value(evaluate(e->left, into));
+            return {};
+        }
         if (e->left)
             v = evaluate(e->left);
         drop_scheduled(0, scheduled.size());

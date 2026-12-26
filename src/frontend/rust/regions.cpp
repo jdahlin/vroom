@@ -1347,7 +1347,7 @@ bool RegionTable::fill_projection(const Path &p, Type *actual,
         from = program.convert_trait(*p.as_trait, t, in.in, false);
         if (!from)
             return false;
-        const RegionTrait as = trait_as(p.as_trait->last(), from, in);
+        const RegionTrait as = trait_as(self, p.as_trait->last(), from, in);
         return fill_associated(self, from, p.last().name, actual, out, &as,
                                &p.last(), &in);
     }
@@ -1377,7 +1377,7 @@ bool RegionTable::fill_projection(const Path &p, Type *actual,
     if (!bound)
         return fill_associated(self, from, p.last().name, actual, out, nullptr,
                                &p.last(), &in);
-    const RegionTrait as = trait_as(bound->last(), from, in);
+    const RegionTrait as = trait_as(self, bound->last(), from, in);
     return fill_associated(self, from, p.last().name, actual, out, &as,
                            &p.last(), &in);
 }
@@ -1506,7 +1506,7 @@ void RegionTable::match_bound(const RegionType &of, const Path &bound,
             continue;
         OwnedArray<uint32_t> own;
         depth++;
-        const RegionTrait as = trait_as(bound.last(), from, in);
+        const RegionTrait as = trait_as(of, bound.last(), from, in);
         if (fill_associated(of, from, b.name, t, own, &as) &&
             own.size() == count_of(t))
             match(*b.type, {.type = t, .regions = unit.pool.list(own)}, in);
@@ -2240,7 +2240,7 @@ void RegionTable::prove_bound(const RegionType &t, const Trait &of,
     own.names = {.items = names.data(), .count = names.size()};
     if (of.is_alias)
         return;
-    const RegionTrait asked = trait_as(last, wanted, own);
+    const RegionTrait asked = trait_as(t, last, wanted, own);
     prove_asked(t, asked, wanted);
     /* T: A<B = C> */
     for (const TypeBinding &b : last.bindings) {
@@ -2372,7 +2372,7 @@ void RegionTable::supers_as(const RegionType &t, const RegionTrait &has,
                         .arguments = in.arguments,
                         .self = in.self,
                         .outer = &in};
-        const RegionTrait one = trait_as(super->last(), as, own);
+        const RegionTrait one = trait_as(t, super->last(), as, own);
         if (of == &wanted)
             found.push_back(one);
         else
@@ -2534,9 +2534,32 @@ RegionScope RegionTable::scope_of(const RegionType &t, const RegionTrait &asked,
     return in;
 }
 
-/* what is written for a trait, which is `wanted` */
-RegionTrait RegionTable::trait_as(const PathSegment &s, const TraitRef &wanted,
-                                  const RegionScope &in)
+/* the argument after `before`, which is what the trait has for one that is not
+   written, t for the Rhs of `trait Add<Rhs = Self>`.  is: its type */
+RegionType RegionTable::argument_left_out(const RegionType &t, const Trait &of,
+                                          Type *is,
+                                          const OwnedArray<RegionType> &before)
+{
+    if (!count_of(is))
+        return {.type = is};
+    const uint32_t at = before.size();
+    if (at >= of.generics.count || !of.generics[at].standard)
+        return fresh(is);
+    OwnedArray<Type *> types_before;
+    for (const RegionType &one : before)
+        types_before.push_back(one.type);
+    const RegionScope in{.in = {.outer = of.generics,
+                                .arguments = unit.pool.list(types_before),
+                                .self = t.type,
+                                .module = of.module},
+                         .arguments = unit.pool.list(before),
+                         .self = t};
+    return convert(*of.generics[at].standard, is, in);
+}
+
+/* what is written for a trait, which is `wanted` for t */
+RegionTrait RegionTable::trait_as(const RegionType &t, const PathSegment &s,
+                                  const TraitRef &wanted, const RegionScope &in)
 {
     RegionTrait made{.of = wanted.trait};
     OwnedArray<uint32_t> lifetimes;
@@ -2548,7 +2571,8 @@ RegionTrait RegionTable::trait_as(const PathSegment &s, const TraitRef &wanted,
             arguments.push_back(
                 convert(*s.arguments[i], wanted.arguments[i + 1], in));
         else
-            arguments.push_back(fresh(wanted.arguments[i + 1]));
+            arguments.push_back(argument_left_out(
+                t, *wanted.trait, wanted.arguments[i + 1], arguments));
     }
     made.arguments = unit.pool.list(arguments);
     return made;
@@ -2571,7 +2595,8 @@ void RegionTable::prove_impl(const RegionType &t, const RegionTrait &asked,
             all.push_back(
                 convert(*header.arguments[n], asked.arguments[n].type, in));
         else
-            all.push_back(asked.arguments[n]);
+            all.push_back(
+                argument_left_out(t, *asked.of, asked.arguments[n].type, all));
     }
     has.arguments = {.items = all.data(), .count = all.size()};
     equate(asked, has);

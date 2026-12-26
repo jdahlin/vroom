@@ -620,6 +620,7 @@ Expression *Parser::path_expression()
         /* (a call whose frame takes the place of this one's) */
         Expression *leaves = make(Expression::Kind::Return, current.at);
         advance();
+        leaves->is_tail = true;
         leaves->left = binary(precedence::Assign);
         return leaves;
     }
