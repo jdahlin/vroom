@@ -13,13 +13,16 @@ namespace ld
  * FileOutputBuffer): the sections are written into the file's pages, not into
  * anonymous memory copied out by write() (627 MB, 130 ms for V8's mksnapshot).  The
  * file is renamed over the output when the link succeeds and removed when it fails.
- * Where it cannot be made or mapped (a device, a pipe), anonymous memory as before.
+ * Where it cannot be made or mapped, and for an output that is a device or a pipe,
+ * anonymous memory as before.
  */
 VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
 {
     static std::atomic<uint32_t> serial;
     ctx->output.image_mapped = false;
-    if (size && !ctx->options.relocatable) {
+    if (size && !ctx->options.relocatable &&
+        !port::path_is_special_at(ctx->options.directory_fd,
+                                  ctx->options.output_path)) {
         size_t n = strlen(ctx->options.output_path) + 64;
         char *temporary = static_cast<char *>(ld::region_alloc(n));
         snprintf(temporary, n, "%s.vlink-tmp-%ld-%u", ctx->options.output_path,
@@ -79,7 +82,10 @@ VPRIV int output_file_write(ld::Context *ctx)
         return 0;
     }
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
-    port::path_remove_at(ctx->options.directory_fd, ctx->options.output_path);
+    if (!port::path_is_special_at(ctx->options.directory_fd,
+                                  ctx->options.output_path))
+        port::path_remove_at(ctx->options.directory_fd,
+                             ctx->options.output_path);
     int selected = 0;
     if (ctx->options.relocatable) {
         selected = 0666;
