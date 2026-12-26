@@ -476,6 +476,7 @@ class Program
     void traits_meant(const Trait &t, OwnedArray<const Trait *> &autos,
                       uint32_t &others);
     TraitRef object_ref(Type *object, const Trait &wanted);
+    bool is_through_table(const Type &definition);
     bool object_has(const Type &object, const Trait &wanted);
     void blame(const Trait &trait, const Type *t, Type *part, bool is_whole);
     bool keeps_only(const TraitRef &wanted, Type *t);

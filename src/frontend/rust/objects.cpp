@@ -184,6 +184,16 @@ TraitRef Program::object_ref(Type *object, const Trait &wanted)
     return super_named(principal_of(*object, object), wanted);
 }
 
+/* definition is a trait's function for an object of that trait: the object's
+   table says which one is called, whatever impl or body there is */
+bool Program::is_through_table(const Type &definition)
+{
+    const Function &f = *definition.function;
+    return f.trait && !f.is_final &&
+           definition.arguments[0]->is(Type::Kind::Object) &&
+           object_ref(definition.arguments[0], *f.trait);
+}
+
 /* the object of a supertrait of this one's */
 Type *Program::object_of_super(Type &object, const TraitRef &super)
 {

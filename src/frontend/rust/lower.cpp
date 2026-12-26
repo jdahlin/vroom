@@ -314,7 +314,9 @@ Symbol CrateLowering::function_symbol(Type *definition)
 {
     if (program.is_resuming(*definition))
         return callable_symbol(definition);
-    if (Type *own = program.implementation_of(definition))
+    const bool is_through_table = program.is_through_table(*definition);
+    if (Type *own = program.implementation_of(definition);
+        own && !is_through_table)
         definition = own;
     if (definition->symbol)
         return definition->symbol;
@@ -327,7 +329,7 @@ Symbol CrateLowering::function_symbol(Type *definition)
         definition->symbol = function_symbol(program.types.definition(own, {}));
         return definition->symbol;
     }
-    if (f.trait && !f.body)
+    if (is_through_table || (f.trait && !f.body))
         return dispatching_symbol(definition);
     /* (one that is not called by its name: evaluate_call has seen the others) */
     if (!has_good_immediate(*definition)) {

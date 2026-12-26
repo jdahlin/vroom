@@ -113,10 +113,7 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
 {
     if (definition->function->intrinsic != Intrinsic::None)
         return intrinsic(definition, arguments, into);
-    if (definition->function->trait && !definition->function->is_final &&
-        definition->arguments[0]->is(Type::Kind::Object) &&
-        program.object_ref(definition->arguments[0],
-                           *definition->function->trait))
+    if (program.is_through_table(*definition))
         return call_dispatched(definition, arguments, into);
     if (definition->function->trait &&
         (definition->function->trait->marker == Marker::Callable ||

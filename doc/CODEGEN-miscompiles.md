@@ -177,6 +177,18 @@ Template:
 - **Class**: code made later than where it runs, by the state of when it is made.
 - **Structure**: none asked for.
 
+### 2026-12-26 A trait's function as a value ignores the object's own (Rust)
+- **Symptom**: `let f: fn(&(dyn T + 'static)) -> i32 = T::f; f(&x)` ran the trait's body, or an impl for every type, where the type
+  of `x` has its own function.
+- **Reduced**: `test/rust/run/object-functions-as-values.rs`; found by rustc's own
+  `tests/ui/const_prop/dont-propagate-generic-instance.rs`.
+- **Root cause**: `CrateLowering::function_symbol` looked for an impl or a body first; only a call by name
+  (`FunctionLowering::call_function`) asked whether the function is one of an object's table.
+- **Why nothing caught it**: the functions that tests used as values had no body in the trait.
+- **Fix and test**: both ask `Program::is_through_table`.  The test failed without it.
+- **Class**: one question answered in two places.
+- **Structure**: none asked for.
+
 ### 2026-12-26 Volatile reads and writes are optimized away (Rust)
 - **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
   the first was gone, and a read whose value is not used was too.
