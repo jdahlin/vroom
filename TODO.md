@@ -1216,7 +1216,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   and vlink's loaded image (objcopy -O binary) must equal lld's: 1750/1750.)
   *Validate:* T8 cases `no-script`, `discard-comment`.
 - [ ] **vlink options**: left `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.  *Validate:* `vtest vlink-opts` per option.
-- [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: arm64; general- and
+- [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: `-shared` on arm64,
+  which without a script writes a file with no `.dynsym` and exits 0 (lld makes a library), so that
+  `vlink-dyn/interposed_imported.x86_64.c` is x86-64's alone; general- and
   local-dynamic TLS in shared objects and against their symbols; versioned
   references (`foo@V`); `--gc-sections` with shared objects.
 - [ ] **vlink exports, what lld does besides**: `--exclude-libs` and `--defsym` are unknown options; a symbol that a linker
