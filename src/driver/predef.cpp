@@ -3,7 +3,7 @@
  * language standard and the flags.
  *
  * The per-target base (Linux arm64, Linux x86-64, Darwin) is a table generated from clang once
- * (frontend/pp/ppdata-predef.inc by gen-ppdata.sh, ppdata-x86.inc by gen-x86data.sh): no clang runs
+ * (driver/predef-data.h by gen-ppdata.sh, predef-data-x86.h by gen-x86data.sh): no clang runs
  * here.  driver_predef_build appends it to job->predefines as `#define` lines, then what the options change:
  * __STDC_VERSION__ (the tables are for gnu11), -funsigned-char, the math flags, C23 additions,
  * assembler mode.  It also picks the order -dD prints them in (po.dd_order) and po.target.  What is
@@ -15,15 +15,13 @@
 #include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
-#include "../frontend/pp/ppdata-predef.inc"
-#define PPDATA_X86_PREDEF
-#include "../frontend/pp/ppdata-x86.inc"
-#define PPDATA_WIN64_PREDEF
-#include "../frontend/pp/ppdata-win64.inc"
+#include "predef-data.h"
+#include "predef-data-x86.h"
+#include "predef-data-win64.h"
 #include "x86-predefines.h"
-#include "../frontend/pp/ppdata-msvc.inc"
-static constexpr int MsvcPredefTarget = 4;
-#include "../frontend/pp/ppdata-cxx.inc"
+#include "predef-data-msvc.h"
+#include "predef-data-cxx.h"
+#include <string_view>
 
 namespace driver
 {
@@ -134,54 +132,52 @@ static VNOINLINE VCOLD void predef_c23_append(common::Buffer *pre, int darwin,
 
 VPRIV const char *const *predef_darwin_system_directories(size_t *n)
 {
-    *n = std::size(sysdirs_darwin);
-    return sysdirs_darwin;
+    *n = driver::sysdirs_darwin.size();
+    return driver::sysdirs_darwin.data();
 }
 
 VPRIV const char *const *predef_darwin_framework_directories(size_t *n)
 {
-    *n = std::size(fwdirs_darwin);
-    return fwdirs_darwin;
+    *n = driver::fwdirs_darwin.size();
+    return driver::fwdirs_darwin.data();
 }
 
 /* the -dD order and the predefine text of the job */
 VPRIV void predef_build(driver::Job *job)
 {
+    std::string_view base = driver::predef_aarch64_linux;
+
     if (job->darwin) {
-        job->pp_options.dd_order = predef_order_darwin;
+        job->pp_options.dd_order = driver::predef_order_darwin.data();
+        job->pp_options.ndd_order =
+            static_cast<int>(driver::predef_order_darwin.size());
+        base = driver::predef_darwin;
     } else if (job->target_win64) {
-        job->pp_options.dd_order = predef_order_win64;
+        job->pp_options.dd_order = driver::predef_order_win64.data();
+        job->pp_options.ndd_order =
+            static_cast<int>(driver::predef_order_win64.size());
+        base = driver::predef_x86_64_win64;
     } else if (job->target_x64) {
-        job->pp_options.dd_order = predef_order_x86_64;
+        job->pp_options.dd_order = driver::predef_order_x86_64.data();
+        job->pp_options.ndd_order =
+            static_cast<int>(driver::predef_order_x86_64.size());
+        base = driver::predef_x86_64_linux;
     } else {
-        job->pp_options.dd_order = predef_order_linux;
-    }
-    if (job->target_win64) {
+        job->pp_options.dd_order = driver::predef_order_linux.data();
         job->pp_options.ndd_order =
-            static_cast<int>(std::size(predef_order_win64));
-    } else if (job->target_x64) {
-        job->pp_options.ndd_order =
-            static_cast<int>(std::size(predef_order_x86_64));
-    } else if (job->darwin) {
-        job->pp_options.ndd_order =
-            static_cast<int>(std::size(predef_order_darwin));
-    } else {
-        job->pp_options.ndd_order =
-            static_cast<int>(std::size(predef_order_linux));
+            static_cast<int>(driver::predef_order_linux.size());
     }
 
-    if (job->undefine_predefined)
-        common::buffer_string_append(&job->predefines, job->asm_mode
-                                                           ? predef_undef_asm
-                                                           : predef_undef_c);
-    else
-        common::buffer_string_append(&job->predefines,
-                                     job->darwin         ? predef_darwin
-                                     : job->target_win64 ? predef_x86_64_win64
-                                     : job->target_x64 ? predef_x86_64_linux
-                                                       : predef_aarch64_linux);
+    if (job->undefine_predefined) {
+        base = driver::predef_undef_c;
+        if (job->asm_mode)
+            base = driver::predef_undef_asm;
+    }
+    common::buffer_append(&job->predefines, base.data(), base.size());
     if (job->target_msvc && !job->undefine_predefined)
-        common::buffer_string_append(&job->predefines, predef_msvc_delta);
+        common::buffer_append(&job->predefines,
+                              driver::predef_msvc_delta.data(),
+                              driver::predef_msvc_delta.size());
     if (job->target_msvc && !job->cxx && !job->undefine_predefined)
         common::buffer_string_append(&job->predefines, predef_msvc_c_keywords);
     if (job->cxx && !job->undefine_predefined) {
@@ -191,7 +187,7 @@ VPRIV void predef_build(driver::Job *job)
         if (job->darwin) {
             t = pp::PpDarwin;
         } else if (job->target_msvc) {
-            t = MsvcPredefTarget;
+            t = driver::MsvcPredefTarget;
         } else if (job->target_win64) {
             t = pp::PpWin64;
         } else if (job->target_x64) {
@@ -203,7 +199,7 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_string_append(
             &job->predefines,
             "#undef __STDC_VERSION__\n#define __STDC_VERSION__ 201710L\n");
-        for (const auto &entry : predef_cxx)
+        for (const auto &entry : driver::predef_cxx)
             if (entry.target == t && entry.standard == job->cxx &&
                 entry.gnu == !job->strict_standard) {
                 common::buffer_string_append(&job->predefines, entry.delta);

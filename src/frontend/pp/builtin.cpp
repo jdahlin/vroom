@@ -6,14 +6,40 @@
 #include "port/fd.h"
 #include "pp-internal.h"
 #include "frontend/builtin-fold.h"
-#include "ppdata.inc"
-#define PPDATA_X86_HAS
-#include "ppdata-x86.inc"
-#define PPDATA_WIN64_HAS
-#include "ppdata-win64.inc"
+#include "ppdata.h"
+#include "ppdata-x86.h"
+#include "ppdata-win64.h"
 
 namespace pp
 {
+
+/* strcmp's sign, in a constant expression */
+constexpr int has_name_order(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return static_cast<unsigned char>(*a) - static_cast<unsigned char>(*b);
+}
+
+/* the answer tables are bisected: each sorted by (q, name), no pair twice */
+template <typename Row, size_t N>
+constexpr bool has_table_sorted(const std::array<Row, N> &table)
+{
+    for (size_t i = 1; i < N; i++) {
+        int order = has_name_order(table[i - 1].q, table[i].q);
+
+        if (!order)
+            order = has_name_order(table[i - 1].name, table[i].name);
+        if (order >= 0)
+            return false;
+    }
+    return true;
+}
+static_assert(has_table_sorted(pp::has_table));
+static_assert(has_table_sorted(pp::has_table_x86));
+static_assert(has_table_sorted(pp::has_table_win64));
 
 /* ---------------- builtin macros ---------------- */
 
@@ -266,7 +292,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
               "__is_target_variant_environment"},
              {pp::PpBuiltinBuildingModule, "__building_module"}});
 
-    size_t lo = 0, hi = std::size(has_tab);
+    size_t lo = 0, hi = pp::has_table.size();
 
     /* C++: what the front end implements, not C's tables */
     if (p->options->cxx && p->options->cxx_feature &&
@@ -292,26 +318,21 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
     if (PP_IS_X86_64(
             p->options
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh) */
-        bool win = p->options->target == pp::PpWin64;
-        size_t xl = 0, xh = std::size(has_tab_x86);
-        if (win)
-            xh = std::size(has_tab_win64);
+        const pp::HasTargetAnswer *table = pp::has_table_x86.data();
+        size_t xl = 0, xh = pp::has_table_x86.size();
+        if (p->options->target == pp::PpWin64) {
+            table = pp::has_table_win64.data();
+            xh = pp::has_table_win64.size();
+        }
 
         while (xl < xh) {
             size_t mid = (xl + xh) / 2;
-            const char *mq = win ? has_tab_win64[mid].q : has_tab_x86[mid].q,
-                       *mn = win ? has_tab_win64[mid].name
-                                 : has_tab_x86[mid].name;
-            int c = strcmp(mq, q[b]);
+            int c = strcmp(table[mid].q, q[b]);
 
             if (!c)
-                c = strcmp(mn, name);
-            if (!c) {
-                if (win) {
-                    return has_tab_win64[mid].v;
-                }
-                return has_tab_x86[mid].v;
-            }
+                c = strcmp(table[mid].name, name);
+            if (!c)
+                return table[mid].v;
             if (c < 0)
                 xl = mid + 1;
             else
@@ -322,12 +343,13 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
     /* the table holds the nonzero answers, sorted by (query, name) */
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
-        int c = strcmp(has_tab[mid].q, q[b]);
+        int c = strcmp(pp::has_table[mid].q, q[b]);
 
         if (!c)
-            c = strcmp(has_tab[mid].name, name);
+            c = strcmp(pp::has_table[mid].name, name);
         if (!c) {
-            return has_tab[mid].v[p->options->target];
+            return pp::has_table[mid]
+                .v[static_cast<size_t>(p->options->target)];
         }
         if (c < 0)
             lo = mid + 1;

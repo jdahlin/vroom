@@ -266,6 +266,9 @@ EXTENSION(MicrosoftSeh, "microsoft_seh", Microsoft,
           "MSVC: structured exception handling: __try with an __except or "
           "__finally, __leave, and the builtins _exception_code and "
           "_exception_info (and their __ spellings), usable in an __except only")
+EXTENSION(MicrosoftUuidof, "microsoft_uuidof", Microsoft,
+          "MSVC: __uuidof(type-id) and __uuidof(expression), the GUID that "
+          "__declspec(uuid(\"...\")) gives a class: an lvalue of const _GUID")
 EXTENSION(MicrosoftPragmaOperator, "microsoft_pragma_operator", Microsoft, "MSVC: __pragma(pp-tokens), the #pragma operator")
 EXTENSION(MicrosoftOperatorNameMacros, "microsoft_operator_name_macros", Microsoft,
           "MSVC: and, or, ... can be macro names")

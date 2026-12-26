@@ -2469,6 +2469,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
         back_end.selectany(made);
+    if (context.is_imported(entity))
+        back_end.imported(made);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     back_end.requests(made, asked);
@@ -2592,9 +2594,10 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
     /* ([ext:gnu_attributes]: an always_inline one is made where it is used
        too, [temp.explicit]/12: an inline function's instantiation is not
        suppressed, and no unit need define it) */
-    emitted = !f || (f->body() && !inlined_alone(*f) &&
-                     (f->explicitly() != Explicitly::InstantiatedElsewhere ||
-                      asked_of(*f).always_inline));
+    emitted =
+        !f || (f->body() && !inlined_alone(*f) && !context.is_imported(*f) &&
+               (f->explicitly() != Explicitly::InstantiatedElsewhere ||
+                asked_of(*f).always_inline));
     if (!emitted)
         return back_end.declared_function(name.data(), name.size());
     bool instantiated = f && f->explicitly() == Explicitly::Instantiated;

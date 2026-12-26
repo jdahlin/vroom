@@ -298,9 +298,9 @@ by its effect, whoever found it and however sure it is.
   A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
   but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
   away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
-  built in, so a program that calls one does not link.  A plain `<windows.h>`, without
-  `WIN32_LEAN_AND_MEAN`, is refused: `__declspec(dllimport)` on a typedef (`wincrypt.h:22394`) and on any variable
-  (`winscard.h:71`), and `__uuidof` in the inline members of `unknwnbase.h`, `objidlbase.h` and `servprov.h`.
+  built in, so a program that calls one does not link.  `__declspec(dllexport)`, and `__declspec(dllimport)` of a whole
+  class (`_CRTIMP2_PURE_IMPORT` with `/MD`), are refused, as is `[uuid("...")]` before a class. and
+  `__declspec(uuid("..."))` of an explicit specialization without a body.
   `static` after a declaration that is not is accepted of a function at namespace scope, not of a template, a variable, or
   a function first declared by a friend or in a block, which cl accepts too (C4211).  Overloads that differ in an `enable_if` alone, `trivial_abi`
   and a `musttail` call with a class in memory are refused.
@@ -311,6 +311,12 @@ by its effect, whoever found it and however sure it is.
   `asm-shape/x64-windows-long-double-libcalls.cpp`; in `src/tests.cmake` the
   `cxx-run-O*` rows on Windows, `cxx-run-windows-O*` (under Wine) and `windows-unwind-registers-O*` (a value a landing
   pad reads is in no register the unwinder loses: C makes no landing pad there, so nothing checks it now).
+- [ ] **R24-181 `#pragma comment(lib, "user32.lib")`** is ignored, in C and C++: cl and clang put `/DEFAULTLIB:user32.lib` in
+  the object's `.drectve`, so a program that names its libraries so does not link here without them on the command line;
+  `linker` and `#pragma detect_mismatch` likewise.  *Validate:* the `.drectve` text of an object, C and C++.
+- [ ] **R24-182 `operator<` as a template argument, and `extern "C"` overloads across namespaces.**  `P<&operator< >` is kept
+  as tokens and refused ([temp.names]); `extern "C" int g(S, S); namespace N { extern "C" int g(int, S); }` is accepted, where
+  clang has "conflicting types" ([dcl.link]/6).  *Validate:* `cxx/run` and a `diag` case.
 - [ ] **R24-183 The rest of `_alloca` and `alloca`.**  `p = _alloca;` compiles to a reference that no library satisfies, where
   clang has "builtin functions must be directly called", and `int _alloca;` and C++'s `static void *_alloca(size_t)` are accepted (Microsoft's extensions);
   an `alloca` where a variable length array is in scope is refused in C++.  *Validate:* `diag/microsoft_alloca.c`,
@@ -451,14 +457,11 @@ by its effect, whoever found it and however sure it is.
   `em_tail_target_ok`, `em_tail_returns_twice`), `control.cpp`, `mulconst.cpp`, and `arch/x64/codegen/dead.cpp` with its
   flow files.  With each one off, SQLite, zlib, `src/test/vcc` and GCC's torture tests give the same bytes; VIR does the
   same work.  *Validate:* one pass per commit, objects compared, FFmpeg and the kernel as well.
-- [ ] **R24-56 Code nothing uses**: `frontend/cplusplus/ext/clang/feature-checks.inc` (1,793 generated lines;
-  `tools/gen-cplusplus-data.py` writes it there and not to the copy in use, `parser/ext/clang/`),
-  `include/frontend/library-builtins.inc`, `frontend/c/builtin-sema.inc`, the AST nodes `AstNodeCallInto` and
-  `AstNodeResultObject`, and `vcc_catch`.
+- [ ] **R24-56 Code nothing uses**: the AST nodes `AstNodeCallInto` and `AstNodeResultObject`, and `vcc_catch`.
 - [ ] **R24-57 The C header cache costs a single compile a quarter to a third of its instructions** on small files
   (547.8 M against 381.0 M; none on SQLite) and helps only `--batch` (360 M against 594 M for 40 files): turn it off
   outside `--batch`, then decide whether 3,400 lines are worth it.
-- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.inc`, `-x86` and `-win64` repeat each other (3,856 rows, no two
+- [ ] **R24-58 One answer table for `__has_*`**: `ppdata.h`, `-x86` and `-win64` repeat each other (3,856 rows, no two
   answers differ), and C++ has two more sets, for `-E` and for compiling, which disagreed on 1,021 of 3,611 questions.
 - [ ] **R24-59 VEX rows that follow from the SSE row**, 99 of 132 in `arch/x64/as`.  *Validate:* `vtest vas-obj`.
 - [ ] **R24-60 C through the shared VIR library**: the owner's decision of 2026-12-08 (doc/DECISIONS.md), 13,000 to 18,000
@@ -470,7 +473,24 @@ by its effect, whoever found it and however sure it is.
 ## Test infrastructure
 
 - [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
-- [ ] **T-gcc-dg-xfail  the 33 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
+- [ ] **T-gcc-dg-xfail  The 18 gcc.dg tests that clang passes and v++ does not** (`bug=T-gcc-dg-xfail` in the
+  copies in `src/test/gcc-dg`) [C].  C23's compatible redeclared tags (`c23-tag-alias-4`, `-7`,
+  `gnu23-tag-alias-1`, `-2`, `-5`, `struct-alias-2`), digit separators and `u8R` prefixes (`c23-digit-separators-1`,
+  `c11-uni-string-1`), universal character names in identifiers (`ucnid-1`, `-14`), `__builtin_stdc_*` and
+  `__builtin_clear_padding` (`builtin-stdc-bit-1`, `c23-tag-composite-10`), folds (`fold-cstring`, `fwrapv-2`,
+  `pr19633-1`), `-mfpmath=387` (`pr37544`), `__builtin_alloca_with_align`'s symbol (`pr78468`) and
+  `always_inline, gnu_inline` functions that call each other (`torture/inline-2`).
+  *Validate:* `vtest gcc-dg` at every level; the fix deletes the test's copy.
+- [ ] **T-gcc-dg-vir  Five gcc.dg tests that code generation refuses** [C].  A vector output of an asm
+  (`pr87054`), an over-aligned slot (`torture/pr50092`), both on x86-64 alone, "a frame access outside every slot"
+  (`torture/pr77768`, `torture/pr109652`) and a comparison of `long` vectors without SIMD (`pr98807`).
+  *Validate:* as T-gcc-dg-xfail.
+- [ ] **T-alias-retyped-store  A store that only changes the effective type is dropped** (VIR's alias rules).  In
+  gcc.dg's `torture/pr107115` a `long` is read as `long long` and written back as `long`: the bytes stay, so the
+  store goes, and with it what ordered the `long long` store before the later `long` load.  Valid C, wrong at
+  -O1 and -O2 (exit by `abort`); clang 23 gets it wrong too.  A store of the value just loaded may be dropped
+  only when both accesses have the same type tag.
+  *Validate:* `vtest gcc-dg -O 1 -k pr107115`, and an entry in `doc/CODEGEN-miscompiles.md`.
 - [ ] **T-c-delimited-escapes  `\u{...}`, `\N{...}`, `\x{...}` and `\o{...}` in C's character and string literals** (`src/frontend/c/literal.cpp`; C++ has them): clang's extension, what stands for the escape now is not its character.  Validated by: a run test with each, and `-E` stringizing one.
 - [ ] **T-bisect-followups `-fvir-bisect-*` and the libstdc++ lookup, from PR 1396's review.**  The bisect counter is keyed
   by function name (two functions of one name on a thread share it: reset it per function run); the name is
@@ -550,8 +570,8 @@ by its effect, whoever found it and however sure it is.
   unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
   `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
-  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named are xfail in the table in `suite.cpp`
-  (d2d4ae8b44, 2026-12-15; the suites that compare against Linux output are xfail on that host as a whole).
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named say `xfail when=os:darwin` in
+  their sources (two suites that compare against Linux output are xfail on that host as a whole: `darwin_gap`).
   Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`), `NAME.darwin.expect`.
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
@@ -741,8 +761,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   :4, z:3`): clang starts the unit after `:0` at the byte where the previous
   unit ends, vcc aligns it to the type (`src/frontend/c/record-layout.cpp`); found
   by the former `vcc-win64.py` (gone; a vtest suite to be written).
-  *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes (XPASS: remove
-  its `drop` row in `src/test/tcc-tests2/skip.tsv`).
+  *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes without the
+  `skip` line of its source.
 - [ ] **x86-64: `naked` functions** [C].  `__attribute__((naked))` is not
   implemented for x86-64: the body gets a frame, so the asm's `retq` sits
   inside it; on Windows the epilogue checker (`vcc-win64.py --seh`, gone) flags
@@ -960,8 +980,19 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   destination overflow. The current default-mode Clang 23 cast likewise
   ignores the environment; its `-frounding-math` wide cast fails in the
   backend, so use exact IEEE expectations rather than that failed oracle.
-- [ ] **Builtins**: doc/PLAN-builtins.md; `src/scripts/vcc-builtins.py` lists clang's that vcc does not know, and
-  `src/test/builtins/consistency-failures.txt` the known inconsistencies (22 lines).
+- [ ] **Builtins**: doc/PLAN-builtins.md; `src/scripts/vcc-builtins.py` lists clang's that vcc does not know;
+  `known_gaps` of `src/bin/vtest/suite-builtin-consistency.cpp` the inconsistencies.
+- [ ] **T-speed-reference  `vtest llvm-test-suite` has no reference**: the suite reads `src/scripts/llvm-test-suite/clang-O1.json`
+  (clang's instruction counts), which was never committed, so it fails at once; it is disabled in `src/tests.cmake`.
+  *Validate:* the suite runs with `work/testsuites/llvm-test-suite` and perf.
+- [ ] **T-cxx-ms-abi  `ms_abi` functions in C++** (x86-64): sema2 refuses the attribute `ms_abi`, and has no
+  `__builtin_ms_va_list`, `__builtin_ms_va_start`, `__builtin_ms_va_copy` or `__builtin_ms_va_end`; the C front end
+  has them all.  On arm64 neither has: C refuses the builtins and has no type, and `__has_builtin` of them
+  is 0, where clang's is 1.  It needs the convention of a variadic `ms_abi` function there, and `cc::valist_is_ms`
+  and `va_arg` for its list.  *Validate:* a run test that sums a variadic `ms_abi` function's arguments, and
+  `vtest builtin-consistency` without its `known_gaps`.
+- [ ] **T-cxx-neon-fp16  `__builtin_neon_vaddh_f16`, `__builtin_neon_vsubh_f16` in C++** (arm64): sema2 has neither, and the C front end
+  takes them without `+fp16`, where clang says that they need it.  *Validate:* `vtest builtin-consistency` without its `known_gaps`.
 - [ ] **SVE in the front end**: `arm_sve.h` has what PostgreSQL's popcount uses.  Left: tuples, the other element types, `_m`
   and `_z` forms, operators on sizeless vectors, sizeless arguments and results (refused), and a check that an
   intrinsic is called in a function with `target("+sve")`.
@@ -1133,7 +1164,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-mbranch-protection` and `+sve` define nothing, on purpose where vcc does not implement them.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
-  (`src/frontend/pp/ppdata-predef.inc`, line numbers moved), CommandLineTools
+  (`src/driver/predef-data.h`, line numbers moved), CommandLineTools
   SDK (same file), multiarch dir (`src/driver/searchpath.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
   cached; resource dir relative to the vcc binary).
   *Validate:* T11 on a machine/CI image with only Xcode, and after moving
@@ -1255,13 +1286,25 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   code.  Skia built at `-O0` relies on `musttail` alone, as with clang.
   *Validate:* the same objdump check for arm64, then claim it there.
 
-- [ ] **IPA constant propagation.** A static function's parameter that every
+- [ ] **T-c-vla-member  A variable length array in a struct** [C].  `struct S { int a[n]; int b; } s;`, a GCC
+  extension, is accepted and laid out as if the array were not there: `sizeof` and the members after it are
+  wrong, and writes to it run over the stack.  clang refuses it ("fields must have a constant size"), and so
+  should vcc.
+  *Validate:* a `diag` test of the error; `vtest gcc-dg`: the five tests that name this item; `vtest gcc`: `20020412-1`, `20040423-1`, `20041218-2`, `20070919-1`,
+  `pr41935` and `pr82210` say `stage=compile why=` instead of this item (as do `20040308-1` and `align-nest`,
+  which pass today).
+- [ ] **T-c-range-designator  The initializer of `[A ... B] = E` runs once per element** [C].  With `++c` for
+  `E` the elements differ and `c` is counted too often; GCC evaluates `E` once and copies it (clang does not
+  compile a non-constant one).
+  *Validate:* `vtest tcc`: `90_struct-init` turns from xfail to XPASS.
+
+- [ ] **T-ipa-constants  IPA constant propagation.** A static function's parameter that every
   call passes the same constant is that constant in the body (clang's IPSCCP,
   gcc's IPA-CP), noinline functions included: `__builtin_constant_p` of it is 1
   and branches on it fold.  VIR inlines once-called statics (walker,
   `fn_once`); calls it keeps see nothing of their arguments.
-  *Validate:* `vtest inline`: `gcc/gcc.dg-ipa-pr92497-1` turns from xfail to
-  XPASS (its `xfail` row in `src/test/inline/skip.tsv` goes).
+  *Validate:* `vtest inline`: `gcc/gcc.dg-ipa-pr92497-1` and `-2` turn from xfail to
+  XPASS (their `xfail` lines go).
 
 - [ ] **Error recovery**: parse errors recover per block, struct body, for
   header and TU, missing closers as clang (first
@@ -1451,15 +1494,11 @@ out of range is shifted by before it is rejected; `Icmp`/`Fcmp` accept operands
 of two types until the verifier.  `SPEC-vir.md` 7.5.1a says `i16x8` is for the
 listed operations "only", which 7.5.1c and the opcode table contradict.
 
-## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
+## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; `when=arch:aarch64` in the tests)
 
 - [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries.  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
-- [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,
-  fp-cmp-6, fp-cmp-9 leave a `link_error`/`link_failure` call at -O1..-O3 on arm64 (as on x86-64 at -O1+, see T-gcc-optimizer-gaps).
-- [ ] **A64-lceil**: `__builtin_lceil` and `__builtin_lceill` are undeclared at -O1 and -O2 (gcc-dg/torture builtin-convert-1..3).
-- [ ] **A64-pr94988**: gcc-dg/torture/pr94988 aborts at -O2 and -O3.
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
 

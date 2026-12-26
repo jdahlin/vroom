@@ -635,18 +635,23 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     auto owner = f.member_of();
     /* a lambda's call operator, or its specialization: the lambda's */
     bool lambda = owner && owner->is_closure();
-    Location at = f.where();
+    Optional<SyntaxElement> found;
     if (lambda) {
-        at = owner->where();
-    } else if (!context.kept_declaration(at)) {
+        found = declaration_at(context, owner->where());
+    } else if (auto kept = context.kept_declaration_of(f)) {
+        /* (a class template's member was kept as its class declares it, a
+           template's specialization has the declaration it was made from:
+           what clang prints of each) */
+        if (*kept)
+            found = kept;
+    } else if (auto body = context.open_definition(f)) {
         /* (a function whose body is being analysed: that definition's
            declarator, as clang prints it, and not an earlier
-           declaration's; a class template's member was kept as its class
-           declares it, which is what clang prints of it) */
-        if (auto body = context.open_definition(f))
-            at = *body;
+           declaration's) */
+        found = found_declaration(context, *body);
+    } else {
+        found = found_declaration(context, f.where());
     }
-    auto found = declaration_at(context, at);
     if (!found)
         return false;
     SyntaxElement n = *found;

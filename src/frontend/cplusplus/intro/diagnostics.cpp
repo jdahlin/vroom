@@ -19,6 +19,7 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "diagnostic-groups.h"
 #include "frontend/cplusplus/print.h"
 
 namespace cplusplus
@@ -41,21 +42,10 @@ constexpr EnumArray<DiagnosticId, DiagnosticDescription> descriptions = {{
 #undef DIAGNOSTIC
 }};
 
-struct DiagnosticGroupDescription {
-    const char *name;
-    const char *subgroups; /* separated by spaces */
-};
-
-constexpr auto groups = std::to_array<DiagnosticGroupDescription>({
-#define DIAGNOSTIC_GROUP(name, subgroups) {name, subgroups},
-#include "diagnostic-groups.inc"
-#undef DIAGNOSTIC_GROUP
-});
-
 Optional<const DiagnosticGroupDescription &> find_group(const char *name,
                                                         size_t length)
 {
-    for (const auto &g : groups)
+    for (const auto &g : diagnostic_groups)
         if (strlen(g.name) == length && !memcmp(g.name, name, length))
             return g;
     return none_value;

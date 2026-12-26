@@ -647,7 +647,7 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
         if (cc::type_is_vector(c, t))
             t = AST_TYPE(c, t)->base;
         if (!cc::type_is_integer(c, t))
-            return cc::x86_generic_build(c, b->name, values, 2, loc);
+            return cc::lane_generic_build(c, b->name, values, 2, loc);
     }
     if (b->id == cc::CcBuiltinElementwiseAddSat ||
         b->id == cc::CcBuiltinElementwiseSubSat)

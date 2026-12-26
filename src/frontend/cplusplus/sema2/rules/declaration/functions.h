@@ -37,6 +37,9 @@ class FunctionRules
     Checked noreturn_declared(const DeclaratorMeaning &meaning,
                               SyntaxElement leading, Function function,
                               bool first);
+    /* ... whose definition may be an imported function's only when it is
+       inline */
+    Checked import_defined(const DeclaratorMeaning &meaning, Function defined);
     DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,

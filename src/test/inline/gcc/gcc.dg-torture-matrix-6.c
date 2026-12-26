@@ -1,3 +1,4 @@
+/*% skip why=its output differs each run: reads a dead local through a pointer */
 /* { dg-do run } */
 /* { dg-options "-fwhole-program" } */
 

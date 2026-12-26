@@ -581,9 +581,9 @@ def sema2_signature(prototype):
 
 def sema2_folded(reader):
     """the spellings whose calls C++'s constant expressions evaluate"""
-    text = (SRC / 'include/frontend/builtin-fold.inc').read_text()
-    return (set(re.findall(r'^BUILTIN_FOLD\("(\w+)", \w+, '
-                           r'VFOLD_(?:CXX|BOTH)\)', text, re.M)) |
+    text = (SRC / 'include/frontend/builtin-fold.h').read_text()
+    return (set(re.findall(r'\{\.name = "(\w+)",\s*\.op = \w+,\s*'
+                           r'\.languages = VFOLD_(?:CXX|BOTH)\}', text)) |
             set(re.findall(r'INTEGER_BUILTIN\("(\w+)"',
                            generate_integer(reader))))
 

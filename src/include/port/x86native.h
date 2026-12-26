@@ -1,44 +1,23 @@
 /*
  * -march=native on an x86-64 host: CPUID to a CPU name and its features
  * (arch/x64/x86features.h), by LLVM's own policy (the generated
- * x86native-data.inc).  The reads are behind a table of functions so that a
- * test can feed missing leaves and OS-save masks without executing
- * unsupported instructions; only the matching host build runs CPUID.
+ * x86native-data.h).  The reads are behind a table of functions
+ * (x86native-io.h) so that a test can feed missing leaves and OS-save masks
+ * without executing unsupported instructions; only the matching host build
+ * runs CPUID.
  */
 #ifndef VCC_PORT_X86NATIVE_H
 #define VCC_PORT_X86NATIVE_H
 #include "common/literal.h"
 #include "arch/x64/x86features.h"
+#include "port/x86native-data.h"
+#include "port/x86native-io.h"
+#include <array>
 #include <host/x86.h>
+#include <string.h>
 
 namespace port
 {
-/* Injectable reads let tests exercise missing leaves and OS-save masks without
- * executing unsupported instructions on the test machine. Return true on error. */
-struct X86NativeIo {
-    void *context;
-    bool (*cpuid)(void *, unsigned, unsigned, unsigned *, unsigned *,
-                  unsigned *, unsigned *);
-    bool (*xcr0)(void *, unsigned *, unsigned *);
-};
-static inline bool x86_native_cpuid(const port::X86NativeIo *io, unsigned leaf,
-                                    unsigned sub, unsigned *a, unsigned *b,
-                                    unsigned *c, unsigned *d)
-{
-    return io->cpuid(io->context, leaf, sub, a, b, c, d);
-}
-static inline bool x86_native_cpuid0(const port::X86NativeIo *io, unsigned leaf,
-                                     unsigned *a, unsigned *b, unsigned *c,
-                                     unsigned *d)
-{
-    return port::x86_native_cpuid(io, leaf, 0, a, b, c, d);
-}
-static inline bool x86_native_xcr0(const port::X86NativeIo *io, unsigned *a,
-                                   unsigned *d)
-{
-    return io->xcr0(io->context, a, d);
-}
-#include "port/x86native-data.inc"
 static inline bool x86_native_detect(const port::X86NativeIo *io,
                                      X86Features *features,
                                      X86Features *disabled, const char **cpu)
@@ -46,11 +25,10 @@ static inline bool x86_native_detect(const port::X86NativeIo *io,
     unsigned max = 0, a = 0, b = 0, c = 0, d = 0;
     if (port::x86_native_cpuid0(io, 0, &max, &b, &c, &d) || max < 1)
         return false;
-    char vendor[13];
-    memcpy(vendor, &b, 4);
-    memcpy(vendor + 4, &d, 4);
-    memcpy(vendor + 8, &c, 4);
-    vendor[12] = 0;
+    std::array<char, 13> vendor = {};
+    memcpy(vendor.data(), &b, 4);
+    memcpy(vendor.data() + 4, &d, 4);
+    memcpy(vendor.data() + 8, &c, 4);
     if (port::x86_native_cpuid0(io, 1, &a, &b, &c, &d))
         return false;
     unsigned family = (a >> 8) & 15, model = (a >> 4) & 15;
@@ -60,13 +38,13 @@ static inline bool x86_native_detect(const port::X86NativeIo *io,
         family += (a >> 20) & 255;
     X86Features name_features = x86_native_name_features(io, c, d, max);
     const char *name = nullptr;
-    if (!strcmp(vendor, "GenuineIntel"))
+    if (!strcmp(vendor.data(), "GenuineIntel"))
         name = x86_native_intel(family, model, name_features);
-    else if (!strcmp(vendor, "AuthenticAMD"))
+    else if (!strcmp(vendor.data(), "AuthenticAMD"))
         name = x86_native_amd(family, model, name_features);
-    else if (!strcmp(vendor, "HygonGenuine"))
+    else if (!strcmp(vendor.data(), "HygonGenuine"))
         name = x86_native_hygon(family, model, name_features);
-    bool values[X86_FEATURE_COUNT] = {false};
+    std::array<bool, X86_FEATURE_COUNT> values = {};
     if (!x86_native_values(io, values) || !values[X86_FEATURE_64BIT])
         return false;
     /* LLVM's generic CPU has no identity predefines. Retain the mandatory

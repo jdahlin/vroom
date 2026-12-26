@@ -9,6 +9,4 @@ src/frontend/cplusplus/parser/expression/a.cpp:253: function impl_only of 40+ li
 src/frontend/cplusplus/parser/expression/a.cpp:1: a comment says what clang does without [ext:...] or [impl...]
 src/frontend/cplusplus/parser/expression/a.cpp:154: a comment says what clang does without [ext:...] or [impl...]
 src/frontend/cplusplus/parser/expression/a.cpp:302: a comment says what clang does without [ext:...] or [impl...]
-stale: uncited parser/expression/a.cpp Sema (fixed: remove its line, or --bless)
-stale: uncited parser/gone.cpp vanished (fixed: remove its line, or --bless)
-cxx-spec-anchors: uncited 5, clang 5; 10 new, 2 stale
+cxx-spec-anchors: uncited 5, clang 5

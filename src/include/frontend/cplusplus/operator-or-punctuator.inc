@@ -16,7 +16,7 @@
  *
  * The alternative tokens spelled as identifiers (and, or, ...) are formed as
  * identifiers in phase 3 and become operators in phase 7 ([lex.key]/2), so
- * they are not here; keyword.inc maps them.  The digraphs of [lex.digraph]
+ * they are not here; lexer/keyword.h maps them.  The digraphs of [lex.digraph]
  * Table 1 name their primary token.  The last name is clang's (TokenKinds.def)
  * for comparisons with clang -dump-tokens.
  *

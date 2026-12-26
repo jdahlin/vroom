@@ -626,6 +626,12 @@ void ast_builder_symbol_align(cc::Unit *unit, uint32_t s, uint32_t alignment)
     common::keep_max(unit->syms[s].align, alignment);
 }
 
+void ast_builder_symbol_imported(cc::Unit *unit, uint32_t s)
+{
+    cc::Context *c = cc::context_of(unit);
+    ast_builder_attributes(c, s)->dll = cc::CcDllimport;
+}
+
 void ast_builder_symbol_attribute_flags_add(cc::Unit *unit, uint32_t s,
                                             uint32_t flags)
 {
@@ -1113,7 +1119,7 @@ uint32_t ast_builder_x86_generic(cc::Unit *unit, const char *name,
                                  const uint32_t *values, uint32_t n)
 {
     cc::Context *c = cc::context_of(unit);
-    return cc::x86_generic_build(c, name, values, n, 0);
+    return cc::lane_generic_build(c, name, values, n, 0);
 }
 
 /* the node an operand stands for: a constant itself, a value by a local of

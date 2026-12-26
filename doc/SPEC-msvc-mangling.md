@@ -180,6 +180,10 @@ argument of a reference (`$1`). The address of a subobject, and a pointer to a v
 to a member of a class with virtual bases, are refused. See
 `template-values.cpp`, `template-parameters.cpp` and `declarations.cpp`.
 
+The object of `__uuidof(X)` is `_GUID_` and the GUID in lower case, `_` for `-`: an undecorated symbol, one for each
+GUID in the program. As a template argument it is a variable of that name and of the type `const __s_GUID`:
+`$1?_GUID_00000000_0000_0000_c000_000000000046@@3U__s_GUID@@B`, with back references as in any other name.
+
 ## [msvc.special] Special and operator names
 
 Constructors use `?0`, ordinary destructors `?1` after the initial `?`.

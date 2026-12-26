@@ -5,7 +5,8 @@
  *   vtest --check syntax-conformance [-j N] [--suites]
  *
  * Runs `v++ -x c++ -fsyntax-only -fcxx-dump=syntax-conformance` on every C++ file of src/test/cxx
- * (and, with --suites, clang's test/CXX, SemaCXX and SemaTemplate from work/testsuites/llvm) and
+ * (and, with --suites, clang's test/CXX, SemaCXX and SemaTemplate from work/testsuites/llvm and the
+ * copies of them here) and
  * fails on any child node its parent's productions do not allow, or a list nested in a list of
  * its kind: the generated accessors (syntax-views.inc, vtest --gen syntax-views) read the
  * tree as the grammar has it.  A difference is either the parser's (fix it) or a choice of the
@@ -138,7 +139,12 @@ int run_conformance(Context &c)
         suites = suites || !strcmp(c.files[i], "--suites");
     common::vector<char *> files;
     char *own = vtest_suite::text_format("%s/src/test/cxx", root);
-    walk_cpp(own, &files);
+    common::vector<char *> ours;
+    walk_cpp(own, &ours);
+    /* (cxx/sema2/clang and cxx/parse/clang: marked copies of clang's tests, ill-formed ones too) */
+    for (char *file : ours)
+        if (suites || !strstr(file + strlen(own), "/clang/"))
+            files.push_back(file);
     if (suites) {
         static constexpr std::array<const char *, 3> dirs = {"CXX", "SemaCXX",
                                                              "SemaTemplate"};

@@ -1280,6 +1280,9 @@ class Substitution
     };
     OwnedArray<VariableBound> variable_bounds;
     Analysed<VariableBound> variable_bound(ExpressionIndex from);
+    /* [temp.deduct]/8: ... of an array in a function template's signature
+       (none: invalid there) */
+    Analysed<Optional<VariableBound>> signature_bound(ExpressionIndex from);
     /* a substituted value-dependent bound: as std::size_t, none when it is
        a constant */
     Analysed<Optional<Expression>> run_time_bound(Expression bound);

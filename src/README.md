@@ -84,13 +84,13 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `xmmintrin.h`, `mm_malloc.h`) are Windows x64's compiler headers in place
   of clang's resource directory (`-resource-dir=DIR` selects clang's).
 - `diag/`: the diagnostics engine (`include/diag/diag.h`: records, text styles, JSON,
-  SARIF, HTML; ids in `diagnostic-ids.inc`), below the preprocessor, which tells it
+  SARIF, HTML; ids in `diagnostic-ids.h`), below the preprocessor, which tells it
   what a location is (`diag::SourceMap`).
 - `frontend/`: the language side, from bytes to a typed AST
   (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust: `doc/PLAN-rust.md`).
   - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
   - `pp/`: preprocessor (pull model, clang-exact expansion), its generated
-    tables (`ppdata*.inc` via `tools/gen-ppdata.sh`) and the
+    tables (`ppdata*.h` via `tools/gen-ppdata.sh`) and the
     include-directory cache.
   - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  Objective-C would go
     next to it.
@@ -135,13 +135,13 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   of compiler-rt; v++ spawns the vlink beside it).
   One compile job from a clang command line (`job.cpp` calls the
   pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
-  `driver-internal.h`), `--explain` pages (`explain.inc`).
+  `driver-internal.h`), `--explain` pages (`explain-pages.h`).
 - `bin/<prog>/`: one directory per program's main: `v++/` (the driver for parity
   tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).
 - `arch/a64/`: arm64: instructions in GNU as syntax (`as/parse.cpp`:
   registers, `.req`, operands, literal pools), the encoder (`as/enc.cpp`,
-  `include/arch/a64/a64.h`), system registers (`a64sysreg.inc`),
+  `include/arch/a64/a64.h`), system registers (`a64sysreg.h`),
   relocation types (`include/arch/a64/reloc.h`), fixups (`obj/fixup.cpp`: in place or a
   relocation, as LLVM MC), the linker's relocation scan, relocation
   application and range-extension thunks (`ld/*.cpp`, parts of the

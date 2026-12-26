@@ -1,3 +1,4 @@
+/*% skip why=needs a C library with atomic_signal_fence */
 #include <stdatomic.h>
 #include <stdio.h>
 

@@ -1,4 +1,6 @@
 #include "directive.h"
+#include "check.h"
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,17 +63,47 @@ char *fail(const char *path, int line, const char *what)
     return text_format("%s:%d: %s", path, line, what);
 }
 
+/* every condition of WHEN, which '+' joins, is of a kind there is */
 bool known_when(const char *when)
 {
-    return !strncmp(when, "opt:", 4) || !strncmp(when, "os:", 3) ||
-           !strncmp(when, "arch:", 5);
+    for (const char *at = when; at; at = strchr(at, '+')) {
+        if (at != when)
+            at++;
+        if (strncmp(at, "opt:", 4) && strncmp(at, "os:", 3) &&
+            strncmp(at, "arch:", 5))
+            return false;
+    }
+    return true;
+}
+
+bool known_stage(const char *stage)
+{
+    static constexpr std::array<const char *, 8> stages = {
+        "compile", "link",    "load",   "exit",
+        "output",  "symbols", "signal", "timeout"};
+    return std::ranges::any_of(
+        stages, [&](const char *known) { return !strcmp(stage, known); });
+}
+
+/* the text after "why=" to the end of the line, which is LENGTH long, or null */
+char *why_text(const char *text, size_t length)
+{
+    char *line = text_format("%.*s", static_cast<int>(length), text);
+    char *why = strstr(line, "why=");
+    if (!why || (why != line && !is_blank(why[-1])))
+        return nullptr;
+    why += strlen("why=");
+    size_t end = strlen(why);
+    while (end && is_blank(why[end - 1]))
+        why[--end] = 0;
+    return why;
 }
 
 bool in_list(const char *list, const char *value)
 {
     size_t n = strlen(value);
-    for (const char *at = list; *at;) {
-        size_t k = strcspn(at, ",");
+    for (const char *at = list; *at && *at != '+';) {
+        size_t k = strcspn(at, ",+");
         if (k == n && !strncmp(at, value, n))
             return true;
         at += k;
@@ -89,13 +121,21 @@ const char *level_digit(const Options &o)
     return digit.data();
 }
 
+bool condition_holds(const char *condition, const Host &h, const Options &o)
+{
+    if (!strncmp(condition, "opt:", 4))
+        return in_list(condition + 4, level_digit(o));
+    if (!strncmp(condition, "os:", 3))
+        return in_list(condition + 3, h.os);
+    return in_list(condition + 5, h.cpu);
+}
+
 bool when_holds(const char *when, const Host &h, const Options &o)
 {
-    if (!strncmp(when, "opt:", 4))
-        return in_list(when + 4, level_digit(o));
-    if (!strncmp(when, "os:", 3))
-        return in_list(when + 3, h.os);
-    return in_list(when + 5, h.cpu);
+    if (!condition_holds(when, h, o))
+        return false;
+    const char *more = strchr(when, '+');
+    return !more || when_holds(more + 1, h, o);
 }
 
 } // namespace
@@ -232,7 +272,10 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
         } else if (!strcmp(key, "xfail")) {
             DirectiveXfail &x = out->xfails.emplace_back();
             x.line = number;
+            x.why = why_text(text, text_length);
             for (int i = 1; i < std::ssize(w); i++) {
+                if (!strncmp(w[i], "why=", 4))
+                    break;
                 char *eq = strchr(w[i], '=');
                 if (!eq) {
                     *error = fail(path, number,
@@ -264,8 +307,15 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                 }
                 *slot = eq + 1;
             }
-            if (!x.bug || !x.bug[0]) {
-                *error = fail(path, number, "xfail needs bug=ID");
+            const bool named = text_or_empty(x.bug)[0] != 0;
+            const bool explained = text_or_empty(x.why)[0] != 0;
+            if (named == explained) {
+                *error = fail(path, number, "xfail needs bug=ID or why=TEXT");
+                return false;
+            }
+            if (x.stage && !known_stage(x.stage)) {
+                *error = fail(path, number,
+                              text_format("unknown stage '%s'", x.stage));
                 return false;
             }
             if (x.when && !known_when(x.when)) {
@@ -273,6 +323,31 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                               text_format("unknown when '%s' (opt:, os: or "
                                           "arch:)",
                                           x.when));
+                return false;
+            }
+        } else if (!strcmp(key, "skip")) {
+            DirectiveSkip &skip = out->skips.emplace_back();
+            skip.why = why_text(text, text_length);
+            for (int i = 1; i < std::ssize(w) && strncmp(w[i], "why=", 4);
+                 i++) {
+                if (strncmp(w[i], "when=", 5) || skip.when) {
+                    *error = fail(path, number,
+                                  text_format("skip takes when= and why=, "
+                                              "not '%s'",
+                                              w[i]));
+                    return false;
+                }
+                skip.when = w[i] + 5;
+                if (!known_when(skip.when)) {
+                    *error = fail(path, number,
+                                  text_format("unknown when '%s' (opt:, os: "
+                                              "or arch:)",
+                                              skip.when));
+                    return false;
+                }
+            }
+            if (!text_or_empty(skip.why)[0]) {
+                *error = fail(path, number, "skip needs why=TEXT");
                 return false;
             }
         } else {
@@ -375,15 +450,18 @@ char *directive_unmet(const DirectiveSpec &spec, const Host &h,
             return text_format("requires %s=%s, this is %s", r.key, r.values,
                                have);
     }
+    for (const DirectiveSkip &skip : spec.skips)
+        if (!skip.when || when_holds(skip.when, h, o))
+            return skip.why;
     return nullptr;
 }
 
-const char *directive_xfail(const DirectiveSpec &spec, const Host &h,
-                            const Options &o)
+const DirectiveXfail *directive_xfail(const DirectiveSpec &spec, const Host &h,
+                                      const Options &o)
 {
     for (const DirectiveXfail &x : spec.xfails)
         if (!x.when || when_holds(x.when, h, o))
-            return x.bug;
+            return &x;
     return nullptr;
 }
 

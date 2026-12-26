@@ -1,3 +1,4 @@
+/*% skip why=a program of several shared libraries */
 int tcc_backtrace(const char*, ...);
 #define hello() \
     tcc_backtrace("hello from %s() / %s:%d",__FUNCTION__,__FILE__,__LINE__)

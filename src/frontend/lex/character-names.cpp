@@ -2,6 +2,7 @@
  * character-names.cpp: the characters of Unicode by name.
  */
 #include "frontend/lex/character-names.h"
+#include "character-name-table.h"
 #include "common/format.h"
 #include "common/keep-extremum.h"
 #include <array>
@@ -11,8 +12,6 @@
 
 namespace lex
 {
-
-#include "character-names.inc"
 
 namespace
 {
@@ -128,8 +127,7 @@ uint32_t code_point_of_unicode_name(const char *name, size_t n)
     std::array<char, 128> current{};
     size_t length = 0;
     uint32_t cp = 0;
-    size_t blocks =
-        sizeof unicode_name_block_offsets / sizeof *unicode_name_block_offsets;
+    size_t blocks = unicode_name_block_offsets.size();
     size_t lo = 0, hi = blocks;
     while (hi - lo > 1) {
         size_t mid = (lo + hi) / 2;
@@ -141,8 +139,8 @@ uint32_t code_point_of_unicode_name(const char *name, size_t n)
             hi = mid;
     }
     size_t at = unicode_name_block_offsets[lo];
-    for (size_t k = 0; k < UNICODE_NAME_BLOCK &&
-                       lo * UNICODE_NAME_BLOCK + k < UNICODE_NAME_COUNT;
+    for (size_t k = 0; k < unicode_name_block &&
+                       lo * unicode_name_block + k < unicode_name_count;
          k++) {
         at = decode_name_entry(at, current.data(), &length, &cp);
         int c = compare_names(current.data(), length, name, n);

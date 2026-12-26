@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [ext:gnu_vector_size] a comparison of byte vectors, and ! of one, is a
 // vector of plain char: its lanes read 255 where char is unsigned
 extern "C" int printf(const char *, ...);

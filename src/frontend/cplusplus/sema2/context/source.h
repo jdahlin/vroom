@@ -353,6 +353,9 @@ class SourceReader
     /* [ext:clang_bit_int]: the target's widest _BitInt */
     uint32_t bit_int_maximum() const;
     bool is_windows() const;
+    /* [ext:microsoft_declspec]: `declared` dllimport: it is another DLL's, an
+       inline one too, and its address known when that is loaded */
+    bool is_imported(Declaration declared) const;
     /* [basic.fundamental]/12: the fraction bits of long double on the
        target (52, 63 or 112) */
     unsigned long_double_fraction_bits() const;

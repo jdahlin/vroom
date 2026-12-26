@@ -526,7 +526,7 @@ static inline int tls_model_parse(const char *m)
     return 0;
 }
 
-enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
+enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
 
 /*
  * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is

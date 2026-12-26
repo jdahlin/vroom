@@ -1018,10 +1018,14 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
         return checked.failure();
     SymbolAttributes others = effects.symbol.without_visibility();
     others.packed = false;
+    others.guid = none_value;
     others.take_back(SymbolRequest::Imported);
     if (!(others == SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
+    SymbolAttributes given;
+    given.packed = effects.symbol.packed;
+    given.guid = effects.symbol.guid;
     if (head.qualified)
         return context.not_yet(head.name, "dcl.enum",
                                "an enum-head-name with a "
@@ -1041,8 +1045,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
     if (!head.name) {
         Enumeration made = context.declare_enumeration(
             where, Name(0), head.scoped, *fixed, promotion);
-        if (effects.symbol.packed)
-            made.add_symbol_attributes(context, {.packed = true});
+        made.add_symbol_attributes(context, given);
         made.add_pragma_visibility(context, where);
         return made;
     }
@@ -1065,8 +1068,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
             context.depend_on_base(
                 made, *dependent,
                 context.location(EnumBase(head.base).type_specifier_seq()));
-        if (effects.symbol.packed)
-            made.add_symbol_attributes(context, {.packed = true});
+        made.add_symbol_attributes(context, given);
         made.add_pragma_visibility(context, where);
         return made;
     }
@@ -1123,6 +1125,11 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
     if (Checked again = redeclared_in_module(context, head.name, *earlier);
         !again)
         return again.failure();
+    if (Checked same = same_guid(context, *earlier, effects.symbol,
+                                 context.location(head.name));
+        !same)
+        return same.failure();
+    earlier->add_symbol_attributes(context, {.guid = given.guid});
     return *earlier;
 }
 

@@ -1,3 +1,4 @@
+/*% skip why=a program of two files */
 /* Check semantics of various constructs to generate renamed symbols.  */
 
 extern int printf (const char *, ...);

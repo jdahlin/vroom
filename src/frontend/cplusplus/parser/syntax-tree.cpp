@@ -82,6 +82,7 @@ bool syntax_kind_is_expression(SyntaxKind kind)
     case SyntaxKind::ClangConvertvectorExpression:
     case SyntaxKind::ClangGenericSelection:
     case SyntaxKind::ClangSourceLocationExpression:
+    case SyntaxKind::MicrosoftUuidofExpression:
         return true;
     default:
         return false;

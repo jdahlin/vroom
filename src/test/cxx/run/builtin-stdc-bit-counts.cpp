@@ -19,8 +19,6 @@ static_assert(__builtin_align_up(((u128)1 << 100) + 1, 16) ==
                   ((u128)1 << 100) + 16,
               "");
 
-/* (a call with a run-time operand is not lowered yet: not-compiled in
-   src/test/builtins/consistency-failures.txt) */
 int main()
 {
     return 0;

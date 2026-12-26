@@ -4,10 +4,9 @@
 // (so only the generated code differs), run under `perf stat`, and judged twice: the output is the
 // suite's reference output, and the instructions retired (user mode) are at most LIMIT times what clang
 // -O1/-O2 retired, kept in src/scripts/llvm-test-suite/clang-OL.json (measured once on a quiet machine).
-// The limits are in src/test/llvm-test-suite/limits-OL.tsv, one `PROGRAM RATIO [MD5]` per line (MD5: the
-// clang build's output of a Polybench program, whose own reference is a hash made another way): a gap that
-// closes gets its line lowered in the same change, so the suite is a ratchet.  Without perf, a
-// program, clang or the work directory the suite fails (it is not in CI: it needs work/).
+// The limits are the rows of PROGRAMS: a gap that closes gets its row lowered in the same change, so the
+// suite is a ratchet.  Without perf, a program, clang or the work directory the suite fails (it is not in
+// CI: it needs work/).
 #include "check.h"
 #include "collector.h"
 #include "collect.h"
@@ -24,23 +23,33 @@ namespace vtest_suite
 namespace
 {
 
-constexpr std::array<const char *, 10> PROGRAMS = {
-    "Dhrystone/dry",
-    "Stanford/Puzzle",
-    "Stanford/Treesort",
-    "McGill/chomp",
-    "Misc/richards_benchmark",
-    "Misc/mandel",
-    "BenchmarkGame/n-body",
-    "BenchmarkGame/spectral-norm",
-    "Polybench/linear-algebra/kernels/mvt/mvt",
-    "Adobe-C++/loop_unroll"};
+/* a benchmark, and the most instructions it may take at -O1 as a ratio to clang's; md5: the clang build's
+   output of a Polybench program, whose own reference is a hash made another way */
+struct Program {
+    const char *name = nullptr;
+    double limit = 0;
+    const char *md5 = nullptr;
+};
+
+const auto PROGRAMS = std::to_array<Program>({
+    {.name = "Dhrystone/dry", .limit = 1.12},
+    {.name = "Stanford/Puzzle", .limit = 1.27},
+    {.name = "Stanford/Treesort", .limit = 1.12},
+    {.name = "McGill/chomp", .limit = 1.32},
+    {.name = "Misc/richards_benchmark", .limit = 1.33},
+    {.name = "Misc/mandel", .limit = 1.25},
+    {.name = "BenchmarkGame/n-body", .limit = 1.05},
+    {.name = "BenchmarkGame/spectral-norm", .limit = 1.08},
+    {.name = "Polybench/linear-algebra/kernels/mvt/mvt",
+     .limit = 1.22,
+     .md5 = "ccab35356cdee87b7c30bff4c0e9179f"},
+    {.name = "Adobe-C++/loop_unroll", .limit = 1.35},
+});
 
 struct SpeedContext {
     char *sources = nullptr; /* .../SingleSource/Benchmarks */
     char *scratch = nullptr;
     char *clang_json = nullptr; /* the file's text */
-    char *limits = nullptr;     /* the limits file's text */
     char *compiler = nullptr;   /* v++ */
     int level = 1;
 };
@@ -79,51 +88,6 @@ double clang_counter(const char *name, const char *key)
     return atof(strchr(v, ':') + 1);
 }
 
-/* the n-th (0 based) blank-separated field after the program name on its line of the limits file,
-   malloc'ed; null when there is none */
-char *limit_field(const char *name, int n)
-{
-    char *needle = text_format("%s ", name);
-    const char *at = speed.limits;
-    char *result = nullptr;
-    while (at && (at = strstr(at, needle))) {
-        if (at == speed.limits || at[-1] == '\n') {
-            const char *p = at + strlen(name);
-            for (int i = 0; i <= n && p; i++) {
-                while (*p == ' ')
-                    p++;
-                if (i == n) {
-                    const char *e = p;
-                    while (*e && *e != ' ' && *e != '\n')
-                        e++;
-                    if (e > p)
-                        result =
-                            text_format("%.*s", static_cast<int>(e - p), p);
-                    break;
-                }
-                while (*p && *p != ' ' && *p != '\n')
-                    p++;
-                if (*p == '\n' || !*p)
-                    p = nullptr;
-            }
-            break;
-        }
-        at++;
-    }
-    free(needle);
-    return result;
-}
-
-double limit_of(const char *name)
-{
-    char *field = limit_field(name, 0);
-    if (!field)
-        return 0;
-    double ratio = atof(field);
-    free(field);
-    return ratio;
-}
-
 /* the instructions:u of a `perf stat -x,` file */
 double perf_instructions(const char *path)
 {
@@ -146,6 +110,7 @@ char *judge_speed(void *, const Instance &instance)
 {
     const char *name = instance.test;
     int index = instance.index;
+    const Program &program = PROGRAMS[static_cast<size_t>(index)];
     bool cxx = strstr(name, "-C++") || strstr(name, "Adobe-C++");
     const char *extension = "c";
     if (cxx)
@@ -196,14 +161,14 @@ char *judge_speed(void *, const Instance &instance)
     free(command);
     if (polybench) {
         /* Polybench dumps its arrays on stderr and the suite's reference is a hash of them that
-           no tool here computes the same way: the limits file's third column is the md5 of what
+           no tool here computes the same way: the row's md5 is that of what
            the clang build prints (the full data set) */
-        char *sum = limit_field(name, 1);
+        const char *sum = program.md5;
         command = text_format(
             "test \"$(md5sum < %s.err | cut -d' ' -f1)\" = \"%s\"", out, sum);
         if (!sum || system(command))
-            return text_format(
-                "%s: its output is not the md5 of the limits file", name);
+            return text_format("%s: its output is not the md5 of its row",
+                               name);
     } else {
         command = text_format("cmp -s %s %s.reference_output", out, base);
         if (system(command))
@@ -217,12 +182,9 @@ char *judge_speed(void *, const Instance &instance)
         return text_format(
             "%s: no instruction count (perf, or no clang reference)", name);
     double ratio = instructions / reference;
-    double limit = limit_of(name);
+    double limit = program.limit;
     fprintf(stderr, "%-44s %6.2fx clang's instructions (limit %.2f)\n", name,
             ratio, limit);
-    if (limit <= 0)
-        return text_format("%s: no line in the limits file (ratio %.2f)", name,
-                           ratio);
     if (ratio > limit)
         return text_format(
             "%s: %.2fx clang's instructions, over its limit %.2f", name, ratio,
@@ -246,14 +208,11 @@ int run_speed(const Host &h, const Options &o)
     speed.clang_json =
         file_read(text_format("%s/src/scripts/llvm-test-suite/clang-O%d.json",
                               h.source_root, speed.level));
-    speed.limits =
-        file_read(text_format("%s/src/test/llvm-test-suite/limits-O%d.tsv",
-                              h.source_root, speed.level));
-    if (!speed.clang_json || !speed.limits) {
-        fprintf(
-            stderr,
-            "needs clang-O%d.json and limits-O%d.tsv: none for this level\n",
-            speed.level, speed.level);
+    if (!speed.clang_json || speed.level != 1) {
+        fprintf(stderr,
+                "needs src/scripts/llvm-test-suite/clang-O%d.json, and limits "
+                "for -O%d: none\n",
+                speed.level, speed.level);
         return 1;
     }
     char *scratch = text_format("%s/build", h.source_root);
@@ -273,17 +232,16 @@ int run_speed(const Host &h, const Options &o)
     else
         speed.compiler = text_format("%s/build/linux/src/v++", h.source_root);
     Collector collector;
-    for (const char *p : PROGRAMS)
-        collector.test(p);
+    for (const Program &p : PROGRAMS)
+        collector.test(p.name);
     return collector_run("llvm-test-suite", collector, judge_speed, nullptr, o,
                          true);
 }
 
 Suite speed_suite = {
     .name = "llvm-test-suite",
-    .covers = "src/test/llvm-test-suite",
     .about = "generated code vs clang: instructions of llvm-test-suite's "
-             "benchmarks under limits (work/, perf; -O 1|2)",
+             "benchmarks under limits (work/, perf; -O 1)",
     .run = run_speed};
 SuiteRegistration speed_registration(&speed_suite);
 

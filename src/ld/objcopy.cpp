@@ -498,10 +498,12 @@ static int objcopy_file_write(port::Dir dirfd, const char *path,
                               const uint8_t *b, uint64_t n, int mode,
                               ObjcopyElf *input = nullptr)
 {
-    if (!strcmp(path, "/dev/null"))
-        return 0;
+    const bool in_place = port::path_is_special_at(dirfd, path);
     std::array<char, 4096> tmp{};
-    snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
+    if (in_place)
+        snprintf(tmp.data(), sizeof tmp, "%s", path);
+    else
+        snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
     port::File fd = port::file_create_at(dirfd, tmp.data(), mode);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
@@ -510,10 +512,13 @@ static int objcopy_file_write(port::Dir dirfd, const char *path,
     if (!port::file_write_all(fd, b, n)) {
         objcopy_error_report("write '%s': %s", path, strerror(errno));
         fd.close();
-        (void)port::path_remove_at(dirfd, tmp.data());
+        if (!in_place)
+            (void)port::path_remove_at(dirfd, tmp.data());
         return 1;
     }
     fd.close(); /* an open file cannot be renamed on Windows */
+    if (in_place)
+        return 0;
     if (input)
         objcopy_elf_close(input);
     /* rename over the target: the input may be the output */

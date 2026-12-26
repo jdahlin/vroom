@@ -1,3 +1,4 @@
+/*% skip why=i386 assembly */
 #include <stdio.h>
 #include <assert.h>
 

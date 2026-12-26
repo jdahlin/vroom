@@ -4,12 +4,14 @@
  * and read back by virtest: each unit must parse, verify and print again identically, and run in VIR's
  * interpreter before and after `compact,redundant-extensions` with the same result (virtest --equiv).  One
  * case per source file (aarch64-linux-gnu, or x86_64-linux-gnu for vir-roundtrip-x86); a file the compiler rejects is
- * not a failure here (the suites report those).  The cases are the sources of vir-roundtrip-corpus-{a64,x64}.inc: the
+ * not a failure here (the suites report those).  The cases are the sources of vir-roundtrip-corpus-{a64,x64}.h: the
  * fewest that between them have every (op, type, flags) triple the C suites produce (--coverage FILE with -j 1
  * writes the list again; --full runs every source).  Cases run in this process, on the pool.
  */
 #include "../virtest/virtest.h"
 #include "vir-coverage.h"
+#include "vir-roundtrip-corpus-a64.h"
+#include "vir-roundtrip-corpus-x64.h"
 #include "port/tree.h"
 #include "port/fd.h"
 #include "check.h"
@@ -42,18 +44,12 @@ struct DumpContext {
         nullptr; /* VTEST_SAVE: keep every unit as DIR/TEST.FUNCTION.vir (virtest --equiv's corpus) */
 };
 
-constexpr auto corpus_a64 = std::to_array<const char *>({
-#include "vir-roundtrip-corpus-a64.inc"
-    nullptr});
-constexpr auto corpus_x64 = std::to_array<const char *>({
-#include "vir-roundtrip-corpus-x64.inc"
-    nullptr});
-DumpContext aarch64_dump = {.corpus = corpus_a64.data(),
-                            .corpus_count = corpus_a64.size() - 1,
+DumpContext aarch64_dump = {.corpus = vir_roundtrip_corpus_a64.data(),
+                            .corpus_count = vir_roundtrip_corpus_a64.size(),
                             .name = "vir-roundtrip",
                             .triple = "aarch64-linux-gnu"};
-DumpContext x86_dump = {.corpus = corpus_x64.data(),
-                        .corpus_count = corpus_x64.size() - 1,
+DumpContext x86_dump = {.corpus = vir_roundtrip_corpus_x64.data(),
+                        .corpus_count = vir_roundtrip_corpus_x64.size(),
                         .name = "vir-roundtrip-x86",
                         .triple = "x86_64-linux-gnu"};
 

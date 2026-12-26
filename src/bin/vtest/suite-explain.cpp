@@ -1,6 +1,6 @@
 /*
  * The explain suite: the `vcc --explain` pages (doc/diag/ID.md, the old src/scripts/vcc-explain.py).  For every
- * page: ID is a diagnostic id vcc has (diag/diagnostic-ids.inc, or a string the C front end passes); the
+ * page: ID is a diagnostic id vcc has (diag/diagnostic-ids.h, or a string the C front end passes); the
  * page has one `c wrong` and one `c fixed` example; v++ gives the wrong one a diagnostic with that id
  * (-fdiagnostics-show-id) and the fixed one none with it, and no error; `v++ --explain ID` prints the
  * page (the compiled-in table, src/tools/gen-explain.py, is up to date).  Both examples use the page's
@@ -37,7 +37,7 @@ const char *workspace_up(FixtureFrame &, Context &context)
     mkdir(text_format("%s/build", h.source_root), 0777);
     mkdir(context.work, 0777);
     context.ids =
-        file_text(text_format("%s/src/diag/diagnostic-ids.inc", h.source_root),
+        file_text(text_format("%s/src/diag/diagnostic-ids.h", h.source_root),
                   &context.ids_size);
     if (!context.ids)
         context.ids = text_dup("");
@@ -64,7 +64,7 @@ bool has_word(const char *text, const char *prefix, const char *word)
 /* the ids the code sets itself are strings of the C front end's files */
 bool known_id(const Context *c, const char *id)
 {
-    if (has_word(c->ids, "DID(", id))
+    if (has_word(c->ids, "{.name = \"", id))
         return true;
     static constexpr std::array<const char *, 2> suffixes = {".c", ".cpp"};
     char *dir = text_format("%s/src/frontend/c", c->root);
