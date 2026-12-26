@@ -305,17 +305,94 @@ void Checker::check_trait(Trait &t)
     program.scope = nullptr;
 }
 
+/* what a `self: t` leads to by one more `*`; null: nothing */
+Type *Checker::receives(Type *t, Receivers by, const Environment &in)
+{
+    if (t->is(Type::Kind::Reference) ||
+        (t->is(Type::Kind::Pointer) && by == Receivers::Pointers))
+        return settled(t->element);
+    if (program.is_box(*t))
+        return settled(t->arguments[0]);
+    const Trait *of = program.dereference_trait;
+    if (by != Receivers::Library && program.receiver_trait)
+        of = program.receiver_trait;
+    if (!of || !program.satisfies(t, *of))
+        return nullptr;
+    const PathSegment target{.name = unit.intern("Target")};
+    return settled(
+        program.associated_type(program.standard_ref(*of, t), target, in));
+}
+
+/* whether a `self: t` of the method f leads to Self */
+bool Checker::is_receiver(const Function &f, Type *t, Receivers by,
+                          const Environment &in)
+{
+    constexpr uint32_t deepest = 100;
+    const Trait *of_library = program.library_receiver_trait;
+    for (uint32_t n = 0; t && n < deepest; n++) {
+        if (t->is(Type::Kind::Unknown))
+            return true;
+        for (uint32_t i = in.outer.count; i < in.arguments.count; i++)
+            if (TypeTable::known(in.arguments[i]) == t) {
+                unit.error(f.parameters[0].type->at, "E0801",
+                           "invalid generic `self` parameter type: `%s`",
+                           Spelled(types, t).c_str());
+                return true;
+            }
+        if (t == TypeTable::known(in.self))
+            return true;
+        if (by == Receivers::Library && of_library &&
+            !program.satisfies(t, *of_library))
+            return false;
+        t = receives(t, by, in);
+    }
+    return false;
+}
+
+/* reference.items.associated.fn.method.self-ty */
+void Checker::check_receiver(const Function &f, const Environment &in)
+{
+    if (!f.has_self || !in.self || !program.dereference_trait)
+        return;
+    const TypeSyntax &written = *f.parameters[0].type;
+    Type *t = settled(program.convert(written, in));
+    if (is_receiver(f, t, Receivers::Library, in))
+        return;
+    const Module &crate = *f.module->root();
+    struct Row {
+        Receivers by;
+        const char *feature;
+    };
+    for (const Row &row :
+         {Row{.by = Receivers::Traits, .feature = "arbitrary_self_types"},
+          Row{.by = Receivers::Pointers,
+              .feature = "arbitrary_self_types_pointers"}})
+        if (is_receiver(f, t, row.by, in)) {
+            if (!unit.has_feature(crate, row.feature))
+                unit.error(written.at, "E0658",
+                           "`%s` cannot be used as the type of `self` without "
+                           "the `%s` feature",
+                           Spelled(types, t).c_str(), row.feature);
+            return;
+        }
+    unit.error(written.at, "E0307", "invalid `self` parameter type: `%s`",
+               Spelled(types, t).c_str());
+}
+
 /* f's signature, as any type its parameters stand for has it */
 void Checker::check_signature(Function &f)
 {
     program.is_for_any = true;
     const Environment in = program.environment_of(
         program.with_parameters(program.any_instance(f)));
+    const uint32_t errors = unit.failures();
     check_written(f.generics, in.outer.count, in);
     for (const Parameter &p : f.parameters)
         check_written(*p.type, in);
     if (f.result && !f.opaques.count)
         check_written(*f.result, in);
+    if (unit.failures() == errors)
+        check_receiver(f, in);
     program.is_for_any = false;
     program.scope = nullptr;
 }

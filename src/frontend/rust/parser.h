@@ -298,7 +298,16 @@ class Parser
     void function_qualifiers(Function *f);
     Convention calling_convention();
     void external_block();
+    /* an error, for which nothing else is left unsaid */
+    void refuse(Location at, const char *code, std::string_view what);
+    void refuse_bindings(const PathSegment &s);
     Generics generics();
+    void
+    refuse_dependent(Generic &g, uint32_t from,
+                     const OwnedArray<Generic> &before,
+                     const OwnedArray<LifetimeParameter> &lifetimes_before);
+    /* those of the impl or trait whose members are read */
+    const Generics *generics_around = nullptr;
     /* may_be_unsized: a ?Sized among them */
     ItemStart begin_item();
     /* true: it is left out, and what follows it is next */
@@ -339,7 +348,8 @@ class Parser
     bool at_pattern_literal() const;
     bool at_other_expression() const;
     bool at_range_to() const;
-    uint32_t behind_arguments() const;
+    /* has_equal: the `>` that ends them has a `=` behind it */
+    uint32_t behind_arguments(bool &has_equal) const;
     void predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out);
     bool at_associated(TokenKind after) const;
     void field_patterns(Pattern *p, TokenKind end);
@@ -533,8 +543,24 @@ class Parser
        there is */
     void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
-    /* ... or the type of a `let` (impl_trait_in_bindings) */
-    bool is_binding_type = false;
+    bool is_foreign = false; /* it is in an `extern` block */
+    const char *in_foreign(const char *where) const
+    {
+        if (is_foreign)
+            return where;
+        return nullptr;
+    }
+    /* where an `impl A` is not allowed, as an error calls it; null: it is, of
+       a `let` too (impl_trait_in_bindings) */
+    const char *no_impl_in = "paths";
+    bool is_variable_type = false; /* it is that of a `let` */
+    /* within the bounds of one, where another is not */
+    bool is_nested_impl = false;
+    /* a type that is `where`, for no_impl_in */
+    TypeSyntax *type_in(const char *where);
+    TypeSyntax *misplaced_impl(TypeSyntax *t);
+    TypeSyntax *allowed_impl(TypeSyntax *t);
+    TypeSyntax *parameter_of_bound();
     bool is_async_bound = false;
     bool is_of_trait = false; /* the function that is read */
     OwnedArray<TypeSyntax *> *opaques = nullptr;

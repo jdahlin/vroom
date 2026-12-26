@@ -175,6 +175,11 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     call_shared_trait = lang_trait("fn");
     try_trait = lang_trait("try");
     dereference_trait = lang_trait("deref");
+    library_receiver_trait = lang_trait("legacy_receiver");
+    receiver_trait = lang_trait("receiver");
+    /* (1.49's name for it) */
+    if (!library_receiver_trait)
+        library_receiver_trait = std::exchange(receiver_trait, nullptr);
     dereference_mutable_trait = lang_trait("deref_mut");
     drop_trait = lang_trait("drop");
     for (const LangItem &item : unit.lang_items) {
@@ -259,11 +264,29 @@ Function *Program::prelude_function(const char *name) const
 
 /* ---- the types syntax means ---- */
 
+/* A<Item = B> is for the bounds that a trait makes */
+void Program::refuse_bindings(const PathSegment &s)
+{
+    for (const TypeBinding &b : s.bindings)
+        unit.error(b.at, "E0229",
+                   "associated item constraints are not allowed here");
+}
+
+/* what s names has no generics */
+void Program::refuse_arguments(const PathSegment &s)
+{
+    if (!s.arguments.empty() || !s.lifetimes.empty())
+        unit.error(s.at, "E0109", "generic arguments are not allowed on `%.*s`",
+                   unit.length_of(s.name), unit.text_of(s.name));
+    refuse_bindings(s);
+}
+
 /* a generic item's arguments as s gives them */
 List<Type *> Program::arguments_of(const PathSegment &s,
                                    const List<Generic> &of,
                                    const Environment &in)
 {
+    refuse_bindings(s);
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++) {
         const Location at = s.arguments[i]->at;
@@ -462,16 +485,22 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
         if (!path.is_global)
             t = type_of_segment(path.segments[0], in);
         next = 1;
+        if (t)
+            refuse_arguments(path.segments[0]);
         if (!t) {
             Resolved r = unit.resolve(path, segments, Namespace::Type, true);
             if (r.found) {
                 next = r.next;
                 t = type_of_item(*r.found, path.segments[next - 1], in);
+                for (uint32_t i = 0; t && i + 1 < next; i++)
+                    refuse_arguments(path.segments[i]);
             }
             /* (a module may have the name of one) */
             if (!t && r.next <= 1 && !path.is_global) {
                 next = 1;
                 t = types.named(path.segments[0].name);
+                if (t)
+                    refuse_arguments(path.segments[0]);
             }
         }
     }

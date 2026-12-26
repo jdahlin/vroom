@@ -1638,6 +1638,57 @@ void Parser::predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out)
     out[which].outlives = bound_lifetimes;
 }
 
+/* whether t is the name of one of `of`, a lifetime or a type */
+template <class T>
+static bool is_named_in(const T &of, TokenKind kind, const Token &t)
+{
+    bool found = false;
+    for (const auto &one : of)
+        found = found || (t.kind == kind && t.name == one.name);
+    return found;
+}
+
+/* reference.items.generics.const.type: the type of g, whose tokens are those
+   from `from` on, names no other parameter */
+void Parser::refuse_dependent(
+    Generic &g, uint32_t from, const OwnedArray<Generic> &before,
+    const OwnedArray<LifetimeParameter> &lifetimes_before)
+{
+    if (matching ||
+        unit.has_feature(*scope->root(), "generic_const_parameter_types"))
+        return;
+    const Token *dependent = nullptr;
+    for (uint32_t n = from; n < position && !dependent; n++) {
+        const Token &t = tokens[n];
+        if (n > from && tokens[n - 1].kind == TokenKind::PathSeparator)
+            continue;
+        constexpr auto named = TokenKind::Identifier;
+        constexpr auto lifetime_kind = TokenKind::Lifetime;
+        const Generics *around = generics_around;
+        if ((t.kind == named && t.name == g.name) ||
+            is_named_in(before, named, t) ||
+            is_named_in(lifetimes_before, lifetime_kind, t) ||
+            (around && (is_named_in(*around, named, t) ||
+                        is_named_in(around->lifetimes, lifetime_kind, t))))
+            dependent = &t;
+    }
+    if (!dependent)
+        return;
+    unit.error(dependent->at, "E0770",
+               "the type of const parameters must not depend on other generic "
+               "parameters");
+    if (!scope->root()->has_structural_constants &&
+        (g.constant->kind == TypeSyntax::Kind::Array ||
+         g.constant->kind == TypeSyntax::Kind::Function))
+        unit.error(g.constant->at, nullptr,
+                   "this type is forbidden as the type of a const generic "
+                   "parameter");
+    /* (any) */
+    g.constant = unit.pool.make<TypeSyntax>();
+    g.constant->at = dependent->at;
+    g.is_dependent = false;
+}
+
 Generics Parser::generics()
 {
     OwnedArray<Generic> found;
@@ -1671,12 +1722,13 @@ Generics Parser::generics()
             g.name = identifier();
             expect(TokenKind::Colon);
             const uint32_t from = position;
-            g.constant = type();
+            g.constant = type_in("const types");
             for (uint32_t n = from; n < position; n++)
                 for (const Generic &other : found)
                     g.is_dependent = g.is_dependent ||
                                      (tokens[n].kind == TokenKind::Identifier &&
                                       tokens[n].name == other.name);
+            refuse_dependent(g, from, found, of_life);
             if (take(TokenKind::Equal))
                 g.standard = generic_argument();
             if (!given.is_left_out)
@@ -1694,7 +1746,7 @@ Generics Parser::generics()
                 g.outlives = bound_lifetimes;
             }
             if (take(TokenKind::Equal))
-                g.standard = type();
+                g.standard = type_in("generic parameter defaults");
             if (!given.is_left_out)
                 found.append(g);
         }
@@ -1766,7 +1818,7 @@ void Parser::where_clause(Generics &of)
         around_bound = binder;
         if (is_of_types || is_left_out) {
             OwnedArray<Predicate> unused;
-            TypeSyntax *subject = type();
+            TypeSyntax *subject = type_in("bounds");
             expect(TokenKind::Colon);
             predicate_of(subject, unused);
             around_bound = outer_binder;
@@ -1792,7 +1844,7 @@ void Parser::where_clause(Generics &of)
                 outlives.append(more);
             named->outlives = unit.pool.list(outlives);
         } else {
-            TypeSyntax *subject = type();
+            TypeSyntax *subject = type_in("bounds");
             expect(TokenKind::Colon);
             /* (what a function of T's gives is known where it is called) */
             if (subject->kind == TypeSyntax::Kind::Path &&
@@ -1847,7 +1899,7 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     p.pattern->name_at = current.at;
     expect(TokenKind::SelfValue);
     if (take(TokenKind::Colon))
-        p.type = type();
+        p.type = type_in(nullptr);
     out.append(p);
 }
 
@@ -1903,7 +1955,7 @@ void Parser::function_parameters(Function *f)
             take(TokenKind::Comma);
             break;
         }
-        p.type = type();
+        p.type = type_in(in_foreign("`extern fn` parameters"));
         if (!is_left_out)
             parameters.append(p);
         if (!take(TokenKind::Comma))
@@ -1969,7 +2021,7 @@ Function *Parser::function(bool in_block)
     coroutine_next = Coroutine::None;
     if (take(TokenKind::Arrow)) {
         may_be_never = true;
-        f->result = type();
+        f->result = type_in(in_foreign("`extern fn` return types"));
     }
     if (f->coroutine != Coroutine::None)
         returns_coroutine(f, found);
@@ -2163,12 +2215,14 @@ void Parser::external_items(const ExternalItems &of)
             if (!c->link_name)
                 c->link_name = c->name;
             expect(TokenKind::Colon);
-            c->annotation = type();
+            c->annotation = type_in("the types of constants");
             expect(TokenKind::Semicolon);
             unit.constants.append(c);
             continue;
         }
+        is_foreign = true;
         Function *f = function(true);
+        is_foreign = false;
         f->is_unsafe = !is_safe;
         f->visibility = visible;
         if (f->body)
@@ -2226,7 +2280,7 @@ void Parser::variant_fields(Variant &v)
                 unit.error(f.at, "E0124", "field `%.*s` is already declared",
                            unit.length_of(f.name), unit.text_of(f.name));
         const uint32_t from = position;
-        f.type = type();
+        f.type = type_in("field types");
         f.written = {.items = tokens.items + from, .count = position - from};
         matching = was_matching;
         if (!is_left_out)
@@ -2370,7 +2424,7 @@ void Parser::constant(Visibility visible, const Attributes &given)
         own = generics();
     }
     expect(TokenKind::Colon);
-    c->annotation = type();
+    c->annotation = type_in("the types of constants");
     where_clause(own);
     expect(TokenKind::Equal);
     const Location starts = current.at;
@@ -2441,7 +2495,7 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         Function *outer_impl = impl_of;
         opaques = &found;
         impl_of = made;
-        made->result = a->type = type();
+        made->result = a->type = type_in(nullptr);
         opaques = outer_opaques;
         impl_of = outer_impl;
         for (const TypeSyntax *t : found)
@@ -2871,7 +2925,7 @@ Constant *Parser::associated_constant(Function *f)
     gate_generic_constant();
     f->generics = generics();
     expect(TokenKind::Colon);
-    c->annotation = type();
+    c->annotation = type_in("the types of constants");
     where_clause(f->generics);
     const bool has_value = take(TokenKind::Equal);
     const Location starts = current.at;
@@ -2972,7 +3026,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
     const uint32_t written = implied.size();
     OwnedArray<Predicate> *outer_implied = of_types;
     of_types = &implied;
+    generics_around = &t->generics;
     trait_members(t, members);
+    generics_around = nullptr;
     of_types = outer_implied;
     for (uint32_t i = written; i < implied.size(); i++)
         implied[i].is_implied = true;
@@ -3124,15 +3180,17 @@ void Parser::implementation(bool is_partial)
         gate(current.at, "const_trait_impl",
              "const trait impls are experimental");
     constant_bound();
-    i->self_type = type();
+    i->self_type = type_in("impl headers");
     bool is_any = false;
     if (take(TokenKind::For)) {
         if (i->self_type->kind != TypeSyntax::Kind::Path)
             unit.error(i->at, "E0404", "expected a trait before `for`");
         else
             i->trait_path = i->self_type->path;
+        if (i->trait_path)
+            refuse_bindings(i->trait_path->last());
         is_any = scope->in_core && at_word("pattern_type");
-        i->self_type = type();
+        i->self_type = type_in("impl headers");
     }
     /* (of `pattern_type!(T is !null)`, which is T here: not of every T) */
     bool is_left_out = false;
@@ -3145,7 +3203,9 @@ void Parser::implementation(bool is_partial)
     Attributes own;
     inner_attributes(own);
     Members members;
+    generics_around = &i->generics;
     implementation_members(i, members);
+    generics_around = nullptr;
     expect(TokenKind::RightBrace);
     i->functions = unit.pool.list(members.functions);
     i->types = unit.pool.list(members.types);

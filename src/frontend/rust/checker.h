@@ -163,6 +163,13 @@ class Checker
     void check_generics(const Generics &of, const Module &in);
     void check_fields(Adt &a);
     void check_signature(Function &f);
+    /* what a `self: A` may lead to Self by: what the library says does; an
+       impl of Receiver; and `*const Self` */
+    enum class Receivers : uint8_t { Library, Traits, Pointers };
+    Type *receives(Type *t, Receivers by, const Environment &in);
+    bool is_receiver(const Function &f, Type *t, Receivers by,
+                     const Environment &in);
+    void check_receiver(const Function &f, const Environment &in);
     bool is_cyclic(const Trait &t);
     void check_trait(Trait &t);
     Environment open_impl(Impl &i);

@@ -244,7 +244,7 @@ TypeSyntax *Parser::type()
                 advance();
                 advance();
             }
-            TypeSyntax *of = type();
+            TypeSyntax *of = type_in("`fn` pointer parameters");
             if (!is_left_out)
                 parameters.append(of);
             if (!take(TokenKind::Comma))
@@ -254,7 +254,7 @@ TypeSyntax *Parser::type()
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow)) {
             may_be_never = true;
-            t->element = type();
+            t->element = type_in("`fn` pointer return types");
         }
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
@@ -323,14 +323,50 @@ TypeSyntax *Parser::named_type(Name name, Location at)
    a type that only the function's body knows */
 TypeSyntax *Parser::implemented_type(TypeSyntax *t)
 {
+    if (!matching && is_nested_impl)
+        refuse(t->at, "E0666", "nested `impl Trait` is not allowed");
+    if (!matching && no_impl_in)
+        return misplaced_impl(t);
+    const bool was_nested = std::exchange(is_nested_impl, true);
+    t = allowed_impl(t);
+    is_nested_impl = was_nested;
+    return t;
+}
+
+/* any type: nothing more is said of it */
+TypeSyntax *Parser::misplaced_impl(TypeSyntax *t)
+{
+    const std::string_view what =
+        unit.joined("`impl Trait` is not allowed in ", no_impl_in, "");
+    /* (a type that is to be found out is not said again to be missing) */
+    if (is_variable_type)
+        refuse(t->at, "E0562", what);
+    else
+        unit.error(t->at, "E0562", "%.*s", static_cast<int>(what.size()),
+                   what.data());
+    advance();
+    List<Path *> of;
+    bool unused = false;
+    bounds(of, unused);
+    return t;
+}
+
+TypeSyntax *Parser::type_in(const char *where)
+{
+    const char *const was_in = std::exchange(no_impl_in, where);
+    const bool was_nested = std::exchange(is_nested_impl, false);
+    TypeSyntax *made = type();
+    no_impl_in = was_in;
+    is_nested_impl = was_nested;
+    return made;
+}
+
+TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
+{
     if (matching) {
         advance();
         bounds(t->bounds, t->may_be_unsized);
         outlived_by(*t);
-        return t;
-    }
-    if (!impl_of && !is_binding_type) {
-        unsupported("`impl Trait` here");
         return t;
     }
     if (!impl_of) {
@@ -377,6 +413,16 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
     return t;
 }
 
+/* (one of an `impl Fn(..)` is nested in it, too) */
+TypeSyntax *Parser::parameter_of_bound()
+{
+    const char *const was_in =
+        std::exchange(no_impl_in, "the parameters of `Fn` trait bounds");
+    TypeSyntax *made = type();
+    no_impl_in = was_in;
+    return made;
+}
+
 /* reference.paths.types: Fn(A, B) -> C is Fn<(A, B), Output = C> */
 void Parser::function_arguments(PathSegment &s)
 {
@@ -395,14 +441,19 @@ void Parser::function_arguments(PathSegment &s)
     }
     OwnedArray<TypeSyntax *> parameters;
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
-        parameters.append(type());
+        parameters.append(parameter_of_bound());
         if (!take(TokenKind::Comma))
             break;
     }
     expect(TokenKind::RightParenthesis);
     tuple->elements = unit.pool.list(parameters);
-    if (take(TokenKind::Arrow))
-        returned = type();
+    if (take(TokenKind::Arrow)) {
+        const char *where = "the return type of `Fn` trait bounds";
+        if (!no_impl_in && opaques && !matching &&
+            unit.has_feature(*scope->root(), "impl_trait_in_fn_trait_return"))
+            where = nullptr;
+        returned = type_in(where);
+    }
     TypeBinding binding{.name = unit.intern("Output"),
                         .at = returned->at,
                         .type = returned,
@@ -417,10 +468,14 @@ Expression *Parser::constant_argument(bool is_operand)
 {
     const uint32_t from = position;
     Expression *e = nullptr;
+    const char *const was_in = std::exchange(no_impl_in, "paths");
+    const bool was_nested = std::exchange(is_nested_impl, false);
     if (is_operand)
         e = unary();
     else
         e = expression();
+    no_impl_in = was_in;
+    is_nested_impl = was_nested;
     e->written = {.items = tokens.items + from, .count = position - from};
     return e;
 }
@@ -450,6 +505,16 @@ TypeSyntax *Parser::generic_argument()
     return t;
 }
 
+/* (A<Item = B> is for bounds) */
+void Parser::refuse_bindings(const PathSegment &s)
+{
+    if (matching || failed)
+        return;
+    for (const TypeBinding &b : s.bindings)
+        refuse(b.at, "E0229",
+               "associated item constraints are not allowed here");
+}
+
 void Parser::generic_arguments(PathSegment &s)
 {
     OwnedArray<TypeSyntax *> arguments;
@@ -470,11 +535,14 @@ void Parser::generic_arguments(PathSegment &s)
             if (at(TokenKind::Less)) {
                 PathSegment own;
                 generic_arguments(own);
+                refuse_bindings(own);
                 binding.arguments = own.arguments;
                 binding.lifetimes = own.lifetimes;
             }
             expect(TokenKind::Equal);
+            const bool was_nested = std::exchange(is_nested_impl, false);
             binding.type = generic_argument();
+            is_nested_impl = was_nested;
             if (binding.type->kind == TypeSyntax::Kind::Constant)
                 gate(binding.at, "min_generic_const_args",
                      "associated const equality is incomplete");
@@ -498,7 +566,7 @@ void Parser::generic_arguments(PathSegment &s)
 
 /* how many tokens behind the current one `<...>` ends, if that is next; 0: it
    is not one that a bound's name has */
-uint32_t Parser::behind_arguments() const
+uint32_t Parser::behind_arguments(bool &has_equal) const
 {
     if (ahead(1).kind != TokenKind::Less)
         return 1;
@@ -519,10 +587,20 @@ uint32_t Parser::behind_arguments() const
                 return 0;
             within -= 2;
             break;
+        case TokenKind::GreaterEqual:
+            /* (A<B<C>=D>: the `=` is of this one) */
+            has_equal = true;
+            if (--within)
+                return 0;
+            return n;
+        case TokenKind::ShiftRightEqual:
+            has_equal = true;
+            if (within != 2)
+                return 0;
+            return n;
         case TokenKind::End:
         case TokenKind::Semicolon:
         case TokenKind::LeftBrace:
-        case TokenKind::Equal:
             return 0;
         default:
             break;
@@ -537,12 +615,15 @@ bool Parser::at_associated(TokenKind after) const
 {
     if (!at(TokenKind::Identifier))
         return false;
-    uint32_t n = behind_arguments();
+    bool has_equal = false;
+    uint32_t n = behind_arguments(has_equal);
     /* f(..): A (return_type_notation) */
     if (after == TokenKind::Colon &&
         ahead(1).kind == TokenKind::LeftParenthesis &&
         ahead(2).kind == TokenKind::DotDot)
         n = 4;
+    if (has_equal)
+        return n && after == TokenKind::Equal;
     return ahead(n).kind == after;
 }
 
@@ -551,7 +632,15 @@ bool Parser::at_associated(TokenKind after) const
 void Parser::associated_bounds(PathSegment &s)
 {
     if (!of_associated) {
-        unsupported("a bound on an associated type here");
+        /* (it is for the bounds that a trait makes) */
+        if (!matching)
+            refuse(current.at, "E0229",
+                   "associated item constraints are not allowed here");
+        while (!take(TokenKind::Colon) && !at(TokenKind::End))
+            advance();
+        List<Path *> of_none;
+        bool unused = false;
+        bounds(of_none, unused);
         return;
     }
     if (ahead(1).kind == TokenKind::LeftParenthesis) {
@@ -646,9 +735,13 @@ Path *Parser::path(bool in_expression)
             split(TokenKind::Less);
         else
             advance();
+        const char *const was_in = std::exchange(no_impl_in, "paths");
         p->of = type();
         if (take(TokenKind::As))
             p->as_trait = path(false);
+        if (p->as_trait)
+            refuse_bindings(p->as_trait->last());
+        no_impl_in = was_in;
         if (!take_greater())
             fail(">");
         expect(TokenKind::PathSeparator);

@@ -1,0 +1,24 @@
+self-types.rs:11:16: error: cannot find type `Box` in this scope [E0425]
+   11 |     fn b(self: Box<Self>) {}
+      |                ^
+self-types.rs:13:16: error: invalid `self` parameter type: `u8` [E0307]
+   13 |     fn d(self: u8) {}
+      |                ^
+self-types.rs:14:16: error: invalid `self` parameter type: `&G<S>` [E0307]
+   14 |     fn e(self: &G<S>) {}
+      |                ^
+self-types.rs:15:16: error: invalid `self` parameter type: `&dyn A` [E0307]
+   15 |     fn f(self: &dyn A) {}
+      |                ^
+self-types.rs:16:16: error: `*const S` cannot be used as the type of `self` without the `arbitrary_self_types_pointers` feature [E0658]
+   16 |     fn g(self: *const Self) {}
+      |                ^
+self-types.rs:17:41: error: invalid generic `self` parameter type: `R` [E0801]
+   17 |     fn h<R: Deref<Target = Self>>(self: R) {}
+      |                                         ^
+self-types.rs:18:16: error: invalid `self` parameter type: `()` [E0307]
+   18 |     fn i(self: ()) {}
+      |                ^
+self-types.rs:22:16: error: invalid `self` parameter type: `G<u8>` [E0307]
+   22 |     fn b(self: G<u8>) {}
+      |                ^

@@ -271,7 +271,7 @@ Expression *Parser::operators(Expression *left, uint32_t least)
             Expression *cast = make(Expression::Kind::Cast, where);
             advance();
             cast->left = left;
-            cast->annotation = type();
+            cast->annotation = type_in("cast expression types");
             left = cast;
             continue;
         }
@@ -959,7 +959,7 @@ Expression *Parser::closure()
             Parameter p;
             p.pattern = pattern_alternative();
             if (take(TokenKind::Colon))
-                p.type = type();
+                p.type = type_in("closure parameters");
             if (!is_left_out)
                 parameters.append(p);
             if (!take(TokenKind::Comma))
@@ -974,7 +974,7 @@ Expression *Parser::closure()
     e->parameters = unit.pool.list(parameters);
     if (take(TokenKind::Arrow)) {
         may_be_never = true;
-        e->annotation = type();
+        e->annotation = type_in("closure return types");
         e->left = block_expression();
     } else {
         e->left = binary(precedence::Assign);
@@ -1208,10 +1208,13 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     advance();
     s.pattern = pattern();
     if (take(TokenKind::Colon)) {
-        const bool was_binding = is_binding_type;
-        is_binding_type = true;
-        s.annotation = type();
-        is_binding_type = was_binding;
+        const char *where = "the type of variable bindings";
+        if (!matching &&
+            unit.has_feature(*scope->root(), "impl_trait_in_bindings"))
+            where = nullptr;
+        const bool was_variable = std::exchange(is_variable_type, true);
+        s.annotation = type_in(where);
+        is_variable_type = was_variable;
     }
     if (take(TokenKind::Equal))
         s.value = expression();

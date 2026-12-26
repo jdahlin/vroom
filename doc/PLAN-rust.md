@@ -296,7 +296,8 @@ has what its own bounds ask for (`wellformed.cpp`), and an auto trait holds for 
 type if it holds for all it is made of, unless an impl says so or `impl !A` denies it
 (`auto-traits.cpp`).  Neither is asked of the library's own bodies.
 An item of an impl asks for no more than the trait's does (`stricter.cpp`, E0276), and
-has the same lifetime parameters (E0195).
+has the same lifetime parameters (E0195).  What a `self` is leads to `Self` (E0307), and
+an `impl A` is only where the reference has it (E0562, E0666).
 
 What only a nightly rustc has, as rustc's own tests use it, asks for its
 `#![feature]` where it is written, compiled or not (`gates.cpp`, E0658).  The

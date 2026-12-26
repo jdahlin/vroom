@@ -97,6 +97,8 @@ class LifetimeCheck
     const Module *feature_of = nullptr;
     /* where a result may take its lifetime from; null: not looked for */
     OwnedArray<Candidate> *candidates = nullptr;
+    /* ... whose names are these: a binder's within a parameter is none */
+    const Declared *candidates_in = nullptr;
     uint32_t own = 0;
     /* a result's errors are one */
     bool is_result = false;
@@ -152,8 +154,9 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
             candidates->append({.name = one.name});
         return;
     }
-    bool is_beyond = false;
+    bool is_beyond = false, is_inside = candidates_in != nullptr;
     for (const Declared *around = in; around; around = around->outer) {
+        is_inside = is_inside && around != candidates_in;
         is_beyond = is_beyond || around->is_opaque;
         for (const LifetimeParameter &p : around->names) {
             if (p.name != one.name)
@@ -162,7 +165,7 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
                 unit.error(one.at, "E0657",
                            "`impl Trait` cannot capture higher-ranked "
                            "lifetime from outer `impl Trait`");
-            if (candidates)
+            if (candidates && !(is_inside && around->is_binder))
                 candidates->append({.name = one.name});
             return;
         }
@@ -473,9 +476,11 @@ void LifetimeCheck::signature(const List<TypeSyntax *> &parameters,
     OwnedArray<Candidate> found;
     how = LeftOut::Any;
     candidates = &found;
+    const Declared *const outer_in = std::exchange(candidates_in, in);
     for (const TypeSyntax *parameter : parameters)
         type(*parameter, in);
     candidates = nullptr;
+    candidates_in = outer_in;
     if (result)
         result_of(*result, in, found);
     how = outer;
@@ -636,6 +641,7 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
     generics(f.generics, in);
     OwnedArray<Candidate> found;
     candidates = &found;
+    candidates_in = &in;
     how = LeftOut::Any;
     if (f.coroutine == Coroutine::Async)
         how = LeftOut::AnyButIn;
@@ -648,6 +654,7 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
         references_in(*f.parameters[0].type, of_self);
     }
     candidates = nullptr;
+    candidates_in = nullptr;
     how = LeftOut::Any;
     if (!f.result)
         return;

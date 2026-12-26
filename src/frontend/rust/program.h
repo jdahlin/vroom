@@ -201,6 +201,8 @@ class Program
     TraitRef trait_declaring(const PathSegment &s, Name name,
                              const Environment &in);
     /* the types given to the generics `of` at s, or unknown ones */
+    void refuse_bindings(const PathSegment &s);
+    void refuse_arguments(const PathSegment &s);
     List<Type *> arguments_of(const PathSegment &s, const List<Generic> &of,
                               const Environment &in);
     /* the library's own item of the name (Unit::library), which it has */
@@ -543,7 +545,8 @@ class Program
     /* null: the library has none */
     Trait *into_iterator_trait = nullptr, *try_trait = nullptr,
           *from_trait = nullptr, *discriminant_trait = nullptr,
-          *pointee_trait = nullptr, *dereference_trait = nullptr,
+          *pointee_trait = nullptr, *library_receiver_trait = nullptr,
+          *receiver_trait = nullptr, *dereference_trait = nullptr,
           *dereference_mutable_trait = nullptr, *drop_trait = nullptr,
           *index_trait = nullptr, *index_mutable_trait = nullptr,
           *future_trait = nullptr, *into_future_trait = nullptr,

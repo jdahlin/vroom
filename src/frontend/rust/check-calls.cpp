@@ -46,6 +46,7 @@ Type *Checker::instance(Type *definition)
 Type *Checker::instance_of(Function *f, List<Type *> outer,
                            const PathSegment &s)
 {
+    program.refuse_bindings(s);
     OwnedArray<Type *> arguments;
     for (Type *argument : outer)
         arguments.append(argument);
@@ -452,6 +453,7 @@ Type *Checker::check_path(Expression *e, Type *expected)
                        "attempt to use a non-constant value in a constant");
     if (local) {
         e->local = local;
+        program.refuse_arguments(s);
         return local->type;
     }
     if (Type *known = program.constant_parameter(path, environment)) {

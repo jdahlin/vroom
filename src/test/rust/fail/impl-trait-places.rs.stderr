@@ -1,0 +1,36 @@
+impl-trait-places.rs:6:12: error: `impl Trait` is not allowed in `fn` pointer parameters [E0562]
+    6 | fn a(x: fn(impl A<u8>)) {}
+      |            ^
+impl-trait-places.rs:7:17: error: `impl Trait` is not allowed in the parameters of `Fn` trait bounds [E0562]
+    7 | fn b(x: &dyn Fn(impl A<u8>)) {}
+      |                 ^
+impl-trait-places.rs:8:19: error: `impl Trait` is not allowed in `fn` pointer return types [E0562]
+    8 | fn c() -> fn() -> impl A<u8> { loop {} }
+      |                   ^
+impl-trait-places.rs:11:17: error: `impl Trait` is not allowed in the return type of `Fn` trait bounds [E0562]
+   11 | fn f<F: Fn() -> impl A<u8>>(f: F) {}
+      |                 ^
+impl-trait-places.rs:12:12: error: `impl Trait` is not allowed in paths [E0562]
+   12 | fn g(x: <S<impl B> as B>::C) {}
+      |            ^
+impl-trait-places.rs:13:10: error: `impl Trait` is not allowed in field types [E0562]
+   13 | struct D(impl A<u8>);
+      |          ^
+impl-trait-places.rs:14:14: error: `impl Trait` is not allowed in generic parameter defaults [E0562]
+   14 | struct E<T = impl A<u8>>(T);
+      |              ^
+impl-trait-places.rs:15:10: error: `impl Trait` is not allowed in the types of constants [E0562]
+   15 | const G: impl Copy = 1;
+      |          ^
+impl-trait-places.rs:16:8: error: `impl Trait` is not allowed in impl headers [E0562]
+   16 | impl A<impl Copy> for D {}
+      |        ^
+impl-trait-places.rs:17:22: error: `impl Trait` is not allowed in `extern fn` parameters [E0562]
+   17 | extern "C" { fn h(x: impl Copy); }
+      |                      ^
+impl-trait-places.rs:18:26: error: `impl Trait` is not allowed in the return type of `Fn` trait bounds [E0562]
+   18 | fn i() -> impl Fn() -> S<impl Copy> { || S(1) }
+      |                          ^
+impl-trait-places.rs:9:16: error: nested `impl Trait` is not allowed [E0666]
+    9 | fn d(x: impl A<impl A<u8>>) {}
+      |                ^
