@@ -1,4 +1,4 @@
-// The zeros of a volatile object are stored whatever reads it: by volatile stores of words, past 128
+// The zeros of a volatile object are stored whatever reads it: by volatile stores of words, past 256
 // bytes by a volatile memcpy over itself.
 // Why: they were a memset, which has no volatile bit, and were dropped.
 // ROW: none

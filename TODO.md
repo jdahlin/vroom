@@ -1522,7 +1522,7 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 
 ## Volatile copies (review of #1701, 2026-12-26)
 
-- A volatile record past 128 bytes is copied by `rep movsb` on x86-64, a byte at a time to a device; clang and gcc
+- A volatile record past 256 bytes is copied by `rep movsb` on x86-64, a byte at a time to a device; clang and gcc
   use wider accesses.  Validate: `volatile` in `src/test/asm-shape/volatile-record-large.c`.
 - `(*s)++` on a volatile `_Complex` stores only the real part, the one it changes; clang stores both.  Validate:
   `src/test/volatile/wide-values.c`.

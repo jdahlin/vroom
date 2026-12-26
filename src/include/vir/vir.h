@@ -1134,9 +1134,9 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     }
     vir::operand_iterator_init_lists(it, f, in, blocks);
 }
-/* past this a volatile copy is a volatile memcpy, not loads and stores of words: clang's own
-   limit for a copy it does not call */
-inline constexpr uint64_t VOLATILE_COPY_BYTES = 128;
+/* past this a volatile copy is a volatile memcpy, not loads and stores of words: clang's limit
+   on arm64 for a copy it does not call (16 stores of 16 bytes; 128 bytes on x86-64) */
+inline constexpr uint64_t VOLATILE_COPY_BYTES = 256;
 
 /* whether in is a volatile access (a memcpy's bit is its own: its flags have the source's
    alignment where the others' is) */
