@@ -23,9 +23,11 @@ using Event = FlowEvent::Kind;
 using Step = FlowPlace::Step;
 
 /* places, one bit each */
-class PlaceSet
-{
-  public:
+struct PlaceSet {
+    static constexpr uint32_t bits = 64;
+
+    OwnedArray<uint64_t> words;
+
     explicit PlaceSet(uint32_t count)
     {
         words.resize((count + bits - 1) / bits);
@@ -44,11 +46,6 @@ class PlaceSet
     {
         words[place / bits] &= ~(uint64_t{1} << (place % bits));
     }
-
-    OwnedArray<uint64_t> words;
-
-  private:
-    static constexpr uint32_t bits = 64;
 };
 
 /* what is so of places at one point of the body */
