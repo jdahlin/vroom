@@ -123,6 +123,10 @@
 	mov ecx, ["rax" + rbx]
 	mov ecx, foo@GOTPCREL + 4[rip]
 	mov ecx, foo@GOTPCREL[rip]
+	jne qword ptr foo
+	jne [foo]
+	loop byte ptr foo
+	jmp qword ptr foo
 	.att_syntax
 	faddp %st(3), %st
 	fmulp %st(1), %st
@@ -146,3 +150,6 @@
 	nopq (%rax)
 	nopl %eax
 	movl foo@GOTPCREL+4(%rip), %ecx
+	movl foo@GOTPCREL(%rax), %ecx
+	addq foo@GOTPCREL(%rax), %rcx
+	movq foo@GOTPCREL, %rcx
