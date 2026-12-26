@@ -81,6 +81,35 @@ void SpecialMemberRules::inherit_constructors(Class c)
     }
 }
 
+/* `base`, a direct base class of `derived`, is a virtual one */
+static bool is_direct_virtual_base(Class derived, Class base)
+{
+    for (BaseClass edge : derived.bases())
+        if (edge.base == base)
+            return edge.virtual_;
+    return false;
+}
+
+/* `constructor`, inherited or a class's own, is inherited from the
+   constructor of a virtual base class that `through` is, or is inherited
+   from: both initialize the one subobject of that class */
+static bool initializes_virtual_base_of(Function constructor, Function through)
+{
+    for (Optional<Function> f = constructor; f && f->inherited_from();
+         f = f->inherited_from()) {
+        Function from = *f->inherited_from();
+        if (!is_direct_virtual_base(*f->object_class(), *from.object_class()))
+            continue;
+        for (Optional<Function> g = through; g && g->inherited_from();
+             g = g->inherited_from())
+            if (g->inherited_from() == Optional<Function>(from) &&
+                is_direct_virtual_base(*g->object_class(),
+                                       *from.object_class()))
+                return true;
+    }
+    return false;
+}
+
 Optional<Function>
 SpecialMemberRules::inherited_constructor(Class c, Function constructor,
                                           Location at)
@@ -92,7 +121,12 @@ SpecialMemberRules::inherited_constructor(Class c, Function constructor,
         auto f = d.as_function();
         if (!f)
             continue;
-        if (f->inherited_from() == Optional<Function>(constructor))
+        /* ([class.inhctor.init]/2: "If the constructor was inherited from
+           multiple base class subobjects of type B, the program is
+           ill-formed": one inherited twice from one of them is one) */
+        auto from = f->inherited_from();
+        if (from == Optional<Function>(constructor) ||
+            (from && initializes_virtual_base_of(*from, constructor)))
             made = f;
         /* [namespace.udecl]/14: the class's own hides it */
         hidden = hidden || (!f->inherited_from() &&
@@ -169,7 +203,12 @@ Checked SpecialMemberRules::inherited_specializations(
             if (!candidate.parameters().empty() && arguments.size() == 1 &&
                 taken_as(candidate, base))
                 continue;
-            if (auto f = inherited_constructor(c, candidate, d.where()))
+            auto f = inherited_constructor(c, candidate, d.where());
+            /* (found through two using-declarations: one constructor) */
+            bool found = false;
+            for (Function earlier : out)
+                found = found || f == Optional<Function>(earlier);
+            if (f && !found)
                 out.append(*f);
         }
     }
@@ -212,6 +251,75 @@ Analysed<Function> SpecialMemberRules::inherited_ellipsis(
     return made;
 }
 
+/* a call of `constructor`, a base class's, with the parameters declared in
+   `parameters` */
+Analysed<Expression>
+SpecialMemberRules::forwarding_call(InitializationRules &initialization,
+                                    Function constructor, Scope parameters,
+                                    Location at)
+{
+    ScratchFrame<Expression> arguments(context.scratch);
+    for (Declaration d : parameters) {
+        Variable variable = *d.as_variable();
+        Expression argument = new (context) VariableName(at, variable);
+        auto reference = variable.type().as_reference();
+        /* (a parameter of class type is the base constructor's own) */
+        if (variable.type().as_class())
+            argument = new (context) ForwardedNode(argument);
+        else if (reference && !reference->is_lvalue())
+            argument = new (context) GlvalueCast(
+                at, argument, argument.type(), ValueCategory::Xvalue,
+                ConversionKind::Identity, WrittenCast::Implicit);
+        else if (!reference)
+            argument = new (context) LvalueToRvalue(argument);
+        arguments.append(argument);
+    }
+    ScratchFrame<ConversionSequence> unranked(context.scratch);
+    if (Checked defined = initialization.use_constructor(constructor, at);
+        !defined)
+        return defined.failure();
+    return initialization.constructor_call(
+        SyntaxElement(), at, *constructor.object_class(), constructor,
+        arguments, unranked, false);
+}
+
+/* the constructors an inheriting constructor of `of` calls: `constructor`, a
+   direct base class's, and each it is inherited from that is a virtual base
+   class's: an object of type `of` initializes its virtual base classes
+   itself, and the constructor of a class derived from one leaves it alone
+   ([class.base.init]/13).  With them those of the other direct base classes
+   that inherit from the same virtual base class: "as if a defaulted default
+   constructor were used to initialize ... each base class subobject from which
+   the constructor was inherited", not the class's own */
+void SpecialMemberRules::subobject_constructors(Class of, Function constructor,
+                                                OwnedArray<Function> &out)
+{
+    out.append(constructor);
+    for (Optional<Function> f = constructor; f && f->inherited_from();
+         f = f->inherited_from()) {
+        Function from = *f->inherited_from();
+        if (is_direct_virtual_base(*f->object_class(), *from.object_class()))
+            out.append(from);
+    }
+    if (out.size() == 1)
+        return;
+    Class direct = *constructor.object_class();
+    for (Declaration d : of.members()) {
+        auto using_ = d.as_base_using();
+        if (!using_ || !using_->constructors || !using_->resolved)
+            continue;
+        Class base = *using_->qualifier.as_class();
+        if (base == direct)
+            continue;
+        Name name = Name::constructor_of(Declaration(base).name());
+        for (Declaration one : context.lookup_in(base.members(), name))
+            if (auto f = one.as_function();
+                f && f->inherited_from() &&
+                initializes_virtual_base_of(*f, constructor))
+                out.append(*f);
+    }
+}
+
 /* [class.inhctor.init]/1: "When a constructor for type B is invoked to
    initialize an object of a different type D (that is, when the
    constructor was inherited ([namespace.udecl])), initialization proceeds as if a defaulted
@@ -249,22 +357,6 @@ Checked SpecialMemberRules::define_inherited(Function f)
     FunctionScope scope(context, f.return_type(), context.parameter_list(named),
                         f);
     Scope parameter_scope = context.scope();
-    ScratchFrame<Expression> arguments(context.scratch);
-    for (Declaration d : parameter_scope) {
-        Variable variable = *d.as_variable();
-        Expression argument = new (context) VariableName(at, variable);
-        auto reference = variable.type().as_reference();
-        /* (a parameter of class type is the base constructor's own) */
-        if (variable.type().as_class())
-            argument = new (context) ForwardedNode(argument);
-        else if (reference && !reference->is_lvalue())
-            argument = new (context) GlvalueCast(
-                at, argument, argument.type(), ValueCategory::Xvalue,
-                ConversionKind::Identity, WrittenCast::Implicit);
-        else if (!reference)
-            argument = new (context) LvalueToRvalue(argument);
-        arguments.append(argument);
-    }
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Base, .written = {}, .place = at});
@@ -281,20 +373,21 @@ Checked SpecialMemberRules::define_inherited(Function f)
                  parameter_scope);
         return done;
     }
-    ScratchFrame<ConversionSequence> unranked(context.scratch);
-    if (Checked defined = initialization.use_constructor(constructor, at);
-        !defined)
-        return defined;
     /* ([namespace.udecl]/19: its access was checked where it is called) */
     initialization.access_checked = true;
-    auto value = initialization.constructor_call(
-        SyntaxElement(), at, base, constructor, arguments, unranked, false);
-    if (!value)
-        return value.failure();
-    std::array<Declaration, 1> initialized{Declaration(base)};
-    std::array<Expression, 1> values{*value};
+    OwnedArray<Function> called;
+    subobject_constructors(of, constructor, called);
+    OwnedArray<Declaration> initialized;
+    OwnedArray<Expression> values;
+    for (Function one : called) {
+        auto value = forwarding_call(initialization, one, parameter_scope, at);
+        if (!value)
+            return value.failure();
+        initialized.append(Declaration(*one.object_class()));
+        values.append(*value);
+    }
     if (Checked rest = initialization.default_initialize_subobjects(
-            of, {initialized.data(), 1}, at,
+            of, {initialized.data(), initialized.size()}, at,
             InitializationRules::SubobjectsOf::Written, f);
         !rest)
         return rest;
@@ -308,8 +401,8 @@ Checked SpecialMemberRules::define_inherited(Function f)
                     !used)
                     return used;
     (void)ConstantExpressionRules(context).check_invocations(f);
-    f.set_member_initializers(context, {initialized.data(), 1},
-                              {values.data(), 1});
+    f.set_member_initializers(context, {initialized.data(), initialized.size()},
+                              {values.data(), values.size()});
     if (Checked bound =
             SourceLocationRules(context).bind_constructor(f, f.where());
         !bound)

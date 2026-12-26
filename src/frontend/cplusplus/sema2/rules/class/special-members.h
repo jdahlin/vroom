@@ -74,6 +74,8 @@ Class variant_class(Class c);
    member of `c` that `f`, a member of it, is; none of another function */
 Optional<CopyMember> copy_member(Function f, Class c);
 
+class InitializationRules;
+
 class SpecialMemberRules
 {
   public:
@@ -181,6 +183,13 @@ class SpecialMemberRules
     inherited_ellipsis(Function f, const ScratchFrame<Expression> &arguments);
     /* the definition of `f`, an inherited constructor that is used */
     Checked define_inherited(Function f);
+    /* what it calls for its base classes: a call with its own parameters,
+       declared in `parameters`, and the constructors called so */
+    Analysed<Expression> forwarding_call(InitializationRules &initialization,
+                                         Function constructor, Scope parameters,
+                                         Location at);
+    void subobject_constructors(Class of, Function constructor,
+                                OwnedArray<Function> &out);
     /* [dcl.fct.def.default]/4: `f`, defaulted at `at` after its first
        declaration, defined there */
     Checked define_after_declaration(Function f, Location at);

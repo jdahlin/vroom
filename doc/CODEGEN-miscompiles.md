@@ -2010,3 +2010,14 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
+
+### 2026-12-26 An inherited constructor leaves a virtual base to its default constructor
+- **Symptom**: `struct B { using A::A; }; struct V : virtual B { using B::B; }; struct D : V { using V::V; };`: `D(3)` initialized `B` by
+  `B()`, not with 3; with no `B()` it was an error, and so was a constructor inherited through two classes with the same virtual base.
+- **Reduced**: `cxx/run/class.inhctor.init-virtual-base.cpp`; found through a row of the list of examples `vtest cxx-spec` gets wrong.
+- **Root cause**: `define_inherited` initialized the direct base class only; the constructor of a class between leaves its virtual base
+  class to the most derived object ([class.base.init]/13).
+- **Why nothing caught it**: the tests inherited from virtual bases directly.
+- **Fix and test**: `subobject_constructors`, every base class subobject that the constructor is inherited through.  The test fails without it.
+- **Class**: a rule for "each base class subobject" applied to the direct ones.
+- **Structure**: none asked for.
