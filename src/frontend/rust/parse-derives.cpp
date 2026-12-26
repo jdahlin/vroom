@@ -166,9 +166,14 @@ void ImplText::add_bounds(List<Token> generics, Name parameter, Name replaced)
 void ImplText::add_self(Name replaced)
 {
     add_raw(adt.name);
-    if (adt.generics.empty())
+    if (adt.generics.empty() && adt.generics.lifetimes.empty())
         return;
     add("<");
+    for (const LifetimeParameter &p : adt.generics.lifetimes) {
+        add("'");
+        add(p.name);
+        add(",");
+    }
     for (const Generic &g : adt.generics) {
         if (g.name == replaced)
             add("__S");
@@ -241,15 +246,7 @@ void ImplText::begin(std::string_view trait, List<Token> generics)
     add(" ");
     add(trait);
     add(" for ");
-    add_raw(adt.name);
-    if (!adt.generics.empty()) {
-        add("<");
-        for (const Generic &g : adt.generics) {
-            add_raw(g.name);
-            add(",");
-        }
-        add(">");
-    }
+    add_self({});
     add(" where ");
     for (const Generic &g : adt.generics)
         if (!g.constant) {

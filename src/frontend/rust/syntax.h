@@ -358,6 +358,19 @@ struct Convention {
 
 struct Predicate;
 
+/* 'a where it is named; no name: it is left out */
+struct Lifetime {
+    Name name;
+    Location at;
+};
+
+/* 'a: 'b + 'c */
+struct LifetimeParameter {
+    Name name;
+    Location at;
+    List<Lifetime> bounds;
+};
+
 struct TypeSyntax {
     enum class Kind : uint8_t {
         Path,
@@ -378,6 +391,12 @@ struct TypeSyntax {
     bool is_mutable = false;
     Convention convention; /* a function's */
     Location at;
+    Lifetime lifetime;              /* a reference's */
+    List<LifetimeParameter> binder; /* for<'a> fn(&'a T) */
+    List<Lifetime> outlives;        /* dyn A + 'a, impl A + 'a */
+    /* impl A + use<'a, T>: all that it may name */
+    bool has_captures = false;
+    List<Lifetime> captures;
     Path *path = nullptr;
     TypeSyntax *element = nullptr; /* pointee, element; a function's result */
     Expression *length = nullptr;  /* an array's */
@@ -405,6 +424,7 @@ struct PathSegment {
     bool has_arguments = false;
     bool is_parenthesized = false; /* Fn(A) -> B */
     bool names_result = false;     /* T::f(..): what it gives */
+    List<Lifetime> lifetimes;
     List<TypeSyntax *> arguments;
     List<TypeBinding> bindings;
 };
@@ -425,6 +445,8 @@ struct Path {
     TypeSyntax *of = nullptr;
     /* <T as Trait>::f */
     Path *as_trait = nullptr;
+    /* a bound: for<'a> A<'a> */
+    List<LifetimeParameter> binder;
     List<PathSegment> segments;
     const PathSegment &last() const
     {
@@ -443,6 +465,7 @@ struct Generic {
     Name name;
     Location at;
     List<Path *> bounds;
+    List<Lifetime> outlives;
     TypeSyntax *standard = nullptr;
     TypeSyntax *constant = nullptr; /* a const parameter's type */
     bool may_be_unsized = false;    /* ?Sized */
@@ -459,10 +482,14 @@ struct Predicate {
     /* trait A: B<Item: C>: whatever has the trait A has it */
     bool is_implied = false;
     bool has_binder = false; /* for<'a> */
+    List<LifetimeParameter> binder;
+    List<Lifetime> outlives; /* T: 'a */
 };
 
 struct Generics : List<Generic> {
-    uint32_t lifetimes = 0; /* how many it has beside them */
+    List<LifetimeParameter> lifetimes;
+    /* where 'a: 'b: beside the parameters' own */
+    List<LifetimeParameter> orders;
     List<Predicate> predicates;
 };
 
@@ -727,6 +754,9 @@ struct Expression {
     PathSegment *method = nullptr;
     TypeSyntax *annotation = nullptr;
     FieldOffset *offset = nullptr;
+    /* a closure's: for<'a> |x: &'a u8| -> u8 { *x } */
+    bool has_binder = false;
+    List<LifetimeParameter> binder;
     Pattern *pattern = nullptr;
     Block *block = nullptr;
     List<Arm> arms;
@@ -869,6 +899,7 @@ struct Function {
     const Type *checked_for = nullptr;
     /* what moves in it has been looked at, for all instances */
     bool is_flow_checked = false;
+    bool has_checked_lifetimes = false;
     Block *body = nullptr;
     bool is_unsafe = false;
     bool is_constant = false;   /* const fn */
@@ -1035,6 +1066,7 @@ struct Alias {
     Generics generics;
     TypeSyntax *type = nullptr;
     List<Path *> bounds;        /* of a trait's: type Name: A + B */
+    List<Lifetime> outlives;    /* ... : 'a */
     Function *opaque = nullptr; /* what has the `impl A`s of its type */
     /* 1 and Program::predicate_depth while it is; else 0 */
     uint32_t converting = 0;
@@ -1072,6 +1104,7 @@ struct Trait {
     Visibility visibility;
     Generics generics;
     List<Path *> supertraits;
+    List<Lifetime> outlives;
     List<Function *> functions;
     List<Alias *> types;
     List<Constant *> constants;

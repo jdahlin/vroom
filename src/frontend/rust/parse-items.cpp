@@ -1257,6 +1257,7 @@ Visibility Parser::visibility()
 /* for<'a, 'b> */
 bool Parser::higher_ranked()
 {
+    last_binder = {};
     if (!at(TokenKind::For))
         return false;
     advance();
@@ -1264,6 +1265,7 @@ bool Parser::higher_ranked()
     for (const Generic &g : made)
         gate(g.at, "non_lifetime_binders",
              "only lifetime parameters can be used in this context");
+    last_binder = made.lifetimes;
     return !made.empty();
 }
 
@@ -1271,16 +1273,21 @@ bool Parser::higher_ranked()
 void Parser::captured_generics()
 {
     advance();
+    has_captures = true;
+    OwnedArray<Lifetime> found;
     expect(TokenKind::Less);
     while (!at(TokenKind::Greater) && !at(TokenKind::ShiftRight) &&
            !at(TokenKind::End)) {
-        if (!take(TokenKind::Lifetime) && !take(TokenKind::SelfType))
+        if (at(TokenKind::Lifetime))
+            found.append(lifetime());
+        else if (!take(TokenKind::SelfType))
             identifier();
         if (!take(TokenKind::Comma))
             break;
     }
     if (!take_greater())
         fail(">");
+    captured_lifetimes = unit.pool.list(found);
 }
 
 /* `[const] A`, `const A`: A's functions may be called in constants.  Not
@@ -1331,15 +1338,20 @@ bool Parser::goes_on_with_bounds()
     return true;
 }
 
-/* A + B + 'a, after the colon */
+/* A + B + 'a, after the colon.  The lifetimes are in bound_lifetimes then,
+   and what `use<>` says in captured_lifetimes */
 void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
 {
     OwnedArray<Path *> found;
+    OwnedArray<Lifetime> outlives;
+    bool captures = false;
+    List<Lifetime> captured;
     for (Path *p : out)
         found.append(p);
     bool goes_on = true;
     while (goes_on) {
-        if (take(TokenKind::Lifetime)) {
+        if (at(TokenKind::Lifetime)) {
+            outlives.append(lifetime());
             if (!goes_on_with_bounds())
                 break;
             continue;
@@ -1357,16 +1369,23 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
             break;
         if (at(TokenKind::Use)) {
             captured_generics();
+            captures = true;
+            captured = captured_lifetimes;
             if (!goes_on_with_bounds())
                 break;
             continue;
         }
         bool is_wrapped = take(TokenKind::LeftParenthesis);
         const bool is_of_types = higher_ranked();
+        const List<LifetimeParameter> binder = last_binder;
         constant_bound();
         /* (negative_bounds: what must not be there is not looked for) */
         const bool is_negative = take(TokenKind::Not);
+        const List<LifetimeParameter> outer_binder = around_bound;
+        around_bound = both_binders(outer_binder, binder);
         Path *bound = path(false);
+        around_bound = outer_binder;
+        bound->binder = binder;
         /* (non_lifetime_binders: nor what holds for every type) */
         if (is_negative || is_of_types)
             bound = nullptr;
@@ -1385,6 +1404,9 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         goes_on = goes_on_with_bounds();
     }
     out = unit.pool.list(found);
+    bound_lifetimes = unit.pool.list(outlives);
+    has_captures = captures;
+    captured_lifetimes = captured;
 }
 
 /* the bounds of t, those on its associated types as predicates */
@@ -1400,33 +1422,51 @@ void Parser::bounds_of(TypeSyntax *t, List<Path *> &out, bool &may_be_unsized,
     bounded_type = outer_bounded;
 }
 
+/* both binders' lifetimes: what is made of a bound is outside of them */
+List<LifetimeParameter>
+Parser::both_binders(const List<LifetimeParameter> &around,
+                     const List<LifetimeParameter> &inner)
+{
+    if (around.empty())
+        return inner;
+    OwnedArray<LifetimeParameter> all;
+    for (const List<LifetimeParameter> *of : {&around, &inner})
+        for (const LifetimeParameter &p : *of)
+            all.append(p);
+    return unit.pool.list(all);
+}
+
 /* t's bounds as one more predicate, before those on its associated types,
    which need it */
 void Parser::predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out)
 {
     const uint32_t which = out.size();
-    out.append({.type = t});
+    out.append({.type = t, .binder = around_bound});
     bool unused = false;
     List<Path *> found;
     bounds_of(t, found, unused, out);
     out[which].bounds = found;
+    out[which].outlives = bound_lifetimes;
 }
 
 Generics Parser::generics()
 {
     OwnedArray<Generic> found;
+    OwnedArray<LifetimeParameter> of_life;
     OwnedArray<Predicate> predicates;
     Generics made;
     if (!take(TokenKind::Less))
         return {};
     while (!at(TokenKind::Greater) && !at(TokenKind::End)) {
-        const bool is_pointee = attributes().is_pointee;
-        if (take(TokenKind::Lifetime)) {
-            if (take(TokenKind::Colon)) {
-                while (take(TokenKind::Lifetime))
-                    take(TokenKind::Plus);
-            }
-            made.lifetimes++;
+        const Attributes given = attributes();
+        const bool is_pointee = given.is_pointee;
+        if (at(TokenKind::Lifetime)) {
+            const Lifetime named = lifetime();
+            LifetimeParameter p{.name = named.name, .at = named.at};
+            if (take(TokenKind::Colon))
+                p.bounds = lifetimes();
+            if (!given.is_left_out)
+                of_life.append(p);
         } else if (take(TokenKind::Const)) {
             Generic g;
             g.at = current.at;
@@ -1441,18 +1481,22 @@ Generics Parser::generics()
                                       tokens[n].name == other.name);
             if (take(TokenKind::Equal))
                 g.standard = generic_argument();
-            found.append(g);
+            if (!given.is_left_out)
+                found.append(g);
         } else {
             Generic g{.may_be_unsized = scope->root()->has_no_implicit_bounds};
             g.at = current.at;
             g.is_pointee = is_pointee;
             g.name = identifier();
-            if (take(TokenKind::Colon))
+            if (take(TokenKind::Colon)) {
                 bounds_of(named_type(g.name, g.at), g.bounds, g.may_be_unsized,
                           predicates);
+                g.outlives = bound_lifetimes;
+            }
             if (take(TokenKind::Equal))
                 g.standard = type();
-            found.append(g);
+            if (!given.is_left_out)
+                found.append(g);
         }
         if (!take(TokenKind::Comma))
             break;
@@ -1468,6 +1512,7 @@ Generics Parser::generics()
                            unit.length_of(found[i].name),
                            unit.text_of(found[i].name));
     static_cast<List<Generic> &>(made) = unit.pool.list(found);
+    made.lifetimes = unit.pool.list(of_life);
     made.predicates = unit.pool.list(predicates);
     return made;
 }
@@ -1488,6 +1533,9 @@ void Parser::where_clause(Generics &of)
     if (!take(TokenKind::Where))
         return;
     OwnedArray<Predicate> predicates;
+    OwnedArray<LifetimeParameter> orders;
+    for (const LifetimeParameter &p : of.orders)
+        orders.append(p);
     for (const Predicate &p : of.predicates)
         predicates.append(p);
     while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
@@ -1496,11 +1544,13 @@ void Parser::where_clause(Generics &of)
            !at(TokenKind::End)) {
         if ((at(TokenKind::Hash) || at(TokenKind::Lifetime)) &&
             is_lifetime_predicate()) {
-            attributes();
-            advance();
+            const bool is_left_out = attributes().is_left_out;
+            const Lifetime named = lifetime();
             expect(TokenKind::Colon);
-            while (take(TokenKind::Lifetime))
-                take(TokenKind::Plus);
+            const List<Lifetime> outlived = lifetimes();
+            if (!is_left_out)
+                orders.append(
+                    {.name = named.name, .at = named.at, .bounds = outlived});
             if (!take(TokenKind::Comma))
                 break;
             continue;
@@ -1510,11 +1560,16 @@ void Parser::where_clause(Generics &of)
                  "attributes in `where` clause are unstable");
         const bool is_left_out = attributes().is_left_out;
         const bool has_binder = at(TokenKind::For);
-        if (higher_ranked() || is_left_out) {
+        const bool is_of_types = higher_ranked();
+        const List<LifetimeParameter> binder = last_binder;
+        const List<LifetimeParameter> outer_binder = around_bound;
+        around_bound = binder;
+        if (is_of_types || is_left_out) {
             OwnedArray<Predicate> unused;
             TypeSyntax *subject = type();
             expect(TokenKind::Colon);
             predicate_of(subject, unused);
+            around_bound = outer_binder;
             if (!take(TokenKind::Comma))
                 break;
             continue;
@@ -1530,6 +1585,12 @@ void Parser::where_clause(Generics &of)
             advance();
             bounds_of(named_type(named->name, named->at), named->bounds,
                       named->may_be_unsized, predicates);
+            OwnedArray<Lifetime> outlives;
+            for (const Lifetime &before : named->outlives)
+                outlives.append(before);
+            for (const Lifetime &more : bound_lifetimes)
+                outlives.append(more);
+            named->outlives = unit.pool.list(outlives);
         } else {
             TypeSyntax *subject = type();
             expect(TokenKind::Colon);
@@ -1543,11 +1604,14 @@ void Parser::where_clause(Generics &of)
                 const uint32_t which = predicates.size();
                 predicate_of(subject, predicates);
                 predicates[which].has_binder = has_binder;
+                predicates[which].binder = binder;
             }
         }
+        around_bound = outer_binder;
         if (!take(TokenKind::Comma))
             break;
     }
+    of.orders = unit.pool.list(orders);
     of.predicates = unit.pool.list(predicates);
 }
 
@@ -1569,8 +1633,9 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     self_type->path->segments = unit.pool.list(&s, 1);
     p.type = self_type;
     if (take(TokenKind::And)) {
-        take(TokenKind::Lifetime);
+        const Lifetime of = lifetime();
         p.type = unit.pool.make<TypeSyntax>();
+        p.type->lifetime = of;
         p.type->kind = TypeSyntax::Kind::Reference;
         p.type->at = self_type->at;
         p.type->element = self_type;
@@ -2109,7 +2174,7 @@ void Parser::constant(Visibility visible, const Attributes &given)
     }
     expect(TokenKind::Semicolon);
     /* (generic_const_items: as an associated one, a function's) */
-    if (own.count) {
+    if (own.count || !own.lifetimes.empty()) {
         auto *f = unit.pool.make<Function>();
         f->generics = own;
         f->visibility = visible;
@@ -2142,8 +2207,10 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
         OwnedArray<Predicate> *implied = &of_generic;
         if (a->generics.empty() && of_types)
             implied = of_types;
-        if (take(TokenKind::Colon))
+        if (take(TokenKind::Colon)) {
             bounds_of(subject, a->bounds, unused, *implied);
+            a->outlives = bound_lifetimes;
+        }
         /* (associated_type_defaults: an impl's that does not say) */
         where_clause(a->generics);
         if (at(TokenKind::Equal))
@@ -2639,6 +2706,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
             predicates.append(p);
         bounds_of(named_type(unit.intern("Self"), t->at), t->supertraits,
                   unused, predicates);
+        t->outlives = bound_lifetimes;
         for (uint32_t i = t->generics.predicates.count; i < predicates.size();
              i++)
             predicates[i].is_implied = true;
@@ -2732,11 +2800,17 @@ void Parser::alias_impl(const Trait &t)
     }
     generics.append(all);
     i->generics.predicates = t.generics.predicates;
+    i->generics.lifetimes = t.generics.lifetimes;
+    i->generics.orders = t.generics.orders;
     static_cast<List<Generic> &>(i->generics) = unit.pool.list(generics);
     i->self_type = named_type(name, t.at);
     i->trait_path = named_type(t.name, t.at)->path;
     i->trait_path->segments[0].has_arguments = !arguments.empty();
     i->trait_path->segments[0].arguments = unit.pool.list(arguments);
+    OwnedArray<Lifetime> own;
+    for (const LifetimeParameter &p : t.generics.lifetimes)
+        own.append({.name = p.name, .at = p.at});
+    i->trait_path->segments[0].lifetimes = unit.pool.list(own);
     unit.impls.append(i);
 }
 

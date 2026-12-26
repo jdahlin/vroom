@@ -844,7 +844,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
             out.append(unit.text_of(name)[i]);
         uint32_t lifetimes = 0;
         if (writes_paths && t->adt)
-            lifetimes = t->adt->generics.lifetimes;
+            lifetimes = t->adt->generics.lifetimes.count;
         const List<Type *> given = without_defaults(*t);
         if (!given.empty() || lifetimes) {
             out.append('<');
@@ -912,7 +912,7 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         const List<ObjectType> names = program.object_types(*t->trait);
         uint32_t lifetimes = 0;
         if (writes_paths)
-            lifetimes = t->trait->generics.lifetimes;
+            lifetimes = t->trait->generics.lifetimes.count;
         if (lifetimes || !t->arguments.empty())
             out.append('<');
         write_lifetimes(lifetimes, out);

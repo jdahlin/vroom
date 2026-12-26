@@ -160,6 +160,7 @@ class Checker
     bool check_body(Type *of);
     /* false: a bound of the function's `impl A` does not hold */
     bool settle_hidden(Unmet &missing, Location &at);
+    void check_lifetimes();
     bool check_flow();
     void note_hidden();
     void erase_closures();

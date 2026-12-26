@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "intrinsics.h"
+#include "lifetimes.h"
 
 namespace rust
 {
@@ -811,6 +812,7 @@ void CrateLowering::evaluate_constants()
 bool CrateLowering::run()
 {
     Unit &unit = program.unit;
+    check_lifetimes(program);
     for (Impl *i : unit.impls)
         if (!i->module->in_core) {
             checker.check_header(*i);

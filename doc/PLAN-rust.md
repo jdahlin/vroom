@@ -281,6 +281,10 @@ implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
 `lower-vectors.cpp`), `repr(i128)` enums.  `become` is a `return`: it
 takes stack.
 
+Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
+one that is undeclared, hides another or is left out where nothing says which it is,
+is an error.  They are in the syntax tree only; no type has them yet.
+
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
 with 1.97's library: about 3310 of 3781 pass (3213 with coroutines, and the
 tests of `rust-call`, contracts and vectors run by themselves since); 52 need a

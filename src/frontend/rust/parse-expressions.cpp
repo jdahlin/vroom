@@ -934,7 +934,9 @@ Expression *Parser::closure()
     if (at(TokenKind::For))
         gate(current.at, "closure_lifetime_binder",
              "`for<...>` binders for closures are experimental");
+    e->has_binder = at(TokenKind::For);
     higher_ranked();
+    e->binder = last_binder;
     if (at(TokenKind::Use))
         gate(current.at, "ergonomic_clones",
              "ergonomic clones are experimental");

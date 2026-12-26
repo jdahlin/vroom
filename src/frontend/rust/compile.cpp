@@ -405,6 +405,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "core", unit.core);
         define_crate(unit, among, "std", standard);
     }
+    unit.has_library = sources.has_core;
     unit.has_newer_library = sources.is_newer;
     unit.unwinds =
         sources.is_newer && sources.has_standard && !options.panic_aborts;

@@ -141,6 +141,7 @@ TypeSyntax *Parser::type()
     /* for<'a> fn(&'a T) */
     const bool is_higher_ranked = at(TokenKind::For);
     higher_ranked();
+    const List<LifetimeParameter> binder = last_binder;
     if (is_higher_ranked && !at(TokenKind::Fn) && !at(TokenKind::Unsafe) &&
         !at(TokenKind::Extern))
         fail("fn");
@@ -151,10 +152,11 @@ TypeSyntax *Parser::type()
     } else if (at(TokenKind::AndAnd)) {
         split(TokenKind::And);
         t->kind = TypeSyntax::Kind::Reference;
+        t->lifetime.at = current.at;
         t->element = type();
     } else if (take(TokenKind::And)) {
         t->kind = TypeSyntax::Kind::Reference;
-        take(TokenKind::Lifetime);
+        t->lifetime = lifetime();
         t->is_mutable = take(TokenKind::Mut);
         t->element = type();
     } else if (take(TokenKind::Star)) {
@@ -194,11 +196,14 @@ TypeSyntax *Parser::type()
         /* unsafe<'a> T: one that is a T, whose lifetimes are not looked at */
         gate(t->at, "unsafe_binders", "unsafe binder types are experimental");
         advance();
-        generics();
+        const Generics bound = generics();
         t = type();
+        t->binder = both_binders(bound.lifetimes, t->binder);
     } else if (at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
                at(TokenKind::Extern)) {
         t->kind = TypeSyntax::Kind::Function;
+        if (is_higher_ranked)
+            t->binder = binder;
         const bool is_unsafe = take(TokenKind::Unsafe);
         if (take(TokenKind::Extern))
             t->convention = calling_convention();
@@ -232,6 +237,7 @@ TypeSyntax *Parser::type()
         advance();
         t->kind = TypeSyntax::Kind::Object;
         bounds(t->bounds, t->may_be_unsized);
+        outlived_by(*t);
     } else if (at_word("_")) {
         advance();
     } else {
@@ -242,6 +248,36 @@ TypeSyntax *Parser::type()
     }
     inner_depth--;
     return t;
+}
+
+/* ... by what bounds() has just found */
+void Parser::outlived_by(TypeSyntax &t)
+{
+    t.outlives = bound_lifetimes;
+    t.has_captures = has_captures;
+    t.captures = captured_lifetimes;
+}
+
+/* 'a, if there is one; else where it would be */
+Lifetime Parser::lifetime()
+{
+    Lifetime made{.at = current.at};
+    if (at(TokenKind::Lifetime))
+        made.name = current.name;
+    take(TokenKind::Lifetime);
+    return made;
+}
+
+/* 'a + 'b */
+List<Lifetime> Parser::lifetimes()
+{
+    OwnedArray<Lifetime> found;
+    while (at(TokenKind::Lifetime)) {
+        found.append(lifetime());
+        if (!take(TokenKind::Plus))
+            break;
+    }
+    return unit.pool.list(found);
 }
 
 TypeSyntax *Parser::named_type(Name name, Location at)
@@ -264,6 +300,7 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
     if (matching) {
         advance();
         bounds(t->bounds, t->may_be_unsized);
+        outlived_by(*t);
         return t;
     }
     if (!impl_of && !is_binding_type) {
@@ -275,6 +312,7 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         t->kind = TypeSyntax::Kind::Opaque;
         OwnedArray<Predicate> predicates;
         bounds_of(t, t->bounds, t->may_be_unsized, predicates);
+        outlived_by(*t);
         t->implied = unit.pool.list(predicates);
         return t;
     }
@@ -288,6 +326,7 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
         opaques->append(t);
         OwnedArray<Predicate> predicates;
         bounds_of(t, t->bounds, t->may_be_unsized, predicates);
+        outlived_by(*t);
         t->implied = unit.pool.list(predicates);
         return t;
     }
@@ -302,6 +341,7 @@ TypeSyntax *Parser::implemented_type(TypeSyntax *t)
     for (const Predicate &p : f.generics.predicates)
         predicates.append(p);
     bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    made.outlives = bound_lifetimes;
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
     for (const Generic &g : f.generics)
@@ -371,6 +411,7 @@ TypeSyntax *Parser::generic_argument()
             made->kind = TypeSyntax::Kind::Object;
             made->bounds = unit.pool.list(&made->path, 1);
             bounds(made->bounds, made->may_be_unsized);
+            outlived_by(*made);
         }
         return made;
     }
@@ -385,6 +426,7 @@ void Parser::generic_arguments(PathSegment &s)
 {
     OwnedArray<TypeSyntax *> arguments;
     OwnedArray<TypeBinding> bindings;
+    OwnedArray<Lifetime> named;
     if (at(TokenKind::ShiftLeft))
         split(TokenKind::Less);
     else
@@ -410,7 +452,9 @@ void Parser::generic_arguments(PathSegment &s)
             bindings.append(binding);
         } else if (at_associated(TokenKind::Colon)) {
             associated_bounds(s);
-        } else if (!take(TokenKind::Lifetime)) {
+        } else if (at(TokenKind::Lifetime)) {
+            named.append(lifetime());
+        } else {
             arguments.append(generic_argument());
         }
         if (!take(TokenKind::Comma))
@@ -418,6 +462,7 @@ void Parser::generic_arguments(PathSegment &s)
     }
     if (!take_greater())
         fail(">");
+    s.lifetimes = unit.pool.list(named);
     s.arguments = unit.pool.list(arguments);
     s.bindings = unit.pool.list(bindings);
 }

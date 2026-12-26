@@ -228,6 +228,9 @@ class Parser
     void item(const Attributes &given);
     void known_item(const Attributes &given);
     bool at_union() const;
+    Lifetime lifetime();
+    List<Lifetime> lifetimes();
+    void outlived_by(TypeSyntax &t);
     TypeSyntax *named_type(Name name, Location at);
     void skip_item();
     bool at_item() const;
@@ -494,6 +497,14 @@ class Parser
     OwnedArray<Predicate> *of_associated = nullptr;
     /* ... of the associated types of the trait it is in */
     OwnedArray<Predicate> *of_types = nullptr;
+    /* what higher_ranked() and bounds() have found last */
+    List<LifetimeParameter> last_binder;
+    /* the binders of the bounds around, for the predicates made of them */
+    List<LifetimeParameter> around_bound;
+    List<LifetimeParameter> both_binders(const List<LifetimeParameter> &around,
+                                         const List<LifetimeParameter> &inner);
+    List<Lifetime> bound_lifetimes, captured_lifetimes;
+    bool has_captures = false;
     /* the path that is being read, up to the segment that is next */
     const Path *leading = nullptr;
     TypeSyntax *bounded_type = nullptr;

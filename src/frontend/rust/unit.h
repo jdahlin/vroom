@@ -176,6 +176,8 @@ class Unit
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */
     bool has_newer_library = false;
+    /* --sysroot gives one; else core is prelude.cpp's own */
+    bool has_library = false;
     /* a panic runs the destructors on its way: with std's own files */
     bool unwinds = false;
     /* where the library's files are; null: there are none */

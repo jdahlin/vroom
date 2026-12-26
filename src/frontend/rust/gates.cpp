@@ -210,9 +210,9 @@ static constexpr auto macro_gates = std::to_array<Gate>({
      .what = "placeholder syntax for type ascription"},
 });
 
-template <size_t gate_count>
+template <size_t Size>
 static const Gate *gate_of(const Unit &unit,
-                           const std::array<Gate, gate_count> &gates, Name name)
+                           const std::array<Gate, Size> &gates, Name name)
 {
     const std::string_view text(unit.text_of(name),
                                 static_cast<size_t>(unit.length_of(name)));

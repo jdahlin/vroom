@@ -5,6 +5,7 @@
 #include "checker.h"
 #include "flow.h"
 #include "intrinsics.h"
+#include "lifetimes.h"
 
 namespace rust
 {
@@ -783,7 +784,7 @@ bool Checker::may_be_said(const Type *t, const Path &bound,
     case Type::Kind::Slice:
         return may_be_said(t->element, bound, in);
     case Type::Kind::Adt:
-        return !t->arguments.empty() || t->adt->generics.lifetimes;
+        return !t->arguments.empty() || !t->adt->generics.lifetimes.empty();
     default:
         return true;
     }
@@ -1860,8 +1861,26 @@ Type *Checker::revealed(Type *t)
     return found;
 }
 
+/* the lifetimes that the body names */
+void Checker::check_lifetimes()
+{
+    if (environment.module->in_core || program.is_checking_apart())
+        return;
+    FlowBody body;
+    if (checked) {
+        if (checked->function->has_checked_lifetimes)
+            return;
+        checked->function->has_checked_lifetimes = true;
+        body.function = checked->function;
+    } else {
+        body.value = checked_constant->value;
+    }
+    rust::check_lifetimes(program, body, expressions);
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
+    check_lifetimes();
     if (unit.errors != errors_before)
         return false;
     settle();
