@@ -434,6 +434,119 @@ void Checker::check_defining(const Function &f, const Type &t)
         check_defining(f, *argument);
 }
 
+/* the first lifetime that a type gives an `impl A` which f is to define, and
+   which f does not itself have: 'static, or one that a `for<'a>` or `Fn(&u8)`
+   binds (reference: an opaque type is defined for any lifetimes) */
+class BoundLifetime
+{
+  public:
+    BoundLifetime(const Program &of, const Function &by)
+        : program(of), unit(of.unit), f(by)
+    {
+    }
+    void type(const TypeSyntax &t);
+    bool found = false;
+    std::string_view name;
+
+  private:
+    void path(const Path &p);
+    void given(const PathSegment &s, uint32_t count);
+    void bind(const List<LifetimeParameter> &names);
+    void take(std::string_view of)
+    {
+        if (!found)
+            name = of;
+        found = true;
+    }
+
+    const Program &program;
+    Unit &unit;
+    const Function &f;
+    OwnedArray<Name> bound;
+    uint32_t signatures = 0; /* around it, whose lifetimes may have no name */
+};
+
+void BoundLifetime::bind(const List<LifetimeParameter> &names)
+{
+    for (const LifetimeParameter &p : names)
+        bound.push_back(p.name);
+}
+
+/* what the alias, which has `count` of them, gets */
+void BoundLifetime::given(const PathSegment &s, uint32_t count)
+{
+    if (s.lifetimes.count < count && signatures)
+        take("_");
+    for (const Lifetime &one : s.lifetimes) {
+        if (unit.is_named(one.name, "static") ||
+            (signatures && unit.is_named(one.name, "_")))
+            take(unit.written(one.name));
+        for (const Name inner : bound)
+            if (inner == one.name)
+                take(unit.written(one.name));
+    }
+}
+
+void BoundLifetime::path(const Path &p)
+{
+    const uint32_t before = bound.size();
+    bind(p.binder);
+    if (p.of)
+        type(*p.of);
+    else if (const Resolved r =
+                 unit.resolve(p, p.segments.count, Namespace::Type, true);
+             r.found && r.next == p.segments.count && r.found->alias &&
+             r.found->alias->opaque &&
+             program.defines(&f, nullptr, *r.found->alias->opaque))
+        given(p.last(), r.found->alias->generics.lifetimes.count);
+    for (const PathSegment &s : p.segments) {
+        signatures += static_cast<uint32_t>(s.is_parenthesized);
+        for (const TypeSyntax *argument : s.arguments)
+            type(*argument);
+        for (const TypeBinding &binding : s.bindings)
+            if (binding.type)
+                type(*binding.type);
+        signatures -= static_cast<uint32_t>(s.is_parenthesized);
+    }
+    bound.resize(before);
+}
+
+void BoundLifetime::type(const TypeSyntax &t)
+{
+    const uint32_t before = bound.size();
+    const bool is_signature = t.kind == TypeSyntax::Kind::Function;
+    bind(t.binder);
+    signatures += static_cast<uint32_t>(is_signature);
+    if (t.kind == TypeSyntax::Kind::Opaque && signatures)
+        for (const Lifetime &one : t.outlives)
+            if (unit.is_named(one.name, "_"))
+                take("_");
+    if (t.path)
+        path(*t.path);
+    for (const Path *b : t.bounds)
+        path(*b);
+    if (t.element)
+        type(*t.element);
+    for (const TypeSyntax *element : t.elements)
+        type(*element);
+    signatures -= static_cast<uint32_t>(is_signature);
+    bound.resize(before);
+}
+
+void Checker::check_defining_lifetimes(const Function &f)
+{
+    BoundLifetime check(program, f);
+    check.type(*f.result);
+    if (!check.found)
+        return;
+    Location at = f.at;
+    if (f.body->tail)
+        at = f.body->tail->at;
+    unit.error(at, "E0792",
+               "expected generic lifetime parameter, found `'%.*s`",
+               static_cast<int>(check.name.size()), check.name.data());
+}
+
 /* f's signature, as any type its parameters stand for has it */
 void Checker::check_signature(Function &f)
 {
@@ -449,6 +562,8 @@ void Checker::check_signature(Function &f)
         check_written(*f.result, in);
     if (f.body && f.result && unit.failures() == errors)
         check_defining(f, *program.convert(*f.result, in));
+    if (f.body && f.result && unit.failures() == errors)
+        check_defining_lifetimes(f);
     if (unit.failures() == errors)
         check_receiver(f, in);
     program.is_for_any = false;

@@ -207,6 +207,7 @@ class Checker
     const Environment *environment_of(const Hidden &h) const;
     void reveal();
     void check_defining(const Function &f, const Type &t);
+    void check_defining_lifetimes(const Function &f);
     void check_definition(const Function &f, const Type &alias);
     void reveal_aliases();
     bool refuse_endless(Type *is, const Function &alias);
