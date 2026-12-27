@@ -4,12 +4,13 @@
    the sum or a factor; the bits of numbers; and a complex product, which is not fused. */
 #include <stdio.h>
 
+static int wrong;
+#ifdef __x86_64__
 typedef unsigned u32;
 typedef unsigned long long u64;
 
 #define NEW __attribute__((noinline, target("avx2,fma,bmi,lzcnt")))
 #define OLD __attribute__((noinline))
-static int wrong;
 
 #define BOTH(type, name, parameters, ...)                                      \
     NEW static type name##_new parameters { __VA_ARGS__ }                      \
@@ -189,14 +190,17 @@ static void bits(void)
             CHECK(zeros_narrow, (u32)a, (u32)b)
         }
 }
+#endif
 
 int main(void)
 {
+#ifdef __x86_64__
     if (__builtin_cpu_supports("fma") && __builtin_cpu_supports("avx2") &&
         __builtin_cpu_supports("bmi") && __builtin_cpu_supports("lzcnt")) {
         numbers();
         bits();
     }
+#endif
     printf("wrong: %d\n", wrong);
     return wrong != 0;
 }
