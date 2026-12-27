@@ -2450,6 +2450,84 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
     return walk_value_from_register_t<Target>(Target::op_laddr(e, &d));
 }
 
+/* n without the casts that keep a vector's bits */
+static uint32_t walk_without_casts(cc::Unit *c, uint32_t n)
+{
+    while (N(n)->op == cc::AstNodeCast && N(n)->a &&
+           codegen_type_is_vector(c, N(n)->ty) &&
+           codegen_type_is_vector(c, N(N(n)->a)->ty))
+        n = N(n)->a;
+    return n;
+}
+
+/* the variable that vector node n reads, else 0 */
+static uint32_t walk_vector_variable(cc::Unit *c, uint32_t n)
+{
+    n = walk_without_casts(c, n);
+    if (N(n)->op != cc::AstNodeVariable)
+        return 0;
+    return n;
+}
+
+/* the front end's minimum or maximum of two integer vectors held in variables,
+   y ^ ((x ^ y) & (x < y)) with < or > (cc::vector_minmax), as the target's one
+   instruction.  False: x is not one, or the target has none */
+template <class Target>
+static bool walk_vector_choice_emit_t(CodegenContext *e, const cc::Node *x,
+                                      CodegenValue *result)
+{
+    cc::Unit *c = e->compile_context;
+    if (x->op != cc::AstNodeBinary || x->aux != lex::LexTokenCaret ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    const cc::Node *masked = N(x->b);
+    if (masked->op != cc::AstNodeBinary ||
+        masked->aux != lex::LexTokenAmpersand)
+        return false;
+    const cc::Node *difference = N(masked->a);
+    const cc::Node *compare = N(walk_without_casts(c, masked->b));
+    if (difference->op != cc::AstNodeBinary ||
+        difference->aux != lex::LexTokenCaret ||
+        compare->op != cc::AstNodeBinary ||
+        (compare->aux != lex::LexTokenLess &&
+         compare->aux != lex::LexTokenGreater))
+        return false;
+    const uint32_t left = walk_vector_variable(c, compare->a);
+    const uint32_t right = walk_vector_variable(c, compare->b);
+    if (!left || !right)
+        return false;
+    const std::array<uint32_t, 3> read = {
+        walk_vector_variable(c, difference->a),
+        walk_vector_variable(c, difference->b), walk_vector_variable(c, x->a)};
+    if (!read[0] || !read[1] || !read[2] || N(read[0])->a != N(left)->a ||
+        N(read[1])->a != N(right)->a || N(read[2])->a != N(right)->a ||
+        ((N(left)->ty | N(right)->ty) & cc::AstQualifierVolatile))
+        return false;
+    /* (the comparison's signedness, whatever the variables') */
+    const cc::AstQualifiedType type = N(compare->a)->ty;
+    if (!codegen_type_is_vector(c, type) ||
+        codegen_type_is_float(c, T(c, type)->base) ||
+        codegen_type_is_bool_vector(c, type))
+        return false;
+    CodegenValue a = walk_value_emit_t<Target>(e, compare->a);
+    CodegenValue b =
+        walk_right_operand_emit_t<Target>(e, &a, compare->b, c->t_size);
+    const int ra = walk_value_to_register_t<Target>(e, &a);
+    const int rb = walk_value_to_register_t<Target>(e, &b);
+    CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                       .align = 16,
+                       .offset = walk_slot_temporary_t<Target>(
+                           e, codegen_type_size(c, type), 16)};
+    const bool made = Target::op_vector_choice(
+        e, compare->aux == lex::LexTokenGreater, type, ra, rb, &d);
+    Target::op_tfree(e, ra);
+    Target::op_tfree(e, rb);
+    if (!made)
+        return false;
+    *result = walk_value_from_register_t<Target>(Target::op_laddr(e, &d));
+    return true;
+}
+
 template <class Target>
 static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
 {
@@ -2487,6 +2565,8 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
     }
     if (codegen_type_is_vector(c, x->ty) || codegen_type_is_vector(c, lt) ||
         codegen_type_is_vector(c, rt)) [[unlikely]] {
+        if (walk_vector_choice_emit_t<Target>(e, x, &a))
+            return a;
         a = walk_value_emit_t<Target>(e, x->a);
         b = walk_right_operand_emit_t<Target>(
             e, &a, x->b,

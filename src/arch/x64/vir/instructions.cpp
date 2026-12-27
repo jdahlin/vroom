@@ -830,22 +830,31 @@ static int stored_register(X64VirContext *context, const vir::Insn &in,
 struct DotLanes {
     char letter, mask_letter;
     const char *const *names;
+    unsigned bits; /* of a lane */
 };
 static DotLanes dot_lanes(uint32_t flags)
 {
     switch (flags & vir::VirInsnFlagDotLanes) {
     case vir::VirInsnFlagDotBytes:
-        return {
-            .letter = 'b', .mask_letter = 'q', .names = x64_register_names_64};
+        return {.letter = 'b',
+                .mask_letter = 'q',
+                .names = x64_register_names_64,
+                .bits = 8};
     case vir::VirInsnFlagDotWords:
-        return {
-            .letter = 'w', .mask_letter = 'd', .names = x64_register_names_32};
+        return {.letter = 'w',
+                .mask_letter = 'd',
+                .names = x64_register_names_32,
+                .bits = 16};
     case vir::VirInsnFlagDotQwords:
-        return {
-            .letter = 'q', .mask_letter = 'w', .names = x64_register_names_32};
+        return {.letter = 'q',
+                .mask_letter = 'w',
+                .names = x64_register_names_32,
+                .bits = 64};
     default:
-        return {
-            .letter = 'd', .mask_letter = 'w', .names = x64_register_names_32};
+        return {.letter = 'd',
+                .mask_letter = 'w',
+                .names = x64_register_names_32,
+                .bits = 32};
     }
 }
 
@@ -1591,6 +1600,50 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         snprintf(text.data(), sizeof text, "\t%s\t(%%%s)\n",
                  x64_prefetch_name(static_cast<int>(i->b)),
                  x64_register_names_64[a]);
+        x64_vir_text_append(context, text.data());
+        return;
+    }
+    case vir::Op::X86MaskLoad:
+    case vir::Op::X86MaskStore: {
+        /* the address in a, the vector in the second operand's register, the mask in the third */
+        const bool is_store = i->op == vir::Op::X86MaskStore;
+        const DotLanes lanes = dot_lanes(i->flags);
+        const uint32_t size =
+            vir::type_size(context->function->insns[i->b].type);
+        char reg = 'x';
+        const char *copy = "vmovdqa";
+        if (size == 64) {
+            reg = 'z';
+            copy = "vmovdqa64";
+        } else if (size == 32) {
+            reg = 'y';
+        }
+        std::array<char, 16> name = {};
+        std::array<char, 160> text = {};
+        if (i->flags & vir::VirInsnFlagDotCompress)
+            snprintf(name.data(), name.size(), "vpcompress%c", lanes.letter);
+        else if (i->flags & vir::VirInsnFlagDotExpand)
+            snprintf(name.data(), name.size(), "vpexpand%c", lanes.letter);
+        else
+            snprintf(name.data(), name.size(), "vmovdqu%u", lanes.bits);
+        snprintf(text.data(), text.size(), "\tkmov%c\t%%%s, %%k1\n",
+                 lanes.mask_letter, lanes.names[x64_vir_register_number(p[2])]);
+        x64_vir_text_append(context, text.data());
+        if (is_store) {
+            snprintf(text.data(), text.size(), "\t%s\t%%%cmm%d, (%%%s){%%k1}\n",
+                     name.data(), reg, x64_vector_index(c),
+                     x64_register_names_64[a]);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        if (c != d) {
+            snprintf(text.data(), text.size(), "\t%s\t%%%cmm%d, %%%cmm%d\n",
+                     copy, reg, x64_vector_index(c), reg, x64_vector_index(d));
+            x64_vir_text_append(context, text.data());
+        }
+        snprintf(text.data(), text.size(), "\t%s\t(%%%s), %%%cmm%d{%%k1}\n",
+                 name.data(), x64_register_names_64[a], reg,
+                 x64_vector_index(d));
         x64_vir_text_append(context, text.data());
         return;
     }

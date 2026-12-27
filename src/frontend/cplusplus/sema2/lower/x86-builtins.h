@@ -64,6 +64,8 @@ class X86Builtins
     BackEnd::InstructionType type_of(Type type) const;
     Value stencil(Expression e, const BackEnd::Stencil &stencil,
                   Optional<Value> into);
+    Value mask_memory(Expression e, const ::codegen::X86Operator &op,
+                      Optional<Value> into);
     Value dot_operator(Expression e, const ::codegen::X86Operator &op,
                        Optional<Value> into);
     Value mixed_operator(Expression e, const ::codegen::X86Operator &op,

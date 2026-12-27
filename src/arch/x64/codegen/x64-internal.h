@@ -377,6 +377,8 @@ VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
 VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
                                    X86Operator *out);
 VPRIV bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn);
+VPRIV bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
+                                X86Operator *out);
 VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
                                   X86Operator *out);
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);

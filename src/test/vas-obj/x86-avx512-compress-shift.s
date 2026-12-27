@@ -72,3 +72,7 @@
 	vpshrdq	$1, %zmm17, %zmm16, %zmm18
 	vpshrdq	$7, 32(%rsi), %ymm1, %ymm2{%k3}
 	vpshrdq	$255, %xmm1, %xmm2, %xmm3{%k3}{z}
+	vpminsq	%zmm1, %zmm2, %zmm3
+	vpminuq	%zmm17, %zmm2, %zmm3
+	vpmaxsq	(%rax), %zmm2, %zmm19
+	vpmaxuq	%zmm1, %zmm2, %zmm3{%k1}{z}

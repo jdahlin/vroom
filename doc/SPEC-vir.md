@@ -469,6 +469,8 @@ other than to equal values, must clear its UB flags (R2).
 | 96 | `prefetch` | void | v:ptr | # which | - | U | x86-64: prefetch the line at `a`; writes nothing, so loads forward past it |
 | 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | - | R,U | x86-64: the lanes at `b + a[i] * scale`. Flags: the scale's log2 in the low two bits, 4 lanes of 8 bytes, 8 the instruction of floats |
 | 120 | `x86gathermask` | `i64x4` | v | v:ptr | v:T mask | R,U | x86-64: `x86gather` of the lanes whose sign bit in `c` is set, the others zero |
+| 122 | `x86maskload` | vectors | v:ptr | v:T | v:int mask | R,U | x86-64: the lanes of the vector at `a` that the bits of `c` name, `b`'s in the others; flags bits 8-9 the lanes as `x86dot`'s; 2048 (`vpexpand`): the named lanes are next to each other in memory |
+| 123 | `x86maskstore` | `void` | v:ptr | v | v:int mask | W,U | x86-64: the lanes of `b` that the bits of `c` name stored at `a`, no other byte written; flags as `x86maskload`'s, 1024 (`vpcompress`): next to each other |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
@@ -1140,7 +1142,7 @@ change is inconclusive).
   under `nullinvalid`.
 - `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
   `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
-  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x86gathermask`, `x87`, the
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x86gathermask`, `x86maskload`, `x86maskstore`, `x87`, the
   512-bit vector type, and of the 256-bit one all but `load`, `store`, `vjoin`,
   `vhalf` and block parameters.
 - The step limit defaults to 10^6.

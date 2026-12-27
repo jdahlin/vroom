@@ -275,6 +275,10 @@ enum class Op : uint8_t {
         120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
     Suspend =
         121, /* returns; the next call goes on in block a (a terminator; SPEC-vir.md 8.9) */
+    X86MaskLoad =
+        122, /* x86-64: the lanes of the vector at a that the bits of c name, b's in the others */
+    X86MaskStore =
+        123, /* x86-64: the lanes of b that the bits of c name, stored at a */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;

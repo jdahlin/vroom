@@ -380,6 +380,36 @@ X86Builtins::Value X86Builtins::dot_operator(Expression e,
     return to;
 }
 
+/* a load or store of the lanes that a mask names (X86Operator::Kind::MaskLoad
+   and MaskStore) */
+X86Builtins::Value X86Builtins::mask_memory(Expression e,
+                                            const ::codegen::X86Operator &op,
+                                            Optional<Value> into)
+{
+    auto argument = e.arguments().begin();
+    Value address = lowering.expression(*argument, b);
+    ++argument;
+    auto held = vectors.operand(*argument);
+    if (!held)
+        return refuse(e, "lowering an operator on this vector");
+    const vir::Type type = vectors.whole_register(held->size);
+    if (type == vir::Type::Void)
+        return refuse(e, "lowering an operator on this vector");
+    Value vector = b.load_vector(held->at, type, held->align);
+    ++argument;
+    auto from = lowering.scalar_of((*argument).type());
+    Value mask = b.convert(lowering.expression(*argument, b),
+                           from.value_or(Scalar::I32), mask_scalar(*argument));
+    if (op.kind == ::codegen::X86Operator::Kind::MaskStore) {
+        b.x86_mask_store(op.code, address, vector, mask);
+        return {};
+    }
+    Value to = destination(e, into);
+    b.store_vector(to, b.x86_mask_load(op.code, address, vector, mask),
+                   lowering.context.layout(e.type())->alignment);
+    return to;
+}
+
 /* a builtin whose vectors are of several widths, a compare to a mask, or a
    vector of any value */
 X86Builtins::Value X86Builtins::mixed_operator(Expression e,
@@ -464,6 +494,8 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
             lowering.discarded(argument, b);
     if (op.kind == Kind::Dot)
         return dot_operator(e, op, into);
+    if (op.kind == Kind::MaskLoad || op.kind == Kind::MaskStore)
+        return mask_memory(e, op, into);
     if (op.kind == Kind::Load) {
         auto layout = lowering.context.layout(e.type());
         Value from = lowering.expression(*e.arguments().begin(), b);

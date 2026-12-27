@@ -940,6 +940,19 @@ Value FunctionBuilder::x86_gather(vir::Type t, uint32_t flags, Value indices,
     return x86_dot(t, blend, source, lanes, mask);
 }
 
+Value FunctionBuilder::x86_mask_load(uint32_t flags, Value address,
+                                     Value others, Value mask)
+{
+    return emit<vir::Op::X86MaskLoad>(others.type, flags, address, others,
+                                      mask);
+}
+
+void FunctionBuilder::x86_mask_store(uint32_t flags, Value address, Value v,
+                                     Value mask)
+{
+    emit<vir::Op::X86MaskStore>(flags, address, v, mask);
+}
+
 FunctionBuilder::Words FunctionBuilder::shift_words(bool left, bool is_signed,
                                                     Words x, Value count)
 {

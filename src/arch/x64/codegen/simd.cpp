@@ -10,6 +10,7 @@
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
+#include <string_view>
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
 #include "common/span.h"
@@ -858,8 +859,9 @@ static constexpr const char *const x64_x86_operators[] = {
     "pshldw",       "pshldd",      "pshldq",        "pshrdw",
     "pshrdd",       "pshrdq",      "pmultishiftqb", "permb",
     "permw",        "bzhi",        "psadbw",        "pmovmskb",
-    "movmskpd",     "pblendw",     "prold",         "prolq",
-    "prord",        "prorq"};
+    "movmskpd",     "pminsq",      "pminuq",        "pmaxsq",
+    "pmaxuq",       "pmovzxbd",    "pmovsxbd",      "pblendw",
+    "prold",        "prolq",       "prord",         "prorq"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1797,6 +1799,109 @@ VPRIV bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn)
            x86_feature_has(features, X86_FEATURE_AVX2);
 }
 
+/* AVX-512's loads and stores of the lanes that a mask names, with those lanes
+   next to each other in memory (expandload, compressstore) or not */
+struct X64MaskMemoryBuiltin {
+    std::string_view name; /* without its width and _mask */
+    uint32_t flags;
+    X86Operator::Kind kind;
+};
+
+VPRIV bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
+                                X86Operator *out)
+{
+    using Kind = X86Operator::Kind;
+    constexpr uint32_t bytes = vir::VirInsnFlagDotBytes;
+    constexpr uint32_t words = vir::VirInsnFlagDotWords;
+    constexpr uint32_t qwords = vir::VirInsnFlagDotQwords;
+    constexpr uint32_t expand = vir::VirInsnFlagDotExpand;
+    constexpr uint32_t compress = vir::VirInsnFlagDotCompress;
+    static constexpr auto builtins = std::to_array<X64MaskMemoryBuiltin>({
+        {.name = "loaddquqi", .flags = bytes, .kind = Kind::MaskLoad},
+        {.name = "loaddquhi", .flags = words, .kind = Kind::MaskLoad},
+        {.name = "loaddqusi", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "loaddqudi", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "storedquqi", .flags = bytes, .kind = Kind::MaskStore},
+        {.name = "storedquhi", .flags = words, .kind = Kind::MaskStore},
+        {.name = "storedqusi", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "storedqudi", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "loadups", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "loadupd", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "loadaps", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "loadapd", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "storeups", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "storeupd", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "storeaps", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "storeapd", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "movdqa32load", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "movdqa64load", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "movdqa32store", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "movdqa64store", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "expandloadqi",
+         .flags = expand | bytes,
+         .kind = Kind::MaskLoad},
+        {.name = "expandloadhi",
+         .flags = expand | words,
+         .kind = Kind::MaskLoad},
+        {.name = "expandloadsi", .flags = expand, .kind = Kind::MaskLoad},
+        {.name = "expandloaddi",
+         .flags = expand | qwords,
+         .kind = Kind::MaskLoad},
+        {.name = "expandloadsf", .flags = expand, .kind = Kind::MaskLoad},
+        {.name = "expandloaddf",
+         .flags = expand | qwords,
+         .kind = Kind::MaskLoad},
+        {.name = "compressstoreqi",
+         .flags = compress | bytes,
+         .kind = Kind::MaskStore},
+        {.name = "compressstorehi",
+         .flags = compress | words,
+         .kind = Kind::MaskStore},
+        {.name = "compressstoresi", .flags = compress, .kind = Kind::MaskStore},
+        {.name = "compressstoredi",
+         .flags = compress | qwords,
+         .kind = Kind::MaskStore},
+        {.name = "compressstoresf", .flags = compress, .kind = Kind::MaskStore},
+        {.name = "compressstoredf",
+         .flags = compress | qwords,
+         .kind = Kind::MaskStore},
+    });
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || x->c != 4)
+        return false;
+    std::string_view name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[N(c->lists[x->b + 3])->a]));
+    constexpr std::string_view prefix = "ia32_";
+    constexpr std::string_view suffix = "_mask";
+    if (!name.starts_with(prefix) || !name.ends_with(suffix) ||
+        name.size() < prefix.size() + 3 + suffix.size())
+        return false;
+    name.remove_prefix(prefix.size());
+    name.remove_suffix(suffix.size());
+    const bool is_whole = name.ends_with("512");
+    name.remove_suffix(3);
+    for (const X64MaskMemoryBuiltin &known : builtins) {
+        if (known.name != name)
+            continue;
+        const X86Features features = cc::x86_features_get(c, fn);
+        const uint32_t lanes = known.flags & vir::VirInsnFlagDotLanes;
+        unsigned feature = X86_FEATURE_AVX512F;
+        if (lanes == bytes || lanes == words) {
+            feature = X86_FEATURE_AVX512BW;
+            if (known.flags & (expand | compress))
+                feature = X86_FEATURE_AVX512VBMI2;
+        }
+        if (!x86_feature_has(features, feature) ||
+            (!is_whole && !x86_feature_has(features, X86_FEATURE_AVX512VL)))
+            return false; /* (the stencil reports it) */
+        out->kind = known.kind;
+        out->code = known.flags;
+        out->operands = 3;
+        return true;
+    }
+    return false;
+}
+
 VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
                                   X86Operator *out)
 {
@@ -2137,6 +2242,8 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
         out.operands = 1;
         return out;
     }
+    if (codegen::x64_mask_memory_code(c, n, fn, &out))
+        return out;
     bool count = false;
     if (codegen_type_is_vector(c, x->ty) && codegen_type_size(c, x->ty) >= 32 &&
         x64_halved_code(c, n, fn, &out.code, &count)) {
