@@ -171,6 +171,9 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that looks for the first element equal to a key reads two aligned vectors a round
+   (vir/pass/search-loops.cpp) */
+bool search_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* a self call returned as it is becomes a jump to the start (vir/pass/tail-recursion.cpp) */
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);

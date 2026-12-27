@@ -222,6 +222,16 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
   or and xor, at forward unit strides.  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
   wrap in the vector iterations.
+- **Search loops** (`vir/pass/search-loops.cpp`, the `search-loops` row, after
+  the vectorizer and under `-fvectorize`): `for (i = k; i < n; i++) if (a[i] ==
+  key) break;` over 4-byte elements with a 64-bit index reads two 16-byte
+  vectors a round.  The loop reads nothing after its first match, so the vector
+  loop starts once the element's address is a multiple of 32 (an aligned load
+  stays in the page of its first element) and leaves to the loop as it was, at
+  the round's first index, when a lane is equal or fewer than eight elements
+  are left.  `find-int` (4096 elements, key at a random index): 0.26 s before,
+  0.11 s after, clang 18 `-O3` 0.15 s.  Not yet: 1-, 2- and 8-byte elements, a
+  pointer that walks (`std::find`), a 32-bit index, 256-bit vectors.
 - **Loop constants** (`codegen/vir/loop-constants.c`): in an innermost loop
   without calls, up to six constants that cost instructions each round (a
   symbol's address, a floating-point constant, a compare's bound that is not

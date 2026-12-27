@@ -339,6 +339,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate,
      .vir = vir::pass_find("vectorize", 9)}, /* vir/pass/vectorize.cpp */
+    /* a loop that looks for the first element equal to a key: two aligned vectors a round
+       (vir/pass/search-loops.cpp) */
+    {.name = "search-loops",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("search-loops", 12)},
     /* an innermost scalar loop's constants made once in front of it (vir/pass/hoist-loop-constants.cpp;
        the vectorizer makes its own loops' */
     {.name = "hoist-loop-constants",
