@@ -750,7 +750,6 @@ class DeclaredNames
     /* whether a region encloses the current one (the current instantiation
        of a class template is named inside it, [temp.dep.type]/1) */
     bool encloses_current(ScopeIndex region) const;
-    bool of_other_template(ScopeIndex region) const;
     /* the template-parameter scopes of an out-of-class member definition
        ([temp.mem]/1, [temp.local]/8): searched after the member's class
        when the declarator-id put the names in its region */
