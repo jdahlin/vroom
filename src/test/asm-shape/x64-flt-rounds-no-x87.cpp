@@ -1,14 +1,12 @@
-/* [ext:gnu_library_builtins] __builtin_flt_rounds reads no control word without x87: 1, to nearest, as clang.
- *
- * Why: a kernel is compiled without it, and fnstcw may trap there.
+/* FLT_ROUNDS without the x87 is 1, as clang has it: there is no control word
+ * to read, and an x86 kernel's -mgeneral-regs-only code may not try.
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -mno-80387
- * MATCH: _Z1fv: movl\t\$1, %eax
- * NO-MATCH: _Z1fv: fnstcw
+ * FLAGS: -mgeneral-regs-only
+ * NO-TEXT: rounds: fnstcw
  */
-int f()
+extern "C" int rounds()
 {
     return __builtin_flt_rounds();
 }

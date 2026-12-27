@@ -112,6 +112,9 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
       endforeach()
       vcc_test_properties(packages.libpng.${t} PROPERTIES DEPENDS packages.zlib.${t})
     endforeach()
+    # (Skia's build has no wasm64; dm with simd128 and threads)
+    package_install(skia skia wasm32-emscripten-vcc)
+    vcc_test_properties(packages.skia.wasm32-emscripten-vcc PROPERTIES DEPENDS packages.libpng.wasm32-emscripten-vcc)
     # emscripten_smoke(NAME SOURCE PASS_RE LIBRARY...): as package_smoke, linked by emcc
     function(emscripten_smoke name source pass_re)
       foreach(width 32 64)

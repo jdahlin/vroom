@@ -12,7 +12,7 @@ int rounds(void)
 int main(void)
 {
     printf("%d %d %d\n", FLT_ROUNDS, rounds(), __builtin_flt_rounds() + 1);
-#ifdef __x86_64__
+#if defined __x86_64__ && defined __SSE2__
     static const int expected[4] = {1, 3, 2, 0};
     unsigned short before;
     __asm__ volatile("fnstcw %0" : "=m"(before));

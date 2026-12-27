@@ -757,15 +757,15 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
 
 /* FLT_ROUNDS: arm64's FPCR.RMode plus one, mod 4; x86-64's x87 control
    word's RC (nearest, down, up, zero) as 1, 3, 2, 0, as clang reads it;
-   WebAssembly has the first alone */
+   WebAssembly has the first alone, as x86-64 without the x87 */
 Value Lowering::rounding_mode(FunctionBuilder &b)
 {
     using codegen::gen::Binary;
-    if (vir::target_is_wasm(back_end.target()))
+    bool is_x86 = back_end.target() == vir::Target::X8664linux;
+    if (vir::target_is_wasm(back_end.target()) ||
+        (is_x86 && building && !back_end.has_x86_feature(*building, "x87")))
         return b.integer(vir::Type::I32, 1);
-    if (back_end.target() == vir::Target::X8664linux) {
-        if (building && !back_end.has_x86_feature(*building, "x87"))
-            return b.integer(vir::Type::I32, 1);
+    if (is_x86) {
         Value held = b.slot(2, 2);
         OwnedArray<BackEnd::AssemblyOperand> operands;
         operands.append({.name = {}, .constraint = {"r", 1}});

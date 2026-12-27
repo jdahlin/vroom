@@ -472,5 +472,12 @@ one pointer, and has the scope placement instead.
   2,320 of FATE's 3,059 tests started and none failed, then stopped.  `v++`
   links a module itself (`driver/link-wasm.cpp`), and has `-mgc`'s
   `__builtin_wasm_test_function_pointer_signature` in C, not in C++.
-  Left: the two ports, `__externref_t`, `vlink -shared` (loadable modules),
-  Skia.
+  Left: the two ports, `__externref_t`, `vlink -shared` (loadable modules).
+- 2026-12-27, **W15: Skia for wasm32.**  `packages/ports/skia` takes the
+  Emscripten triplet: Skia's own toolchain with `v++` and `vlink` behind emcc,
+  simd128, threads, FreeType.  `dm` runs under node: 2,204 unit tests and
+  1,064 drawings pass.  It found C++ passing a record of one int as an i64
+  (`doc/CODEGEN-miscompiles.md`), the type of a function that is only
+  addressed, arrays of 16 bytes without clang's alignment, and `vlink` making
+  an invalid module of a call with another type.  wasm64 is not there: Skia's
+  build has none.

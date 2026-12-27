@@ -8,6 +8,7 @@
 #include "../walk/proto.h"
 #include "codegen/gen.h"
 #include "builder.h"
+#include "../../arch/x64/codegen/x64-internal.h"
 namespace codegen
 {
 
@@ -618,8 +619,12 @@ VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n)
 {
     if (CODEGEN_IS_WASM(e->compile_context))
         return codegen_value_constant(1);
-    if (CODEGEN_IS_X64(e->compile_context))
+    if (CODEGEN_IS_X64(e->compile_context)) {
+        /* (as clang: -mgeneral-regs-only has no control word to read) */
+        if (x64_target_has_no_x87(e))
+            return codegen_value_constant(1);
         return integer_result(e, virbuild_x86_rounding_mode(e, n));
+    }
     uint32_t x =
         virbuild_insn_append(e, vir::Op::Fpcontrol, vir::Type::I64, 0, 0, 0, 0);
     x = virbuild_insn_append(
