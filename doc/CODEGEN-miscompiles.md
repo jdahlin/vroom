@@ -65,6 +65,22 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: `inner::g(x)` in a template calls a function of the namespace around `inner`
+- **Symptom**: a qualified call with a dependent argument, of a function that the named namespace has through a
+  using-directive, called a function of the same name in an enclosing namespace, or was refused where that one does not
+  take the arguments; sema2, every level and target.
+- **Reduced**: `namespace o { int g(...); } namespace b { template <class T> int g(T); } namespace o { namespace i { using
+  namespace b; template <class U> int f() { return i::g(U()); } } }`: `f<int>()` calls `b::g<int>`.  Seen as a refusal in
+  Boost.Log, where Boost.Assert and Boost.MPL each have an `assertion_failed`.
+- **Root cause**: the instantiation looked the callee's name up again from the scope it keeps, by unqualified lookup,
+  although for a qualified name that scope is the qualifier's.  Unqualified lookup finds a nominated namespace's names
+  outside the namespace with the directive ([namespace.udir]/2), behind what is declared in between.
+- **Why nothing caught it**: the two lookups agree where the namespace declares the name itself, as in every test.
+- **Fix and test**: `Substitution::as_at_definition` looks a qualified name up by [namespace.qual]/2;
+  `cxx/run/namespace.qual.replayed-in-instantiation.cpp`, which fails without it (the reduced program printed 100 for 3).
+- **Class**: the front end chooses another entity than the program names.
+- **Structure**: a dependent name carries what its lookup found, not the means to repeat it.
+
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
   more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
