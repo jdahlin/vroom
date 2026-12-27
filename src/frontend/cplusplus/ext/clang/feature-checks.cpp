@@ -24,6 +24,7 @@
  * presumed file name without its directory).  As [cpp.cond]/7 says of
  * __has_include, #ifdef sees each as a defined macro.
  */
+#include <algorithm>
 #include <array>
 #include <string_view>
 #include <stdio.h>
@@ -35,6 +36,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/print.h"
 #include "frontend/cplusplus/compile.h"
+#include "frontend/sema2-x86-builtins.h"
 
 namespace cplusplus
 {
@@ -212,6 +214,16 @@ static bool builtin_is_implemented(const char *name, size_t length)
     return false;
 }
 
+/* ... one of x86-64's instructions */
+static bool x86_builtin_is_implemented(const char *name, size_t length)
+{
+    std::string_view asked(name, length);
+    return std::ranges::any_of(
+        sema2::x86_builtin_table,
+        [&](std::string_view spelling) { return spelling == asked; },
+        &sema2::BuiltinDescriptor::spelling);
+}
+
 /* <arm_acle.h>'s functions that clang has as library builtins, on arm only */
 static const auto arm_library_builtins = std::to_array<const char *const>({
     "__clear_cache",
@@ -242,7 +254,7 @@ static bool builtin_not_of_target(const ImplementationDefinedBehavior &b,
         return length > n && !memcmp(name, prefix, n);
     };
     if (starts("__builtin_ia32_"))
-        return !b.x86_features ||
+        return !b.x86_64 || !b.x86_features ||
                !x86_builtin_available(name, length, *b.x86_features);
     if (is_among({x86_library_builtins.data(), x86_library_builtins.size()},
                  name, length))
@@ -271,6 +283,8 @@ int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
        tables have the rest of what it implements (__builtin_bswap32,
        __builtin_ia32_pause) */
     int64_t known = answer(b, CheckKind::Builtin, name, length);
+    if (length > 15 && !memcmp(name, "__builtin_ia32_", 15))
+        return x86_builtin_is_implemented(name, length);
     if (!known && builtin_is_implemented(name, length))
         return 1;
     return known;
@@ -360,6 +374,8 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
     b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
+    if (b.x86_64 && o->x86_features)
+        b.x86_features = *o->x86_features;
     b.claims_musttail = o->target == pp::PpLinuxX8664;
     b.claims_preserve_most = o->target != pp::PpWin64;
 

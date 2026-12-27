@@ -13,6 +13,23 @@
 #if defined(__aarch64__) && !__has_builtin(__yield)
 #error __yield is an arm builtin
 #endif
+#if defined(__x86_64__) &&                                                     \
+    (!__has_builtin(__builtin_ia32_pause) ||                                   \
+     !__has_builtin(__builtin_ia32_movmskpd))
+#error an implemented instruction is not had
+#endif
+#if defined(__x86_64__) && !defined(__AVX2__) &&                               \
+    __has_builtin(__builtin_ia32_pmovmskb256)
+#error a builtin of a feature the target has not
+#endif
+#if defined(__x86_64__) &&                                                     \
+    (__has_builtin(__builtin_ia32_nothing) ||                                  \
+     __has_builtin(__builtin_ia32_xbegin) != defined(__RTM__))
+#error an unknown builtin, or one of a feature the target has not
+#endif
+#if !defined(__x86_64__) && __has_builtin(__builtin_ia32_pause)
+#error an x86-64 builtin elsewhere
+#endif
 #if __has_builtin(__builtin_no_such_thing)
 #error an unknown builtin
 #endif

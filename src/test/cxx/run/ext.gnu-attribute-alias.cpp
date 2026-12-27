@@ -83,6 +83,10 @@ int main()
     S::member = 4;
     if (a != 7 || b != 2 || c != 3 || v != 4)
         return 5;
+    /* (one object, whatever its names: not folded to false) */
+    bool same = &w == &v, chained = &v == &x, function_too = other == function;
+    if (!same || !chained || !function_too)
+        return 7;
     int *volatile p = &v;
     int *volatile q = &w;
     return p == q ? 0 : 6;

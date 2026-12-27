@@ -228,6 +228,8 @@ static void job_pp_options_finish(driver::Job *job,
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoRtti;
+        if (job->target_x64)
+            job->pp_options.x86_features = &job->x64_features;
     }
     /* its NUL, and zeros after it for the lexers, which read ahead */
     common::buffer_append(&job->predefines, "", 1);

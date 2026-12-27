@@ -428,6 +428,8 @@ class Evaluator
        address may be null or another's */
     bool unknown_reference(ConstantAddress address) const;
     bool of_weak(ConstantAddress address) const;
+    /* ... that is another name of one, alias("symbol") */
+    bool of_alias(ConstantAddress address) const;
     /* ---- glvalues (object.cpp) ---- */
     /* the object or function a glvalue designates; `extend`: bound to a
        reference whose lifetime a temporary gets ([class.temporary]/6) */

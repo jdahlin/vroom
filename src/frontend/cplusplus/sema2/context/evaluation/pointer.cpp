@@ -179,6 +179,14 @@ bool Evaluator::of_weak(ConstantAddress address) const
     return asked.weak || (asked.weak_import && !of.is_defined());
 }
 
+bool Evaluator::of_alias(ConstantAddress address) const
+{
+    if (address.base() != Base::Variable && address.base() != Base::Function)
+        return false;
+    Declaration of = context.declaration(address.declaration());
+    return static_cast<bool>(of.symbol_attributes().alias_of);
+}
+
 /* a pointer to `type` and where the subobject it designates, or is past the
    end of, begins */
 Designated Evaluator::designated(ConstantAddress at, Type type) const
@@ -312,6 +320,11 @@ Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
     bool different = op == BinaryOperator::NotEqual;
     if (left.is_null() || right.is_null())
         return value(static_cast<uint64_t>(different));
+    /* [impl.clang]: in a constant expression an alias is an object of its own,
+       but clang leaves a comparison's value elsewhere to the program, where
+       it is not */
+    if (folding() && (of_alias(left) || of_alias(right)))
+        return stated(at, "comparison has unspecified value");
     /* [impl.clang]: an array of unknown bound may be of no elements (a
        section's __start_ and __stop_), and an object of no bytes may be where
        another is */

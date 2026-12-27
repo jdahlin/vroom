@@ -446,8 +446,17 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
             } else {
                 /* ([basic.lookup.argdep]: T x(f(a)); with f a hidden friend,
                    no type: an initializer; a member has none) */
-                if (!member_declarator_context && call_of_undeclared_name(1))
-                    break;
+                if (!member_declarator_context) {
+                    /* (what follows X<T>::on is looked up in X<T>,
+                       [basic.scope.class]/1: its R (*)(int) is a parameter) */
+                    ScopeIndex outside = names.current();
+                    if (facts.has_member_of)
+                        names.reenter(facts.member_of);
+                    bool initializer = call_of_undeclared_name(1);
+                    names.reenter(outside);
+                    if (initializer)
+                        break;
+                }
                 /* [dcl.ambig.res]/1: "the resolution is to consider any
                    construct that could possibly be a declaration a
                    declaration": parameters, unless they do not parse; then
