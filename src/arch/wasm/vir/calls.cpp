@@ -10,6 +10,8 @@
  * address), and passes the buffer's address last.
  */
 #include "lowering-internal.h"
+
+#include <string_view>
 #include "codegen/gen.h"
 #include "common/bytes.h"
 #include "port/buffer-regions.h"
@@ -461,12 +463,9 @@ static void store_line(Lowering *lowering, char letter, uint64_t offset)
 }
 
 /* size bytes from the address `source` to the frame at offset */
-static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
-                          uint64_t size)
+/* memcpy of what is on the stack: to, from, size */
+static void memory_copy(Lowering *lowering)
 {
-    frame_address_push(lowering, offset);
-    address_push(lowering, source);
-    address_constant(lowering, static_cast<int64_t>(size));
     if (lowering->features & ::wasm::FeatureBulkMemory) {
         line(lowering, "memory.copy\t0, 0");
         return;
@@ -483,6 +482,14 @@ static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
     line(lowering, "drop");
 }
 
+static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
+                          uint64_t size)
+{
+    frame_address_push(lowering, offset);
+    address_push(lowering, source);
+    address_constant(lowering, static_cast<int64_t>(size));
+    memory_copy(lowering);
+}
 /* ---- setjmp and longjmp ----
  *
  * As clang with -fwasm-exceptions (LLVM's WebAssemblyLowerEmscriptenEHSjLj,
@@ -643,8 +650,7 @@ VPRIV void setjmp_catch_lower(Lowering *lowering)
     tag_declare(lowering, tag);
     common::buffer_format_append(out, "\tcatch\t%s\n", tag);
     line_unsigned(lowering, "local.set", thrown);
-    line_unsigned(lowering, "local.get", lowering->frame_local);
-    line(lowering, "global.set\t__stack_pointer");
+    stack_pointer_reset(lowering);
     /* {env, value} */
     line_unsigned(lowering, "local.get", thrown);
     common::buffer_format_append(out, "\ti32.load\t%u\n",
@@ -673,6 +679,113 @@ VPRIV void setjmp_catch_lower(Lowering *lowering)
     line(lowering, "br\t1");
 }
 
+/* whether the call is a jump (return_call): one that must be, or that
+   the return after it only passes on, and whose result the function's is */
+static bool call_is_tail(Lowering *lowering, uint32_t value,
+                         const Signature &signature)
+{
+    const vir::Function *f = lowering->function;
+    const vir::Insn *call = &f->insns[value];
+    const uint32_t *words = &f->extra[call->b];
+
+    if (!(lowering->features & ::wasm::FeatureTailCall) ||
+        call->op != vir::Op::Call ||
+        signature.result != lowering->signature.result ||
+        VIR_SIGNATURE_IS_VARIADIC(words[0]) ||
+        result_is_by_address(words) != lowering->result_by_address)
+        return false;
+    if (call->flags & vir::VirInsnFlagCallMusttail)
+        return true;
+    return lowering->may_tail_call && !lowering->result_by_address &&
+           !call_outgoing_bytes(lowering, call) &&
+           virbuild_call_is_sibling(lowering->context, f,
+                                    signature.result == 'i', true,
+                                    lowering->block, value);
+}
+
+/* a tail call's arguments passed by address: this frame, where their copies
+   are, ends before the call, so they go on to where this function's own
+   were passed, which the caller's frame has room for (the types are the
+   same: [ext:clang_musttail]) */
+static void tail_copies_move(Lowering *lowering, const uint32_t *words)
+{
+    const vir::Function *f = lowering->function;
+    const uint32_t *own = &f->extra[f->signature];
+    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+    uint64_t cursor = 0;
+
+    for (uint32_t g = 0; g < count; g++) {
+        const uint32_t *group = words + 3 + 2 * g;
+
+        if (VIR_GROUP_KIND(group[0]) != vir::VirGroupMem)
+            continue;
+        if (g >= VIR_SIGNATURE_GROUP_COUNT(own[0]) ||
+            VIR_GROUP_KIND(own[3 + 2 * g]) != vir::VirGroupMem ||
+            VIR_GROUP_SIZE(own[4 + 2 * g]) != VIR_GROUP_SIZE(group[1]))
+            fail(lowering, "a tail call with other arguments in memory");
+        cursor = common::align_up_power(
+            cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+        line_unsigned(lowering, "local.get", lowering->group_parameters[g]);
+        frame_address_push(lowering, cursor);
+        address_constant(lowering,
+                         static_cast<int64_t>(VIR_GROUP_SIZE(group[1])));
+        memory_copy(lowering);
+        cursor += VIR_GROUP_SIZE(group[1]);
+    }
+}
+
+/* the instruction a function of the C library's is, as clang's (there is one
+   rounding mode and no errno here); null: none, or the program has its own */
+static const char *math_instruction(const Lowering *lowering,
+                                    uint32_t reference,
+                                    const Signature &signature)
+{
+    struct Row {
+        std::string_view name;
+        const char *instruction;
+        uint32_t operands;
+    };
+    static constexpr std::array<Row, 11> rows = {{
+        {.name = "ceil", .instruction = "ceil", .operands = 1},
+        {.name = "floor", .instruction = "floor", .operands = 1},
+        {.name = "trunc", .instruction = "trunc", .operands = 1},
+        {.name = "rint", .instruction = "nearest", .operands = 1},
+        {.name = "nearbyint", .instruction = "nearest", .operands = 1},
+        {.name = "roundeven", .instruction = "nearest", .operands = 1},
+        {.name = "sqrt", .instruction = "sqrt", .operands = 1},
+        {.name = "fabs", .instruction = "abs", .operands = 1},
+        {.name = "copysign", .instruction = "copysign", .operands = 2},
+        {.name = "fmaximum", .instruction = "max", .operands = 2},
+        {.name = "fminimum", .instruction = "min", .operands = 2},
+    }};
+    const char letter = signature.result;
+
+    if ((letter != 'f' && letter != 'd') ||
+        lowering->context->unit->options->no_builtin ||
+        CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return nullptr;
+    for (char parameter : signature.parameters)
+        if (parameter != letter)
+            return nullptr;
+    const SymbolInfo symbol =
+        SymbolInfo::of(lowering->unit, CODEGEN_REFERENCE_INDEX(reference));
+    if (!symbol.name || symbol.storage == cc::AstStorageStatic ||
+        (symbol.attributes && symbol.attributes->asmname) ||
+        function_definition(lowering->unit, CODEGEN_REFERENCE_INDEX(reference))
+            .has_body)
+        return nullptr;
+    std::string_view name(symbol.name, symbol.name_length);
+    if (letter == 'f') {
+        if (!name.ends_with('f'))
+            return nullptr;
+        name.remove_suffix(1);
+    }
+    for (const Row &row : rows)
+        if (row.name == name && row.operands == signature.parameters.size())
+            return row.instruction;
+    return nullptr;
+}
+
 VPRIV void call_lower(Lowering *lowering, uint32_t value)
 {
     vir::Function *f = lowering->function;
@@ -698,6 +811,12 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         break;
     }
     signature_of_vir(lowering, words, &signature);
+    /* (a copy whose result nothing reads is called as if it had none) */
+    if (!signature.result && callee->op == vir::Op::Symaddr &&
+        (callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemcpy) ||
+         callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemmove) ||
+         callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset)))
+        signature.result = address_letter(lowering);
     /* a direct call: of a function whose type here is the call's (a call of
        another type, as of a function declared without a prototype, goes
        through the table: it works where the definition has the call's type) */
@@ -723,9 +842,16 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         signature.parameters.size() == 3 && signature.parameters[1] == 'l';
     if (is_memset)
         signature.parameters[1] = 'i';
+    const char *instruction = nullptr;
+    if (direct && !adapted)
+        instruction = math_instruction(lowering, callee->a, signature);
+    const bool tail = !adapted && !is_memset && !instruction &&
+                      call_is_tail(lowering, value, signature);
     uint32_t pushed = 0;
     if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret) {
         address_push(lowering, operands[next++]);
+    } else if (tail && result_is_by_address(words)) {
+        line_unsigned(lowering, "local.get", 0);
     } else if (result_is_by_address(words)) {
         if (!type_is_wide(call->type))
             fail(lowering, "a result in memory of a call of another type");
@@ -742,7 +868,11 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
                 cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
             copy_to_frame(lowering, cursor, operands[next++],
                           VIR_GROUP_SIZE(group[1]));
-            frame_address_push(lowering, cursor);
+            if (tail)
+                line_unsigned(lowering, "local.get",
+                              lowering->group_parameters[g]);
+            else
+                frame_address_push(lowering, cursor);
             cursor += VIR_GROUP_SIZE(group[1]);
             continue;
         }
@@ -822,6 +952,12 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
             address_constant(lowering, 0);
     }
     common::Buffer *out = lowering->out;
+    const char *jump = "";
+    if (tail) {
+        tail_copies_move(lowering, words);
+        epilogue(lowering);
+        jump = "return_";
+    }
     if (adapted) {
         /* the arguments, pushed as the call has them, to locals; then as
            the definition takes them */
@@ -871,18 +1007,23 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
             common::buffer_format_append(out, "\t%s.const\t0\n",
                                          letter_name(signature.result));
         }
+    } else if (instruction) {
+        common::buffer_format_append(
+            out, "\t%s.%s\n", letter_name(signature.result), instruction);
     } else if (direct) {
         function_declare(lowering, callee->a, signature);
-        common::vtext_string_append(out, "\tcall\t");
+        common::buffer_format_append(out, "\t%scall\t", jump);
         codegen_reference_name_append(lowering->unit, out, callee->a);
         common::vtext_char_append(out, '\n');
     } else {
         address_push(lowering, call->a);
-        common::vtext_string_append(
-            out, "\tcall_indirect\t__indirect_function_table, ");
+        common::buffer_format_append(
+            out, "\t%scall_indirect\t__indirect_function_table, ", jump);
         signature_append(out, signature);
         common::vtext_char_append(out, '\n');
     }
+    if (tail)
+        return;
     if (signature.result) {
         char want = type_letter(lowering, call->type);
 

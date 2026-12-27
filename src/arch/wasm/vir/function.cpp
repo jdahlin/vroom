@@ -147,10 +147,41 @@ static void switch_lower(Lowering *lowering, const vir::Insn *in)
     jump(lowering, in->b);
 }
 
+VPRIV void stack_pointer_reset(Lowering *lowering)
+{
+    uint32_t from = lowering->frame_local;
+
+    if (lowering->dynamic_stack_local != UINT32_MAX)
+        from = lowering->dynamic_stack_local;
+    line_unsigned(lowering, "local.get", from);
+    line(lowering, "global.set\t__stack_pointer");
+}
+
+/* -fstack-protector*: the guard, a variable of the C library's */
+static void canary_guard_push(Lowering *lowering)
+{
+    const char *type = address_type(lowering);
+
+    common::buffer_format_append(
+        lowering->out, "\t%s.const\t0\n\t%s.load\t__stack_chk_guard\n", type,
+        type);
+}
+
 VPRIV void epilogue(Lowering *lowering)
 {
     if (!lowering->has_frame)
         return;
+    if (lowering->canary_offset != UINT64_MAX) {
+        const char *type = address_type(lowering);
+
+        canary_guard_push(lowering);
+        line_unsigned(lowering, "local.get", lowering->frame_local);
+        common::buffer_format_append(
+            lowering->out, "\t%s.load\t%llu\n\t%s.ne\n\tif\n", type,
+            static_cast<unsigned long long>(lowering->canary_offset), type);
+        library_call(lowering, "__stack_chk_fail", "", 0);
+        line(lowering, "unreachable\n\tend_if");
+    }
     line_unsigned(lowering, "local.get", lowering->entry_stack_local);
     line(lowering, "global.set\t__stack_pointer");
 }
@@ -274,8 +305,7 @@ static void invoke_lower(Lowering *lowering, uint32_t value)
     call_lower(lowering, value);
     common::buffer_format_append(out, "\tcatch\t%s\n", cpp_tag);
     line_unsigned(lowering, "local.set", lowering->exception_local);
-    line_unsigned(lowering, "local.get", lowering->frame_local);
-    line(lowering, "global.set\t__stack_pointer");
+    stack_pointer_reset(lowering);
     if (pad_has_handlers(f, unwind)) {
         const uint32_t number = pad_number(lowering, unwind);
 
@@ -368,8 +398,8 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
         switch_lower(lowering, in);
         return;
     case vir::Op::Ibr:
-        /* a label's address is its block's number, here and in the data
-           that names it (.Ltmp.lbl.N) */
+        /* a label's address is its block's number from 1 (it is no null
+           pointer), here and in the data that names it (.Ltmp.lbl.N) */
         lowering->has_indirect_branch = true;
         for (uint32_t k = 0; k < f->extra[in->c]; k++) {
             common::vtext_string_append(lowering->out, "\t.set\t");
@@ -377,13 +407,18 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
                 lowering->unit, lowering->out,
                 lowering->context->vir_builder->indirect_targets[k].reference);
             common::buffer_format_append(lowering->out, ", %u\n",
-                                         f->extra[in->c + 1 + k]);
+                                         f->extra[in->c + 1 + k] + 1);
         }
         value_push(lowering, in->a);
-        line(lowering, "i32.wrap_i64");
+        line(lowering, "i32.wrap_i64\n\ti32.const\t1\n\ti32.sub");
         line_unsigned(lowering, "local.set", lowering->block_local);
         line_unsigned(lowering, "br",
                       f->block_count - 1 - lowering->block + lowering->nesting);
+        return;
+    case vir::Op::Asmgoto:
+        /* (a jump to a label has no way to be written: %l is refused) */
+        assembly_lower(lowering, value);
+        jump(lowering, f->extra[in->c + 1]);
         return;
     case vir::Op::Ret:
         return_lower(lowering, in);
@@ -490,6 +525,13 @@ static void frame_lay_out(Lowering *lowering)
     e->frame_offset = 0;
     e->frame_maximum = 0;
     e->frame_alignment = 16;
+    /* -fstack-protector*: whether the builder's walk asked for a canary; its
+       slot first, above every local */
+    int64_t canary = 0;
+    lowering->canary_offset = UINT64_MAX;
+    if (e->unit->options->sprot && e->walk_state->canary &&
+        (e->unit->options->sprot == 3 || e->walk_state->stack_pointer_needed))
+        canary = frame_slot_allocate(e, 16, 16);
     lowering->slot_offsets.resize(f->slot_count);
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].flags & vir::VirSlotFlagParam)
@@ -517,10 +559,13 @@ static void frame_lay_out(Lowering *lowering)
         if (!type_is_wide(in->type))
             continue;
         if (in->type == vir::Type::Multi && in->op != vir::Op::Call &&
-            in->op != vir::Op::Invoke)
+            in->op != vir::Op::Invoke && in->op != vir::Op::Asm)
             continue;
         lowering->wide_offsets[v] = wide;
-        if (in->type == vir::Type::Multi)
+        if (in->op == vir::Op::Asm)
+            wide += common::align_up_power(
+                uint64_t{std::max(f->extra[in->b], 2u)} * 8, 16);
+        else if (in->type == vir::Type::Multi)
             wide += 32;
         else
             wide += type_wide_bytes(in->type);
@@ -539,6 +584,9 @@ static void frame_lay_out(Lowering *lowering)
         common::align_up_power(lowering->outgoing_bytes,
                                uint64_t{lowering->frame_alignment}) +
         slots;
+    if (canary)
+        lowering->canary_offset =
+            lowering->frame_bytes - static_cast<uint64_t>(-canary);
     lowering->has_frame =
         lowering->frame_bytes != 0 || dynamic || lowering->has_invoke;
 }
@@ -562,7 +610,16 @@ static void prologue(Lowering *lowering)
         common::buffer_format_append(out, "\t%s.and\n", type);
     }
     line_unsigned(lowering, "local.tee", lowering->frame_local);
+    if (lowering->dynamic_stack_local != UINT32_MAX)
+        line_unsigned(lowering, "local.tee", lowering->dynamic_stack_local);
     line(lowering, "global.set\t__stack_pointer");
+    if (lowering->canary_offset != UINT64_MAX) {
+        line_unsigned(lowering, "local.get", lowering->frame_local);
+        canary_guard_push(lowering);
+        common::buffer_format_append(
+            out, "\t%s.store\t%llu\n", type,
+            static_cast<unsigned long long>(lowering->canary_offset));
+    }
 }
 
 /* ---- the function ---- */
@@ -709,10 +766,86 @@ static void parameters_assign(Lowering *lowering)
         lowering->variadic_parameter = lowering->parameter_count - 1;
 }
 
+/* whether the function's calls right before a return may be jumps */
+static void tail_calls_allow(Lowering *lowering, uint32_t s)
+{
+    CodegenContext *e = lowering->context;
+    const vir::Function *f = lowering->function;
+
+    lowering->may_tail_call = false;
+    if (!(lowering->features & ::wasm::FeatureTailCall) ||
+        !em_tail_caller_ok(e, s) || lowering->setjmp_count)
+        return;
+    common::vector<uint8_t> frame_address;
+    frame_address.resize(f->insn_count + 1);
+    for (uint8_t &one : frame_address)
+        one = 0;
+    lowering->may_tail_call =
+        !virbuild_tail_call_reason(e, f, frame_address.data());
+}
+
+/* a source position, the last a line-table row was written for */
+struct DebugPosition {
+    uint32_t location = UINT32_MAX;
+    uint32_t file = 0, row = 0, column = 0;
+};
+
+/* -g: where the locals are in the frame, whose base is a WebAssembly local
+   (a one-byte LEB128 in the frame base's expression) */
+static void debug_frame_store(Lowering *lowering, uint32_t s)
+{
+    CodegenContext *e = lowering->context;
+    uint8_t base = CODEGEN_DEBUG_NO_FRAME_BASE;
+
+    virbuild_debug_locals_place(e, lowering->slot_offsets.data());
+    /* (all in the function's scope: no address of a block's is printed) */
+    for (CodegenDebugLocal &local : e->debug_locals)
+        local.scope = 0;
+    if (lowering->frame_bytes && lowering->frame_local < 128)
+        base = static_cast<uint8_t>(lowering->frame_local);
+    codegen_debug_frame_store(e, s, base,
+                              static_cast<int64_t>(lowering->frame_bytes), 0);
+}
+
+/* -g: the line-table row of instruction `value`, if a run of one source
+   location (*run) starts there or, at a block's start, is under way */
+static void debug_row_lower(Lowering *lowering, uint32_t value, uint32_t *run,
+                            DebugPosition *last)
+{
+    const vir::Function *f = lowering->function;
+    CodegenContext *e = lowering->context;
+
+    if (!lowering->unit->o->debug)
+        return;
+    while (*run < f->location_count && f->locations[*run].first <= value)
+        ++*run;
+    if (!*run)
+        return;
+    uint32_t location = f->locations[*run - 1].source_location;
+    if (location == last->location)
+        return;
+    last->location = location;
+    debug_location_decode(e, &location);
+    uint32_t file = 0, row = 0, column = 0;
+    if (!codegen_debug_location_get(e, location, &file, &row, &column) ||
+        (file == last->file && row == last->row && column == last->column))
+        return;
+    const char *end = "";
+    if (!last->row)
+        end = " prologue_end";
+    last->file = file;
+    last->row = row;
+    last->column = column;
+    common::buffer_format_append(lowering->out, "\t.loc\t%u %u %u%s\n", file,
+                                 row, column, end);
+}
+
 static void body_lower(Lowering *lowering)
 {
     const vir::Function *f = lowering->function;
     const uint32_t count = f->block_count;
+    uint32_t run = 0;
+    DebugPosition last;
 
     prologue(lowering);
     for (uint32_t v = 0; v < f->constant_count; v++)
@@ -755,6 +888,7 @@ static void body_lower(Lowering *lowering)
                 }
         for (uint32_t v = block->first; v < block->first + block->insn_count;
              v++) {
+            debug_row_lower(lowering, v, &run, &last);
             if (is_terminator(f->insns[v].op))
                 terminator_lower(lowering, v);
             else
@@ -802,6 +936,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.pad_blocks.clear();
     lowering.pad_actions.clear();
     lowering.has_invoke = false;
+    bool has_alloca = false;
     memset(&lowering.tables, 0, sizeof lowering.tables);
     e->top_symbol = s;
     wasm::parameters_assign(&lowering);
@@ -819,7 +954,14 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
             lowering.setjmp_count++;
         if (lowering.function->insns[v].op == vir::Op::Invoke)
             lowering.has_invoke = true;
+        if (lowering.function->insns[v].op == vir::Op::Alloca)
+            has_alloca = true;
     }
+    lowering.dynamic_stack_local = UINT32_MAX;
+    if (has_alloca)
+        lowering.dynamic_stack_local =
+            wasm::local_new(&lowering, wasm::address_letter(&lowering));
+    wasm::tail_calls_allow(&lowering, s);
     if (lowering.has_invoke) {
         lowering.exception_local =
             wasm::local_new(&lowering, wasm::address_letter(&lowering));
@@ -835,11 +977,12 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
                             wasm::has_backward_branch(lowering.function);
     wasm::body_lower(&lowering);
     /* (a label whose address is taken and that no goto * reaches: any) */
+    uint32_t unreached = 0;
     if (!lowering.has_indirect_branch)
         for (const auto &target : builder->indirect_targets) {
             common::vtext_string_append(&body, "\t.set\t");
             codegen_reference_name_append(c, &body, target.reference);
-            common::vtext_string_append(&body, ", 0\n");
+            common::buffer_format_append(&body, ", %u\n", ++unreached);
         }
 
     /* the chunk: the header, the functions named, the locals, the body */
@@ -863,7 +1006,13 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         }
         common::vtext_char_append(b, '\n');
     }
+    if (c->o->debug) {
+        wasm::debug_frame_store(&lowering, s);
+        common::buffer_format_append(b, ".Lfb%u:\n", s);
+    }
     common::vtext_append(b, body.p, body.n);
+    if (c->o->debug)
+        common::buffer_format_append(b, ".Lfe%u:\n", s);
     wasm::exception_table_append(&lowering, b);
     const Attrs *attributes = codegen_symbol_attributes(c, s);
     if (attributes->constructor)

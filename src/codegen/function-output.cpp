@@ -651,8 +651,8 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
         common::buffer_format_append(b, ",\"aw\",%s\n", type);
     }
     common::vtext_string_append(b, "\t.p2align\t3\n");
-    common::vtext_string_append(b,
-                                CODEGEN_IS_X64(c) ? "\t.quad\t" : "\t.xword\t");
+    common::vtext_string_append(
+        b, CODEGEN_HAS_GNU_DIRECTIVES(c) ? "\t.quad\t" : "\t.xword\t");
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
 }

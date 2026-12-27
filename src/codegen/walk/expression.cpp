@@ -1840,6 +1840,18 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
             return walk_value_convert_t<Target>(
                 e, address, codegen_word_type(e->compile_context), x->ty);
         }
+        /* (a 4-byte pointer is held zero-extended) */
+        if (x->aux == cc::AstCastIntegerToPointer &&
+            c->o->target == pp::PpWasm32) {
+            const cc::AstQualifiedType low =
+                codegen_type_primitive(cc::AstTypeUnsignedInt);
+
+            return walk_value_convert_t<Target>(
+                e,
+                walk_value_convert_t<Target>(
+                    e, walk_value_emit_t<Target>(e, x->a), from, low),
+                low, codegen_word_type(c));
+        }
         return walk_value_convert_t<Target>(
             e, walk_value_emit_t<Target>(e, x->a),
             codegen_type_is_pointer(c, from)
@@ -3901,6 +3913,10 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
                 uint64_t selected = 0;
                 if (oc) {
                     selected = static_cast<uint64_t>(ov.i);
+                    /* ((size_t)-1, "unknown", of a size_t of 32 bits) */
+                    if (codegen_type_size(c, c->t_size) == 4 &&
+                        selected == UINT32_MAX)
+                        selected = UINT64_MAX;
                 } else {
                     selected = 0;
                 }
@@ -5551,7 +5567,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         }
         CodegenValue v = walk_value_convert_t<Target>(
                          e, walk_value_emit_t<Target>(e, arg[0]), at,
-                         sz == 8 ? e->compile_context->t_ptrdiff
+                         sz == 8 ? codegen_type_primitive(cc::AstTypeLongLong)
                                  : codegen_type_primitive(cc::AstTypeInt)),
                      t{};
         int r = walk_value_to_register_t<Target>(e, &v);

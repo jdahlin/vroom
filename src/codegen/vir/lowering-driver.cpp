@@ -423,6 +423,8 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                     return "a call that returns twice";
                 if (x.op == vir::Op::Load && in_frame(x.a) &&
                     (x.type == vir::Type::I64 || x.type == vir::Type::Ptr ||
+                     (x.type == vir::Type::I32 &&
+                      f->target == vir::Target::Wasm32) ||
                      x.type == vir::Type::I64x2 || x.type == vir::Type::I64x4 ||
                      x.type == vir::Type::I64x8)) {
                     uint64_t held = read_contents(slots_of(x.a));

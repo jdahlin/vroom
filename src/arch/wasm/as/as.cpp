@@ -1381,13 +1381,14 @@ static bool directive(Parser *parser, Name d, Cursor *c)
         const char *name;
         uint32_t size;
     };
-    static const std::array<Sized, 13> sized = {{
+    static const std::array<Sized, 14> sized = {{
         {.name = ".int8", .size = 1},
         {.name = ".byte", .size = 1},
         {.name = ".int16", .size = 2},
         {.name = ".short", .size = 2},
         {.name = ".2byte", .size = 2},
         {.name = ".hword", .size = 2},
+        {.name = ".word", .size = 2},
         {.name = ".int32", .size = 4},
         {.name = ".long", .size = 4},
         {.name = ".4byte", .size = 4},

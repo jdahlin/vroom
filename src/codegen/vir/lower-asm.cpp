@@ -500,6 +500,21 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
             !codegen_type_is_sve(c, N(a->ops[i].expr)->ty))
             asm_fail(e, "a predicate register operand of this type");
         const char bound = asm_bound_letter(e, a, i);
+        /* (WebAssembly's "r" is a local of the operand's own type) */
+        if (CODEGEN_IS_WASM(c) && strchr(written, 'r') &&
+            codegen_type_is_float(c, N(a->ops[i].expr)->ty)) {
+            char *at = buffer;
+            for (const char *p = written; *p; p++) {
+                char letter = *p;
+                if (letter == 'r')
+                    letter = 'w';
+                *at++ = letter;
+            }
+            *at = 0;
+            cons[i] = buffer;
+            buffer = at + 1;
+            continue;
+        }
         if (!bound && !strpbrk(written, "[@XY#"))
             continue;
         char *made = buffer;

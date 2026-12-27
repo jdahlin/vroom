@@ -199,6 +199,10 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   syntax; `wasm::assemble_with` (`include/arch/wasm/as/wasmas.h`) is what the code generator
   and `vasm --target=wasm32|wasm64-...` call.  Objects are byte-identical to `clang -c`
   (`vtest vas-obj-wasm`).
+- `arch/wasm/vir/`: VIR lowered to WebAssembly in LLVM's assembly syntax: `function.cpp` (frame,
+  control flow, exceptions, debug rows), `instructions.cpp`, `calls.cpp` (signatures, calls and tail
+  calls, variadic arguments, `setjmp`), `wide.cpp` (`__int128`, binary128, vectors) and
+  `inline-assembly.cpp`.  There is no register allocator: a value is a local.
 - `platform/wasm/`: the WebAssembly object writer (`wasm.cpp`, as MC's WasmObjectWriter) and
   vlink's WebAssembly linker (`wasm-linker.cpp`: options, driver, messages, stub libraries;
   `wasm-linker-input.cpp`: objects, archives, the symbol table; `wasm-linker-layout.cpp`:

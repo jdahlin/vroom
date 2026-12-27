@@ -1054,8 +1054,9 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         address_constant(lowering, -16);
         typed(lowering, address, "and");
         typed(lowering, address, "sub");
+        line_unsigned(lowering, "local.tee", lowering->dynamic_stack_local);
         line(lowering, "global.set\t__stack_pointer");
-        line(lowering, "global.get\t__stack_pointer");
+        line_unsigned(lowering, "local.get", lowering->dynamic_stack_local);
         address_widen(lowering);
         break;
     }
@@ -1065,34 +1066,23 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         break;
     case vir::Op::Stackrestore:
         address_push(lowering, in->a);
+        if (lowering->dynamic_stack_local != UINT32_MAX)
+            line_unsigned(lowering, "local.tee", lowering->dynamic_stack_local);
         line(lowering, "global.set\t__stack_pointer");
         return;
-    case vir::Op::Asm: {
-        /* (clang has no WebAssembly inline assembly with operands either;
-           an empty one, a barrier to the optimizer, is nothing) */
-        const AstAsmStatement *statement = &lowering->unit->asms[in->a];
-        const char *text = "";
-        if (statement->tmpl)
-            text = lowering->unit->strs[statement->tmpl - 1].s;
-
-        const uint32_t outputs = f->extra[in->b], inputs = f->extra[in->b + 1];
-
-        if (text[strspn(text, " \t\n;")] || outputs > 1)
-            fail(lowering, "inline assembly");
-        if (!outputs || !letter)
-            return;
-        /* an empty statement's register output: the input tied to it, which
-           is all such a statement can mean (asm("" : "=r"(x) : "0"(x))) */
-        if (inputs) {
-            uint32_t tied = f->extra[in->b + 2 + outputs + 1];
-
-            if (letter_of(lowering, tied) != letter)
-                fail(lowering, "inline assembly");
-            value_push(lowering, tied);
-        } else {
-            common::buffer_format_append(out, "\t%s.const\t0\n",
-                                         letter_name(letter));
+    case vir::Op::Asm:
+        assembly_lower(lowering, value);
+        return;
+    case vir::Op::Fma: { /* no instruction: the library's */
+        const char *name = "fma", *parameters = "ddd";
+        if (letter == 'f') {
+            name = "fmaf";
+            parameters = "fff";
         }
+        value_push(lowering, in->a);
+        value_push(lowering, in->b);
+        value_push(lowering, in->c);
+        library_call(lowering, name, parameters, letter);
         break;
     }
     case vir::Op::Hext: /* compiler-rt's, a half in an i32 */

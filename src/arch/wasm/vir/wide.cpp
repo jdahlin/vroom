@@ -144,6 +144,17 @@ void scalar_to_lane(Lowering *lowering, char have, char want)
         fail(lowering, "a scalar of another type than the lane");
 }
 
+/* the i64 on the stack, a part of a multi value, as a scalar */
+void piece_of_word(Lowering *lowering, char want)
+{
+    if (want == 'd')
+        line(lowering, "f64.reinterpret_i64");
+    else if (want == 'f')
+        line(lowering, "i32.wrap_i64\n\tf32.reinterpret_i32");
+    else
+        scalar_to_lane(lowering, 'l', want);
+}
+
 void scalar_push(Lowering *lowering, uint32_t value, char want)
 {
     value_push(lowering, value);
@@ -206,6 +217,21 @@ void binary_lane(Lowering *lowering, const vir::Insn *in, const Lanes &lanes,
     lane_push(lowering, in->a, lanes, lane);
     lane_push(lowering, in->b, lanes, lane);
     operation(lowering, lanes.letter, binary_name(in->op));
+}
+
+void fused_lane(Lowering *lowering, const vir::Insn *in, const Lanes &lanes,
+                uint32_t lane)
+{
+    const char *name = "fma", *parameters = "ddd";
+
+    if (lanes.letter == 'f') {
+        name = "fmaf";
+        parameters = "fff";
+    }
+    lane_push(lowering, in->a, lanes, lane);
+    lane_push(lowering, in->b, lanes, lane);
+    lane_push(lowering, in->c, lanes, lane);
+    library_call(lowering, name, parameters, lanes.letter);
 }
 
 /* every lane by the one scalar count b */
@@ -529,6 +555,18 @@ VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word)
     access(lowering, "i64.store", place(lowering, value) + uint64_t{word} * 8);
 }
 
+VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
+                          char letter)
+{
+    if (letter == 'd')
+        line(lowering, "i64.reinterpret_f64");
+    else if (letter == 'f')
+        line(lowering, "i32.reinterpret_f32\n\ti64.extend_i32_u");
+    else
+        scalar_to_lane(lowering, letter, 'l');
+    wide_word_pop(lowering, value, piece);
+}
+
 /* the wide value to the address in local `address` plus offset */
 VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
                          uint32_t address_local, uint64_t offset)
@@ -599,14 +637,15 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
             value_pop(lowering, value);
             return true;
         }
-        if (source->op != vir::Op::Call && source->op != vir::Op::Invoke)
+        if (source->op != vir::Op::Call && source->op != vir::Op::Invoke &&
+            source->op != vir::Op::Asm)
             fail(lowering, "a part of what is no call's result");
         if (wide)
             fail(lowering, "a vector as a part of a result");
         base_push(lowering);
         access(lowering, "i64.load",
                place(lowering, in->a) + uint64_t{in->b} * 8);
-        scalar_to_lane(lowering, 'l', type_letter(lowering, in->type));
+        piece_of_word(lowering, type_letter(lowering, in->type));
         value_pop(lowering, value);
         return true;
     }
@@ -650,6 +689,9 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
     case vir::Op::Fmul:
     case vir::Op::Fdiv:
         each_lane(lowering, value, binary_lane);
+        return true;
+    case vir::Op::Fma:
+        each_lane(lowering, value, fused_lane);
         return true;
     case vir::Op::Shl:
     case vir::Op::Lshr:

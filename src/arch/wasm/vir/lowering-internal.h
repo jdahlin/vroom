@@ -53,6 +53,9 @@ struct Lowering {
     uint64_t outgoing_bytes{}, frame_bytes{};
     uint32_t frame_alignment{};
     bool has_frame{}, has_dispatch{}, has_indirect_branch{};
+    /* -fstack-protector*: the canary's place from the frame's lowest
+       address, above every slot; UINT64_MAX without one */
+    uint64_t canary_offset = UINT64_MAX;
     /* per value: where a wide one (wide.cpp) is in the frame, from its
      lowest address; UINT64_MAX for the others */
     common::vector<uint64_t> wide_offsets;
@@ -60,6 +63,12 @@ struct Lowering {
     /* the result is written through parameter 0 (no sret of VIR's: a
      result of several words, or of a vector) */
     bool result_by_address{};
+    /* -mtail-call: whether a call right before a return may be a jump
+       (nothing refers to the frame) */
+    bool may_tail_call{};
+    /* with an alloca: the stack pointer it last set, which an exception
+       caught or a longjmp returns to; UINT32_MAX without one */
+    uint32_t dynamic_stack_local{};
     uint32_t block{};   /* the one being lowered */
     uint32_t nesting{}; /* the ifs open around the instruction */
     /* the functions named, for their .functype lines: a reference and where
@@ -160,7 +169,13 @@ VPRIV void tag_declare(Lowering *lowering, const char *tag);
 VPRIV void library_call(Lowering *lowering, const char *name,
                         const char *parameters, char result);
 
+/* inline-assembly.cpp */
+VPRIV void assembly_lower(Lowering *lowering, uint32_t value);
+
 /* wide.cpp */
+/* the scalar on the stack to part `piece` of a multi value */
+VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
+                          char letter);
 VPRIV bool type_is_wide(vir::Type type);
 VPRIV uint32_t type_wide_bytes(vir::Type type);
 VPRIV void wide_address_push(Lowering *lowering, uint32_t value);
@@ -175,6 +190,8 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value);
 VPRIV bool result_is_by_address(const uint32_t *words);
 
 /* function.cpp */
+/* the stack pointer as the activation had it, after a catch */
+VPRIV void stack_pointer_reset(Lowering *lowering);
 VPRIV void terminator_lower(Lowering *lowering, uint32_t value);
 VPRIV void epilogue(Lowering *lowering);
 

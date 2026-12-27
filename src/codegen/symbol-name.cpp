@@ -22,7 +22,8 @@ VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
     int k = KIND(c, t);
 
     if (k == cc::AstTypePointer)
-        return {.bits = 64, .is_signed = false};
+        return {.bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8,
+                .is_signed = false};
     unsigned bits = 0;
     if (codegen_type_is_integer(c, t) && T(c, t)->n &&
         !(T(c, t)->flags & cc::AstTypeFlagAtomic)) {
