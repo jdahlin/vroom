@@ -143,6 +143,10 @@ struct OperandState {
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> initializer_class;
+    /* [class.mem]/10, [dcl.fct.default]/9: a default member initializer or
+       a default argument is being analysed, which odr-uses what it calls
+       where a constructor or a call uses it (Context::default_uses) */
+    bool used_later = false;
     /* [ext:gnu_attributes]: the initializer of an unavailable declaration
        is, where others may be used */
     bool unavailable = false;
@@ -921,6 +925,19 @@ class Context : public Diagnostics
         bool taken = false;
     };
     OwnedArray<ComparisonUse> comparison_uses;
+    /* [temp.inst]/4: the function templates' specializations and the class
+       template specializations' members that default member initializers and
+       default arguments call: a definition is needed where the default is
+       used, and not where it is written.  Those of one are adjacent, found
+       by its expression (TemplateRules::use_default) */
+    struct DefaultUses {
+        uint32_t first = 0;
+        uint32_t count = 0;
+    };
+    OwnedArray<UsedInstantiation> default_uses;
+    unordered_map<uint32_t, DefaultUses> uses_of_default;
+    /* `value` is the default whose uses were recorded from the `first`th on */
+    void uses_of(Expression value, uint32_t first);
     /* [basic.scope.block]: the functions of a dependent type that blocks of
        templates declare, which each specialization declares again */
     OwnedArray<DeclarationIndex> block_functions;
@@ -2684,7 +2701,8 @@ class FunctionScope
           labels(context.first_label, context.function_labels.size()),
           entered(context), untyped(context.typename_implied, false),
           uncollected(context.vla.collecting, false),
-          comparing(context.comparing, none_value)
+          comparing(context.comparing, none_value),
+          used_later(context.within.used_later, false)
     {
         context.enter_function(return_type, parameters, written, function);
         context.function_ = function;
@@ -2715,6 +2733,8 @@ class FunctionScope
     Restore<bool> uncollected;
     /* (what it uses is not a use of the comparison that needs it) */
     Restore<Optional<DeclarationIndex>> comparing;
+    /* (a lambda's in a default: its body is a definition made there) */
+    Restore<bool> used_later;
 };
 
 /* while it lives, analysis is in no function and of no declaration (an

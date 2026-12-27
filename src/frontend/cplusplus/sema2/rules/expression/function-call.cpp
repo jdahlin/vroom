@@ -2279,6 +2279,7 @@ static Analysed<Expression> used_default(Context &context, Location at,
 {
     if (made && !context.within.unevaluated) {
         context.default_argument_used(*made);
+        TemplateRules(context).use_default(*made);
         if (auto c = parameter.type.as_class())
             context.mark_constructed(*c, at);
     }

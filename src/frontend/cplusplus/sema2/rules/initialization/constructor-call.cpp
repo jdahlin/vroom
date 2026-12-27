@@ -633,6 +633,9 @@ Checked InitializationRules::define_default_constructor(Class c, Location at)
 {
     if (!context.mark_default_constructed(c))
         return done;
+    /* (once, for the first use of all: also one in a default member
+       initializer that nothing uses) */
+    Restore<bool> now(context.within.used_later, false);
     if (c.default_constructor_is_implicit()) {
         if (c.has_trivial_default_constructor())
             return done;
@@ -923,13 +926,16 @@ Checked InitializationRules::default_initialize_subobjects(
     Class of, CheckedSpan<const Declaration> initialized, Location at,
     SubobjectsOf subobjects, Optional<Function> constructor)
 {
-    for (Declaration d : of.members())
-        if (auto member = d.as_data_member();
-            member && !named_in(initialized, d))
-            if (Checked used =
-                    TemplateRules(context).member_initializer(*member);
-                !used)
-                return used;
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member || named_in(initialized, d))
+            continue;
+        TemplateRules templates(context);
+        if (Checked used = templates.member_initializer(*member); !used)
+            return used;
+        if (auto value = member->default_initializer())
+            templates.use_default(*value);
+    }
     /* (a base class, a data member) */
     ScratchFrame<Declaration> made(context.scratch);
     for (BaseClass base : of.bases())
