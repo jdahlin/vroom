@@ -98,10 +98,10 @@ The arm64 Linux kernel compiled and booted Debian in November 2026. That has not
 
 Open pull requests, not in `main`:
 
-- **Faster code:** closing the gap to clang at `-O1` ([#1736](https://github.com/jdahlin/vroom/pull/1736)), and AVX-512 and VNNI instructions ([#1738](https://github.com/jdahlin/vroom/pull/1738), [#1739](https://github.com/jdahlin/vroom/pull/1739))
-- **Faster compiles:** less repeated analysis in the optimizer ([#1735](https://github.com/jdahlin/vroom/pull/1735)). Sharing analysed headers between C++ files is being worked on too, with no pull request yet.
-- **More programs:** 13 of Daniel Lemire's libraries, simdjson and simdutf among them ([#1739](https://github.com/jdahlin/vroom/pull/1739)), and Boost's own tests, most of which still fail ([#1715](https://github.com/jdahlin/vroom/pull/1715), draft)
-- **WebAssembly:** a plan so far, no code ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft)
+- **Faster code:** closing the gap to clang at `-O2` on llvm-test-suite ([#1757](https://github.com/jdahlin/vroom/pull/1757)), straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761)), and fused multiply-adds in C and BMI's bit instructions on x86-64 ([#1758](https://github.com/jdahlin/vroom/pull/1758))
+- **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759), draft)
+- **Fixes:** two x86-64 miscompiles ([#1762](https://github.com/jdahlin/vroom/pull/1762)), and the order in which templates' static members are initialized ([#1763](https://github.com/jdahlin/vroom/pull/1763))
+- **WebAssembly:** wasm32 and wasm64 as targets, for C and C++ ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft)
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
