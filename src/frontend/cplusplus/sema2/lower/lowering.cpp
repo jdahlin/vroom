@@ -294,7 +294,7 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
     mangler.implicit_member_symbol(c, destructor, variant);
     Symbol made = back_end.inline_function(name.data(), name.size(),
                                            unit_local(c, mangler));
-    variant_visibility(made, none_value, c);
+    variant_attributes(made, none_value, c);
     /* ([ext:gnu_attributes]: the attribute of the one declared as defaulted) */
     Optional<Function> declared = c.default_constructor();
     if (destructor)
@@ -2477,11 +2477,14 @@ void Lowering::declared_type_visibility(Symbol declared, Type type)
     give_visibility(declared, elsewhere.of_type(type));
 }
 
-/* another symbol of the function (none: a member of `c` that no
+/* the visibility and weakness of another symbol of the function (none: a member of `c` that no
    declaration makes): a complete constructor, a destructor's variant or a
    thunk */
-void Lowering::variant_visibility(Symbol made, Optional<Function> f, Class c)
+void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
 {
+    /* ([ext:gnu_attributes]: each symbol of a weak one is) */
+    if (f && asked_of(*f).weak)
+        back_end.weak(made);
     if (visibilities.all_default() || has_local_symbol(c))
         return;
     if (f)
@@ -2713,7 +2716,7 @@ Symbol Lowering::complete_constructor(Function f)
     bool emitted = false;
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
-    variant_visibility(symbol, f, *f.object_class());
+    variant_attributes(symbol, f, *f.object_class());
     /* (without virtual bases the definition makes C1 itself) */
     complete_constructors.append(
         {.function = f,

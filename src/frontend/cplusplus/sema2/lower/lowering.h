@@ -1092,7 +1092,7 @@ class Lowering
     void give_visibility(Symbol made, SymbolVisibility v);
     void type_symbol_visibility(Symbol made, Type type);
     void declared_type_visibility(Symbol declared, Type type);
-    void variant_visibility(Symbol made, Optional<Function> f, Class c);
+    void variant_attributes(Symbol made, Optional<Function> f, Class c);
     /* by declaration index: a function's or global variable's symbol, a
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
