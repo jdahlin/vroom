@@ -490,6 +490,7 @@ uint32_t early_lifetimes(const Function &f);
    with; 0: it uses it nowhere */
 const List<uint8_t> &variances_of(Unit &unit, Adt &a);
 void check_generics_used(Unit &unit, Adt &a);
+void check_alias_used(Unit &unit, const Alias &a);
 /* E0309, E0310, E0477, E0478 and E0491 of the types in an item, whose
    parameters are open */
 void check_formed(Program &program, const Adt &a, const Environment &in);

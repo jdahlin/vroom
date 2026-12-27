@@ -66,6 +66,18 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::ArithmeticOverflow,
      .level = LintLevel::Deny,
      .group = nullptr},
+    {.name = "invalid_doc_attributes",
+     .lint = Lint::DocAttributes,
+     .level = LintLevel::Warn,
+     .group = nullptr},
+    {.name = "unknown_crate_types",
+     .lint = Lint::CrateTypes,
+     .level = LintLevel::Deny,
+     .group = nullptr},
+    {.name = "no_mangle_const_items",
+     .lint = Lint::NoMangleConstants,
+     .level = LintLevel::Deny,
+     .group = nullptr},
     {.name = "unconditional_panic",
      .lint = Lint::UnconditionalPanic,
      .level = LintLevel::Deny,
@@ -115,7 +127,7 @@ LintLevel Unit::level_of(Lint lint, Location at) const
 void Unit::lint(Lint lint, Location at, const char *format, ...)
 {
     if (quiet || is_of_library(at) ||
-        (lint_ranges.empty() && level_of(lint, at) < LintLevel::Deny))
+        (!has_levels && level_of(lint, at) < LintLevel::Deny))
         return;
     for (const FoundLint &before : found_lints)
         if (before.lint == lint && before.at.at == at.at &&

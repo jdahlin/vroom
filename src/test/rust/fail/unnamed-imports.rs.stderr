@@ -1,0 +1,15 @@
+unnamed-imports.rs:4:9: error: imports need to be explicitly named
+    4 |     use self;
+      |         ^
+unnamed-imports.rs:5:9: error: imports need to be explicitly named
+    5 |     use super;
+      |         ^
+unnamed-imports.rs:6:17: error: imports need to be explicitly named
+    6 |     use crate::{self};
+      |                 ^
+unnamed-imports.rs:7:16: error: imports need to be explicitly named
+    7 |     use self::{self};
+      |                ^
+unnamed-imports.rs:8:10: error: imports need to be explicitly named
+    8 |     use {self};
+      |          ^

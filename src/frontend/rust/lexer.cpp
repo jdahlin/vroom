@@ -872,6 +872,23 @@ void Lexer::skip_frontmatter()
         dashes++;
     if (dashes < 3)
         return;
+    /* (it may say whose it is: the letters of a file's name) */
+    uint32_t behind = from + dashes, line = behind;
+    while (line < length && text[line] != '\n' && text[line] != '\r')
+        line++;
+    while (behind < line && (text[behind] == ' ' || text[behind] == '\t'))
+        behind++;
+    while (line > behind && (text[line - 1] == ' ' || text[line - 1] == '\t'))
+        line--;
+    for (uint32_t i = behind; i < line; i++) {
+        const char c = text[i];
+        const bool is_letter = is_name_start(c) || (i > behind && is_digit(c));
+        if (is_letter || (i > behind && (c == '-' || c == '.')))
+            continue;
+        unit.error({.at = base + behind}, nullptr,
+                   "invalid infostring for frontmatter");
+        break;
+    }
     for (uint32_t i = from + dashes; i < length; i++) {
         if (text[i - 1] != '\n')
             continue;

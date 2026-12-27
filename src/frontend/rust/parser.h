@@ -75,7 +75,16 @@ struct ReprHint {
 /* is a word of `choices`, which have a space between them */
 bool is_choice(std::string_view choices, std::string_view word);
 
+/* what one #[doc(...)] says, as far as it is not good everywhere */
+struct DocUse {
+    enum class Kind : uint8_t { Alias, Keyword, Inline, NoInline };
+    Kind kind = Kind::Alias;
+    Location at;
+    std::string_view text;
+};
+
 struct Attributes {
+    List<DocUse> docs;
     List<AttributeUse> uses;
     List<ReprHint> hints;
     /* #[stable], #[unstable] */
@@ -289,6 +298,10 @@ class Parser
     uint64_t place_of_function(Around around, uint32_t first) const;
     uint64_t place_here(Around around) const;
     static bool is_known_attribute(std::string_view name);
+    void check_doc(Attributes &given);
+    bool check_doc_alias(const Token &text);
+    void check_doc_test(uint32_t n);
+    void check_docs(const List<DocUse> &docs, uint64_t where);
     void check_places(const Attributes &given, uint64_t where);
     void refuse_unknown(const Attributes &given);
     bool at_function() const;
@@ -317,6 +330,9 @@ class Parser
                          std::string_view of);
     const char *ill_formed_names(std::string_view names) const;
     uint32_t alignment();
+    bool check_literal();
+    bool check_value();
+    void check_text(std::string_view of, bool is_crates);
     uint64_t represented_bytes(Location where, bool is_align);
     void check_hints(const List<ReprHint> &hints, bool is_struct, bool is_enum,
                      bool is_union);
@@ -415,6 +431,7 @@ class Parser
         OwnedArray<Constant *> constants;
     };
     void trait(Visibility visible, const Attributes &given);
+    void check_auto_trait(const Trait &t);
     void alias_impl(const Trait &t);
     bool starts_generics();
     void implementation(bool is_partial, bool is_reserved);

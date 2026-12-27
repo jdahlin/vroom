@@ -290,6 +290,7 @@ class Unit
     void check_stable(const Path &path, const Resolved &r, Namespace n);
     /* ---- lints (lints.cpp) ---- */
     OwnedArray<LintRange> lint_ranges;
+    bool has_levels = false; /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
     VFORMAT(4, 5)
     void lint(Lint lint, Location at, const char *format, ...);

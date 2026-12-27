@@ -700,7 +700,10 @@ bool Program::is_generic(const Expression &e, const Environment &in,
         if (t.kind == TokenKind::SelfType && in.self) {
             const Type *self = TypeTable::known(in.self);
             is = is || self->has_unknown ||
-                 (!open && (in.outer.count || self->has_parameter));
+                 (!open &&
+                  (in.outer.count || self->has_parameter ||
+                   (!in.outer.lifetimes.empty() && self->is(Type::Kind::Adt) &&
+                    !self->adt->generics.lifetimes.empty())));
         }
         if (t.kind != TokenKind::Identifier || !is_first)
             continue;

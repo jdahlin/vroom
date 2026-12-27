@@ -599,6 +599,7 @@ void Parser::lint_level(Attributes &given, LintLevel level)
     }
     expect(TokenKind::RightParenthesis);
     given.levels = unit.pool.list(levels);
+    unit.has_levels = unit.has_levels || !given.levels.empty();
 }
 
 void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
@@ -705,6 +706,19 @@ void Parser::attribute(Attributes &given)
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
+    /* #[must_use::skip] */
+    if (at(TokenKind::PathSeparator) && !scope->in_core && !given.unknown &&
+        (is_known_attribute(std::string_view(
+             unit.text_of(name), static_cast<size_t>(unit.length_of(name)))) ||
+         unit.is_named(name, "macro_escape"))) {
+        given.unknown = name;
+        given.unknown_at = where;
+        given.is_unknown_path = true;
+        while (take(TokenKind::PathSeparator))
+            identifier();
+        skip_attribute_arguments();
+        return;
+    }
     if (!given.is_left_out)
         gate_attribute(where, name);
     if (!check_attribute(given, where, name, wrapped)) {
@@ -1045,6 +1059,9 @@ void Parser::attribute(Attributes &given)
             is_coroutine_next || unit.is_named(name, "coroutine");
         const bool in_core = scope->in_core || scope->root()->has_own_core;
         gate_arguments(name);
+        if (!in_core && unit.is_named(name, "doc") &&
+            at(TokenKind::LeftParenthesis))
+            check_doc(given);
         if (!is_hint(unit, name, in_core) && !given.unknown &&
             !is_helper(given, name)) {
             given.unknown = name;
@@ -1089,7 +1106,7 @@ Attributes Parser::attributes(Around around)
     refuse_unknown(given);
     if (around != Around::Generic)
         refuse_implementable(given, around);
-    if (!given.uses.empty())
+    if (!given.uses.empty() || !given.docs.empty())
         check_places(given, place_here(around));
     /* (nothing is wrong with those of what is not there, and those that a macro
        is given are looked at in what it makes) */
@@ -1234,7 +1251,7 @@ void Parser::inner_attributes(Attributes &given, Around around)
         }
     }
     refuse_unknown(given);
-    if (!given.uses.empty())
+    if (!given.uses.empty() || !given.docs.empty())
         check_places(given, place_here(around));
 }
 
@@ -1752,6 +1769,8 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         }
         /* (negative_bounds: what must not be there is not looked for) */
         const bool is_negative = take(TokenKind::Not);
+        if (is_negative && !unit.has_feature(*scope->root(), "negative_bounds"))
+            refuse(starts, nullptr, "negative bounds are not supported");
         const List<LifetimeParameter> outer_binder = around_bound;
         around_bound = both_binders(outer_binder, binder);
         Path *bound = path(false);
@@ -1995,6 +2014,10 @@ void Parser::where_clause(Generics &of)
         if (at(TokenKind::Hash))
             gate(current.at, "where_clause_attrs",
                  "attributes in `where` clause are unstable");
+        if (at(TokenKind::Hash) && unit.is_named(ahead(2).name, "doc") &&
+            !matching)
+            refuse(current.at, nullptr,
+                   "most attributes are not supported in `where` clauses");
         const bool is_left_out = attributes(Around::Predicate).is_left_out;
         const bool has_binder = at(TokenKind::For);
         const bool is_of_types = higher_ranked();
@@ -2869,6 +2892,16 @@ void Parser::use_tree(Visibility visible, bool is_global,
         return;
     }
     made.name = prefix[prefix.size() - 1].name;
+    if (!made.all && !at(TokenKind::As) &&
+        (unit.is_named(made.name, "self") ||
+         unit.is_named(made.name, "super") ||
+         unit.is_named(made.name, "crate") ||
+         unit.is_named(made.name, "$crate"))) {
+        refuse(made.at, nullptr, "imports need to be explicitly named");
+        prefix.resize(outside);
+        depth--;
+        return;
+    }
     if (!made.all && take(TokenKind::As)) {
         made.name = {};
         if (at_word("_"))
@@ -3337,6 +3370,28 @@ void Parser::trait(Visibility visible, const Attributes &given)
         t->stands_for = unit.lang_trait(given.lang);
     else if (given.lang)
         unit.lang_items.push_back({.name = given.lang, .trait = t});
+}
+
+/* `auto trait` */
+void Parser::check_auto_trait(const Trait &t)
+{
+    if (!t.generics.empty() || !t.generics.lifetimes.empty())
+        refuse(t.at, "E0567", "auto traits cannot have generic parameters");
+    if (!t.supertraits.empty() || !t.outlives.empty())
+        refuse(t.at, "E0568",
+               "auto traits cannot have super traits or lifetime bounds");
+    Location first{.at = UINT32_MAX};
+    for (const Function *f : t.functions)
+        if (f->at.at < first.at)
+            first = f->at;
+    for (const Alias *a : t.types)
+        if (a->at.at < first.at)
+            first = a->at;
+    for (const Constant *c : t.constants)
+        if (c->at.at < first.at)
+            first = c->at;
+    if (first.at != UINT32_MAX)
+        refuse(first, "E0380", "auto traits cannot have associated items");
 }
 
 /* `trait A = B + C;`: every type that has B and C has A.
@@ -4072,6 +4127,7 @@ void Parser::known_item(const Attributes &given)
             made.marker = Marker::Always;
             made.is_auto = true;
             made.is_constant = false;
+            check_auto_trait(made);
         }
         return;
     case TokenKind::Impl:

@@ -492,7 +492,8 @@ void Checker::require_coherent(Impl &i)
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));
     const bool is_allowed =
         check_orphan(i, in.trait) && check_automatic(i, *self);
-    if (!i.is_negative && !check_implementer(i, self))
+    if (!i.is_negative &&
+        (!check_implementer(i, self) || !check_coercion(i, self, in.trait)))
         return;
     check_overlaps(i, *self, is_allowed);
     if (!is_allowed)

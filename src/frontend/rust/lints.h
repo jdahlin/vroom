@@ -28,6 +28,9 @@ enum class Lint : uint8_t {
     OverflowingLiterals,
     ArithmeticOverflow,
     UnconditionalPanic,
+    CrateTypes,
+    DocAttributes,
+    NoMangleConstants,
 };
 
 enum class LintLevel : uint8_t { Allow, Expect, Warn, Deny, Forbid };

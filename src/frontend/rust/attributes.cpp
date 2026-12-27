@@ -5,72 +5,12 @@
  * those where it is only useless (the lint unused_attributes), and whether a
  * second one is an error.  At every other place it is an error too.
  */
+#include "attribute-places.h"
 #include "lints.h"
 #include "parser.h"
 
 namespace rust
 {
-
-/* what an attribute is on, one bit each */
-namespace place
-{
-constexpr uint64_t bit(uint32_t n)
-{
-    return uint64_t{1} << n;
-}
-constexpr uint64_t Crate = bit(0);
-constexpr uint64_t Modules = bit(1);
-constexpr uint64_t Crates = bit(2);
-constexpr uint64_t Uses = bit(3);
-constexpr uint64_t Statics = bit(4);
-constexpr uint64_t Constants = bit(5);
-constexpr uint64_t Functions = bit(6);
-constexpr uint64_t ForeignModules = bit(7);
-constexpr uint64_t Aliases = bit(8);
-constexpr uint64_t Enums = bit(9);
-constexpr uint64_t Structs = bit(10);
-constexpr uint64_t Unions = bit(11);
-constexpr uint64_t Traits = bit(12);
-constexpr uint64_t TraitAliases = bit(13);
-constexpr uint64_t InherentImpls = bit(14);
-constexpr uint64_t TraitImpls = bit(15);
-constexpr uint64_t Macros = bit(16);
-constexpr uint64_t MacroCalls = bit(17);
-constexpr uint64_t Variants = bit(18);
-constexpr uint64_t Fields = bit(19);
-constexpr uint64_t RequiredMethods = bit(20);
-constexpr uint64_t ProvidedMethods = bit(21);
-constexpr uint64_t AssociatedTypes = bit(22);
-constexpr uint64_t AssociatedConstants = bit(23);
-constexpr uint64_t InherentMethods = bit(24);
-constexpr uint64_t ImplMethods = bit(25);
-constexpr uint64_t ForeignFunctions = bit(26);
-constexpr uint64_t ForeignStatics = bit(27);
-constexpr uint64_t ForeignTypes = bit(28);
-constexpr uint64_t Parameters = bit(29);
-constexpr uint64_t TypeParameters = bit(30);
-constexpr uint64_t LifetimeParameters = bit(31);
-constexpr uint64_t ConstantParameters = bit(32);
-constexpr uint64_t Predicates = bit(33);
-constexpr uint64_t Statements = bit(34);
-constexpr uint64_t Expressions = bit(35);
-constexpr uint64_t Closures = bit(36);
-constexpr uint64_t Arms = bit(37);
-constexpr uint64_t PatternFields = bit(38);
-constexpr uint64_t Everything = bit(39) - 1;
-/* an impl's own, which are told apart only here */
-constexpr uint64_t ImplConstants = AssociatedConstants;
-constexpr uint64_t ImplTypes = AssociatedTypes;
-
-constexpr uint64_t Bodies =
-    Functions | InherentMethods | ImplMethods | ProvidedMethods;
-constexpr uint64_t Methods = Bodies | RequiredMethods;
-constexpr uint64_t Types = Structs | Enums | Unions;
-constexpr uint64_t ForeignItems =
-    ForeignFunctions | ForeignStatics | ForeignTypes;
-/* where one was let through until rustc looked at them all */
-constexpr uint64_t Loose = Arms | Fields | MacroCalls | Macros;
-} // namespace place
 
 /* in the order of the bits */
 static constexpr auto place_names =
@@ -810,7 +750,8 @@ const char *Parser::ill_formed(const AttributeRule &rule) const
         if (!is_list)
             return "E0539";
         /* (a macro's fragment is a group) */
-        if (closing(position) != position + 2 && value != TokenKind::OpenGroup)
+        if (closing(position) != position + 2 &&
+            value != TokenKind::OpenGroup && value != TokenKind::Minus)
             return "E0805";
         is_right = value == TokenKind::Integer || rule.form == Form::One;
         break;
@@ -883,18 +824,10 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
     if (is_wrapped && (!rule || !rule->is_unsafe))
         refuse(at, nullptr,
                unit.joined("`", text, "` is not an unsafe attribute"));
-    if (!rule)
-        return true;
-    const bool is_new = text.starts_with("ffi_") || text == "naked";
-    if (!is_wrapped && rule->is_unsafe && !is_new &&
-        unit.edition_at(at, *scope) < 2024)
-        unit.lint(Lint::UnsafeAttributes, at,
-                  "unsafe attribute used without unsafe");
-    if (!is_wrapped && rule->is_unsafe &&
-        (is_new || unit.edition_at(at, *scope) >= 2024))
-        refuse(at, nullptr, "unsafe attribute used without unsafe");
-    given.uses = with_use(given.uses,
-                          {.rule = rule, .at = at, .argument = ahead(1).name});
+    if (!check_value()) {
+        skip_attribute_arguments();
+        return false;
+    }
     uint32_t end = position;
     if (this->at(TokenKind::LeftParenthesis))
         end = closing(position);
@@ -906,6 +839,38 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
             tokens[n].suffix)
             refuse(tokens[n].at, nullptr,
                    "suffixed literals are not allowed in attributes");
+    /* #[allow(two-words)] */
+    const bool is_levels = text == "allow" || text == "expect" ||
+                           text == "warn" || text == "deny" || text == "forbid";
+    for (uint32_t n = position + 1; is_levels && n < end; n++) {
+        const TokenKind behind = tokens[n + 1].kind;
+        if (tokens[n].kind != TokenKind::Identifier ||
+            behind == TokenKind::Comma || behind == TokenKind::Equal ||
+            behind == TokenKind::PathSeparator ||
+            behind == TokenKind::LeftParenthesis ||
+            behind == TokenKind::RightParenthesis)
+            continue;
+        refuse(tokens[n + 1].at, nullptr,
+               unit.joined("expected one of `(`, `,`, `::`, or `=`, found `",
+                           token_spelling(behind), "`"));
+        skip_attribute_arguments();
+        return false;
+    }
+    if (!rule)
+        return true;
+    /* (what is written is `#![` before it) */
+    check_text(text,
+               position >= 3 && tokens[position - 3].kind == TokenKind::Not);
+    const bool is_new = text.starts_with("ffi_") || text == "naked";
+    if (!is_wrapped && rule->is_unsafe && !is_new &&
+        unit.edition_at(at, *scope) < 2024)
+        unit.lint(Lint::UnsafeAttributes, at,
+                  "unsafe attribute used without unsafe");
+    if (!is_wrapped && rule->is_unsafe &&
+        (is_new || unit.edition_at(at, *scope) >= 2024))
+        refuse(at, nullptr, "unsafe attribute used without unsafe");
+    given.uses = with_use(given.uses,
+                          {.rule = rule, .at = at, .argument = ahead(1).name});
     const char *code = ill_formed(*rule);
     if (!code && text == "link")
         check_link(at);
@@ -1130,6 +1095,8 @@ void Parser::check_places(const Attributes &given, uint64_t where)
 {
     if (!where || given.is_left_out || matching || failed)
         return;
+    if (!given.docs.empty())
+        check_docs(given.docs, where);
     uint32_t number = 0;
     while (where >> number != 1)
         number++;
@@ -1186,6 +1153,14 @@ void Parser::check_places(const Attributes &given, uint64_t where)
                    unit.joined("the `#[", rule.name,
                                "]` attribute is only usable with crates of the "
                                "`proc-macro` crate type"));
+        if (rule.name == "no_mangle" && where == place::Constants)
+            unit.lint(Lint::NoMangleConstants, current.at,
+                      "const items should never be `#[no_mangle]`");
+        if (rule.name == "macro_export" && where == place::Macros &&
+            !at_word("macro_rules"))
+            unit.lint(Lint::UnusedAttributes, use.at,
+                      "`#[macro_export]` has no effect on declarative macro "
+                      "definitions");
         if (rule.allowed & where)
             continue;
         if ((rule.warned & where) && rule.allowed == place::Crate)

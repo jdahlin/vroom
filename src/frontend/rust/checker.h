@@ -331,6 +331,7 @@ class Checker
     bool check_automatic(const Impl &i, const Type &self);
     void check_overlaps(Impl &i, const Type &self, bool is_allowed);
     bool check_implementer(const Impl &i, Type *self);
+    bool check_coercion(const Impl &i, Type *self, const TraitRef &from);
     bool may_be_copy(Location at, Type *t);
     /* t is known at last: a place or a result of it has a size */
     bool is_undispatched(const Type &t);
