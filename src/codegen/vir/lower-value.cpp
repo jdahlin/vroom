@@ -2682,26 +2682,6 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     int crossing = 0;
     if (CODEGEN_IS_X64(c))
         crossing = x64_x86_crossing_builtin(e, n);
-    if (crossing == 8) { /* vpdpbusd */
-        const uint32_t *argument = &c->lists[x->b];
-        std::array<int, 3> r;
-
-        for (unsigned i = 0; i < 3; i++) {
-            CodegenValue v = virbuild_walk_value_emit(e, argument[i]);
-
-            r[i] = virbuild_walk_value_to_register(e, &v);
-        }
-        uint64_t bytes = codegen_type_size(c, x->ty);
-        CodegenLvalue d = {.kind = CodegenLvalueFrame,
-                           .align = 16,
-                           .offset =
-                               virbuild_walk_slot_temporary(e, bytes, 16)};
-        virbuild_vector_dot(e, virbuild_wide_type(e, bytes), r.data(), &d);
-        for (int entry : r)
-            virbuild_tfree(e, entry);
-        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                           .register_number = (uint8_t)virbuild_laddr(e, &d));
-    }
     if (crossing >= 4 && crossing <= 7) { /* pext, pdep of 4 or 8 bytes */
         const uint32_t *argument = &c->lists[x->b];
         vir::Type type = vir::Type::I32;

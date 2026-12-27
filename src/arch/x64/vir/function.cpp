@@ -464,6 +464,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     x64_vir_context.has_returns_twice = builtin_setjmp;
     x64_vir_context.avx = x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVX);
+    x64_vir_context.avx_vnni = x86_feature_has(
+        cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVXVNNI);
     x64_vir_context.bmi2 = x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {

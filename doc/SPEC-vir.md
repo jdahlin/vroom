@@ -524,7 +524,7 @@ the lowering spreads back to the lanes).  `x86` with a scalar `i32` result
 and two `i64x8` operands is a compare's mask bits, `i64` for bytes.  `x86` may also
 have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
-(`i64x8`, AVX-512 VNNI) is `vpdpbusd`: each dword of `a` plus the four
+(`i64x8`, AVX-512 VNNI; `i64x4`, that with VL or AVX-VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
 Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
 `c`, one after the other, that the low 5 bits of `a`'s name.
