@@ -288,6 +288,12 @@ void Context::uses_prefix(Declaration used) const
     if (word & bit)
         return;
     word |= bit;
+    /* [basic.stc.dynamic]/2: these "are implicitly declared in global
+       scope in each translation unit of a program": the unit has them
+       whatever file declares them */
+    if (auto f = used.as_function();
+        f && f->is_implicitly_declared_allocation())
+        return;
     /* the file of its first declaration, or one that declares it again;
        none when the unit declares it itself */
     uint64_t declared = used.index().hashed();

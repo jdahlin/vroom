@@ -399,15 +399,22 @@ with no prefix in each row):
 - **Depfile order: closed** (D7, decided 2026-12-27: the child has the entries in the
   unit's order).  No file misses on it any more; what misses now is two real differences
   between the prefix's read of a header and the unit's:
-- **A declaration made once, by whichever header comes first** (glibc's
-  `#ifndef __pid_t_defined`, `__off_t_defined`; libc++'s
-  `__CORRECT_ISO_CPP_WCHAR_H_PROTO`): in the prefix `<sys/types.h>` found `pid_t` declared
-  by an earlier header and skipped its own typedef; a unit that reaches `<sys/types.h>`
-  and not that header declares it there.  The replay sees the read differ and misses: 15
-  of Stockfish's 16, 126 of Skia's 217.  The result would have been equal, but only the
-  text of the `#ifndef` block says so, and the replay does not read text.  What helps
-  without reading it: the order of P (HS5), so that the header most units reach declares
-  it.
+- **A declaration made once, by whichever header comes first: closed 2026-12-27.**  Three
+  causes, each traced before it was changed:
+  - `#ifndef __pid_t_defined` / `typedef __pid_t pid_t;` / `#define __pid_t_defined` in
+    several files.  While the prefix is read, each file's group is run
+    (`pp::PrefixDeclaredOnce`), as if that file came first: a typedef declared again is the
+    same one, and `DependsOrNext` holds with any of the files.  Only for a group of
+    typedefs of plain names and one empty `#define` of the `#ifndef`'s macro, with the
+    same tokens in each file; a macro the unit or another kind of text defines misses
+    (`added-id-suppressed`).
+  - libc++'s `<wchar.h>`: `#if !defined(X)` around nothing but `#define X`.  Its value
+    decides only whether X gets the definition it has (`defines_only`).
+  - `operator new` and `operator delete`, which every unit declares implicitly
+    ([basic.stc.dynamic]/2), were a dependence on libc++'s `<__new/global_new_delete.h>`;
+    hidden behind the previous cause.
+  Not checked: two files with the same group, one of them inside a namespace.  The group
+  then declares a second name that a unit reaching both in that order would not have.
 - Closed 2026-12-27, both found by naming the declaration before writing code: the
   dependence on the *first* file that declares an entity (`va_list`; now any declaring file
   the unit has, `DependsOrNext`, test `added-second-only`), and the compiler's own lookups
@@ -478,17 +485,20 @@ sizes).  The programs were not linked and run.
 
 | Cold build, `-j 6`, instructions:u | No file | File given by hand | Chosen by vbuild (scans included) |
 |---|---|---|---|
-| Stockfish, 23 compiles | 75.4 G | 66.4 G, 7 shared | **77.7 G**, 6 shared |
-| Skia, 545 compiles | 1,190 G | 826 G, 309 shared | **945 G**, 333 shared |
+| Stockfish, 23 compiles | 75.4 G | 45.9 G, 18 shared | 72.4 G, 9 shared |
+| Skia, 545 compiles | 1,190 G | 826 G, 309 shared (before the declare-once work) | **711 G**, 469 shared |
 
-Stockfish loses 3 %: the scans cost 9 G and the six shared compiles save 7 G.  Wall time
-(the plan's 6.5 s for Skia) was not measured.
+Skia with the chosen file given instead of chosen (before the typedef groups, 446 shared):
+550 G, so choosing costs roughly 150 G.  Wall time on a loaded machine: 19-20 s against
+26.6 s without a file; the plan's 6.5 s is far off.
 
 **Open.**
-- Stockfish's 17 misses: the declare-once macros (9: `__pid_t_defined`,
-  `__ssize_t_defined`, `_VA_LIST_DEFINED`, `__CORRECT_ISO_CPP_WCHAR_H_PROTO`), a name's
-  text in a reached file (6), `popcntintrin.h` (2).  Skia's 212: `__CORRECT_ISO_CPP_WCHAR_H_PROTO`
-  100, `__pid_t_defined` 28, the rest below 20 each.
+- **The scan is now the largest avoidable cost**: `-M` runs the whole preprocessor for each
+  source, before the first compile starts.  The old scan (`scan.cpp` at `289b103f21`) read
+  `#include` lines as text and each file once.
+- Skia's remaining 76 misses: a macro name in a reached file's text (`<vector>` 18,
+  `<stdlib.h>` 6, ...), `__STDDEF_H` 11, `__off64_t_defined` 6.  Stockfish's 14: the same
+  text rule 6, `popcntintrin.h` 3, `__off64_t_defined` 3, `_WCHAR_H` 2.
 - Whether choosing is the default for a small group (D8).
 - The scan runs the whole preprocessor; a build log makes it free from the second build on.
 
@@ -530,5 +540,5 @@ within twice HS2's bound plus the file's own work.
 
 **D8. Is choosing a file the default?**  Open.  It is on now for every group of two
 compiles or more without a file of its own; `vbuild_prefix = none` turns it off for a
-manifest.  It costs Stockfish 3 % and saves Skia 21 %.  Options: on (as built); on from
+manifest.  It saves Stockfish 4 % and Skia 40 % of the instructions.  Options: on (as built); on from
 some group size; off until the declare-once fallbacks are gone..

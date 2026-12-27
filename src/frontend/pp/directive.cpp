@@ -761,6 +761,14 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveIfdef:
     case pp::PpDirectiveIfndef:
         pp::directive_extra_tokens_check(p, c, d);
+        if (p->prefix) [[unlikely]] {
+            bool run = pp::prefix_condition(p, c, d);
+            run = pp::conditional_is_true(p, c, d) || run;
+            p->prefix->condition_defines = p->prefix->condition_declares = 0;
+            if (!run)
+                pp::conditional_group_skip(p, c, d->next_in_group);
+            return 0;
+        }
         if (!pp::conditional_is_true(p, c, d))
             pp::conditional_group_skip(p, c, d->next_in_group);
         return 0;

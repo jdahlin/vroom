@@ -404,6 +404,24 @@ struct PrefixMacroRead {
     uint32_t step;
     uint32_t definer; /* the record that had defined it, + 1; 0: none */
     const pp::Macro *macro;
+    /* read by the condition of an #if whose one group is nothing but
+       #define lines of this macro (libc++'s `#if !defined(X)`, `#define X`,
+       `#endif`): the condition's value changes nothing but whether those
+       lines run */
+    bool defines_only;
+    /* read by the #ifndef of a PrefixDeclaredOnce */
+    bool declares_once;
+};
+/* An #ifndef X whose group is typedefs and `#define X`, in several files:
+   glibc's `#ifndef __pid_t_defined`, `typedef __pid_t pid_t;`.  Whichever
+   file comes first declares the name, so each record has its group run,
+   as if it came first: a typedef declared again is the same one, and the
+   unit has it from any of the files it reaches. */
+struct PrefixDeclaredOnce {
+    uint32_t id;
+    uint64_t text; /* the group's tokens, hashed: the same in each file */
+    const pp::Macro *macro;
+    bool otherwise; /* X is also defined or undefined elsewhere */
 };
 /* a record defined a macro (or undefined it: null), after `step` of its
    #include lines; a record's are a list, the last first */
@@ -433,6 +451,13 @@ struct PrefixState {
     pp::PermanentVector<pp::PrefixMacroRead> reads;
     /* the reads noted last, by a hash: most are of the same few again */
     pp::PrefixMacroRead recent[256];
+    /* the macro of the condition being evaluated, when its #if is of that
+       kind (PrefixMacroRead::defines_only); 0: none */
+    uint32_t condition_defines;
+    pp::PermanentVector<pp::PrefixDeclaredOnce> declared_once;
+    /* X while the condition of its #ifndef is evaluated, and until its
+       group's #define; 0: none */
+    uint32_t condition_declares, group_declares;
     uint32_t shown_count;
     /* from prefix_hide on: `reads` by reader, record i's from read_start[i]
        to read_start[i + 1] */
@@ -742,6 +767,10 @@ static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
 VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
 /* translation-unit.cpp: a shared prefix's records, while p->prefix is set */
 VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c);
+/* the condition of directive d of c's file is about to be evaluated; true:
+   its group is run whatever that gives (PrefixDeclaredOnce) */
+VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
+                            const pp::DirectiveSpan *d);
 VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
                           bool skipped);
 VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,

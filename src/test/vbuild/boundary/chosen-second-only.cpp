@@ -1,5 +1,5 @@
-// missed: chosen-second.h declares chosen_size itself here, and did not in
-// the file, where chosen-first.h had
+// shared: chosen-second.h declares chosen_size itself here; in the file
+// chosen-first.h had, and each declares it again
 #include <chosen-second.h>
 chosen_size second_only(Second<char> s)
 {

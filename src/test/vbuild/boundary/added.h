@@ -14,3 +14,4 @@ enum AddedListed {
 #undef ADDED_WIDTH
 #include "added-first.h"
 #include "added-second.h"
+#include "added-proto.h"

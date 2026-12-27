@@ -7,6 +7,7 @@
 #include <array>
 #include "common/hash-table.h"
 #include "pp-internal.h"
+#include "common/hash.h"
 #include "port/reserve.h"
 #include "common/fail.h"
 
@@ -630,8 +631,40 @@ static const pp::Macro *prefix_macro_now(const pp::Context *p, uint32_t id)
 static bool prefix_read_same(const pp::Context *p,
                              const pp::PrefixMacroRead &read)
 {
+    const pp::PrefixState *s = p->prefix;
     const pp::Macro *now = pp::prefix_macro_now(p, read.id);
 
+    /* its group ran in the record: so it does in the unit when the macro is
+       not defined; when it is, by a file whose same group ran */
+    if (read.declares_once) {
+        if (!now)
+            return true;
+        if (s->unit_macros[read.id >> 6] >> (read.id & 63) & 1)
+            return false;
+        for (const pp::PrefixDeclaredOnce &once : s->declared_once)
+            if (once.id == read.id)
+                return !once.otherwise && !now->builtin && once.macro &&
+                       pp::macro_is_same(now, once.macro);
+        return false;
+    }
+    /* not defined then, defined now, and all the condition decided was
+       whether the record defined it: the same if it defined it as it is
+       now (the lines run again define it the same, or are skipped) */
+    if (now && !read.macro && read.defines_only) {
+        bool defined = false;
+        for (uint32_t k = s->files[read.reader].macros; k;
+             k = s->effects[k - 1].next) {
+            const pp::PrefixMacroEffect &effect = s->effects[k - 1];
+
+            if (effect.id != read.id || effect.step != read.step)
+                continue;
+            if (!effect.macro || now->builtin || effect.macro->builtin ||
+                !pp::macro_is_same(now, effect.macro))
+                return false;
+            defined = true;
+        }
+        return defined;
+    }
     if (!now || !read.macro || now == read.macro)
         return now == read.macro;
     return !now->builtin && !read.macro->builtin &&
@@ -646,8 +679,9 @@ static void prefix_reads_hold(pp::Context *p, uint32_t i, uint32_t step)
 
     for (uint32_t k = s->read_start[i]; k < s->read_start[i + 1]; k++)
         if (s->reads[k].step == step && !s->misread &&
-            !pp::prefix_read_same(p, s->reads[k]))
+            !pp::prefix_read_same(p, s->reads[k])) {
             s->misread = s->reads[k].id;
+        }
 }
 
 /* what record i defined and undefined after `step` of its #include lines */
@@ -913,6 +947,16 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
     }
     if (!c)
         return;
+    for (pp::PrefixDeclaredOnce &once : s->declared_once) {
+        if (once.id != id)
+            continue;
+        if (s->group_declares == id && now)
+            once.macro = now;
+        else
+            once.otherwise = true;
+    }
+    if (s->group_declares == id)
+        s->group_declares = 0;
     uint32_t file = p->files[c->file_index].prefix_file;
     if (id >= s->definer.size()) {
         s->definer.resize(id + 1, 0);
@@ -935,6 +979,140 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
     s->files[file - 1].macros = s->effects.size();
     if (now)
         s->definer[id] = file;
+}
+
+/* the hash of the group of d, `#ifndef id`, when it is only typedefs of
+   names and one `#define id` outside any inner #if; 0: another group */
+static uint64_t prefix_declaring_group(const pp::PpContext *c,
+                                       const pp::DirectiveSpan *d, uint32_t id)
+{
+    const pp::DirectiveSpan *end = &c->skeleton->directives[d->next_in_group];
+    const pp::DirectiveSpan *line = d + 1;
+    uint64_t hash = 0;
+    uint32_t depth = 0, defines = 0, typedefs = 0;
+    bool within = false; /* a typedef */
+
+    if (end->kind != pp::PpDirectiveEndif)
+        return 0;
+    for (uint32_t k = d->end_token; k < end->hash_token; k++) {
+        const lex::Token *t = &c->lexed_tokens[k];
+
+        if (line < end && k == line->hash_token) {
+            if (within)
+                return 0;
+            switch (line->kind) {
+            case pp::PpDirectiveIf:
+            case pp::PpDirectiveIfdef:
+            case pp::PpDirectiveIfndef:
+                depth++;
+                break;
+            case pp::PpDirectiveElse:
+                break;
+            case pp::PpDirectiveEndif:
+                depth--;
+                break;
+            case pp::PpDirectiveDefine:
+                if (depth || line->end_token != k + 3 || t[2].id != id)
+                    return 0;
+                defines++;
+                break;
+            default:
+                return 0;
+            }
+            for (; k < line->end_token; k++) {
+                const lex::Token *word = &c->lexed_tokens[k];
+                if (word->kind == lex::LexTokenNumber)
+                    return 0;
+                hash = common::hash_combine(hash, word->kind ^
+                                                      uint64_t{word->id} << 8);
+            }
+            k--;
+            line++;
+            continue;
+        }
+        if (!within) {
+            if (t->kind != lex::LexTokenIdentifier || t->len != 7 ||
+                memcmp(c->source + t->off, "typedef", 7))
+                return 0;
+            within = true;
+            typedefs++;
+        } else if (t->kind == lex::LexTokenSemicolon) {
+            within = false;
+        } else if (t->kind != lex::LexTokenIdentifier &&
+                   t->kind != lex::LexTokenStar) {
+            return 0;
+        }
+        hash = common::hash_combine(hash, t->kind ^ uint64_t{t->id} << 8);
+    }
+    if (within || defines != 1 || !typedefs)
+        return 0;
+    return hash | 1;
+}
+
+/* d is an #ifndef of a PrefixDeclaredOnce, whose group is to be run */
+static bool prefix_declares_once(pp::Context *p, const pp::PpContext *c,
+                                 const pp::DirectiveSpan *d)
+{
+    pp::PrefixState *s = p->prefix;
+    const lex::Token *name = &c->lexed_tokens[d->hash_token + 2];
+
+    if (d->kind != pp::PpDirectiveIfndef || d->hash_token + 3 != d->end_token ||
+        !name->id || name->id == c->skeleton->guard_macro ||
+        !p->files[c->file_index].prefix_file)
+        return false;
+    uint64_t text = pp::prefix_declaring_group(c, d, name->id);
+    if (!text)
+        return false;
+    const pp::Macro *now = nullptr;
+    if (pp::MacroEntry e = pp::macro_table_get(p, name->id))
+        now = e.macro();
+    pp::PrefixDeclaredOnce *found = nullptr;
+    for (pp::PrefixDeclaredOnce &once : s->declared_once)
+        if (once.id == name->id)
+            found = &once;
+    if (!found) {
+        /* (defined by something else: its value is that one's) */
+        if (now || (name->id < s->touched.size() && s->touched[name->id]))
+            return false;
+        s->declared_once.push_back({.id = name->id,
+                                    .text = text,
+                                    .macro = nullptr,
+                                    .otherwise = false});
+    } else if (found->otherwise || found->text != text) {
+        return false;
+    }
+    s->condition_declares = s->group_declares = name->id;
+    return true;
+}
+
+VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
+                            const pp::DirectiveSpan *d)
+{
+    pp::PrefixState *s = p->prefix;
+    const pp::DirectiveSpan *end = &c->skeleton->directives[d->next_in_group];
+    uint32_t defined = 0;
+
+    s->condition_defines = 0;
+    if (s->hiding || end->kind != pp::PpDirectiveEndif)
+        return false;
+    if (pp::prefix_declares_once(p, c, d))
+        return true;
+    /* each line of the group a #define of one name, nothing between */
+    uint32_t at = d->end_token;
+    for (const pp::DirectiveSpan *line = d + 1; line < end; line++) {
+        const lex::Token *name = &c->lexed_tokens[line->hash_token + 2];
+
+        if (line->kind != pp::PpDirectiveDefine || line->hash_token != at ||
+            line->hash_token + 2 >= line->end_token ||
+            name->kind != lex::LexTokenIdentifier ||
+            (defined && name->id != defined))
+            return false;
+        defined = name->id;
+        at = line->end_token;
+    }
+    if (defined && at == end->hash_token)
+        s->condition_defines = defined;
+    return false;
 }
 
 /* the file being read reads macro id, which is `macro` (null: not defined):
@@ -966,10 +1144,14 @@ VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
                                 .id = id,
                                 .step = s->files[reader - 1].include_count,
                                 .definer = definer,
-                                .macro = macro};
+                                .macro = macro,
+                                .defines_only = s->condition_defines == id,
+                                .declares_once = s->condition_declares == id};
     pp::PrefixMacroRead *recent = &s->recent[(id * 31 + reader * 7) % 256];
     if (recent->reader == read.reader && recent->id == read.id &&
-        recent->step == read.step && recent->macro == read.macro)
+        recent->step == read.step && recent->macro == read.macro &&
+        recent->defines_only == read.defines_only &&
+        recent->declares_once == read.declares_once)
         return;
     *recent = read;
     s->reads.push_back(read);
@@ -988,6 +1170,7 @@ void prefix_track(pp::Context *p)
     p->prefix->before = decltype(p->prefix->before)(permanent);
     p->prefix->touched = decltype(p->prefix->touched)(permanent);
     p->prefix->reads = decltype(p->prefix->reads)(permanent);
+    p->prefix->declared_once = decltype(p->prefix->declared_once)(permanent);
     p->prefix->read_start = decltype(p->prefix->read_start)(permanent);
 }
 
