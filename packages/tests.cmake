@@ -26,11 +26,11 @@ if(VCPKG AND NOT MSVC)
   endfunction()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe and chromium test inside their install (the port runs the project's
+  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe, chromium and boost-tests test inside their install (the port runs the project's
   # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view;
   # chromium loads one in headless_shell)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium boost-tests)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   # Daniel Lemire's libraries (SIMD kernels chosen at run time), each built with its tests, which run in the install
@@ -42,6 +42,8 @@ if(VCPKG AND NOT MSVC)
   vcc_test_properties(packages.webkit-wpe.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 7200)
   # (39,000 steps, 4.3 hours on six processors)
   vcc_test_properties(packages.chromium.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
+  # (every Boost library's tests: 160 directories, hours on six processors)
+  vcc_test_properties(packages.boost-tests.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   vcc_test_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
