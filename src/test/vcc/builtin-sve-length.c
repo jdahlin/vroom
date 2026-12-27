@@ -1,4 +1,4 @@
-#if defined(__aarch64__)
+/* vcc-requires: cpu=aarch64 cpu-has=sve */
 #include <arm_sve.h>
 
 __attribute__((target("arch=armv8-a+sve"), noinline))
@@ -13,7 +13,3 @@ static int check(void)
 }
 
 int main(void) { return check(); }
-#else
-int main(void) { return 0; }
-#endif
-/*% skip when=os:darwin why=no Mac has SVE outside streaming mode */

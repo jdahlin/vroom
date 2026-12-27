@@ -1,4 +1,3 @@
-/*% xfail when=arch:aarch64 bug=A64-addc */
 /* { dg-do run } */
 /* { dg-options "-O2 -g" } */
 

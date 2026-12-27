@@ -341,8 +341,11 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         }
     }
 #ifdef VCC_RESDIR
-    /* hosted Linux: clang's resource headers, then glibc's (multiarch first) */
-    else if (job->hosted && !job->darwin && !job->no_standard_includes) {
+    /* hosted Linux, or a Linux target whose headers a --sysroot has: clang's resource headers, then glibc's
+       (multiarch first) */
+    else if ((job->hosted ||
+              (job->target_linux_gnu && job->sysroot && *job->sysroot)) &&
+             !job->darwin && !job->no_standard_includes) {
         auto *system = job->sysroot_directories;
         const char *sysroot = "";
 

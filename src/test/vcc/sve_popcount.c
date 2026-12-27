@@ -1,4 +1,4 @@
-/* vcc-requires: cpu=aarch64 */
+/* vcc-requires: cpu=aarch64 cpu-has=sve */
 /* vcc-flags: -O2 */
 /* SVE through vcc's arm_sve.h: PostgreSQL's pg_popcount_sve and its masked
  * variant (src/port/pg_popcount_aarch64.c), any vector length, against a
@@ -131,4 +131,3 @@ int main(void)
 	printf("bad %d\n", bad);
 	return bad != 0;
 }
-/*% skip when=os:darwin why=no Mac has SVE outside streaming mode */

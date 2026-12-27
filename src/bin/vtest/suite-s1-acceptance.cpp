@@ -1081,16 +1081,19 @@ int run_suite(const Host &h, const Options &o)
     collector.test("in-process-crash").uses({workspace});
     collector.test("build-crash").uses({workspace});
     collector.test("matrix-equal").uses({workspace});
-    /* the machine state and --program are the ELF loader's (TODO.md
-       T-darwin-vtest-program) */
+    /* the machine state and --program are the in-process ELF loader's (vtest.cpp's image_load:
+       x86-64 Linux only; TODO.md T-darwin-vtest-program) */
     const bool has_elf_loader = strcmp(h.os, "darwin") != 0;
-    if (has_elf_loader) {
+    if (has_elf_loader && !strcmp(h.cpu, "x86_64")) {
         collector.test("machine-state").uses({workspace});
         collector.test("program-modes").uses({workspace});
+    } else {
+        collector.drop("machine-state: no in-process loader for this host");
+        collector.drop("program-modes: no in-process loader for this host");
+    }
+    if (has_elf_loader) {
         collector.test("require-process").uses({workspace});
     } else {
-        collector.drop("machine-state: the ELF loader's");
-        collector.drop("program-modes: the ELF loader's");
         collector.drop("require-process: the ELF loader's");
     }
     collector.test("named-runs").uses({workspace});

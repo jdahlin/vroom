@@ -108,9 +108,11 @@ struct Run {
 };
 
 struct Sema2Suite {
-    char *tests = nullptr;    /* clang/test */
-    char *root = nullptr;     /* the checkout */
-    char *resource = nullptr; /* clang's include directory */
+    char *tests = nullptr;     /* clang/test */
+    char *root = nullptr;      /* the checkout */
+    char *resource = nullptr;  /* clang's include directory */
+    char *multiarch = nullptr; /* the host's C library headers for its CPU */
+    bool other_linux_host = false; /* a Linux host that is not x86-64 */
     common::vector<Run> runs;
     common::vector<char *> dropped; /* "test: why" */
 };
@@ -179,12 +181,27 @@ common::vector<char *> run_options(const Run &r)
         *end = ' ';
         p = end;
     }
+    /* (the other runs are recorded for x86-64 Linux) */
+    const bool foreign = suite.other_linux_host && !r.arm64;
+    if (foreign)
+        args.push_back(text_dup("--target=x86_64-linux-gnu"));
     if (r.arm64) {
         args.push_back(text_dup("--target=aarch64-linux-gnu"));
+        /* (recorded without a C library: an arm64 host has one) */
+        args.push_back(text_dup("-nostdinc"));
+    }
+    if (r.arm64 || foreign) {
         if (suite.resource) {
             args.push_back(text_dup("-isystem"));
             args.push_back(suite.resource);
         }
+        /* (what the tests include of the C library says the same for both) */
+        if (foreign)
+            for (char *directory :
+                 {suite.multiarch, text_dup("/usr/include")}) {
+                args.push_back(text_dup("-isystem"));
+                args.push_back(directory);
+            }
     }
     return args;
 }
@@ -668,6 +685,9 @@ bool runs_load(const Host &h)
     suite.tests =
         text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
     suite.resource = clang_resource_find();
+    suite.other_linux_host =
+        !strcmp(h.os, "linux") && strcmp(h.cpu, "x86_64") != 0;
+    suite.multiarch = text_format("/usr/include/%s-linux-gnu", h.cpu);
     struct stat st = {};
     if (stat(suite.tests, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
