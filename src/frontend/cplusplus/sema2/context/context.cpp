@@ -345,7 +345,7 @@ Expression::Expression(const ExpressionNode *made)
 /* [expr.call]/14: "A function call is an lvalue if the result type is an
    lvalue reference type or an rvalue reference to function type, an
    xvalue if the result type is an rvalue reference to object type, and a
-   prvalue otherwise" (no function type is referred to yet), the type
+   prvalue otherwise", the type
    adjusted to T ([expr.type]/1); [expr.type]/2: "If a prvalue initially
    has the type cv T, where T is a cv-unqualified non-class, non-array
    type, the type of the expression is adjusted to T" (a class's cv
@@ -355,7 +355,7 @@ void ExpressionNode::returns(Type result)
     ValueCategory category = ValueCategory::Prvalue;
     if (auto reference = result.as_reference()) {
         category = ValueCategory::Xvalue;
-        if (reference->is_lvalue())
+        if (reference->is_lvalue() || reference->referred().as_function_type())
             category = ValueCategory::Lvalue;
         result = reference->referred();
     } else if (!result.as_class() && !result.as_array()) {

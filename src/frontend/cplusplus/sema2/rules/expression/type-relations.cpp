@@ -35,7 +35,7 @@ Expression declared_value(Context &context, Location at, Type t)
 {
     ValueCategory category = ValueCategory::Xvalue;
     if (auto reference = t.as_reference()) {
-        if (reference->is_lvalue())
+        if (reference->is_lvalue() || reference->referred().as_function_type())
             category = ValueCategory::Lvalue;
         t = reference->referred();
     } else if (t.as_function_type()) {
