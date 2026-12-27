@@ -14,6 +14,7 @@
 #include <bit>
 #include <stdlib.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/leb128.h"
 #include "../../arch/wasm/as/was.h"
 
@@ -402,16 +403,13 @@ void field_store(uint8_t *p, FixupKind kind, uint64_t value)
         p[0] = static_cast<uint8_t>(value);
         break;
     case FixupKind::Data2:
-        for (int i = 0; i < 2; i++)
-            p[i] = static_cast<uint8_t>(value >> (8 * i));
+        common::bytes_store(p, value, 2);
         break;
     case FixupKind::Data4:
-        for (int i = 0; i < 4; i++)
-            p[i] = static_cast<uint8_t>(value >> (8 * i));
+        common::bytes_store(p, value, 4);
         break;
     case FixupKind::Data8:
-        for (int i = 0; i < 8; i++)
-            p[i] = static_cast<uint8_t>(value >> (8 * i));
+        common::bytes_store(p, value, 8);
         break;
     }
 }

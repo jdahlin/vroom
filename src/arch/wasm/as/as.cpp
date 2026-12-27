@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/leb128.h"
 #include "was.h"
 
@@ -747,8 +748,7 @@ static bool data_values(Parser *parser, Cursor *c, uint32_t size)
         if (e.a == none && e.b == none) {
             auto v = static_cast<uint64_t>(e.constant);
             std::array<uint8_t, 8> bytes = {};
-            for (uint32_t i = 0; i < size; i++)
-                bytes[i] = static_cast<uint8_t>(v >> (8 * i));
+            common::bytes_store(bytes.data(), v, static_cast<int>(size));
             bytes_emit(parser, bytes.data(), size);
             continue;
         }
@@ -875,9 +875,7 @@ static bool data_fill(Parser *parser, Cursor *c, bool sized)
         size.constant < 0 || size.constant > 8)
         return error(m, "invalid fill");
     std::array<uint8_t, 8> bytes = {};
-    for (uint32_t i = 0; i < 8; i++)
-        bytes[i] = static_cast<uint8_t>(static_cast<uint64_t>(value.constant) >>
-                                        (8 * i));
+    common::bytes_store(bytes.data(), static_cast<uint64_t>(value.constant), 8);
     for (int64_t i = 0; i < count.constant; i++)
         bytes_emit(parser, bytes.data(), static_cast<size_t>(size.constant));
     return statement_end(m, c);
