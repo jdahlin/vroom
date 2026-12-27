@@ -824,7 +824,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     unit.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     unit.object_text = getenv("VCC_OBJ_TEXT") != nullptr;
     /* -g: the line table is the assembler's, from the printer's .loc */
-    if (o->debug && !CODEGEN_IS_DARWIN(c) && !CODEGEN_IS_X64(c))
+    if (o->debug && !CODEGEN_IS_X64(c))
         unit.object_text = true;
     /* unwind tables: .eh_frame is the assembler's, from the printer's .cfi_* */
     if (o->cfi && !CODEGEN_IS_X64(c))
@@ -945,7 +945,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                   "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
-    bool dbg = o->debug && !CODEGEN_IS_DARWIN(c);
+    bool dbg = o->debug;
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */

@@ -67,6 +67,13 @@ static void dt_section(common::Buffer *b, const char *p, const char *e)
             common::buffer_string_append(b, entry.elf);
             return;
         }
+    if (static_cast<size_t>(q - p) > 10 && !memcmp(p, "__DWARF,__", 10)) {
+        /* __DWARF,__debug_NAME -> .debug_NAME */
+        common::buffer_string_append(b, "\t.section\t.");
+        common::buffer_append(b, p + 10, static_cast<size_t>(q - p - 10));
+        common::buffer_string_append(b, ",\"\",@progbits\n");
+        return;
+    }
     /* section("seg,sect") as the attribute gave it; flags from the segment and type
 	 * (the Mach-O writer gives each such name its own section) */
     {

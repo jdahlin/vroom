@@ -126,6 +126,15 @@ static void a64_darwin_section_translate(common::Buffer *o, const char *p,
     } else if (a64_darwin_text_starts_with(p, e, ".init_array")) {
         common::vtext_string_append(
             o, "\t.section\t__DATA,__mod_init_func,mod_init_funcs\n");
+    } else if (a64_darwin_text_starts_with(p, e, ".debug_")) {
+        const char *q = static_cast<const char *>(
+            memchr(p, ',', static_cast<size_t>(e - p)));
+        if (!q)
+            q = e;
+        common::vtext_string_append(o, "\t.section\t__DWARF,__");
+        common::vtext_append(
+            o, p + 1, std::min(static_cast<size_t>(q - p - 1), size_t{14}));
+        common::vtext_string_append(o, ",regular,debug\n");
     } else if (a64_darwin_text_starts_with(p, e, ".fini_array")) {
         common::vtext_string_append(
             o, "\t.section\t__DATA,__mod_term_func,mod_term_funcs\n");

@@ -10,7 +10,8 @@
  *             several ELF sections may share one Mach-O section.  A name
  *             "seg,sect[,type[,attr+attr]]" (section("...") on Darwin) is
  *             a section of its own with that type and those attributes.
- *             Non-allocated sections are dropped.
+ *             .debug_NAME becomes __DWARF,__debug_NAME; other non-allocated
+ *             sections are dropped.
  *   symbols   names are written as they are (the code generator adds
  *             the '_'); .L temporaries that a relocation needs become
  *             local 'l' symbols.  Order: locals, external definitions,
@@ -326,9 +327,29 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
     return k;
 }
 
+/* .debug_NAME: __DWARF,__debug_NAME, cut to the 16 characters a name has
+   (DWARF5 7.4 and LLVM: __debug_str_offs) */
+static int debug_section_map(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
+{
+    std::array<char, 64> name{};
+    int length =
+        snprintf(name.data(), name.size(), "__DWARF,__%.*s",
+                 static_cast<int>(std::min(se->len - 1, 14u)), se->name + 1);
+    length +=
+        snprintf(name.data() + length,
+                 name.size() - static_cast<size_t>(length), ",regular,debug");
+    obj::ElfSec named = *se;
+    named.name = name.data();
+    named.len = static_cast<uint32_t>(length);
+    return user_sec(o, m, &named);
+}
+
 static int sec_map(obj::ElfObj *o, Mo *m, uint32_t s)
 {
     obj::ElfSec *se = obj::elf_sec(o, s);
+    if (!(se->flags & obj::ShfAlloc) && se->len > 7 &&
+        !memcmp(se->name, ".debug_", 7))
+        return debug_section_map(o, m, se);
     if (!(se->flags & obj::ShfAlloc))
         return -1;
     int u = user_sec(o, m, se);
@@ -545,6 +566,13 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         }
         bool one_section =
             a && defined(a) && sym_msec(o, m, a) == sym_msec(o, m, b);
+        /* (debug information is of this object alone: nothing in it moves) */
+        if (one_section && !strcmp(m->seg[ms], "__DWARF")) {
+            obj::elf_patch(o, x,
+                           static_cast<int64_t>(sym_addr(o, m, a)) -
+                               static_cast<int64_t>(sym_addr(o, m, b)) + c);
+            return;
+        }
         bool one_atom =
             one_section && (in_atom_of(o, m, a, sym_addr(o, m, a),
                                        sym_msec(o, m, b), sym_addr(o, m, b)) ||
@@ -672,9 +700,19 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         return;
     case RAarch64Abs64:
     case RAarch64Abs32:
-        if (defined(a) && !strcmp(m->seg[ms], "__LD")) {
-            /* compact unwind information is of this very definition, not of the
-               one the linker picks for the name: by its address */
+        if (defined(a) && sym_msec(o, m, a) >= 0 &&
+            !strcmp(m->seg[ms], "__DWARF") &&
+            !strcmp(m->seg[sym_msec(o, m, a)], "__DWARF")) {
+            /* an offset in another section of the debug information */
+            auto of = static_cast<size_t>(sym_msec(o, m, a));
+            obj::elf_patch(o, x, s + c - static_cast<int64_t>(m->maddr[of]));
+            return;
+        }
+        if (defined(a) && t == RAarch64Abs64 &&
+            (!strcmp(m->seg[ms], "__LD") || !strcmp(m->seg[ms], "__DWARF"))) {
+            /* compact unwind and debug information are of this very
+               definition, not of the one the linker picks for the name: by
+               its address */
             int own = sym_msec(o, m, a);
             addrel(o, m, ms, raddr, m->midx[own], 0, 3, 0,
                    obj::Arm64RelocUnsigned);
