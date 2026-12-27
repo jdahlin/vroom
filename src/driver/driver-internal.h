@@ -129,7 +129,7 @@ struct Job {
     bool target_without_code; /* ... and vcc generates no code for it */
     InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories
-        [4]
+        [5]
         [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
