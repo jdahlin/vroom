@@ -388,7 +388,7 @@ void dead_remove(State *state, bool conversions_only)
                                ~(vir::VirEffectUf | vir::VirEffectF))) !=
                         vir::VirEffectP ||
                     op == vir::Op::Bparam || op == vir::Op::Param) &&
-                   !vir::division_is_pure(f, f->insns[q])) {
+                   !vir::pure_where_defined(f, f->insns[q])) {
             continue;
         }
         vir::OperandIterator it;

@@ -3,7 +3,9 @@
  * `for (i = 0; i < n; ++i);`, a sum nothing reads.  The header branches to the loop's exit
  * instead, and canon drops what is no longer reached.  A value read after the loop is computed
  * first when the loop counts in steps of one to its bound and the value grows by the same
- * amount each round (`for (...) s += 3;`), as clang's indvars.
+ * amount each round (`for (...) s += 3;`), as clang's indvars.  The amount may be computed in the
+ * loop from what does not change there: the rounds of an inner loop that went
+ * (Shootout/nestedloop).
  *
  * A loop here has one back edge and no cycle inside (an inner loop goes first, then the outer
  * one).  It ends: either the back edge is marked finite (the source's language lets a loop
@@ -27,6 +29,10 @@ constexpr uint32_t NONE = VIR_BLOCK_NONE;
 constexpr uint32_t LOOP_BLOCKS = 64;
 /* header parameters read after the loop, whose final values are computed */
 constexpr uint32_t FINALS = 16;
+
+/* instructions an amount that is computed in the loop may take, and how deep they may read
+   each other */
+constexpr uint32_t ADDEND_INSTRUCTIONS = 16, ADDEND_DEPTH = 8;
 
 /* a block's state in Loop::mark */
 constexpr uint32_t OUTSIDE = 0, INSIDE = 1, ON_PATH = 2, DONE = 3;
@@ -311,9 +317,61 @@ bool loop_ends(const vir::Function *f, const Loop *loop)
     return false;
 }
 
+/* the number of instructions of the loop that v takes, which computes the same every round;
+   above ADDEND_INSTRUCTIONS when it does not, or may not run where the loop would not have */
+uint32_t unchanging_size(vir::Function *f, const Loop *loop, uint32_t v,
+                         uint32_t depth)
+{
+    constexpr uint32_t none = ADDEND_INSTRUCTIONS + 1;
+    if (!in_loop(f, loop, v))
+        return 0;
+    vir::Insn &in = f->insns[v];
+    const uint32_t effects =
+        vir::opcode_info(in.op).effects &
+        ~static_cast<uint32_t>(vir::VirEffectUf | vir::VirEffectF);
+
+    if (!depth || effects != vir::VirEffectP || in.op == vir::Op::Bparam ||
+        (in.type != vir::Type::I32 && in.type != vir::Type::I64))
+        return none;
+    vir::OperandIterator it = {};
+    uint32_t size = 1;
+
+    vir::operand_iterator_init(&it, f, &in, false);
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
+        if (o != &in.a && o != &in.b && o != &in.c)
+            return none;
+        size += unchanging_size(f, loop, *o, depth - 1);
+        if (size >= none)
+            return none;
+    }
+    return size;
+}
+
+/* v, whose unchanging_size is small enough, computed at the end of the open block; header: the
+   loop's as it was, which the edit has started again */
+uint32_t unchanging_emit(vir::Editor &ed, const Loop *loop,
+                         const vir::Block &header, uint32_t v, uint32_t at)
+{
+    vir::Function *f = ed.f;
+    const bool in_header =
+        v >= header.first && v < header.first + header.insn_count;
+    if (!in_header && !in_loop(f, loop, v))
+        return v;
+    vir::Insn made = f->insns[v];
+    const vir::OpcodeInfo &info = vir::opcode_info(made.op);
+    vir::OperandIterator it = {};
+
+    vir::operand_iterator_init(&it, f, &made, false);
+    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+        *o = unchanging_emit(ed, loop, header, *o, at);
+    /* (it runs now also when the loop would not) */
+    if (info.effects & vir::VirEffectUf)
+        made.flags &= static_cast<uint16_t>(~info.flags_mask);
+    return ed.insert(made, at);
+}
+
 /* what the latch adds to header parameter i each round, when it is the same every round */
-bool round_addend(const vir::Function *f, const Loop *loop, uint32_t i,
-                  Final *out)
+bool round_addend(vir::Function *f, const Loop *loop, uint32_t i, Final *out)
 {
     uint32_t p = f->blocks[loop->header].first + i;
     const vir::Insn &latch = f->insns[vir::block_terminator(f, loop->latch)];
@@ -325,7 +383,7 @@ bool round_addend(const vir::Function *f, const Loop *loop, uint32_t i,
 
     if ((type != vir::Type::I32 && type != vir::Type::I64) ||
         (next.op != vir::Op::Add && next.op != vir::Op::Sub) || next.a != p ||
-        in_loop(f, loop, next.b))
+        unchanging_size(f, loop, next.b, ADDEND_DEPTH) > ADDEND_INSTRUCTIONS)
         return false;
     out->addend = next.b;
     out->subtracts = next.op == vir::Op::Sub;
@@ -427,8 +485,10 @@ void finals_emit(vir::Editor &ed, const Loop *loop, const vir::Block &header,
                 ed.insert(instruction(vir::Op::Ext, type, rounds, 0, 0, 2), at);
         else if (type != wide)
             times = ed.insert(instruction(vir::Op::Trunc, type, rounds), at);
+        const uint32_t addend =
+            unchanging_emit(ed, loop, header, last.addend, at);
         uint32_t total =
-            ed.insert(instruction(vir::Op::Mul, type, times, last.addend), at);
+            ed.insert(instruction(vir::Op::Mul, type, times, addend), at);
         vir::Op op = vir::Op::Add;
 
         if (last.subtracts)
@@ -526,6 +586,9 @@ bool delete_loops_run(vir::Function *f, vir::PassContext *ctx)
     while (delete_one(f)) {
         ctx->changes++;
         changed = true;
+        /* (the loop around it reads its sum through the header's parameters, which one edge
+           gives their values now) */
+        parameters_trivial_remove(f, ctx);
     }
     return changed;
 }

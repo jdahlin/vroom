@@ -191,6 +191,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagBelowO2 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("address-sink", 12)}, /* vir/pass/address-sink.cpp */
+    /* memory only written and freed goes, before the loop that did no more
+       (vir/pass/unused-allocations.cpp) */
+    {.name = "unused-allocations",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("unused-allocations", 18)},
     /* a loop that ends, has no effect and computes nothing read after it goes
        (vir/pass/delete-loops.cpp); before the loop passes, which would work on it */
     {.name = "delete-loops",
@@ -226,6 +232,16 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a loop whose result nothing reads once the calls are inlined and simplified, and the memory
+       that it alone read (Misc/lowercase) */
+    {.name = "delete-loops-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("delete-loops", 12)},
+    {.name = "unused-allocations-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("unused-allocations", 18)},
     /* a number behind `n == 5` is 5: behind the simplifier, which folded the 5, and in front of
        unroll-branches-again, whose loops then have a known count (vir/pass/tested-values.cpp) */
     {.name = "tested-values",
@@ -664,6 +680,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("dead-params", 11)},
+    /* the counters that are left and still extended each round (vir/pass/widen-counters.cpp); arm64's
+       addresses extend an index themselves */
+    {.name = "widen-counters",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("widen-counters", 14)},
     /* the symbols the byte offsets read, made once in front of the loop */
     {.name = "hoist-loop-constants-again",
      .run = nullptr,
@@ -813,6 +835,12 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("demanded-bytes",
                            14)}, /* vir/pass/demanded-bytes.cpp */
+    /* what the rows above left unread, which the lowering would make: the compare of a loop's entry
+       that rotate-loops decided, an advance whose parameter went (vir/dead-values.cpp) */
+    {.name = "dead-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("dead-values", 11)},
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,

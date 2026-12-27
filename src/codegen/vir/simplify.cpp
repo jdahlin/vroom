@@ -86,6 +86,12 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "malloc";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "memcpy"))
         return "memcpy";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "memset"))
+        return "memset";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "calloc"))
+        return "calloc";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "free"))
+        return "free";
     return nullptr;
 }
 
@@ -149,6 +155,12 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Malloc;
     if (name && !strcmp(name, "memcpy"))
         return vir::LibraryFunction::Memcpy;
+    if (name && !strcmp(name, "memset"))
+        return vir::LibraryFunction::Memset;
+    if (name && !strcmp(name, "calloc"))
+        return vir::LibraryFunction::Calloc;
+    if (name && !strcmp(name, "free"))
+        return vir::LibraryFunction::Free;
     if (name) {
         const vir::MathFunction *m =
             vir::math_function_find(name, strlen(name));

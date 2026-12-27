@@ -33,7 +33,8 @@ constexpr int UNITS_MOST =
 constexpr const char *O2_ORDER =
     "canon,tail-recursion,slot-copies,promote,trivial,math-calls,slot-"
     "forwarding,dead-stores,"
-    "fold-constants,address-sink,delete-loops,unroll,unroll-branches,simplify,"
+    "fold-constants,address-sink,unused-allocations,delete-loops,unroll,unroll-"
+    "branches,simplify,"
     "loop-entry-fold,simplify,tested-values,unroll-branches,simplify,join-"
     "blocks,slot-copies,aggregate-copy,vector-constants,vector-elements,slot-"
     "address-loads,slot-forwarding,dead-stores,overwritten-stores,slot-copies,"
@@ -47,24 +48,26 @@ constexpr const char *O2_ORDER =
     "merge-stores,pair-stores,overwritten-stores,factor-sums,simplify,lane-"
     "moves,lane-division,address-clone,row-offsets,address-offsets,carry-"
     "placement,hoist-loop-loads,hoist-loop-values,wide-stores,pointer-"
-    "inductions,loop-bases,induction-offsets,dead-params,hoist-loop-constants,"
+    "inductions,loop-bases,induction-offsets,dead-params,widen-counters,hoist-"
+    "loop-constants,"
     "unroll-two,unroll-counted,address-offsets,hoist-loop-addresses,hoist-loop-"
     "loads,rotate-loops,hoist-loop-loads,hoist-loop-values,loop-carried-loads,"
     "count-down,address-sink,step-compare,increment-sink,float-extremes,pair-"
     "compares,branch-sink,load-sink,rotate-form,wide-products,compact,"
-    "redundant-extensions,demanded-bytes,cold-blocks";
+    "redundant-extensions,demanded-bytes,dead-values,cold-blocks";
 
 /* passes of the registry that these functions do not test */
 struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 3> unreached = {{
+constexpr std::array<Unreached, 4> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
+    {.pass = "unused-allocations", .why = "no function allocates memory"},
 }};
 
 bool is_unreached(std::string_view pass)

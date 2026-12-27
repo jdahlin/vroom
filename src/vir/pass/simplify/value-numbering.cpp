@@ -742,7 +742,7 @@ Step insn_number(State *state, uint32_t q)
                     vir::VirEffectP &&
                 op != vir::Op::Bparam && op != vir::Op::Param &&
                 op != vir::Op::Proj) ||
-               vir::division_is_pure(f, f->insns[q])) {
+               vir::pure_where_defined(f, f->insns[q])) {
         key = pure_key(state, q);
     } else {
         return Step::Next;

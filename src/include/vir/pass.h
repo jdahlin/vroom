@@ -33,6 +33,12 @@ enum class LibraryFunction : uint8_t {
     Strcmp,
     Malloc,
     Memcpy,
+    Memset,
+    Calloc,
+    Free,
+    /* called by a new- or delete-expression (no call of the program's own: C++ [expr.new]/13) */
+    OperatorNew,
+    OperatorDelete,
     Sqrt,
     Sqrtf,
     Fmin,
@@ -176,9 +182,12 @@ bool value_removable(const vir::Function *f, uint32_t v);
  * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
  * number of instructions dropped (0 also when canon failed). */
 uint32_t dead_values_remove(vir::Function *f);
-/* in is a division or a remainder by a constant that is not 0: it cannot fail, and may be reused
-   or left out as a pure instruction */
-bool division_is_pure(const vir::Function *f, const vir::Insn &in);
+/* ... as a pass: what those that change operands or parameters left */
+bool dead_values_run(vir::Function *f, vir::PassContext *ctx);
+/* in makes a value and has no effect but to be undefined for some operands (a division, a
+   conversion of a floating-point value to an integer): one whose value a dominating one has, or
+   that nothing uses, may go as a pure instruction may.  It is not one to execute earlier. */
+bool pure_where_defined(const vir::Function *f, const vir::Insn &in);
 
 /* Known bits (known-bits.cpp): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
@@ -238,6 +247,8 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool count_down_run(vir::Function *f, vir::PassContext *ctx);
 /* a value that only one way out of a branch reads, made on that way */
 bool branch_sink_run(vir::Function *f, vir::PassContext *ctx);
+/* an int counter that its loop extends to index with counts in 64 bits (vir/pass/widen-counters.cpp) */
+bool widen_counters_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
@@ -262,6 +273,8 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* sqrt, fmin, fmax and fabs of the C library computed in place (vir/pass/math-calls.cpp) */
 bool math_calls_run(vir::Function *f, vir::PassContext *ctx);
+/* memory that is only written and freed is not allocated (vir/pass/unused-allocations.cpp) */
+bool unused_allocations_run(vir::Function *f, vir::PassContext *ctx);
 /* stores side by side of constants or of one value are one store; the second: of private slots
    alone (vir/pass/merge-stores.cpp) */
 bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);
