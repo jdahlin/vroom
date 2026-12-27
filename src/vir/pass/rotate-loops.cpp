@@ -464,6 +464,10 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
             continue; /* (the map) */
         if (r.guards && home == r.header)
             continue;
+        if (home == r.header) {
+            d.value = last.of(d.value); /* (the test is behind its value) */
+            continue;
+        }
         d.constant = vir::Insn{};
         if (home < blocks && home != r.header && loop.dominates(r.exit, home) &&
             at < r.in_exit.count) {
