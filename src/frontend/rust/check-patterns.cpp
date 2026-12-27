@@ -13,11 +13,12 @@ namespace rust
    variable of that same call, or one in scope where the macro is defined */
 Local *Checker::find_local(Name name, uint32_t expansion) const
 {
+    expansion = unit.site(expansion);
     for (size_t i = scope.size(); i > 0; i--) {
         Local *local = scope[i - 1];
         if (local->macro) {
             if (expansion && unit.expansions[expansion].macro == local->macro)
-                expansion = unit.expansions[expansion].outside;
+                expansion = unit.site(unit.expansions[expansion].outside);
         } else if (local->block) {
             const Definitions *d = unit.definitions(local->block, name);
             if (d && d->has(Namespace::Value))
@@ -285,9 +286,9 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     if (p->binds_reference)
         type = types.reference(type, is_mutable);
     Local *same = nullptr;
+    const uint32_t site = unit.site(p->name_at.expansion);
     for (size_t i = pattern_scope; i < scope.size(); i++)
-        if (scope[i]->name == p->name &&
-            scope[i]->expansion == p->name_at.expansion)
+        if (scope[i]->name == p->name && scope[i]->expansion == site)
             same = scope[i];
     if (same && in_alternative) {
         p->local = same;
@@ -303,7 +304,7 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local = unit.pool.make<Local>();
     p->local->name = p->name;
     p->local->at = p->at;
-    p->local->expansion = p->name_at.expansion;
+    p->local->expansion = site;
     p->local->is_mutable = p->is_mutable;
     p->local->type = type;
     p->local->closure = closure;

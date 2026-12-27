@@ -376,6 +376,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
+    o.is_macros = job->rust_macros;
     o.is_test = job->rust_test;
     o.panic_aborts = job->rust_panic_aborts;
     o.has_debug_assertions = !co.opt;

@@ -33,7 +33,11 @@ struct SourceText {
 /* reference.names.namespaces */
 enum class Namespace : uint8_t { Type, Value };
 
+/* a!(), #[a], #[derive(a)] */
+enum class MacroUse : uint8_t { Call, Attribute, Derive };
+
 struct Import;
+struct MacroProgram;
 
 /* how a module has one of its names */
 struct Binding {
@@ -136,6 +140,11 @@ struct Expansion {
     const MacroRules *macro = nullptr;
     uint32_t outside = 0;
     Location call;
+    /* its names are looked up where the macro is written: a `macro`'s, and a
+       program's of Span::def_site() */
+    bool is_opaque = false;
+    /* ... where the call is: a program's of Span::call_site() */
+    bool is_transparent = false;
 };
 
 /* a macro called by its name alone, or by a path, looked at again when all is
@@ -157,6 +166,14 @@ struct Definer {
 
 /* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says
    which of its items the language means */
+struct MacroFunction { /* reference.procedural-macros */
+    MacroUse use = MacroUse::Call;
+    Name name; /* the function's, or the trait's that a derive is for */
+    List<Name> helpers; /* #[proc_macro_derive(A, attributes(b, c))] */
+    const Function *function = nullptr;
+    List<Name> allowed; /* #[allow_internal_unstable(a, b)] */
+};
+
 struct LangItem {
     Name name;
     Trait *trait = nullptr;
@@ -189,6 +206,7 @@ class Unit
     bool has_debug_assertions = false, checks_overflow = false;
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
+    OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
     bool checks_contracts = false;
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */
@@ -215,6 +233,8 @@ class Unit
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    /* those of a crate of procedural macros */
+    OwnedArray<MacroFunction> macro_functions;
     void add(Module *m);
     void add(Import *i);
     OwnedArray<LangItem> lang_items;
@@ -264,6 +284,8 @@ class Unit
     OwnedArray<FoundLint> found_lints;
     VFORMAT(4, 5)
     void lint(Lint lint, Location at, const char *format, ...);
+    /* what a procedural macro says */
+    void warn(Location at, std::string_view message);
     LintLevel level_of(Lint lint, Location at) const;
     bool is_of_library(Location at) const;
     /* once all is checked: those that are errors here */
@@ -298,7 +320,8 @@ class Unit
     /* #![no_main] */
     bool no_main = false;
     bool is_library = false;
-    bool is_test = false; /* --test */
+    bool is_macros = false; /* --crate-type=proc-macro (macro-program.h) */
+    bool is_test = false;   /* --test */
     /* an object is made of it: rustc says of some errors that they are only
        those of a build, not of `cargo check` */
     bool is_built = false;
@@ -343,10 +366,13 @@ class Unit
         return !first_source || at.at < sources[first_source].base;
     }
     Place place_of(Location at);
+    const SourceText *place_of_source(Location at) const;
     /* a token as it is written */
     std::string_view text_at(const Token &token) const;
     /* that of the crate which wrote what is at `at`, in a file of `in`: a
        macro's text is of the macro's crate */
+    /* the expansion whose names those of `expansion` are; 0: the source's */
+    uint32_t site(uint32_t expansion) const;
     uint32_t edition_at(Location at, const Module &in) const;
     /* the call in the crate's own text that led to what is at `at` */
     Location outermost_call(Location at) const;
@@ -382,7 +408,8 @@ class Unit
     /* while it is not 0, errors are not reported: what is looked at was
        looked at before */
     uint32_t quiet = 0;
-    uint32_t hushed = 0; /* the errors that were not said for that */
+    uint32_t hushed = 0;          /* the errors that were not said for that */
+    Name *first_hushed = nullptr; /* what the first said, if it is asked for */
     /* to know, by what it was before, whether something had an error */
     [[nodiscard]] uint32_t failures() const
     {
@@ -394,7 +421,6 @@ class Unit
     bool is_first(Location at, const char *code);
 
   private:
-    const SourceText *place_of_source(Location at) const;
     bool written_level(Lint lint, Location at, LintLevel &level) const;
 
     void report(Location at, const char *code, const char *format,
@@ -455,6 +481,8 @@ bool is_keyword(Name name);
 struct Tokenizing {
     uint32_t edition = 2024;
     bool may_have_frontmatter = true;
+    /* a comment that documents is #[doc = "..."], not only in a macro's call */
+    bool keeps_documentation = false;
 };
 void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
               const Tokenizing &how = {});

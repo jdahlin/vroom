@@ -23,6 +23,10 @@
  * rust-depfile: -MD of the run programs that have modules, and other crates,
  * in files of their own writes src/test/rust/NAME.d.  And two objects that each
  * have the same --extern crate link.
+ *
+ * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
+ * and what they make is looked at as the constants of uses.rs are evaluated.
+ * It needs the library of 1.97 (--sysroot=DIR among the --vflags).
  */
 #include <array>
 #include <stdlib.h>
@@ -186,6 +190,40 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
     free(dir);
 }
 
+void collect_rust_macros(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust/macros", h.source_root);
+    Collector collector;
+    const char *sysroot = nullptr;
+    for (char *flag : o.vflags)
+        if (!strncmp(flag, "--sysroot=", strlen("--sysroot=")))
+            sysroot = flag;
+    if (!sysroot ||
+        access(text_format("%s/lib/rustlib/src/rust/library/vendor/"
+                           "hashbrown-0.17.1/src/lib.rs",
+                           sysroot + strlen("--sysroot=")),
+               R_OK)) {
+        collector.drop(text_dup("makers: needs the library of 1.97"));
+    } else {
+        Test &test = collector.test("makers")
+                         .source(text_format("%s/uses.rs", dir))
+                         .directory(dir);
+        test.probe({.argv = {"v++", o.level, sysroot, "--edition=2018",
+                             "--crate-type=proc-macro", "makers.rs", "-o",
+                             "@OBJECT@"},
+                    .expectation = "",
+                    .checks = check_silent,
+                    .link = true});
+        test.probe({.argv = {"v++", o.level, sysroot, "--edition=2024", "-c",
+                             "uses.rs", "-o", "@ALT_OBJECT@", "--extern",
+                             "makers=@OBJECT@", "--extern-edition",
+                             "makers=2018"},
+                    .expectation = "",
+                    .checks = check_silent});
+    }
+    collector_cases("rust-macros", collector, h, o, out);
+}
+
 Suite run_suite = {.name = "rust-run",
                    .covers = "src/frontend/rust src/test/rust/run",
                    .about = "Rust programs, built and run (src/test/rust/run)",
@@ -208,6 +246,14 @@ Suite depfile_suite = {.name = "rust-depfile",
                        .collect = collect_rust_depfile,
                        .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);
+
+Suite macros_suite = {.name = "rust-macros",
+                      .covers = "src/frontend/rust src/test/rust/macros",
+                      .about = "procedural macros of Rust, made and used "
+                               "(src/test/rust/macros)",
+                      .collect = collect_rust_macros,
+                      .snapshot = true};
+SuiteRegistration macros_registration(&macros_suite);
 
 } // namespace
 

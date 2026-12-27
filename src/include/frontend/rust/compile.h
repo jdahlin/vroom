@@ -52,6 +52,9 @@ struct CompileOptions {
     std::string_view externals;
     /* --crate-type=lib: `main` is not looked for */
     bool is_library = false;
+    /* --crate-type=proc-macro: a program that expands the crate's macros for a
+       compiler */
+    bool is_macros = false;
     /* --test: a program that runs the crate's #[test] functions */
     bool is_test = false;
     bool panic_aborts = false; /* -Cpanic=abort */

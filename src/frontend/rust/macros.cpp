@@ -88,107 +88,6 @@ bool same_token(const Unit &unit, const Token &a, const Token &b)
     }
 }
 
-static bool is_operator(TokenKind kind)
-{
-    return kind >= TokenKind::Comma && kind < TokenKind::As;
-}
-
-/* whether rustc writes a blank between two tokens that were written apart
-   (or in two places) */
-static bool has_space_between(const Token &a, const Token &b)
-{
-    const bool is_word = a.kind == TokenKind::Identifier;
-    switch (b.kind) {
-    case TokenKind::RightParenthesis:
-    case TokenKind::RightBracket:
-        return false;
-    case TokenKind::Comma:
-    case TokenKind::Semicolon:
-    case TokenKind::Dot:
-        return is_operator(a.kind);
-    case TokenKind::Not:
-        return !is_word;
-    case TokenKind::LeftParenthesis:
-        if (is_word || a.kind == TokenKind::Fn || a.kind == TokenKind::Pub ||
-            a.kind == TokenKind::SelfType)
-            return false;
-        break;
-    case TokenKind::LeftBracket:
-        if (a.kind == TokenKind::Hash)
-            return false;
-        break;
-    case TokenKind::RightBrace:
-        return a.kind != TokenKind::LeftBrace;
-    default:
-        break;
-    }
-    if (a.kind == TokenKind::Dot)
-        return is_operator(b.kind);
-    return a.kind != TokenKind::LeftParenthesis &&
-           a.kind != TokenKind::LeftBracket;
-}
-
-/* one of the #[doc = r"..."] that a comment is */
-static void append_comment_token(const Unit &unit, const Token &t,
-                                 OwnedArray<uint8_t> &out)
-{
-    std::string_view text = "doc";
-    if (t.kind != TokenKind::Identifier && t.kind != TokenKind::String)
-        text = token_spelling(t.kind);
-    if (t.kind != TokenKind::String) {
-        for (const char c : text)
-            out.push_back(static_cast<uint8_t>(c));
-        return;
-    }
-    text = Unit::string_of(t);
-    uint32_t hashes = 0;
-    for (size_t i = 0; i < text.size(); i++) {
-        if (text[i] != '"')
-            continue;
-        uint32_t behind = 1;
-        while (i + behind < text.size() && text[i + behind] == '#')
-            behind++;
-        hashes = std::max(hashes, behind);
-    }
-    out.push_back('r');
-    for (uint32_t i = 0; i < hashes; i++)
-        out.push_back('#');
-    out.push_back('"');
-    for (const char c : text)
-        out.push_back(static_cast<uint8_t>(c));
-    out.push_back('"');
-    for (uint32_t i = 0; i < hashes; i++)
-        out.push_back('#');
-}
-
-void append_text(const Unit &unit, const Token *tokens, uint32_t count,
-                 OwnedArray<uint8_t> &out)
-{
-    const Token *before = nullptr;
-    for (uint32_t i = 0; i < count; i++) {
-        const Token &t = tokens[i];
-        if (t.kind == TokenKind::OpenGroup || t.kind == TokenKind::CloseGroup)
-            continue;
-        bool is_joined = !before || (before->at.expansion == t.at.expansion &&
-                                     before->at.at + before->length == t.at.at);
-        /* (a fragment's last token is no operator of its own) */
-        bool ends_fragment =
-            i && tokens[i - 1].kind == TokenKind::CloseGroup &&
-            (t.kind == TokenKind::Comma || t.kind == TokenKind::Semicolon);
-        if (t.is_comment && before && before->is_comment)
-            is_joined =
-                t.kind != TokenKind::Equal && before->kind != TokenKind::Equal;
-        if (!is_joined && !ends_fragment && has_space_between(*before, t))
-            out.push_back(' ');
-        if (t.is_comment)
-            append_comment_token(unit, t, out);
-        else
-            for (char c : unit.text_at(t))
-                out.push_back(static_cast<uint8_t>(c));
-        before = &t;
-    }
-}
-
 /* ---- transcription ---- */
 
 namespace
@@ -291,8 +190,10 @@ uint32_t Transcriber::context(uint32_t outside)
     if (unit.expansions.empty())
         unit.expansions.push_back({});
     uint32_t made = unit.expansions.size();
-    unit.expansions.push_back(
-        {.macro = &macro, .outside = outside, .call = call});
+    unit.expansions.push_back({.macro = &macro,
+                               .outside = outside,
+                               .call = call,
+                               .is_opaque = macro.is_item});
     contexts.push_back(made);
     return made;
 }
@@ -762,18 +663,26 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
             return search.exported(m, name);
         return search.in_module(m, name);
     }
-    for (const MacroRules *m = textual; m; m = m->before)
-        if (m->name == name)
+    /* (`macro` items' own names, and a procedural macro's, are looked up where
+       they are written) */
+    const uint32_t in = unit.site(path.segments[0].at.expansion);
+    const bool is_opaque = in && unit.expansions[in].is_opaque;
+    const bool is_of_program = is_opaque && unit.expansions[in].macro->program;
+    for (const MacroRules *m = textual; m; m = m->before) {
+        const bool is_seen =
+            !is_of_program ||
+            (m->at.expansion && unit.expansions[m->at.expansion].macro ==
+                                    unit.expansions[in].macro);
+        if (m->name == name && is_seen)
             return m;
-    for (const Module *m = path.scope; m; m = m->parent) {
+    }
+    for (const Module *m = path.scope; m && !is_of_program; m = m->parent) {
         if (const MacroRules *found = search.in_module(m, name))
             return found;
         if (!m->is_block)
             break;
     }
-    /* (`macro` items' own names are looked up where they are written) */
-    const uint32_t in = path.segments[0].at.expansion;
-    if (in && unit.expansions[in].macro->is_item)
+    if (is_opaque)
         for (const Module *m = unit.expansions[in].macro->scope; m;
              m = m->parent) {
             if (const MacroRules *found = search.in_module(m, name))

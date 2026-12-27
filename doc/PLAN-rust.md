@@ -251,9 +251,29 @@ What differs from rustc:
   (`$e:expr [`) is accepted;
 - a `vis`, `item`, `meta` or `stmt` fragment given on to another macro can be
   taken apart there;
-- a macro given on by `use` is visible wherever its module is;
-- `stringify!` breaks no long line, and next to a macro's variable may put a
-  blank where rustc puts none.
+- a macro given on by `use` is visible wherever its module is.
+
+**Procedural macros.**  A crate of them is a program:
+`v++ --crate-type=proc-macro m.rs -o m`, and `--extern m=m` names it where they are
+used (a value that does not end in `.rs` is a program).  `macro-program.cpp` adds the
+part that serves to the crate, as Rust text; the compiler starts the program once,
+asks it for the list of its macros and sends it each call.  `macro-server.cpp` answers
+what the macro asks meanwhile, by rustc's own bridge, whose methods go by number: the
+macro crate's `proc_macro` is the library's, unchanged.  A program and the compiler
+must therefore have the same `--sysroot`, and it is 1.97's.
+Bang macros, attributes (on items, on what is in traits, impls and `extern` blocks, on
+statements) and derives with their helper attributes; `Span::call_site`, `mixed_site`,
+`def_site`, `source_text`, `join`; `quote!` (`quote.cpp`).  What a derive is given has
+gone through `cfg` (`configure.cpp`).  Text is laid out in lines as by rustc's printer
+(`print-tokens.cpp`), for `stringify!` too.  Not there:
+
+- attributes on expressions; `#![cfg(false)]` inside a function that a derive is given;
+- `TokenStream::expand_expr` (it answers with an error) and `tracked` variables;
+- items that a macro names at its definition's site clash with the caller's (so do
+  those of a `macro` item);
+- an identifier that is not in Unicode's normal form C is not made so;
+- the signature of a macro's function is not checked; `--test` of a crate of macros;
+- Windows as the host.
 
 **Moves and loans.**  Each body, and each closure's, has a flow graph (`flow.cpp`).
 `moves.cpp` finds a use of what is moved, partly moved or not initialized, an
@@ -673,4 +693,6 @@ exit status, at every level with VIR's verifier on.  `vtest rust-fail`
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
 there (`newer std`: 1.97's; `newer`: 1.97's or none); CI does not fetch them.  The expected output of every
 program was compared once, by hand, with rustc 1.101 nightly's; the tests run
-no other compiler.
+no other compiler.  `vtest rust-macros --vflags --sysroot=DIR`
+(`src/test/rust/macros`): a crate of procedural macros and what uses it, with 1.97's
+library only.

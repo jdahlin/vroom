@@ -383,13 +383,21 @@ void Parser::derive_list(Attributes &given, bool is_constant)
     while (at(TokenKind::Identifier) || at(TokenKind::PathSeparator) ||
            at(TokenKind::Crate) || at(TokenKind::SelfValue) ||
            at(TokenKind::Super)) {
+        const Location where = current.at;
         if (const MacroRules *m = attribute_macro(MacroRule::Use::Derive)) {
             OwnedArray<AttributeMacro> named;
             for (const AttributeMacro &before : given.derived_by)
                 named.push_back(before);
             named.push_back(
-                {.macro = m, .use = MacroRule::Use::Derive, .at = current.at});
+                {.macro = m, .use = MacroRule::Use::Derive, .at = where});
             given.derived_by = unit.pool.list(named);
+            if (!m->helpers.empty()) {
+                OwnedArray<Name> known;
+                for (const List<Name> &some : {helpers, m->helpers})
+                    for (const Name one : some)
+                        known.push_back(one);
+                helpers = unit.pool.list(known);
+            }
             if (!take(TokenKind::Comma))
                 break;
             continue;
@@ -864,6 +872,8 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "crate_type")) {
         expect(TokenKind::Equal);
+        if (scope == unit.root && Unit::string_of(current) == "proc-macro")
+            unit.is_macros = true;
         /* (any kind of library is one) */
         if (scope == unit.root && Unit::string_of(current) != "bin")
             unit.is_library = true;
@@ -900,6 +910,9 @@ void Parser::attribute(Attributes &given)
             given.macros = unit.pool.list(names);
             expect(TokenKind::RightParenthesis);
         }
+    } else if (unit.is_macros && scope == unit.root &&
+               macro_function(name, given)) {
+        return;
     } else if (unit.is_named(name, "test")) {
         given.is_test = true;
     } else if (unit.is_named(name, "rustc_reservation_impl")) {
@@ -1000,7 +1013,8 @@ void Parser::attribute(Attributes &given)
             is_coroutine_next || unit.is_named(name, "coroutine");
         const bool in_core = scope->in_core || scope->root()->has_own_core;
         gate_arguments(name);
-        if (!is_hint(unit, name, in_core) && !given.unknown) {
+        if (!is_hint(unit, name, in_core) && !given.unknown &&
+            !is_helper(given, name)) {
             given.unknown = name;
             given.unknown_at = where;
         }
@@ -1039,7 +1053,10 @@ Attributes Parser::attributes(Around around)
     refuse_unknown(given);
     if (!given.uses.empty())
         check_places(given, place_here(around));
-    /* (nothing is wrong with those of what is not there) */
+    /* (nothing is wrong with those of what is not there, and those that a macro
+       is given are looked at in what it makes) */
+    if (given.macro.macro)
+        unit.gated.resize(gated);
     if (given.is_left_out)
         unit.drop_refusals(gated);
     given.is_test = given.is_test && !given.is_left_out;
@@ -1049,6 +1066,43 @@ Attributes Parser::attributes(Around around)
         given.is_left_out = !unit.is_test || scope->root() != unit.root;
     }
     return given;
+}
+
+/* behind the name of an attribute: whether it makes a function a procedural
+   macro.  #[proc_macro_derive(Name, attributes(a, b))] */
+bool Parser::macro_function(Name name, Attributes &given)
+{
+    MacroFunction &made = given.makes_macro;
+    if (unit.is_named(name, "proc_macro"))
+        made.use = MacroUse::Call;
+    else if (unit.is_named(name, "proc_macro_attribute"))
+        made.use = MacroUse::Attribute;
+    else if (unit.is_named(name, "proc_macro_derive"))
+        made.use = MacroUse::Derive;
+    else
+        return false;
+    given.is_macro_function = true;
+    if (made.use != MacroUse::Derive || !at(TokenKind::LeftParenthesis)) {
+        skip_attribute_arguments();
+        return true;
+    }
+    advance();
+    made.name = identifier();
+    if (take(TokenKind::Comma) && at_word("attributes")) {
+        advance();
+        expect(TokenKind::LeftParenthesis);
+        OwnedArray<Name> names;
+        while (!failed && !at(TokenKind::RightParenthesis)) {
+            names.push_back(identifier());
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        expect(TokenKind::RightParenthesis);
+        made.helpers = unit.pool.list(names);
+        take(TokenKind::Comma);
+    }
+    expect(TokenKind::RightParenthesis);
+    return true;
 }
 
 /* whether what is next is a function, in a macro's fragment or not */
@@ -1092,7 +1146,8 @@ void Parser::refuse_test(const Attributes &given)
 void Parser::refuse_unknown(const Attributes &given)
 {
     /* (what a macro only matches is parsed again where it is used) */
-    if (!given.unknown || given.is_left_out || failed || matching)
+    if (!given.unknown || given.is_left_out || failed || matching ||
+        given.macro.macro || is_helper(given, given.unknown))
         return;
     const std::string_view name(
         unit.text_of(given.unknown),
@@ -2261,6 +2316,13 @@ void Parser::external_items(const ExternalItems &of)
             skip_item();
             continue;
         }
+        if (Stream outside; given.macro.macro) {
+            if (enter_attribute(given, given.macro, outside)) {
+                external_items(of);
+                leave(outside);
+            }
+            continue;
+        }
         if (at_macro_call()) {
             ItemMacro call;
             if (enter_item_macro(call)) {
@@ -2691,7 +2753,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
             unit.define(scope, made.name)->macro = m;
     /* reference.items.use.path.edition2018: until then from the crate's root */
     const Name first = prefix[0].name;
-    if (scope->edition == 2015 && !use_crate &&
+    if (unit.edition_at(prefix[0].at, *scope) == 2015 && !use_crate &&
         !unit.is_named(first, "crate") && !unit.is_named(first, "self") &&
         !unit.is_named(first, "super"))
         made.path->is_global = true;
@@ -3179,6 +3241,13 @@ void Parser::trait_members(Trait *t, Members &out)
             skip_item();
             continue;
         }
+        if (Stream outside; given.macro.macro) {
+            if (enter_attribute(given, given.macro, outside)) {
+                trait_members(t, out);
+                leave(outside);
+            }
+            continue;
+        }
         const ItemStart start = begin_item();
         const Location starts = current.at;
         if (at_macro_call()) {
@@ -3359,6 +3428,13 @@ void Parser::implementation_members(Impl *i, Members &out)
         refuse_test(given);
         if (given.is_left_out) {
             skip_item();
+            continue;
+        }
+        if (Stream outside; given.macro.macro) {
+            if (enter_attribute(given, given.macro, outside)) {
+                implementation_members(i, out);
+                leave(outside);
+            }
             continue;
         }
         const ItemStart start = begin_item();
@@ -3656,7 +3732,7 @@ void Parser::known_item(const Attributes &given)
     }
     if (at_word("macro")) {
         gate(starts, "decl_macro", "`macro` is experimental");
-        item_macro(visible);
+        item_macro(visible, given);
         return;
     }
     const bool is_partial =
@@ -3727,6 +3803,14 @@ void Parser::known_item(const Attributes &given)
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang && !scope->root()->has_own_core)
             unit.lang_items.push_back({.name = given.lang, .function = f});
+        if (given.is_macro_function) {
+            MacroFunction made = given.makes_macro;
+            made.function = f;
+            made.allowed = given.allowed;
+            if (!made.name)
+                made.name = f->name;
+            unit.macro_functions.push_back(made);
+        }
         /* (one in a function's body is not run: nothing names it) */
         if (given.is_test && scope->nearest() == scope) {
             auto *test = unit.pool.make<TestCase>();
@@ -3867,7 +3951,11 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
                uint32_t source_number, Module *into, const Parser *includer)
     : unit(crate_unit), bodies(function_bodies), source(source_number),
       scope(into), outer(includer),
-      tokens(tokens_of(crate_unit, source_number, {.edition = into->edition}))
+      tokens(
+          tokens_of(crate_unit, source_number,
+                    {.edition = into->edition,
+                     .keeps_documentation =
+                         !into->in_core && !crate_unit.macro_programs.empty()}))
 {
     current = tokens[0];
     allows_overflow = into->root()->allows_overflow;

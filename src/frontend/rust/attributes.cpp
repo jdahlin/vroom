@@ -1149,7 +1149,8 @@ void Parser::check_places(const Attributes &given, uint64_t where)
                    "allow, cfg, cfg_attr, deny, expect, forbid, and warn are "
                    "the only allowed built-in attributes in function "
                    "parameters");
-        if (rule.name.starts_with("proc_macro") && where == place::Functions)
+        if (rule.name.starts_with("proc_macro") && where == place::Functions &&
+            !unit.is_macros)
             refuse(use.at, nullptr,
                    unit.joined("the `#[", rule.name,
                                "]` attribute is only usable with crates of the "

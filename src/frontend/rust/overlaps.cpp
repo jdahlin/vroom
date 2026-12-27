@@ -54,7 +54,7 @@ static bool has_function(const Type &t)
    the names that others write) */
 void Checker::require_unique(Impl &i, Name name, Location at)
 {
-    if (at.expansion && unit.expansions[at.expansion].macro->is_item)
+    if (at.expansion && unit.expansions[at.expansion].is_opaque)
         return;
     bool is_shared = false;
     const NameEntry &entry = unit.entry(name);
@@ -71,7 +71,7 @@ bool Checker::is_later_twin(Impl &i, Impl *other, Location at)
 {
     return other && !other->trait_path && i.at.at < other->at.at &&
            other->module->root() == i.module->root() &&
-           !(at.expansion && unit.expansions[at.expansion].macro->is_item) &&
+           !(at.expansion && unit.expansions[at.expansion].is_opaque) &&
            program.are_of_same(i, *other);
 }
 

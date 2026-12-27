@@ -434,7 +434,8 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
 bool handle_crate_type(Job *job, const char *a, const char *val)
 {
     job->rust_library = !strcmp(val, "lib");
-    if (job->rust_library || !strcmp(val, "bin"))
+    job->rust_macros = !strcmp(val, "proc-macro");
+    if (job->rust_library || job->rust_macros || !strcmp(val, "bin"))
         return true;
     dprintf(job->errfd, "error: invalid value '%s' in '--crate-type'\n", val);
     return false;
@@ -1123,7 +1124,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Edition of a Rust crate: 2015, 2018, 2021 or 2024 (default).",
            ArgKind::EqualsOrSeparate, handle_edition),
     opt_fn(OptionGroup::Language, "--crate-type", "TYPE",
-           "Compile a Rust crate as bin (default) or lib, which needs no main.",
+           "Compile a Rust crate as bin (default), as lib, which needs no "
+           "main, or as proc-macro: a program that --extern can name.",
            ArgKind::EqualsOrSeparate, handle_crate_type),
     opt_flag(OptionGroup::Language, "--test",
              "Make a program that runs a Rust crate's #[test] functions.",

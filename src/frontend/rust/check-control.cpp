@@ -457,17 +457,18 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
 {
     if (jump.name != loop.name)
         return false;
-    uint32_t expansion = jump.name_at.expansion;
-    while (expansion != loop.name_at.expansion && expansion) {
+    uint32_t expansion = unit.site(jump.name_at.expansion);
+    const uint32_t wanted = unit.site(loop.name_at.expansion);
+    while (expansion != wanted && expansion) {
         const Expansion &e = unit.expansions[expansion];
         const Module *m = e.macro->scope;
         while (m && m != loop.block->scope)
             m = m->parent;
         if (!m)
             return false;
-        expansion = e.outside;
+        expansion = unit.site(e.outside);
     }
-    return expansion == loop.name_at.expansion;
+    return expansion == wanted;
 }
 
 /* return, break, continue */

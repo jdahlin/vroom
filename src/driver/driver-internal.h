@@ -105,6 +105,7 @@ struct Job {
     const char *rust_option;   /* the last -C or -Z option */
     int rust_edition;          /* --edition=, or 0 */
     int rust_library;          /* --crate-type=lib */
+    int rust_macros;           /* --crate-type=proc-macro */
     int rust_test;             /* --test */
     int rust_panic_aborts;     /* -Cpanic=abort */
     int rust_overflow_checks;  /* -Coverflow-checks=: 1 on, 2 off; 0: by -O */

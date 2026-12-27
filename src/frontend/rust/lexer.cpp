@@ -329,6 +329,7 @@ void Lexer::documentation()
             end = static_cast<uint32_t>(static_cast<const char *>(line) - text);
         at = end;
     }
+    made.length = at - (made.at.at - base);
     bytes.clear();
     for (uint32_t i = start; i < end; i++)
         bytes.push_back(static_cast<uint8_t>(text[i]));
@@ -396,7 +397,8 @@ void Lexer::skip_blanks()
         }
         if (c == ' ' || (c >= '\t' && c <= '\r')) {
             at++;
-        } else if (c == '/' && in_macro && is_documentation()) {
+        } else if (c == '/' && (in_macro || how.keeps_documentation) &&
+                   is_documentation()) {
             documentation();
         } else if (c == '/' && next(2) != '!' && !documented.at &&
                    is_documentation()) {

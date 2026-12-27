@@ -218,12 +218,17 @@ enum class TokenKind : uint8_t {
 const char *token_spelling(TokenKind kind);
 
 enum class Fragment : uint8_t;
+/* whether a blank follows a token: what its place says, or what the program of a
+   procedural macro does */
+enum class Spacing : uint8_t { OfPlace, Alone, Joint };
+
 struct Token {
     TokenKind kind = TokenKind::End;
     Fragment fragment{}; /* a group's */
     /* of the #[doc = "..."] that a comment is to a macro, at the comment */
     bool is_comment = false;
     bool is_raw = false; /* r#name */
+    Spacing spacing = Spacing::OfPlace;
     Location at;
     uint32_t length = 0;
     Name name;      /* an identifier's or lifetime's */
@@ -232,6 +237,9 @@ struct Token {
     double floating = 0;
     float single = 0;   /* the same as an f32: rounded once */
     List<uint8_t> text; /* a string's bytes */
+    /* all of a literal or r#name that a program wrote (macro-server.h), which is
+       not what is at its place; none: it is */
+    Name written;
 };
 
 /* ---- syntax ---- */

@@ -139,6 +139,9 @@ struct Attributes {
     int constant_argument = -1;
     bool is_test = false;
     TestCase test;
+    /* #[proc_macro], #[proc_macro_attribute], #[proc_macro_derive(..)] */
+    MacroFunction makes_macro;
+    bool is_macro_function = false;
     /* allow(overflowing_literals) */
     bool allows_overflow = false;
     /* their ranges are not known yet */
@@ -276,6 +279,7 @@ class Parser
     void refuse_unknown(const Attributes &given);
     bool at_function() const;
     void misplaced_test();
+    bool macro_function(Name name, Attributes &given);
     void refuse_test(const Attributes &given);
     void represent(Attributes &given);
     /* ---- attribute-arguments.cpp ---- */
@@ -498,6 +502,7 @@ class Parser
 
     Block *block();
     void statement(OwnedArray<Statement> &out, Expression *&tail);
+    void attributed_statement(OwnedArray<Statement> &out, Expression *&tail);
     Expression *statement_expression(bool &is_complete);
     void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
     void let_statement(OwnedArray<Statement> &out);
@@ -514,7 +519,7 @@ class Parser
     void macro_definition(const Attributes &given);
     MacroRule macro_rule(bool has_arrow);
     void rule_side(MacroNodes &out);
-    void item_macro(Visibility visible);
+    void item_macro(Visibility visible, const Attributes &given);
     void macro_expression_of_variables(MacroNodes &out,
                                        const MacroNode &dollar);
     void macro_nodes(MacroNodes &out, uint32_t end);
@@ -535,6 +540,11 @@ class Parser
     bool expand(const MacroRules &called, const Path &name, Stream &outside);
     bool expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
                       Location call, OwnedArray<Token> &made);
+    bool run_program(const MacroRules &m, uint32_t end, Location call,
+                     OwnedArray<Token> &made);
+    bool is_helper(const Attributes &given, Name name) const;
+    /* the attributes that a derive of the item here has */
+    List<Name> helpers;
 
     /* ---- macros as attributes (parse-attribute-macros.cpp) ---- */
     const MacroRules *attribute_macro(MacroRule::Use use);
@@ -556,6 +566,12 @@ class Parser
     bool enter_attribute(const Attributes &given, const AttributeMacro &by,
                          Stream &outside);
     void attributed_item();
+    void item_with(const Attributes &given);
+    bool configure_attribute(uint32_t from, uint32_t end, uint32_t derived,
+                             const Token &hash, OwnedArray<Token> &out);
+    void skip_configured();
+    void configure(uint32_t end, const AttributeMacro &by,
+                   OwnedArray<Token> &out);
     void leave(const Stream &outside);
     const MacroRules *called_macro(const Path &name);
     bool is_selection(const Path &name) const;

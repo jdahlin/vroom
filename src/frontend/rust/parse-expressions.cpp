@@ -1255,9 +1255,28 @@ void Parser::last_is_tail(OwnedArray<Statement> &out, Expression *&tail)
 
 void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 {
+    const List<Name> outside = helpers;
+    attributed_statement(out, tail);
+    helpers = outside;
+}
+
+void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
+{
     if (take(TokenKind::Semicolon))
         return;
+    const uint32_t gated = unit.gated.size();
     Attributes given = attributes(Around::Block);
+    /* (what an empty statement has goes with it) */
+    const bool is_fragment = at(TokenKind::OpenGroup) &&
+                             ahead(1).kind == TokenKind::Semicolon &&
+                             ahead(2).kind == TokenKind::CloseGroup;
+    if (is_fragment)
+        skip_tree();
+    if (is_fragment || (given.begins != position && !given.macro.macro &&
+                        take(TokenKind::Semicolon))) {
+        unit.gated.resize(gated);
+        return;
+    }
     size_t before = out.size();
     if (at(TokenKind::Super) && ahead(1).kind == TokenKind::Let) {
         gate(current.at, "super_let", "`super let` is experimental");

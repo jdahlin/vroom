@@ -194,8 +194,8 @@ static Namespace namespace_at(uint32_t i, uint32_t segments, Namespace n)
 /* the module of the `macro` that wrote the path, or null */
 static const Module *written_in(const Unit &unit, const Path &path)
 {
-    const uint32_t in = path.segments[0].at.expansion;
-    if (!in || !unit.expansions[in].macro->is_item)
+    const uint32_t in = unit.site(path.segments[0].at.expansion);
+    if (!in || !unit.expansions[in].is_opaque)
         return nullptr;
     return unit.expansions[in].macro->scope;
 }
@@ -825,8 +825,8 @@ void Collector::import(Import &i)
         const Definitions *from = r.found;
         /* (`use crate as c`: no name's; `extern crate c`: whoever knows of it) */
         const bool is_crate =
-            i.path->is_crate ||
-            (i.path->is_global && segments == 1 && i.in->edition != 2015);
+            i.path->is_crate || (i.path->is_global && segments == 1 &&
+                                 unit.edition_at(i.path->at, *i.in) != 2015);
         if ((!from || is_crate) && r.in && n == Namespace::Type)
             from = &of_module;
         if (!from || !from->has(n))

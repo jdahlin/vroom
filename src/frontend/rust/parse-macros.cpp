@@ -5,6 +5,7 @@
  */
 #include <algorithm>
 
+#include "macro-server.h"
 #include "parser.h"
 
 namespace rust
@@ -240,6 +241,11 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
             continue;
         }
         if (!take(TokenKind::Dollar)) {
+            const bool is_delimiter =
+                opens(current.kind) || closes(current.kind);
+            token.token.spacing = Spacing::Alone;
+            if (is_delimiter && touches(current, ahead(1)))
+                token.token.spacing = Spacing::Joint;
             advance();
             out.nodes.push_back(token);
             continue;
@@ -389,7 +395,7 @@ void Parser::macro_definition(const Attributes &given)
 /* `macro name(matcher) { body }`, or `macro name { rules }` with a
    comma between them.  An item of its module, and what it writes may name what
    is there */
-void Parser::item_macro(Visibility visible)
+void Parser::item_macro(Visibility visible, const Attributes &given)
 {
     advance(); /* macro */
     auto *m = unit.pool.make<MacroRules>();
@@ -398,6 +404,7 @@ void Parser::item_macro(Visibility visible)
     m->is_item = true;
     m->inside = nested;
     m->is_exported = visible.is_public();
+    m->allowed = given.allowed;
     m->name = identifier();
     /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
        defines) */
@@ -409,6 +416,9 @@ void Parser::item_macro(Visibility visible)
         body_end == body + 1) {
         go_to(body_end);
         advance();
+        m->is_quote = unit.is_named(m->name, "quote");
+        if (m->is_quote)
+            unit.define(scope, m->name)->macro = m;
         return;
     }
     for (uint32_t i = body; i < body_end; i++)
@@ -555,7 +565,7 @@ bool Parser::begins(Fragment fragment) const
             return is_literal || is_type;
         }
     case Fragment::Identifier:
-        return is_word && !at_word("_");
+        return (is_word && !at_word("_")) || at(TokenKind::DollarCrate);
     case Fragment::Lifetime:
         return at(TokenKind::Lifetime);
     case Fragment::Literal:
@@ -738,9 +748,19 @@ List<Token> Parser::matched_tokens(Fragment kind)
         half.length = current.at.at - half.at.at;
         taken.push_back(half);
     }
+    for (Token &t : taken)
+        if (t.is_comment)
+            t = as_attribute(unit, t);
     group.kind = TokenKind::CloseGroup;
     if (is_group)
         taken.push_back(group);
+    else if (!taken.empty() && taken[taken.size() - 1].kind != group.kind) {
+        Token &end = taken[taken.size() - 1];
+        const bool keeps = kind == Fragment::TokenTree && touches(end, current);
+        end.spacing = Spacing::Alone;
+        if (keeps)
+            end.spacing = Spacing::Joint;
+    }
     return unit.pool.list(taken);
 }
 
@@ -1110,6 +1130,32 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     return true;
 }
 
+/* expand_rules() of a procedural macro */
+bool Parser::run_program(const MacroRules &m, uint32_t end, Location call,
+                         OwnedArray<Token> &made)
+{
+    const uint32_t first = position + 1;
+    if (m.is_quote)
+        return quote(unit, m,
+                     {.items = tokens.items + first, .count = end - first},
+                     call, made);
+    uint32_t length = 0;
+    const Token &last = tokens[end];
+    if (m.use == MacroUse::Call && last.at.expansion == call.expansion &&
+        last.at.at > call.at)
+        length = last.at.at + last.length - call.at;
+    if (m.use != MacroUse::Attribute)
+        return call_macro(unit, m, {},
+                          {.items = tokens.items + first, .count = end - first},
+                          call, length, made);
+    const uint32_t behind = closing(first);
+    return call_macro(
+        unit, m,
+        {.items = tokens.items + first + 1, .count = behind - first - 1},
+        {.items = tokens.items + behind + 1, .count = end - behind - 1}, call,
+        length, made);
+}
+
 /* the first rule of that use that what is behind the delimiter here, up to the
    one at end, matches: what it writes, with an End */
 bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
@@ -1123,6 +1169,16 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         return false;
     }
     const uint32_t open = position;
+    if (m.program || m.is_quote) {
+        if (!run_program(m, end, call, made)) {
+            stop();
+            return false;
+        }
+        Token after = tokens[end];
+        after.kind = TokenKind::End;
+        made.push_back(after);
+        return true;
+    }
     uint32_t farthest = 0;
     for (const MacroRule &rule : m.rules) {
         if (rule.use != use)

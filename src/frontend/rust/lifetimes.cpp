@@ -127,7 +127,7 @@ void LifetimeCheck::declare(const List<LifetimeParameter> &all,
         bool is_reported = false;
         for (uint32_t k = 0; k < i && !is_reported; k++)
             if (all[k].name == p.name &&
-                all[k].at.expansion == p.at.expansion) {
+                unit.site(all[k].at.expansion) == unit.site(p.at.expansion)) {
                 is_reported = true;
                 unit.error(p.at, "E0403",
                            "the name `'%.*s` is already used for a generic "
@@ -137,7 +137,8 @@ void LifetimeCheck::declare(const List<LifetimeParameter> &all,
         for (const Declared *around = outer; around; around = around->outer)
             for (const LifetimeParameter &other : around->names)
                 if (other.name == p.name && !is_reported && !around->is_loose &&
-                    other.at.expansion == p.at.expansion) {
+                    unit.site(other.at.expansion) ==
+                        unit.site(p.at.expansion)) {
                     is_reported = true;
                     unit.error(p.at, "E0496",
                                "lifetime name `'%.*s` shadows a lifetime name "

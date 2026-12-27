@@ -120,6 +120,24 @@ inline bool process_start(const char *path, char *const *argv,
     return true;
 }
 
+/* (not on this host yet) */
+inline bool process_start_connected(const char *, const char *, ChildProcess *,
+                                    int *)
+{
+    return false;
+}
+inline bool connection_send(int, const void *, size_t)
+{
+    return false;
+}
+inline bool connection_receive(int, void *, size_t)
+{
+    return false;
+}
+inline void connection_close(int)
+{
+}
+
 inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
 {
     DWORD wait = INFINITE;

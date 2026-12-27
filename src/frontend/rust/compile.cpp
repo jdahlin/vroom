@@ -12,6 +12,8 @@
 #include "codegen/emit.h"
 #include "common/span.h"
 #include "lower.h"
+#include "macro-program.h"
+#include "macro-server.h"
 
 namespace rust
 {
@@ -31,6 +33,7 @@ struct Vendored {
     const char *name;
     std::string_view path;
     uint32_t edition = 2018;
+    const char *needs = nullptr; /* another one that is read on demand */
 };
 static constexpr auto vendored = std::to_array<Vendored>({
     {.name = "cfg_if", .path = "vendor/cfg-if/src/lib.rs"},
@@ -55,12 +58,22 @@ static constexpr auto newer_vendored = std::to_array<Vendored>({
 static constexpr Vendored aborting = {.name = "panic_abort",
                                       .path = "library/panic_abort/src/lib.rs",
                                       .edition = 2021};
-/* those that are read if the program names them, each after what it uses */
+/* those that are read if the program names them */
 static constexpr auto on_demand = std::to_array<Vendored>({
     {.name = "getopts",
      .path = "library/vendor/getopts-0.2.24/src/lib.rs",
      .edition = 2021},
-    {.name = "test", .path = "library/test/src/lib.rs", .edition = 2024},
+    {.name = "test",
+     .path = "library/test/src/lib.rs",
+     .edition = 2024,
+     .needs = "getopts"},
+    {.name = "rustc_literal_escaper",
+     .path = "library/vendor/rustc-literal-escaper-0.0.7/src/lib.rs",
+     .edition = 2021},
+    {.name = "proc_macro",
+     .path = "library/proc_macro/src/lib.rs",
+     .edition = 2024,
+     .needs = "rustc_literal_escaper"},
 });
 
 static common::VspanRange<const Vendored> crates_of(const Sources &sources)
@@ -203,26 +216,56 @@ Module *crate_on_demand(Unit &unit, Name name)
     const Definitions *known = unit.definitions(unit.library_externs, name);
     if (known)
         return known->submodule;
-    bool is_listed = false;
+    const Vendored *wanted = nullptr;
     for (const Vendored &crate : on_demand)
-        is_listed = is_listed || unit.is_named(name, crate.name);
-    if (!is_listed || !unit.library_directory)
+        if (unit.is_named(name, crate.name))
+            wanted = &crate;
+    if (!wanted || !unit.library_directory)
+        return nullptr;
+    if (wanted->needs && !crate_on_demand(unit, unit.intern(wanted->needs)))
         return nullptr;
     const Sources sources{.directory = unit.library_directory};
-    for (const Vendored &crate : on_demand) {
-        const Name own = unit.intern(crate.name);
-        if (!unit.definitions(unit.library_externs, own)) {
-            Module *root = library_crate(unit, crate.edition);
-            define_crate(unit, unit.library_externs, crate.name, root);
-            uint32_t source = 0;
-            if (!unit.load(file_of(unit, sources, crate.path), source))
-                return nullptr;
-            parse_crate(unit, source, root);
-        }
-        if (own == name)
-            break;
+    Module *root = library_crate(unit, wanted->edition);
+    define_crate(unit, unit.library_externs, wanted->name, root);
+    uint32_t source = 0;
+    if (!unit.load(file_of(unit, sources, wanted->path), source))
+        return nullptr;
+    parse_crate(unit, source, root);
+    return root;
+}
+
+/* the crate's macros as a program */
+static bool make_macro_program(Unit &unit)
+{
+    Module *own = crate_on_demand(unit, unit.intern("proc_macro"));
+    if (!own) {
+        unit.error({.at = unit.sources[unit.main_source].base}, nullptr,
+                   "a crate of procedural macros needs Rust's library "
+                   "(--sysroot)");
+        return false;
     }
-    return unit.definitions(unit.library_externs, name)->submodule;
+    Module *bridge = nullptr;
+    for (Module *m = own->first_inner; m; m = m->next_inner)
+        if (unit.is_named(m->name, "bridge"))
+            bridge = m;
+    VCHECK(bridge);
+    const std::string_view serving = macro_serving_source();
+    parse_crate(unit,
+                unit.add_source("<serving>", serving.data(), serving.size()),
+                bridge);
+    auto *program = unit.pool.make<Module>();
+    program->name = unit.intern("__macros");
+    program->parent = unit.root;
+    program->in_core = true;
+    program->edition = 2024;
+    unit.add(program);
+    const std::string_view main = macro_program_source(unit);
+    parse_crate(unit, unit.add_source("<macros>", main.data(), main.size()),
+                program);
+    for (Function *f : unit.functions)
+        if (f->module == program)
+            unit.main = f;
+    return !unit.errors;
 }
 
 /* the words of one --cfg, read as Rust: an identifier, which = and a string may
@@ -316,9 +359,9 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
         OwnedArray<Condition> conditions;
         switch (kind) {
         case ExternalOption::Path:
-            if (!is_crate_name(name) ||
-                !std::string_view(value).ends_with(".rs"))
-                problem = "expected `NAME=FILE.rs`, a crate's root file";
+            if (!is_crate_name(name) || !*value)
+                problem = "expected `NAME=FILE.rs`, a crate's root file, or "
+                          "`NAME=PROGRAM`, its macros";
             else if (known)
                 problem = "the crate is given twice";
             else
@@ -371,7 +414,11 @@ static bool read_externals(Unit &unit, const CompileOptions &options,
         unit.define(unit.externs, e.name)->submodule = e.root;
     for (const External &e : externals) {
         uint32_t source = 0;
-        if (!parse_file(unit, options, e.path, e.root, source) || unit.errors)
+        const bool is_text = std::string_view(e.path).ends_with(".rs");
+        if (!is_text && !start_macros(unit, e.path, e.root))
+            return false;
+        if (is_text &&
+            (!parse_file(unit, options, e.path, e.root, source) || unit.errors))
             return false;
     }
     return true;
@@ -446,6 +493,9 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
                             tests.data(), tests.size()),
             unit.library);
     }
+    if (unit.is_macros)
+        if (Module *known = crate_on_demand(unit, unit.intern("proc_macro")))
+            define_crate(unit, unit.externs, "proc_macro", known);
     unit.first_source = unit.sources.size();
     if (!read_externals(unit, options, externals))
         return false;
@@ -470,6 +520,8 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     }
     if (unit.errors)
         return false;
+    if (options.is_macros && !make_macro_program(unit))
+        return false;
     const bool is_right = collect_items(unit);
     check_ambiguous(unit);
     return is_right;
@@ -483,6 +535,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.target = code->target;
     unit.is_msvc = options.is_msvc;
     unit.is_library = options.is_library;
+    unit.is_macros = options.is_macros;
     unit.is_test = options.is_test;
     unit.is_built = code->emit != 0;
     unit.has_debug_assertions = options.has_debug_assertions;
@@ -490,6 +543,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.checks_contracts = options.checks_contracts;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
+    end_macros(unit);
     /* (-MD: its modules' files; the root is the job's main file) */
     for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
         if (i != unit.main_source)

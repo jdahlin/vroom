@@ -718,10 +718,11 @@ PathSegment Parser::segment(bool in_expression)
 
 Module *crate_of(const Unit &unit, Location at)
 {
-    uint32_t in = at.expansion;
-    while (unit.expansions[in].outside)
-        in = unit.expansions[in].outside;
-    return unit.expansions[in].macro->scope->root();
+    /* (a procedural macro's own, but at the call, is of the macro's crate) */
+    const Expansion *in = &unit.expansions[at.expansion];
+    while (in->outside && (!in->macro->program || in->is_transparent))
+        in = &unit.expansions[in->outside];
+    return in->macro->scope->root();
 }
 
 Path *Parser::path(bool in_expression)

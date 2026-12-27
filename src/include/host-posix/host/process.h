@@ -2,11 +2,13 @@
 #define VCC_HOST_PROCESS_H
 /* port::process_run for POSIX. */
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -70,6 +72,70 @@ inline bool process_start(const char *path, char *const *argv,
 
     posix_spawn_file_actions_destroy(&actions);
     return !failed;
+}
+
+/*
+ * process_start_connected(path, directory, child, &connection): start a program that talks with this one: what it
+ * writes is read from the connection, and what is sent there is what it reads.  connection_send and
+ * connection_receive are of exactly n bytes; false: the program is gone.
+ */
+inline bool process_start_connected(const char *path, const char *directory,
+                                    ChildProcess *child, int *connection)
+{
+    std::array<int, 2> ends{};
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends.data()))
+        return false;
+    fcntl(ends[0], F_SETFD, FD_CLOEXEC);
+    fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+    std::array<char *, 2> arguments{const_cast<char *>(path), nullptr};
+    const bool is_started = process_start(path, arguments.data(), child,
+                                          directory, ends[1], ends[1]);
+    close(ends[1]);
+    if (is_started)
+        *connection = ends[0];
+    else
+        close(ends[0]);
+    return is_started;
+}
+
+inline bool connection_send(int connection, const void *from, size_t n)
+{
+#ifdef MSG_NOSIGNAL
+    constexpr int flags = MSG_NOSIGNAL;
+#else
+    constexpr int flags = 0;
+#endif
+    const char *at = static_cast<const char *>(from);
+    while (n) {
+        const ssize_t sent = send(connection, at, n, flags);
+        if (sent < 0 && errno == EINTR)
+            continue;
+        if (sent <= 0)
+            return false;
+        at += sent;
+        n -= static_cast<size_t>(sent);
+    }
+    return true;
+}
+
+inline bool connection_receive(int connection, void *to, size_t n)
+{
+    char *at = static_cast<char *>(to);
+    while (n) {
+        const ssize_t got = recv(connection, at, n, 0);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            return false;
+        at += got;
+        n -= static_cast<size_t>(got);
+    }
+    return true;
+}
+
+inline void connection_close(int connection)
+{
+    close(connection);
 }
 
 inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
