@@ -163,6 +163,8 @@ static bool allowed_conversions(Expression converted, Expression value)
         case ConversionKind::FloatingPromotion:
         case ConversionKind::FloatingConversion:
         case ConversionKind::FloatingIntegral:
+        /* (nor [conv.mem]/2, `B::*` to `D::*`) */
+        case ConversionKind::MemberOfBase:
             allowed = false;
             break;
         case ConversionKind::NullPointer:

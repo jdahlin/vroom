@@ -65,6 +65,17 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a base's pointer to member taken as a template argument of the derived class's type
+- **Symptom**: with `template <class C> char has(Same<void (C::*)() const, &C::check> *);`, `has<D>(0)` was chosen for a `D` that only
+  inherits `check()`, so a detector of a class's own member function said yes and the member ran twice.  All levels and targets.
+- **Reduced**: `cxx/run/temp.arg.nontype-no-base-member-pointer-conversion.cpp`; found by 8 of Boost.Contract's tests.
+- **Root cause**: `allowed_conversions()` lists what a converted constant expression may not contain ([expr.const]/10) and left
+  out the pointer-to-member conversion ([conv.mem]/2).
+- **Why nothing caught it**: tests gave such parameters pointers to the class's own members.
+- **Fix and test**: the conversion is refused; the test fails before.
+- **Class**: a list of what is refused, whose default is to accept.
+- **Structure**: the list is the standard's, of what is allowed.
+
 ### 2026-12-27 C++: a handler and `typeid` of a class template's member class are of the pattern's class
 - **Symptom**: in `template <class T> struct A { struct S {}; ... }`, `catch (const S &)` did not catch a thrown `S` (the program
   terminated or took `catch (...)`), and `typeid(S)` was neither `typeid(A<int>::S)` nor different from `A<char>`'s.  Also an
