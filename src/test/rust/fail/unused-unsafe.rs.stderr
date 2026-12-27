@@ -1,0 +1,15 @@
+unused-unsafe.rs:6:5: error: call to unsafe function is unsafe and requires unsafe block [E0133]
+    6 |     call();
+      |     ^
+unused-unsafe.rs:11:5: error: unnecessary `unsafe` block
+   11 |     unsafe {}
+      |     ^
+unused-unsafe.rs:13:5: error: unnecessary `unsafe` block
+   13 |     unsafe {
+      |     ^
+unused-unsafe.rs:18:9: error: unnecessary `unsafe` block
+   18 |         unsafe { call() }
+      |         ^
+unused-unsafe.rs:19:20: error: unnecessary `unsafe` block
+   19 |         let f = || unsafe { plain() };
+      |                    ^

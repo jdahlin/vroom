@@ -377,10 +377,7 @@ void Checker::demand(Expression *e, Type *to)
         depth++;
         switch (e->kind) {
         case Expression::Kind::Block: {
-            bool outer = in_unsafe;
-            in_unsafe = in_unsafe || e->is_unsafe;
-            e->type = check_block(e->block, to, true);
-            in_unsafe = outer;
+            e->type = check_block_expression(*e, to, true);
             break;
         }
         case Expression::Kind::If:
@@ -1602,11 +1599,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::Struct:
         return check_struct(e, expected);
     case Expression::Kind::Block: {
-        bool outer = in_unsafe;
-        in_unsafe = in_unsafe || e->is_unsafe;
-        Type *t = check_block(e->block, expected, false);
-        in_unsafe = outer;
-        return t;
+        return check_block_expression(*e, expected, false);
     }
     case Expression::Kind::If:
         return check_if(e, expected, false);

@@ -108,6 +108,11 @@ struct WrittenType {
     Type *type = nullptr;
 };
 
+/* the innermost `unsafe { }` around what is checked */
+struct UnsafeBlock {
+    bool is_used = false; /* by what is in no other such block in it */
+};
+
 class Checker
 {
   public:
@@ -373,6 +378,8 @@ class Checker
 
     /* ---- control flow (check-control.cpp) ---- */
     Type *check_block(Block *b, Type *expected, bool demanded);
+    Type *check_block_expression(const Expression &e, Type *expected,
+                                 bool demanded);
     void check_statement(Statement &s);
     void check_condition(Expression *e);
     Type *check_if(Expression *e, Type *expected, bool demanded);
@@ -560,6 +567,11 @@ class Checker
     OwnedArray<ImplicitPattern> implicit_patterns;
     bool in_alternative = false;
     bool in_unsafe = false;
+    UnsafeBlock *unsafe_block = nullptr;
+    /* the ones that are of use in those not yet at their end */
+    OwnedArray<Location> useful_unsafe;
+    /* of `a;`, for the lints (must-use.cpp) */
+    OwnedArray<const Expression *> discarded;
     Features features = 0; /* the function's */
     /* control does not come here */
     bool ended = false;

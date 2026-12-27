@@ -393,6 +393,8 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
+    if (job->rust_levels.n)
+        o.levels = {job->rust_levels.p, job->rust_levels.n};
     if (job->rust_attributes.n)
         o.attributes = {job->rust_attributes.p, job->rust_attributes.n};
     if (job->rust_externals.n)
@@ -1029,6 +1031,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->include_macros_text);
     common::buffer_release(&job->rust_configuration);
     common::buffer_release(&job->rust_attributes);
+    common::buffer_release(&job->rust_levels);
     common::buffer_release(&job->rust_externals);
     driver::object_state_release();
 }

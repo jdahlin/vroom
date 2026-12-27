@@ -1006,6 +1006,7 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             }
             f.pattern = pattern_path();
             f.name = f.pattern->name;
+            f.pattern->is_of_field = true;
             if (f.pattern->kind != Pattern::Kind::Binding)
                 fail("a field name");
             if (is_boxed) {

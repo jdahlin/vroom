@@ -30,6 +30,16 @@ enum class ExternalOption : char {
     Condition = 'c', /* --extern-cfg NAME=SPEC */
 };
 
+/* ... and one of CompileOptions::levels */
+enum class LevelOption : char {
+    Allow = 'a',   /* --allow LINT */
+    Warn = 'w',    /* --warn LINT */
+    Deny = 'd',    /* --deny LINT */
+    Forbid = 'f',  /* --forbid LINT */
+    Always = 'o',  /* --force-warn LINT: whatever else is said */
+    Highest = 'c', /* --cap-lints LEVEL */
+};
+
 /* what {:?} writes: all, a derived one's names alone, or nothing */
 enum class DebugFormat : uint8_t { Full, Shallow, None };
 
@@ -53,6 +63,9 @@ struct CompileOptions {
     /* the crates compiled with it: each an ExternalOption's byte, what follows
        the option, and a NUL */
     std::string_view externals;
+    /* how much is made of the lints: each a LevelOption's byte, what follows
+       the option, and a NUL */
+    std::string_view levels;
     /* --crate-type=lib: `main` is not looked for */
     bool is_library = false;
     /* --crate-type=proc-macro: a program that expands the crate's macros for a

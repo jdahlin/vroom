@@ -250,9 +250,10 @@ static bool make_macro_program(Unit &unit)
             bridge = m;
     VCHECK(bridge);
     const std::string_view serving = macro_serving_source();
-    parse_crate(unit,
-                unit.add_source("<serving>", serving.data(), serving.size()),
-                bridge);
+    const uint32_t source =
+        unit.add_source("<serving>", serving.data(), serving.size());
+    unit.own_source_end = unit.sources[source].base;
+    parse_crate(unit, source, bridge);
     auto *program = unit.pool.make<Module>();
     program->name = unit.intern("__macros");
     program->parent = unit.root;
@@ -330,6 +331,57 @@ bool is_crate_name(std::string_view text)
             is_name && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
                         (c >= '0' && c <= '9') || c == '_');
     return is_name;
+}
+
+/* --allow, --warn, --deny, --forbid and --cap-lints, in their order */
+static bool read_levels(Unit &unit, std::string_view rest)
+{
+    while (!rest.empty()) {
+        const auto kind = static_cast<LevelOption>(rest.front());
+        std::string_view names = next_text(rest);
+        names.remove_prefix(1);
+        LintLevel level = LintLevel::Allow;
+        if (kind == LevelOption::Warn || kind == LevelOption::Always)
+            level = LintLevel::Warn;
+        else if (kind == LevelOption::Deny)
+            level = LintLevel::Deny;
+        else if (kind == LevelOption::Forbid)
+            level = LintLevel::Forbid;
+        if (kind == LevelOption::Highest) {
+            unit.highest_level = LintLevel::Forbid;
+            if (names == "allow")
+                unit.highest_level = LintLevel::Allow;
+            else if (names == "warn")
+                unit.highest_level = LintLevel::Warn;
+            else if (names != "deny" && names != "forbid") {
+                unit.error({}, nullptr, "unknown lint level: `%s`",
+                           names.data());
+                return false;
+            }
+            continue;
+        }
+        /* (a name is also written with `-` for each `_`) */
+        const char *text =
+            unit.pool.text(names.data(), names.size(), "", 0, "");
+        OwnedArray<char> name;
+        for (; *text; text++) {
+            char c = *text;
+            if (c == '-')
+                c = '_';
+            name.push_back(c);
+        }
+        OwnedArray<Lint> found;
+        lints_named({name.data(), name.size()}, found);
+        for (const Lint lint : found)
+            unit.command_levels.push_back(
+                {.lint = lint,
+                 .level = level,
+                 .is_final =
+                     kind == LevelOption::Always || kind == LevelOption::Forbid,
+                 .is_group = !is_lint({name.data(), name.size()})});
+        unit.has_levels = true;
+    }
+    return true;
 }
 
 /* the crates of --extern, and what --extern-edition and --extern-cfg say of
@@ -553,6 +605,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.has_ub_checks = options.has_ub_checks;
     unit.debug_format = options.debug_format;
     unit.errfd = options.errfd;
+    if (!read_levels(unit, options.levels))
+        return 1;
     bool is_read = read_crates(unit, options);
     end_macros(unit);
     /* (-MD: its modules' files; the root is the job's main file) */
@@ -568,6 +622,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     ObjectUnit object(*c);
     bool is_lowered = CrateLowering(program, object).run();
     unit.report_gates();
+    check_style(unit);
+    check_dead_code(program);
     unit.report_lints();
     is_lowered = is_lowered && !unit.errors;
     int failed = 1;

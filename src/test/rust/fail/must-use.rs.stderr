@@ -1,0 +1,39 @@
+must-use.rs:26:5: error: unused return value of `answer` that must be used
+   26 |     answer();
+      |     ^
+must-use.rs:27:5: error: unused `Ticket` that must be used
+   27 |     ticket();
+      |     ^
+must-use.rs:28:5: error: unused implementer of `Task` that must be used
+   28 |     task();
+      |     ^
+must-use.rs:29:5: error: unused array of `Ticket` in tuple element 1 that must be used
+   29 |     many();
+      |     ^
+must-use.rs:31:9: error: unused `Ticket` in tuple element 1 that must be used
+   31 |     (1, Ticket);
+      |         ^
+must-use.rs:33:5: error: path statement with no effect
+   33 |     a;
+      |     ^
+must-use.rs:34:7: error: unused comparison that must be used
+   34 |     a == 2;
+      |       ^
+must-use.rs:35:7: error: unused arithmetic operation that must be used
+   35 |     a + 1;
+      |       ^
+must-use.rs:36:5: error: unused unary operation that must be used
+   36 |     !a;
+      |     ^
+must-use.rs:37:5: error: unused borrow that must be used
+   37 |     &a;
+      |     ^
+must-use.rs:38:11: error: unused logical operation that must be used
+   38 |     a > 1 && a < 3;
+      |           ^
+must-use.rs:39:5: error: unused closure that must be used
+   39 |     || a;
+      |     ^
+must-use.rs:40:7: error: unused `Ticket` that must be used
+   40 |     { ticket() };
+      |       ^

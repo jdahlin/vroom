@@ -157,6 +157,8 @@ void Checker::check_statement(Statement &s)
         return;
     }
     if (!s.pattern) {
+        if (s.has_semicolon && unit.has_levels && !environment.module->in_core)
+            discarded.push_back(s.value);
         if (s.has_semicolon)
             check(s.value, nullptr);
         else

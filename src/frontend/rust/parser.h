@@ -89,6 +89,8 @@ struct Attributes {
     List<ReprHint> hints;
     /* #[stable], #[unstable] */
     bool has_stability = false;
+    bool is_deprecated = false;
+    Name deprecated_note;
     Stability stability;
     List<Name> allowed;        /* #[allow_internal_unstable(a, b)] */
     bool is_default = false;   /* #[default] */
@@ -118,6 +120,7 @@ struct Attributes {
     bool no_prelude = false;  /* #[no_implicit_prelude] */
     bool may_overlap = false; /* #[marker] */
     bool is_fundamental = false;
+    bool must_use = false;
     bool is_open = false; /* #[non_exhaustive] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
@@ -380,6 +383,10 @@ class Parser
     void lint_level(Attributes &given, LintLevel level);
     /* the levels are for the tokens from first to last */
     void stability(Attributes &given, bool is_stable);
+    void deprecated(Attributes &given);
+    void check_symbols(const Attributes &given, const char *what);
+    void check_unsafe_code(const Attributes &given, const Function &f,
+                           Location at, bool is_method);
     void keep_levels(const Attributes &given, uint32_t first, uint32_t last);
     uint32_t item_end() const;
     bool configuration();

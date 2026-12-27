@@ -193,6 +193,10 @@ void find_held(Program &program, const Flow &flow, const Type *closure,
 void check_unused(Program &program, const Flow &flow, const Type *closure);
 /* ... that nothing in its body or the closures there does what they ask for */
 void report_unused(Unit &unit, const Local &local);
+/* the lints unused_must_use and path_statements of `value;` (must-use.cpp) */
+void report_discarded(Program &program, const Expression *value);
+/* the lints non_snake_case and bindings_with_variant_name */
+void report_name(Unit &unit, const Local &local);
 /* the name says that it is not used: _x */
 bool is_ignored(const Unit &unit, const Local &local);
 /* a `for<'a>` in the types that are related, or in a bound, is not one for some

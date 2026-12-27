@@ -540,6 +540,28 @@ bool handle_extern(Job *job, const char *a, const char *val)
     return true;
 }
 
+/* --allow, --warn, --deny, --forbid and --cap-lints, kept in their order */
+bool handle_lint_level(Job *job, const char *a, const char *val)
+{
+    const std::string_view option = a;
+    auto level = rust::LevelOption::Highest;
+    if (option.starts_with("--allow"))
+        level = rust::LevelOption::Allow;
+    else if (option.starts_with("--warn"))
+        level = rust::LevelOption::Warn;
+    else if (option.starts_with("--deny"))
+        level = rust::LevelOption::Deny;
+    else if (option.starts_with("--forbid"))
+        level = rust::LevelOption::Forbid;
+    else if (option.starts_with("--force-warn"))
+        level = rust::LevelOption::Always;
+    job->rust_option = a;
+    const char first = static_cast<char>(level);
+    common::buffer_append(&job->rust_levels, &first, 1);
+    common::buffer_append(&job->rust_levels, val, strlen(val) + 1);
+    return true;
+}
+
 bool handle_edition(Job *job, const char *a, const char *val)
 {
     if (strlen(val) == 4 && rust::is_edition(atoi(val))) {
@@ -1199,6 +1221,24 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Compile the Rust crate whose root is FILE with this one, which "
            "knows it as NAME.  A crate comes after those it uses.",
            ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--allow", "LINT",
+           "Report nothing of a Rust lint, or of a group of them.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--warn", "LINT",
+           "Set a Rust lint to warn.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--deny", "LINT",
+           "Make what a Rust lint finds an error.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--forbid", "LINT",
+           "As --deny, and no attribute changes it.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--force-warn", "LINT",
+           "As --warn, and nothing else changes it.",
+           ArgKind::EqualsOrSeparate, handle_lint_level),
+    opt_fn(OptionGroup::Language, "--cap-lints", "LEVEL",
+           "The highest level that a Rust lint has.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
     opt_fn(OptionGroup::Language, "--extern-edition", "NAME=EDITION",
            "Set the edition of the crate that --extern named.",
            ArgKind::EqualsOrSeparate, handle_extern),

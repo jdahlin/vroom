@@ -306,6 +306,8 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local->at = p->at;
     p->local->expansion = site;
     p->local->is_mutable = p->is_mutable;
+    p->local->is_of_field = p->is_of_field;
+    p->local->is_plain = !p->element && !p->by_reference;
     p->local->type = type;
     p->local->closure = closure;
     scope.push_back(p->local);
@@ -823,6 +825,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             Type *of = program.constant_type(*p->constant);
             if (!types.unify(type, of))
                 mismatch(p->at, type, of);
+            if (p->path->segments.count == 1)
+                report_not_upper(unit, "constant in pattern",
+                                 p->path->last().name, p->at);
             return;
         }
         [[fallthrough]];

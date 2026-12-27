@@ -592,9 +592,14 @@ void Parser::lint_level(Attributes &given, LintLevel level)
                 given.allows_overflow || at_word("overflowing_literals");
         OwnedArray<Lint> named;
         if (at(TokenKind::Identifier) && !scope->in_core)
-            lints_named(unit, current.name, named);
+            lints_named(unit.written(current.name), named);
         for (const Lint lint : named)
-            levels.push_back({.lint = lint, .level = level});
+            levels.push_back(
+                {.lint = lint,
+                 .level = level,
+                 .at = current.at,
+                 .name = current.name,
+                 .is_group = !is_lint(unit.written(current.name))});
         skip_tree();
     }
     expect(TokenKind::RightParenthesis);
@@ -604,11 +609,17 @@ void Parser::lint_level(Attributes &given, LintLevel level)
 
 void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
 {
+    const uint32_t end = last;
     const Location from = tokens[first].at;
     /* (a macro's own tokens: what it is given is somewhere else) */
     while (last > first && (tokens[last].at.expansion != from.expansion ||
                             tokens[last].at.at < from.at))
         last--;
+    if (given.is_deprecated)
+        unit.deprecated_ranges.push_back({.expansion = from.expansion,
+                                          .from = from.at,
+                                          .to = tokens[last].at.at,
+                                          .note = given.deprecated_note});
     if (given.has_stability)
         unit.stable_ranges.push_back({.expansion = from.expansion,
                                       .from = from.at,
@@ -620,6 +631,96 @@ void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
         r.to = tokens[last].at.at;
         unit.lint_ranges.push_back(r);
     }
+    if (given.levels.empty())
+        return;
+    /* (an item that a macro writes with a name it is given: that is not
+       between the two) */
+    OwnedArray<LintRange> others;
+    for (uint32_t n = first; n <= end; n++) {
+        const Location at = tokens[n].at;
+        if (at.expansion == from.expansion)
+            continue;
+        LintRange *known = nullptr;
+        for (LintRange &r : others)
+            if (r.expansion == at.expansion)
+                known = &r;
+        if (!known) {
+            others.push_back(
+                {.expansion = at.expansion, .from = at.at, .to = at.at});
+            known = &others.back();
+        }
+        known->from = std::min(known->from, at.at);
+        known->to = std::max(known->to, at.at);
+    }
+    for (const LintRange &other : others)
+        for (LintRange r : given.levels) {
+            r.expansion = other.expansion;
+            r.from = other.from;
+            r.to = other.to;
+            unit.lint_ranges.push_back(r);
+        }
+}
+
+/* whether what is deprecated since then, by a version of the library, is so
+   in the one we have */
+static bool is_past(std::string_view since)
+{
+    constexpr std::string_view first = "1.";
+    if (!since.starts_with(first))
+        return false;
+    constexpr uint32_t newest = 97;
+    uint32_t minor = 0;
+    for (const char c : since.substr(first.size())) {
+        if (c < '0' || c > '9')
+            break;
+        minor = (minor * 10) + static_cast<uint32_t>(c - '0');
+    }
+    return minor <= newest;
+}
+
+/* the lint unsafe_code for f, declared at `at` */
+void Parser::check_unsafe_code(const Attributes &given, const Function &f,
+                               Location at, bool is_method)
+{
+    const char *what = "function";
+    if (is_method)
+        what = "method";
+    check_symbols(given, what);
+    if (!f.is_unsafe)
+        return;
+    const char *does = "declaration";
+    if (is_method && f.body)
+        does = "implementation";
+    unit.lint(Lint::UnsafeCode, at, "%s of an `unsafe` %s", does, what);
+}
+
+/* #[deprecated], = "note" or (since = "1.2.3", note = "note") */
+void Parser::deprecated(Attributes &given)
+{
+    given.is_deprecated = true;
+    uint32_t end = position + 2;
+    if (at(TokenKind::LeftParenthesis))
+        end = closing(position);
+    else if (!at(TokenKind::Equal))
+        return;
+    const bool has_versions =
+        scope->in_core || unit.has_feature(*scope->root(), "staged_api");
+    Name named;
+    for (uint32_t n = position; n < end; n++) {
+        const Token &t = tokens[n];
+        if (t.kind == TokenKind::Identifier)
+            named = t.name;
+        if (t.kind != TokenKind::String)
+            continue;
+        const std::string_view text = Unit::string_of(t);
+        if (named && unit.is_named(named, "since")) {
+            if (has_versions && !is_past(text))
+                given.is_deprecated = false;
+        } else if (!named || unit.is_named(named, "note")) {
+            given.deprecated_note = unit.intern(text);
+        }
+    }
+    skip_attribute_arguments();
 }
 
 /* (feature = "a", issue = "1", implied_by = "b") */
@@ -809,6 +910,9 @@ void Parser::attribute(Attributes &given)
         given.may_overlap = true;
     } else if (unit.is_named(name, "rustc_deny_explicit_impl")) {
         given.is_built_in = true;
+    } else if (unit.is_named(name, "must_use")) {
+        given.must_use = true;
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "fundamental")) {
         given.is_fundamental = true;
     } else if (unit.is_named(name, "non_exhaustive")) {
@@ -831,6 +935,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "stable") ||
                unit.is_named(name, "unstable")) {
         stability(given, unit.is_named(name, "stable"));
+    } else if (unit.is_named(name, "deprecated")) {
+        deprecated(given);
     } else if (unit.is_named(name, "allow_internal_unstable")) {
         OwnedArray<Name> allowed;
         const uint32_t end = tokens.count;
@@ -1100,7 +1206,7 @@ Attributes Parser::attributes(Around around)
                 by.to = position;
             }
     }
-    if ((!given.levels.empty() || given.has_stability) &&
+    if ((!given.levels.empty() || given.has_stability || given.is_deprecated) &&
         around != Around::Generic)
         keep_levels(given, given.begins, item_end());
     refuse_unknown(given);
@@ -2623,6 +2729,7 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->representation = given.representation;
     a->is_never_null = given.is_never_null;
     a->is_fundamental = given.is_fundamental;
+    a->must_use = given.must_use;
     a->at = current.at;
     if (a->representation.packed && a->representation.align > 1)
         unit.error(a->at, "E0587",
@@ -2673,6 +2780,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->derives = given.derives & ~derive::written;
     a->derived = given.derived;
     a->is_enum = true;
+    a->must_use = given.must_use;
     a->is_open = given.is_open;
     a->representation = given.representation;
     a->at = current.at;
@@ -3308,10 +3416,12 @@ static bool is_of_self(const Unit &unit, const TypeSyntax &t)
 void Parser::trait(Visibility visible, const Attributes &given)
 {
     auto *t = unit.pool.make<Trait>();
+    const uint32_t begins = position;
     t->at = current.at;
     t->module = scope;
     t->visibility = visible;
     t->name = identifier();
+    t->must_use = given.must_use;
     t->is_constant = allows_conditional = are_constant;
     t->generics = generics();
     bool unused = false;
@@ -3369,6 +3479,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
     expect(TokenKind::LeftBrace);
     Attributes inner;
     inner_attributes(inner);
+    /* (they are of its name, too) */
+    if (!inner.levels.empty())
+        keep_levels(inner, begins, position);
     Members members;
     OwnedArray<Predicate> implied;
     for (const Predicate &p : t->generics.predicates) {
@@ -3533,11 +3646,13 @@ void Parser::trait_members(Trait *t, Members &out)
         is_of_trait = false;
         f->is_final = is_final;
         f->is_unsafe = qualified.is_unsafe;
+        check_unsafe_code(given, *f, starts, true);
         f->is_constant = are_constant;
         f->is_c = qualified.is_c;
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
@@ -3780,6 +3895,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         allows_conditional = are_constant;
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
+        check_unsafe_code(given, *f, starts, true);
         f->is_constant = qualified.is_constant || are_constant;
         f->is_c = qualified.is_c;
         f->link_name = given.symbol_of(f->name);
@@ -3787,6 +3903,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
@@ -4047,6 +4164,9 @@ void Parser::known_item(const Attributes &given)
             return;
         }
         if (at(TokenKind::LeftBrace) || ahead(1).kind == TokenKind::LeftBrace) {
+            if (is_unsafe)
+                unit.lint(Lint::UnsafeCode, starts,
+                          "usage of an `unsafe extern` block");
             external_block();
             return;
         }
@@ -4059,6 +4179,7 @@ void Parser::known_item(const Attributes &given)
             make_intrinsic(*f);
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
+        check_unsafe_code(given, *f, starts, false);
         f->is_constant = is_constant;
         if (f->rest && is_constant)
             gate(f->at, "const_c_variadic",
@@ -4074,6 +4195,7 @@ void Parser::known_item(const Attributes &given)
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
@@ -4132,6 +4254,7 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Static:
         advance();
+        check_symbols(given, "static");
         constant(visible, given);
         if (is_unsafe && !given.implementable.at.at)
             unit.error(unit.constants.back()->at, nullptr,
@@ -4155,6 +4278,9 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Trait:
         advance();
+        if (is_unsafe)
+            unit.lint(Lint::UnsafeCode, starts,
+                      "declaration of an `unsafe` trait");
         trait(visible, given);
         if (is_auto && are_constant)
             refuse(unit.traits[unit.traits.size() - 1]->at, nullptr,
@@ -4169,6 +4295,9 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Impl:
         advance();
+        if (is_unsafe)
+            unit.lint(Lint::UnsafeCode, starts,
+                      "implementation of an `unsafe` trait");
         implementation(is_partial, given.is_reserved);
         return;
     case TokenKind::Mod:

@@ -428,6 +428,9 @@ void Parser::represent(Attributes &given)
     hints.push_back({.kind = found->kind, .at = where});
     given.hints = unit.pool.list(hints);
     switch (found->kind) {
+    case ReprHint::Kind::Transparent:
+        r.is_transparent = true;
+        break;
     case ReprHint::Kind::C:
         r.is_c = true;
         break;

@@ -115,6 +115,7 @@ struct Job {
     int rust_debug_format;     /* -Zfmt-debug=: a rust::DebugFormat */
     common::Buffer rust_externals;     /* CompileOptions::externals */
     common::Buffer rust_configuration; /* --cfg, each with its NUL */
+    common::Buffer rust_levels;        /* --deny and its like, as those */
     common::Buffer rust_attributes;    /* -Zcrate-attr=, as those */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */

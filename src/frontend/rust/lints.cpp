@@ -5,6 +5,7 @@
 #include "macros.h"
 #include "unit.h"
 
+#include <algorithm>
 #include <array>
 #include <stdarg.h>
 #include <stdio.h>
@@ -19,6 +20,9 @@ struct LintRow {
     LintLevel level;
     /* the group that has it, beside `warnings`; null: none */
     const char *group;
+    const char *code = nullptr;
+    /* it is looked for once all bodies are right */
+    bool is_late = false;
 };
 
 static constexpr auto lints = std::to_array<LintRow>({
@@ -61,11 +65,13 @@ static constexpr auto lints = std::to_array<LintRow>({
     {.name = "overflowing_literals",
      .lint = Lint::OverflowingLiterals,
      .level = LintLevel::Deny,
-     .group = nullptr},
+     .group = nullptr,
+     .is_late = true},
     {.name = "arithmetic_overflow",
      .lint = Lint::ArithmeticOverflow,
      .level = LintLevel::Deny,
-     .group = nullptr},
+     .group = nullptr,
+     .is_late = true},
     {.name = "invalid_doc_attributes",
      .lint = Lint::DocAttributes,
      .level = LintLevel::Warn,
@@ -82,17 +88,91 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::AmbiguousGlobImports,
      .level = LintLevel::Deny,
      .group = nullptr},
+    {.name = "non_camel_case_types",
+     .lint = Lint::NonCamelCaseTypes,
+     .level = LintLevel::Warn,
+     .group = "nonstandard_style"},
+    {.name = "non_snake_case",
+     .lint = Lint::NonSnakeCase,
+     .level = LintLevel::Warn,
+     .group = "nonstandard_style",
+     .is_late = true},
+    {.name = "non_upper_case_globals",
+     .lint = Lint::NonUpperCaseGlobals,
+     .level = LintLevel::Warn,
+     .group = "nonstandard_style",
+     .is_late = true},
+    {.name = "unused_must_use",
+     .lint = Lint::UnusedMustUse,
+     .level = LintLevel::Warn,
+     .group = "unused",
+     .is_late = true},
+    {.name = "path_statements",
+     .lint = Lint::PathStatements,
+     .level = LintLevel::Warn,
+     .group = "unused",
+     .is_late = true},
+    {.name = "unused_unsafe",
+     .lint = Lint::UnusedUnsafe,
+     .level = LintLevel::Warn,
+     .group = "unused",
+     .is_late = true},
+    {.name = "unsafe_op_in_unsafe_fn",
+     .lint = Lint::UnsafeInUnsafe,
+     .level = LintLevel::Allow,
+     .group = "rust_2024_compatibility",
+     .code = "E0133"},
+    {.name = "bindings_with_variant_name",
+     .lint = Lint::VariantBindings,
+     .level = LintLevel::Deny,
+     .group = nullptr,
+     .code = "E0170",
+     .is_late = true},
+    {.name = "dead_code",
+     .lint = Lint::DeadCode,
+     .level = LintLevel::Warn,
+     .group = "unused",
+     .is_late = true},
+    {.name = "forbidden_lint_groups",
+     .lint = Lint::ForbiddenGroups,
+     .level = LintLevel::Warn,
+     .group = nullptr},
+    {.name = "unsafe_code",
+     .lint = Lint::UnsafeCode,
+     .level = LintLevel::Allow,
+     .group = nullptr},
+    {.name = "deprecated",
+     .lint = Lint::Deprecated,
+     .level = LintLevel::Warn,
+     .group = nullptr},
+    {.name = "while_true",
+     .lint = Lint::WhileTrue,
+     .level = LintLevel::Warn,
+     .group = nullptr},
+    {.name = "redundant_semicolons",
+     .lint = Lint::RedundantSemicolons,
+     .level = LintLevel::Warn,
+     .group = "unused"},
     {.name = "unconditional_panic",
      .lint = Lint::UnconditionalPanic,
      .level = LintLevel::Deny,
-     .group = nullptr},
+     .group = nullptr,
+     .is_late = true},
 });
 
-void lints_named(const Unit &unit, Name name, OwnedArray<Lint> &out)
+/* a lint's own name, not a group's */
+bool is_lint(std::string_view name)
+{
+    bool found = false;
+    for (const LintRow &row : lints)
+        found = found || name == row.name;
+    return found && name != "warnings";
+}
+
+void lints_named(std::string_view name, OwnedArray<Lint> &out)
 {
     for (const LintRow &row : lints)
-        if (unit.is_named(name, row.name) ||
-            (row.group && unit.is_named(name, row.group)))
+        if (name == row.name || (row.group && name == row.group))
             out.push_back(row.lint);
 }
 
@@ -104,7 +184,9 @@ bool Unit::written_level(Lint lint, Location at, LintLevel &level) const
         for (const LintRange &r : lint_ranges)
             if (r.lint == lint && r.expansion == at.expansion &&
                 r.from <= at.at && at.at <= r.to &&
-                (!found || r.from >= found->from))
+                (!found ||
+                 (r.from >= found->from &&
+                  (found->level != LintLevel::Forbid || found->is_group))))
                 found = &r;
         if (found) {
             level = found->level;
@@ -122,15 +204,26 @@ LintLevel Unit::level_of(Lint lint, Location at) const
     for (const LintRow &row : lints)
         if (row.lint == lint)
             level = row.level;
+    for (const CommandLevel &given : command_levels)
+        if (given.lint == lint)
+            level = given.level;
     written_level(lint, at, level);
-    if (level == LintLevel::Warn)
+    /* (`forbid(warnings)` with an `allow` in it is only warned about) */
+    if (level == LintLevel::Warn && lint != Lint::ForbiddenGroups) {
+        for (const CommandLevel &given : command_levels)
+            if (given.lint == Lint::Warnings)
+                level = given.level;
         written_level(Lint::Warnings, at, level);
-    return level;
+    }
+    for (const CommandLevel &given : command_levels)
+        if (given.lint == lint && given.is_final)
+            level = given.level;
+    return std::min(level, highest_level);
 }
 
 void Unit::lint(Lint lint, Location at, const char *format, ...)
 {
-    if (quiet || is_of_library(at) ||
+    if (quiet || is_in_core(at) || is_of_library(at) ||
         (!has_levels && level_of(lint, at) < LintLevel::Deny))
         return;
     for (const FoundLint &before : found_lints)
@@ -156,19 +249,85 @@ bool Unit::is_of_library(Location at) const
             return true;
         at = by.call;
     }
-    return at.at < sources[main_source].base;
+    /* (what serves the macros of a crate, too) */
+    return at.at < sources[main_source].base ||
+           (own_source_end && at.at >= own_source_end);
+}
+
+static const LintRow &row_of(Lint lint)
+{
+    const LintRow *found = &lints[0];
+    for (const LintRow &row : lints)
+        if (row.lint == lint)
+            found = &row;
+    return *found;
+}
+
+static const char *level_name(LintLevel level)
+{
+    switch (level) {
+    case LintLevel::Allow:
+        return "allow";
+    case LintLevel::Expect:
+        return "expect";
+    case LintLevel::Warn:
+        return "warn";
+    case LintLevel::Deny:
+        return "deny";
+    case LintLevel::Forbid:
+        break;
+    }
+    return "forbid";
+}
+
+/* `allow` and the like, where something around it says `forbid` */
+void Unit::check_forbidden()
+{
+    /* (once it was changed, the next one in the same place may) */
+    const LintRange *said = nullptr;
+    for (const LintRange &r : lint_ranges) {
+        if (r.level >= LintLevel::Deny || !r.name ||
+            (said && said->lint == r.lint && said->from == r.from &&
+             said->to == r.to))
+            continue;
+        bool is_forbidden = false, is_by_group = false;
+        for (const LintRange &by : lint_ranges)
+            if ((by.lint == r.lint ||
+                 (by.lint == Lint::Warnings &&
+                  row_of(r.lint).level == LintLevel::Warn)) &&
+                by.level == LintLevel::Forbid && by.expansion == r.expansion &&
+                by.from <= r.from && r.to <= by.to && by.at.at < r.at.at) {
+                is_forbidden = true;
+                is_by_group = by.is_group;
+            }
+        for (const CommandLevel &by : command_levels)
+            if (by.lint == r.lint && by.level == LintLevel::Forbid) {
+                is_forbidden = true;
+                is_by_group = by.is_group;
+            }
+        if (!is_forbidden)
+            continue;
+        said = &r;
+        constexpr const char *format =
+            "%s(%.*s) incompatible with previous forbid";
+        const char *level = level_name(r.level);
+        if (is_by_group)
+            lint(Lint::ForbiddenGroups, r.at, format, level, length_of(r.name),
+                 text_of(r.name));
+        else
+            error(r.at, "E0453", format, level, length_of(r.name),
+                  text_of(r.name));
+    }
 }
 
 void Unit::report_lints()
 {
-    /* (it is looked for once all bodies are right) */
+    check_forbidden();
     const bool is_right = !errors;
     for (const FoundLint &found : found_lints)
-        if ((is_right || (found.lint != Lint::OverflowingLiterals &&
-                          found.lint != Lint::ArithmeticOverflow &&
-                          found.lint != Lint::UnconditionalPanic)) &&
+        if ((is_right || !row_of(found.lint).is_late) &&
             level_of(found.lint, found.at) >= LintLevel::Deny)
-            error(found.at, nullptr, "%s", found.message.items);
+            error(found.at, row_of(found.lint).code, "%s", found.message.items);
 }
 
 } // namespace rust

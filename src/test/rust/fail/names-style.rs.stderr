@@ -1,0 +1,57 @@
+names-style.rs:36:9: error: constant in pattern `Mixed` should have an upper case name
+   36 |         Mixed => {}
+      |         ^
+names-style.rs:33:9: error: variable `Local` should have a snake case name
+   33 |     let Local = 1;
+      |         ^
+names-style.rs:37:9: error: variable `Other` should have a snake case name
+   37 |         Other => {}
+      |         ^
+names-style.rs:4:8: error: type `lower` should have an upper camel case name
+    4 | struct lower;
+      |        ^
+names-style.rs:5:8: error: type `Two_Words` should have an upper camel case name
+    5 | struct Two_Words;
+      |        ^
+names-style.rs:9:5: error: structure field `Field` should have a snake case name
+    9 |     Field: u8,
+      |     ^
+names-style.rs:12:5: error: variant `first` should have an upper camel case name
+   12 |     first,
+      |     ^
+names-style.rs:15:7: error: trait `named` should have an upper camel case name
+   15 | trait named {
+      |       ^
+names-style.rs:16:10: error: associated type `item` should have an upper camel case name
+   16 |     type item;
+      |          ^
+names-style.rs:17:11: error: associated constant `limit` should have an upper case name
+   17 |     const limit: u8;
+      |           ^
+names-style.rs:18:8: error: trait method `Call` should have a snake case name
+   18 |     fn Call(Argument: u8);
+      |        ^
+names-style.rs:18:13: error: variable `Argument` should have a snake case name
+   18 |     fn Call(Argument: u8);
+      |             ^
+names-style.rs:25:10: error: lifetime `Life` should have a snake case name
+   25 | fn Shout<'Life, t, const n: usize>(_: &'Life t) {}
+      |          ^
+names-style.rs:25:17: error: type parameter `t` should have an upper camel case name
+   25 | fn Shout<'Life, t, const n: usize>(_: &'Life t) {}
+      |                 ^
+names-style.rs:25:26: error: const parameter `n` should have an upper case name
+   25 | fn Shout<'Life, t, const n: usize>(_: &'Life t) {}
+      |                          ^
+names-style.rs:25:4: error: function `Shout` should have a snake case name
+   25 | fn Shout<'Life, t, const n: usize>(_: &'Life t) {}
+      |    ^
+names-style.rs:26:8: error: static variable `counter` should have an upper case name
+   26 | static counter: u8 = 0;
+      |        ^
+names-style.rs:27:7: error: constant `Mixed` should have an upper case name
+   27 | const Mixed: u8 = 1;
+      |       ^
+names-style.rs:28:5: error: module `Inner` should have a snake case name
+   28 | mod Inner {}
+      |     ^

@@ -785,6 +785,10 @@ Expression *Parser::loop_expression(const Token &label)
     if (take(TokenKind::While)) {
         e->kind = Expression::Kind::While;
         e->left = condition();
+        if (e->left && e->left->kind == Expression::Kind::Bool &&
+            e->left->value)
+            unit.lint(Lint::WhileTrue, e->at,
+                      "denote infinite loops with `loop { ... }`");
     } else if (take(TokenKind::For)) {
         if (at(TokenKind::Await))
             gate(e->at, "async_for_loop", "`for await` loops are experimental");
@@ -889,6 +893,8 @@ Expression *Parser::block_expression()
 {
     Expression *e = make(Expression::Kind::Block, current.at);
     e->is_unsafe = take(TokenKind::Unsafe);
+    if (e->is_unsafe)
+        unit.lint(Lint::UnsafeCode, e->at, "usage of an `unsafe` block");
     e->block = block();
     return e;
 }
@@ -1263,8 +1269,13 @@ void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 
 void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
 {
-    if (take(TokenKind::Semicolon))
+    if (at(TokenKind::Semicolon)) {
+        unit.lint(Lint::RedundantSemicolons, current.at,
+                  "unnecessary trailing semicolon");
+        while (take(TokenKind::Semicolon)) {
+        }
         return;
+    }
     const uint32_t gated = unit.gated.size();
     Attributes given = attributes(Around::Block);
     /* (what an empty statement has goes with it) */

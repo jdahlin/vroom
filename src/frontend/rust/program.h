@@ -83,6 +83,14 @@ struct GenericScope {
 };
 
 /* a bound, and what named it: T: A, where trait A: B<Item = u8> */
+/* the lints of how names are written (names-style.cpp) */
+void check_style(Unit &unit);
+/* the lint dead_code (dead-code.cpp) */
+class Program;
+void check_dead_code(Program &program);
+void report_not_snake(Unit &unit, const char *what, Name name, Location at);
+void report_not_upper(Unit &unit, const char *what, Name name, Location at);
+
 struct Bound {
     TraitRef trait;
     const Path *path = nullptr;

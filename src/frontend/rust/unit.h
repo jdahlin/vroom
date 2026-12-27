@@ -282,6 +282,10 @@ class Unit
     void drop_refusals(uint32_t first);
     /* ---- what is not stable (stability.cpp) ---- */
     OwnedArray<StableRange> stable_ranges;
+    OwnedArray<DeprecatedRange> deprecated_ranges;
+    /* the lint deprecated: `use` names the item at `at` */
+    void check_deprecated(Location use, Location at);
+    const DeprecatedRange *deprecated_at(Location at) const;
     std::string_view written(Name name) const
     {
         return {text_of(name), static_cast<size_t>(length_of(name))};
@@ -300,6 +304,8 @@ class Unit
     void check_stable(const Path &path, const Resolved &r, Namespace n);
     /* ---- lints (lints.cpp) ---- */
     OwnedArray<LintRange> lint_ranges;
+    OwnedArray<CommandLevel> command_levels;
+    LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
     bool has_levels = false; /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
     VFORMAT(4, 5)
@@ -308,8 +314,11 @@ class Unit
     void warn(Location at, std::string_view message);
     LintLevel level_of(Lint lint, Location at) const;
     bool is_of_library(Location at) const;
+    /* what is from here on the compiler wrote; 0: nothing */
+    uint32_t own_source_end = 0;
     /* once all is checked: those that are errors here */
     void report_lints();
+    void check_forbidden();
     /* some crate is #![no_core]: it writes what the library has */
     bool has_own_core = false;
     bool has_opaque_items = false; /* an impl's `type A = impl B` */

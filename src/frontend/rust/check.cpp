@@ -46,8 +46,47 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
 void Checker::require_unsafe(Location at, const char *what)
 {
     /* (core has been compiled by rustc) */
-    if (!in_unsafe && !environment.module->in_core)
+    if (environment.module->in_core)
+        return;
+    if (unsafe_block)
+        unsafe_block->is_used = true;
+    else if (in_unsafe && checked && checked->function->delegation)
+        return;
+    else if (in_unsafe)
+        unit.lint(Lint::UnsafeInUnsafe, at,
+                  "%s is unsafe and requires unsafe block", what);
+    else
         unit.error(at, "E0133", "%s is unsafe and requires unsafe block", what);
+}
+
+/* { } or unsafe { }.  Of two, one in the other, the inner is of no use if the
+   outer has a use of its own, else the outer */
+Type *Checker::check_block_expression(const Expression &e, Type *expected,
+                                      bool demanded)
+{
+    if (!e.is_unsafe)
+        return check_block(e.block, expected, demanded);
+    const bool was_unsafe = in_unsafe;
+    UnsafeBlock *outer = unsafe_block;
+    UnsafeBlock own;
+    const uint32_t from = useful_unsafe.size();
+    in_unsafe = true;
+    unsafe_block = &own;
+    Type *t = check_block(e.block, expected, demanded);
+    unsafe_block = outer;
+    in_unsafe = was_unsafe;
+    if (own.is_used) {
+        for (uint32_t i = from; i < useful_unsafe.size(); i++)
+            unit.lint(Lint::UnusedUnsafe, useful_unsafe[i],
+                      "unnecessary `unsafe` block");
+        useful_unsafe.resize(from);
+        useful_unsafe.push_back(e.at);
+    } else {
+        unit.lint(Lint::UnusedUnsafe, e.at, "unnecessary `unsafe` block");
+    }
+    if (!outer)
+        useful_unsafe.clear();
+    return t;
 }
 
 void Checker::enter(const Environment &in)
@@ -72,6 +111,9 @@ void Checker::enter(const Environment &in)
     loops = nullptr;
     in_alternative = false;
     in_unsafe = false;
+    unsafe_block = nullptr;
+    useful_unsafe.clear();
+    discarded.clear();
     ended = false;
     environment.block = in.module;
     pattern_scope = 0;
@@ -2666,6 +2708,10 @@ bool Checker::check_flow()
     check_kept(false);
     for (const Local *local : locals)
         report_unused(unit, *local);
+    for (const Local *local : locals)
+        report_name(unit, *local);
+    for (const Expression *e : discarded)
+        report_discarded(program, e);
     return unit.errors == before;
 }
 

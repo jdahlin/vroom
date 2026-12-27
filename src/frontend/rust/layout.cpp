@@ -1097,6 +1097,8 @@ uint64_t Program::offset_of(const FieldOffset &e, const Environment &in,
             return 0;
         const FieldLayout &at = layout_of(t).variants[variant][field];
         offset += at.offset;
+        if (t->is(Type::Kind::Adt))
+            t->adt->variants[variant].fields[field].is_live = true;
         /* (a layout has no parameters in it) */
         if (t->is(Type::Kind::Adt))
             t = types.resolve(field_type(t, t->adt->variants[variant], field),

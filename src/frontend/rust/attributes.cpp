@@ -833,7 +833,9 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
         end = closing(position);
     else if (this->at(TokenKind::Equal))
         end = position + 2;
-    for (uint32_t n = position; n < end; n++)
+    /* (a macro's may have any) */
+    const bool is_known = is_known_attribute(text);
+    for (uint32_t n = position; is_known && n < end; n++)
         if ((tokens[n].kind == TokenKind::Integer ||
              tokens[n].kind == TokenKind::Float) &&
             tokens[n].suffix)
@@ -1175,6 +1177,23 @@ void Parser::check_places(const Attributes &given, uint64_t where)
                    unit.joined(unit.joined("`#[", rule.name,
                                            "]` attribute cannot be used on "),
                                place_names[number], ""));
+    }
+}
+
+/* the lint unsafe_code: the attributes that give what is declared a symbol or
+   a place of its own */
+void Parser::check_symbols(const Attributes &given, const char *what)
+{
+    for (const AttributeUse &use : given.uses) {
+        const std::string_view name = use.rule->name;
+        const auto length = static_cast<int>(name.size());
+        if (name == "no_mangle")
+            unit.lint(Lint::UnsafeCode, use.at,
+                      "declaration of a `no_mangle` %s", what);
+        else if (name == "export_name" || name == "link_section")
+            unit.lint(Lint::UnsafeCode, use.at,
+                      "declaration of a %s with `%.*s`", what, length,
+                      name.data());
     }
 }
 

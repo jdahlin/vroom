@@ -531,6 +531,9 @@ struct Local {
        variables before (reference.names.scopes) */
     const Module *block = nullptr;
     bool is_mutable = false;
+    bool is_of_field = false; /* Pattern's */
+    /* nothing but its name is written: it could be a variant's */
+    bool is_plain = false;
     bool is_late = false; /* given a value after its `let` */
     /* something is wrong in its `let`: that its type is, is not said too */
     bool is_doubtful = false;
@@ -593,6 +596,7 @@ struct Pattern {
     bool is_never = false;
     /* what is to the left of an `=`: it looks through no reference */
     bool is_assigned = false;
+    bool is_of_field = false; /* `S { x }`: a field gives it its name */
     /* Dereferenced: not written (the feature deref_patterns) */
     bool is_implicit = false;
     Location at, name_at;
@@ -1012,6 +1016,8 @@ struct Function {
     Pattern *rest = nullptr;
     bool is_final = false;     /* a trait's, which no impl has its own of */
     bool is_internal = false;  /* of the library: known by its name alone */
+    bool must_use = false;     /* #[must_use] */
+    bool is_live = false;      /* it is used somewhere (dead-code.cpp) */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
     /* #[rustc_do_not_const_check]: it calls what a constant may not */
     bool is_unchecked = false;
@@ -1064,7 +1070,8 @@ struct FieldSyntax {
     Location at;
     Visibility visibility; /* a variant's: public */
     TypeSyntax *type = nullptr;
-    List<Token> written; /* the type */
+    List<Token> written;  /* the type */
+    bool is_live = false; /* it is read somewhere (dead-code.cpp) */
 };
 
 struct Variant {
@@ -1080,6 +1087,7 @@ struct Variant {
     uint32_t index = 0;
     Adt *adt = nullptr;
     bool is_default = false; /* #[default] */
+    bool is_live = false;    /* it is made somewhere (dead-code.cpp) */
     /* #[non_exhaustive]: it may have more fields, a struct's too */
     bool is_open = false;
 };
@@ -1103,6 +1111,7 @@ struct Representation {
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
     /* one of core::arch's, which is in a vector register */
     bool is_vector = false;
+    bool is_transparent = false;
     bool is_simd = false; /* repr(simd): lanes, in one field, an array */
 };
 
@@ -1123,7 +1132,8 @@ struct Adt {
     bool is_union = false;
     /* #[fundamental]: of a type of this crate, it is this crate's too */
     bool is_fundamental = false;
-    bool is_open = false; /* #[non_exhaustive]: an enum with more variants */
+    bool must_use = false; /* #[must_use] */
+    bool is_open = false;  /* #[non_exhaustive]: an enum with more variants */
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
     /* ... or what its one field may be */
@@ -1137,6 +1147,8 @@ struct Adt {
        once has_variances for good */
     List<uint8_t> variances;
     bool has_variances = false;
+    /* it is used, and by what is outside the crate (dead-code.cpp) */
+    bool is_live = false, is_exposed = false;
     bool dumps_variances = false; /* they are reported */
     /* PhantomData, though it is not the library's */
     bool is_phantom = false;
@@ -1169,6 +1181,7 @@ struct Adt {
 enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
 
 struct Constant {
+    bool is_live = false;    /* it is used somewhere (dead-code.cpp) */
     bool is_default = false; /* an impl for less may replace it */
     Name name;
     Location at;
@@ -1203,6 +1216,7 @@ struct Constant {
 
 /* (also an impl's `type Name = T;`, and without its type a trait's) */
 struct Alias {
+    bool is_live = false; /* it is used somewhere (dead-code.cpp) */
     Name name;
     Location at;
     Module *module = nullptr;
@@ -1257,8 +1271,11 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
-    bool is_alias = false;       /* `trait A = B + C;` */
+    bool is_alias = false; /* `trait A = B + C;` */
+    /* it is used, and by what is outside the crate (dead-code.cpp) */
+    bool is_live = false, is_exposed = false;
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
+    bool must_use = false;       /* #[must_use] */
     bool may_overlap = false;    /* #[marker]: a type may have several impls */
     bool is_built_in = false;    /* only the compiler says what has it */
     bool is_incoherent = false;  /* its impls may not all be there */
@@ -1292,6 +1309,7 @@ struct Impl {
     bool is_reserved = false; /* no type has it yet: in Unit::refusals */
     bool is_wrong = false;    /* its header: it conflicts with none */
     bool is_unsaid = false;   /* ... which has not been reported yet */
+    bool is_walked = false;   /* by dead-code.cpp */
     bool is_derived = false;  /* written for a #[derive(...)] */
     bool is_constant = false; /* `impl const A for B` */
     bool has_loose_lifetimes = false; /* E0207 */

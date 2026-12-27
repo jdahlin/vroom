@@ -353,12 +353,19 @@ change (E0492, E0764).
 replaces only what the one for more says is `default` (E0520, `overlaps.cpp`).  A
 reserved impl (`From<!>`) only stands in the way of others.
 
+**Lints.**  Only what is an error is said: a lint at `deny` or `forbid`, by its default, an
+attribute (`#![deny(unused)]`) or an option (`--deny LINT`, `--forbid`, `--force-warn`,
+`--cap-lints`).  They are rows of `lints.cpp`; those with a file of their own are the
+names' style (`names-style.cpp`), `unused_must_use` (`must-use.cpp`), `dead_code`
+(`dead-code.cpp`) and unused variables (`unused.cpp`).  A lint that is not there yet
+says nothing.
+
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3513 of 3781 pass, and 106 are for
+with 1.97's library: 3611 of 3876 pass, and 106 are for
 other targets or for LLVM.
 
 Of the 11478 cases, a test for each of its revisions, that are to be refused, 5329 give
