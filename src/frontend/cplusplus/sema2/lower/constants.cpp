@@ -436,6 +436,60 @@ Value Lowering::address_value(uint64_t bits, Location at, FunctionBuilder &b)
     return b.offset(base, address.offset());
 }
 
+/* the read-only object of this unit that holds the kept object `block` */
+Symbol Lowering::constant_object(uint32_t block, uint32_t alignment,
+                                 Location at)
+{
+    while (copied_objects.size() <= block)
+        copied_objects.append(none_value);
+    if (auto made = copied_objects[block])
+        return *made;
+    ConstantView kept = context.constants.kept(block);
+    /* (the assembler's local prefix: no symbol of the object file) */
+    OwnedBuffer name;
+    print(name.get(), ".L__const.", block);
+    Symbol made = back_end.object(name.data(), name.size(), kept.size,
+                                  alignment, true, ObjectLinkage::Internal);
+    copied_objects[block] = made;
+    contents(made, kept, at);
+    return made;
+}
+
+/* -fmerge-all-constants, as clang does it: whether an object of automatic
+   storage duration and of `type` may be a read-only one: a class or an array,
+   const and without mutable members */
+bool Lowering::is_mergeable(Type type)
+{
+    if (!back_end.merges_constants() || (!type.as_class() && !type.as_array()))
+        return false;
+    Type element = type.element_type();
+    return !type.is_variably_sized() && element.is_const() &&
+           !element.is_volatile() && !has_mutable_member(type) &&
+           trivially_destructible(type);
+}
+
+/* ... the object that stands for it, when `initializer` folds */
+Optional<Symbol> Lowering::merged_constant(Type type, Expression initializer)
+{
+    if (!is_mergeable(type))
+        return none_value;
+    StaticBytes folded;
+    if (!conditions.static_data(initializer, type, folded))
+        return none_value;
+    OwnedArray<StoredAddress> addresses;
+    if (!relocate(folded, addresses))
+        return none_value;
+    objects_named(initializer);
+    OwnedBuffer name;
+    print(name.get(), ".L__merged.", merged_constants++);
+    Symbol made = back_end.object(name.data(), name.size(), folded.bytes.size(),
+                                  context.layout(type)->alignment, true,
+                                  ObjectLinkage::Internal);
+    back_end.contents(made, {folded.bytes.data(), folded.bytes.size()},
+                      {addresses.data(), addresses.size()});
+    return made;
+}
+
 /* the object of class or array type at `to` given the first `size` bytes of
    the kept object `block`: a copy of a read-only one of this unit */
 void Lowering::copy_constant(uint32_t block, Value to, Location at,
@@ -455,18 +509,8 @@ void Lowering::copy_constant(uint32_t block, Value to, Location at,
         b.fill(to, alignment, 0, size);
         return;
     }
-    while (copied_objects.size() <= block)
-        copied_objects.append(none_value);
-    if (!copied_objects[block]) {
-        /* (the assembler's local prefix: no symbol of the object file) */
-        OwnedBuffer name;
-        print(name.get(), ".L__const.", block);
-        Symbol made = back_end.object(name.data(), name.size(), kept.size,
-                                      alignment, true, ObjectLinkage::Internal);
-        copied_objects[block] = made;
-        contents(made, kept, at);
-    }
-    b.copy(to, alignment, b.symbol_address(copied_objects[block]->reference()),
+    b.copy(to, alignment,
+           b.symbol_address(constant_object(block, alignment, at).reference()),
            alignment, size);
 }
 
