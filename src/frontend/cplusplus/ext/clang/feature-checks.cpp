@@ -212,6 +212,8 @@ int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
         return 0;
     if (length > 15 && !memcmp(name, "__builtin_wasm_", 15))
         return b.wasm &&
+               memcmp(name, "__builtin_wasm_ref_",
+                      std::min<size_t>(length, 19)) &&
                frontend::wasm_builtin_named(std::string_view(name, length));
     /* and these are x86-64's */
     if (b.x86_64 && !b.microsoft_abi &&

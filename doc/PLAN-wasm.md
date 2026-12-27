@@ -472,7 +472,7 @@ one pointer, and has the scope placement instead.
   2,320 of FATE's 3,059 tests started and none failed, then stopped.  `v++`
   links a module itself (`driver/link-wasm.cpp`), and has `-mgc`'s
   `__builtin_wasm_test_function_pointer_signature` in C, not in C++.
-  Left: the two ports, `__externref_t`, `vlink -shared` (loadable modules).
+  Left then: the two ports, `__externref_t`, `vlink -shared` (loadable modules).
 - 2026-12-27, **W15: Skia for wasm32.**  `packages/ports/skia` takes the
   Emscripten triplet: Skia's own toolchain with `v++` and `vlink` behind emcc,
   simd128, threads, FreeType.  `dm` runs under node: 2,204 unit tests and
@@ -481,3 +481,18 @@ one pointer, and has the scope placement instead.
   addressed, arrays of 16 bytes without clang's alignment, and `vlink` making
   an invalid module of a call with another type.  wasm64 is not there: Skia's
   build has none.
+- 2026-12-27, **W13: size and speed, Skia's `dm` against clang 23's** (both by
+  emcc at -O3 with simd128): the 983 drawings are the same bytes.  27.4 MB
+  against 19.2; `dm --src gm` takes 38 CPU seconds against 30 (43 before small
+  copies became loads and stores).  Most of the size is VIR's inliner, which
+  is generous on every target: a JSON writer's calls make one object 684 KB
+  against 106.  The limits are `codegen/vir/build-attempt.cpp`'s, no
+  business of this target.
+- 2026-12-27, **W15: `packages/ports/ffmpeg-tests`** builds FFmpeg 9.1 with
+  threads and simd128 and runs FATE's tests that need no samples, but the
+  groups of one per pixel and sample format: 687 tests, in node.  Three are
+  left out that are no compiler's: `random_seed` and `sws-unscaled-threaded`
+  do not end with clang 23 either, `parseutils` sets a time zone.
+- 2026-12-27, **`__externref_t` in C**, with `__builtin_wasm_ref_null_extern`
+  and `__builtin_wasm_ref_is_null_extern`: VIR's type `externref`, whose slots
+  are locals.  Not in C++, no table of them, no global.

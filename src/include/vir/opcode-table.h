@@ -60,19 +60,21 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskPtr, Blk, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Bparam, "bparam", vir::VirFormBparam,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
-                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,
+                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide |
+                       vir::VirTypeMaskExternref,
                    None, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Param, "param", vir::VirFormParam,
                    vir::VirTypeMaskI64 | vir::VirTypeMaskF |
                        vir::VirTypeMaskPtr | vir::VirTypeMaskI64x2 |
-                       vir::VirTypeMaskWide,
+                       vir::VirTypeMaskWide | vir::VirTypeMaskExternref,
                    Imm, Imm, None,
                    vir::VirInsnFlagNarrowByte | vir::VirInsnFlagNarrowHalf |
                        vir::VirInsnFlagMs,
                    vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Proj, "proj", vir::VirFormStd,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
-                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,
+                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide |
+                       vir::VirTypeMaskExternref,
                    Multi, Imm, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Add, "add", vir::VirFormStd,
                    vir::VirTypeMaskI | vir::VirTypeMaskVi |
@@ -219,7 +221,8 @@ inline constexpr std::array opcode_rows{
                    I64, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Load, "load", vir::VirFormLoad,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
-                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,
+                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide |
+                       vir::VirTypeMaskExternref,
                    Ptr, Imm, None, 0x1f7, vir::VirEffectR | vir::VirEffectU),
     VIR_OPCODE_ROW(vir::Op::Store, "store", vir::VirFormStore,
                    vir::VirTypeMaskV, Ptr, Any, Imm, 0x1f3,
@@ -250,15 +253,16 @@ inline constexpr std::array opcode_rows{
                        vir::VirEffectA),
     VIR_OPCODE_ROW(vir::Op::Afence, "afence", vir::VirFormNone,
                    vir::VirTypeMaskV, None, None, None, 0, vir::VirEffectA),
-    VIR_OPCODE_ROW(
-        vir::Op::Call, "call", vir::VirFormCall,
-        vir::VirTypeMaskV | vir::VirTypeMaskAny | vir::VirTypeMaskMulti |
-            vir::VirTypeMaskI64x2 | vir::VirTypeMaskWide,
-        Ptr, Sig, Ext,
-        vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallPure |
-            vir::VirInsnFlagCallConst | vir::VirInsnFlagCallMusttail |
-            vir::VirInsnFlagCallAllocation,
-        vir::VirEffectC),
+    VIR_OPCODE_ROW(vir::Op::Call, "call", vir::VirFormCall,
+                   vir::VirTypeMaskV | vir::VirTypeMaskAny |
+                       vir::VirTypeMaskMulti | vir::VirTypeMaskI64x2 |
+                       vir::VirTypeMaskWide | vir::VirTypeMaskExternref,
+                   Ptr, Sig, Ext,
+                   vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallPure |
+                       vir::VirInsnFlagCallConst |
+                       vir::VirInsnFlagCallMusttail |
+                       vir::VirInsnFlagCallAllocation,
+                   vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::VaStart, "va_start", vir::VirFormStd,
                    vir::VirTypeMaskV, Ptr, None, None, 0, vir::VirEffectW),
     VIR_OPCODE_ROW(vir::Op::VaArg, "va_arg", vir::VirFormVaarg,
@@ -356,7 +360,7 @@ inline constexpr std::array opcode_rows{
                    Any, Any, Imm, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Wasm, "wasm", vir::VirFormStd,
                    vir::VirTypeMaskVec | vir::VirTypeMaskI | vir::VirTypeMaskF |
-                       vir::VirTypeMaskI16x8,
+                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskExternref,
                    Any, Any, Imm, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Wasmeffect, "wasmeffect", vir::VirFormStd,
                    vir::VirTypeMaskVec | vir::VirTypeMaskI | vir::VirTypeMaskF |

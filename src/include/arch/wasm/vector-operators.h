@@ -2,7 +2,8 @@
  * vector-operators.h: the WebAssembly instructions that compute from vectors
  * and scalars alone, which VIR's `wasm` names by their place here
  * (SPEC-vir.md 7.5.1e).  Names as LLVM's assembler has them; a letter per
- * operand and one for the result: v v128, i i32, l i64, f f32, d f64.
+ * operand and one for the result: v v128, i i32, l i64, f f32, d f64, e
+ * externref (the two instructions on references).
  */
 #ifndef VCC_ARCH_WASM_VECTOR_OPERATORS_H
 #define VCC_ARCH_WASM_VECTOR_OPERATORS_H
@@ -265,6 +266,8 @@ inline constexpr auto vector_operators = std::to_array<VectorOperator>({
     vector_operator("f32.max", 'f', "ff"),
     vector_operator("f64.min", 'd', "dd"),
     vector_operator("f64.max", 'd', "dd"),
+    vector_operator("ref.is_null", 'i', "e"),
+    vector_operator("ref.null_extern", 'e', ""),
 });
 
 /* the instructions VIR's `wasmeffect` names by their place here in its

@@ -32,6 +32,8 @@ VPRIV char type_letter(const Lowering *lowering, vir::Type type)
         return 'f';
     case vir::Type::F64:
         return 'd';
+    case vir::Type::Externref:
+        return 'e';
     case vir::Type::Ptr: /* (wasm32 too: instructions.cpp, address_narrow) */
         return 'l';
     default:
@@ -55,6 +57,8 @@ VPRIV const char *letter_name(char letter)
         return "f32";
     case 'd':
         return "f64";
+    case 'e':
+        return "externref";
     default:
         return "v128";
     }
@@ -69,6 +73,8 @@ static char piece_letter_of(const uint32_t *group, uint32_t piece)
             VIR_GROUP_SIZE(group[1]) <= 4)
             return 'i';
         return 'l';
+    case vir::VirClassExternref:
+        return 'e';
     case vir::VirClassF32:
         return 'f';
     case vir::VirClassF64:

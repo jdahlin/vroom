@@ -1,7 +1,6 @@
 /* A small copy on WebAssembly is loads and stores, as clang's: memory.copy is
- * a call in most engines.  The
- * end of a function has neither `return` nor `unreachable`, and a result read
- * at once no local.
+ * a call in most engines.  The end of a function has neither `return` nor
+ * `unreachable`, and a result read at once no local.
  *
  * TARGET: wasm32-unknown-emscripten
  * LEVEL: -O2

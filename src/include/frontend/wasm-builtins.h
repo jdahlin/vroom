@@ -3,8 +3,8 @@
  * signature in the letters of cc::builtin_signature_type (the C front end)
  * and signature_type (sema2), and the instruction each is, by its place in
  * arch/wasm/vector-operators.h.  The types were taken from clang 23 once.
- * Not here, and so unknown: loadf16_f32, storef16_f32, the reference types'
- * and tables', throw and rethrow.
+ * Not here, and so unknown: loadf16_f32, storef16_f32, the function
+ * references' and tables', and rethrow.
  */
 #ifndef VCC_FRONTEND_WASM_BUILTINS_H
 #define VCC_FRONTEND_WASM_BUILTINS_H
@@ -352,6 +352,16 @@ inline constexpr auto wasm_builtins = std::to_array<WasmBuiltin>({
      .form = WasmBuiltinForm::Operator,
      .instruction = "i16x8.q15mulr_sat_s",
      .feature = ::wasm::FeatureSimd128},
+    {.name = "__builtin_wasm_ref_is_null_extern",
+     .signature = "ir",
+     .form = WasmBuiltinForm::Operator,
+     .instruction = "ref.is_null",
+     .feature = 0},
+    {.name = "__builtin_wasm_ref_null_extern",
+     .signature = "r",
+     .form = WasmBuiltinForm::Operator,
+     .instruction = "ref.null_extern",
+     .feature = 0},
     {.name = "__builtin_wasm_relaxed_dot_bf16x8_add_f32_f32x4",
      .signature = "FGGF",
      .form = WasmBuiltinForm::Effect,

@@ -773,6 +773,9 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
         cc::report_error(c, loc, "address of vector element requested");
     if (cc::node_bitfield(c, n))
         cc::report_error(c, loc, "address of bit-field requested");
+    if (cc::type_is_externref(c, t))
+        cc::report_error(c, loc,
+                         "cannot take address of WebAssembly reference");
     if (!(AST_NODE(n)->flags & cc::AstNodeFlagLvalue) &&
         AST_TYPE_KIND(c, t) != cc::AstTypeFunction &&
         AST_NODE(n)->op != cc::AstNodeCompoundLiteral) {

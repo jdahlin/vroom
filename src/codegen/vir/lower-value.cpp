@@ -2766,6 +2766,8 @@ VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
             as = virbuild_float_type(e, type);
         else if (codegen_type_is_pointer(c, type))
             as = vir::Type::Ptr;
+        else if (codegen_type_is_externref(c, type))
+            as = vir::Type::Externref;
         else if (codegen_type_size(c, type) == 8)
             as = vir::Type::I64;
         values[operands++] = {virbuild_walker_value_get(e, &v, as), as};

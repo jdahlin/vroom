@@ -53,7 +53,9 @@ struct VirbuildSlot {
         incoming_object; /* SysV memory parameter: address of the caller-provided argument copy */
     uint8_t
         float32_written; /* an 8-byte slot whose last float stored was an f32 (its low 4 bytes) */
-    uint8_t is_pinned; /* -O0's named local: stays in memory as written */
+    bool
+        externref_written; /* ... whose last value stored was an __externref_t */
+    uint8_t is_pinned;     /* -O0's named local: stays in memory as written */
 };
 
 struct VirbuildLocation {

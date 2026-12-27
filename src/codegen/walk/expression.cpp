@@ -165,9 +165,10 @@ bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t)
     case cc::AstTypeUnion:
     case cc::AstTypeArray:
     case cc::AstTypeVector:
-    case cc::AstTypeSveBuiltin:
     case cc::AstTypeFloat128:
         return true;
+    case cc::AstTypeSveBuiltin:
+        return codegen_type_is_sve(c, t);
     case cc::AstTypeLongDouble:
         if (codegen_type_size(c, t) == 8) /* (MSVC's is a double) */
             return false;

@@ -816,6 +816,8 @@ static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
     piece = std::min<unsigned int>(
         piece, 3); /* (pieces 4 to 7: piece 3's class, as VIR_GROUP_CLASS) */
 
+    if (a->is_externref)
+        return vir::VirClassExternref;
     if (a->classes[piece] == WalkArgumentInteger)
         return vir::VirClassInt;
     if (a->piece_bytes == 16)
@@ -956,6 +958,9 @@ static vir::Type virbuild_pass_class_type(uint32_t pc)
     }
     if (pc == vir::VirClassF64) {
         return vir::Type::F64;
+    }
+    if (pc == vir::VirClassExternref) {
+        return vir::Type::Externref;
     }
     return vir::Type::I64;
 }
@@ -1629,6 +1634,12 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     }
     if (!rpc)
         return codegen_value_constant(0);
+    if (rpc == vir::VirClassExternref) {
+        const int q = virbuild_treg(e);
+        virbuild_register_write(e, q, v);
+        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                           .register_number = (uint8_t)q);
+    }
     if (rpc != vir::VirClassInt) {
         int q = virbuild_ftreg(e);
 
@@ -1903,7 +1914,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
             virbuild_tfree(e, q);
             continue;
         }
-        if (pc == vir::VirClassInt) {
+        if (pc == vir::VirClassInt || pc == vir::VirClassExternref) {
             q = virbuild_treg(e);
         } else {
             q = virbuild_ftreg(e);
@@ -2012,6 +2023,9 @@ VPRIV void virbuild_ret(CodegenContext *e, CodegenValue *v,
                 virbuild_walker_value_get(e, v, vir::Type::I32), 0, 0);
             if (v->kind == CodegenValueRegister)
                 virbuild_tfree(e, v->register_number);
+        } else if (codegen_type_is_externref(c, t)) {
+            x = virbuild_walker_value_get(e, v, vir::Type::Externref);
+            virbuild_tfree(e, v->register_number);
         } else if (codegen_type_is_float(c, t)) {
             x = virbuild_walker_value_get(e, v, virbuild_float_type(e, t));
             if (v->kind == CodegenValueRegister) /* (its name is free) */

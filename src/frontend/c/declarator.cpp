@@ -658,6 +658,10 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
 
         switch (o->kind) {
         case 0:
+            if (cc::type_is_externref(c, t))
+                cc::report_error(c, cc::tok(c)->loc,
+                                 "pointer to WebAssembly reference type is "
+                                 "not allowed");
             if (o->fl & cc::AstTypeFlagBlock) {
                 cc::Ctype b = {.kind = cc::AstTypePointer,
                                .flags = cc::AstTypeFlagBlock,

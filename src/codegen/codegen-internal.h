@@ -1910,7 +1910,13 @@ static inline bool codegen_type_is_record_like(codegen::TypeView c,
 static inline bool codegen_type_is_sve(codegen::TypeView c,
                                        cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeSveBuiltin;
+    return KIND(c, t) == cc::AstTypeSveBuiltin && T(c, t)->size != 8;
+}
+/* WebAssembly's __externref_t: a value no memory holds, sizeless as SVE's */
+static inline bool codegen_type_is_externref(codegen::TypeView c,
+                                             cc::AstQualifiedType t)
+{
+    return KIND(c, t) == cc::AstTypeSveBuiltin && T(c, t)->size == 8;
 }
 static inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
                                                  cc::AstQualifiedType t)

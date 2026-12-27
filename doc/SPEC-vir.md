@@ -212,6 +212,7 @@ one sweep when a pass asks for it.
 | 11 | `i16x8` | Eight 16-bit lanes, 128 bits (7.5.1a) |
 | 12 | `i64x4` | 256 bits, x86-64 with AVX2: load, store, block parameters and the `x86` operation |
 | 13 | `i64x8` | 512 bits, x86-64 with AVX-512BW: as `i64x4` |
+| 14 | `externref` | WebAssembly's reference to a value of the host's: `load` and `store` of a whole slot, `param`, `bparam`, `call`, `ret` and `wasm`.  No memory holds one: its slot is a local of the function, and nothing else takes that slot's address |
 
 4.1 There are no 8- or 16-bit scalar values, no booleans, no aggregates. Narrow
 integers exist as load and store widths and as the `ext` operation.

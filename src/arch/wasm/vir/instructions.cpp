@@ -490,6 +490,21 @@ static void memory_operand(Lowering *lowering, const char *type,
                                  std::min(width_log2, align_log2));
 }
 
+/* the local of the slot an __externref_t is loaded from or stored in: no
+   memory holds a reference, so the front end lets nothing else be done with
+   its address */
+static uint32_t reference_local(Lowering *lowering, uint32_t address)
+{
+    const vir::Insn *in = &lowering->function->insns[address];
+
+    if (in->op != vir::Op::Slotaddr || in->b || in->c)
+        fail(lowering, "an __externref_t in memory");
+    uint32_t &local = lowering->slot_references[in->a];
+    if (local == UINT32_MAX)
+        local = local_new(lowering, 'e');
+    return local;
+}
+
 VPRIV void load_lower(Lowering *lowering, const vir::Insn *in, char letter)
 {
     static constexpr std::array<const char *, 4> narrow_signed = {
@@ -503,6 +518,10 @@ VPRIV void load_lower(Lowering *lowering, const vir::Insn *in, char letter)
 
     if (!letter)
         fail(lowering, "a load of no WebAssembly type");
+    if (letter == 'e') {
+        line_unsigned(lowering, "local.get", reference_local(lowering, in->a));
+        return;
+    }
     const uint32_t offset = access_address_push(lowering, in->a);
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter_log2(letter);
@@ -531,6 +550,11 @@ static void store_lower(Lowering *lowering, const vir::Insn *in)
     const uint32_t align = (in->flags >> 4) & 15;
     const char *operation = "store";
 
+    if (letter == 'e') {
+        value_push(lowering, in->b);
+        line_unsigned(lowering, "local.set", reference_local(lowering, in->a));
+        return;
+    }
     const uint32_t offset = access_address_push(lowering, in->a);
     if (lowering->function->insns[in->b].type == vir::Type::Ptr)
         width = letter_log2(address_letter(lowering));

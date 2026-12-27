@@ -716,6 +716,8 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
                 c = vir::VirClassV512;
             } else if (vir::parse_token_is_identifier(pt, "f64")) {
                 c = vir::VirClassF64;
+            } else if (vir::parse_token_is_identifier(pt, "externref")) {
+                c = vir::VirClassExternref;
             } else {
                 c = 0;
             }

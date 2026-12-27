@@ -203,6 +203,8 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
                 selected_2 = "v512";
             } else if (c == vir::VirClassF64) {
                 selected_2 = "f64";
+            } else if (c == vir::VirClassExternref) {
+                selected_2 = "externref";
             } else {
                 selected_2 = "?";
             }

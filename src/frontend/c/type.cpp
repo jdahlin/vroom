@@ -412,6 +412,22 @@ CC_PRIVATE cc::AstQualifiedType ty_fnabi(cc::Context *c, cc::AstQualifiedType t,
 }
 
 /* GNU vector of total size bytes with elements elem */
+CC_PRIVATE cc::AstQualifiedType type_externref(cc::Context *c)
+{
+    /* (the size is its VIR slot's: sizeof is an error) */
+    const cc::Ctype t = {.kind = cc::AstTypeSveBuiltin,
+                         .align = 8,
+                         .size = 8,
+                         .aux = port::intern_cstr("__externref_t")};
+    return AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0);
+}
+
+CC_PRIVATE bool type_is_externref(cc::Context *c, cc::AstQualifiedType t)
+{
+    return PP_IS_WASM(c->o->target) &&
+           AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin;
+}
+
 CC_PRIVATE cc::AstQualifiedType
 type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size)
 {

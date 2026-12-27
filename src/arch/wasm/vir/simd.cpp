@@ -338,7 +338,7 @@ void operator_push(Lowering *lowering, const vir::Insn *in)
     const std::array<uint32_t, 3> operands = {in->a, in->b, in->c};
 
     for (uint32_t k = 0; k < op.operands.size(); k++) {
-        if (op.operands[k] == 'v')
+        if (op.operands[k] == 'v' || op.operands[k] == 'e')
             value_push(lowering, operands[k]);
         else if (op.operands[k] == 'p')
             address_push(lowering, operands[k]);
@@ -366,7 +366,7 @@ void operator_push(Lowering *lowering, const vir::Insn *in)
     char result = op.result;
     if (result == 'n')
         result = address_letter(lowering);
-    if (result != 'v')
+    if (result != 'v' && result != 'e')
         lane_to_scalar(lowering, result, type_letter(lowering, in->type));
 }
 

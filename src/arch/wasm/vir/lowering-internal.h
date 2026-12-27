@@ -77,6 +77,8 @@ struct Lowering {
     /* the frame's lowest address; the stack pointer at entry; the block to
      run next (a backward branch goes through the dispatch) */
     uint32_t frame_local{}, entry_stack_local{}, block_local{};
+    /* the local an __externref_t's slot is, UINT32_MAX: none yet */
+    common::vector<uint32_t> slot_references;
     common::vector<int64_t> slot_offsets; /* from the frame's top, negative */
     uint64_t outgoing_bytes{}, frame_bytes{};
     uint32_t frame_alignment{};

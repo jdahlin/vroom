@@ -135,6 +135,12 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         return;
     }
     a->size = size;
+    if (codegen_type_is_externref(c, t)) {
+        a->is_externref = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = a->classes[1] = WalkArgumentInteger;
+        return;
+    }
     if (codegen_type_is_vector(c, t)) {
         /* (a record that is its one vector or binary128 member is that
            value in every way: 16 bytes in its slot) */
@@ -171,6 +177,8 @@ namespace
 {
 char wasm_abi_piece_letter(const WalkArgument &piece)
 {
+    if (piece.is_externref)
+        return 'e';
     if (piece.classes[0] == WalkArgumentSse) {
         if (piece.size == 4)
             return 'f';

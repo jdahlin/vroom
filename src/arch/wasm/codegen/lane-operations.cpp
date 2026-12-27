@@ -662,6 +662,8 @@ static vir::Type result_type(char letter, uint32_t pointer_bytes)
         return vir::Type::F32;
     case 'd':
         return vir::Type::F64;
+    case 'e':
+        return vir::Type::Externref;
     case 'n':
         if (pointer_bytes == 4)
             return vir::Type::I32;
@@ -695,6 +697,8 @@ Value WasmLaneOperations::builtin(const frontend::WasmBuiltin &row,
     if (row.form == Form::Operator) {
         const uint32_t at =
             ::wasm::operator_named(::wasm::vector_operators, row.instruction);
+        if (!count)
+            x[0] = b.integer(vir::Type::I32, 0);
         if (count < 2)
             x[1] = x[0];
         return b.wasm(

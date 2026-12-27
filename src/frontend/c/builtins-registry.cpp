@@ -1725,6 +1725,8 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
         return cc::type_vector(c, cc::type_basic(cc::AstTypeUnsignedShort), 16);
     case 'D':
         return cc::type_basic(cc::AstTypeLongDouble);
+    case 'r': /* __externref_t */
+        return cc::type_externref(c);
     case 'y': /* __fp16 in frontend/wasm-builtins.h */
     case 'x': /* _Float16 in the stencils' signatures */
         return cc::type_basic(cc::AstTypeFloat16);

@@ -290,6 +290,13 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                               11),
             cc::type_basic(cc::AstTypeUint128), 0);
         cc::symbol_bind(c, s);
+        /* WebAssembly's reference to a value of the host's: sizeless too */
+        if (PP_IS_WASM(o->target)) {
+            cc::symbol_bind(c,
+                            cc::symbol_new(c, cc::AstSymbolTypedef,
+                                           port::intern_cstr("__externref_t"),
+                                           cc::type_externref(c), 0));
+        }
         /* Clang exposes these builtin types even without +sve: libc uses them
 		   in declarations. They are distinct sizeless types, not fixed vectors. */
         if (o->target == pp::PpLinuxAarch64 || o->target == pp::PpDarwin) {

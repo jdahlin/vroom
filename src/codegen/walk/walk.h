@@ -57,6 +57,8 @@ struct WalkArgument {
     bool is_single_element;
     /* ... a vector passed as a v128 (simd128), not as two i64 */
     bool is_simd;
+    /* ... an __externref_t */
+    bool is_externref;
     uint32_t align;
     uint64_t size;
     int64_t slot;

@@ -414,6 +414,8 @@ static void frame_lay_out(Lowering *lowering)
         (e->unit->options->sprot == 3 || e->walk_state->stack_pointer_needed))
         canary = frame_slot_allocate(e, 16, 16);
     lowering->slot_offsets.resize(f->slot_count);
+    lowering->slot_references.clear();
+    lowering->slot_references.resize(f->slot_count, UINT32_MAX);
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].flags & vir::VirSlotFlagParam)
             fail(lowering, "an incoming memory argument's slot");

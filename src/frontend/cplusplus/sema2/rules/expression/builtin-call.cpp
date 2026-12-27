@@ -81,6 +81,9 @@ spelled_builtin(const Context &context, Name name)
         return spelled_builtin(
             {x86_builtin_table.data(), x86_builtin_table.size()}, spelled,
             length);
+    /* (vcc has __externref_t in C alone) */
+    if (whole.starts_with("__builtin_wasm_ref_"))
+        return none_value;
     if (whole.starts_with("__builtin_wasm_") && context.is_wasm())
         return spelled_builtin(
             {wasm_builtin_table.data(), wasm_builtin_table.size()}, spelled,

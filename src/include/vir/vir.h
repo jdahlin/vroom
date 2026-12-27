@@ -63,8 +63,10 @@ enum class Type : uint8_t {
               and, or, xor, select, block parameters, asm and proj results) */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
     I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
+    Externref, /* WebAssembly's reference to a value of the host's: load and store of a whole slot, param, call,
+                  ret, block parameters, `wasm` */
 };
-inline constexpr uint32_t type_count = 14;
+inline constexpr uint32_t type_count = 15;
 /* a pair of types as one switch label */
 inline constexpr uint32_t type_pair(vir::Type a, vir::Type b)
 {
@@ -783,7 +785,8 @@ enum {
        __m128, __m256, __m512) */
     VirClassV128,
     VirClassV256,
-    VirClassV512
+    VirClassV512,
+    VirClassExternref
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)
@@ -852,6 +855,7 @@ enum { // NOLINT(readability-enum-initial-value)
     VirTypeMaskI16x8 = vir::type_bit(vir::Type::I16x8),
     VirTypeMaskI64x4 = vir::type_bit(vir::Type::I64x4),
     VirTypeMaskI64x8 = vir::type_bit(vir::Type::I64x8),
+    VirTypeMaskExternref = vir::type_bit(vir::Type::Externref),
     VirTypeMaskWide = vir::VirTypeMaskI64x4 | vir::VirTypeMaskI64x8,
     VirTypeMaskVi = vir::VirTypeMaskI32x4 | vir::VirTypeMaskI64x2,
     VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,

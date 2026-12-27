@@ -470,6 +470,9 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
         size = 4, ty = vir::Type::F32;
         a = virbuild_address_make(e, l, 4, &slot, &rel);
     }
+    if (size == 8 && slot != VIRBUILD_BLOCK_NONE &&
+        context->slots[slot].externref_written)
+        ty = vir::Type::Externref;
     v = virbuild_insn_append(
         e, vir::Op::Load, ty,
         virbuild_memory_flags_make(size, l->align, !f && sgn && size < 8) |
@@ -493,6 +496,8 @@ static vir::Type virbuild_store_type(CodegenContext *e, uint32_t v, int size)
         }
         return vir::Type::Void;
     }
+    if (t == vir::Type::Externref)
+        return t;
     if (size == 8) {
         if (t == vir::Type::Ptr) {
             return vir::Type::Ptr;
@@ -518,7 +523,8 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
     if (l->kind == CodegenLvalueVariable) {
         vir::Type lt = virbuild_lvalue_type(e, l);
 
-        if (lt == vir::Type::F32 || lt == vir::Type::F64)
+        if (lt == vir::Type::F32 || lt == vir::Type::F64 ||
+            lt == vir::Type::Externref)
             v = virbuild_value_convert(e, v, lt);
         else {
             vir::Type selected{};
@@ -562,6 +568,8 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
             (fw || size == 8))
             context->slots[slot].float32_written =
                 fw; /* (what a load of the word into a float name reads back) */
+        if (slot != VIRBUILD_BLOCK_NONE)
+            context->slots[slot].externref_written = ty == vir::Type::Externref;
     }
     v = virbuild_value_convert(e, v, ty);
     {
@@ -1133,6 +1141,8 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
     else if (KIND(c, t) == cc::AstTypeFloat16 ||
              KIND(c, t) == cc::AstTypeBfloat16)
         ty = vir::Type::I32; /* (a half's bits, SPEC-vir.md 7.6) */
+    else if (codegen_type_is_externref(c, t))
+        ty = vir::Type::Externref;
     else
         return false;
     uint32_t hash = common::hash_u64(common::pair_key(s, inst));

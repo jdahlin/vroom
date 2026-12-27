@@ -462,6 +462,9 @@ type_function(cc::Context *c, cc::AstQualifiedType ret,
               int flags); /* flags: TF_*, | CC_FNABI_* << 8 */
 CC_PRIVATE cc::AstQualifiedType ty_fnabi(cc::Context *c, cc::AstQualifiedType t,
                                          int conv);
+/* WebAssembly's __externref_t */
+CC_PRIVATE cc::AstQualifiedType type_externref(cc::Context *c);
+CC_PRIVATE bool type_is_externref(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE cc::AstQualifiedType
 type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size);
 CC_PRIVATE cc::AstQualifiedType
