@@ -36,6 +36,7 @@
 #include "port/file.h"
 #include "common/literal.h"
 #include "ld/ld.h"
+#include "macho-library.h"
 #include "unwind-info.h"
 #include "common/digest.h"
 #include "common/hash-table.h"
@@ -67,6 +68,8 @@ enum {
     CpuArm64 = 0x0100000c,
     MhObject = 1,
     MhExecute = 2,
+    MhDylib = 6,
+    MhDylibStub = 9,
     LcSegment64 = 0x19,
     LcSymtab = 2,
     LcDysymtab = 0xb,
@@ -76,6 +79,7 @@ enum {
     LcCodeSignature = 0x1d,
     LcBuildVersion = 0x32,
     LcMain = 0x80000028,
+    LcRpath = 0x8000001c,
     LcDyldExportsTrie = 0x80000033,
     LcDyldChainedFixups = 0x80000034,
     LcSourceVersion = 0x2a,
@@ -161,6 +165,7 @@ struct MachoGlobalSymbol {
     uint32_t object, symbol; /* definition, or MACHO_NONE */
     bool weak, common;
     bool local; /* one object's own symbol that has a GOT slot: no name here */
+    bool boundary; /* section$start$SEGMENT$SECTION and its like */
     bool
         strong_reference; /* some object references it without weak_reference */
     uint64_t common_size; /* common: size */
@@ -195,8 +200,8 @@ struct MachoUnwindEntry {
 
 /*
  * One Mach-O link's state, created by macho_link and freed by
- * macho_context_destroy.  The libSystem export table below is process-wide
- * (read once, by macho_libraries_load).
+ * macho_context_destroy.  The libraries it links are process-wide
+ * (macho-library.h).
  */
 struct MachoContext {
     ld::Diagnostics
@@ -207,8 +212,12 @@ struct MachoContext {
     uint32_t
         object_capacity; /* (the inputs and the members all the archives may add) */
     common::vector<MachoOutputSection> output_sections;
-    const char *runtime_archive; /* libvcc.a, or null */
-    uint32_t library_count;      /* of macho_libraries, the first ones */
+    const char *runtime_archive;                    /* libvcc.a, or null */
+    const char *sdk_root;                           /* -syslibroot */
+    uint32_t sdk_version;                           /* 0: not known */
+    common::vector<const MachoLibrary *> libraries; /* libSystem first */
+    common::vector<const char *> library_directories, framework_directories;
+    common::vector<const char *> rpaths;
     uint32_t text_section, stubs_section,
         got_section; /* output sections, or MACHO_NONE */
     common::vector<MachoGlobalSymbol> globals;
@@ -300,8 +309,9 @@ static uint32_t macho_global_find_or_add(MachoContext *ctx, const char *name,
     return ctx->globals.size() - 1;
 }
 
-/* ---------------- libSystem exports (SDK .tbd) ---------------- */
+/* ---------------- libraries ---------------- */
 
+/* where -syslibroot does not say */
 static const char *macho_sdk_root_find()
 {
     const char *s = getenv("SDKROOT");
@@ -311,183 +321,97 @@ static const char *macho_sdk_root_find()
     return "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
 }
 
-/* the shared libraries a program can be linked with, in the order of their ordinals */
-struct MachoLibrary {
-    const char *stub;    /* its .tbd file, in the SDK's usr/lib */
-    const char *install; /* what dyld loads */
-    const char *version;
-    char *text; /* the file, NUL-terminated */
-    common::unordered_set<common::StringKey> exports; /* in that text */
-};
-constexpr uint32_t MachoLibraryCount = 2; /* libSystem, libc++ */
-static std::array<MachoLibrary, MachoLibraryCount> macho_libraries = {{
-    {.stub = "libSystem.B.tbd",
-     .install = "/usr/lib/libSystem.B.dylib",
-     .version = "1359.40.3"},
-    {.stub = "libc++.tbd",
-     .install = "/usr/lib/libc++.1.dylib",
-     .version = "1"},
-}};
-static uint32_t macho_sdk_version; /* SDKSettings "Version", xxxx.yy.zz */
-
-static uint32_t macho_version_parse(const char *s)
+/* the library at PATH among the link's, once by its install name; false (with
+   the error reported) when it cannot be read */
+static bool macho_library_add(MachoContext *ctx, const char *path)
 {
-    char *end = nullptr;
-    uint32_t x = static_cast<uint32_t>(strtoul(s, &end, 10)) << 16;
-
-    if (*end == '.')
-        x |= (static_cast<uint32_t>(strtoul(end + 1, &end, 10)) & 0xff) << 8;
-    if (*end == '.')
-        x |= static_cast<uint32_t>(strtoul(end + 1, &end, 10)) & 0xff;
-    return x;
-}
-
-/*
- * The symbols of every `symbols:`, `weak-symbols:` and
- * `thread-local-symbols:` list whose `targets:` include an arm64 macOS
- * target, over all documents (the library and those it re-exports).
- * Names are NUL-terminated in place.
- */
-static bool macho_library_read(MachoContext *ctx, MachoLibrary *library)
-{
-    std::array<char, 1024> path{};
-    snprintf(path.data(), sizeof path, "%s/usr/lib/%s", macho_sdk_root_find(),
-             library->stub);
-    size_t n = 0;
-    if (!(library->text = static_cast<char *>(
-              port::file_read(port::CURRENT_DIR, path.data(), &n)))) {
-        macho_error_report(ctx, "cannot read %s: %s", path.data(),
-                           strerror(errno));
+    const char *why = "";
+    const MachoLibrary *library =
+        ld::macho_library_open(ctx->sdk_root, path, &why);
+    if (!library) {
+        macho_error_report(ctx, "cannot read %s: %s", path, why);
         return false;
     }
-    snprintf(path.data(), sizeof path, "%s/SDKSettings.json",
-             macho_sdk_root_find());
-    size_t js_size = 0;
-    char *js = static_cast<char *>(
-        port::file_read(port::CURRENT_DIR, path.data(), &js_size));
-    const char *v = nullptr;
-    if (js) {
-        v = strstr(js, R"("Version":")");
-    } else {
-        v = nullptr;
-    }
-    if (v) {
-        macho_sdk_version = macho_version_parse(v + 11);
-    } else {
-        macho_sdk_version = 0;
-    }
-    free(js);
-    bool arm = false;
-    char *p = library->text, *end = library->text + n;
-    while (p < end) {
-        char *line = p, *nl = static_cast<char *>(
-                            memchr(p, '\n', static_cast<size_t>(end - p)));
-        char *le = nullptr;
-        if (nl) {
-            le = nl;
-        } else {
-            le = end;
-        }
-        if (nl) {
-            p = nl + 1;
-        } else {
-            p = end;
-        }
-        char *k = line;
-        while (k < le && (*k == ' ' || *k == '-'))
-            k++;
-        bool syms = false;
-        if (!strncmp(k, "targets:", 8)) {
-            /* the list may continue on following lines up to ']' */
-            char *close = static_cast<char *>(
-                memchr(k, ']', static_cast<size_t>(end - k)));
-            arm = false;
-            for (char *q = k; close && q < close; q++)
-                if (!strncmp(q, "arm64-macos", 11) ||
-                    !strncmp(q, "arm64e-macos", 12))
-                    arm = true;
-            if (close) {
-                if (memchr(close, '\n', static_cast<size_t>(end - close))) {
-                    p = static_cast<char *>(memchr(
-                            close, '\n', static_cast<size_t>(end - close))) +
-                        1;
-                } else {
-                    p = end;
-                }
-            }
-            continue;
-        }
-        if (!strncmp(k, "symbols:", 8) || !strncmp(k, "weak-symbols:", 13) ||
-            !strncmp(k, "thread-local-symbols:", 21))
-            syms = true;
-        if (!syms)
-            continue;
-        char *q =
-            static_cast<char *>(memchr(k, '[', static_cast<size_t>(le - k)));
-        if (!q)
-            continue;
-        q++;
-        for (;;) {
-            while (q < end && (*q == ' ' || *q == '\n' || *q == ','))
-                q++;
-            if (q >= end || *q == ']')
-                break;
-            char *b = q, *e = nullptr;
-            if (*q == '\'') {
-                b = ++q;
-                e = static_cast<char *>(
-                    memchr(q, '\'', static_cast<size_t>(end - q)));
-                if (!e)
-                    break;
-                q = e + 1;
-            } else {
-                while (q < end && *q != ',' && *q != ']' && *q != ' ' &&
-                       *q != '\n')
-                    q++;
-                e = q;
-            }
-            char save = *e;
-            *e = 0;
-            if (arm && e > b)
-                library->exports.insert(
-                    common::string_key(b, static_cast<uint32_t>(e - b)));
-            if (save == ']') {
-                break;
-            }
-            if (e == q && save != ']')
-                q = e + 1;
-        }
-        if (memchr(q, '\n', static_cast<size_t>(end - q))) {
-            p = static_cast<char *>(
-                    memchr(q, '\n', static_cast<size_t>(end - q))) +
-                1;
-        } else {
-            p = end;
-        }
-    }
+    for (const MachoLibrary *one : ctx->libraries)
+        if (!strcmp(one->install, library->install))
+            return true;
+    ctx->libraries.push_back(library);
     return true;
 }
 
-/* the export tables, read by the first link that needs them; links run concurrently, so the
-   first one reads them under a lock and the others wait for it */
-static bool macho_libraries_load(MachoContext *ctx)
+/* DIRECTORY/PREFIX NAME SUFFIX, when there is such a file */
+static const char *macho_file_in(MachoContext *ctx, const char *directory,
+                                 const char *prefix, const char *name,
+                                 const char *suffix)
 {
-    static port::Mutex lock = PORT_MUTEX_INIT;
-    port::task_mutex_lock(&lock);
-    bool ok = true;
-    for (uint32_t i = 0; ok && i < ctx->library_count; i++)
-        ok = macho_libraries[i].text ||
-             macho_library_read(ctx, &macho_libraries[i]);
-    port::mutex_unlock(&lock);
-    return ok;
+    size_t size =
+        strlen(directory) + strlen(prefix) + strlen(name) + strlen(suffix) + 2;
+    char *path = static_cast<char *>(ctx->memory.allocate_zeroed(size));
+    snprintf(path, size, "%s/%s%s%s", directory, prefix, name, suffix);
+    if (port::path_access(path, port::ACCESS_READ))
+        return nullptr;
+    return path;
+}
+
+/* -lNAME: a stub, a dynamic library or an archive, in that order in each
+   directory, as ld64 looks; an archive is an input */
+static void macho_library_find(MachoContext *ctx, const char *name,
+                               common::vector<const char *> *archives)
+{
+    /* (parts of libSystem and libc++ on every macOS) */
+    static constexpr std::array system{"System", "System.B", "c",
+                                       "m",      "pthread",  "dl"};
+    for (const char *part : system)
+        if (!strcmp(name, part))
+            return;
+    if (!strcmp(name, "c++") || !strcmp(name, "c++abi")) {
+        const char *path =
+            macho_file_in(ctx, ctx->sdk_root, "usr/lib/", "libc++", ".tbd");
+        if (path)
+            macho_library_add(ctx, path);
+        else
+            macho_error_report(ctx, "library -l%s: no libc++.tbd in %s", name,
+                               ctx->sdk_root);
+        return;
+    }
+    for (const char *directory : ctx->library_directories)
+        for (const char *suffix : {".tbd", ".dylib", ".a"}) {
+            const char *path =
+                macho_file_in(ctx, directory, "lib", name, suffix);
+            if (!path)
+                continue;
+            if (!strcmp(suffix, ".a"))
+                archives->push_back(path);
+            else
+                macho_library_add(ctx, path);
+            return;
+        }
+    macho_error_report(ctx, "library -l%s not found", name);
+}
+
+static void macho_framework_find(MachoContext *ctx, const char *name)
+{
+    size_t size = 2 * strlen(name) + sizeof(".framework/");
+    char *inside = static_cast<char *>(ctx->memory.allocate_zeroed(size));
+    snprintf(inside, size, "%s.framework/%s", name, name);
+    for (const char *directory : ctx->framework_directories)
+        for (const char *suffix : {".tbd", ""}) {
+            const char *path =
+                macho_file_in(ctx, directory, "", inside, suffix);
+            if (!path)
+                continue;
+            macho_library_add(ctx, path);
+            return;
+        }
+    macho_error_report(ctx, "framework %s not found", name);
 }
 
 /* the ordinal (from 1) of the link's library that exports a name; 0: none */
 static uint32_t macho_library_exporting(const MachoContext *ctx,
                                         const char *name)
 {
-    for (uint32_t i = 0; i < ctx->library_count; i++)
-        if (macho_libraries[i].exports.contains(macho_name_key(name)))
+    for (uint32_t i = 0; i < ctx->libraries.size(); i++)
+        if (ctx->libraries[i]->exports.contains(macho_name_key(name)))
             return i + 1;
     return 0;
 }
@@ -1400,11 +1324,79 @@ static void macho_global_ids_sort_by_name(MachoContext *ctx, uint32_t *ids,
     });
 }
 
+/* ld64's names for the bounds of a part of the image:
+   section$start$SEGMENT$SECTION, section$end$..., segment$start$SEGMENT and
+   segment$end$... */
+struct MachoBoundary {
+    const char *segment; /* null: another name */
+    const char *section; /* null: the whole segment */
+    size_t segment_length;
+    bool end;
+};
+
+static MachoBoundary macho_boundary_parse(const char *name)
+{
+    static constexpr std::array prefixes{"section$start$", "section$end$",
+                                         "segment$start$", "segment$end$"};
+    for (size_t i = 0; i < prefixes.size(); i++) {
+        size_t n = strlen(prefixes[i]);
+        if (strncmp(name, prefixes[i], n))
+            continue;
+        MachoBoundary found{.segment = name + n,
+                            .section = nullptr,
+                            .segment_length = strlen(name + n),
+                            .end = i % 2 == 1};
+        if (i >= 2)
+            return found;
+        const char *separator = strchr(name + n, '$');
+        if (!separator)
+            break;
+        found.segment_length = static_cast<size_t>(separator - (name + n));
+        found.section = separator + 1;
+        return found;
+    }
+    return {};
+}
+
+/* the address a boundary's name stands for, after the layout; both bounds of a
+   section the image has not are its segment's start, or the image's */
+static uint64_t macho_boundary_address(const MachoContext *ctx,
+                                       const char *name)
+{
+    MachoBoundary boundary = macho_boundary_parse(name);
+    uint64_t low = UINT64_MAX, high = 0;
+    uint64_t segment_low = UINT64_MAX;
+    for (const MachoOutputSection &os : ctx->output_sections) {
+        if (!os.size ||
+            strnlen(os.segment_name, 16) != boundary.segment_length ||
+            strncmp(os.segment_name, boundary.segment, boundary.segment_length))
+            continue;
+        common::keep_min(segment_low, os.address);
+        if (boundary.section && strncmp(os.name, boundary.section, 16))
+            continue;
+        common::keep_min(low, os.address);
+        common::keep_max(high, os.address + os.size);
+    }
+    if (low != UINT64_MAX && boundary.end)
+        return high;
+    if (low != UINT64_MAX)
+        return low;
+    if (segment_low != UINT64_MAX)
+        return segment_low;
+    return MACHO_IMAGE_BASE;
+}
+
 /* a library's LC_LOAD_DYLIB, its name padded */
 static uint32_t macho_load_dylib_size(const MachoLibrary &library)
 {
     return static_cast<uint32_t>(
         common::align_up_power(24 + strlen(library.install) + 1, 8));
+}
+
+static uint32_t macho_rpath_size(const char *path)
+{
+    return static_cast<uint32_t>(
+        common::align_up_power(12 + strlen(path) + 1, 8));
 }
 
 struct MachoOutputSymbol {
@@ -1428,6 +1420,10 @@ static void macho_context_destroy(MachoContext *ctx)
     ctx->imports.release();
     ctx->got_globals.release();
     ctx->stub_globals.release();
+    ctx->libraries.release();
+    ctx->library_directories.release();
+    ctx->framework_directories.release();
+    ctx->rpaths.release();
     ctx->memory.release();
     free(ctx);
 }
@@ -1441,7 +1437,7 @@ static uint32_t macho_section_index_find(uint32_t osi, const uint32_t *order,
     return 0;
 }
 
-/* one link; the state is the link's own (struct macho_context), so several can run at once; only the libSystem export table is shared (macho_libraries_load) */
+/* one link; the state is the link's own (struct macho_context), so several can run at once; only the libraries are shared (macho-library.h) */
 static int macho_link_finish(MachoContext *ctx, int status)
 {
     macho_context_destroy(ctx);
@@ -1477,6 +1473,20 @@ static bool macho_file_load(MachoContext *ctx, port::Dir dirfd,
     return got == *size;
 }
 
+/* an input that is a dynamic library or its stub, not an object */
+static bool macho_is_library(const uint8_t *bytes, size_t size)
+{
+    if (size < 16)
+        return false;
+    if (!memcmp(bytes, "---", 3))
+        return true;
+    uint32_t magic = macho_u32_load(bytes), type = macho_u32_load(bytes + 12);
+    /* (a universal file, its magic big-endian: we have no universal objects) */
+    return magic == 0xbebafeca ||
+           (magic == ld::MhMagic64 &&
+            (type == ld::MhDylib || type == ld::MhDylibStub));
+}
+
 static bool macho_symbol_is_external_definition(const MachoNlist *n)
 {
     return (n->type & 0x01) && (n->type & 0x0e) == 0x0e; /* N_EXT, N_SECT */
@@ -1503,9 +1513,10 @@ static bool macho_member_needed(MachoContext *ctx, const MachoObject *m)
                     referenced = true;
             }
         }
-        /* (libSystem's own definition wins, as in ld) */
+        /* (a library's definition is used before the runtime's) */
         if (referenced && !defined &&
-            !(macho_libraries_load(ctx) && macho_library_exporting(ctx, name)))
+            (m->path != ctx->runtime_archive ||
+             !macho_library_exporting(ctx, name)))
             return true;
     }
     return false;
@@ -1594,12 +1605,18 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     ctx->diagnostics.reset(err, "vld", 20);
     ctx->text_section = ctx->stubs_section = ctx->got_section =
         ctx->unwind_section = MACHO_NONE;
-    ctx->library_count = 1; /* libSystem */
+    ctx->sdk_root = macho_sdk_root_find();
     const char *out = "a.out";
     const char **inputs =
         static_cast<const char **>(ctx->memory.allocate_zeroed(
             static_cast<size_t>(argc) * sizeof(char *)));
     uint32_t ninputs = 0;
+    common::vector<const char *> library_names, framework_names, found;
+    auto name_lists_release = [&] {
+        library_names.release();
+        framework_names.release();
+        found.release();
+    };
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "-o") && i + 1 < argc) {
@@ -1607,18 +1624,10 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             continue;
         }
         if (!strncmp(a, "-l", 2)) {
-            const char *l = a + 2;
-            if (!strcmp(l, "c++") || !strcmp(l, "c++abi")) {
-                ctx->library_count = MachoLibraryCount;
-                continue;
-            }
-            if (strcmp(l, "c") && strcmp(l, "m") && strcmp(l, "pthread") &&
-                strcmp(l, "dl") && strcmp(l, "System"))
-                macho_error_report(
-                    ctx,
-                    "library -l%s is not supported (only libSystem and "
-                    "libc++)",
-                    l);
+            const char *name = a + 2;
+            if (!*name && i + 1 < argc)
+                name = argv[++i];
+            library_names.push_back(name);
             continue;
         }
         if (!strcmp(a, "-arch") && i + 1 < argc) {
@@ -1627,22 +1636,49 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             continue;
         }
         if (!strncmp(a, "-L", 2)) {
-            if (!a[2])
-                i++;
+            const char *directory = a + 2;
+            if (!*directory && i + 1 < argc)
+                directory = argv[++i];
+            ctx->library_directories.push_back(directory);
+            continue;
+        }
+        if (!strncmp(a, "-F", 2)) {
+            const char *directory = a + 2;
+            if (!*directory && i + 1 < argc)
+                directory = argv[++i];
+            ctx->framework_directories.push_back(directory);
+            continue;
+        }
+        if (!strcmp(a, "-framework") && i + 1 < argc) {
+            framework_names.push_back(argv[++i]);
+            continue;
+        }
+        if (!strcmp(a, "-rpath") && i + 1 < argc) {
+            ctx->rpaths.push_back(argv[++i]);
+            continue;
+        }
+        if (!strcmp(a, "-dylib") || !strcmp(a, "-bundle") || !strcmp(a, "-r")) {
+            macho_error_report(ctx,
+                               "%s is not supported: a Mach-O link makes an "
+                               "executable",
+                               a);
             continue;
         }
         if (!strcmp(a, "--vroom-stubs"))
             continue;
         if (!strcmp(a, "-dead_strip") || !strcmp(a, "-no_dead_strip") ||
             !strcmp(a, "-pie") || !strcmp(a, "-dynamic") ||
-            !strcmp(a, "-execute") || !strcmp(a, "-demangle"))
+            !strcmp(a, "-execute") || !strcmp(a, "-demangle") ||
+            !strcmp(a, "-search_paths_first") ||
+            !strcmp(a, "-headerpad_max_install_names") ||
+            !strcmp(a, "-no_deduplicate") || !strcmp(a, "-S"))
             continue;
         if (!strcmp(a, "-platform_version") && i + 3 < argc) {
             i += 3;
             continue;
         }
         if (!strcmp(a, "-syslibroot") && i + 1 < argc) {
-            i++;
+            ctx->sdk_root = argv[++i];
             continue;
         }
         if (a[0] == '-' && a[1]) {
@@ -1653,6 +1689,35 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     }
     if (!ninputs)
         macho_error_report(ctx, "no input files");
+    if (std::atomic_load(&ctx->diagnostics.error_count)) {
+        name_lists_release();
+        return macho_link_finish(ctx, 1);
+    }
+    if (!strcmp(ctx->sdk_root, "/"))
+        ctx->sdk_root = "";
+    ctx->sdk_version = ld::macho_sdk_version_read(ctx->sdk_root);
+
+    /* the libraries, each with its ordinal by its place here */
+    auto in_sdk = [&](const char *directory) -> const char * {
+        size_t size = strlen(ctx->sdk_root) + strlen(directory) + 1;
+        char *path = static_cast<char *>(ctx->memory.allocate_zeroed(size));
+        snprintf(path, size, "%s%s", ctx->sdk_root, directory);
+        return path;
+    };
+    macho_library_add(ctx, in_sdk("/usr/lib/libSystem.B.tbd"));
+    ctx->library_directories.push_back(in_sdk("/usr/lib"));
+    ctx->framework_directories.push_back(in_sdk("/System/Library/Frameworks"));
+    for (const char *name : library_names)
+        macho_library_find(ctx, name, &found);
+    for (const char *name : framework_names)
+        macho_framework_find(ctx, name);
+    const char **named = inputs;
+    inputs = static_cast<const char **>(
+        ctx->memory.allocate_zeroed((ninputs + found.size()) * sizeof(char *)));
+    memcpy(inputs, named, ninputs * sizeof(char *));
+    for (const char *archive : found)
+        inputs[ninputs++] = archive;
+    name_lists_release();
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, 1);
 
@@ -1675,6 +1740,10 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         if (common::archive_format_detect(o->file_bytes, o->size) !=
             common::VarchiveFormatNone) {
             archives[narchives++] = input;
+            continue;
+        }
+        if (macho_is_library(o->file_bytes, o->size)) {
+            macho_library_add(ctx, input);
             continue;
         }
         ctx->object_count++;
@@ -1818,15 +1887,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             ctx->globals[g].address = os->size; /* offset until layout */
             os->size += ctx->globals[g].common_size;
         }
-    /* undefined -> imports from libSystem */
-    bool need_sys = false;
-    for (const auto &global : ctx->globals)
-        if (global.object == MACHO_NONE && !global.common)
-            need_sys = true;
-    if (need_sys && !macho_libraries_load(ctx))
-        return macho_link_finish(ctx, 1);
-    if (!macho_sdk_version)
-        macho_libraries_load(ctx);
+    /* undefined -> imports from the libraries */
     for (uint32_t g = 0; g < ctx->globals.size(); g++) {
         MachoGlobalSymbol *x = &ctx->globals[g];
         if (x->object != MACHO_NONE || x->common)
@@ -1835,6 +1896,10 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         if (!strcmp(x->name, "___dso_handle") ||
             !strcmp(x->name, "__mh_execute_header")) {
             x->address = MACHO_IMAGE_BASE;
+            continue;
+        }
+        if (macho_boundary_parse(x->name).segment) {
+            x->boundary = true;
             continue;
         }
         /* a weak reference to a symbol nothing defines (the _ZTH of an
@@ -1914,12 +1979,14 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         }
     auto dylinker_sz = static_cast<uint32_t>(
         common::align_up_power(12 + strlen(dylinker) + 1, 8));
-    for (uint32_t i = 0; i < ctx->library_count; i++)
-        sizeofcmds += macho_load_dylib_size(macho_libraries[i]);
+    for (const MachoLibrary *library : ctx->libraries)
+        sizeofcmds += macho_load_dylib_size(*library);
+    for (const char *path : ctx->rpaths)
+        sizeofcmds += macho_rpath_size(path);
     sizeofcmds += 16 + 16 + 24 + 80 + dylinker_sz + 24 + 24 + 16 + 24 + 16;
     /* chained fixups, exports trie, symtab, dysymtab, dylinker, uuid, build version,
 	 * source version, main, code signature; the load dylibs */
-    uint32_t ncmds = nsegs + 10 + ctx->library_count;
+    uint32_t ncmds = nsegs + 10 + ctx->libraries.size() + ctx->rpaths.size();
 
     /* layout */
     uint64_t addr = MACHO_IMAGE_BASE + 32 + sizeofcmds,
@@ -2000,6 +2067,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         if (x->object != MACHO_NONE)
             x->address = macho_local_symbol_address(
                 ctx, &ctx->objects[x->object], x->symbol);
+        else if (x->boundary)
+            x->address = macho_boundary_address(ctx, x->name);
         else if (x->common)
             x->address += ctx
                               ->output_sections[macho_output_section_get(
@@ -2452,8 +2521,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     }
     common::buffer_value_append<uint32_t>(&lc, selected_4);
     uint32_t selected_5 = 0;
-    if (macho_sdk_version) {
-        selected_5 = macho_sdk_version;
+    if (ctx->sdk_version) {
+        selected_5 = ctx->sdk_version;
     } else {
         selected_5 = minos;
     }
@@ -2467,20 +2536,28 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     common::buffer_value_append<uint64_t>(&lc, ctx->globals[gmain].address -
                                                    MACHO_IMAGE_BASE);
     common::buffer_value_append<uint64_t>(&lc, 0);
-    for (uint32_t i = 0; i < ctx->library_count; i++) {
-        const MachoLibrary &library = macho_libraries[i];
+    for (const MachoLibrary *entry : ctx->libraries) {
+        const MachoLibrary &library = *entry;
         uint32_t size = macho_load_dylib_size(library);
         size_t at = lc.n;
         common::buffer_value_append<uint32_t>(&lc, ld::LcLoadDylib);
         common::buffer_value_append<uint32_t>(&lc, size);
         common::buffer_value_append<uint32_t>(&lc, 24);
         common::buffer_value_append<uint32_t>(&lc, 2);
-        common::buffer_value_append<uint32_t>(
-            &lc, macho_version_parse(library.version));
+        common::buffer_value_append<uint32_t>(&lc, library.version);
         common::buffer_value_append<uint32_t>(&lc, 0x10000);
         common::buffer_append(&lc, library.install,
                               strlen(library.install) + 1);
         while (lc.n - at < size)
+            common::buffer_append(&lc, "", 1);
+    }
+    for (const char *path : ctx->rpaths) {
+        size_t at = lc.n;
+        common::buffer_value_append<uint32_t>(&lc, ld::LcRpath);
+        common::buffer_value_append<uint32_t>(&lc, macho_rpath_size(path));
+        common::buffer_value_append<uint32_t>(&lc, 12);
+        common::buffer_append(&lc, path, strlen(path) + 1);
+        while (lc.n - at < macho_rpath_size(path))
             common::buffer_append(&lc, "", 1);
     }
     common::buffer_value_append<uint32_t>(&lc, ld::LcCodeSignature);

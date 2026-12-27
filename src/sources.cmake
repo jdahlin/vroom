@@ -81,5 +81,5 @@ if(NOT CMAKE_SCRIPT_MODE_FILE)
 endif()
 set(LD_PARTS ${ld_SRC})
 list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
-set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/darwin/unwind-info.cpp platform/win/pe-linker.cpp)
+set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/darwin/macho-library.cpp platform/darwin/unwind-info.cpp platform/win/pe-linker.cpp)
 
