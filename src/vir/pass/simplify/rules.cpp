@@ -410,6 +410,34 @@ static bool float_sign_narrow(State *state, uint32_t q)
     return true;
 }
 
+/* -x + y and y + -x are y - x, y - -x is y + x: the same number, rounded alike, without the sign's
+   exclusive or, whose mask x86-64 has in memory (Misc/whetstone) */
+static bool float_negated_operand(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    vir::Insn in = f->insns[q];
+    vir::Op without = vir::Op::Fsub;
+
+    if (in.op == vir::Op::Fsub)
+        without = vir::Op::Fadd;
+    else if (in.op != vir::Op::Fadd)
+        return false;
+    uint32_t negated = state->resolve(in.b);
+    if (in.op == vir::Op::Fadd && f->insns[negated].op != vir::Op::Fneg) {
+        std::swap(in.a, in.b);
+        negated = state->resolve(in.b);
+    }
+    if (f->insns[negated].op != vir::Op::Fneg)
+        return false;
+    const uint32_t plain = state->resolve(f->insns[negated].a);
+    use_count_decrement(state, in.b);
+    use_count_increment(state, plain);
+    in.op = without;
+    in.b = plain;
+    f->insns[q] = in;
+    return true;
+}
+
 /* x * 1, 1 * x, x / 1 and x - 0 are x, whatever x is, as clang has it (x + 0 is not: -0) */
 static void float_identity_find(State *state, const vir::Insn &in, uint32_t *r)
 {
@@ -2352,6 +2380,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             float_identity_find(state, in, r);
         if (*r == q && in.op == vir::Op::Fdiv)
             rewritten = float_reciprocal_make(state, q);
+        else if (*r == q)
+            rewritten = float_negated_operand(state, q);
         break;
     case vir::Op::Fcmp:
         if (!(f->flags & vir::VirFunctionFlagFenv))

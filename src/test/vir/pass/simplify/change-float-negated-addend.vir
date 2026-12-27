@@ -1,0 +1,31 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; -x + y and y + -x are y - x, y - -x is y + x
+vir 1
+target x86_64-linux
+sig %s = (f64, f64) -> f64
+func @f %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fneg v0
+  v3:f64 = fadd v2, v1
+  v4:f64 = fadd v3, v2
+  v5:f64 = fsub v4, v2
+  ret v5
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (f64, f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fsub v1, v0
+  v3:f64 = fsub v2, v0
+  v4:f64 = fadd v3, v0
+  ret v4
+}
+; pass simplify @f: changed, 4 instructions
