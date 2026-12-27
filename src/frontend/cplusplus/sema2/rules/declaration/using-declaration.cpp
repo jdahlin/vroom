@@ -261,6 +261,14 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
             continue;
         auto function = target.as_function();
         auto other = earlier.as_function();
+        /* [temp.dep]: a dependent using-declaration may introduce functions
+           that overload these */
+        auto dependent = earlier.as_base_using();
+        auto overloads = target.as_template();
+        if (dependent && !dependent->typename_ &&
+            (function || (overloads && overloads->templated() ==
+                                           DeclarationKind::Function)))
+            continue;
         /* two using-declarations may introduce functions of one signature:
            a call of them is ambiguous */
         if (entry.entry().is_using() && function && other)

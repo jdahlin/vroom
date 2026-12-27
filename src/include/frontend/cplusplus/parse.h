@@ -816,13 +816,14 @@ class DeclaredNames
     }
     /* ... or from a dependent base it does know the template of
        (template <class T> struct G : A<T>): the members of A<T> for a T may
-       be an explicit or partial specialization's */
+       be an explicit or partial specialization's), or from a class with a
+       base the parser cannot look into */
     bool derives_from_dependent(ScopeIndex region, unsigned depth = 0) const
     {
         for (const Scope::Searched &other : scopes[region].searched_with) {
             if (scopes[other.region].kind != ScopeKind::Class)
                 continue;
-            if (other.dependent)
+            if (other.dependent || has_unresolved_base(other.region))
                 return true;
             if (depth < 16 && derives_from_dependent(other.region, depth + 1))
                 return true;
@@ -1952,6 +1953,7 @@ class Parser
        of a class template, is taken for a member of a dependent base (the
        analysis says whether there is one) */
     bool names_dependent_base_member(uint32_t name);
+    bool typename_implied() const;
     /* whether a declaration kept as tokens may declare the name: one of
        them spells it, or a using or namespace may bring names in; true
        when there are too many to look through */

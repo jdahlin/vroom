@@ -76,7 +76,7 @@ static Analysed<bool> names_template(Context &context, SyntaxElement argument)
     }
     if (!name || name.is_token() || SimpleTemplateId::accepts(name.kind()))
         return false;
-    auto [nested, identifier] = syntax::qualified_name(name);
+    auto [nested, identifier, template_id] = syntax::qualified_name(name);
     if (!nested || !identifier)
         return false;
     auto region = qualifier(context, NestedNameSpecifier(nested));
@@ -101,8 +101,10 @@ static Analysed<bool> names_member_type(Context &context,
     SyntaxElement name = syntax::id_expression_in(argument);
     if (!name || name.is_token() || !QualifiedId::accepts(name.kind()))
         return false;
-    auto [nested, identifier] = syntax::qualified_name(name);
-    if (!nested || !identifier)
+    auto [nested, identifier, template_id] = syntax::qualified_name(name);
+    if (template_id)
+        identifier = template_id.template_id().name();
+    if (!nested || !identifier.is_identifier())
         return false;
     auto region = qualifier(context, NestedNameSpecifier(nested));
     if (!region)
@@ -114,6 +116,16 @@ static Analysed<bool> names_member_type(Context &context,
     if (!found)
         return found.failure();
     auto first = found->first();
+    /* [dcl.type.simple]/1: a simple-template-id of a class or alias template
+       is a type's */
+    if (template_id) {
+        Optional<Template> of;
+        if (first)
+            of = injected_template(*first);
+        return of && !of->is_concept() &&
+               (of->templated() == DeclarationKind::Class ||
+                of->templated() == DeclarationKind::TypeAlias);
+    }
     return first && (first->as_class() || first->as_enumeration() ||
                      first->as_type_alias());
 }
@@ -127,7 +139,8 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
         /* [temp.names]/4: `H::template M` is a template's name */
         SyntaxElement id = syntax::id_expression_in(argument);
         if (!id.is_token() && QualifiedId::accepts(id.kind()))
-            if (auto [nested, identifier] = syntax::qualified_name(id);
+            if (auto [nested, identifier, template_id] =
+                    syntax::qualified_name(id);
                 nested && identifier &&
                 syntax::template_keyword_before(id, identifier))
                 return TemplateParameterKind::Template;
@@ -791,10 +804,12 @@ TemplateArgumentRules::member_type_named(SyntaxElement written)
         return named.failure();
     if (!*named)
         return Optional<Type>();
-    auto [nested, identifier] =
+    auto [nested, identifier, template_id] =
         syntax::qualified_name(syntax::id_expression_in(written));
+    if (template_id)
+        identifier = template_id.template_id().name();
     auto type = rules.type_named_in(NestedNameSpecifier(nested), identifier,
-                                    SimpleTemplateId(), {});
+                                    template_id, {});
     if (!type)
         return type.failure();
     return Optional<Type>(*type);

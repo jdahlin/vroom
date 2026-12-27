@@ -72,10 +72,11 @@ inline SyntaxElement id_expression_in(SyntaxElement written)
     return at;
 }
 
-/* the nested-name-specifier and identifier of `id`, a qualified-id or a
-   simple-type-specifier (either empty: another form) */
+/* the nested-name-specifier and identifier, or simple-template-id, of `id`, a
+   qualified-id or a simple-type-specifier (empty: another form) */
 struct QualifiedName {
     SyntaxElement nested, identifier;
+    SimpleTemplateId template_id;
 };
 inline QualifiedName qualified_name(SyntaxElement id)
 {
@@ -85,6 +86,8 @@ inline QualifiedName qualified_name(SyntaxElement id)
             parts.identifier = e;
         else if (!e.is_token() && NestedNameSpecifier::accepts(e.kind()))
             parts.nested = e;
+        else if (!e.is_token() && SimpleTemplateId::accepts(e.kind()))
+            parts.template_id = SimpleTemplateId(e);
     }
     return parts;
 }

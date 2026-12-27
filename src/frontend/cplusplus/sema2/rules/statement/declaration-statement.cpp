@@ -19,6 +19,11 @@ namespace cplusplus::sema2
 Analysed<Statement>
 StatementRules::declaration_statement(syntax::SimpleDeclaration written)
 {
+    auto compared = comparison_statement(written);
+    if (!compared)
+        return compared.failure();
+    if (*compared)
+        return **compared;
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
     DeclarationRules declarations(context);

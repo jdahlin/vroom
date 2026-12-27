@@ -44,8 +44,7 @@ NodeIndex Parser::conversion_type_id()
     specifiers.definitions_parsed = true;
     /* CWG2413: a conversion-type-id is a type-id-only context (C++20,
        with [temp.res]/5) */
-    specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+    specifiers.implicit_typename = typename_implied();
     {
         /* [basic.lookup.unqual]/8: the names of A::operator DV's
            conversion-type-id are looked up in A, which the parser does not:

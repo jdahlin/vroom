@@ -1,0 +1,4 @@
+_ZL5calls local
+_ZN7MembersI7MachineE4takeIiEEvPT_ weak comdat
+_ZN7MembersI7MachineE7Handler3setEi weak comdat
+main global

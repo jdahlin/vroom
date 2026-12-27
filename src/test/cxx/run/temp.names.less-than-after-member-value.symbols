@@ -1,0 +1,4 @@
+_Z6nestedIiEiT_ weak comdat
+_ZN3libL8comparedE local
+_ZN3libgtEiRKNS_8DeclaredILi0EEE weak comdat
+main global

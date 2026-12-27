@@ -9,6 +9,8 @@
 namespace cplusplus::sema2
 {
 
+class QualifiedRegion;
+
 /* what a jump into or out of a scope does that it may not: where, and
    clang's words for it */
 struct Obstacle {
@@ -185,6 +187,12 @@ class StatementRules
     Analysed<Statement> break_or_continue(syntax::Jump written, bool is_break);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
+    Analysed<Statement> discarded_value(Location at, Expression value,
+                                        uint32_t binaries);
+    Analysed<Expression> member_value(QualifiedRegion region,
+                                      SyntaxElement identifier);
+    Analysed<Optional<Statement>>
+    comparison_statement(syntax::SimpleDeclaration written);
     Analysed<Statement> value_statement(ExpressionStatement written);
     void unused_result(Expression discarded);
     void unused_values(const ScratchFrame<Statement> &statements);

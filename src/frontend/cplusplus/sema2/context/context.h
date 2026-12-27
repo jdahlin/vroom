@@ -2691,7 +2691,7 @@ class ConceptScope
     ConceptScope(Context &context, Optional<Scope> region)
         : asked(context.concept_asked), function(context.function_),
           class_(context.within.initializer_class), used_by(context.used_by),
-          current(context.current)
+          object(context.object), current(context.current)
     {
         if (!region)
             return;
@@ -2702,6 +2702,7 @@ class ConceptScope
         context.function_ = none_value;
         context.within.initializer_class = none_value;
         context.used_by = {};
+        context.object = none_value;
     }
 
   private:
@@ -2709,6 +2710,7 @@ class ConceptScope
     Restore<Optional<Function>> function;
     Restore<Optional<Class>> class_;
     Restore<Context::UsedBy> used_by;
+    Restore<Optional<Type>> object;
     Restore<Scope> current;
 };
 

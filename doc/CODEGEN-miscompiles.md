@@ -65,6 +65,18 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a class template's own member template is not a dependent argument
+- **Symptom**: in `template <class T> struct L { template <class... U> struct Box; using type = Bind<Box>; }`, `L<int>::type` was
+  `Bind` of the pattern's `Box`, not of `L<int>`'s: a type of its own, so `is_same<L<int>::type, Bind<L<int>::Box>>` was false.
+  All levels and targets.
+- **Reduced**: `cxx/run/temp.dep.temp.member-template-argument.cpp`; found by Boost.MP11's mp_lambda and Boost.Hana.
+- **Root cause**: `Context::is_dependent` of a template argument knew template template parameters only, so `Bind<Box>` was
+  made at the definition and never substituted into.
+- **Why nothing caught it**: tests passed such members on as `L<T>::template Box`, a dependent name.
+- **Fix and test**: a template declared in a templated scope is dependent ([temp.dep.temp]/4).  The test fails before.
+- **Class**: a case not known, without a message.
+- **Structure**: whether something is dependent follows from its scope for every kind of entity, asked in one place.
+
 ### 2026-12-27 C++: the type of a constexpr auto variable of a template is not const
 - **Symptom**: in a template, `constexpr auto v = T(1);` gave `decltype(v)` as `T`, so `f(v)` chose `f(T &)` over `f(const T &)`;
   variable templates, static data members and `if constexpr (constexpr auto v = ...)` too.  All levels and targets.

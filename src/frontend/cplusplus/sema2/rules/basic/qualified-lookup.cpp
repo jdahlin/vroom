@@ -332,6 +332,7 @@ class QualifierNames
     {
     }
     Analysed<Qualifier> nominated();
+    Analysed<Optional<ComparedMember>> compared();
 
   private:
     /* a name before a ::, `template_id` with the template arguments after
@@ -386,6 +387,52 @@ Analysed<Qualifier> QualifierNames::nominated()
     }
     /* (a nested-name-specifier is :: or names one at least) */
     return result;
+}
+
+Analysed<Optional<ComparedMember>> QualifierNames::compared()
+{
+    using Result = Optional<ComparedMember>;
+    /* (the form alone rules most out, before anything is looked up) */
+    if (!parts.plain || names.size() < 2)
+        return Result();
+    SyntaxElement last = names[names.size() - 1];
+    if (last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+        return Result();
+    SimpleTemplateIdTemplateId id = SimpleTemplateId(last).template_id();
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    template_argument_items(id.arguments(), &items);
+    if (!id.name().is_identifier() || items.size() != 1 ||
+        items[0].is(SyntaxKind::BracedInitList) ||
+        (!items[0].is_token() && cplusplus::TypeId::accepts(items[0].kind())))
+        return Result();
+    if (parts.global)
+        result.region = QualifiedRegion::global(context.global_scope());
+    for (uint32_t i = 0; i + 1 < names.size(); i++) {
+        after--;
+        if (Checked checked = component(names[i]); !checked)
+            return checked.failure();
+    }
+    if (result.dependent || !result.region)
+        return Result();
+    auto found = QualifiedNameRules(context).lookup(
+        *result.region, context.name(id.name()), id.name());
+    if (!found)
+        return found.failure();
+    auto first = found->first();
+    if (!first || !(first->as_variable() || first->as_enumerator()))
+        return Result();
+    ComparedMember made{.region = *result.region,
+                        .identifier = id.name(),
+                        .less = {},
+                        .right = items[0],
+                        .greater = {}};
+    for (SyntaxElement e : last.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Less))
+            made.less = e;
+        else if (e.is(PreprocessingOpOrPunc::Greater))
+            made.greater = e;
+    }
+    return Result(made);
 }
 
 Checked QualifierNames::component(SyntaxElement element)
@@ -727,6 +774,13 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
     return QualifierNames(context, written, declarator, scalar, object,
                           members_searched)
         .nominated();
+}
+
+Analysed<Optional<ComparedMember>> compared_member(Context &context,
+                                                   NestedNameSpecifier written)
+{
+    return QualifierNames(context, written, false, none_value, none_value, true)
+        .compared();
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

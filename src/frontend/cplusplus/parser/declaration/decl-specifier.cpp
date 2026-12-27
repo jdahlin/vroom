@@ -135,6 +135,9 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
        template, which has no members, or has the arguments of a function
        ([temp.names]/2) */
     bool no_class = false;
+    /* it is a member the parser finds nothing for of a class with a base it
+       cannot look into, so a class, enumeration or namespace before :: */
+    bool of_unknown_base = false;
     for (;;) {
         bool template_keyword = false;
         if (qualified && p.at(StandardKeyword::Template, i)) {
@@ -209,6 +212,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 p.names_compiler_builtin(name))
                 kind = NameKind::Function;
         }
+        auto may_be_unknown_bases = [&] {
+            return class_name && class_known &&
+                   (p.names.has_dependent_base(scope) ||
+                    p.names.derives_from_dependent(scope));
+        };
         unsigned after = i + 1;
         bool arguments = false;
         /* a member of a type the parser cannot look into (or whose base is
@@ -245,7 +253,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    [dcl.ambig.res]/2, the whole qualified name is the
                    name) */
                 if (!dependent && !(member_type_template && arguments) &&
-                    !p.unknown_names_are_types) {
+                    !of_unknown_base && !p.unknown_names_are_types) {
                     *length = after - ahead;
                     return NameClass::Unknown;
                 }
@@ -277,10 +285,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             } else if (kind == NameKind::NotDeclared &&
                        (template_keyword || (class_name && dependent) ||
                         (member_type_template && arguments) ||
-                        p.unknown_names_are_types)) {
+                        may_be_unknown_bases() || p.unknown_names_are_types)) {
                 /* [temp.dep.type]/6: a member the parser finds nothing for
                    in a dependent specialization is a member of an unknown
                    specialization, and so are its members */
+                of_unknown_base = !dependent && may_be_unknown_bases();
                 class_name = name;
                 class_known = false;
             } else if (kind == NameKind::NotDeclared && !arguments &&
@@ -311,7 +320,10 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 return NameClass::Type;
             if (no_class)
                 return NameClass::NotAType;
-            if (!dependent)
+            if (of_unknown_base && !p.names.within_template() &&
+                only_type_stands(p, ahead, after))
+                return NameClass::Type;
+            if (!dependent && !of_unknown_base)
                 return NameClass::Unknown;
             return NameClass::Dependent;
         }
@@ -373,9 +385,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                parameter (template<class B> struct M : B) is the argument's:
                no type without typename.  M<A, I>::initialize(x); is a call,
                not a declaration */
-            if (class_name && class_known &&
-                (p.names.has_dependent_base(scope) ||
-                 p.names.derives_from_dependent(scope))) {
+            if (may_be_unknown_bases()) {
                 /* outside a template nothing is dependent, and a name where
                    only a type can stand (S::iterator it;, S::iterator *>,
                    const S::value_type) is one: the argument's base member,
