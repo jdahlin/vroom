@@ -114,7 +114,7 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
     endforeach()
     # FATE's tests that need no samples (packages/ports/ffmpeg-tests), with simd128 and threads
     package_install(ffmpeg-tests ffmpeg-tests wasm32-emscripten-vcc)
-    # CPython and 17 of its test files (it has no wasm64)
+    # CPython and 21 of its test files (it has no wasm64)
     package_install(cpython-tests cpython-tests wasm32-emscripten-vcc)
     # (Skia's build has no wasm64; dm with simd128 and threads)
     package_install(skia skia wasm32-emscripten-vcc)

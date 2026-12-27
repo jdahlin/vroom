@@ -149,7 +149,7 @@ Each is a [vcpkg](https://vcpkg.io) port built by `v++` on x86-64 Linux. The res
 | Skia | 2,205 unit tests and 1,064 drawings pass, none fail | 2026-12-24 |
 | Skia for wasm32, with SIMD and threads, under Node.js | 2,204 unit tests and 1,064 drawings pass, none fail; one test, which needs an italic system font, is left out | 2026-12-27 |
 | FFmpeg 9.1 for wasm32, with SIMD and threads, under Node.js | 687 sample-free tests pass; left out are three that do not depend on the compiler and the groups of one test per pixel and sample format | 2026-12-27 |
-| CPython 3.14.11 for wasm32, under Node.js | 17 test files pass (3,111 tests, 162 of them skipped); no loadable modules | 2026-12-27 |
+| CPython 3.14.11 for wasm32, under Node.js | 21 test files pass (5,933 tests, 498 of them skipped), with modules loaded at run time | 2026-12-27 |
 | V8 15.9 (`d8`) | 9,415 of 9,416 `mjsunit` tests pass | [2026-12-23](https://github.com/jdahlin/vroom/pull/1556) |
 | FFmpeg 9.1 | 3,001 of 3,002 sample-free tests pass; the last fails with clang too | [2026-12-18](https://github.com/jdahlin/vroom/pull/1462) |
 | QEMU 11.1.4, user mode | 118 tests pass | [2026-12-18](https://github.com/jdahlin/vroom/pull/1460) |
@@ -166,7 +166,7 @@ Open pull requests, not in `main`:
 - **Faster compiles:** less repeated analysis in the optimizer ([#1735](https://github.com/jdahlin/vroom/pull/1735)). Sharing analysed headers between C++ files is being worked on too, with no pull request yet.
 - **More programs:** 13 of Daniel Lemire's libraries, simdjson and simdutf among them ([#1739](https://github.com/jdahlin/vroom/pull/1739)), and Boost's own tests, most of which still fail ([#1715](https://github.com/jdahlin/vroom/pull/1715), draft)
 - **Rust:** procedural macros, lints and error recovery ([#1733](https://github.com/jdahlin/vroom/pull/1733), [#1737](https://github.com/jdahlin/vroom/pull/1737))
-- **WebAssembly:** the wasm32 and wasm64 targets above ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft); SQLite, Skia, FFmpeg and CPython run; next are loadable modules and smaller, faster code ([doc/PLAN-wasm.md](doc/PLAN-wasm.md))
+- **WebAssembly:** the wasm32 and wasm64 targets above ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft); SQLite, Skia, FFmpeg and CPython run; loadable modules work; next is smaller, faster code ([doc/PLAN-wasm.md](doc/PLAN-wasm.md))
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 

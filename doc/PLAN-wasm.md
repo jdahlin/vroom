@@ -511,4 +511,7 @@ one pointer, and has the scope placement instead.
   module named at link time (virtual calls, exceptions, function pointers and
   data across the two), -O0 to -O3, wasm32 and wasm64.  Definitions are hidden
   by default now, as clang's driver has it, and the assembler has `.incbin`
-  and `.dc`.  Left: CPython with its extension modules.
+  and `.dc`.  `packages/ports/cpython-tests` is built with them now
+  (`--enable-wasm-dynamic-linking`, six test modules loaded): 21 test files,
+  `test_call`, `test_capi`, `test_import` and `test_importlib` among them,
+  5,933 tests, 498 of them skipped by CPython itself.
