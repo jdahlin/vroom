@@ -30,6 +30,9 @@ class ArgumentDependentLookup
        (each once: a function is a member of one namespace, and each
        namespace is in the set once); none after the last */
     Optional<Declaration> next();
+    /* `name` is an operator function's, looked up for the operands of an
+       operator expression (Context::EarlyLookup) */
+    void for_operands(const ScratchFrame<Expression> &operands);
 
   private:
     /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
@@ -62,6 +65,7 @@ class ArgumentDependentLookup
     IndexSet<DeclarationIndex> with_bases;
     IndexSet<DeclarationIndex> with_arguments;
     IndexSet<CompoundTypeIndex> function_types;
+    bool of_operands = false;
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

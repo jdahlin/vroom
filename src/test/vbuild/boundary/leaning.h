@@ -7,3 +7,5 @@
 #include "leaning-bases.h"
 #include "leaning-finds-by.h"
 #include "leaning-small-by.h"
+#include "leaning-compares.h"
+#include "leaning-compares-any.h"

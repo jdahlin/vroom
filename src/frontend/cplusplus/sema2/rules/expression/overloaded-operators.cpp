@@ -464,6 +464,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         return unqualified.failure();
     ArgumentDependentLookup dependent(context, name, *unqualified, operands,
                                       searched);
+    dependent.for_operands(operands);
     /* (/3.4: the rewritten candidates' functions, of another name for all
        but == and <=>) */
     Optional<PreprocessingOpOrPunc> rewritten;
@@ -480,6 +481,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     }
     ArgumentDependentLookup rewritten_dependent(
         context, rewritten_name, rewritten_found, operands, of_another_name);
+    rewritten_dependent.for_operands(operands);
     /* (found before the resolution, whose candidates grow) */
     ScratchFrame<Declaration> functions(context.scratch);
     for (Declaration d : *unqualified)

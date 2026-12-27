@@ -906,6 +906,9 @@ class Context : public Diagnostics
     struct EarlyLookup {
         ScopeIndex region;
         Name name;
+        /* it is an operator expression's, no operand of which converts to a
+           class or enumeration declared after it by a conversion of its own */
+        bool of_operands = false;
     };
     /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */
     struct WatchedText final : PrefixText {

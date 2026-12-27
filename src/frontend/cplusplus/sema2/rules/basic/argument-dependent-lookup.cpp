@@ -4,6 +4,7 @@
  * (expression/function-call.cpp), which had it from sema/'s.
  */
 #include "argument-dependent-lookup.h"
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -253,6 +254,30 @@ bool ArgumentDependentLookup::found_before(Declaration d)
     return met_before(d);
 }
 
+void ArgumentDependentLookup::for_operands(
+    const ScratchFrame<Expression> &operands)
+{
+    if (!context.early_definitions)
+        return;
+    for (Expression operand : operands) {
+        auto c = operand.type().as_class();
+        if (!c)
+            continue;
+        OwnedArray<Declaration> conversions;
+        context.aside(true);
+        Checked known =
+            UserConversionRules(context, false).visible(*c, conversions);
+        context.aside(false);
+        if (!known || !Declaration(*c).is_defined())
+            return;
+        /* (a function template's may be to any type) */
+        for (Declaration d : conversions)
+            if (d.as_template())
+                return;
+    }
+    of_operands = true;
+}
+
 /* the next declaration is found in `region`: perhaps only because these
    classes are defined */
 void ArgumentDependentLookup::found_in(Scope region)
@@ -294,9 +319,11 @@ Optional<Declaration> ArgumentDependentLookup::next()
             if (context.early_definitions &&
                 (context.early_lookups.empty() ||
                  context.early_lookups.back().region != region.index() ||
-                 context.early_lookups.back().name != name))
-                context.early_lookups.append(
-                    {.region = region.index(), .name = name});
+                 context.early_lookups.back().name != name ||
+                 context.early_lookups.back().of_operands != of_operands))
+                context.early_lookups.append({.region = region.index(),
+                                              .name = name,
+                                              .of_operands = of_operands});
             if (context.early_definitions && context.watch())
                 (*context.watch()).looks_up(context.early_lookups.size() - 1);
             at = context.lookup_in(region, name).begin();

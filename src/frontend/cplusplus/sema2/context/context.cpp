@@ -667,6 +667,80 @@ bool Context::in_template() const
     return false;
 }
 
+/* [over.best.ics]: nothing of a type that there was before `since` is an
+   argument for a parameter of type `to`, a class, an enumeration or a class
+   template's specialization declared after it: it is of no such type, nor
+   derived from one.  (`standard`: by a standard conversion sequence; else
+   not by a converting constructor either.  Its own conversion functions are
+   the caller's) */
+static bool is_out_of_reach(const Context &context, Type to,
+                            DeclarationIndex since, bool standard)
+{
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    to = to.unqualified();
+    if (auto written = to.as_dependent_specialization()) {
+        /* [temp.deduct.call]/4 */
+        Template of = context.specialization(*written).of();
+        return !of.parameter_position() && of.pattern() &&
+               of.pattern()->as_class() &&
+               !Declaration(of).index().precedes(since);
+    }
+    if (auto enumeration = to.as_enumeration())
+        return !Declaration(*enumeration).index().precedes(since);
+    auto c = to.as_class();
+    if (!c || Declaration(*c).index().precedes(since))
+        return false;
+    /* (a template's: of one declared after, or another specialization) */
+    if (auto made = c->specialization();
+        made && Declaration(made->of()).index().precedes(since))
+        return false;
+    if (standard)
+        return true;
+    /* (one may inherit constructors) */
+    BaseList bases = c->bases();
+    if (!Declaration(*c).is_defined() || c->specialization() ||
+        bases.begin() != bases.end())
+        return false;
+    /* [over.best.ics]/4: the argument of a converting constructor takes a
+       standard conversion */
+    for (Declaration d : context.lookup_in(
+             c->members(), Name::constructor_of(Declaration(*c).name()))) {
+        auto f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f)
+            return false;
+        if (f->is_explicit())
+            continue;
+        ParameterList parameters = f->parameters();
+        if (parameters.begin() == parameters.end())
+            continue;
+        if (!is_out_of_reach(context, (*parameters.begin()).type, since, true))
+            return false;
+    }
+    return true;
+}
+
+/* `d`, declared after `since`, is no viable function for operands of types
+   there were before: [over.match.viable]/4, one of its parameters is out of
+   their reach */
+static bool is_never_viable(const Context &context, Declaration d,
+                            DeclarationIndex since)
+{
+    auto f = d.as_function();
+    if (auto t = d.as_template(); t && t->pattern())
+        f = t->pattern()->as_function();
+    if (!f)
+        return false;
+    bool is_out = false;
+    for (Parameter parameter : f->parameters())
+        is_out =
+            is_out || (!parameter.has_default &&
+                       is_out_of_reach(context, parameter.type, since, false));
+    return is_out;
+}
+
 bool Context::early_lookups_stale() const
 {
     if (!early_end)
@@ -676,7 +750,9 @@ bool Context::early_lookups_stale() const
         bool is_stale = false;
         for (Declaration d :
              lookup_in(Scope(storage, searched.region), searched.name))
-            is_stale = is_stale || !d.index().precedes(*early_end);
+            is_stale = is_stale || (!d.index().precedes(*early_end) &&
+                                    !(searched.of_operands &&
+                                      is_never_viable(*this, d, *early_end)));
         if (is_stale && !storage.watch)
             return true;
         /* (the unit may not have what looked it up) */
