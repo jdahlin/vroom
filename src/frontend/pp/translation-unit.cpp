@@ -417,9 +417,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
         pp::text_file_lex(p, f, "<command line>", main.definitions,
                           main.definitions_length);
         pp::file_enter(p, f, "<command line>", -1);
-        /* (no file: not a dependency) */
-        const pp::PpContext *c = pp::file_context_current(p);
-        p->files[c->file_index].spelled_path = nullptr;
+        p->later_definitions = f;
     }
     p->diagnostics.fatal_jump = outer;
     return true;
@@ -456,6 +454,8 @@ void file_names(const pp::Context *p, common::vector<const char *> *names,
 
         /* (no spelled path: source_add's, not a dependency) */
         if (!s || p->files[i].lex_file == &p->builtin_file ||
+            (p->later_definitions &&
+             p->files[i].lex_file == p->later_definitions) ||
             (nosys && p->files[i].is_system))
             continue;
         if (met.insert(common::string_key(s, static_cast<uint32_t>(strlen(s))))
