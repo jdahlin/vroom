@@ -396,6 +396,8 @@ class Parser
     void skip_item();
     bool at_item() const;
     Visibility visibility();
+    void refuse_visibility();
+    bool at_nameless_item() const;
     Module *ancestor();
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);

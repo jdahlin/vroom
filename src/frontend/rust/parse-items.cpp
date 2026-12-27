@@ -1604,6 +1604,29 @@ Visibility Parser::visibility()
     return v;
 }
 
+/* unsafe impl A, unsafe extern "C" { } and so on */
+bool Parser::at_nameless_item() const
+{
+    uint32_t next = 0;
+    if (at(TokenKind::Unsafe))
+        next++;
+    const TokenKind is = ahead(next).kind, after = ahead(next + 1).kind;
+    if (is == TokenKind::Impl)
+        return after != TokenKind::LeftParenthesis;
+    return is == TokenKind::Extern &&
+           (after == TokenKind::LeftBrace ||
+            (after == TokenKind::String &&
+             ahead(next + 2).kind == TokenKind::LeftBrace));
+}
+
+/* what is as visible as its trait */
+void Parser::refuse_visibility()
+{
+    if (at(TokenKind::Pub))
+        refuse(current.at, "E0449",
+               "visibility qualifiers are not permitted here");
+}
+
 /* ---- generics ---- */
 
 /* for<'a, 'b> */
@@ -2555,8 +2578,11 @@ void Parser::variant_fields(Variant &v)
         matching = matching || is_left_out;
         FieldSyntax f;
         /* (an enum's fields are as public as it) */
+        if (v.adt->is_enum)
+            refuse_visibility();
+        const Visibility visible = visibility();
         if (!v.adt->is_enum)
-            f.visibility = visibility();
+            f.visibility = visible;
         f.at = current.at;
         if (v.shape == Variant::Shape::Named) {
             f.name = identifier();
@@ -2662,6 +2688,8 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     OwnedArray<Variant> variants;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes own = attributes(Around::Variant);
+        refuse_visibility();
+        visibility();
         Variant v;
         v.is_default = own.is_default;
         v.is_open = own.is_open;
@@ -3454,6 +3482,8 @@ void Parser::trait_members(Trait *t, Members &out)
             end_item(start);
             continue;
         }
+        refuse_visibility();
+        visibility();
         if (at_delegation()) {
             delegations({.at = current.at, .trait = t}, out.functions);
             continue;
@@ -3623,13 +3653,15 @@ void Parser::implementation(bool is_partial, bool is_reserved)
 
 /* an impl's items have names of their own in it */
 template <class T>
-static void require_new(Unit &unit, const OwnedArray<T *> &others,
-                        const T &made)
+static void require_new(Unit &unit, const Impl &i,
+                        const OwnedArray<T *> &others, const T &made)
 {
+    const char *code = "E0592";
+    if (i.trait_path)
+        code = "E0201";
     for (const T *other : others)
         if (other->name == made.name)
-            unit.error(made.at, "E0592",
-                       "duplicate definitions with name `%.*s`",
+            unit.error(made.at, code, "duplicate definitions with name `%.*s`",
                        unit.length_of(made.name), unit.text_of(made.name));
 }
 
@@ -3663,6 +3695,8 @@ void Parser::implementation_members(Impl *i, Members &out)
             end_item(start);
             continue;
         }
+        if (i->trait_path)
+            refuse_visibility();
         Visibility visible = visibility();
         /* (specialization: only core has it) */
         const bool is_default =
@@ -3703,7 +3737,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             if (!i->trait_path)
                 gate(a->at, "inherent_associated_types",
                      "inherent associated types are unstable");
-            require_new(unit, out.types, *a);
+            require_new(unit, *i, out.types, *a);
             if (a->opaque) {
                 a->opaque->impl = i;
                 unit.has_opaque_items = true;
@@ -3723,7 +3757,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             c->is_default = is_default;
             if (end_item(start))
                 continue;
-            require_new(unit, out.constants, *c);
+            require_new(unit, *i, out.constants, *c);
             defined_by(given, f, nullptr);
             out.constants.push_back(c);
             continue;
@@ -3765,7 +3799,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->impl = i;
         if (end_item(start))
             continue;
-        require_new(unit, out.functions, *f);
+        require_new(unit, *i, out.functions, *f);
         defined_by(given, f, nullptr);
         out.functions.push_back(f);
     }
@@ -3922,7 +3956,10 @@ void Parser::known_item(const Attributes &given)
     }
     const Location starts = current.at;
     convention_name = {};
+    const bool is_public = at(TokenKind::Pub);
     Visibility visible = visibility();
+    if (is_public && at_nameless_item())
+        refuse(starts, "E0449", "visibility qualifiers are not permitted here");
     const bool is_reused = at_delegation();
     if (is_reused && ahead(1).kind != TokenKind::Impl &&
         ahead(1).kind != TokenKind::Unsafe &&

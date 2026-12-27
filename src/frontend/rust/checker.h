@@ -93,6 +93,9 @@ enum class SelfMode : uint8_t {
     Wrapped, /* Box<Self> */
 };
 
+/* "&self" and the like, of a function that has one */
+const char *self_text(const Program &program, const Function &f);
+
 /* p as *const _, whose _ something else may say */
 struct OpenCast {
     Expression *value = nullptr;
@@ -313,6 +316,7 @@ class Checker
     Type *check_kind(Expression *e, Type *expected);
     Type *check_integer(Expression *e, Type *expected);
     Type *check_binary(Expression *e);
+    Type *check_assignment(Expression *e);
     Type *check_compound(Expression *e);
     Type *check_operator_trait(Expression *e, const Trait &t);
     Type *operator_result(Expression *e, const Trait &t);
@@ -416,6 +420,8 @@ class Checker
     void no_method(const Expression *e, const char *type);
     Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
+    Type *refuse_value(const Path &path);
+    bool refuse_method_value(Expression &e);
     Type *find_delegated(Expression *e, Type *receiver);
     bool fits_delegated(Type *callee, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
@@ -489,6 +495,11 @@ class Checker
     Constness called_from = Constness::Never;
     /* how many of `scope` a `const { }` is inside, and may not use */
     size_t outside_constant = 0;
+    const Type *open_question(const Expression &e) const;
+    void refuse_open_question(const Expression &e);
+    uint32_t began = 0; /* the errors before what is checked now */
+    void needs_annotation(Location at);
+    void needs_annotation(const Expression &e);
     /* the closure whose body is being checked, or null */
     Type *closure = nullptr;
     OwnedArray<Type *> closures;

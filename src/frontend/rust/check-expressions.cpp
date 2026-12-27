@@ -744,10 +744,42 @@ static bool is_part_of_value(const Expression &e)
     return e.kind == Expression::Kind::Field;
 }
 
+Type *Checker::check_assignment(Expression *e)
+{
+    if (e->left->kind == Expression::Kind::Path && !e->left->path->of &&
+        unit.is_named(e->left->path->last().name, "_")) {
+        /* `_ = e` */
+        check(e->right, nullptr);
+        e->field = 1;
+        return types.unit_type;
+    }
+    e->field = 0;
+    e->left->is_assigned = true;
+    const uint32_t failures = unit.failures();
+    check(e->left, nullptr);
+    if (e->left->variant && e->left->variant->shape == Variant::Shape::Unit) {
+        /* `S = e`: a pattern that takes nothing */
+        demand(e->right, e->left->type);
+        e->field = 1;
+        return types.unit_type;
+    }
+    if (!is_place(e->left) && !is_part_of_value(*e->left)) {
+        if (unit.failures() == failures)
+            unit.error(e->at, "E0070", "invalid left-hand side of assignment");
+    } else if (is_place(e->left) && !e->left->local) {
+        /* (a variable that is not `mut` may be given one value: moves.cpp) */
+        require_mutable(e->left, e->left->at, true);
+    }
+    demand(e->right, e->left->type);
+    return types.unit_type;
+}
+
 Type *Checker::check_compound(Expression *e)
 {
+    const uint32_t failures = unit.failures();
     Type *left = check(e->left, nullptr);
-    if (!is_place(e->left) && !is_part_of_value(*e->left))
+    if (!is_place(e->left) && !is_part_of_value(*e->left) &&
+        unit.failures() == failures)
         unit.error(e->at, "E0067",
                    "invalid left-hand side of a compound assignment");
     const bool is_builtin = has_operators(*settled(left));
@@ -885,6 +917,30 @@ bool Checker::has_field(const Type &t, const Expression &e) const
     return false;
 }
 
+/* a.f, where f is a method that is not called.  false: there is none */
+bool Checker::refuse_method_value(Expression &e)
+{
+    Expression called = e;
+    PathSegment named{.name = e.name, .at = e.at};
+    called.method = &named;
+    const size_t mark = types.mark();
+    without_implicit(e.left);
+    called.peeled = 0;
+    is_probing = true;
+    out_of_scope = nullptr;
+    private_method = nullptr;
+    const bool is_method = find_method(&called, e.left->type);
+    is_probing = false;
+    types.undo(mark);
+    if (!is_method)
+        return false;
+    const Spelled of(types, TypeTable::known(e.left->type));
+    unit.error(e.at, "E0615",
+               "attempted to take value of method `%.*s` on type `%s`",
+               unit.length_of(e.name), unit.text_of(e.name), of.c_str());
+    return true;
+}
+
 Type *Checker::check_field(Expression *e)
 {
     without_implicit(e->left);
@@ -910,10 +966,11 @@ Type *Checker::check_field(Expression *e)
             return program.field_type(t, v, i);
         }
     } else if (t->is_open()) {
-        unit.error(e->at, "E0282", "type annotations needed");
+        needs_annotation(*e->left);
         return types.unknown();
     }
-    program.no_field(*e, t);
+    if (!e->name || !refuse_method_value(*e))
+        program.no_field(*e, t);
     return types.unknown();
 }
 
@@ -1182,7 +1239,14 @@ Type *Checker::check_struct(Expression *e, Type *expected)
         while (at < v.fields.count && v.fields[at].name != f.name)
             at++;
         if (at == v.fields.count) {
-            unit.error(f.at, "E0560", "`%.*s` has no field named `%.*s`",
+            const char *code = "E0560", *what = "struct";
+            if (v.adt->is_enum) {
+                code = "E0559";
+                what = "variant";
+            } else if (v.adt->is_union) {
+                what = "union";
+            }
+            unit.error(f.at, code, "%s `%.*s` has no field named `%.*s`", what,
                        unit.length_of(v.name), unit.text_of(v.name),
                        unit.length_of(f.name), unit.text_of(f.name));
             check(f.value, nullptr);
@@ -1515,31 +1579,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         return types.boolean;
     }
     case Expression::Kind::Assign:
-        if (e->left->kind == Expression::Kind::Path && !e->left->path->of &&
-            unit.is_named(e->left->path->last().name, "_")) {
-            /* `_ = e` */
-            check(e->right, nullptr);
-            e->field = 1;
-            return types.unit_type;
-        }
-        e->field = 0;
-        e->left->is_assigned = true;
-        check(e->left, nullptr);
-        if (e->left->variant &&
-            e->left->variant->shape == Variant::Shape::Unit) {
-            /* `S = e`: a pattern that takes nothing */
-            demand(e->right, e->left->type);
-            e->field = 1;
-            return types.unit_type;
-        }
-        if (!is_place(e->left) && !is_part_of_value(*e->left)) {
-            unit.error(e->at, "E0070", "invalid left-hand side of assignment");
-        } else if (is_place(e->left) && !e->left->local) {
-            /* (a variable that is not `mut` may be given one value: moves.cpp) */
-            require_mutable(e->left, e->left->at, true);
-        }
-        demand(e->right, e->left->type);
-        return types.unit_type;
+        return check_assignment(e);
     case Expression::Kind::CompoundAssign:
         return check_compound(e);
     case Expression::Kind::Cast:

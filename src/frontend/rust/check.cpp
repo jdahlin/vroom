@@ -7,6 +7,7 @@
 #include "flow.h"
 #include "intrinsics.h"
 #include "lifetimes.h"
+#include <utility>
 
 namespace rust
 {
@@ -180,7 +181,7 @@ class Checking
 bool Checker::check_body(Type *of)
 {
     const Checking now(program, this);
-    uint32_t before = unit.failures();
+    const uint32_t before = began = unit.failures();
     const Function &f = *of->function;
     /* (an impl does not give it: E0046) */
     if (!f.body) {
@@ -260,7 +261,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
         return false;
     }
     const Checking now(program, this);
-    uint32_t before = unit.failures();
+    const uint32_t before = began = unit.failures();
     c.state = Constant::State::Checking;
     enter(in);
     program.open_scope(environment);
@@ -293,6 +294,21 @@ void Checker::check_impl_function(const Impl &i, Function *own,
     const char *what = "method";
     if (own->constant)
         what = "const";
+    if (own->has_self != declared->has_self && !own->constant) {
+        const Function *with = own;
+        const char *code = "E0185", *in = "impl", *lacks = "trait";
+        if (declared->has_self) {
+            with = declared;
+            code = "E0186";
+            std::swap(in, lacks);
+        }
+        unit.error(own->at, code,
+                   "method `%.*s` has a `%s` declaration in the %s, but not in "
+                   "the %s",
+                   unit.length_of(own->name), unit.text_of(own->name),
+                   self_text(program, *with), in, lacks);
+        return;
+    }
     if (own->has_self != declared->has_self ||
         own->parameters.count != declared->parameters.count) {
         unit.error(own->at, "E0050",
@@ -1523,14 +1539,24 @@ void Checker::finish_cast(Expression *e)
     if (good || is_undispatched(to))
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if (is_open || (Program::is_plain_enum(from) && to.is_number()) ||
-        (to_integer && from.is(Type::Kind::Pointer)) ||
-        (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
-        unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
+    const bool is_from_scalar =
+        from.is_number() || from.is(Type::Kind::Bool) ||
+        from.is(Type::Kind::Character) || from.is(Type::Kind::Pointer) ||
+        from.is(Type::Kind::Function) || from.is(Type::Kind::Definition) ||
+        Program::is_plain_enum(from) || from.is(Type::Kind::Reference);
+    const bool is_to_scalar = to.is_number() || to.is(Type::Kind::Character) ||
+                              to.is(Type::Kind::Pointer);
+    if (from.is(Type::Kind::Pointer) && to.is(Type::Kind::Pointer) &&
+        is_thin_pointer(program, from) && !is_thin_pointer(program, to))
+        unit.error(e->at, "E0607",
+                   "cannot cast thin pointer `%s` to wide pointer `%s`",
                    source.c_str(), target.c_str());
     else if (to.is(Type::Kind::Character) && from_integer)
         unit.error(e->at, "E0604", "only `u8` can be cast as `char`, not `%s`",
                    source.c_str());
+    else if (is_open || (is_from_scalar && is_to_scalar))
+        unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
+                   source.c_str(), target.c_str());
     else
         unit.error(e->at, "E0605", "non-primitive cast: `%s` as `%s`",
                    source.c_str(), target.c_str());
@@ -2819,6 +2845,89 @@ void Checker::finish_known()
             require_value_size(local->at, revealed(local->type));
 }
 
+/* the function that e is or calls, where whether its bounds hold is not known
+   (E0283); null: they are */
+const Type *Checker::open_question(const Expression &e) const
+{
+    Type *of = e.callee;
+    if (!of && e.type->is(Type::Kind::Definition))
+        of = e.type;
+    if (!of || !of->has_unknown || !of->is(Type::Kind::Definition))
+        return nullptr;
+    const Function &f = *of->function;
+    const Environment in = program.environment_of(of);
+    const Generics *outer = nullptr;
+    if (f.impl)
+        outer = &f.impl->generics;
+    if ((f.trait && program.satisfies(in.trait, false) == Match::Several) ||
+        (outer && program.is_undecided(*outer, 0, in)) ||
+        program.is_undecided(f.generics, in.outer.count, in))
+        return of;
+    return nullptr;
+}
+
+/* f::<_>() of `fn f<const N: usize>()` */
+static bool lacks_constant(const Expression &e)
+{
+    const Type *of = e.callee;
+    if (!of)
+        of = e.type;
+    if (!of->is(Type::Kind::Definition))
+        return false;
+    const Function &f = *of->function;
+    bool found = false;
+    const uint32_t first = of->arguments.count - f.generics.count;
+    for (uint32_t i = 0; i < f.generics.count; i++)
+        found = found || (f.generics[i].constant &&
+                          of->arguments[first + i]->has_unknown);
+    return found;
+}
+
+void Checker::refuse_open_question(const Expression &e)
+{
+    const Function &f = *open_question(e)->function;
+    const Expression *named = &e;
+    if (e.kind == Expression::Kind::Call)
+        named = e.left;
+    /* Trait::f, whose Self or arguments nothing says */
+    const bool names_trait = f.trait && named->kind == Expression::Kind::Path &&
+                             !named->path->of &&
+                             named->path->segments.count > 1 &&
+                             open_question(e)->arguments[0]->has_unknown;
+    const char *how = "call", *what = "function";
+    if (f.constant) {
+        how = "refer to the";
+        what = "constant";
+    }
+    if (names_trait)
+        unit.error(e.at, "E0790",
+                   "cannot %s associated %s on trait without specifying the "
+                   "corresponding `impl` type",
+                   how, what);
+    else if (!program.projections.empty())
+        unit.error(e.at, "E0284", "type annotations needed");
+    else
+        unit.error(e.at, "E0283", "type annotations needed");
+}
+
+/* something is asked of a type that nothing before `at` says.  (What was wrong
+   before may be why) */
+void Checker::needs_annotation(Location at)
+{
+    if (unit.failures() == began)
+        unit.error(at, "E0282", "type annotations needed");
+    else
+        unit.hushed++;
+}
+
+void Checker::needs_annotation(const Expression &e)
+{
+    Location at = e.at;
+    if (e.local && TypeTable::known(e.local->type)->is(Type::Kind::Unknown))
+        at = e.local->at;
+    needs_annotation(at);
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
     check_lifetimes();
@@ -2845,7 +2954,7 @@ bool Checker::finish(uint32_t errors_before)
         finish_known();
         return false;
     }
-    const Expression *open = nullptr;
+    const Expression *open = nullptr, *asked = nullptr;
     for (Expression *e : expressions) {
         e->type = revealed(e->type);
         if (e->adjusted)
@@ -2863,6 +2972,8 @@ bool Checker::finish(uint32_t errors_before)
                        (e->callee && e->callee->has_unknown);
         if (is_open && !open)
             open = e;
+        if (is_open && !asked && open_question(*e))
+            asked = e;
     }
     for (Pattern *p : patterns) {
         p->type = revealed(p->type);
@@ -2875,6 +2986,14 @@ bool Checker::finish(uint32_t errors_before)
         program.is_for_any && environment.module->root()->has_generic_constants;
     /* (what else is wrong may be why a type is not known, or has no size) */
     const bool is_wrong = unit.errors && unit.failures() != errors_before;
+    /* (a cast is of a type that is known where it is written) */
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Cast && e->left == asked)
+            asked = nullptr;
+    if (asked && !may_be_open && !is_wrong) {
+        refuse_open_question(*asked);
+        return false;
+    }
     for (Local *local : locals) {
         local->type = revealed(local->type);
         if (local->type->has_unknown && !may_be_open && !is_wrong) {
@@ -2886,7 +3005,10 @@ bool Checker::finish(uint32_t errors_before)
     if (open && !may_be_open && is_wrong)
         return false;
     if (open && !may_be_open) {
-        unit.error(open->at, "E0282", "type annotations needed");
+        const char *code = "E0282";
+        if (lacks_constant(*open))
+            code = "E0284";
+        unit.error(open->at, code, "type annotations needed");
         return false;
     }
     find_captures();

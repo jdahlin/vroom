@@ -369,6 +369,7 @@ class Program
         return first_assumed.has_value();
     }
     void no_field(const Expression &e, Type *t);
+    void refuse_type(const Path &path);
     void no_field_of_variant(const Expression &e, const Type &t, bool is_there);
     /* what offset_of! is; what is wrong with it is reported */
     /* parts: gets the types of the fields on the way */
@@ -477,6 +478,9 @@ class Program
     /* whether a bound of the generics does not hold, whose arguments are
        in.arguments from the first-th on: the first such, if it is `missing`;
        what the bounds say of unknown arguments is found */
+    bool is_undecided(const Generics &generics, uint32_t first,
+                      const Environment &in);
+    bool is_undecided(const Path &bound, Type *of, const Environment &in);
     bool fails(const Generics &generics, uint32_t first, const Environment &in,
                Unmet &missing);
     bool bound_holds(const Path &bound, Type *of, const Environment &in,

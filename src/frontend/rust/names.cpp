@@ -273,10 +273,10 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             r.found = look_up(writer, first, namespace_at(0, segments, n));
         if (!r.found)
             return r;
-        if (reports &&
-            r.found->binding(namespace_at(0, segments, n)).is_ambiguous)
-            error(path.segments[0].at, "E0659", "`%.*s` is ambiguous",
-                  length_of(first), text_of(first));
+        if (reports)
+            refuse_ambiguous(path.segments[0],
+                             r.found->binding(namespace_at(0, segments, n)),
+                             false);
         r.in = r.found->submodule;
         r.next = 1;
     }
@@ -292,6 +292,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     }
     while (r.next < segments && r.in) {
         const PathSegment &s = path.segments[r.next];
+        Module *in = r.in;
         Namespace of = namespace_at(r.next, segments, n);
         const Definitions *d = definitions(r.in, s.name);
         if (!d || !d->has(of)) {
@@ -307,9 +308,8 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             !sees(path.scope, binding.visibility))
             error(s.at, "E0603", "`%.*s` is private", length_of(s.name),
                   text_of(s.name));
-        if (reports && binding.is_ambiguous)
-            error(s.at, "E0659", "`%.*s` is ambiguous", length_of(s.name),
-                  text_of(s.name));
+        if (reports)
+            refuse_ambiguous(s, binding, in->root() != path.scope->root());
         r.found = d;
         r.in = nullptr;
         if (of == Namespace::Type)
@@ -332,6 +332,50 @@ Trait *Unit::trait_of_path(const Path &path)
     return r.found->trait;
 }
 
+/* is_other: a name of another crate */
+void Unit::refuse_ambiguous(const PathSegment &s, const Binding &binding,
+                            bool is_other)
+{
+    if (binding.is_ambiguous && (binding.was_accepted || is_other))
+        lint(Lint::AmbiguousGlobImports, s.at, "`%.*s` is ambiguous",
+             length_of(s.name), text_of(s.name));
+    else if (binding.is_ambiguous)
+        error(s.at, "E0659", "`%.*s` is ambiguous", length_of(s.name),
+              text_of(s.name));
+}
+
+const char *Unit::type_kind(const Path &path)
+{
+    const PathSegment &s = path.last();
+    const char *what = nullptr;
+    const Resolved r =
+        resolve(path, path.segments.count, Namespace::Type, false);
+    if (r.found && r.next == path.segments.count) {
+        const Definitions &d = *r.found;
+        if (d.trait)
+            what = "trait";
+        else if (d.adt && d.adt->is_enum)
+            what = "enum";
+        else if (d.adt && d.adt->is_union)
+            what = "union";
+        else if (d.adt)
+            what = "struct";
+        else if (d.alias)
+            what = "type alias";
+        else if (d.submodule)
+            what = "module";
+    } else if (path.segments.count == 1 && !path.is_global &&
+               is_primitive(s.name)) {
+        what = "builtin type";
+    } else if (path.segments.count == 1 && !path.is_global) {
+        for (const char *name : {"Clone", "Copy", "Debug", "Default", "Eq",
+                                 "Hash", "Ord", "PartialEq", "PartialOrd"})
+            if (is_named(s.name, name))
+                what = "derive macro";
+    }
+    return what;
+}
+
 /* what is no trait: something else of that name, or nothing at all */
 void Unit::refuse_trait(const Path &path, const List<Generic> &generics)
 {
@@ -344,33 +388,13 @@ void Unit::refuse_trait(const Path &path, const List<Generic> &generics)
         if (is_named(s.name, "Self"))
             what = "self type";
     }
-    if (!path.of && !what) {
-        const Resolved r =
-            resolve(path, path.segments.count, Namespace::Type, false);
-        if (r.found && r.next == path.segments.count) {
-            const Definitions &d = *r.found;
-            if (d.adt && d.adt->is_enum)
-                what = "enum";
-            else if (d.adt && d.adt->is_union)
-                what = "union";
-            else if (d.adt)
-                what = "struct";
-            else if (d.alias)
-                what = "type alias";
-            else if (d.submodule)
-                what = "module";
-        } else if (path.segments.count == 1 && !path.is_global &&
-                   is_primitive(s.name)) {
-            what = "builtin type";
-        } else if (path.segments.count == 1 && !path.is_global) {
-            for (const char *name : {"Clone", "Copy", "Debug", "Default", "Eq",
-                                     "Hash", "Ord", "PartialEq", "PartialOrd"})
-                if (is_named(s.name, name))
-                    what = "derive macro";
-        }
-    }
+    if (!path.of && !what)
+        what = type_kind(path);
+    const char *code = "E0404";
+    if (is_named(s.name, "Self"))
+        code = "E0411";
     if (what)
-        error(s.at, "E0404", "expected trait, found %s `%.*s`", what,
+        error(s.at, code, "expected trait, found %s `%.*s`", what,
               length_of(s.name), text_of(s.name));
     else
         error(s.at, "E0405", "cannot find trait `%.*s`", length_of(s.name),
@@ -648,6 +672,31 @@ static bool same(const Definitions &a, const Definitions &b, Namespace n)
            a.variant == b.variant && a.constructor == b.constructor;
 }
 
+/* a macro made it, or it has a #[derive]: it was found after the first `*`s */
+static bool is_made_late(const Definitions &of, Namespace n)
+{
+    if (n == Namespace::Type)
+        return of.adt && (of.adt->derives || of.adt->derived.count ||
+                          of.adt->at.expansion);
+    return (of.function && of.function->at.expansion) ||
+           (of.constant && of.constant->at.expansion);
+}
+
+/* of's own item, which hides what a `*` there had before it was found */
+static bool is_late(const Definitions &of, Namespace n)
+{
+    return !of.binding(n).by && of.binding(n).hides_glob && is_made_late(of, n);
+}
+
+/* given, one of from's, was not known to be ambiguous when i was looked at: i is
+   before what makes it so, or in another crate */
+static bool was_missed(const Import &i, const Definitions &from,
+                       const Binding &given, Namespace n)
+{
+    return given.was_accepted || !given.second || is_made_late(from, n) ||
+           i.at.at < given.second->at.at || i.in->root() != from.module->root();
+}
+
 /* the same item once more, by a `*`: it is seen where either lets it be */
 bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
                       Namespace n)
@@ -688,10 +737,20 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
         bool is_glob = binding.by && binding.by->all;
         if (i.all) {
             /* reference.items.use.glob.shadowing */
+            if (!binding.by && !binding.hides_glob && !same(to, from, n))
+                binding.hides_glob = changed = true;
+            const bool was_accepted =
+                is_late(from, n) ||
+                (binding.from && is_late(*binding.from, n)) ||
+                (given.is_ambiguous && same(to, from, n));
+            if (is_glob && binding.is_ambiguous && was_accepted &&
+                !binding.was_accepted && !same(to, from, n))
+                binding.was_accepted = changed = true;
             if (is_glob && !binding.is_ambiguous &&
                 (given.is_ambiguous || !same(to, from, n))) {
-                binding.is_ambiguous = true;
-                changed = true;
+                binding.is_ambiguous = changed = true;
+                binding.was_accepted = was_accepted;
+                binding.second = &i;
             }
             return;
         }
@@ -712,7 +771,12 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
         narrower(wanted, binding.visibility).in == wanted.in)
         return;
     changed = true;
-    binding = {.visibility = wanted, .by = &i, .is_ambiguous = is_ambiguous};
+    binding = {.visibility = wanted,
+               .by = &i,
+               .from = &from,
+               .is_ambiguous = is_ambiguous,
+               .second = given.second,
+               .was_accepted = is_ambiguous && was_missed(i, from, given, n)};
     if (n == Namespace::Type) {
         to.adt = from.adt;
         to.alias = from.alias;

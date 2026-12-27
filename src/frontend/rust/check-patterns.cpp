@@ -357,6 +357,13 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         const PathSegment &last = p->path->last();
         if (p->is_assigned)
             unit.error(p->at, "E0070", "invalid left-hand side of assignment");
+        else if (const char *what = unit.type_kind(*p->path);
+                 what && unit.failures() == failures)
+            unit.error(p->at, "E0532",
+                       "expected unit struct, unit variant or constant, found "
+                       "%s `%.*s`",
+                       what, unit.length_of(last.name),
+                       unit.text_of(last.name));
         else if (unit.failures() == failures)
             unit.error(p->at, "E0531",
                        "cannot find struct, variant or constant `%.*s`",
@@ -475,7 +482,7 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     } else if (!is_array) {
         Spelled spelled(types, type);
         if (type->is_open())
-            unit.error(p->at, "E0282", "type annotations needed");
+            needs_annotation(p->at);
         else
             unit.error(p->at, "E0529", "expected an array or slice, found `%s`",
                        spelled.c_str());
@@ -791,7 +798,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
                     (p->fields.count == count ||
                      (p->has_rest && p->fields.count < count));
         if (type->is_open()) {
-            unit.error(p->at, "E0282", "type annotations needed");
+            needs_annotation(p->at);
         } else if (!fits) {
             Spelled spelled(types, type);
             unit.error(p->at, "E0308",

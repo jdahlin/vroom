@@ -326,6 +326,7 @@ struct Module {
     bool has_own_core = false;
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
+    const Block *block = nullptr; /* ... which it is of */
     Function *function = nullptr; /* ... the body of this one */
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;

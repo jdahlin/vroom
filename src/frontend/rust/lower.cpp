@@ -710,9 +710,19 @@ void CrateLowering::lower_main()
         unit.error(main->at, nullptr,
                    "the `main` function is not allowed to have "
                    "`#[target_feature]`");
-    if (!main->generics.empty() || !main->parameters.empty()) {
+    if (!main->generics.empty()) {
         unit.error(main->at, "E0131",
-                   "`main` function has generics or parameters");
+                   "`main` function is not allowed to have generic parameters");
+        return;
+    }
+    if (main->generics.lifetimes.count && main->result) {
+        unit.error(main->at, "E0131",
+                   "`main` function return type is not allowed to have generic "
+                   "parameters");
+        return;
+    }
+    if (!main->parameters.empty()) {
+        unit.error(main->at, "E0580", "`main` function has wrong type");
         return;
     }
     Type *definition = program.types.definition(main, {});

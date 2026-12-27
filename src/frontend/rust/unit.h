@@ -37,16 +37,26 @@ enum class Namespace : uint8_t { Type, Value };
 /* a!(), #[a], #[derive(a)] */
 enum class MacroUse : uint8_t { Call, Attribute, Derive };
 
+struct Definitions;
 struct Import;
 struct MacroProgram;
+
+/* what a name is outside the item that it is in */
+enum class OuterName : uint8_t { None, Generic, Self };
 
 /* how a module has one of its names */
 struct Binding {
     Visibility visibility;
     /* the `use` it comes from; null: an item of the module */
     const Import *by = nullptr;
+    const Definitions *from = nullptr; /* ... of what */
     /* two `use m::*` have different ones */
     bool is_ambiguous = false;
+    const Import *second = nullptr; /* ... the later of them */
+    /* ... which was not always seen: a lint */
+    bool was_accepted = false;
+    /* an item of the module, where a `*` has another one */
+    bool hides_glob = false;
 };
 
 /* what a name is in a module, in each namespace */
@@ -415,6 +425,14 @@ class Unit
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
     void refuse_trait(const Path &path, const List<Generic> &generics);
+    /* "struct" and the like: what a type's path names, or null */
+    const char *type_kind(const Path &path);
+    /* (outer-names.cpp) */
+    bool names_outer_local(const Path &path, const Function *from) const;
+    OuterName outer_generic(const Path &path) const;
+    bool refuse_outer_generic(const Path &path);
+    void refuse_ambiguous(const PathSegment &s, const Binding &binding,
+                          bool is_other);
     /* where Self: Sized, of the parameter of that name */
     bool asks_size(const Generics &of, Name name);
     bool gives_size(const Trait *t, uint32_t depth);

@@ -2103,4 +2103,31 @@ bool Program::fails(const Generics &generics, uint32_t first,
     return false;
 }
 
+/* whether more than one impl may be what a bound asks for, as nothing says what
+   its type is, or an argument of its trait */
+bool Program::is_undecided(const Generics &generics, uint32_t first,
+                           const Environment &in)
+{
+    bool found = false;
+    for (uint32_t i = 0; i < generics.count; i++)
+        for (const Path *bound : generics[i].bounds)
+            found = found || is_undecided(*bound, in.arguments[first + i], in);
+    for (const Predicate &p : generics.predicates)
+        for (const Path *bound : p.bounds)
+            found = found || is_undecided(*bound, convert(*p.type, in), in);
+    return found;
+}
+
+bool Program::is_undecided(const Path &bound, Type *of, const Environment &in)
+{
+    const TraitRef asked = convert_trait(bound, of, in, false);
+    if (!asked || asked.trait == sized_trait)
+        return false;
+    bool is_open = false;
+    for (Type *argument : asked.arguments)
+        is_open =
+            is_open || TypeTable::known(argument)->is(Type::Kind::Unknown);
+    return is_open && satisfies(asked, false) == Match::Several;
+}
+
 } // namespace rust

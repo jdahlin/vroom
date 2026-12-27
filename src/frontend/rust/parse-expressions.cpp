@@ -1182,6 +1182,7 @@ Block *Parser::block()
     b->scope->parent = scope;
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
+    b->scope->block = b;
     b->scope->edition = scope->edition;
     b->scope->function = body_of;
     body_of = nullptr;

@@ -34,7 +34,7 @@ trait-objects.rs:45:7: error: no method named `nothing` found for type `dyn Good
 trait-objects.rs:48:5: error: the size for values of type `dyn Good` cannot be known at compilation time [E0277]
    48 |     sized_only(g);
       |     ^
-trait-objects.rs:51:7: error: non-primitive cast: `*const dyn Good` as `*const [u8]` [E0605]
+trait-objects.rs:51:7: error: casting `*const dyn Good` as `*const [u8]` is invalid [E0606]
    51 |     g as *const [u8]
       |       ^
 trait-objects.rs:54:5: error: mismatched types: expected `&dyn Above`, found `&dyn Good` [E0308]

@@ -3,6 +3,7 @@
  * (reference.expressions.path, .call, .method-call; .names.preludes).
  */
 #include "checker.h"
+#include "macros.h"
 
 namespace rust
 {
@@ -92,13 +93,21 @@ Type *Checker::use_variant(Expression *e, Variant *v, Type *of)
     if (!e->path->is_made)
         unit.require_stable(*environment.module, e->path->at, v->at,
                             *v->adt->module);
-    if (v->shape == Variant::Shape::Named)
+    if (v->shape == Variant::Shape::Named && !v->adt->is_enum)
+        unit.error(e->path->last().at, "E0423",
+                   "expected value, found struct `%.*s`",
+                   unit.length_of(v->name), unit.text_of(v->name));
+    else if (v->shape == Variant::Shape::Named)
         unit.error(e->at, "E0533",
                    "expected value, found struct variant `%.*s`",
                    unit.length_of(v->name), unit.text_of(v->name));
     else if (is_open_to(*environment.module, *v->adt, v->is_open))
         unit.error(e->path->last().at, "E0603", "`%.*s` is private",
                    unit.length_of(v->name), unit.text_of(v->name));
+    if (v->shape == Variant::Shape::Named) {
+        e->variant = nullptr;
+        return types.unknown();
+    }
     return of;
 }
 
@@ -156,6 +165,18 @@ static SelfMode mode_of(const Program &program, const Function &f)
     if (t.is_mutable)
         return SelfMode::MutableReference;
     return SelfMode::Reference;
+}
+
+const char *self_text(const Program &program, const Function &f)
+{
+    switch (mode_of(program, f)) {
+    case SelfMode::Reference:
+        return "&self";
+    case SelfMode::MutableReference:
+        return "&mut self";
+    default:
+        return "self";
+    }
 }
 
 void Checker::require_visible(Location at, const char *code, const char *what,
@@ -375,6 +396,8 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         if (r.next >= prefix)
             r.next = prefix - 1;
         const PathSegment &first = path.segments[r.next];
+        if (!trait && unit.refuse_outer_generic(path))
+            return types.unknown();
         if (!trait) {
             unit.error(first.at, "E0433",
                        "failed to resolve: use of undeclared type or module "
@@ -541,6 +564,48 @@ Type *Checker::check_path(Expression *e, Type *expected)
         unit.error(s.at, nullptr,
                    "in expressions, `_` can only be used on the left-hand side "
                    "of an assignment");
+        return types.unknown();
+    }
+    if (!path.of)
+        return refuse_value(path);
+    unit.error(s.at, "E0425", "cannot find value `%.*s` in this scope",
+               unit.length_of(s.name), unit.text_of(s.name));
+    return types.unknown();
+}
+
+/* a path that names no value: what it does name, or nothing */
+Type *Checker::refuse_value(const Path &path)
+{
+    const PathSegment &s = path.last();
+    const Function *from = nullptr;
+    if (checked)
+        from = checked->function;
+    const bool is_alone = path.segments.count == 1 && !path.is_global;
+    if (is_alone && unit.names_outer_local(path, from)) {
+        if (from)
+            unit.error(s.at, "E0434",
+                       "can't capture dynamic environment in a fn item");
+        else
+            unit.error(s.at, "E0435",
+                       "attempt to use a non-constant value in a constant");
+        return types.unknown();
+    }
+    if (is_alone && unit.is_named(s.name, "Self") &&
+        unit.outer_generic(path) == OuterName::Self) {
+        unit.error(s.at, "E0401",
+                   "can't reference `Self` constructor from outer item");
+        return types.unknown();
+    }
+    if (is_alone && unit.refuse_outer_generic(path))
+        return types.unknown();
+    const char *what = unit.type_kind(path);
+    for (const Module *library : {unit.core, unit.standard})
+        if (!what && is_alone && library &&
+            exported_macro(unit, library, s.name))
+            what = "macro";
+    if (what) {
+        unit.error(s.at, "E0423", "expected value, found %s `%.*s`", what,
+                   unit.length_of(s.name), unit.text_of(s.name));
         return types.unknown();
     }
     const char *code = "E0425";
@@ -1127,7 +1192,7 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
                        unit.length_of(e->name), unit.text_of(e->name),
                        spelled.c_str());
         else if (is_open && of->unknown == Type::Unknown::Any)
-            unit.error(e->at, "E0282", "type annotations needed");
+            needs_annotation(*e->left);
         else
             no_method(e, spelled.c_str());
         return types.unknown();

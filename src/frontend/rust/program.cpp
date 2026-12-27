@@ -416,6 +416,21 @@ Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
     return types.unknown();
 }
 
+/* path names nothing */
+void Program::refuse_type(const Path &path)
+{
+    const PathSegment &last = path.last();
+    if (path.segments.count > 1 && !path.is_global &&
+        unit.is_named(path.segments[0].name, "Self"))
+        unit.error(path.segments[0].at, "E0433",
+                   "cannot find `Self` in this scope");
+    else if (unit.is_named(last.name, "Self"))
+        unit.error(last.at, "E0411", "cannot find type `Self` in this scope");
+    else
+        unit.error(last.at, "E0425", "cannot find type `%.*s` in this scope",
+                   unit.length_of(last.name), unit.text_of(last.name));
+}
+
 /* the const parameter's type; null: name is none, or a type's */
 Type *Program::constant_type(Name name, const Environment &in)
 {
@@ -781,10 +796,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         else if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
-        else
-            unit.error(last.at, "E0425",
-                       "cannot find type `%.*s` in this scope",
-                       unit.length_of(last.name), unit.text_of(last.name));
+        else if (!unit.refuse_outer_generic(path))
+            refuse_type(path);
         return types.unknown();
     }
     case TypeSyntax::Kind::Primitive:
