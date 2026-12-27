@@ -204,9 +204,8 @@ struct Context : cc::Unit {
     uint32_t *
         switch_cases; /* AST_NODE_CASE/AST_NODE_DEFAULT nodes of the innermost switch */
     int in_loop, in_switch, in_stmtexpr;
-    int in_extension; /* under __extension__: no extension is reported */
-    int in_body;      /* parsing a builtin's C body (builtin-body.cpp) */
-    bool sw_default;  /* the innermost switch has a default label */
+    int in_body;     /* parsing a builtin's C body (builtin-body.cpp) */
+    bool sw_default; /* the innermost switch has a default label */
     common::vector<cc::SwitchCase> cases; /* the open switches' case labels */
     uint32_t case_base;
     cc::AstQualifiedType switch_ty;
