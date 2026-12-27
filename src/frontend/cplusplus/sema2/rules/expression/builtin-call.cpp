@@ -67,8 +67,10 @@ spelled_builtin(const Context &context, Name name)
     std::string_view whole(spelled, length);
     if (whole.starts_with("__builtin_arm_") && context.is_x86_64())
         return none_value;
-    /* [impl.clang]: __rdtsc, which clang declares itself */
-    if (whole == "__rdtsc" && context.is_x86_64()) {
+    /* [impl.clang]: __rdtsc, which clang declares itself, and
+       [ext:clang_builtin_functions] the cycle counter of this processor */
+    if ((whole == "__rdtsc" || whole == "__builtin_readcyclecounter") &&
+        context.is_x86_64()) {
         constexpr std::string_view of = "__builtin_ia32_rdtsc";
         return spelled_builtin(
             {x86_builtin_table.data(), x86_builtin_table.size()}, of.data(),

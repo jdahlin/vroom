@@ -210,6 +210,10 @@ class Lowering
     codegen::gen::Value rounding_mode(codegen::gen::FunctionBuilder &b);
     codegen::gen::Value thread_pointer(Expression e,
                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value cycle_counter(codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value register_read(const char *text, bool is_volatile,
+                                      vir::Type type,
+                                      codegen::gen::FunctionBuilder &b);
     bool register_name(StringUnits units, std::array<char, 80> &written,
                        size_t &size) const;
     codegen::gen::Value arm_builtin(Expression e,

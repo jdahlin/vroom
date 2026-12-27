@@ -115,12 +115,12 @@ int main()
         return 5;
     char *thread = (char *)__builtin_thread_pointer();
     local = 9;
-    if (!thread)
-        return 6;
-#ifndef __APPLE__ /* (dyld allocates a thread's variables on the heap) */
-    if ((char *)&local - thread > 1 << 20 || thread - (char *)&local > 1 << 20)
+#ifndef __APPLE__ /* (TPIDR_EL0 is not the thread's block there, and may be 0) */
+    if (!thread || (char *)&local - thread > 1 << 20 ||
+        thread - (char *)&local > 1 << 20)
         return 6;
 #endif
+    (void)thread;
     pair q = swapped({1, 2});
     if (q.a != 2 || swapped(q).a != 1)
         return 7;

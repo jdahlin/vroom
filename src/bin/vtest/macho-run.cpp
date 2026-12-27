@@ -61,6 +61,7 @@ size_t exit_handler_count;
 sigjmp_buf test_exit;
 volatile int test_exit_code;
 volatile sig_atomic_t test_running;
+pid_t test_process; /* the shard: a child that the test forked ends for good */
 
 int vtest_atexit(void (*function)())
 {
@@ -88,6 +89,8 @@ int vtest_cxa_atexit(void (*function)(void *), void *argument, void *)
             h.with_argument(h.argument);
     }
     fflush(nullptr);
+    if (getpid() != test_process)
+        _exit(code);
     test_exit_code = code;
     siglongjmp(test_exit, 1);
 }
@@ -353,6 +356,11 @@ void stdio_repair(FILE *f, int fd, const char *mode)
 {
     if (!test_running)
         _exit(128 + sig);
+    if (getpid() != test_process) {
+        signal(sig, SIG_DFL);
+        raise(sig);
+        _exit(128 + sig);
+    }
     siglongjmp(test_exit, 1000 + sig);
 }
 
@@ -425,6 +433,7 @@ Outcome run_in_process(const char *path, char **argv, char **envp,
     timer.it_value.tv_usec = (timeout_milliseconds % 1000) * 1000;
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
+        test_process = getpid();
         test_running = 1;
         exit_handler_count = 0;
         setitimer(ITIMER_REAL, &timer, nullptr);

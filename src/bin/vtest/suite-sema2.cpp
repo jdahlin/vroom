@@ -40,12 +40,8 @@ namespace vtest_suite
 namespace
 {
 
-/* clang's include directory (LLVM=DIR: DIR/lib/clang/N/include), or null */
-char *clang_resource_find()
+char *clang_resource_find_in(const char *llvm)
 {
-    const char *llvm = getenv("LLVM");
-    if (!llvm || !*llvm)
-        llvm = "/usr/lib/llvm-23";
     char *base = text_format("%s/lib/clang", llvm);
     port::DirList entries(base);
     if (!entries)
@@ -60,6 +56,19 @@ char *clang_resource_find()
             found = candidate;
     }
     return found;
+}
+
+/* clang's include directory (LLVM=DIR: DIR/lib/clang/N/include), or null */
+char *clang_resource_find()
+{
+    const char *llvm = getenv("LLVM");
+    if (llvm && *llvm)
+        return clang_resource_find_in(llvm);
+    /* (Debian's, Homebrew's) */
+    for (const char *prefix : {"/usr/lib/llvm-23", "/opt/homebrew/opt/llvm@23"})
+        if (char *found = clang_resource_find_in(prefix))
+            return found;
+    return nullptr;
 }
 
 enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash };

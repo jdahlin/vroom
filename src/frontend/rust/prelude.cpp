@@ -204,6 +204,7 @@ extern "intrinsic" {
 }
 
 extern "C" {
+    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
     static stdout: *mut u8;
     fn fwrite(data: *const u8, size: usize, count: usize, to: *mut u8) -> usize;
     fn write(fd: i32, data: *const u8, count: usize) -> isize;

@@ -53,7 +53,21 @@ v++ -o main foo.c
 ./main
 ```
 
-`v++` links by itself on x86-64 Linux (against the host's glibc development files) and for MinGW-w64. For the other targets it makes objects (`-c`); link those with the platform's linker. Run `v++ --help` for compiler options.
+`v++` links by itself, with `vlink`, on x86-64 Linux (against the host's glibc development files), on arm64 macOS (against the installed SDK) and for MinGW-w64. For the other targets it makes objects (`-c`); link those with the platform's linker. Run `v++ --help` for compiler options.
+
+### macOS on Apple Silicon
+
+`v++ hello.cpp -o hello` compiles against the SDK's headers and libc++ and links with `vlink`, without clang or Apple's `ld` (the Command Line Tools or Xcode supply the SDK). Libraries (`-l`, `-L`), frameworks (`-framework`), static archives and `-rpath` work, and CMake accepts `v++` as its compiler.
+
+| | arm64 macOS |
+| --- | --- |
+| C and C++ programs, exceptions, threads, `thread_local` | supported; the suites CI runs pass natively |
+| Self-hosting | vcc builds itself with `v++` and `vlink`, and the result builds the same objects again |
+| Debug information (`-g`) | accepted, not written yet |
+| Dylibs, bundles and `-r` in `vlink` | not yet; link those with Apple's `ld` |
+| x86-64 macOS | not supported |
+
+What is left is in [TODO.md](TODO.md), "macOS, what is left".
 
 ### Building on Windows
 
@@ -130,7 +144,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | --- | --- | --- |
 | [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, VIR verifier, pass equivalence, ASan, TSan, format and lint |
 | [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
-| [macos](.github/workflows/macos.yml) | macOS | Mach-O, arm64 macOS |
+| [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
 | [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target; off today |

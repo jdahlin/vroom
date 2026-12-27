@@ -657,7 +657,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 continue;
             }
             case cc::CcAttributeIfunc:
-                if (c->o->target == pp::PpDarwin) /* (its alias would be the resolver) */
+                if (c->o->target ==
+                    pp::PpDarwin) /* (its alias would be the resolver) */
                     cc::report_error(c, loc,
                                      "attribute 'ifunc' is not supported for "
                                      "this target");

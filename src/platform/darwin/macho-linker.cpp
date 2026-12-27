@@ -1,10 +1,10 @@
 /*
- * vld for macOS host programs: arm64 Mach-O MH_OBJECT files -> an MH_EXECUTE
- * that dyld runs, without ld64.  ld_main() hands a link here when its first
- * input is Mach-O.
+ * vlink for macOS: arm64 Mach-O MH_OBJECT files -> an MH_EXECUTE that dyld
+ * runs, without ld64.  ld_main() hands a link here when its first input is
+ * Mach-O or -arch names one; `v++ x.cpp -o x` links by it
+ * (driver/link-darwin.cpp).  No dylibs, bundles or -r.
  *
- * Scope is what vcc's Mach-O objects (macho.c) and the kernel's host
- * programs need:
+ * What it reads:
  *   - inputs: MH_OBJECT arm64 objects; sections __TEXT,* and __DATA,*
  *     (zerofill included); debug sections are dropped, and of __LD's the
  *     compact unwind information becomes __TEXT,__unwind_info;
@@ -12,10 +12,10 @@
  *     (differences of 4 and 8 bytes), POINTER_TO_GOT, BRANCH26, PAGE21,
  *     PAGEOFF12, GOT_LOAD_PAGE21/PAGEOFF12, ADDEND; always extern (macho.c
  *     relocates against symbols);
- *   - libraries: libSystem (-lc -lm -lpthread -ldl -lSystem are all
- *     libSystem) and libc++ (-lc++, with libc++abi); undefined symbols must
- *     be exported by the SDK's .tbd files of them (arm64e targets, which
- *     arm64 links against).
+ *   - libraries (macho-library.cpp): .tbd files and dylibs, by -lNAME, -L,
+ *     -framework and -F or by path, and static archives; an undefined symbol
+ *     must be exported by one of them (-lc -lm -lpthread -ldl -lSystem are
+ *     all libSystem, -lc++ brings libc++abi).
  *
  * Output, in ld64's arrangement: __PAGEZERO, __TEXT (headers, __text,
  * __stubs, constant sections), __DATA_CONST (__got), __DATA, __LINKEDIT

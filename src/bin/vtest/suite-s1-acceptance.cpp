@@ -165,6 +165,8 @@ char *judge_matrix(Context *c)
         "explain",        "contracts",    "onboarding", "x86target",
         "x86-leaf-frame", "vir-roundtrip"};
     for (const char *name : suites) {
+        if (!strcmp(name, "x86-leaf-frame") && strcmp(c->host->cpu, "x86_64"))
+            continue; /* (it runs x86-64 programs) */
         char *why = judge_matrix_suite(c, name);
         if (why)
             return text_format("%s: %s", name, why);
@@ -818,9 +820,10 @@ char *judge_build_crash(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/build-crash",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status = shell(text_format("cd '%s' && '%s' vcc -k vir_x87 --break "
-                                   "build-crash --record '%s' >/dev/null 2>&1",
-                                   c->host->source_root, self, dir));
+    int status =
+        shell(text_format("cd '%s' && '%s' vcc -k vir_x87 -d '%s-out' --break "
+                          "build-crash --record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, dir, dir));
     if (status != 2)
         return text_format("the child exited with %d, expected 2", status);
     RunSummary s;
@@ -956,47 +959,39 @@ char *judge_fail_fast(Context *c)
     return nullptr;
 }
 
-/* case index: 0..3 the four runs of the matrix (-j 1/6 x seed 1/2) */
+struct NamedJudge {
+    const char *name;
+    char *(*judge)(Context *);
+};
+constexpr std::array<NamedJudge, 18> judges = {{
+    {.name = "fail-fast", .judge = judge_fail_fast},
+    {.name = "barrier-crash", .judge = judge_barrier},
+    {.name = "state-leak", .judge = judge_leak},
+    {.name = "in-process-crash", .judge = judge_in_process},
+    {.name = "build-crash", .judge = judge_build_crash},
+    {.name = "matrix-equal", .judge = judge_matrix},
+    {.name = "machine-state", .judge = judge_machine_state},
+    {.name = "program-modes", .judge = judge_program_modes},
+    {.name = "named-runs", .judge = judge_named_runs},
+    {.name = "progress", .judge = judge_progress},
+    {.name = "compiler-modes", .judge = judge_compiler_modes},
+    {.name = "selection", .judge = judge_selection},
+    {.name = "failed-and-order", .judge = judge_failed_and_order},
+    {.name = "crash-frames", .judge = judge_crash_frames},
+    {.name = "require-process", .judge = judge_require_process},
+    {.name = "collector", .judge = judge_collector},
+    {.name = "cli", .judge = judge_cli},
+    {.name = "fixtures", .judge = judge_fixtures},
+}};
+
+/* the first four cases are the runs of the matrix (-j 1/6 x seed 1/2) */
 char *judge(void *, const Instance &instance)
 {
     Context *c = &instance.get(workspace);
+    for (const NamedJudge &named : judges)
+        if (!strcmp(named.name, instance.test))
+            return named.judge(c);
     int index = instance.index;
-    if (index == 4)
-        return judge_fail_fast(c);
-    if (index == 5)
-        return judge_barrier(c);
-    if (index == 6)
-        return judge_leak(c);
-    if (index == 7)
-        return judge_in_process(c);
-    if (index == 8)
-        return judge_build_crash(c);
-    if (index == 9)
-        return judge_matrix(c);
-    if (index == 10)
-        return judge_machine_state(c);
-    if (index == 11)
-        return judge_program_modes(c);
-    if (index == 12)
-        return judge_named_runs(c);
-    if (index == 13)
-        return judge_progress(c);
-    if (index == 14)
-        return judge_compiler_modes(c);
-    if (index == 15)
-        return judge_selection(c);
-    if (index == 16)
-        return judge_failed_and_order(c);
-    if (index == 17)
-        return judge_crash_frames(c);
-    if (index == 18)
-        return judge_require_process(c);
-    if (index == 19)
-        return judge_collector(c);
-    if (index == 20)
-        return judge_cli(c);
-    if (index == 21)
-        return judge_fixtures(c);
     char *self = own_executable();
     if (!self)
         return text_dup("cannot find the vtest executable");
@@ -1086,15 +1081,24 @@ int run_suite(const Host &h, const Options &o)
     collector.test("in-process-crash").uses({workspace});
     collector.test("build-crash").uses({workspace});
     collector.test("matrix-equal").uses({workspace});
-    collector.test("machine-state").uses({workspace});
-    collector.test("program-modes").uses({workspace});
+    /* the machine state and --program are the ELF loader's (TODO.md
+       T-darwin-vtest-program) */
+    const bool has_elf_loader = strcmp(h.os, "darwin") != 0;
+    if (has_elf_loader) {
+        collector.test("machine-state").uses({workspace});
+        collector.test("program-modes").uses({workspace});
+        collector.test("require-process").uses({workspace});
+    } else {
+        collector.drop("machine-state: the ELF loader's");
+        collector.drop("program-modes: the ELF loader's");
+        collector.drop("require-process: the ELF loader's");
+    }
     collector.test("named-runs").uses({workspace});
     collector.test("progress").uses({workspace});
     collector.test("compiler-modes").uses({workspace});
     collector.test("selection").uses({workspace});
     collector.test("failed-and-order").uses({workspace});
     collector.test("crash-frames").uses({workspace});
-    collector.test("require-process").uses({workspace});
     collector.test("collector").uses({workspace});
     collector.test("cli").uses({workspace});
     collector.test("fixtures").uses({workspace});

@@ -649,12 +649,12 @@ by its effect, whoever found it and however sure it is.
   left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
   checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
-  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
-  `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
+  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Every suite that needs no fetched corpus passes at
+  `-O2` (2026-12-27); of clang's own tests 11 of 1,017 in `sema2` and 1 of 15 in `cxx-mangle` fail; what does not
+  apply says `skip when=os:darwin` in its source, and `NAME.darwin.expect` is what clang prints there.  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
-  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named say `xfail when=os:darwin` in
-  their sources (two suites that compare against Linux output are xfail on that host as a whole: `darwin_gap`).
-  Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`), `NAME.darwin.expect`.
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Two suites that compare against Linux output are xfail on that host as a whole (`darwin_gap`).
+  Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`).
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
@@ -1327,11 +1327,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `otool -l`); `vtest abi` for `pragma_weak` on the host (its xfail goes).
 
 ### Driver (`driver/`)
-- [ ] **No macOS link driver, no crt/sysroot discovery there** (`src/driver/`
-  has `link-linux.cpp` and `link-mingw.cpp` only; Linux finds crt and sysroot).
-  *Validate:* T11 `vcc hello.c -o hello` on aarch64 Linux (qemu-user) and
-  macOS; then an autoconf project (e.g. GNU hello) and a CMake project
-  configure and build with `CC=vcc`, tests pass.
+- [ ] **Real projects by the link drivers**: `v++ x.cpp -o x` works on Linux,
+  macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
+  *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
+  with `CC=v++`, tests pass, on aarch64 Linux and macOS.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
   `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
@@ -1640,17 +1639,25 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
 - MSVC run harness: a separate test should exit a worker thread to check
   thread-exit destruction.  Validate: the runner's msvc job.
-## macOS self-host build and run (off in src/ci-tests.cmake)
-`macos.self-host` and `macos.self-host-run` built vcc with vcc and linked it by
-vld, the Mach-O linker (the vccd server they once went through is gone).  Linked by ld64 instead (clang), v++'s objects
-fail twice: a weak reference to `_ZTH…` (the initialization function of an
-extern thread_local) is undefined, and `vir::opcode_table` (an
-`inline constexpr` std::array, `include/vir/opcode-table.h`) is a duplicate
-symbol between virtest.cpp.o and codegen/gen/function-builder.cpp.o, so one
-of the two is not weak.  `-c` of a small inline constexpr variable is weak
-external as it should be, so the cause is in how that table is reached.
-Needs a macOS machine.  *Validate:* re-enable the two steps in
-src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
+## macOS, what is left (arm64-apple-macos)
+- [ ] **T-darwin-debug-info No DWARF in Mach-O objects.**  `-g` is accepted and
+  gives none (`driver/job.cpp`).  Validate: `dwarfdump --verify`, an lldb
+  breakpoint by line.
+- [ ] **T-darwin-link-kinds vlink makes executables only for Mach-O**: `-dylib`,
+  `-bundle` and `-r` are errors.  Validate: a dylib of ours that a program
+  links and `dlopen`s, exceptions across it; `vtest rust-depfile` with `-r`.
+- [ ] **T-darwin-ifunc `ifunc` is an error on Mach-O** (clang makes a
+  `.symbol_resolver`).  Validate: `inline/gcc.dg-ipa-ipa-pta-19` loses its skip.
+- [ ] **T-darwin-cfstring `__builtin___CFStringMakeConstantString`** (`CFSTR`)
+  is not implemented.  Validate: a CoreFoundation program that prints one.
+- [ ] **T-darwin-simd `<simd/simd.h>` in C** fails at `simd/vector_make.h`
+  ("expression is not assignable").  Validate: the header alone, `-fsyntax-only`.
+- [ ] **T-darwin-vtest-program `--program` and the machine state of a fault** are
+  the ELF loader's (`bin/vtest/vtest.cpp`), not `macho-run.cpp`'s.  Validate:
+  the three cases `s1-acceptance` drops on macOS.
+- [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
+  `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
+  Validate: that test with the self-hosted `vtest`.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 

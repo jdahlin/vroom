@@ -272,7 +272,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         job->pp_options.nfwdirs =
             static_cast<int>(framework_directories.size());
     }
-    if (job->darwin &&
+    if (job->darwin && !job->rust &&
         (job->dependency_print_mode || job->depfile || job->show_includes)) {
         /* clang reads the SDK's SDKSettings.json, and it is the first
            dependency */
