@@ -29,21 +29,22 @@ It is **not released yet**. On x86-64 Linux it builds large real programs, Chrom
 
 ## Status
 
-As of 2026-12-27. Checked by compiling for each target with `main`, and against that day's [CI run](https://github.com/jdahlin/vroom/actions/runs/52112273960), where every job passed.
+As of 2026-12-27. Checked by compiling for each target with `main`, and against that day's [CI run](https://github.com/jdahlin/vroom/actions/runs/52112273960), where every job passed. Linux arm64 is from the [CI run](https://github.com/jdahlin/vroom/actions/runs/52175697247) of [#1760](https://github.com/jdahlin/vroom/pull/1760).
 
 ### Platforms
 
 | Target | C | C++ | Exceptions in C++ | `v++` links | Tested in CI |
 | --- | :---: | :---: | :---: | :---: | --- |
 | **Linux x86-64** | ✅ | ✅ | ✅ | ✅ | all suites, plus ASan and TSan |
-| **Linux arm64** | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run natively |
-| **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C, C++ and Rust programs, run natively, and `v++` building itself |
+| **Linux arm64** | ✅ | ✅ | ✅ | ✅ | all suites, run natively; ASan, TSan and the optimizer's equivalence tests run on x86-64 only |
+| **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C and C++ programs, run natively, and `v++` building itself |
 | **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
 | **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
+- **Linux arm64:** `v++` links programs, but not shared libraries (`-shared`) yet.
 - **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
 
@@ -67,12 +68,9 @@ Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an er
 - **Older editions:** C++98 to C++17 are accepted, but where their rules differ from C++20's, only some of the differences are followed.
 - **Standard library:** `v++` uses the system's. Of 81 headers tried with libstdc++ 15 and libc++ 23, every one that clang compiles works in C++17, C++20 and C++23. In C++26 mode, `<ranges>` and headers that include it fail.
 
-### Other languages
+### C standards
 
-| Language | State |
-| --- | --- |
-| **C** | C89 to C23, with most GNU extensions |
-| **Rust** | Experimental. Small programs compile and run on Linux and macOS with a small built-in library. The real `core`, `alloc` and `std` need their sources and `--sysroot`. |
+C89 to C23, with most GNU extensions.
 
 What `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
 
@@ -103,7 +101,6 @@ Open pull requests, not in `main`:
 - **Faster code:** closing the gap to clang at `-O1` ([#1736](https://github.com/jdahlin/vroom/pull/1736)), and AVX-512 and VNNI instructions ([#1738](https://github.com/jdahlin/vroom/pull/1738), [#1739](https://github.com/jdahlin/vroom/pull/1739))
 - **Faster compiles:** less repeated analysis in the optimizer ([#1735](https://github.com/jdahlin/vroom/pull/1735)). Sharing analysed headers between C++ files is being worked on too, with no pull request yet.
 - **More programs:** 13 of Daniel Lemire's libraries, simdjson and simdutf among them ([#1739](https://github.com/jdahlin/vroom/pull/1739)), and Boost's own tests, most of which still fail ([#1715](https://github.com/jdahlin/vroom/pull/1715), draft)
-- **Rust:** procedural macros, lints and error recovery ([#1733](https://github.com/jdahlin/vroom/pull/1733), [#1737](https://github.com/jdahlin/vroom/pull/1737))
 - **WebAssembly:** a plan so far, no code ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft)
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
@@ -275,7 +272,7 @@ Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [
 | Path | What |
 |---|---|
 | [src/](src/) | the toolchain, laid out after PostgreSQL's tree |
-| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C), `rust/` (Rust) |
+| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C) |
 | `src/codegen/`, `src/vir/` | code generation from the AST, and VIR, the SSA IR every level goes through |
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
 | `src/diag/` | the diagnostics engine |
