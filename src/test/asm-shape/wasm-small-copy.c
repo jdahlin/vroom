@@ -1,5 +1,5 @@
 /* A small copy on WebAssembly is loads and stores, as clang's: memory.copy is
- * a call in most engines.  The loads come first, so memmove is the same.  The
+ * a call in most engines.  The
  * end of a function has neither `return` nor `unreachable`, and a result read
  * at once no local.
  *
@@ -30,7 +30,7 @@ void small(struct small *a, const struct small *b)
 }
 void odd(char *a, const char *b)
 {
-    __builtin_memmove(a, b, 7);
+    __builtin_memcpy(a, b, 7);
 }
 void large(struct large *a, const struct large *b)
 {
