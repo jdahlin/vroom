@@ -1095,8 +1095,17 @@ bool insn_classify(State *state, uint32_t q)
 
             if (join == Join::WideSum)
                 ok = operand->kind == Kind::W32;
-            if (join == Join::ByteSum)
-                ok = operand->kind == Kind::Vec;
+            if (join == Join::ByteSum) {
+                /* (how far bytes are from one that is the same each round, too) */
+                const uint32_t other = state->reductions[i].other;
+                auto second = Kind::Inv;
+
+                if (other)
+                    second = info_get(state, other)->kind;
+                ok = (operand->kind == Kind::Vec &&
+                      (second == Kind::Vec || second == Kind::Inv)) ||
+                     (operand->kind == Kind::Inv && second == Kind::Vec);
+            }
             if (!ok)
                 return vectorize_reject(state, "a sum of what is not a lane");
             r.kind = Kind::Redupd;
@@ -3432,13 +3441,34 @@ uint32_t wide_pairs(State *state, uint32_t x, bool is_signed)
     return insn_append(state, vb, vir::Op::Add, wide, 0, even, odd, 0);
 }
 
+/* the bytes that load v reads in the rounds of a vector; those of 16 rounds are in bytes, and one
+   that is the same in each round is spread over them so */
+uint32_t byte_lanes(State *state, uint32_t v)
+{
+    const Info *x = info_get(state, v);
+    const uint32_t header = state->vector_header_block;
+
+    if (state->vf != 16 || x->kind != Kind::Inv || x->lanes)
+        return vector_make(state, v);
+    const uint32_t byte = scalar_make(state, v, Mode::Body);
+    if (!byte)
+        return 0;
+    const uint32_t twice =
+        insn_append(state, header, vir::Op::Mul, vir::Type::I32, 0, byte,
+                    constant_integer(state, header, vir::Type::I32, 0x101), 0);
+    const uint32_t lanes = insn_append(state, header, vir::Op::Vsplat,
+                                       vir::Type::I16x8, 0, twice, 0, 0);
+    state->infos[v].lanes = lanes;
+    return lanes;
+}
+
 /* what a vector of bytes adds to its accumulator */
 uint32_t byte_sum_lanes(State *state, const Reduction &reduction)
 {
     const uint32_t vb = state->vector_body_block;
-    uint32_t x = vector_make(state, reduction.operand), y = 0;
+    uint32_t x = byte_lanes(state, reduction.operand), y = 0;
 
-    if (reduction.other && !(y = vector_make(state, reduction.other)))
+    if (reduction.other && !(y = byte_lanes(state, reduction.other)))
         return 0;
     if (!x)
         return 0;

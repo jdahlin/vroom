@@ -82,6 +82,31 @@ REDUCTION(byte_apart, int, 5, {
 REDUCTION(byte_apart_abs, int, 5, s += __builtin_abs(r.p[i] - r.q[i]))
 REDUCTION(byte_apart_compared, int, 0,
           s += r.p[i] > r.q[i] ? r.p[i] - r.q[i] : r.q[i] - r.p[i])
+/* ... from a byte that is the same each round, on either side, and from two */
+REDUCTION(byte_from_first, int, 5, s += __builtin_abs(r.p[i] - *r.q))
+REDUCTION(byte_first_from, int, 5, s += __builtin_abs(*r.q - r.p[i]))
+REDUCTION(byte_from_first_compared, int, 0,
+          s += r.p[i] > *r.q ? r.p[i] - *r.q : *r.q - r.p[i])
+REDUCTION(byte_first_from_compared, int, 0,
+          s += *r.q > r.p[i] ? *r.q - r.p[i] : r.p[i] - *r.q)
+REDUCTION(byte_from_own_first, int, 0, s += __builtin_abs(r.p[i] - r.p[0]))
+REDUCTION(byte_firsts, int, 0, s += __builtin_abs(*r.p - *r.q))
+REDUCTION(byte_same, u32, 0, s += *r.q)
+REDUCTION(byte_from_first_twice, int, 0, {
+    s += __builtin_abs(r.p[i] - *r.q);
+    s += *r.q;
+})
+/* the other reductions of a value that is the same each round */
+REDUCTION(largest_same, int, 0, s = s < *r.a ? *r.a : s)
+REDUCTION(largest_sum_first, int, 0, {
+    int t = static_cast<int>(static_cast<u32>(r.a[i]) + *r.b);
+    s = s < t ? t : s;
+})
+REDUCTION(joined_xor_same, u32, 1, s ^= *r.b)
+REDUCTION(joined_or_first, u32, 1, s |= r.b[i] & *r.b)
+REDUCTION(wide_same, i64, 1, s += *r.a)
+REDUCTION(wide_of_sum_first, i64, 0,
+          s += static_cast<int>(static_cast<u32>(r.a[i]) - *r.b))
 REDUCTION(byte_signed, int, 0, s += static_cast<signed char>(r.p[i]))
 REDUCTION(byte_squares, int, 0, s += r.p[i] * r.p[i])
 
@@ -142,6 +167,20 @@ static void check_all(const Range &r, int from)
     CHECK(byte_apart)
     CHECK(byte_apart_abs)
     CHECK(byte_apart_compared)
+    CHECK(byte_from_first)
+    CHECK(byte_first_from)
+    CHECK(byte_from_first_compared)
+    CHECK(byte_first_from_compared)
+    CHECK(byte_from_own_first)
+    CHECK(byte_firsts)
+    CHECK(byte_same)
+    CHECK(byte_from_first_twice)
+    CHECK(largest_same)
+    CHECK(largest_sum_first)
+    CHECK(joined_xor_same)
+    CHECK(joined_or_first)
+    CHECK(wide_same)
+    CHECK(wide_of_sum_first)
     CHECK(byte_signed)
     CHECK(byte_squares)
     CHECK(largest_running)
