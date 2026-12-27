@@ -694,6 +694,12 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
                 VIR_PARSE_ERROR(p, vir::parse_token_current(p),
                                 "expected ':' after pad");
             flags = vir::GROUP_SECOND_WORD;
+        } else if (vir::parse_token_is_identifier(t, "simd")) {
+            p->position++;
+            if (!vir::parse_punctuation_accept(p, ':'))
+                VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                "expected ':' after simd");
+            flags = vir::GROUP_SIMD;
         }
         for (;;) {
             vir::ParseToken *pt = vir::parse_token_current(p);

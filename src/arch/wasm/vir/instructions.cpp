@@ -318,7 +318,11 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
     default:
         break;
     }
-    if (is_parameter(in)) {
+    if (in->op == vir::Op::Vconst && lowering->has_simd) {
+        simd_push(lowering, in);
+        return;
+    }
+    if (is_parameter(lowering, in)) {
         parameter_push(lowering, in, letter_of(lowering, value));
     } else if (is_short_pointer(lowering, value)) {
         low_push(lowering, value);
@@ -906,9 +910,17 @@ static void parameter_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Insn *in = &lowering->function->insns[value];
 
-    if (is_parameter(in))
+    if (is_parameter(lowering, in))
         return;
     const uint32_t parameter = parameter_number(lowering, in);
+    if (lowering->has_simd) {
+        line_unsigned(lowering, "local.get", parameter);
+        line(lowering, "i64x2.splat");
+        line_unsigned(lowering, "local.get", parameter + 1);
+        line(lowering, "i64x2.replace_lane\t1");
+        value_pop(lowering, value);
+        return;
+    }
     for (uint32_t word = 0; word < 2; word++) {
         line_unsigned(lowering, "local.get", parameter + word);
         wide_word_pop(lowering, value, word);
@@ -938,6 +950,11 @@ static void computation_lower(Lowering *lowering, uint32_t value)
     char letter = type_letter(lowering, in->type);
     common::Buffer *out = lowering->out;
 
+    if (simd_push(lowering, in)) {
+        if (lowering->place[value] == value)
+            value_pop(lowering, value);
+        return;
+    }
     if (in->op != vir::Op::Param && in->op != vir::Op::Call &&
         wide_instruction_lower(lowering, value))
         return;

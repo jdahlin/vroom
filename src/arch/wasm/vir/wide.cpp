@@ -4,8 +4,8 @@
  * A vector (a binary128 among them, SPEC-vir.md 7.6) and a call's result of
  * several words are in the frame, 16, 32 or 64 bytes each, not in a local:
  * every WebAssembly engine runs that, and a vector operation is its scalar
- * one on each lane.  (v128 locals and the SIMD instructions where the unit
- * has simd128: doc/PLAN-wasm.md W12.)
+ * one on each lane.  (Where the unit has simd128 a vector of 16 bytes is a
+ * v128 in a local: simd.cpp.)
  *
  * In a signature such a value is two i64, low word first, and a result of
  * them comes back in memory whose address is the first parameter, which is
@@ -513,9 +513,23 @@ void constant(Lowering *lowering, uint32_t value)
 }
 } // namespace
 
-VPRIV bool type_is_wide(vir::Type type)
+VPRIV bool vector_is_wide(const Lowering *lowering, vir::Type type)
 {
-    return vir::type_is_vector(type) || type == vir::Type::Multi;
+    return vir::type_is_vector(type) && !type_letter(lowering, type);
+}
+
+VPRIV bool type_is_wide(const Lowering *lowering, vir::Type type)
+{
+    return type == vir::Type::Multi || vector_is_wide(lowering, type);
+}
+
+/* (a result of inline assembly may be a v128) */
+VPRIV uint32_t wide_piece_offset(const Lowering *lowering, const vir::Insn *in,
+                                 uint32_t piece)
+{
+    if (lowering->has_simd && in->op == vir::Op::Asm)
+        return 16 * piece;
+    return 8 * piece;
 }
 
 VPRIV uint32_t type_wide_bytes(vir::Type type)
@@ -541,6 +555,11 @@ VPRIV void wide_address_push(Lowering *lowering, uint32_t value)
 /* word `word` of the wide value, an i64 */
 VPRIV void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word)
 {
+    if (type_letter(lowering, type_of(lowering, value)) == 'v') {
+        value_push(lowering, value);
+        line_unsigned(lowering, "i64x2.extract_lane", word);
+        return;
+    }
     base_push(lowering);
     access(lowering, "i64.load", place(lowering, value) + uint64_t{word} * 8);
 }
@@ -558,19 +577,37 @@ VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word)
 VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
                           char letter)
 {
+    const uint32_t at =
+        wide_piece_offset(lowering, &lowering->function->insns[value], piece);
+
+    if (letter == 'v') {
+        const uint32_t vector = local_new(lowering, 'v');
+
+        line_unsigned(lowering, "local.set", vector);
+        base_push(lowering);
+        line_unsigned(lowering, "local.get", vector);
+        access(lowering, "v128.store", place(lowering, value) + at);
+        return;
+    }
     if (letter == 'd')
         line(lowering, "i64.reinterpret_f64");
     else if (letter == 'f')
         line(lowering, "i32.reinterpret_f32\n\ti64.extend_i32_u");
     else
         scalar_to_lane(lowering, letter, 'l');
-    wide_word_pop(lowering, value, piece);
+    wide_word_pop(lowering, value, at / 8);
 }
 
 /* the wide value to the address in local `address` plus offset */
 VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
                          uint32_t address_local, uint64_t offset)
 {
+    if (type_letter(lowering, type_of(lowering, value)) == 'v') {
+        line_unsigned(lowering, "local.get", address_local);
+        value_push(lowering, value);
+        access(lowering, "v128.store", offset);
+        return;
+    }
     const uint32_t words =
         type_wide_bytes(lowering->function->insns[value].type) / 8;
 
@@ -598,11 +635,11 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
-    const bool wide = vir::type_is_vector(in->type);
+    const bool wide = vector_is_wide(lowering, in->type);
 
     switch (in->op) {
     case vir::Op::Store:
-        if (!vir::type_is_vector(type_of(lowering, in->b)))
+        if (!vector_is_wide(lowering, type_of(lowering, in->b)))
             return false;
         /* (the address once: a store of words may not be to a constant's) */
         for (uint32_t word = 0;
@@ -642,9 +679,15 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
             fail(lowering, "a part of what is no call's result");
         if (wide)
             fail(lowering, "a vector as a part of a result");
+        const uint64_t at =
+            place(lowering, in->a) + wide_piece_offset(lowering, source, in->b);
         base_push(lowering);
-        access(lowering, "i64.load",
-               place(lowering, in->a) + uint64_t{in->b} * 8);
+        if (type_letter(lowering, in->type) == 'v') {
+            access(lowering, "v128.load", at);
+            value_pop(lowering, value);
+            return true;
+        }
+        access(lowering, "i64.load", at);
         piece_of_word(lowering, type_letter(lowering, in->type));
         value_pop(lowering, value);
         return true;

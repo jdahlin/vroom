@@ -537,6 +537,12 @@ those, the masked blend and `vpermi2`, bits 8 and 9 are the lanes: 0 dwords, 1 b
 `prefetchnta`, `t2`, `t1`, `t0`, 4 for `prefetchw`.  It writes nothing and
 is never removed.
 
+7.5.1e `wasm` is an instruction of WebAssembly that computes from its operands
+alone: bits 0-11 of `c` are its row in `arch/wasm/vector-operators.h`, which has
+its name and the types of its operands and result, and bits 16-23 the lane of
+one that takes a lane.  A vector operand or result is any vector type, the same
+128 bits.  Only a function compiled with simd128 has the ones on vectors.
+
 7.5.1b `bitcast` of a vector type takes any vector type: the same 128 bits.
 
 7.5.2 These operations take a vector type as their result type, lane by lane:
@@ -568,15 +574,16 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
 | 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
-| 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered; the `lane-moves` pass makes no other |
+| 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64, WebAssembly with simd128: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered on x86-64; the `lane-moves` pass makes no other |
 | 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  The `pair-loads` pass makes it |
 | 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
-| 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
-| 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64: `a > b ? a : b`, `b` likewise |
-| 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
+| 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
+| 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a > b ? a : b`, `b` likewise |
+| 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64, WebAssembly with simd128: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
 | 116 | `umulwide` | multi | v:i64 | v:i64 | - | P | x86-64: the unsigned 128-bit product, `proj 0` its low half and `proj 1` its high one, right behind it.  `wide-products` makes it of a `mul` and a `umulhi` of the same two values |
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
+| 122 | `wasm` | V, `i32` `i64` `f32` `f64` | v | v | code | P | WebAssembly: the instruction `c` names, on `a` and `b` (one of a single operand reads `a`): 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
 preserve the lane's bits, including NaN payloads and signed zeros.
@@ -782,7 +789,9 @@ argument groups. A group is two words:
 - word 0: `kind` (bits 0-3), `n` pieces (4-7), four piece classes of 4 bits
   each (8-23; pieces 4 to 7 have the class of piece 3), flags (24-31: bit 0
   unnamed/variadic argument, bit 1 a result on the x87 stack, 7.6.3,
-  bit 2 one piece, the second word of its object, whose first is padding: `pad:int`);
+  bit 2 one piece, the second word of its object, whose first is padding: `pad:int`;
+  bit 3 WebAssembly with simd128: one piece, a `v128` that is passed as that and
+  not as two `i64`: `simd:v128`);
 - word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31).
 
 | Kind | Meaning | Values in a `call`, `ret` or `param` |

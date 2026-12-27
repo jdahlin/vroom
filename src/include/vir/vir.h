@@ -277,10 +277,8 @@ enum class Op : uint8_t {
         120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
     Suspend =
         121, /* returns; the next call goes on in block a (a terminator; SPEC-vir.md 8.9) */
-    X86MaskLoad =
-        123, /* x86-64: the lanes of the vector at a that the bits of c name, b's in the others */
-    X86MaskStore =
-        124, /* x86-64: the lanes of b that the bits of c name, stored at a */
+    Wasm =
+        122, /* WebAssembly with simd128: the instruction c names (arch/wasm/vector-operators.h) */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -308,6 +306,9 @@ inline constexpr uint32_t GROUP_X87 = 2;
 /* bit 2: the only piece is the second word of the object, whose first is
    padding (x86-64 System V: no class): where it is on the stack */
 inline constexpr uint32_t GROUP_SECOND_WORD = 4;
+/* bit 3: WebAssembly with simd128: the only piece is a vector, one v128 (a
+   v128 piece without this flag is two i64) */
+inline constexpr uint32_t GROUP_SIMD = 8;
 /* an x87 instruction's operation and its condition or width (bits 8-11) */
 inline constexpr vir::X87Op x87_code(uint32_t c)
 {

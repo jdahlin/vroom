@@ -267,10 +267,12 @@ class Lowering
         codegen::gen::PassingRules rules = {.target = back_end.target(),
                                             .microsoft = back_end.windows(),
                                             .vector_bytes = vectors.bytes};
-        if (context.is_wasm())
+        if (context.is_wasm()) {
             rules.binary128_align =
                 context.fundamental_layout(FundamentalType::LongDouble)
                     ->alignment;
+            rules.wasm_simd = vectors.is_wasm;
+        }
         return rules;
     }
     bool passed_as(Type type, bool result, Passed &out) const;

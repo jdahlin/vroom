@@ -183,7 +183,8 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
     uint32_t s = function.reference();
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
             .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s),
-            .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s)};
+            .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s),
+            .is_wasm = cc::ast_builder_has_wasm_simd(&unit)};
 }
 
 uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)

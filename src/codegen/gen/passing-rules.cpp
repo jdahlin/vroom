@@ -393,8 +393,10 @@ bool PassingRules::vector(const VectorShape &of, bool result,
         if (of.lane == Lane::Bit)
             return false;
         out = in_memory(extent, result);
-        if (of.size == 16)
+        if (of.size == 16) {
             out = one_register(vir::VirClassV128, of.size, of.align);
+            out.simd = wasm_simd;
+        }
         return true;
     }
     if (microsoft) {
@@ -505,6 +507,12 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
             return true;
         }
         const Field &only = fields[0];
+        if (count == 1 && !only.offset && only.vector == 16 && of.size == 16) {
+            out = one_register(vir::VirClassV128, of.size, of.align);
+            /* (a binary128, whose scalar is F64, is two i64) */
+            out.simd = wasm_simd && only.scalar != Scalar::F64;
+            return true;
+        }
         if (count != 1 || only.vector || only.x87 || only.memory || only.half ||
             only.offset || scalar_size(only.scalar) != of.size)
             return true;

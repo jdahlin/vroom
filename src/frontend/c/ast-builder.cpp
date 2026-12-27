@@ -4,6 +4,7 @@
 #include "common/keep-extremum.h"
 #include <array>
 #include "cc-internal.h"
+#include "arch/wasm/features.h"
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
 #include "common/hash.h"
@@ -1358,6 +1359,12 @@ bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)
 {
     return PP_IS_X86_64(unit->o->target) &&
            x86_feature_has(cc::x86_features_get(unit, s), X86_FEATURE_SSSE3);
+}
+
+bool ast_builder_has_wasm_simd(const cc::Unit *unit)
+{
+    return PP_IS_WASM(unit->o->target) &&
+           (unit->o->wasm_features & wasm::FeatureSimd128) != 0;
 }
 
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)

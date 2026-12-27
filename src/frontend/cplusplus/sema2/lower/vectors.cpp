@@ -105,7 +105,14 @@ VectorLowering::Vector VectorLowering::object(const Vector &x, Type type)
 
 /* the operators of vectors in whole registers: each is false, with nothing
    built, where the function has no instruction for it */
-codegen::gen::LaneOperations VectorLowering::operations() const
+codegen::gen::LaneOperations &VectorLowering::operations()
+{
+    if (lowering.vectors.is_wasm)
+        return wasm_lanes;
+    return x64_lanes;
+}
+
+codegen::gen::X64LaneOperations VectorLowering::x64_operations() const
 {
     uint32_t bytes = 0;
     uint32_t integer_bytes = 0;
@@ -356,7 +363,7 @@ bool VectorLowering::list(Expression e, const Vector &out)
     /* (four or two lanes are put together in a register, for the same
        reason) */
     if (out.size == 16 && out.step >= 4 &&
-        integer_register(16) != vir::Type::Void) {
+        (lowering.vectors.is_wasm || integer_register(16) != vir::Type::Void)) {
         vir::Type type = vir::Type::I32x4;
         if (out.lane == Scalar::F32)
             type = vir::Type::F32x4;
@@ -1200,7 +1207,7 @@ bool VectorLowering::select_registers(const Vector &out, const Operands &from,
         scalar_is_float(truth.lane))
         return false;
     Type mask = condition.type();
-    auto held = operations();
+    auto &held = operations();
     Vector bits = truth;
     if (!lanes_are_masks(condition)) {
         bits.at = lowering.temporary(mask, b);
@@ -1287,7 +1294,7 @@ bool VectorLowering::elementwise_instruction(VectorOperator which,
                                              const Operands &from)
 {
     if (out.plain() && from[0].plain()) {
-        auto made = operations();
+        auto &made = operations();
         auto to = out.lane_operand();
         auto x = from[0].lane_operand();
         auto y = from[1].lane_operand();
@@ -1498,13 +1505,16 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
             e.vector_operator() < VectorOperator::Canonicalize)
             return math_call(e.vector_operator(), s, x, y);
         switch (e.vector_operator()) {
+        case VectorOperator::Minimum:
+        case VectorOperator::Maximum:
         case VectorOperator::ReduceMinimum:
         case VectorOperator::ReduceMaximum: {
             /* the lane that is a number, when the other is none */
             if (s != Scalar::F32 && s != Scalar::F64)
                 break;
             Compare wins = Compare::Lt;
-            if (e.vector_operator() == VectorOperator::ReduceMaximum)
+            if (e.vector_operator() == VectorOperator::ReduceMaximum ||
+                e.vector_operator() == VectorOperator::Maximum)
                 wins = Compare::Gt;
             Value first = op(Binary::Or, b.compare(wins, x, y, true),
                              b.compare(Compare::Ne, y, y, true));

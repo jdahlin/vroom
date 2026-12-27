@@ -354,6 +354,10 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskVec | vir::VirTypeMaskI |
                        vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,
                    Any, Any, Imm, 0, vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Wasm, "wasm", vir::VirFormStd,
+                   vir::VirTypeMaskVec | vir::VirTypeMaskI | vir::VirTypeMaskF |
+                       vir::VirTypeMaskI16x8,
+                   Any, Any, Imm, 0, vir::VirEffectP),
     /* (not pure, so it stays; it writes nothing, so loads forward past it) */
     VIR_OPCODE_ROW(vir::Op::Prefetch, "prefetch", vir::VirFormStd,
                    vir::VirTypeMaskV, Ptr, Imm, None, 0, vir::VirEffectU),

@@ -843,13 +843,17 @@ static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
 
 namespace
 {
+/* the flags of its group */
 static uint32_t virbuild_group_unnamed(const WalkArgument *a)
 {
+    uint32_t flags = 0;
+    if (a->is_simd)
+        flags = vir::GROUP_SIMD;
     if (a->is_unnamed)
-        return VIR_GROUP_UNNAMED;
+        return flags | VIR_GROUP_UNNAMED;
     if (a->is_x87)
         return vir::GROUP_X87;
-    return 0;
+    return flags;
 }
 
 /* SysV: a result classified in memory that comes back in registers: an x87

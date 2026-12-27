@@ -1,7 +1,8 @@
 /*
  * lane-operations.h: the operators of vector types (GNU's vector_size,
- * clang's ext_vector_type) as whole-register instructions on x86-64, for the
- * front ends that build VIR through gen.h (SPEC-vir.md 7.5).
+ * clang's ext_vector_type) as whole-register instructions, for the front
+ * ends that build VIR through gen.h (SPEC-vir.md 7.5): x86-64's, and
+ * WebAssembly's simd128.
  *
  * An operation is planned before anything is built: one that returns false
  * has built nothing, and the caller goes lane by lane.  A vector wider than
@@ -42,52 +43,88 @@ class LaneTables
 
 class LaneOperations
 {
+  protected:
+    ~LaneOperations() = default;
+
+  public:
+    /* out = x o y, count lanes of s; a shift's count lanes are as wide as
+       s, or one scalar for every lane */
+    virtual bool binary(const LaneOperand &out, Binary o, Scalar s,
+                        uint64_t count, const LaneOperand &x,
+                        const LaneOperand &y) = 0;
+    /* out's lanes, integers as wide as s, all ones where x c y, else zero */
+    virtual bool compare(const LaneOperand &out, Compare c, Scalar s,
+                         uint64_t count, const LaneOperand &x,
+                         const LaneOperand &y) = 0;
+    virtual bool negate(const LaneOperand &out, Scalar s, uint64_t count,
+                        const LaneOperand &x) = 0;
+    virtual bool complement(const LaneOperand &out, Scalar s, uint64_t count,
+                            const LaneOperand &x) = 0;
+    /* the scalar v, an s, in every lane */
+    virtual bool splat(const LaneOperand &out, Scalar s, uint64_t count,
+                       Value v) = 0;
+    /* the lesser or the greater of each pair of integer lanes */
+    virtual bool least(const LaneOperand &out, Scalar s, uint64_t count,
+                       const LaneOperand &x, const LaneOperand &y) = 0;
+    virtual bool greatest(const LaneOperand &out, Scalar s, uint64_t count,
+                          const LaneOperand &x, const LaneOperand &y) = 0;
+    virtual bool magnitude(const LaneOperand &out, Scalar s, uint64_t count,
+                           const LaneOperand &x) = 0;
+    /* size bytes of x, a vector's */
+    virtual bool copy(const LaneOperand &out, const LaneOperand &x,
+                      uint64_t size) = 0;
+    /* each lane of x, a from, converted to a to */
+    virtual bool convert(const LaneOperand &out, Scalar to, uint64_t count,
+                         const LaneOperand &x, Scalar from) = 0;
+    static constexpr uint32_t SHUFFLE_LANES_MAX = 64;
+    /* out's count lanes of lane_bytes each, lane k the lane from[k] of x and
+       y one after the other, which are operand_bytes each; negative: any.
+       All is read before any is written: out may be x's or y's object */
+    virtual bool shuffle(const LaneOperand &out, uint32_t lane_bytes,
+                         uint32_t count, const int32_t *from,
+                         const LaneOperand &x, const LaneOperand &y,
+                         uint64_t operand_bytes) = 0;
+};
+
+class X64LaneOperations final : public LaneOperations
+{
   public:
     /* bytes: the function's widest vector register; integer_bytes: the
        widest its integer instructions work on; 0: no vectors; byte_shuffle:
        pshufb is there; divides_later: the passes run, which make a product
        of a division once its divisor is a constant (lane-division) */
-    LaneOperations(FunctionBuilder &builder, LaneTables &tables, uint32_t bytes,
-                   uint32_t integer_bytes, bool byte_shuffle,
-                   bool divides_later)
+    X64LaneOperations(FunctionBuilder &builder, LaneTables &tables,
+                      uint32_t bytes, uint32_t integer_bytes, bool byte_shuffle,
+                      bool divides_later)
         : b(builder), tables(tables), float_bytes(bytes),
           integer_bytes(integer_bytes), byte_shuffle(byte_shuffle),
           divides_later(divides_later)
     {
     }
 
-    /* out = x o y, count lanes of s; a shift's count lanes are as wide as
-       s, or one scalar for every lane */
     bool binary(const LaneOperand &out, Binary o, Scalar s, uint64_t count,
-                const LaneOperand &x, const LaneOperand &y);
-    /* out's lanes, integers as wide as s, all ones where x c y, else zero */
+                const LaneOperand &x, const LaneOperand &y) override;
     bool compare(const LaneOperand &out, Compare c, Scalar s, uint64_t count,
-                 const LaneOperand &x, const LaneOperand &y);
+                 const LaneOperand &x, const LaneOperand &y) override;
     bool negate(const LaneOperand &out, Scalar s, uint64_t count,
-                const LaneOperand &x);
+                const LaneOperand &x) override;
     bool complement(const LaneOperand &out, Scalar s, uint64_t count,
-                    const LaneOperand &x);
-    /* the scalar v, an s, in every lane */
-    bool splat(const LaneOperand &out, Scalar s, uint64_t count, Value v);
-    /* the lesser or the greater of each pair of integer lanes */
+                    const LaneOperand &x) override;
+    bool splat(const LaneOperand &out, Scalar s, uint64_t count,
+               Value v) override;
     bool least(const LaneOperand &out, Scalar s, uint64_t count,
-               const LaneOperand &x, const LaneOperand &y);
+               const LaneOperand &x, const LaneOperand &y) override;
     bool greatest(const LaneOperand &out, Scalar s, uint64_t count,
-                  const LaneOperand &x, const LaneOperand &y);
+                  const LaneOperand &x, const LaneOperand &y) override;
     bool magnitude(const LaneOperand &out, Scalar s, uint64_t count,
-                   const LaneOperand &x);
-    /* size bytes of x, a vector's */
-    bool copy(const LaneOperand &out, const LaneOperand &x, uint64_t size);
-    /* each lane of x, a from, converted to a to */
+                   const LaneOperand &x) override;
+    bool copy(const LaneOperand &out, const LaneOperand &x,
+              uint64_t size) override;
     bool convert(const LaneOperand &out, Scalar to, uint64_t count,
-                 const LaneOperand &x, Scalar from);
-    static constexpr uint32_t SHUFFLE_LANES_MAX = 64;
-    /* out's count lanes of lane_bytes each, lane k the lane from[k] of x and
-       y one after the other, which are operand_bytes each; negative: any.
-       All is read before any is written: out may be x's or y's object */
+                 const LaneOperand &x, Scalar from) override;
     bool shuffle(const LaneOperand &out, uint32_t lane_bytes, uint32_t count,
                  const int32_t *from, const LaneOperand &x,
-                 const LaneOperand &y, uint64_t operand_bytes);
+                 const LaneOperand &y, uint64_t operand_bytes) override;
 
   private:
     /* how a pair of registers becomes the result */
@@ -227,6 +264,64 @@ class LaneOperations
     LaneTables &tables;
     uint32_t float_bytes, integer_bytes;
     bool byte_shuffle, divides_later;
+};
+
+/* WebAssembly's simd128 (arch/wasm/codegen/lane-operations.cpp): a vector of
+   any multiple of 16 bytes in parts, or of 8 or 4 */
+class WasmLaneOperations final : public LaneOperations
+{
+  public:
+    explicit WasmLaneOperations(FunctionBuilder &builder) : b(builder)
+    {
+    }
+    bool binary(const LaneOperand &out, Binary o, Scalar s, uint64_t count,
+                const LaneOperand &x, const LaneOperand &y) override;
+    bool compare(const LaneOperand &out, Compare c, Scalar s, uint64_t count,
+                 const LaneOperand &x, const LaneOperand &y) override;
+    bool negate(const LaneOperand &out, Scalar s, uint64_t count,
+                const LaneOperand &x) override;
+    bool complement(const LaneOperand &out, Scalar s, uint64_t count,
+                    const LaneOperand &x) override;
+    bool splat(const LaneOperand &out, Scalar s, uint64_t count,
+               Value v) override;
+    bool least(const LaneOperand &out, Scalar s, uint64_t count,
+               const LaneOperand &x, const LaneOperand &y) override;
+    bool greatest(const LaneOperand &out, Scalar s, uint64_t count,
+                  const LaneOperand &x, const LaneOperand &y) override;
+    bool magnitude(const LaneOperand &out, Scalar s, uint64_t count,
+                   const LaneOperand &x) override;
+    bool copy(const LaneOperand &out, const LaneOperand &x,
+              uint64_t size) override;
+    bool convert(const LaneOperand &out, Scalar to, uint64_t count,
+                 const LaneOperand &x, Scalar from) override;
+    bool shuffle(const LaneOperand &out, uint32_t lane_bytes, uint32_t count,
+                 const int32_t *from, const LaneOperand &x,
+                 const LaneOperand &y, uint64_t operand_bytes) override;
+    /* the instruction `shape`.`operation` of x and y (once x for one of one
+       operand), giving a type; id 0: there is none */
+    Value instruction(const char *shape, const char *operation, Value x,
+                      Value y, vir::Type type = vir::Type::I64x2,
+                      uint32_t lane = 0);
+
+  private:
+    Value load_part(const LaneOperand &x, uint64_t at, uint32_t bytes);
+    void store_part(const LaneOperand &out, uint64_t at, Value v,
+                    uint32_t bytes);
+    Value operand(const LaneOperand &x, Scalar s, uint64_t at, uint32_t bytes);
+    Value every_lane(Value v, Scalar s);
+    /* a o b, or o of x alone, part by part */
+    bool apply(const LaneOperand &out, const char *operation, Scalar s,
+               uint64_t count, const LaneOperand &x, const LaneOperand *y);
+    bool chosen(const LaneOperand &out, bool larger, Scalar s, uint64_t count,
+                const LaneOperand &x, const LaneOperand &y);
+    Value multiply_bytes(Value x, Value y);
+    /* x's lanes of `from` bytes twice as wide, or half: the low half of
+       them or the high one */
+    Value widened(Value x, uint32_t from, bool is_signed, bool high);
+    Value cut(Value x, Value y, uint32_t from);
+    Value byte_shuffle(Value x, Value y, const std::array<uint8_t, 16> &from);
+
+    FunctionBuilder &b;
 };
 
 } // namespace codegen::gen

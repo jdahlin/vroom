@@ -46,7 +46,7 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
             low_push(lowering, argument);
             continue;
         }
-        if (!vir::type_is_vector(f->insns[argument].type)) {
+        if (!vector_is_wide(lowering, f->insns[argument].type)) {
             value_push(lowering, argument);
             continue;
         }
@@ -61,7 +61,7 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
             local_set(lowering, parameter);
             continue;
         }
-        if (!vir::type_is_vector(f->insns[parameter].type)) {
+        if (!vector_is_wide(lowering, f->insns[parameter].type)) {
             value_pop(lowering, parameter);
             continue;
         }
@@ -437,7 +437,12 @@ static void frame_lay_out(Lowering *lowering)
         const vir::Insn *in = &f->insns[v];
 
         lowering->wide_offsets[v] = UINT64_MAX;
-        if (!type_is_wide(in->type))
+        /* (a v128 a call returns in memory comes from there) */
+        const bool returned =
+            (in->op == vir::Op::Call || in->op == vir::Op::Invoke) &&
+            vir::type_is_vector(in->type) &&
+            result_is_by_address(&f->extra[in->b]);
+        if (!type_is_wide(lowering, in->type) && !returned)
             continue;
         if (in->type == vir::Type::Multi && in->op != vir::Op::Call &&
             in->op != vir::Op::Invoke && in->op != vir::Op::Asm)
@@ -445,7 +450,9 @@ static void frame_lay_out(Lowering *lowering)
         lowering->wide_offsets[v] = wide;
         if (in->op == vir::Op::Asm)
             wide += common::align_up_power(
-                uint64_t{std::max(f->extra[in->b], 2u)} * 8, 16);
+                uint64_t{wide_piece_offset(lowering, in,
+                                           std::max(f->extra[in->b], 2u))},
+                16);
         else if (in->type == vir::Type::Multi)
             wide += 32;
         else
@@ -515,6 +522,8 @@ static uint32_t letter_index(char letter)
         return 1;
     case 'f':
         return 2;
+    case 'v':
+        return 4;
     default:
         return 3;
     }
@@ -534,7 +543,7 @@ struct LocalAssignment {
     /* per value: the instruction whose code reads it last in its block
        (itself when nothing reads it) */
     common::vector<uint32_t> last;
-    std::array<common::vector<uint32_t>, 4> unused{};
+    std::array<common::vector<uint32_t>, 5> unused{};
     static constexpr uint32_t escapes = UINT32_MAX, released = UINT32_MAX - 1;
 
     void release(uint32_t v)
@@ -626,7 +635,8 @@ static void locals_assign(Lowering *lowering)
             if (lowering->place[v] != v)
                 continue;
             if (v >= f->constant_count && letter &&
-                type_letter(lowering, in->type) && !is_parameter(in) &&
+                type_letter(lowering, in->type) &&
+                !is_parameter(lowering, in) &&
                 (!is_terminator(in->op) || in->op == vir::Op::Invoke)) {
                 common::vector<uint32_t> &list =
                     state.unused[letter_index(letter)];
@@ -793,7 +803,7 @@ static void body_lower(Lowering *lowering)
     lowering->debug_position = {};
     prologue(lowering);
     for (uint32_t v = 0; v < f->constant_count; v++)
-        if (vir::type_is_vector(f->insns[v].type) &&
+        if (vector_is_wide(lowering, f->insns[v].type) &&
             !wide_instruction_lower(lowering, v))
             fail(lowering, "a constant vector");
     if (lowering->setjmp_count)
@@ -835,6 +845,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.has_indirect_branch = false;
     lowering.is_32 = c->o->target == pp::PpWasm32;
     lowering.features = c->o->wasm_features;
+    lowering.has_simd = (lowering.features & ::wasm::FeatureSimd128) != 0;
     lowering.pad_blocks.clear();
     lowering.pad_actions.clear();
     lowering.has_invoke = false;

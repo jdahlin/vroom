@@ -105,6 +105,8 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
     case Passing::Kind::Registers: {
         if (p.x87)
             flags |= vir::GROUP_X87;
+        if (p.simd)
+            flags |= vir::GROUP_SIMD;
         if (p.pieces == 1 && p.offsets[0])
             flags |= vir::GROUP_SECOND_WORD;
         out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
@@ -970,6 +972,21 @@ void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
 Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
 {
     return emit<vir::Op::X86>(t, 0, a, b, code);
+}
+
+Value FunctionBuilder::wasm(vir::Type t, Value x, Value y, uint32_t code)
+{
+    return emit<vir::Op::Wasm>(t, 0, x, y, code);
+}
+
+Value FunctionBuilder::shuffle_bytes(vir::Type t, Value x, Value y,
+                                     const std::array<uint8_t, 16> &choices)
+{
+    std::array<uint32_t, 4> words{};
+    for (uint32_t k = 0; k < 16; k++)
+        words[k / 4] |= uint32_t{choices[k]} << 8 * (k % 4);
+    return emit<vir::Op::Vshuffle>(t, 0, x, y,
+                                   vir::extra_add(f, words.data(), 4));
 }
 
 Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,

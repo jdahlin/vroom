@@ -171,6 +171,9 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
                     return "the piece classes do not match the piece count";
             if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD) && n != 1)
                 return "a second word is one piece";
+            if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SIMD) &&
+                (n != 1 || VIR_GROUP_CLASS(w0, 0) != vir::VirClassV128))
+                return "a simd group is one v128 piece";
         } else if (k == vir::VirGroupMem) {
             if (n || VIR_GROUP_SIZE(w1) == 0)
                 return "a memory group has a size and no pieces";

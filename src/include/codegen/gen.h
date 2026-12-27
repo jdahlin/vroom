@@ -143,6 +143,8 @@ struct Passing {
     uint32_t align = 1;
     /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
     bool x87 = false;
+    /* one v128 of WebAssembly's simd128 (vir::GROUP_SIMD) */
+    bool simd = false;
     /* on the stack it takes its size, not whole words: a _Float16 and
        AAPCS64's homogeneous aggregates (Apple's arm64 packs them) */
     bool exact_size = false;
@@ -221,6 +223,8 @@ struct PassingRules {
     uint32_t vector_bytes = 16;
     /* a binary128 long double's alignment (Emscripten: 8) */
     uint32_t binary128_align = 16;
+    /* WebAssembly's simd128: a vector is passed as a v128 */
+    bool wasm_simd = false;
 
     /* in memory whatever its bytes are */
     static Passing in_memory(const Extent &of, bool result);
@@ -490,6 +494,12 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* ... WebAssembly's (vir::Op::Wasm, arch/wasm/vector-operators.h), y x
+       again for an instruction of one operand */
+    Value wasm(vir::Type t, Value x, Value y, uint32_t code);
+    /* the two vectors' bytes, choices[k] in byte k (vir::Op::Vshuffle) */
+    Value shuffle_bytes(vir::Type t, Value x, Value y,
+                        const std::array<uint8_t, 16> &choices);
     /* the two 64-bit words of an __int128 */
     struct Words {
         Value low, high;

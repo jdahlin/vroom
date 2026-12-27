@@ -19,6 +19,7 @@
 #include <algorithm>
 #include "../../../codegen/codegen-internal.h"
 #include "../../../codegen/walk/walk.h"
+#include "arch/wasm/features.h"
 namespace codegen
 {
 
@@ -139,6 +140,7 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
            value in every way: 16 bytes in its slot) */
         a->is_record = false;
         a->is_vector = true;
+        a->is_simd = (c->o->wasm_features & ::wasm::FeatureSimd128) != 0;
         a->eightbyte_count = 1;
         a->classes[0] = a->classes[1] = WalkArgumentSse;
         return;
@@ -195,6 +197,8 @@ VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
     wasm_abi_classify(c, t, &a, false);
     if (a.is_in_memory) {
         letters->push_back(wasm_abi_address_letter(c));
+    } else if (a.is_simd) {
+        letters->push_back('v');
     } else if (a.is_vector) {
         letters->push_back('l');
         letters->push_back('l');
@@ -216,7 +220,9 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
     *result = 0;
     if (KIND(c, function->base) != cc::AstTypeVoid) {
         wasm_abi_classify(c, function->base, &a, false);
-        if (a.is_in_memory || a.is_vector || a.eightbyte_count > 1)
+        if (a.is_simd)
+            *result = 'v';
+        else if (a.is_in_memory || a.is_vector || a.eightbyte_count > 1)
             parameters->push_back(address);
         else if (a.eightbyte_count)
             *result = wasm_abi_piece_letter(a);

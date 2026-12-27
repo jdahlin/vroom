@@ -58,6 +58,7 @@ struct Lowering {
     common::Buffer *out{}; /* the body's text */
     bool is_32{};          /* wasm32: an address is an i32 */
     uint32_t features{};   /* ::wasm::Feature bits */
+    bool has_simd{};       /* simd128: a vector of 16 bytes is a v128 */
     /* per value: its local, UINT32_MAX for none */
     common::vector<uint32_t> locals;
     /* per value: the instruction whose code computes it: its own, or the
@@ -128,7 +129,7 @@ VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
 VPRIV void signature_append(common::Buffer *out, const Signature &signature);
 VPRIV bool signatures_equal(const Signature &a, const Signature &b);
 /* a parameter or result piece of a register group: its letter; W for a
-   wide piece, two i64 */
+   piece of two i64 */
 VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
                               uint32_t piece);
 
@@ -168,6 +169,8 @@ inline uint32_t letter_log2(char letter)
 {
     if (letter == 'i' || letter == 'f')
         return 2;
+    if (letter == 'v')
+        return 4;
     return 3;
 }
 /* the end of an operation's name that says how its integer is read */
@@ -207,7 +210,13 @@ VPRIV void assembly_lower(Lowering *lowering, uint32_t value);
 /* the scalar on the stack to part `piece` of a multi value */
 VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
                           char letter);
-VPRIV bool type_is_wide(vir::Type type);
+/* whether values of the type are in the frame, not in a local */
+VPRIV bool type_is_wide(const Lowering *lowering, vir::Type type);
+/* ... and it is a vector */
+VPRIV bool vector_is_wide(const Lowering *lowering, vir::Type type);
+/* where part `piece` of the multi value `in` is, from its first byte */
+VPRIV uint32_t wide_piece_offset(const Lowering *lowering, const vir::Insn *in,
+                                 uint32_t piece);
 VPRIV uint32_t type_wide_bytes(vir::Type type);
 VPRIV void wide_address_push(Lowering *lowering, uint32_t value);
 VPRIV void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word);
@@ -216,6 +225,10 @@ VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
                          uint32_t address_local, uint64_t offset);
 VPRIV void wide_copy(Lowering *lowering, uint32_t to, uint32_t from);
 VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value);
+/* simd.cpp: a vector operation of simd128, its result on the stack; false:
+   it is none */
+VPRIV bool simd_push(Lowering *lowering, const vir::Insn *in);
+VPRIV bool simd_reads_once(const Lowering *lowering, const vir::Insn *in);
 /* whether a signature's result, a register group, comes back in memory the
    caller names in a first parameter */
 VPRIV bool result_is_by_address(const uint32_t *words);
@@ -223,7 +236,7 @@ VPRIV bool result_is_by_address(const uint32_t *words);
 /* the function's parameter as a value of type `want` */
 VPRIV void parameter_push(Lowering *lowering, const vir::Insn *in, char want);
 /* expression.cpp */
-VPRIV bool is_parameter(const vir::Insn *in);
+VPRIV bool is_parameter(const Lowering *lowering, const vir::Insn *in);
 VPRIV void expressions_find(Lowering *lowering);
 /* an integer's low half, or an address of wasm32, as an i32 */
 VPRIV void low_push(Lowering *lowering, uint32_t value);

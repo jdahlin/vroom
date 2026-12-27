@@ -7,6 +7,7 @@
 #pragma once
 
 #include "builtin-code.h"
+#include "codegen/lane-operations.h"
 #include "codegen/x86-stencil.h"
 #include "lowering.h"
 
@@ -20,7 +21,7 @@ class VectorLowering
     using Scalar = codegen::gen::Scalar;
 
     VectorLowering(Lowering &lowering, codegen::gen::FunctionBuilder &b)
-        : lowering(lowering), b(b)
+        : lowering(lowering), b(b), x64_lanes(x64_operations()), wasm_lanes(b)
     {
     }
     /* the vector prvalue `e` stored at `at`, aligned as its type is; false:
@@ -94,7 +95,9 @@ class VectorLowering
     Optional<Vector> operand_or_splat(Expression e);
     Vector object(const Vector &x, Type type);
     void fill_lanes(const Vector &out, Value v);
-    codegen::gen::LaneOperations operations() const;
+    /* (the function's target's) */
+    codegen::gen::LaneOperations &operations();
+    codegen::gen::X64LaneOperations x64_operations() const;
     bool refuse(Expression e, const char *what);
     Value lane_value(Expression lane, const Vector &out);
     Value float_lanes(Expression e, const Vector &shape);
@@ -157,6 +160,8 @@ class VectorLowering
 
     Lowering &lowering;
     codegen::gen::FunctionBuilder &b;
+    codegen::gen::X64LaneOperations x64_lanes;
+    codegen::gen::WasmLaneOperations wasm_lanes;
 };
 
 } // namespace cplusplus::sema2

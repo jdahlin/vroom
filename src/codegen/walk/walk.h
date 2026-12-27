@@ -52,6 +52,11 @@ struct WalkArgument {
        of this many bytes each (0: 16, xmm) */
     uint8_t split_register_bytes;
     bool is_record; /* VIR's: only the record's own bytes are in the slot */
+    /* WebAssembly: a record passed as its one member, whose size is the
+       piece's (a record's is its words' otherwise) */
+    bool is_single_element;
+    /* ... a vector passed as a v128 (simd128), not as two i64 */
+    bool is_simd;
     uint32_t align;
     uint64_t size;
     int64_t slot;

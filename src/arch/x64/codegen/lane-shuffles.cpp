@@ -1,5 +1,5 @@
 /* lane-shuffles.cpp: a shuffle of two vectors' lanes in whole registers
-   (LaneOperations::shuffle, include/codegen/lane-operations.h) */
+   (X64LaneOperations::shuffle, include/codegen/lane-operations.h) */
 #include <array>
 
 #include "codegen/lane-operations.h"
@@ -64,8 +64,8 @@ bool is_of_zmm(const X86Shuffle &s)
 
 } // namespace
 
-bool LaneOperations::plan_run(const ShuffleSource &s, uint64_t at,
-                              uint32_t bytes, ShufflePart &part)
+bool X64LaneOperations::plan_run(const ShuffleSource &s, uint64_t at,
+                                 uint32_t bytes, ShufflePart &part)
 {
     int64_t base = -1;
     bool any = true;
@@ -88,8 +88,8 @@ bool LaneOperations::plan_run(const ShuffleSource &s, uint64_t at,
     return is_in_one_operand(part.at[0], bytes, s.operand_bytes);
 }
 
-bool LaneOperations::plan_in_lane(const ShuffleSource &s, uint64_t at,
-                                  uint32_t bytes, ShufflePart &part)
+bool X64LaneOperations::plan_in_lane(const ShuffleSource &s, uint64_t at,
+                                     uint32_t bytes, ShufflePart &part)
 {
     std::array<int, HALF> map{};
     map.fill(-1);
@@ -117,8 +117,8 @@ bool LaneOperations::plan_in_lane(const ShuffleSource &s, uint64_t at,
            (bytes < 64 || is_of_zmm(part.in_lane));
 }
 
-bool LaneOperations::plan_permute(const ShuffleSource &s, uint64_t at,
-                                  uint32_t bytes, ShufflePart &part)
+bool X64LaneOperations::plan_permute(const ShuffleSource &s, uint64_t at,
+                                     uint32_t bytes, ShufflePart &part)
 {
     part.kind = ShufflePart::Kind::Permute;
     part.registers = 0;
@@ -150,8 +150,9 @@ bool LaneOperations::plan_permute(const ShuffleSource &s, uint64_t at,
 
 /* s in parts of so many bytes, none of a kind past `most`: their number, 0 if
    one is not such */
-uint32_t LaneOperations::plan_parts(const ShuffleSource &s, uint32_t bytes,
-                                    ShufflePart::Kind most, ShuffleParts &parts)
+uint32_t X64LaneOperations::plan_parts(const ShuffleSource &s, uint32_t bytes,
+                                       ShufflePart::Kind most,
+                                       ShuffleParts &parts)
 {
     uint32_t n = 0;
     for (uint64_t at = 0; at < s.size; at += bytes, n++) {
@@ -170,9 +171,9 @@ uint32_t LaneOperations::plan_parts(const ShuffleSource &s, uint32_t bytes,
     return n;
 }
 
-Value LaneOperations::shuffled(const ShufflePart &part, const LaneOperand &x,
-                               const LaneOperand &y, uint64_t operand_bytes,
-                               uint32_t bytes)
+Value X64LaneOperations::shuffled(const ShufflePart &part, const LaneOperand &x,
+                                  const LaneOperand &y, uint64_t operand_bytes,
+                                  uint32_t bytes)
 {
     const vir::Type type = register_type(bytes);
     std::array<Value, 2> v;
@@ -206,8 +207,8 @@ Value LaneOperations::shuffled(const ShufflePart &part, const LaneOperand &x,
 }
 
 /* the shuffle s of the registers v */
-Value LaneOperations::lanes_shuffled(const X86Shuffle &s,
-                                     std::array<Value, 2> v, vir::Type type)
+Value X64LaneOperations::lanes_shuffled(const X86Shuffle &s,
+                                        std::array<Value, 2> v, vir::Type type)
 {
     std::array<Value, 2> side;
     const std::array<int, 2> operands = {s.first, s.second};
@@ -226,7 +227,7 @@ Value LaneOperations::lanes_shuffled(const X86Shuffle &s,
 
 /* byte i of the result is twice in a register whose every byte, or word, an
    unpack of it with itself has doubled: the shuffle that is left */
-bool LaneOperations::plan_spread(HalfShuffle &half)
+bool X64LaneOperations::plan_spread(HalfShuffle &half)
 {
     static constexpr std::array<const char *, 4> names = {
         "punpcklbw", "punpckhbw", "punpcklwd", "punpckhwd"};
@@ -250,8 +251,8 @@ bool LaneOperations::plan_spread(HalfShuffle &half)
     return false;
 }
 
-bool LaneOperations::plan_half(const ShuffleSource &s, uint64_t at,
-                               HalfShuffle &half) const
+bool X64LaneOperations::plan_half(const ShuffleSource &s, uint64_t at,
+                                  HalfShuffle &half) const
 {
     using Kind = HalfShuffle::Kind;
     ShufflePart run;
@@ -285,9 +286,10 @@ bool LaneOperations::plan_half(const ShuffleSource &s, uint64_t at,
     return true;
 }
 
-Value LaneOperations::half_shuffled(const HalfShuffle &half,
-                                    const LaneOperand &x, const LaneOperand &y,
-                                    uint64_t operand_bytes)
+Value X64LaneOperations::half_shuffled(const HalfShuffle &half,
+                                       const LaneOperand &x,
+                                       const LaneOperand &y,
+                                       uint64_t operand_bytes)
 {
     using Kind = HalfShuffle::Kind;
     const vir::Type type = vir::Type::I64x2;
@@ -337,10 +339,10 @@ Value LaneOperations::half_shuffled(const HalfShuffle &half,
 
 /* a shuffle of or to vectors of 4 and 8 bytes, or of more than one
    instruction: 16 bytes of the result at a time */
-bool LaneOperations::shuffle_by_halves(const LaneOperand &out,
-                                       const ShuffleSource &s,
-                                       const LaneOperand &x,
-                                       const LaneOperand &y)
+bool X64LaneOperations::shuffle_by_halves(const LaneOperand &out,
+                                          const ShuffleSource &s,
+                                          const LaneOperand &x,
+                                          const LaneOperand &y)
 {
     std::array<HalfShuffle, 8 * SHUFFLE_LANES_MAX / HALF> halves;
     std::array<Value, 8 * SHUFFLE_LANES_MAX / HALF> made;
@@ -360,10 +362,10 @@ bool LaneOperations::shuffle_by_halves(const LaneOperand &out,
     return true;
 }
 
-bool LaneOperations::shuffle(const LaneOperand &out, uint32_t lane_bytes,
-                             uint32_t count, const int32_t *from,
-                             const LaneOperand &x, const LaneOperand &y,
-                             uint64_t operand_bytes)
+bool X64LaneOperations::shuffle(const LaneOperand &out, uint32_t lane_bytes,
+                                uint32_t count, const int32_t *from,
+                                const LaneOperand &x, const LaneOperand &y,
+                                uint64_t operand_bytes)
 {
     ShuffleSource s;
     s.size = uint64_t{count} * lane_bytes;

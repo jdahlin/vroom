@@ -18,9 +18,13 @@ namespace codegen::wasm
 
 /* whether the value is a parameter of the function in one piece: it is read
    from there, nothing writes it */
-VPRIV bool is_parameter(const vir::Insn *in)
+VPRIV bool is_parameter(const Lowering *lowering, const vir::Insn *in)
 {
-    return in->op == vir::Op::Param && !vir::type_is_vector(in->type);
+    if (in->op != vir::Op::Param || !vir::type_is_vector(in->type))
+        return in->op == vir::Op::Param;
+    const uint32_t *words =
+        &lowering->function->extra[lowering->function->signature];
+    return group_piece_letter(lowering, words + 3 + 2 * in->a, in->b) == 'v';
 }
 
 /* deeper trees go through a local: the lowering recurses */
@@ -28,8 +32,14 @@ static constexpr uint8_t tree_depth_maximum = 100;
 
 /* a computation of its operands alone, or a load; its lowering reads each
    operand once and in full before anything else is written */
-static bool is_computation(const vir::Insn *in)
+static bool is_computation(const Lowering *lowering, const vir::Insn *in)
 {
+    if (simd_reads_once(lowering, in) &&
+        (vir::type_is_vector(in->type) || in->op == vir::Op::Vextract ||
+         in->op == vir::Op::Vnarrow || in->op == vir::Op::Wasm))
+        return true;
+    if (vir::type_is_vector(in->type) && in->op != vir::Op::Load)
+        return false;
     switch (in->op) {
     case vir::Op::Add:
     case vir::Op::Sub:
@@ -84,8 +94,10 @@ static bool is_computation(const vir::Insn *in)
 }
 
 /* whether the lowering of `in` reads each of its operands once */
-static bool reads_once(const vir::Function *f, const vir::Insn *in)
+static bool reads_once(const Lowering *lowering, const vir::Insn *in)
 {
+    const vir::Function *f = lowering->function;
+
     switch (in->op) {
     case vir::Op::Load:
     case vir::Op::Store:
@@ -99,12 +111,12 @@ static bool reads_once(const vir::Function *f, const vir::Insn *in)
     case vir::Op::Ret: /* (several are stored one after the other) */
         return in->c && f->extra[in->c] == 1;
     default:
-        return is_computation(in);
+        return is_computation(lowering, in);
     }
 }
 
 /* whether a load may not move past `in` */
-static bool orders_memory(const vir::Insn *in)
+static bool orders_memory(const Lowering *lowering, const vir::Insn *in)
 {
     switch (in->op) {
     case vir::Op::Param:
@@ -113,7 +125,7 @@ static bool orders_memory(const vir::Insn *in)
     case vir::Op::Nop:
         return false;
     default:
-        return !is_computation(in);
+        return !is_computation(lowering, in);
     }
 }
 
@@ -144,20 +156,21 @@ VPRIV void expressions_find(Lowering *lowering)
              v++) {
             vir::OperandIterator it{};
             const vir::Insn *in = &f->insns[v];
-            bool scalar =
-                in->type != vir::Type::Multi && !vir::type_is_vector(in->type);
+            const bool calls =
+                in->op == vir::Op::Call || in->op == vir::Op::Invoke;
+            bool scalar = !type_is_wide(lowering, in->type);
 
             if (in->op == vir::Op::Store)
-                scalar = !vir::type_is_vector(f->insns[in->b].type);
-            const bool once =
-                reads_once(f, in) && (scalar || in->op == vir::Op::Call ||
-                                      in->op == vir::Op::Invoke);
+                scalar = !vector_is_wide(lowering, f->insns[in->b].type);
+            const bool once = reads_once(lowering, in) && (scalar || calls);
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
                 if (*operand >= f->insn_count)
                     continue;
                 uint32_t *known = &reader[*operand];
-                if (*known == never && once)
+                /* (a vector may be passed as two words) */
+                if (*known == never && once &&
+                    !(calls && vir::type_is_vector(f->insns[*operand].type)))
                     *known = v;
                 else
                     *known = several;
@@ -173,16 +186,17 @@ VPRIV void expressions_find(Lowering *lowering)
             const vir::Insn *in = &f->insns[v];
             const uint32_t next_barrier = barrier;
 
-            if (orders_memory(in))
+            if (orders_memory(lowering, in))
                 barrier = v;
             /* (the low half of a parameter: no instruction, for any reader) */
             if ((in->op == vir::Op::Trunc || in->op == vir::Op::P2i ||
                  in->op == vir::Op::I2p) &&
-                is_parameter(&f->insns[in->a]) && !lowering->setjmp_count) {
+                is_parameter(lowering, &f->insns[in->a]) &&
+                !lowering->setjmp_count) {
                 lowering->place[v] = everywhere;
                 continue;
             }
-            if (v < f->constant_count || !is_computation(in) ||
+            if (v < f->constant_count || !is_computation(lowering, in) ||
                 !type_is_scalar(lowering, in->type) || reader[v] >= several ||
                 reader[v] <= v || reader[v] >= end ||
                 lowering->place[reader[v]] == everywhere)
@@ -298,7 +312,7 @@ VPRIV void low_push(Lowering *lowering, uint32_t value)
     }
     if (lowering->place[value] != value && low_compute(lowering, in))
         return;
-    if (is_parameter(in)) {
+    if (is_parameter(lowering, in)) {
         parameter_push(lowering, in, 'i');
         return;
     }

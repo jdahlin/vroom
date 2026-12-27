@@ -34,10 +34,13 @@ VPRIV char type_letter(const Lowering *lowering, vir::Type type)
         return 'd';
     case vir::Type::Ptr: /* (wasm32 too: instructions.cpp, address_narrow) */
         return 'l';
-    /* (a vector is in the frame, wide.cpp) */
     default:
         break;
     }
+    /* (without simd128, or wider, a vector is in the frame: wide.cpp) */
+    if (lowering->has_simd && vir::type_is_vector(type) &&
+        type_wide_bytes(type) == 16)
+        return 'v';
     return 0;
 }
 
@@ -71,6 +74,8 @@ static char piece_letter_of(const uint32_t *group, uint32_t piece)
     case vir::VirClassF64:
         return 'd';
     case vir::VirClassV128:
+        if (VIR_GROUP_FLAGS(group[0]) & vir::GROUP_SIMD)
+            return 'v';
         return 'W';
     default:
         break;
@@ -155,7 +160,8 @@ VPRIV bool result_is_by_address(const uint32_t *words)
         return false;
     return VIR_GROUP_PIECE_COUNT(result[0]) > 1 ||
            (VIR_GROUP_PIECE_COUNT(result[0]) == 1 &&
-            VIR_GROUP_CLASS(result[0], 0) == vir::VirClassV128);
+            VIR_GROUP_CLASS(result[0], 0) == vir::VirClassV128 &&
+            !(VIR_GROUP_FLAGS(result[0]) & vir::GROUP_SIMD));
 }
 
 VPRIV void signature_append(common::Buffer *out, const Signature &signature)
@@ -863,7 +869,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     } else if (tail && result_is_by_address(words)) {
         line_unsigned(lowering, "local.get", 0);
     } else if (result_is_by_address(words)) {
-        if (!type_is_wide(call->type))
+        if (call->type != vir::Type::Multi && !vir::type_is_vector(call->type))
             fail(lowering, "a result in memory of a call of another type");
         wide_address_push(lowering, value);
         address_narrow(lowering);
@@ -1048,6 +1054,12 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
                 fail(lowering, "a result of another type than its piece");
             value_pop(lowering, value);
         }
+    } else if (type_letter(lowering, call->type) == 'v') {
+        /* (binary128's two words, from memory) */
+        wide_address_push(lowering, value);
+        address_narrow(lowering);
+        line(lowering, "v128.load\t0:p2align=0");
+        value_pop(lowering, value);
     }
     if (call->flags & vir::VirInsnFlagCallNoreturn)
         line(lowering, "unreachable");
