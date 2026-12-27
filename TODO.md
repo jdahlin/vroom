@@ -12,6 +12,20 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by Daniel Lemire's 13 libraries (2026-12-27)
+
+The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
+
+- [ ] **C++ has no -Wuninitialized**: C's is `frontend/c/uninitialized.cpp`, over C's tree; sema2 has no flow
+  analysis to put it on.  simdjson's `iterate_char_star_should_not_compile` is a program that only this warning
+  (`-Wall -Werror`) refuses, so its port fails with 179 of 180 tests passing.
+  *Validate:* `cxx/diag` cases against clang; `packages.simdjson` passes.
+- [ ] **AVX-512 kernels are 5 to 20 times slower than GCC's**: most `_mm512_*` builtins are stencils, whose operands go through
+  memory (`vpermb`, `vpternlog`, compares into masks, masked moves), wide values are spilled around them, and small
+  always_inline wrappers (`_mm512_set_epi8`, `_mm512_set1_epi8`, simdjson's `simd8`) stay calls in big functions.  simdjson's
+  and simdutf's `icelake` kernels show it (PLAN-x86-vir.md XV5's mask registers, XV6).
+  *Validate:* `vtest x86-intrinsics`; simdutf `validate_utf8` and simdjson `minify` against GCC's.
+
 ## Left by Blink's unit tests (2026-12-27)
 
 From the review of that change (#1734); clang 23 accepts or prints what is said here.

@@ -1,0 +1,4 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../../library-tests.cmake")
+library_tests(REPO fast-pack/streamvbyte REF 6ac9df7ec17d5f9a4ab0ef1c14d7c59d6a118195
+    SHA512 ecea74c33d7f2ab51535cc1a585c5ea40cf022aaf285c2d5772027905bd086c080a282358f1a76518c0f48b71bf7196bac56b49aeb27abe37832c567416e194a
+    OPTIONS -DSTREAMVBYTE_ENABLE_TESTS=ON)

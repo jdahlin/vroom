@@ -109,6 +109,7 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 | V8 15.9.135 | all 2,079 C++ files; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
 | WebKit (WPE 2.54.6) | JavaScriptCore alone and the whole engine; `jsc` runs a script and a headless view shows a page; web-platform-tests started, not yet compared with a clang build (T13a) (2026-12-25) |
 | SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json | ports exist; not rerun for this review |
+| Daniel Lemire's 13 libraries (simdjson, simdutf, ada, fast_float, CRoaring, ...) | their own tests pass (CRoaring 27, ada 463, simdutf 95), simdjson's but one of 180: it wants `-Wuninitialized`, which C++ does not have (2026-12-27) |
 | Skia 2026-11-11 | its `dm` on the CPU: 2,205 unit tests and 1,064 drawings pass (2026-12-24).  Speed against clang at the same level, 485 benchmarks, cycles: 1.07 times at `-O1`; an earlier round gave 0.90 at `-O0` and 1.46 at `-O2` (#1574) |
 
 ## What is most wrong
