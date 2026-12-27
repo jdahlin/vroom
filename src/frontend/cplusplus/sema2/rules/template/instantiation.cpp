@@ -2128,9 +2128,14 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             continue;
         }
         if (!declared_here) {
-            /* (a member of a class around it: the specialization's) */
-            context.befriend(
-                made, substitution.declaration(friend_).value_or(friend_));
+            /* (a class around it, or a member of one: the
+               specialization's) */
+            Optional<Declaration> around;
+            if (friend_.as_class())
+                around = substitution.instance_of(friend_);
+            if (!around)
+                around = substitution.declaration(friend_);
+            context.befriend(made, around.value_or(friend_));
             continue;
         }
         auto returns_substituted =

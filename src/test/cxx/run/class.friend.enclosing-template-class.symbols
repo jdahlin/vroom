@@ -1,0 +1,5 @@
+_ZN4TreeIsE5firstERKs weak comdat
+_ZN4TreeIsE7ResultsIKsE6hiddenEv weak comdat
+_ZN4TreeIsE8Iterator4sizeEv weak comdat
+_ZNK4TreeIsE8IteratordeEv weak comdat
+main global
