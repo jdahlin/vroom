@@ -256,6 +256,8 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/arch/a64/as/", .module = Module::Assembler},
     {.start = "src/arch/x64/as/", .module = Module::Assembler},
     {.start = "src/arch/wasm/as/", .module = Module::Assembler},
+    /* (the writer of the assembler's own model, arch/wasm/as/was.h) */
+    {.start = "src/platform/wasm/", .module = Module::Assembler},
     {.start = "src/include/arch/wasm/as/", .module = Module::Assembler},
     {.start = "src/platform/darwin/apple-dialect-",
      .module = Module::Assembler},
