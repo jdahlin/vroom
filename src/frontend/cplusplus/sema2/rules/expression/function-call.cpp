@@ -2277,6 +2277,9 @@ static Analysed<Expression> used_default(Context &context, Location at,
                                          Parameter parameter,
                                          Analysed<Expression> made)
 {
+    /* ([impl.clang]: what it calls is defined for an unevaluated call too) */
+    if (made)
+        TemplateRules(context).use_default(*made);
     if (made && !context.within.unevaluated) {
         context.default_argument_used(*made);
         if (auto c = parameter.type.as_class())

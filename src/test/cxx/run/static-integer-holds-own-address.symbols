@@ -1,0 +1,13 @@
+_Z5holdsI4PairEbRKmRKT_ weak comdat
+_Z5holdsImEbRKmRKT_ weak comdat
+_ZL3own local
+_ZL5first local
+_ZN12_GLOBAL__N_16hiddenE local
+_ZN4KindIcE4typeE weak comdat
+_ZN4KindIiE4typeE weak comdat
+_ZN4Node4typeE global
+_ZZ4mainE5local local
+main global
+pair global
+second global
+written global

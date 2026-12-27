@@ -1273,8 +1273,44 @@ Value Lowering::variable_object(Variable v, FunctionBuilder &b)
     return object;
 }
 
+/* -fmerge-all-constants: whether the constant `v`, constexpr or a const POD,
+   is a read-only object, which its name designates from now on */
+bool Lowering::merged_local(Variable v)
+{
+    /* ([ext:gnu_attributes]: a cleanup is given the object of its scope) */
+    if (!is_mergeable(v.type()) || is_elided(v) ||
+        v.symbol_attributes().cleanup)
+        return false;
+    /* (a constructor's body is lowered twice) */
+    if (symbols[v.index()])
+        return true;
+    auto initializer = v.initializer();
+    if (!initializer)
+        return false;
+    if (auto c = v.type().element_type().as_class();
+        c && !v.is_constexpr() &&
+        (!c->is_standard_layout() || !c->has_trivial_default() ||
+         c->has_nontrivial_copy()))
+        return false;
+    uint32_t alignment = context.layout(v.type())->alignment;
+    Optional<Symbol> merged;
+    if (v.is_constexpr() && v.constant_state() == ConstantState::Constant)
+        merged = constant_object(static_cast<uint32_t>(v.constant_value()),
+                                 alignment, v.where());
+    else
+        merged = merged_constant(v.type(), *initializer);
+    if (!merged)
+        return false;
+    if (auto asked = v.object_alignment(context); asked && *asked > alignment)
+        back_end.align(*merged, static_cast<uint32_t>(*asked));
+    symbols[v.index()] = *merged;
+    return true;
+}
+
 void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
 {
+    if (merged_local(v))
+        return;
     /* [dcl.constexpr]/10: the value its constant evaluation found; a const
        integer's too, whose initializer may name an immediate function */
     if (v.constant_state() == ConstantState::Constant &&

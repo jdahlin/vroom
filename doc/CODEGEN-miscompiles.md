@@ -65,6 +65,17 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: the name of what is declared in a function template has the template's parameter types
+- **Symptom**: `__PRETTY_FUNCTION__` in a lambda or a local class of `ft<char>` was `ft(T)::...`, of a local class with `[T = char]` after
+  it; clang's is `ft(char)::...` and nothing.  A closure's implicit constructor had no name, `f()::(lambda)::(const (lambda) &)`
+  for `auto f()::(lambda)::(lambda at FILE:LINE:COLUMN)(...)`.  All levels and targets.
+- **Reduced**: `cxx/run/source-location-implicit-constructor.cpp`; found with a refusal in Blink's `module_script_loader.cc`.
+- **Root cause**: a function around another was spelled as the function itself is, by its declaration.
+- **Why nothing caught it**: the tests' enclosing functions had no parameters of a dependent type.
+- **Fix and test**: `written_parameters_around` takes the types a specialization's parameters have where the template's differ.
+- **Class**: a string that differs from clang's, without a message.
+- **Structure**: the two spellings clang has of a function are two functions.
+
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
   more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.

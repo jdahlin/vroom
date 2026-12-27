@@ -673,6 +673,7 @@ class Lowering
     /* by a kept constant's number: the static objects of temporaries, and
        the read-only copies of the constants functions copy */
     OwnedArray<Optional<Symbol>> kept_objects, copied_objects;
+    uint32_t merged_constants = 0;
     /* the name of the variable being initialized, which names the
        temporaries it extends, and how many it has named */
     Optional<const OwnedBuffer &> naming;
@@ -693,6 +694,10 @@ class Lowering
     void constant_local(Variable v, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address_value(uint64_t bits, Location at,
                                       codegen::gen::FunctionBuilder &b);
+    Symbol constant_object(uint32_t block, uint32_t alignment, Location at);
+    Optional<Symbol> merged_constant(Type type, Expression initializer);
+    bool is_mergeable(Type type);
+    bool merged_local(Variable v);
     void copy_constant(uint32_t block, codegen::gen::Value to, Location at,
                        codegen::gen::FunctionBuilder &b, uint64_t size);
     codegen::gen::Value variable_address(Variable v, Location at,
