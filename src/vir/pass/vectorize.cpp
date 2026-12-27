@@ -879,8 +879,8 @@ DivisionBy255 division_by_255(const State *state, const vir::Insn &in)
     return r;
 }
 
-/* the kind of a shift of lanes: 32-bit ones, all by one constant (a count of its own per lane is
-   an instruction SSE2 has not) */
+/* the kind of a shift of lanes, all by one constant (a count of its own per lane is an instruction
+   SSE2 has not) */
 void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
                     Info *r)
 {
@@ -896,9 +896,9 @@ void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
             r->kind = Kind::Vec;
         return;
     }
-    if (in.type == vir::Type::I32 && state->ity == vir::Type::I32 &&
-        (state->lg == 2 || state->words) && info_is_lane(o[0]) &&
-        info_is_constant(o[1]) && o[1]->constant >= 0 && o[1]->constant < 32)
+    if (in.type == state->ity && info_is_lane(o[0]) && info_is_constant(o[1]) &&
+        o[1]->constant >= 0 &&
+        o[1]->constant < 8 * int64_t{vir::type_size(state->ity)})
         r->kind = Kind::Vec;
 }
 
@@ -1196,6 +1196,14 @@ const Term *earlier_term(const State *state, uint32_t q)
     return nullptr;
 }
 
+/* whether the target orders integer lanes of this size: SSE2 does those of 32 bits alone */
+bool compares_lanes(const State *state)
+{
+    return state->traits->compares_long_lanes ||
+           state->ity != vir::Type::I64 ||
+           state->ctx->compares_long_lanes;
+}
+
 /* instruction q of the loop: its kind.  false: the loop is not vectorized */
 bool insn_classify(State *state, uint32_t q)
 {
@@ -1332,14 +1340,11 @@ bool insn_classify(State *state, uint32_t q)
                 r.kind = Kind::Bad;
             break;
         case vir::Op::Icmp: {
-            /* (x86-64's lowering compares 4-byte lanes only: SSE2 has no pcmpeqq or pcmpgtq) */
-            const bool is_long = !state->traits->compares_long_lanes &&
-                                 state->ity == vir::Type::I64;
-
             if (allinv)
                 info_opaque_set(state, q, &r);
-            else if (f->insns[w[0]].type == state->ity && !is_long &&
-                     info_is_lane(o[0]) && info_is_lane(o[1]))
+            else if (f->insns[w[0]].type == state->ity &&
+                     compares_lanes(state) && info_is_lane(o[0]) &&
+                     info_is_lane(o[1]))
                 r.kind = Kind::Mask;
             else
                 r.kind = Kind::Bad;
@@ -2461,6 +2466,22 @@ uint32_t address_make(State *state, uint32_t q, bool *rev);
 uint32_t vector_make(State *s, uint32_t v);
 uint32_t constant_lanes(State *state, vir::Type lanes, int64_t k);
 
+/* the lanes of a that stand in order cc to b's.  pcmpgtq knows signed ones: the signs of others are
+   turned over first, by lanes made in front of the loop, where the lowering would make them each time */
+uint32_t lanes_compare(State *state, uint32_t block, vir::Type lanes,
+                       uint32_t cc, uint32_t a, uint32_t b)
+{
+    if (!state->traits->compares_long_lanes && lanes == vir::Type::I64x2 &&
+        state->vector_bytes == 16 && cc >= 6) {
+        const uint32_t signs =
+            constant_lanes(state, lanes, std::numeric_limits<int64_t>::min());
+        a = insn_append(state, block, vir::Op::Xor, lanes, 0, a, signs, 0);
+        b = insn_append(state, block, vir::Op::Xor, lanes, 0, b, signs, 0);
+        cc -= 4;
+    }
+    return insn_append(state, block, vir::Op::Vicmp, lanes, cc, a, b, 0);
+}
+
 uint32_t mask_make(State *s_state, uint32_t v)
 {
     Info *x = info_get(s_state, v);
@@ -2477,11 +2498,12 @@ uint32_t mask_make(State *s_state, uint32_t v)
         if (!(a = vector_make(s_state, in.a)) ||
             !(b = vector_make(s_state, in.b)))
             return 0;
-        vir::Op op = vir::Op::Vfcmp;
         if (in.op == vir::Op::Icmp)
-            op = vir::Op::Vicmp;
-        r = insn_append(s_state, s_state->vector_body_block, op, lanes,
-                        in.flags & 15, a, b, 0);
+            r = lanes_compare(s_state, s_state->vector_body_block, lanes,
+                              in.flags & 15, a, b);
+        else
+            r = insn_append(s_state, s_state->vector_body_block,
+                            vir::Op::Vfcmp, lanes, in.flags & 15, a, b, 0);
     } else { /* (of two comparisons) */
         vir::Op op = in.op;
         uint32_t other = in.b;
@@ -3199,6 +3221,31 @@ bool words_store(State *state, uint32_t v, uint32_t a, bool rev)
     return !state->why;
 }
 
+/* the lanes a shifted right by count, the sign coming in.  x86-64 has that for 64-bit lanes in
+   AVX-512 alone; elsewhere they are shifted without it, and the bit the sign is at then, turned over and
+   taken away again, borrows from all above it */
+uint32_t long_lanes_ashr(State *state, uint32_t a, int64_t count)
+{
+    constexpr vir::Type lanes = vir::Type::I64x2;
+    const uint32_t vb = state->vector_body_block,
+                   k = constant_integer(state, vb, vir::Type::I32, count);
+    vir::WideOperation whole;
+
+    if (state->traits->shifts_long_lanes_signed ||
+        (state->vector_bytes > 16 &&
+         state->ctx->wide_operation({.op = vir::Op::Ashr,
+                                     .lanes = lanes,
+                                     .bytes = state->vector_bytes,
+                                     .detail = static_cast<uint32_t>(count)},
+                                    &whole)))
+        return insn_append(state, vb, vir::Op::Ashr, lanes, 0, a, k, 0);
+    const uint32_t sign = constant_lanes(
+        state, lanes, static_cast<int64_t>((uint64_t{1} << 63) >> count));
+    a = insn_append(state, vb, vir::Op::Lshr, lanes, 0, a, k, 0);
+    a = insn_append(state, vb, vir::Op::Xor, lanes, 0, a, sign, 0);
+    return insn_append(state, vb, vir::Op::Sub, lanes, 0, a, sign, 0);
+}
+
 /* the lanes of a Kind::Vec value */
 uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
 {
@@ -3256,6 +3303,8 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
             return 0;
         if (state->halves)
             in.op = vir::Op::Lshr;
+        if (in.op == vir::Op::Ashr && vt == vir::Type::I64x2)
+            return long_lanes_ashr(state, a, info_get(state, in.b)->constant);
         return insn_append(state, vb, in.op, vt, 0, a,
                            constant_integer(state, vb, vir::Type::I32,
                                             info_get(state, in.b)->constant),
@@ -3971,9 +4020,8 @@ bool extremum_reduction_match(const State *state, uint32_t p, uint32_t nx,
     const vir::Function *f = state->f;
     const vir::Insn &in = f->insns[nx];
 
-    /* (x86-64's lowering compares 4-byte lanes only) */
     if (in.op != vir::Op::Select || in.type != state->ity || state->halves ||
-        (!state->traits->compares_long_lanes && state->ity == vir::Type::I64))
+        !compares_lanes(state))
         return false;
     const vir::Insn &test = f->insns[in.a];
     const uint32_t cc = test.flags & 15;
@@ -4561,8 +4609,8 @@ uint32_t reduction_join(State *state, uint32_t b, const Reduction &reduction,
 
     if (reduction.join == Join::Extremum) {
         if (vir::type_is_vector(ty)) {
-            const uint32_t mask = insn_append(state, b, vir::Op::Vicmp, ty,
-                                              reduction.picks, x, y, 0);
+            const uint32_t mask =
+                lanes_compare(state, b, ty, reduction.picks, x, y);
             return insn_append(state, b, vir::Op::Vbitsel, ty, 0, mask, x, y);
         }
         const uint32_t test = insn_append(

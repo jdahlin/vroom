@@ -221,6 +221,8 @@ struct PassContext {
     /* x86-64: the X86 opcode's operator code of an instruction mnemonic (the target's
        table, arch/x64); NULL elsewhere and in virtest */
     uint32_t (*x86_operator_code)(const char *mnemonic);
+    bool
+        compares_long_lanes; /* x86-64: SSE4.2, whose pcmpgtq orders 64-bit lanes */
     /* the widest register a vector loop may use, in bytes (0: 16), and what the target has for an
        operation on a wider one; NULL: nothing */
     uint32_t loop_vector_bytes;

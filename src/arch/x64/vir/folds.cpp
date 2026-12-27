@@ -118,7 +118,6 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Select:
     case vir::Op::Shl:
     case vir::Op::Lshr:
-    case vir::Op::Ashr:
     case vir::Op::Rotl:
     case vir::Op::Bitcast:
     case vir::Op::S2f:
@@ -137,6 +136,8 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Neg:
     case vir::Op::Not:
         return true;
+    case vir::Op::Ashr: /* (psraq is AVX-512's: the vectorizer does without) */
+        return i->type != vir::Type::I64x2;
     case vir::Op::Sdiv:
     case vir::Op::Udiv:
     case vir::Op::Srem:
@@ -154,7 +155,8 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::F2u:
         return i->type == vir::Type::I32;
     case vir::Op::Vicmp:
-        return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8) &&
+        return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8 ||
+                i->type == vir::Type::I64x2) &&
                (i->flags & 15) < 10;
     case vir::Op::Mul:
         return !vec || i->type == vir::Type::I32x4 ||

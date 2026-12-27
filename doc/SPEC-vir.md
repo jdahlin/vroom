@@ -583,8 +583,9 @@ An operand the instruction does not have is any value.
 on `f32x4` and `f64x2`, each lane as 7.4. No flag (`nsw`, `nuw`) is allowed to
 mean anything on a vector: lanes wrap.
 `mul` takes `i16x8` and `i32x4`.
-`shl`, `lshr` and `ashr` take an `i32x4`, every lane shifted by the one constant
-`b` (T2: a vector's count is a constant).
+`shl`, `lshr` and `ashr` take an `i32x4` or an `i64x2`, every lane shifted by the one
+constant `b` (T2: a vector's count is a constant).  x86-64 has no `ashr` of `i64x2`, and
+`vicmp` of `i64x2` with SSE4.2 alone.
 7.5.3 There is no mask type. A mask is the integer vector of the same lane
 width (`i32x4` for `f32x4` and `i32x4`, `i64x2` for the other two) whose
 lanes are 0 or -1; `vbitsel` is defined for every bit pattern. Below, V is

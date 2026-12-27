@@ -87,8 +87,11 @@ bool shift_operation(const vir::LaneRequest &request, vir::WideOperation *out)
     const bool wide_lanes = request.lanes == vir::Type::I64x2;
     const char *mnemonic = "psrad";
 
-    if (request.op == vir::Op::Ashr && wide_lanes)
-        return false; /* (AVX2 has none) */
+    if (request.op == vir::Op::Ashr && wide_lanes) {
+        if (request.bytes != 64) /* (AVX2 has none) */
+            return false;
+        mnemonic = "psraq";
+    }
     if (request.op == vir::Op::Shl) {
         mnemonic = "pslld";
         if (wide_lanes)

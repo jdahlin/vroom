@@ -1350,6 +1350,10 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
                                      e->walk_state->function_symbol),
                 X86_FEATURE_AVX))
             ctx.vector_bytes = 32;
+        ctx.compares_long_lanes = x86_feature_has(
+            cc::x86_features_get(e->compile_context,
+                                 e->walk_state->function_symbol),
+            X86_FEATURE_SSE4_2);
         const auto wanted = static_cast<uint32_t>(
             e->unit->options->x86_tuning.loop_vector_bytes);
         ctx.wide_operation = x64_wide_operation;

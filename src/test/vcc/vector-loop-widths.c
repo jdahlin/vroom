@@ -32,6 +32,15 @@
 	F(add_long, 2, long, d[i] = a[i] + b[i]) \
 	F(bits_long, 2, long, d[i] = (a[i] | c) & ~b[i]) \
 	F(shift_long, 2, long, d[i] = (long)((unsigned long)a[i] >> 11) - (long)((unsigned long)b[i] << 4)) \
+	F(sign_long, 2, long, d[i] = (a[i] >> 13) + (b[i] >> 63) + (a[i] >> 1)) \
+	F(least_long, 2, long, d[i] = a[i] <= b[i] ? c : b[i]) \
+	F(greater_long, 2, long, d[i] = a[i] > b[i] ? a[i] : c) \
+	F(most_long, 2, long, d[i] = a[i] >= b[i] ? c : a[i]) \
+	F(unequal_long, 2, long, d[i] = a[i] != b[i] ? a[i] : c) \
+	F(above_ulong, 3, unsigned long, d[i] = a[i] > b[i] ? a[i] : c) \
+	F(under_ulong, 3, unsigned long, d[i] = a[i] <= b[i] ? 3 : c) \
+	F(over_ulong, 3, unsigned long, d[i] = a[i] >= b[i] ? a[i] : c) \
+	F(top_ulong, 3, unsigned long, d[i] = (a[i] >> 63) | (b[i] << 63) | (a[i] << 32)) \
 	F(less_long, 2, long, d[i] = a[i] < b[i] ? a[i] : c) \
 	F(below_ulong, 3, unsigned long, d[i] = a[i] < b[i] ? a[i] : c) \
 	F(equal_long, 2, long, d[i] = a[i] == b[i] ? c : a[i]) \
@@ -62,6 +71,8 @@
 	R(least_red_uint, 1, unsigned, s = a[i] < s ? a[i] : s) \
 	R(sum_long, 2, long, s += a[i] - b[i]) \
 	R(most_red_long, 2, long, s = a[i] > s ? a[i] : s) \
+	R(least_red_long, 2, long, s = a[i] < s ? a[i] : s) \
+	R(most_red_ulong, 3, unsigned long, s = a[i] > s ? a[i] : s) \
 	R(least_red_ulong, 3, unsigned long, s = a[i] < s ? a[i] : s) \
 	R(xor_long, 2, long, s ^= a[i])
 

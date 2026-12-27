@@ -48,9 +48,21 @@ llvm-test-suite's single-source programs (73 of them, `-march=znver5`): 3.5 % fe
 LINPACK (`linpack-pc.c`, single precision) ran no faster at 512 bits than at 128 with one register a trip
 and the remainder at 128 bits; two a trip and the remainder at 256 took 6 % off.
 
+Longs: TSC cycles an element, 512 of them, before (scalar) and after, and clang:
+
+| Loop | before | `x86-64-v2` | clang | `x86-64-v3` | clang | `znver5` | clang |
+|---|---|---|---|---|---|---|---|
+| `a[i] >> 7` | 0.72 | 0.37 | 0.38 | 0.19 | 0.18 | 0.10 | 0.09 |
+| `a[i] << 7` | 0.72 | 0.24 | 0.27 | 0.12 | 0.13 | 0.10 | 0.09 |
+| `a[i] < b[i] ? a[i] : 5` | 1.10 | 0.81 | 0.46 | 0.27 | 0.21 | 0.13 | 0.11 |
+| the same, unsigned | 1.12 | 0.97 | 0.74 | 0.37 | 0.22 | 0.14 | 0.11 |
+| the largest | 2.06 | 1.06 | 0.65 | 0.52 | 0.18 | 0.09 | 0.04 |
+
+Plain x86-64 shifts longs on lanes and compares them one at a time: `pcmpgtq` is SSE4.2's.  clang builds the
+order from 32-bit comparisons there.
+
 Still at 128 bits: 8- and 16-bit lanes, loops with carries, gathers, strides or widened sums, and sums of
-floats.  Not vectorized at any width: shifts, orders and extrema of 64-bit lanes, though AVX2 and AVX-512
-have most of them.
+floats.
 
 ## The kernels
 
