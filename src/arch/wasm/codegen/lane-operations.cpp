@@ -648,4 +648,82 @@ bool WasmLaneOperations::shuffle(const LaneOperand &out, uint32_t lane_bytes,
     return true;
 }
 
+/* ---- clang's __builtin_wasm_ functions ---- */
+
+static vir::Type result_type(char letter, uint32_t pointer_bytes)
+{
+    switch (letter) {
+    case 'i':
+        return vir::Type::I32;
+    case 'l':
+        return vir::Type::I64;
+    case 'f':
+        return vir::Type::F32;
+    case 'd':
+        return vir::Type::F64;
+    case 'n':
+        if (pointer_bytes == 4)
+            return vir::Type::I32;
+        return vir::Type::I64;
+    default:
+        return any_lanes;
+    }
+}
+
+Value WasmLaneOperations::builtin(const frontend::WasmBuiltin &row,
+                                  const Value *arguments, uint32_t count,
+                                  const std::array<uint8_t, 16> &bytes)
+{
+    using Form = frontend::WasmBuiltinForm;
+
+    if (row.form == Form::Shuffle)
+        return b.shuffle_bytes(any_lanes, arguments[0], arguments[1], bytes);
+    if (row.form == Form::Select)
+        return b.bit_select(any_lanes, arguments[2], arguments[0],
+                            arguments[1]);
+    if (row.form == Form::Memory) {
+        arguments++;
+        count--;
+    }
+    std::array<Value, 3> x{};
+    for (uint32_t k = 0; k < count; k++)
+        x[k] = arguments[k];
+    if (row.form == Form::Operator) {
+        const uint32_t at =
+            ::wasm::operator_named(::wasm::vector_operators, row.instruction);
+        if (count < 2)
+            x[1] = x[0];
+        return b.wasm(
+            result_type(::wasm::vector_operators[at].result, b.pointer_size()),
+            x[0], x[1], ::wasm::vector_operator_code(at));
+    }
+    /* (the operands the instruction has not are values all the same) */
+    for (uint32_t k = count; k < x.size(); k++)
+        x[k] = b.integer(vir::Type::I32, 0);
+    const uint32_t at =
+        ::wasm::operator_named(::wasm::effect_operators, row.instruction);
+    return b.wasm_effect(
+        result_type(::wasm::effect_operators[at].result, b.pointer_size()),
+        x[0], x[1], x[2], at);
+}
+
+/* (each row names an instruction, and has its count of operands) */
+static_assert(std::ranges::all_of(
+    frontend::wasm_builtins, [](const frontend::WasmBuiltin &row) {
+        using Form = frontend::WasmBuiltinForm;
+        if (row.form == Form::Operator)
+            return ::wasm::operator_named(::wasm::vector_operators,
+                                          row.instruction) !=
+                   ::wasm::vector_operator_none;
+        return row.form == Form::Shuffle || row.form == Form::Select ||
+               row.form == Form::Half ||
+               ::wasm::operator_named(::wasm::effect_operators,
+                                      row.instruction) !=
+                   ::wasm::vector_operator_none;
+    }));
+static_assert(std::ranges::is_sorted(frontend::wasm_builtins, {},
+                                     [](const frontend::WasmBuiltin &row) {
+                                         return std::string_view(row.name);
+                                     }));
+
 } // namespace codegen::gen

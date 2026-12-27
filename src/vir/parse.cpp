@@ -1345,6 +1345,16 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                 continue;
             }
         }
+        if (in->op == vir::Op::Wasmeffect &&
+            vir::parse_token_is_identifier(t, "row")) {
+            p->position++;
+            vir::ParseToken *at = vir::parse_token_current(p);
+            const uint64_t row = vir::parse_integer_expect(p, false, nullptr);
+            if (row > 0xff)
+                VIR_PARSE_ERROR(p, at, "no such row");
+            in->flags = static_cast<uint16_t>(row);
+            continue;
+        }
         if (vir::parse_token_is_identifier(t, "tag")) {
             uint32_t v = 0;
 

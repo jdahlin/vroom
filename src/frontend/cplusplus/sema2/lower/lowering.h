@@ -211,6 +211,7 @@ class Lowering
     friend class TwoWordBuiltin;
     friend class ComplexLowering;
     friend class X86Builtins;
+    friend class WasmBuiltins;
     /* the function whose code is made */
     Optional<Symbol> building;
     /* ... whose parameters' types are those its declaration writes, not

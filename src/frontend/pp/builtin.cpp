@@ -373,7 +373,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         const int target = p->options->target;
         if ((!strncmp(name, "__builtin_ia32_", 15) && !PP_IS_X86_64(target)) ||
             (!strncmp(name, "__builtin_arm_", 14) &&
-             target != pp::PpLinuxAarch64 && target != pp::PpDarwin))
+             target != pp::PpLinuxAarch64 && target != pp::PpDarwin) ||
+            (!strncmp(name, "__builtin_wasm_", 15) && !PP_IS_WASM(target)))
             return 0;
         if (pp::builtin_known(name))
             return 1;

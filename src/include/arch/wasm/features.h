@@ -167,6 +167,15 @@ inline constexpr uint32_t features_bleeding_edge =
     FeatureRelaxedAtomics | FeatureRelaxedSimd | FeatureSimd128 |
     FeatureTailCall | FeatureWideArithmetic;
 
+/* the -mNAME of one feature */
+constexpr const char *feature_name(uint32_t bit)
+{
+    for (const FeatureName &row : feature_names)
+        if (row.bit == bit)
+            return row.name;
+    return "";
+}
+
 } // namespace wasm
 
 #endif

@@ -287,7 +287,6 @@ inline constexpr auto effect_operators = std::to_array<VectorOperator>({
     vector_operator("global.get\t__tls_size", 'n', ""),
     vector_operator("global.get\t__tls_align", 'n', ""),
     vector_operator("global.get\t__tls_base", 'n', ""),
-    vector_operator("throw\t__cpp_exception", '\0', "p"),
     vector_operator("f32x4.relaxed_madd", 'v', "vvv"),
     vector_operator("f32x4.relaxed_nmadd", 'v', "vvv"),
     vector_operator("f64x2.relaxed_madd", 'v', "vvv"),

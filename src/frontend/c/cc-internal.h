@@ -178,6 +178,9 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                                   cc::IdList *args,
                                                   cc::AstQualifiedType rt,
                                                   uint32_t loc);
+CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
+                                       cc::IdList *args,
+                                       cc::AstQualifiedType rt, uint32_t loc);
 CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
                                               const cc::Builtin *b,
                                               cc::IdList *args,

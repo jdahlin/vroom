@@ -93,6 +93,7 @@ struct VirbuildWalkTarget {
     static constexpr auto op_vector_shuffle = &virbuild_vector_shuffle;
     static constexpr auto op_vector_choice = &virbuild_vector_choice;
     static constexpr auto op_vector_convert = &virbuild_vector_convert;
+    static constexpr auto op_wasm_builtin = &virbuild_wasm_builtin;
     static constexpr auto op_wbin = &virbuild_wbin;
     static constexpr auto op_wbitint = &virbuild_wbitint;
     static constexpr auto op_wcmp = &virbuild_wcmp;

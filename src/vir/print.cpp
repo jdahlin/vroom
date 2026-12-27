@@ -467,6 +467,9 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         if (op == vir::Op::Store && in->c)
             vir::print_append_format(p, " tag %u", in->c);
         break;
+    case vir::Op::Wasmeffect:
+        vir::print_append_format(p, " row %u", fl);
+        break;
     case vir::Op::Memcpy:
     case vir::Op::Memset:
         if (VIR_INSN_FLAG_ALIGN_LOG2(fl))

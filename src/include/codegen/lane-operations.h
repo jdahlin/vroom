@@ -16,6 +16,7 @@
 
 #include "codegen/gen.h"
 #include "codegen/x86-stencil.h"
+#include "frontend/wasm-builtins.h"
 
 namespace codegen::gen
 {
@@ -302,6 +303,11 @@ class WasmLaneOperations final : public LaneOperations
     Value instruction(const char *shape, const char *operation, Value x,
                       Value y, vir::Type type = vir::Type::I64x2,
                       uint32_t lane = 0);
+    /* a call of one of clang's __builtin_wasm_ functions on its arguments, a
+       vector's as an i64x2 value; `bytes` are a shuffle's constants.  A
+       vector it returns is an i64x2 value too */
+    Value builtin(const frontend::WasmBuiltin &row, const Value *arguments,
+                  uint32_t count, const std::array<uint8_t, 16> &bytes);
 
   private:
     Value load_part(const LaneOperand &x, uint64_t at, uint32_t bytes);

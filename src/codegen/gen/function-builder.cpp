@@ -979,6 +979,12 @@ Value FunctionBuilder::wasm(vir::Type t, Value x, Value y, uint32_t code)
     return emit<vir::Op::Wasm>(t, 0, x, y, code);
 }
 
+Value FunctionBuilder::wasm_effect(vir::Type t, Value x, Value y, Value z,
+                                   uint32_t row)
+{
+    return emit<vir::Op::Wasmeffect>(t, row, x, y, z);
+}
+
 Value FunctionBuilder::shuffle_bytes(vir::Type t, Value x, Value y,
                                      const std::array<uint8_t, 16> &choices)
 {

@@ -580,6 +580,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             return cc::builtin_x86_pcmpstr_build(c, b, &args, rt, loc);
         if (b->id == cc::CcBuiltinX86Instruction)
             return cc::builtin_x86_instruction_build(c, b, &args, rt, loc);
+        if (b->id == cc::CcBuiltinWasm)
+            return cc::builtin_wasm_build(c, b, &args, rt, loc);
         if (b->id == cc::CcBuiltinX86Stencil)
             return cc::builtin_x86_stencil_build(c, b, &args, rt, loc);
         if (b->id == cc::CcBuiltinX86Simd)

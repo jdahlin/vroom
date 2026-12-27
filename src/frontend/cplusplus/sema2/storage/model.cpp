@@ -10,6 +10,7 @@
 #include "common/fail.h"
 #include "common/hash.h"
 #include "frontend/sema2-x86-builtins.h"
+#include "../model/wasm-builtin-table.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -2016,6 +2017,9 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
     uint16_t row = rare().builtin;
     if (row == 0)
         return none_value;
+    if (row > builtin_table.size() + x86_builtin_table.size())
+        return wasm_builtin_table[row - 1 - builtin_table.size() -
+                                  x86_builtin_table.size()];
     if (row > builtin_table.size())
         return x86_builtin_table[row - 1 - builtin_table.size()];
     return builtin_table[row - 1];

@@ -8,6 +8,7 @@
 #include "builder.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "common/span.h"
+#include "codegen/lane-operations.h"
 namespace codegen
 {
 
@@ -2633,6 +2634,105 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     if (!result_size)
         return codegen_value_constant(0);
     return virbuild_walk_lvalue_reload(e, &block, x->ty);
+}
+
+/* what build(FunctionBuilder &) makes without a new block, in the current
+   block (as virbuild_block_insn_append) */
+static void virbuild_with_builder(CodegenContext *e, auto build)
+{
+    vir::Function *f = &e->vir_builder->f;
+    const uint32_t last = f->block_count - 1;
+    const uint32_t count = f->blocks[last].insn_count;
+    const uint32_t start = f->insn_count;
+    gen::FunctionBuilder builder(f, e->msabi);
+
+    vir::location_add(f,
+                      codegen::debug_location_encode(e, e->current_location));
+    build(builder);
+    if (vir::is_failed() || f->block_count - 1 != last)
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    f->blocks[last].insn_count = count;
+    vir::Block &block = f->blocks[e->vir_builder->current_block];
+    if (block.first == VIRBUILD_BLOCK_NONE)
+        block.first = start;
+    block.insn_count = f->insn_count - block.first;
+}
+
+/* one of clang's __builtin_wasm_ functions (WasmLaneOperations::builtin): a
+   vector operand is the address of one, and so is a vector result */
+VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
+{
+    cc::Unit *c = e->compile_context;
+    const cc::Node *x = N(n);
+    const uint32_t *arg = &c->lists[x->b];
+    const uint32_t count = x->c - 1;
+    const frontend::WasmBuiltin &row =
+        frontend::wasm_builtins[static_cast<size_t>(
+            c->ipool[N(arg[count])->a])];
+    std::array<gen::Value, 3> values{};
+    std::array<uint8_t, 16> bytes{};
+    uint32_t operands = 0;
+
+    if (row.feature && !(c->o->wasm_features & row.feature))
+        codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
+                             row.name, ::wasm::feature_name(row.feature));
+    if (row.form == frontend::WasmBuiltinForm::Half)
+        codegen_fatal_report(e, x->loc,
+                             "'%s': vcc has no half-precision instructions",
+                             row.name);
+    for (uint32_t k = 0; k < count; k++) {
+        const cc::AstQualifiedType type = N(arg[k])->ty;
+        cc::Value constant;
+
+        if (row.form == frontend::WasmBuiltinForm::Shuffle && k >= 2) {
+            if (!cc::eval(c, arg[k], &constant) ||
+                constant.kind != cc::CcValueInteger)
+                codegen_fatal_report(
+                    e, x->loc, "argument to '%s' must be a constant integer",
+                    row.name);
+            bytes[k - 2] = static_cast<uint8_t>(constant.i & 31);
+            continue;
+        }
+        CodegenValue v = virbuild_walk_value_emit(e, arg[k]);
+        vir::Type as = vir::Type::I32;
+        if (codegen_type_is_vector(c, type)) {
+            const int r = virbuild_walk_value_to_register(e, &v);
+            as = vir::Type::I64x2;
+            values[operands++] = {virbuild_vector_load(e, as, 8, r, 0), as};
+            virbuild_tfree(e, r);
+            continue;
+        }
+        if (codegen_type_is_float(c, type))
+            as = virbuild_float_type(e, type);
+        else if (codegen_type_is_pointer(c, type))
+            as = vir::Type::Ptr;
+        else if (codegen_type_size(c, type) == 8)
+            as = vir::Type::I64;
+        values[operands++] = {virbuild_walker_value_get(e, &v, as), as};
+        if (v.kind == CodegenValueRegister)
+            virbuild_tfree(e, v.register_number);
+    }
+    gen::Value made;
+    virbuild_with_builder(e, [&](gen::FunctionBuilder &builder) {
+        made = gen::WasmLaneOperations(builder).builtin(row, values.data(),
+                                                        operands, bytes);
+    });
+    if (codegen_type_is_vector(c, x->ty)) {
+        CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                           .align = 16,
+                           .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+        virbuild_vector_store(e, made.id, made.type, &d);
+        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                           .register_number = (uint8_t)virbuild_laddr(e, &d));
+    }
+    int result = 0;
+    if (codegen_type_is_float(c, x->ty))
+        result = virbuild_ftreg(e);
+    else
+        result = virbuild_treg(e);
+    virbuild_register_write(e, result, made.id);
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)result);
 }
 
 /* a builtin that is one instruction on vector values: its result in a

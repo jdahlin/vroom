@@ -55,6 +55,7 @@ class VectorLowering
 
   private:
     friend class X86Builtins;
+    friend class WasmBuiltins;
     /* a vector in memory */
     struct Vector {
         Value at;

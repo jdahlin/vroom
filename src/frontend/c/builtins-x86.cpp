@@ -3,6 +3,7 @@
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cpu-supports.h"
+#include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
 #include "common/span.h"
 
@@ -103,6 +104,24 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
     cc::id_list_append(args, cc::node_integer_new(
                                  c, row, cc::type_basic(cc::AstTypeInt), loc));
     return cc::builtin_node_new(c, cc::CcBuiltinX86Instruction, rt, loc, args);
+}
+
+/* a builtin of frontend/wasm-builtins.h: likewise */
+CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
+                                       cc::IdList *args,
+                                       cc::AstQualifiedType rt, uint32_t loc)
+{
+    const frontend::WasmBuiltin *row = frontend::wasm_builtin_named(b->name);
+
+    if (!PP_IS_WASM(c->o->target)) {
+        cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
+                         b->name);
+        return cc::node_error_new(c, loc);
+    }
+    cc::id_list_append(
+        args, cc::node_integer_new(c, row - frontend::wasm_builtins.data(),
+                                   cc::type_basic(cc::AstTypeInt), loc));
+    return cc::builtin_node_new(c, cc::CcBuiltinWasm, rt, loc, args);
 }
 
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as

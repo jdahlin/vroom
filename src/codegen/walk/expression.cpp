@@ -5185,6 +5185,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinX86Instruction:
     case cc::CcBuiltinX86Stencil:
         return Target::op_x86_instruction(e, n);
+    case cc::CcBuiltinWasm:
+        return Target::op_wasm_builtin(e, n);
     case cc::CcBuiltinX86Pcmpstr:
     case cc::CcBuiltinX86Blendvb:
     case cc::CcBuiltinX86Crc32:

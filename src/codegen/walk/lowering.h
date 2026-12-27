@@ -90,6 +90,7 @@ virbuild_wcvt(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
               cc::AstQualifiedType to);      /* __int128 on either side */
 VPRIV int virbuild_ftreg(CodegenContext *e); /* a free float temporary */
 VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n);
+VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n);
 VPRIV void virbuild_prefetch(CodegenContext *e, int r, int kind);
 /* a shuffle of two 16-byte vectors at ra and rb into *d, bytes[16] the source
    of each result byte (16 up: the second operand, -1 any); false: none */

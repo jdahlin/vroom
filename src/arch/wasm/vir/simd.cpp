@@ -325,15 +325,25 @@ void reduce(Lowering *lowering, const vir::Insn *in)
     lane_to_scalar(lowering, shape.letter, type_letter(lowering, in->type));
 }
 
-/* VIR's `wasm`: the instruction c names */
+/* VIR's `wasm` and `wasmeffect`: the instruction that c or the flags name */
 void operator_push(Lowering *lowering, const vir::Insn *in)
 {
-    const ::wasm::VectorOperator &op = ::wasm::vector_operator_of(in->c);
-    const std::array<uint32_t, 2> operands = {in->a, in->b};
+    const bool is_effect = in->op == vir::Op::Wasmeffect;
+    const ::wasm::VectorOperator *row = nullptr;
+    if (is_effect)
+        row = &::wasm::effect_operators[in->flags];
+    else
+        row = &::wasm::vector_operator_of(in->c);
+    const ::wasm::VectorOperator &op = *row;
+    const std::array<uint32_t, 3> operands = {in->a, in->b, in->c};
 
     for (uint32_t k = 0; k < op.operands.size(); k++) {
         if (op.operands[k] == 'v')
             value_push(lowering, operands[k]);
+        else if (op.operands[k] == 'p')
+            address_push(lowering, operands[k]);
+        else if (op.operands[k] == 'n')
+            scalar_push(lowering, operands[k], address_letter(lowering));
         else
             scalar_push(lowering, operands[k], op.operands[k]);
     }
@@ -345,8 +355,11 @@ void operator_push(Lowering *lowering, const vir::Insn *in)
                                       ::wasm::vector_operator_lane(in->c));
     }
     common::vtext_char_append(lowering->out, '\n');
-    if (op.result != 'v')
-        lane_to_scalar(lowering, op.result, type_letter(lowering, in->type));
+    char result = op.result;
+    if (result == 'n')
+        result = address_letter(lowering);
+    if (result != 'v')
+        lane_to_scalar(lowering, result, type_letter(lowering, in->type));
 }
 
 /* an operation whose result is a vector */
@@ -481,12 +494,13 @@ bool vector_push(Lowering *lowering, const vir::Insn *in)
 
 VPRIV bool simd_push(Lowering *lowering, const vir::Insn *in)
 {
+    if (in->op == vir::Op::Wasm || in->op == vir::Op::Wasmeffect) {
+        operator_push(lowering, in);
+        return true;
+    }
     if (!lowering->has_simd)
         return false;
     switch (in->op) {
-    case vir::Op::Wasm:
-        operator_push(lowering, in);
-        return true;
     case vir::Op::Vreduce:
         reduce(lowering, in);
         return true;
@@ -511,12 +525,12 @@ VPRIV bool simd_push(Lowering *lowering, const vir::Insn *in)
 /* whether the lowering of the vector operation `in` reads each operand once */
 VPRIV bool simd_reads_once(const Lowering *lowering, const vir::Insn *in)
 {
+    if (in->op == vir::Op::Wasm)
+        return in->a != in->b ||
+               ::wasm::vector_operator_of(in->c).operands.size() < 2;
     if (!lowering->has_simd)
         return false;
     switch (in->op) {
-    case vir::Op::Wasm:
-        return in->a != in->b ||
-               ::wasm::vector_operator_of(in->c).operands.size() < 2;
     case vir::Op::Vextract:
     case vir::Op::Vnarrow:
         return true;

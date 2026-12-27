@@ -1361,10 +1361,10 @@ bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)
            x86_feature_has(cc::x86_features_get(unit, s), X86_FEATURE_SSSE3);
 }
 
-bool ast_builder_has_wasm_simd(const cc::Unit *unit)
+bool ast_builder_has_wasm_feature(const cc::Unit *unit, uint32_t feature)
 {
     return PP_IS_WASM(unit->o->target) &&
-           (unit->o->wasm_features & wasm::FeatureSimd128) != 0;
+           (unit->o->wasm_features & feature) != 0;
 }
 
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)

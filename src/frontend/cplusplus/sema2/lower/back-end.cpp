@@ -184,7 +184,8 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
             .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s),
             .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s),
-            .is_wasm = cc::ast_builder_has_wasm_simd(&unit)};
+            .is_wasm = cc::ast_builder_has_wasm_feature(
+                &unit, ::wasm::FeatureSimd128)};
 }
 
 uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
@@ -436,6 +437,25 @@ bool BackEnd::has_x86_feature(Symbol function, const char *name)
 {
     return cc::ast_builder_symbol_has_x86_feature(&unit, function.reference(),
                                                   name);
+}
+
+Optional<const char *>
+BackEnd::wasm_feature_missing(const frontend::WasmBuiltin &row) const
+{
+    if (row.form == frontend::WasmBuiltinForm::Half)
+        return "half-precision lanes (-mfp16)";
+    if (!row.feature || cc::ast_builder_has_wasm_feature(&unit, row.feature))
+        return none_value;
+    switch (row.feature) {
+    case ::wasm::FeatureSimd128:
+        return "a builtin that needs -msimd128";
+    case ::wasm::FeatureRelaxedSimd:
+        return "a builtin that needs -mrelaxed-simd";
+    case ::wasm::FeatureAtomics:
+        return "a builtin that needs -matomics";
+    default:
+        return "a builtin that needs a target feature not enabled";
+    }
 }
 
 /* (a half's lane is told by its size alone) */

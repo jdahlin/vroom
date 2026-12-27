@@ -1,0 +1,29 @@
+; WebAssembly: an instruction by its row, pure or with an effect, and a vector passed as one
+vir 1
+target wasm32
+sig %s0 = (int, simd:v128) -> none
+
+func @instructions %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64x2 = param 1.0
+  v2:i64x2 = wasm v1, v1, 26
+  v3:i32 = iconst 0
+  v4:i32 = wasmeffect v3, v3, v3 row 12
+  store.8 v0, v2
+  ret
+}
+; ---
+vir 1
+target wasm32
+sig %s0 = (int, simd:v128) -> none
+
+func @instructions %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64x2 = param 1.0
+  v2:i64x2 = wasm v1, v1, 26
+  v3:i32 = wasmeffect 0:i32, 0:i32, 0:i32 row 12
+  store.8 v0, v2
+  ret
+}

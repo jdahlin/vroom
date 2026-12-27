@@ -8,6 +8,7 @@
 #include <limits>
 #include "builtin-code.h"
 #include "lowering.h"
+#include "wasm-builtins.h"
 #include "x86-builtins.h"
 
 namespace cplusplus::sema2
@@ -1144,6 +1145,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     BuiltinId id = e.called().builtin();
     if (id == BuiltinId::VaArg)
         return variadic_argument(e, b, into);
+    if (id == BuiltinId::X86 && vir::target_is_wasm(back_end.target()))
+        return WasmBuiltins(*this, b).call(e, into);
     if (id == BuiltinId::X86)
         return X86Builtins(*this, b).call(e, into);
     if (e.called().builtin_descriptor()->atomic && id != BuiltinId::ThreadFence)

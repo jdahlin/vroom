@@ -183,7 +183,7 @@ struct AttributeEffects {
     /* ... and target, a lambda-expression's operator()'s */
     bool of_lambda = false;
     /* each diagnose_if's arguments, in order */
-    static constexpr uint32_t most_diagnoses = 4;
+    static constexpr uint32_t most_diagnoses = 16;
     std::array<SyntaxElement, most_diagnoses> diagnoses{};
     uint32_t diagnose_count = 0;
     /* each enable_if's arguments, in order */

@@ -279,6 +279,8 @@ enum class Op : uint8_t {
         121, /* returns; the next call goes on in block a (a terminator; SPEC-vir.md 8.9) */
     Wasm =
         122, /* WebAssembly with simd128: the instruction c names (arch/wasm/vector-operators.h) */
+    Wasmeffect =
+        123, /* WebAssembly: ... that traps or has an effect, or has three operands; the flags name it */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;

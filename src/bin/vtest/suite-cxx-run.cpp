@@ -6,7 +6,7 @@
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
  *   cxx-run-units: FILE... other sources of the program, in units/ (a FILE.c is C, compiled with the
  *                          common flags alone: the C front end's objects beside the program's)
- *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only; os=NAME: on that OS only; os!=NAME: not on that OS;
  *                     runner!=wine: not where Wine runs the images (a C library function its ucrtbase lacks);
  *                     comma-separated: all must hold;
  *                     feature=NAME: the host CPU has it (host-cpu.h)
@@ -334,6 +334,11 @@ void add_program(const Host &h, const Options &o, Collector &collector,
                 item++;
             if (!strncmp(item, "cpu=", 4) && strcmp(item + 4, h.cpu) != 0)
                 met = false;
+            /* os=NAME: a feature of that target alone */
+            if (!strncmp(item, "os=", 3) && strcmp(item + 3, h.os) != 0) {
+                met = false;
+                why = "a feature of another OS's target";
+            }
             /* os!=NAME: a feature that target has no form of */
             if (!strncmp(item, "os!=", 4) && !strcmp(item + 4, h.os)) {
                 met = false;

@@ -36,7 +36,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/print.h"
 #include "frontend/cplusplus/compile.h"
-#include "frontend/sema2-x86-builtins.h"
+#include "frontend/wasm-builtins.h"
 
 namespace cplusplus
 {
@@ -196,6 +196,35 @@ static bool is_among(CheckedSpan<const char *const> names, const char *name,
         if (strlen(n) == length && !memcmp(n, name, length))
             found++;
     return found != 0;
+}
+
+int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                    size_t length)
+{
+    if (is_among({builtins_not_had.data(), builtins_not_had.size()}, name,
+                 length))
+        return 0;
+    /* the table is aarch64's: an arm builtin is none on x86-64
+       (__builtin_sponentry, __builtin_arm_*), as clang answers there */
+    if (b.x86_64 &&
+        ((length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
+         (length > 14 && !memcmp(name, "__builtin_arm_", 14))))
+        return 0;
+    if (length > 15 && !memcmp(name, "__builtin_wasm_", 15))
+        return b.wasm &&
+               frontend::wasm_builtin_named(std::string_view(name, length));
+    /* and these are x86-64's */
+    if (b.x86_64 && !b.microsoft_abi &&
+        ((length == 18 && !memcmp(name, "__builtin_cpu_init", 18)) ||
+         (length == 16 && !memcmp(name, "__builtin_cpu_is", 16))))
+        return 1;
+    return answer(b, CheckKind::Builtin, name, length);
+}
+
+bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                       size_t length)
+{
+    return answer(b, CheckKind::Builtin, name, length) != 0;
 }
 
 /* whether the front end implements the builtin: the C front end's table, an
@@ -374,8 +403,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
     b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
-    if (b.x86_64 && o->x86_features)
-        b.x86_features = *o->x86_features;
+    b.wasm = PP_IS_WASM(o->target);
     b.claims_musttail = o->target == pp::PpLinuxX8664;
     b.claims_preserve_most = o->target != pp::PpWin64;
 

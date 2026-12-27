@@ -406,6 +406,10 @@ class FunctionBuilder
        the last block open for the caller to go on in */
     FunctionBuilder(vir::Function *f, bool windows);
     bool finish_fragment();
+    uint32_t pointer_size() const
+    {
+        return pointer_bytes(f->target);
+    }
     FunctionBuilder(const FunctionBuilder &) = delete;
     FunctionBuilder &operator=(const FunctionBuilder &) = delete;
 
@@ -497,6 +501,9 @@ class FunctionBuilder
     /* ... WebAssembly's (vir::Op::Wasm, arch/wasm/vector-operators.h), y x
        again for an instruction of one operand */
     Value wasm(vir::Type t, Value x, Value y, uint32_t code);
+    /* ... row `row` of wasm::effect_operators, on as many of the operands as
+       it has (vir::Op::Wasmeffect) */
+    Value wasm_effect(vir::Type t, Value x, Value y, Value z, uint32_t row);
     /* the two vectors' bytes, choices[k] in byte k (vir::Op::Vshuffle) */
     Value shuffle_bytes(vir::Type t, Value x, Value y,
                         const std::array<uint8_t, 16> &choices);

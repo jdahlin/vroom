@@ -29,6 +29,7 @@
 #include "restore.h"
 #include "source.h"
 #include "frontend/cplusplus/syntax.h"
+#include "frontend/wasm-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -2567,7 +2568,8 @@ class Context : public Diagnostics
     /* (in step with BuiltinTemplate) */
     std::array<Optional<Template>, builtin_template_count> builtin_templates;
     /* (in step with builtin_table) */
-    std::array<Optional<Function>, builtin_table.size() + x86_builtin_count>
+    std::array<Optional<Function>, builtin_table.size() + x86_builtin_count +
+                                       frontend::wasm_builtins.size()>
         builtin_functions;
     LibraryNames library_names_made;
     bool library_names_known = false;
