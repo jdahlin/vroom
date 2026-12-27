@@ -294,7 +294,8 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
     }
     if (resume_block) {
         b.place(*resume_block);
-        b.resume(b.load(pointer_at(*exception_slot)));
+        b.resume(b.load(pointer_at(*exception_slot)),
+                 b.load(selector_at(*selector_slot)));
     }
     /* [except.terminate]/1: std::terminate, the exception being handled
        ([abi:eh-2.5.3]) */

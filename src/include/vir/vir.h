@@ -223,6 +223,8 @@ enum class Op : uint8_t {
     /* exceptions (SPEC-vir.md 8.8) */
     Invoke = 90, /* a call with two successors: normal, unwind (a terminator) */
     Resume = 91, /* continue unwinding with the exception (a terminator) */
+    Unwind =
+        122, /* a resume that has the selector too, for a function that may be inlined */
     Landingpad =
         92, /* a landing pad's first instruction: multi (exception ptr, selector i32) */
     Ehtypeid = 93, /* the selector of a catch clause's type (i32) */

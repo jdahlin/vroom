@@ -1545,6 +1545,13 @@ void FunctionBuilder::branch(Label to)
         emit<vir::Op::Br>(0, to, vir::Extra{vir::extra_add(f, &none, 1)}));
 }
 
+void FunctionBuilder::branch_back(Label to)
+{
+    uint32_t none = 0;
+    terminate(emit<vir::Op::Br>(uint16_t{vir::VirInsnFlagFinite}, to,
+                                vir::Extra{vir::extra_add(f, &none, 1)}));
+}
+
 void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
 {
     terminate(emit<vir::Op::Brif>(0, condition, if_true, if_false));
@@ -1799,6 +1806,12 @@ void FunctionBuilder::suspend(Label l, const Value *over, uint32_t count)
 void FunctionBuilder::resume(Value exception)
 {
     emit<vir::Op::Resume>(0, exception);
+    terminated = true;
+}
+
+void FunctionBuilder::resume(Value exception, Value selector)
+{
+    emit<vir::Op::Unwind>(0, exception, selector);
     terminated = true;
 }
 

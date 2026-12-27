@@ -232,20 +232,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
-    /* what nothing reads once the calls are inlined and simplified: a branch that only chose such
-       a value, then a loop, then the memory that it alone read (Misc/lowercase) */
-    {.name = "dead-branches",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("dead-branches", 13)},
-    {.name = "delete-loops-again",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("delete-loops", 12)},
-    {.name = "unused-allocations-again",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("unused-allocations", 18)},
     /* a number behind `n == 5` is 5: behind the simplifier, which folded the 5, and in front of
        unroll-branches-again, whose loops then have a known count (vir/pass/tested-values.cpp) */
     {.name = "tested-values",
@@ -398,6 +384,21 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
+    /* what nothing reads once the calls are inlined, simplified and their objects are values: a
+       branch that only chose such a value, then a loop (a std::vector destroying its ints), then
+       the memory that it alone read (Misc/lowercase) */
+    {.name = "dead-branches",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("dead-branches", 13)},
+    {.name = "delete-loops-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("delete-loops", 12)},
+    {.name = "unused-allocations-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("unused-allocations", 18)},
     /* (the lanes that promotion and the copies above made constants) */
     {.name = "vector-constants-again",
      .run = nullptr,

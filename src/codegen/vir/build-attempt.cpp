@@ -379,8 +379,19 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     return true;
 }
 
-/* the calls inlined in the function loaded; false: a limit was reached */
+static bool virbuild_calls_inline(CodegenContext *e, uint32_t s);
+
+/* the calls inlined in the function loaded, which is compiled next or kept to be inlined itself;
+   false: a limit was reached */
 static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s)
+{
+    const bool done = virbuild_calls_inline(e, s);
+    if (done && !e->reduces_functions)
+        vir::unwinds_resume(&e->vir_builder->f);
+    return done;
+}
+
+static bool virbuild_calls_inline(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     VirbuildContext *context = e->vir_builder;
