@@ -1070,7 +1070,7 @@ Substituted<Type> TemplateRules::aliased_type(
     Scope in = context.scope();
     if (of.scope().kind() == ScopeKind::Class) {
         in = of.scope();
-        substitution.alias_class = in;
+        substitution.member_alias = of;
     }
     EnteredScope around(context, in);
     /* [temp.alias]/2: "equivalent to the associated type obtained by

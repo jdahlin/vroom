@@ -897,6 +897,9 @@ class Context : public Diagnostics
        (TemplateRules::odr_use) */
     OwnedArray<DeclarationIndex> used_variables;
     IndexSet<DeclarationIndex> is_used_variable;
+    /* (watched: how many of them the files read before the unit made) */
+    uint32_t leading_used = 0;
+    uint32_t leading_used_variables = 0; /* ... of used_variables */
     /* [temp.point]/7: the specializations used so far are defined before
        the end of the translation unit (Analysis::leading_declarations).
        Such a definition is the one the end would make unless a call in it
@@ -2167,20 +2170,20 @@ class Context : public Diagnostics
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.access]/4: a dependent name `type` that a member alias
-       template's type has, whose access is that of `in`, the alias
-       template's class, in whatever context it is substituted */
-    void named_in_alias(Type type, Scope in)
+       template's type has, whose access is that of the class of `alias`, the
+       alias template, in whatever context it is substituted */
+    void named_in_alias(Type type, Declaration alias)
     {
-        alias_namings.insert_or_assign(type.stored(), in);
+        alias_namings.insert_or_assign(type.stored(), alias.index());
     }
-    Optional<Scope> alias_naming(Type type) const
+    Optional<Declaration> alias_naming(Type type) const
     {
         auto known = alias_namings.find(type.stored());
         if (known == alias_namings.end())
             return none_value;
-        return known->second;
+        return declaration(known->second);
     }
-    unordered_map<StoredType, Scope> alias_namings;
+    unordered_map<StoredType, DeclarationIndex> alias_namings;
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;

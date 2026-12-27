@@ -267,13 +267,20 @@ void Lowering::kept_instantiations()
     /* [impl.clang]: a template's variable that is used and whose
        initialization or destruction does something, though only code that is
        not emitted names it */
-    for (DeclarationIndex one : context.used_variables) {
-        auto v = context.declaration(one).as_variable();
-        if (v && v->is_defined() && !symbols[v->index()] &&
-            v->explicitly() == Explicitly::No && !v->is_pattern() &&
-            !v->is_thread_local() && !context.is_imported(*v) &&
-            initialized_with_effects(*v))
-            (void)variable_symbol(*v);
+    for (uint32_t i = 0; i < context.used_variables.size(); i++) {
+        auto v = context.declaration(context.used_variables[i]).as_variable();
+        if (!v || !v->is_defined() || symbols[v->index()] ||
+            v->explicitly() != Explicitly::No || v->is_pattern() ||
+            v->is_thread_local() || context.is_imported(*v) ||
+            !initialized_with_effects(*v))
+            continue;
+        /* (nor is it known which header used it) */
+        if (i < context.leading_used_variables && context.watch()) {
+            (*context.watch()).order_unknown(v->where().token_number());
+            if (context.is_beyond_unit(v->where()))
+                continue;
+        }
+        (void)variable_symbol(*v);
     }
 }
 

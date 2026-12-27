@@ -1101,9 +1101,9 @@ class Substitution
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
     bool mixed = false;
-    /* the class whose member alias template's type is substituted: the names
-       in it are the class's own ([class.access]/4) */
-    Optional<Scope> alias_class;
+    /* the member alias template whose type is substituted: the names in it
+       are its class's own ([class.access]/4) */
+    Optional<Declaration> member_alias;
     /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
        in a member's declaration or a body (else substituting it is a deduction failure,
        clang's) */

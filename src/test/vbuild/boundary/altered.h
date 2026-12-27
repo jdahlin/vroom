@@ -13,3 +13,6 @@
 #include "altered-beyond-boxed.h"
 #include "altered-beyond.h"
 #include "altered-others.h"
+#include "altered-hidden.h"
+#include "altered-names-hidden.h"
+#include "altered-member-template.h"

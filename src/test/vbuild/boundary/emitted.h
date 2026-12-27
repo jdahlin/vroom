@@ -3,3 +3,4 @@
 // function.
 #include "emitted-part.h"
 #include "added-a.h"
+#include "emitted-alias.h"
