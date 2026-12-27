@@ -733,6 +733,17 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)},
+    /* branches on the variable that only wait for a value now (`if (j == 1) j = 2; else j = 3;`
+       of a global: Misc/whetstone) */
+    {.name = "if-conversion-sunk",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("if-conversion", 13)},
+    {.name = "simplify-sunk",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* one vector from in front of a loop stored twice side by side is a store of 32 bytes, with
        AVX (vir/pass/wide-stores.cpp) */
     {.name = "wide-stores",

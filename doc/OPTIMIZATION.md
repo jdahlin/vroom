@@ -182,7 +182,7 @@ last unmarked one changed the function.
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `group-invariants` | `-O1` | the terms of a sum, a product or a bitwise operation that a loop does not change are one value, which `hoist-loop-values` then computes once |
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
-| `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
+| `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `hoist-loop-constants-again` | `-O1` | |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |

@@ -940,6 +940,44 @@ void negated_branches_swap(State *state)
     }
 }
 
+/* a flag that a loop's round turns over, j != 1 passed for the j that is 0 or 1, is j ^ 1: a cycle
+   a round for the three of a compare, its setcc and an extension (Misc/whetstone).  Behind the
+   other rules, which make the compare of what was written (`if (j == 1) j = 0; else j = 1;`) */
+void flags_flip(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Br)
+            continue;
+        const vir::Insn jump = f->insns[t];
+        const vir::Block &to = f->blocks[jump.a];
+
+        for (uint32_t i = 0; i < to.parameter_count; i++) {
+            const uint32_t q = state->resolve(f->extra[jump.c + i]);
+            const vir::Insn in = f->insns[q];
+            int64_t k = 0;
+
+            if (in.op != vir::Op::Icmp || in.flags > 1 ||
+                state->resolve(in.a) != to.first + i ||
+                f->insns[to.first + i].type != vir::Type::I32 ||
+                !value_integer_constant(state, in.b, &k) || k != in.flags ||
+                !value_is_boolean(state, to.first + i, 4))
+                continue;
+            const uint32_t one = constant_integer(state, vir::Type::I32, 1);
+            if (!one)
+                return;
+            use_count_decrement(state, in.b);
+            use_count_increment(state, one);
+            f->insns[q] = vir::Insn{.op = vir::Op::Xor,
+                                    .type = vir::Type::I32,
+                                    .a = to.first + i,
+                                    .b = one};
+        }
+    }
+}
+
 /* a branch on a value that a branch above it decided is one on a constant (condition-merge makes
    it a jump) */
 void repeated_branches_fold(State *state)
@@ -1099,6 +1137,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::constant_branches_fold;
     using vir::simplify::dead_remove;
     using vir::simplify::dominator_tree_walk;
+    using vir::simplify::flags_flip;
     using vir::simplify::library_calls_fold;
     using vir::simplify::negated_branches_swap;
     using vir::simplify::repeated_branches_fold;
@@ -1123,6 +1162,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         address_offsets_fold(&state);
         repeated_branches_fold(&state);
         negated_branches_swap(&state);
+        flags_flip(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);
     }

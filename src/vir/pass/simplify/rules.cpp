@@ -409,6 +409,26 @@ static bool float_sign_narrow(State *state, uint32_t q)
     return true;
 }
 
+/* x * 1, 1 * x, x / 1 and x - 0 are x, whatever x is, as clang has it (x + 0 is not: -0) */
+static void float_identity_find(State *state, const vir::Insn &in, uint32_t *r)
+{
+    double k = 0;
+
+    if (in.op == vir::Op::Fmul && vir::float_constant(state->f, in.a, &k) &&
+        k == 1) {
+        *r = in.b;
+        return;
+    }
+    if (!vir::float_constant(state->f, in.b, &k))
+        return;
+    double identity = 1;
+    if (in.op == vir::Op::Fsub)
+        identity = 0;
+    if (in.op != vir::Op::Fadd &&
+        std::bit_cast<uint64_t>(k) == std::bit_cast<uint64_t>(identity))
+        *r = in.a;
+}
+
 /* q, a division by a power of two, is the product by its reciprocal, which is exact: the same
    number, rounded and flagged alike, for a fraction of the time.  Not where either is subnormal */
 static bool float_reciprocal_make(State *state, uint32_t q)
@@ -1304,6 +1324,51 @@ bool addresses_compare(State *state, uint32_t q)
     return true;
 }
 
+/* q, a value with two outcomes compared with the constant k, is a constant or the choice itself
+   compared with 0: a choice between two constants (`c ? 3 : 2`, then `<= 2`: Misc/whetstone's
+   conditional jumps), or a value of 0 or 1 (`b < 1`) */
+static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
+                             uint32_t cc, int64_t k, uint32_t *r)
+{
+    vir::Function *f = state->f;
+    const uint32_t value = state->resolve(in.a);
+    const vir::Insn choice = f->insns[value];
+    const vir::Type type = choice.type;
+    uint32_t condition = value;
+    int64_t yes = 1, no = 0;
+
+    if (in.flags & ~15u || cc > 9 ||
+        (type != vir::Type::I32 && type != vir::Type::I64))
+        return false;
+    if (choice.op == vir::Op::Select &&
+        value_integer_constant(state, choice.b, &yes) &&
+        value_integer_constant(state, choice.c, &no)) {
+        condition = state->resolve(choice.a);
+        if (f->insns[condition].type != vir::Type::I32)
+            return false;
+    } else if (type != vir::Type::I32 || cc <= 1 ||
+               !value_is_boolean(state, value, 4)) {
+        return false; /* (eq and ne of a boolean: its own comparison already) */
+    }
+    const bool holds_yes = compare_constants(cc, type, yes, k),
+               holds_no = compare_constants(cc, type, no, k);
+    if (holds_yes == holds_no) {
+        *r = constant_integer(state, vir::Type::I32, holds_yes);
+        return false;
+    }
+    const uint32_t zero = constant_integer(state, vir::Type::I32, 0);
+    if (!zero)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, condition), use_count_increment(state, zero);
+    f->insns[q] = vir::Insn{.op = vir::Op::Icmp,
+                            .type = vir::Type::I32,
+                            .flags = static_cast<uint16_t>(holds_yes),
+                            .a = condition,
+                            .b = zero};
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1372,6 +1437,10 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     }
     const uint32_t undecided = *r;
+    if (outcomes_compare(state, q, in, cc, k, r))
+        return true;
+    if (*r != undecided)
+        return false;
     if (widened_product_compare(state, q, in, cc, k, r))
         return true;
     if (*r != undecided)
@@ -2309,6 +2378,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Fdiv:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_arithmetic_fold(state, in, r);
+        if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))
+            float_identity_find(state, in, r);
         if (*r == q && in.op == vir::Op::Fdiv)
             rewritten = float_reciprocal_make(state, q);
         break;
