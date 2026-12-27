@@ -432,6 +432,12 @@ class Lowering
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
     void scope(Scope region);
+    void aliases(Scope region);
+    void alias(Declaration entity, Name target);
+    Optional<Symbol> symbol_of(Declaration entity);
+    bool has_symbol(Declaration entity, std::string_view symbol);
+    Optional<Declaration> definition_named(Scope region,
+                                           std::string_view symbol);
     void function(Function f, Optional<Symbol> as = none_value);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers

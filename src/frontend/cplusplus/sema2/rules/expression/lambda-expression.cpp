@@ -440,6 +440,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Location at = context.location(written);
     AttributeEffects effects;
     effects.sizes_only = true;
+    effects.of_lambda = true;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Function, effects);
         !checked)
@@ -580,8 +581,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     /* [ext:clang_pragma_attribute]: apply_to=function is a lambda's
        operator() too */
     SymbolAttributes by_pragma;
-    by_pragma.target =
-        context.target_features(written, call.symbol_attributes().target);
+    by_pragma.target = context.target_features(written, effects.symbol.target);
     by_pragma.coroutine_wrapper = effects.symbol.coroutine_wrapper;
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)

@@ -218,6 +218,8 @@ struct SymbolAttributes {
     Optional<Name> asm_label;
     /* section("name"): the section it is placed in */
     Optional<Name> section;
+    /* alias("symbol"): its symbol is another name of that one */
+    Optional<Name> alias_of;
     /* target("features"): the instructions a function's code may use */
     Optional<Name> target;
     /* constructor(N), destructor(N): run before main, after it (0: the
@@ -363,6 +365,8 @@ struct SymbolAttributes {
             asm_label = other.asm_label;
         if (other.section)
             section = other.section;
+        if (other.alias_of)
+            alias_of = other.alias_of;
         if (other.target)
             target = other.target;
         if (other.priority)

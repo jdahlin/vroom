@@ -166,6 +166,8 @@ void Lowering::translation_unit(const char *main_path)
             f && f->constexpr_kind() != ConstexprKind::Consteval &&
             !f->is_templated())
             explicit_instantiation(*f);
+    if (context.has_alias)
+        aliases(context.global_scope());
     /* [dcl.asm] */
     for (StringUnits text : context.file_assemblies) {
         OwnedBuffer characters;
@@ -519,6 +521,135 @@ void Lowering::scope(Scope region)
             scope(c->members());
         }
     }
+}
+
+/* [ext:gnu_attributes] alias("symbol"), of a namespace's functions and
+   variables and the static data members; [impl.clang]: a block's or a member
+   function's names a symbol of another unit */
+void Lowering::aliases(Scope region)
+{
+    for (Declaration d : region) {
+        if (auto n = d.as_namespace()) {
+            aliases(n->members());
+        } else if (auto c = d.as_class()) {
+            if (!d.is_pattern())
+                aliases(c->members());
+        } else if (auto f = d.as_function()) {
+            if (auto target = f->symbol_attributes().alias_of;
+                target && !f->object_class() && !f->specialization())
+                alias(d, *target);
+        } else if (auto v = d.as_variable()) {
+            if (auto target = v->symbol_attributes().alias_of;
+                target && !v->is_pattern())
+                alias(d, *target);
+        }
+    }
+}
+
+void Lowering::alias(Declaration entity, Name target)
+{
+    size_t length = 0;
+    const char *name = context.spelling(target, &length);
+    if (entity.is_defined()) {
+        context.ill_formed(entity.where(), "ext:gnu_attributes",
+                           "definition '{}' cannot also be an alias",
+                           entity.name());
+        failed = true;
+        return;
+    }
+    auto of = definition_named(context.global_scope(), {name, length});
+    for (uint32_t i = 0; !of && i < context.explicit_instantiation_count();
+         i++) {
+        Declaration d = context.explicit_instantiation(i);
+        if (has_symbol(d, {name, length}))
+            of = d;
+    }
+    if (!of) {
+        context.ill_formed(entity.where(), "ext:gnu_attributes",
+                           "alias must point to a defined variable or "
+                           "function");
+        failed = true;
+        return;
+    }
+    if (auto function = of->as_function();
+        function &&
+        (function->is_constructor() || function->name().is_destructor()))
+        return refuse(entity.where(), "ext:gnu_attributes",
+                      "an alias of a constructor or destructor");
+    if (has_local_symbol(entity))
+        return refuse(entity.where(), "ext:gnu_attributes",
+                      "an alias with internal linkage");
+    /* (one emitted where it is used is used here) */
+    if (auto kept = symbol_of(*of); kept && of->is_defined())
+        back_end.keep(*kept);
+    if (auto made = symbol_of(entity))
+        back_end.alias(*made, name, length);
+}
+
+Optional<Symbol> Lowering::symbol_of(Declaration entity)
+{
+    if (auto function = entity.as_function())
+        return function_symbol(*function);
+    return variable_symbol(*entity.as_variable());
+}
+
+/* the function or variable of the symbol, defined here or an alias itself */
+Optional<Declaration> Lowering::definition_named(Scope region,
+                                                 std::string_view symbol)
+{
+    for (Declaration d : region) {
+        Optional<Scope> inside;
+        if (auto n = d.as_namespace())
+            inside = n->members();
+        else if (auto c = d.as_class(); c && !d.is_pattern())
+            inside = c->members();
+        if (inside) {
+            if (auto found = definition_named(*inside, symbol))
+                return found;
+            continue;
+        }
+        if (has_symbol(d, symbol))
+            return d;
+    }
+    return none_value;
+}
+
+bool Lowering::has_symbol(Declaration entity, std::string_view symbol)
+{
+    auto f = entity.as_function();
+    if ((!f && !entity.as_variable()) || entity.is_pattern())
+        return false;
+    SymbolAttributes asked = asked_of(entity);
+    bool defined = entity.is_defined();
+    if (f)
+        defined = f->body().has_value();
+    if (!asked.alias_of && !defined)
+        return false;
+    size_t length = 0;
+    if (asked.asm_label) {
+        const char *given = context.spelling(*asked.asm_label, &length);
+        return std::string_view(given, length) == symbol;
+    }
+    /* (a symbol has its entity's identifier in it) */
+    if (entity.name().is_identifier()) {
+        const char *own = context.spelling(entity.name(), &length);
+        if (symbol.find(std::string_view(own, length)) ==
+            std::string_view::npos)
+            return false;
+    }
+    OwnedBuffer name;
+    SymbolName mangler(context, name.get());
+    if (f && (f->is_constructor() || f->name().is_destructor())) {
+        mangler.structor_symbol(*f, StructorSymbol::Complete);
+        if (std::string_view(name.data(), name.size()) == symbol)
+            return true;
+        OwnedBuffer base;
+        SymbolName(context, base.get())
+            .structor_symbol(*f, StructorSymbol::Base);
+        return std::string_view(base.data(), base.size()) == symbol;
+    }
+    mangler.symbol(entity);
+    return std::string_view(name.data(), name.size()) == symbol;
 }
 
 /* the closures named early in `f` or before it (Context::named_early) */

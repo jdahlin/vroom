@@ -956,6 +956,8 @@ class Context : public Diagnostics
     /* a class has asked for trivial_abi: what follows from it for another
        is looked for only then */
     bool has_trivial_abi = false;
+    /* [ext:gnu_attributes]: alias("symbol") was written */
+    bool has_alias = false;
     /* [abi:non-trivial-parameters]: the classes passed or returned that
        were not complete yet: how each is passed is settled once it is, at
        the latest before the lowering asks */

@@ -72,6 +72,7 @@ enum class AttributeMeaning : uint8_t {
     Constructor,
     Destructor,
     Section,
+    Alias,
     Target,
     GnuInline,
     Nothrow,
@@ -176,6 +177,8 @@ struct AttributeEffects {
     bool sizes_only = false;
     /* ... and a declaration's, where the declarator has one to take them */
     bool passes_declared = false;
+    /* ... and target, a lambda-expression's operator()'s */
+    bool of_lambda = false;
     /* each diagnose_if's arguments, in order */
     static constexpr uint32_t most_diagnoses = 4;
     std::array<SyntaxElement, most_diagnoses> diagnoses{};
