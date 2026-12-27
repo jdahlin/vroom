@@ -1353,6 +1353,9 @@ bool reads_memory(const State *state, uint32_t v, uint32_t *budget)
     vir::Function *f = state->f;
     vir::Insn *in = &f->insns[v];
 
+    /* (one from in front of the loop is there already, whatever it was made from) */
+    if (!defined_in_loop(state, v))
+        return false;
     if (!(*budget)--)
         return true;
     if (in->op == vir::Op::Load || in->op == vir::Op::Call)
