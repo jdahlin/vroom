@@ -379,6 +379,10 @@ bool ind_index_is_computed(const vir::Function *f, const Counter &counter)
     return false;
 }
 
+/* set in a value's word of the auxiliary array: something widens it or scales it by a constant.  A
+   counter without that has nothing to gain (VIR_MAX_BLK is below it) */
+constexpr uint32_t IND_READER_MULTIPLIES = 1u << 31;
+
 /* the last block that reads each value, into the context's auxiliary array */
 void ind_readers_find(vir::Function *f)
 {
@@ -389,11 +393,16 @@ void ind_readers_find(vir::Function *f)
         const vir::Block &k = f->blocks[b];
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-            vir::OperandIterator it = {};
+            vir::value_operands_each(
+                f, &f->insns[v], [&](uint32_t o, uint32_t) {
+                    uint32_t multiplies = last[o] & IND_READER_MULTIPLIES;
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
-            while (const uint32_t *o = vir::operand_iterator_next(&it))
-                last[*o] = b;
+                    if (ind_scale_of(f, v, o) ||
+                        ind_is_widening(f, v, o, false) ||
+                        ind_is_widening(f, v, o, true))
+                        multiplies = IND_READER_MULTIPLIES;
+                    last[o] = b | multiplies;
+                });
         }
     }
 }
@@ -402,11 +411,14 @@ void ind_readers_find(vir::Function *f)
 uint32_t ind_last_block(const vir::Function *f, const Counter *counter)
 {
     const uint32_t *last = vir::context_get()->auxiliary;
-    const uint32_t end = last[counter->value];
-    uint32_t most = std::max(end, last[counter->next]);
+    const auto reader = [last](uint32_t v) {
+        return last[v] & ~IND_READER_MULTIPLIES;
+    };
+    const uint32_t end = reader(counter->value);
+    uint32_t most = std::max(end, reader(counter->next));
 
     if (counter->compare)
-        most = std::max(most, last[counter->compare]);
+        most = std::max(most, reader(counter->compare));
     if (!counter->narrow)
         return most;
     for (uint32_t b = counter->header; b <= end; b++) {
@@ -414,7 +426,7 @@ uint32_t ind_last_block(const vir::Function *f, const Counter *counter)
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
             if (ind_is_widening(f, v, counter->value, counter->sign))
-                most = std::max(most, last[v]);
+                most = std::max(most, reader(v));
     }
     return most;
 }
@@ -424,13 +436,16 @@ uint32_t ind_last_block(const vir::Function *f, const Counter *counter)
    one: the rest of a large function is not read for every counter in it */
 bool ind_uses_classify(vir::Function *f, Counter *counter)
 {
+    counter->scale_count = 0;
+    if (!(vir::context_get()->auxiliary[counter->value] &
+          IND_READER_MULTIPLIES))
+        return false;
     uint32_t *tag = f->scratch;
     const uint32_t end = ind_last_block(f, counter);
     uint32_t other = 0, compare_uses = 0, next_uses = 0;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
         tag[v] = 0;
-    counter->scale_count = 0;
     /* the widenings' and the scaled values' readers, block by block */
     for (uint32_t b = counter->header; b <= end; b++) {
         const vir::Block *k = &f->blocks[b];

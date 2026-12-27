@@ -945,7 +945,14 @@ constexpr bool opcode_is_constant(vir::Op op)
 {
     return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
 }
-bool opcode_is_terminator(vir::Op op);
+inline bool opcode_is_terminator(vir::Op op)
+{
+    return (op >= vir::Op::Br && op <= vir::Op::Trap &&
+            vir::opcode_info(op).name) ||
+           op == vir::Op::Invoke || op == vir::Op::Resume ||
+           op == vir::Op::Unwind || op == vir::Op::Longjmp ||
+           op == vir::Op::Suspend;
+}
 /* call and invoke (8.8): an invoke is a call that ends its block */
 static inline bool op_is_call(vir::Op op)
 {
@@ -1176,6 +1183,32 @@ inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
         return &it->function->extra[it->base + (it->index++) * it->stride];
     }
     return nullptr;
+}
+
+/* fn(word, pos) for each value operand of in, pos as OperandIterator::pos, in the iterator's order: the same walk without its state,
+   for what reads every instruction of a function */
+template <typename Fn>
+inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
+{
+    if (in->op < vir::Op::TargetFirst) {
+        const uint8_t mask =
+            vir::operand_field_masks[std::to_underlying(in->op)];
+
+        if (mask & vir::OperandFieldsOnly) {
+            if (mask & 1u)
+                fn(in->a, 0u);
+            if (mask & 2u)
+                fn(in->b, 1u);
+            if (mask & 4u)
+                fn(in->c, 2u);
+            return;
+        }
+    }
+    vir::OperandIterator it;
+
+    vir::operand_iterator_init_lists(&it, f, in, false);
+    while (uint32_t *word = vir::operand_iterator_next(&it))
+        fn(*word, it.pos);
 }
 
 /* ---- units: the text form's world (2.5) ---- */
