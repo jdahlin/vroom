@@ -65,6 +65,27 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a class only a reference has named is not assignable
+- **Symptom**: `std::is_assignable<X<int> &, X<int>>`, `is_nothrow_assignable` and `is_trivially_assignable` were false when
+  nothing had made `X<int>` complete, true after something had; a program chose the wrong overload.  All levels and targets.
+- **Reduced**: `cxx/run/sema2-assignable-by-reference.cpp`; found by Boost.Histogram's axis tests.
+- **Root cause**: the trait completes its argument types, but looked through arrays only, not references; the assignment then
+  took an incomplete class for one that is not assignable.
+- **Why nothing caught it**: the tests' classes had been used before the trait asked.
+- **Fix and test**: the assignment completes its left operand's class, as overload resolution does.  The test fails before.
+- **Class**: "not known yet" answered as "no".
+- **Structure**: asking whether a class is complete instantiates it, so that no caller has to remember to.
+
+### 2026-12-27 C++: `(x, &T::f)` of overloaded functions is a valid expression
+- **Symptom**: SFINAE on `decltype((t.size(), &T::index), 0)` chose the overload for a `T` whose `index` is overloaded or a
+  template.  All levels and targets.
+- **Reduced**: `cxx/run/sema2-comma-overloaded-operand.cpp`; found by Boost.Histogram's detail_detect_test.
+- **Root cause**: the written comma resolves an overload set of its operands, the one of an instantiation (`comma_values`) did not.
+- **Why nothing caught it**: no test had the operand depend on a template parameter.
+- **Fix and test**: `comma_values` resolves both operands without a target.  The test fails before.
+- **Class**: a rule applied where the syntax is read and not where the instantiation is built.
+- **Structure**: one builder per operator, which both use.
+
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
   more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
