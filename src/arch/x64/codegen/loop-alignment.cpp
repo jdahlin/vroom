@@ -31,25 +31,28 @@ VPRIV bool x64_record_is_loop_alignment(const CodegenContext *e,
            !memcmp(e->raw.p + i->offset, x64_loop_alignment, bytes);
 }
 
-/* the instructions in raw text of our own (a float's `mulss (%rax), %xmm1`), 0: something else,
-   as a directive or a label */
-static uint32_t raw_instructions(const CodegenContext *e, const Record &r)
+/* the bytes of the instructions in raw text of our own (`mulss (%rax,%rcx,4), %xmm1` 6,
+   `mulss %xmm0, %xmm1` 4), 0: something else, as a directive or a label */
+static uint32_t raw_bytes(const CodegenContext *e, const Record &r)
 {
+    constexpr uint32_t registers = 4, memory = 2;
     const char *text = e->raw.p + r.offset;
-    uint32_t count = 0;
+    uint32_t bytes = 0;
 
     if (r.shift == X64RawUser)
         return 0;
     for (uint32_t at = 0; at < r.reference; at++) {
+        if (text[at] == '(')
+            bytes += memory;
         if (at && text[at - 1] != '\n')
             continue;
         if (text[at] == '\n')
             continue;
         if (text[at] != '\t' || at + 1 == r.reference || text[at + 1] == '.')
             return 0;
-        count++;
+        bytes += registers;
     }
-    return count;
+    return bytes;
 }
 
 /* the bytes of the loop from its label, record k, to the branch back; 0: it is longer than
@@ -57,7 +60,7 @@ static uint32_t raw_instructions(const CodegenContext *e, const Record &r)
 static uint32_t loop_bytes(const CodegenContext *e, uint32_t k)
 {
     const X64LoweringContext *x = e->x64_context;
-    constexpr uint32_t instruction = 4, raw = 6, branch = 2;
+    constexpr uint32_t instruction = 4, branch = 2;
     const uint32_t label = x->records[k].label;
     uint32_t bytes = 0;
 
@@ -73,11 +76,11 @@ static uint32_t loop_bytes(const CodegenContext *e, uint32_t k)
             continue;
         }
         if (r.opcode == X64OpRaw) {
-            const uint32_t count = raw_instructions(e, r);
+            const uint32_t text = raw_bytes(e, r);
 
-            if (!count)
+            if (!text)
                 return 0;
-            bytes += raw * count;
+            bytes += text;
             continue;
         }
         if (r.opcode == X64OpReturn || r.opcode >= X64OpCount)
