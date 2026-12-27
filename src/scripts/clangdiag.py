@@ -205,7 +205,8 @@ def load(d=None):
 
             parents = _split_top(rest)
             head = parents[0]
-            hm = re.match(r'(\w+)\s*<(.*)>\s*$', head, re.S)
+            # (a group with documentation has a body: def X : DiagGroup<"x"> { code Documentation = ...; })
+            hm = re.match(r'(\w+)\s*<(.*)>\s*(?:\{.*\}\s*)?$', head, re.S)
             cls = hm.group(1) if hm else head
             if cls == 'DiagGroup':
                 a = _split_top(hm.group(2))
