@@ -1346,6 +1346,9 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
         return false;
     }
     std::array<const uint32_t, 2> firsts = {ss.first_pattern, tt.first_pattern};
+    /* (a parameter of placeholder type among the arguments, X<T, V> with
+       auto V, beside one of another type: as for function templates) */
+    unsigned value_kinds = 0;
     for (uint32_t i = 0; i < ss.pattern_count; i++)
         for (auto first : common::vspan(firsts.data(), 2)) {
             const TemplateArgument a = template_arguments[first + i];
@@ -1376,15 +1379,17 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     }
                     if (e.kind != TemplateArgument::KindT::TemplateName &&
                         (e.kind != TemplateArgument::KindT::Type ||
-                         !orderable(e.type, false)))
+                         !orderable(e.type, false, {}, value_kinds)))
                         unknown = true;
                 }
             } else if (a.kind == TemplateArgument::KindT::Type &&
-                       !orderable(a.type, false) &&
+                       !orderable(a.type, false, {}, value_kinds) &&
                        !dependent_member_type(a.type)) {
                 unknown = true;
             }
         }
+    if (value_kinds == 3)
+        unknown = true;
     if (unknown)
         return false;
     /* [temp.deduct.type]/5.1: a typename-specifier's qualified-id

@@ -615,7 +615,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             ok = expression(x, m) == AnalysisResult::WellFormed;
             unevaluated--;
             t = m.type;
-        } else if (braced.size() == 2) {
+        } else {
             TypeIndex q = 0;
             Qualifiers cv = cv_none;
             if (made_type.is(SyntaxKind::SimpleTemplateId))

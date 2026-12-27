@@ -125,8 +125,8 @@ Parser::Reading Parser::reading_at(unsigned ahead)
 
 /*
  * [basic.lookup.argdep]: a call of a hidden friend's name, which only
- * argument-dependent lookup finds; in a template, of a name declared
- * nowhere ([temp.res]: found at the instantiation by the dependent
+ * argument-dependent lookup finds; in a template, of a name not declared
+ * before it ([temp.res]: found at the instantiation by the dependent
  * arguments).  As a declaration, T(x); would need T declared and would
  * declare x anew, hiding the object x: not read so.
  */
@@ -141,6 +141,14 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
     if (names.lookup_unqualified(name, found, dependent) !=
         NameKind::NotDeclared)
         return false;
+    /* in a template a name no declaration before it declares names no type,
+       a dependent base class's member included ([temp.dep]/3): whatever its
+       arguments are, f(g())->h(); is a call ([temp.dep]/1) */
+    if (names.within_template() && (!collecting_members || deferring) &&
+        !lookup_in_member_scope &&
+        !(tree.count(SyntaxKind::Unparsed) && !deferring &&
+          unparsed_may_declare(name)))
+        return true;
     if (names.in_class_with_unresolved_base()) {
         /* a member function of a class with a base the parser cannot look
            into (a specialization of a template whose own base is a

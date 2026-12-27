@@ -170,3 +170,12 @@ int f(T)
 } // namespace sizeof_known
 int use_sizeof_known() { return sizeof_known::f<2>(1ul); }
 // MANGLE: _ZN12sizeof_known1fILj2EmTnNS_2enIXgestT0_Lm4EEiE4typeELi0EEEiS2_
+
+// a braced conversion to a dependent class with elements (qTokenize)
+template <class T> T &&forwarded(T &);
+template <class H, class N> struct Pair { Pair(H, N, int = 0); };
+template <class H, class N, class... F>
+auto paired(H &&h, N &&n, F... f)
+    -> decltype(Pair<H, N>{forwarded<H>(h), forwarded<N>(n), f...});
+void use_paired() { paired(1, 'a', 2); }
+// MANGLE: _Z6pairedIicJiEEDTtl4PairIT_T0_Ecl9forwardedIS1_Efp_Ecl9forwardedIS2_Efp0_Espfp1_EEOS1_OS2_DpT1_

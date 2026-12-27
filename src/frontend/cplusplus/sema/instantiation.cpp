@@ -176,7 +176,12 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             function_ref = RefQualifier::None;
             stage = DeclaratorStage;
             /* (a member function template's cv-qualifier-seq,
-               [temp.mem]) */
+               [temp.mem]; the state is the enclosing declarator's again
+               after it, whose noexcept-specifier may have asked) */
+            ScopedValue<bool> outer_member(in_member_declarator,
+                                           in_member_declarator);
+            ScopedValue<uint8_t> outer_template(in_member_template_declarator,
+                                                in_member_template_declarator);
             member_template_declarator(2 * !is_namespace(t.enclosing));
             ScopedValue<bool> own_declarator(substituting_function_declarator,
                                              true);
@@ -190,7 +195,6 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                     ft.declarator,
                     first_element(d_syntax.elements(d_skip + specifiers)), type,
                     m);
-            member_template_declarator(0);
         }
         EntityIndex e = 0;
         if (r == AnalysisResult::WellFormed) {
@@ -590,6 +594,9 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     instantiations.at_index(index).pending = false;
     /* a member function template's definition, in its class
        ([temp.mem]): its declarator's cv-qualifier-seq the member's */
+    ScopedValue<bool> outer_member(in_member_declarator, in_member_declarator);
+    ScopedValue<uint8_t> outer_template(in_member_template_declarator,
+                                        in_member_template_declarator);
     member_template_declarator(
         2 * !is_namespace(entity_table[template_entity].enclosing));
     /* (defined outside its class, [temp.mem]/1: its qualified declarator-id

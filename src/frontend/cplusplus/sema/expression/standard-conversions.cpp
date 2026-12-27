@@ -1243,6 +1243,14 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             /* [conv.ptr], [conv.fctptr]: two pointers to functions of other
                types (not an exception specification's difference,
                function_pointer_convertible) have no conversion */
+            /* (between a pointer to function and a pointer to an object or
+               to void: only [expr.reinterpret.cast]/8 converts it;
+               [impl.clang] -fms-compatibility's implicit one is not
+               analysed) */
+            if ((fp.kind == Type::Kind::Function) !=
+                    (tp.kind == Type::Kind::Function) &&
+                !tokens.files.behavior.microsoft_compatibility)
+                return ill_formed(at, rule, "dcl.init");
             /* (the address of a function written out: a pointer a call's
                explicit template arguments or a deduced pack give a
                parameter is not told apart from it) */
@@ -1328,6 +1336,11 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             entity_table[entity_table[source.entity].details().call_operator]
                     .kind == Entity::Kind::TemplateEntity)
             return generic_closure_conversion(source.entity, to, at, m);
+        /* [conv.mem]: a pointer to member converts to pointers to members
+           only (and to bool), never to a pointer (Qt's
+           is_convertible<void (T::*)(), const char *>) */
+        if (source.kind == Type::Kind::PointerToMember)
+            return ill_formed(at, rule, "dcl.init");
         /* [conv]/1: no standard conversion takes another class type to a
            pointer; a class with conversion functions is not analysed here, and
            [over.best.ics]/4 leaves them to the
