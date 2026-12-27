@@ -8,6 +8,7 @@
  */
 #include "vir/vir.h"
 #include <algorithm>
+#include "arch/x64/x86-builtins.h"
 #include "common/keep-extremum.h"
 #include <array>
 #include "x64-internal.h"
@@ -447,8 +448,7 @@ static const uint8_t *x64_stencil_bytes()
 
 /* whether the target has the features: names joined by ',' (all of) and '|'
    (one of), with parentheses */
-static bool x64_stencil_features(CodegenContext *e, const char *&p,
-                                 const X86Features &have)
+static bool x64_stencil_features(const char *&p, const X86Features &have)
 {
     bool any = false, all = true;
 
@@ -456,7 +456,7 @@ static bool x64_stencil_features(CodegenContext *e, const char *&p,
         bool one = true;
         if (*p == '(') {
             p++;
-            one = x64_stencil_features(e, p, have);
+            one = x64_stencil_features(p, have);
             if (*p == ')')
                 p++;
         } else {
@@ -527,6 +527,53 @@ static void x64_stencil_bytes_append(common::Buffer *rb, const uint8_t *code,
     }
 }
 
+static bool x64_builtin_available(const char *name, size_t length,
+                                  const X86Features &have)
+{
+    for (const X64Instruction &in : frontend::x86_instructions) {
+        if (strlen(in.name) != length || memcmp(in.name, name, length))
+            continue;
+        int bit = x86_feature_find(in.feature);
+        return bit >= 0 && x86_feature_has(have, static_cast<unsigned>(bit));
+    }
+    /* (the builtins of frontend/c/builtins-registry.cpp's own rows) */
+    struct FamilyFeature {
+        const char *prefix;
+        unsigned feature;
+    };
+    static constexpr auto families = std::to_array<FamilyFeature>({
+        {.prefix = "__builtin_ia32_crc32", .feature = X86_FEATURE_CRC32},
+        {.prefix = "__builtin_ia32_pcmpestr", .feature = X86_FEATURE_SSE4_2},
+        {.prefix = "__builtin_ia32_pcmpistr", .feature = X86_FEATURE_SSE4_2},
+        {.prefix = "__builtin_ia32_pblendvb128", .feature = X86_FEATURE_SSE4_1},
+        {.prefix = "__builtin_ia32_vec_ext_v16qi",
+         .feature = X86_FEATURE_SSE4_1},
+        {.prefix = "__builtin_ia32_vec_set_v16qi",
+         .feature = X86_FEATURE_SSE4_1},
+        {.prefix = "__builtin_ia32_vec_set_v2di",
+         .feature = X86_FEATURE_SSE4_1},
+        {.prefix = "__builtin_ia32_vec_set_v4si",
+         .feature = X86_FEATURE_SSE4_1},
+    });
+    for (const FamilyFeature &f : families) {
+        size_t n = strlen(f.prefix);
+        if (length >= n && !memcmp(name, f.prefix, n))
+            return x86_feature_has(have, f.feature);
+    }
+    size_t row = 0;
+    for (const auto &stencil : frontend::x86_stencil_names) {
+        size_t at = row++;
+        if (strlen(stencil.name) != length ||
+            memcmp(stencil.name, name, length))
+            continue;
+        const char *wanted =
+            x64_stencil_features_names[x64_stencil_kinds[x64_stencil_rows[at]]
+                                           .features];
+        return !*wanted || x64_stencil_features(wanted, have);
+    }
+    return true;
+}
+
 /* builtin call n's stencil: the features checked, its constant operands
    read; the group and the variant */
 static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
@@ -547,11 +594,11 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
-    bool have = x64_stencil_features(e, wanted, cc::x86_features_get(c, fn));
+    bool have = x64_stencil_features(wanted, cc::x86_features_get(c, fn));
     if (!have && e->walk_state->inline_call) {
         wanted = features;
         have = x64_stencil_features(
-            e, wanted, cc::x86_features_get(c, e->walk_state->function_symbol));
+            wanted, cc::x86_features_get(c, e->walk_state->function_symbol));
     }
     if (!have)
         codegen_fatal_report(e, x->loc,
@@ -1909,3 +1956,9 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
     return 0;
 }
 } // namespace codegen
+
+bool x86_builtin_available(const char *name, size_t length,
+                           const X86Features &have)
+{
+    return codegen::x64_builtin_available(name, length, have);
+}

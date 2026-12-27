@@ -109,6 +109,8 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.seh_try = true;
     }
     b.inline_under_explicit_declaration = co->opt > 0;
+    if (b.x86_64 && co->x86_features_set)
+        b.x86_features = co->x86_features;
     return b;
 }
 

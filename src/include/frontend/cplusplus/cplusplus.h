@@ -20,6 +20,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_H
 #define VCC_FRONTEND_CPLUSPLUS_H
 
+#include "arch/x64/x86features.h"
 #include "common/int128.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -159,6 +160,8 @@ struct ImplementationDefinedBehavior {
     /* The pointer width is independent of long (Windows x64 is LLP64). */
     uint8_t pointer_width = 64;
     bool x86_64 = false;
+    /* its features by the command line (-maes, -march), none elsewhere */
+    Optional<const X86Features &> x86_features = {};
     /* [basic.fundamental]/12: "The value representation of floating-point
        types is implementation-defined": IEEE binary32, binary64 and, for
        long double, binary128 (aarch64 Linux; 52 where it is binary64) */

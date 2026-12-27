@@ -28,6 +28,7 @@
 #include <string_view>
 #include <stdio.h>
 
+#include "arch/x64/x86-builtins.h"
 #include "../../cplusplus-internal.h"
 #include "feature-checks.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
@@ -178,6 +179,8 @@ int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
 /* builtins clang has and this front end does not: the answer is 0, so that a
    library takes its fallback */
 static const auto builtins_not_had = std::to_array<const char *const>({
+    "__builtin_neon_vaddh_f16", /* C's <arm_neon.h> only */
+    "__builtin_neon_vsubh_f16",
     "__builtin_ms_va_copy",
     "__builtin_ms_va_end",
     "__builtin_ms_va_start",
@@ -191,32 +194,6 @@ static bool is_among(CheckedSpan<const char *const> names, const char *name,
         if (strlen(n) == length && !memcmp(n, name, length))
             found++;
     return found != 0;
-}
-
-int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                    size_t length)
-{
-    if (is_among({builtins_not_had.data(), builtins_not_had.size()}, name,
-                 length))
-        return 0;
-    /* the table is aarch64's: an arm builtin is none on x86-64
-       (__builtin_sponentry, __builtin_arm_*), as clang answers there */
-    if (b.x86_64 &&
-        ((length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
-         (length > 14 && !memcmp(name, "__builtin_arm_", 14))))
-        return 0;
-    /* and these are x86-64's */
-    if (b.x86_64 && !b.microsoft_abi &&
-        ((length == 18 && !memcmp(name, "__builtin_cpu_init", 18)) ||
-         (length == 16 && !memcmp(name, "__builtin_cpu_is", 16))))
-        return 1;
-    return answer(b, CheckKind::Builtin, name, length);
-}
-
-bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                       size_t length)
-{
-    return answer(b, CheckKind::Builtin, name, length) != 0;
 }
 
 /* whether the front end implements the builtin: the C front end's table, an
@@ -233,6 +210,76 @@ static bool builtin_is_implemented(const char *name, size_t length)
         return cc::ast_builder_library_builtin(
             name + 10, length - 10, &signature, &clang_encoding, &symbol);
     return false;
+}
+
+/* <arm_acle.h>'s functions that clang has as library builtins, on arm only */
+static const auto arm_library_builtins = std::to_array<const char *const>({
+    "__clear_cache",
+    "__dmb",
+    "__dsb",
+    "__isb",
+    "__sev",
+    "__sevl",
+    "__wfe",
+    "__wfi",
+    "__yield",
+});
+
+/* and x86-64's that no __builtin_ia32_ names (they need libgcc's cpu model,
+   which a Microsoft target has not) */
+static const auto x86_library_builtins = std::to_array<const char *const>({
+    "__builtin_cpu_init",
+    "__builtin_cpu_is",
+});
+
+/* whether the name is another target's builtin, or one that needs a feature
+   the command line does not give, as clang answers */
+static bool builtin_not_of_target(const ImplementationDefinedBehavior &b,
+                                  const char *name, size_t length)
+{
+    auto starts = [&](const char *prefix) {
+        size_t n = strlen(prefix);
+        return length > n && !memcmp(name, prefix, n);
+    };
+    if (starts("__builtin_ia32_"))
+        return !b.x86_features ||
+               !x86_builtin_available(name, length, *b.x86_features);
+    if (is_among({x86_library_builtins.data(), x86_library_builtins.size()},
+                 name, length))
+        return !b.x86_64 || b.microsoft_abi;
+    return b.x86_64 &&
+           (is_among({arm_library_builtins.data(), arm_library_builtins.size()},
+                     name, length) ||
+            (length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
+            starts("__builtin_arm_") || starts("__builtin_neon_") ||
+            starts("__builtin_sve_") || starts("__builtin_sme_"));
+}
+
+int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                    size_t length)
+{
+    if (is_among({builtins_not_had.data(), builtins_not_had.size()}, name,
+                 length))
+        return 0;
+    /* (cl's <stdarg.h> names it) */
+    if (length == 10 && !memcmp(name, "__va_start", 10))
+        return b.microsoft_extensions;
+    /* (the table is aarch64's) */
+    if (builtin_not_of_target(b, name, length))
+        return 0;
+    /* the table has the names clang was asked about; the front end's own
+       tables have the rest of what it implements (__builtin_bswap32,
+       __builtin_ia32_pause) */
+    int64_t known = answer(b, CheckKind::Builtin, name, length);
+    if (!known && builtin_is_implemented(name, length))
+        return 1;
+    return known;
+}
+
+bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                       size_t length)
+{
+    return answer(b, CheckKind::Builtin, name, length) != 0;
 }
 
 static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
