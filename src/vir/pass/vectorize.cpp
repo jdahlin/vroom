@@ -2476,6 +2476,31 @@ bool range_compute(State *state, uint32_t x, uint32_t span, uint32_t *lo,
     return true;
 }
 
+/* whether v counts the rounds of a loop around this one (`v = v + 1`): it is 1 in one of them at
+   most, and as a step the test for that would cost all the others (a sieve's step is a prime) */
+bool value_counts_rounds(const State *state, uint32_t v)
+{
+    const vir::Function *f = state->f;
+    const uint32_t b = state->block_of[v];
+
+    if (f->insns[v].op != vir::Op::Bparam || b == VIR_BLOCK_NONE)
+        return false;
+    const vir::Block &header = f->blocks[b];
+    for (uint32_t i = 0; i < header.predecessor_count; i++) {
+        const uint32_t t =
+            vir::block_terminator(f, f->extra[header.predecessor_first + i]);
+        if (!t || f->insns[t].op != vir::Op::Br)
+            continue;
+        const vir::Insn &next =
+            f->insns[f->extra[f->insns[t].c + (v - header.first)]];
+        int64_t step = 0;
+        if (next.op == vir::Op::Add && next.a == v &&
+            integer_constant(f, next.b, &step) && step)
+            return true;
+    }
+    return false;
+}
+
 /* nx = p + *K: adds and subtracts of constants on the way from parameter p to its next value.
  * A step that is a value from outside the loop counts as 1 and is noted in S->one */
 bool step_chain_find(State *state, uint32_t p, uint32_t nx, int64_t *k_value,
@@ -2513,7 +2538,7 @@ bool step_chain_find(State *state, uint32_t p, uint32_t nx, int64_t *k_value,
                    f->insns[b].op != vir::Op::Iconst &&
                    (state->block_of[b] == VIR_BLOCK_NONE ||
                     !state->in_loop[state->block_of[b]]) &&
-                   state->none < 8) {
+                   state->none < 8 && !value_counts_rounds(state, b)) {
             state->one[state->none++] = b;
             sum += 1;
         } else {
