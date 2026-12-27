@@ -32,11 +32,15 @@ template <int N> Width<N> named()
     return {};
 }
 
+/* (long has 4 bytes on Windows) */
+constexpr int long_width = sizeof(long);
+constexpr int expected = long_width * 1000 + 71;
+
 int main()
 {
-    if (from_int<3>() != 8071)
+    if (from_int<3>() != expected)
         return 1;
-    if (from_type<int, 3>() != 8071 || from_type<short, 3>() != 8071)
+    if (from_type<int, 3>() != expected || from_type<short, 3>() != expected)
         return 2;
-    return named<5>().value != 8;
+    return named<5>().value != long_width;
 }
