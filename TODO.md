@@ -34,6 +34,12 @@ Validated by a run or diagnostic test each:
   refused as not analysed yet.
 - An error in a member's initializer is reported without "in instantiation of
   default member initializer ... requested here".
+- Template-heavy C++ takes five times clang's code: HarfBuzz's
+  `hb-subset-table-layout.cc` at `-O2` has 3.7 MB of `.text`, clang's 0.74 MB
+  (vcc's `-O0`: 1.6 MB), and keeps 330 kB of `__PRETTY_FUNCTION__` strings.
+  `-fno-inline` tells how much of it is inlining.
+- `-fno-inline` keeps no constant across a call that stays: clang finds a
+  static function's constant result or argument there too.
 
 ## Left by Daniel Lemire's 13 libraries (2026-12-27)
 

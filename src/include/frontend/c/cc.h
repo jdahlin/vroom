@@ -536,6 +536,10 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
  * (codegen/vir/) at every level.
  */
 #define CC_OPTIMIZATIONS(X)                                                     \
+    X(inlining, "inline",                                                       \
+      1) /* calls of functions that are not always_inline are inlined */        \
+    X(inline_functions, "inline-functions",                                     \
+      1) /* the same, where -f[no-]inline says nothing */                       \
     X(rotate_loops, "rotate-loops",                                             \
       1) /* the lowering puts a loop's test at its end */                       \
     X(shrink_wrap, "shrink-wrap",                                               \

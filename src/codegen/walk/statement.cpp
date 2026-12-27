@@ -2175,7 +2175,7 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 
         if (!e->unit->options->opt)
             return false;
-        if (y->flags & cc::AstSymbolFlagNoinline)
+        if (codegen_is_noinline(e->unit, y->flags))
             return false;
         if (codegen::inline_frame_too_large(e->unit, c, s))
             return false;
