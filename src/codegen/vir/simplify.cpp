@@ -270,6 +270,19 @@ static bool virbuild_host_function_replaceable(const void *host,
     return (y.flags & cc::AstSymbolFlagWeak) && !copies;
 }
 
+static bool virbuild_host_constant_integers(const void *host,
+                                            uint32_t reference, uint64_t first,
+                                            uint64_t count,
+                                            uint64_t element_size,
+                                            uint64_t *out)
+{
+    auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
+
+    return CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol &&
+           codegen_constant_integers_read(e, CODEGEN_REFERENCE_INDEX(reference),
+                                          first, count, element_size, out);
+}
+
 /* (the C library's own memset is not a call of memset) */
 static uint32_t virbuild_host_library_symbol(const void *host,
                                              vir::LibraryFunction function)
@@ -356,6 +369,7 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
         .symbol_size = virbuild_host_symbol_size,
         .symbol_owns_storage = virbuild_host_symbol_owns_storage,
         .function_replaceable = virbuild_host_function_replaceable,
+        .constant_integers = virbuild_host_constant_integers,
         .constant_data = virbuild_host_constant_data,
         .library_symbol = virbuild_host_library_symbol};
 }

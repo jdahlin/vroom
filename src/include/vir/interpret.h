@@ -88,6 +88,9 @@ struct RunReport {
     /* the run read bytes of a string literal (a symbol `.L.str...`) or of a constant symbol, which the
        unit does not hold: the compiler knows them and may fold the load */
     bool literal;
+    /* the run read bytes of a symbol: the unit does not hold a constant's, which the compiler
+       knows and a pass may have asked it for (vir::SimplifyHost::constant_integers) */
+    bool symbols;
     uint64_t steps;
     std::array<char, 200>
         message; /* why, for Ub and Unsupported: `@f bN.I: ...` (as the verifier's) */

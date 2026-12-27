@@ -540,6 +540,13 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagPassesLast,
      .vir = vir::pass_find("constant-division",
                            17)}, /* vir/pass/constant-division.cpp */
+    /* a loop over a sorted constant table: a binary search without branches
+       (vir/pass/sorted-table.cpp) */
+    {.name = "sorted-table",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("sorted-table", 12),
+     .option = &cc::Optimizations::sorted_tables},
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",
@@ -551,6 +558,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("vectorize-rest", 14)},
+    /* a loop that looks for the first element equal to a key: two aligned vectors a round
+       (vir/pass/search-loops.cpp) */
+    {.name = "search-loops",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("search-loops", 12)},
     /* an innermost scalar loop's constants made once in front of it (vir/pass/hoist-loop-constants.cpp;
        the vectorizer makes its own loops' */
     {.name = "hoist-loop-constants",

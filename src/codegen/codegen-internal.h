@@ -1690,6 +1690,9 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
 /* data.c */
 VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s);
 VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i);
+VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
+                                          uint64_t first, uint64_t count,
+                                          uint64_t element_size, uint64_t *out);
 /* the walker's ecx_free per lowering (codegen/walk/statement.cpp) */
 VPRIV void
 virbuild_ecx_free(CodegenContext *e); /* codegen/vir/lower-call.cpp */
