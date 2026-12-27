@@ -275,6 +275,59 @@ static void pragma_stdc_parse(cc::Context *c, const char *s, const char *e)
     c->fp_state_seen |= c->fp_state;
 }
 
+/*
+ * "attribute push (__attribute__((target("..."))), apply_to = ...)" and
+ * "attribute pop", each with an optional "NAME." before the verb (clang
+ * Language Extensions, #pragma clang attribute); s is after "attribute".  Only
+ * target has an effect: declaration_target_pragma_apply gives it to the
+ * functions declared until the pop.
+ */
+static void pragma_attribute_parse(cc::Context *c, const char *s, const char *e)
+{
+    std::string_view verb = cc::pragma_token_take(&s, e, false);
+    if (size_t dot = verb.rfind('.'); dot != std::string_view::npos)
+        verb.remove_prefix(dot + 1);
+    if (verb == "pop") {
+        if (c->target_depth)
+            c->target_depth--;
+        return;
+    }
+    if (verb != "push" ||
+        static_cast<size_t>(c->target_depth) == std::size(c->target_stack))
+        return;
+    uint32_t features = 0;
+    while (s < e && !features) {
+        std::string_view word = cc::pragma_token_take(&s, e, false);
+        if (word != "target" && word != "__target__")
+            continue;
+        std::string_view rest(s, static_cast<size_t>(e - s));
+        const size_t open = rest.find('"');
+        if (open == std::string_view::npos)
+            break;
+        const size_t close = rest.find('"', open + 1);
+        if (close == std::string_view::npos)
+            break;
+        const size_t n = close - open - 1;
+        char *keep = static_cast<char *>(cc::heap_allocate(c, n + 1));
+        memcpy(keep, rest.data() + open + 1, n);
+        keep[n] = 0;
+        c->strs[c->nstr] =
+            VCC_LITERAL(Cstr, keep, (uint32_t)(n + 1), 1, lex::LexTokenString);
+        features = ++c->nstr;
+    }
+    c->target_stack[c->target_depth++] = features;
+}
+
+/* the target of the "#pragma clang attribute push" in force, for a function
+   declared at loc: clang's getAttr takes the function's own first, then the
+   outermost push's */
+CC_PRIVATE void declaration_target_pragma_apply(cc::Context *c, Attrs *at,
+                                                uint32_t loc)
+{
+    for (int i = 0; i < c->target_depth && !at->x86_target; i++)
+        cc::x86_target_attribute_parse(c, at, c->target_stack[i], loc);
+}
+
 /* #pragma: STDC, pack and weak change semantics; the rest is ignored here */
 CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
 {
@@ -340,6 +393,13 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
                     ++c->nstr; /* (string index + 1, as attrs.visibility) */
             }
         }
+        return;
+    }
+    constexpr std::string_view attribute = "clang attribute";
+    if (text.starts_with(attribute)) {
+        if (c->dr_on) [[unlikely]]
+            cc::replay_pragma_log(c, 2);
+        cc::pragma_attribute_parse(c, s + attribute.size(), e);
         return;
     }
     /* (off is the default, and does not take back what a function before it was) */

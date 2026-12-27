@@ -266,6 +266,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     if (!at.visibility && c->nvis && file)
         at.visibility =
             c->visstk[c->nvis - 1]; /* #pragma GCC visibility push */
+    if (c->target_depth && cc::type_is_function(c, t)) [[unlikely]]
+        cc::declaration_target_pragma_apply(c, &at, d->loc);
     common::keep_max(at.aligned, ds->align);
     if (d->at.mode && cc::type_is_arithmetic(c, t)) {
         int k =

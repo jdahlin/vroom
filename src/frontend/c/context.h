@@ -233,6 +233,7 @@ struct Context : cc::Unit {
         ext_off; /* 1: no extension warning is on (command line); -1: not known yet */
     const uint32_t *
         nenable; /* pp's "#pragma diagnostic warning|error" count (ext_off holds while 0) */
+    int in_extension; /* in what an __extension__ is before: no extension warnings */
     int bcp; /* in __builtin_constant_p's argument: unevaluated, but its names are used */
     Attrs pend;            /* attributes before a block-scope declaration */
     uint32_t musttail_loc; /* musttail before the return statement to come */
@@ -247,6 +248,9 @@ struct Context : cc::Unit {
     uint32_t visstk
         [16]; /* #pragma GCC visibility push: the visibilities (string + 1), innermost last */
     int nvis;
+    uint32_t target_stack[16]; /* #pragma clang attribute push: the features of a
+                      target("...") (string + 1; 0: another attribute's push), innermost last */
+    int target_depth;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
     /* #pragma STDC FP_CONTRACT and FENV_ACCESS (cc::AstBodyFlag*): in force here; in force
        anywhere in the function so far; at each statement of it so far; and what the function's

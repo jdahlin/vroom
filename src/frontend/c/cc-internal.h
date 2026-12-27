@@ -319,6 +319,8 @@ static inline bool extension_is_enabled(cc::Context *c, const char *flag,
 {
     if ((c->ext_off > 0) && !*c->nenable) [[likely]]
         return false;
+    if (c->in_extension) /* (GCC manual, Alternate Keywords) */
+        return false;
     return cc::extension_enabled_slow(c, flag, groups);
 }
 CC_PRIVATE VFORMAT(5, 6) void report_extension(cc::Context *c, const char *flag,
@@ -520,7 +522,8 @@ struct RecoveryPoint {
     jmp_buf jb;
     cc::RecoveryPoint *prev;
     uint32_t depth, ndops, ncase, case_base, dead, fn, constexpr_init;
-    int in_loop, in_switch, in_stmtexpr, unevaluated, in_struct, ibr, in_tyname;
+    int in_loop, in_switch, in_stmtexpr, unevaluated, in_struct, ibr, in_tyname,
+        in_extension;
     uint32_t *switch_cases;
     cc::AstQualifiedType switch_ty;
     bool sw_default, has_pend, for_head;
@@ -550,6 +553,8 @@ CC_PRIVATE bool token_is_not_expression_start(cc::Context *c,
                                               const pp::Ptok *t);
 CC_PRIVATE bool declaration_comma_typo(cc::Context *c);
 CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t);
+CC_PRIVATE void declaration_target_pragma_apply(cc::Context *c, Attrs *at,
+                                                uint32_t loc);
 /* scope.c, node.c, typo-correction.c, unused-declaration.c */
 CC_PRIVATE uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id);
 static inline uint32_t scope_get(uint32_t **dir, uint32_t id);

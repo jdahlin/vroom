@@ -103,6 +103,8 @@ static const char *target_features_parse(int argc, char **argv,
                 !strcmp(name, "omit-leaf-frame-pointer") ||
                 !strcmp(name, "stack-arg-probe") ||
                 !strcmp(name, "accumulate-outgoing-args") ||
+                /* (what x86-64 does; clang refuses 387 there) */
+                !strcmp(name, "fpmath=sse") ||
                 !strcmp(name, "outline-atomics") || !strcmp(name, "outline") ||
                 !strcmp(name, "strict-align") ||
                 /* Windows (MinGW): record layout and the driver's (link) switches */
