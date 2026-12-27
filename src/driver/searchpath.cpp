@@ -175,6 +175,42 @@ VPRIV void searchpath_alloc(driver::Job *job, int argc,
     job->search_directories = dirv + 4 * per;
 }
 
+/* whether two spellings name one directory: a '/' at the end is none */
+static bool same_directory(const char *a, const char *b)
+{
+    size_t m = strlen(a), n = strlen(b);
+
+    while (m > 1 && a[m - 1] == '/')
+        m--;
+    while (n > 1 && b[n - 1] == '/')
+        n--;
+    return m == n && !memcmp(a, b, m);
+}
+
+/* d at the end of the search path, unless it is there already.  As clang and
+   GCC, a system directory named by -I too stays where the system's is and the
+   -I is dropped: -I/usr/include would put the C library's headers ahead of the
+   C++ library's, whose #include_next then finds none. */
+static VNOINLINE void searchpath_add(driver::Job *job, const char *d)
+{
+    pp::Opts &options = job->pp_options;
+
+    for (int j = options.nquote; j < job->search_count; j++) {
+        if (!same_directory(job->search_directories[j], d))
+            continue;
+        if (!options.nsys1 || j >= options.nsys1 - 1)
+            return;
+        for (int k = j + 1; k < job->search_count; k++)
+            job->search_directories[k - 1] = job->search_directories[k];
+        job->search_count--;
+        options.nsys1--;
+        options.xc0 -= options.xc0 > j;
+        options.xc1 -= options.xc1 > j;
+        break;
+    }
+    job->search_directories[job->search_count++] = d;
+}
+
 VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 {
     size_t nsys, nfwdirs;
@@ -183,19 +219,13 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
     const char *const *darwin_framework_dirs =
         driver::predef_darwin_framework_directories(&nfwdirs);
 
-    /* search path: -iquote, -I, -isystem, -idirafter; exact duplicates dropped */
+    /* search path: -iquote, -I, -isystem, -idirafter; duplicates dropped (searchpath_add) */
     for (const auto *quote_directory :
          common::vspan(job->quote_directories, job->quote_count))
         job->search_directories[job->search_count++] = quote_directory;
     job->pp_options.nquote = job->search_count;
-#define ADD(d)                                                                 \
-    do {                                                                       \
-        int dup_ = 0;                                                          \
-        for (int j = job->pp_options.nquote; j < job->search_count; j++)       \
-            dup_ |= !strcmp(job->search_directories[j], d);                    \
-        if (!dup_)                                                             \
-            job->search_directories[job->search_count++] = d;                  \
-    } while (0)
+#define ADD(d) searchpath_add(job, d)
+    job->pp_options.nsys1 = 0;
     for (int k = 0; k < job->include_count; k++)
         ADD(job->include_directories[k]);
     job->search_count = driver::searchpath_environment_split(
