@@ -1,4 +1,4 @@
-/* [class.access.general]/4: of overloaded member function templates the one
+/* [class.access]/4: of overloaded member function templates the one
    that overload resolution selects is checked, not the first declared.
    Boost.OpenMethod's fast_perfect_hash */
 template <class R> class Hash
