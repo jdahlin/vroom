@@ -51,6 +51,18 @@ if [ -n "${GITHUB_ENV:-}" ]; then
 	echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
 fi
 
+# the WebAssembly targets' test runtime (`vtest SUITE --target wasm32|wasm64`,
+# doc/PLAN-wasm.md W3): the image has node and emscripten's sysroot in
+# /opt/vroom-ci/work; without the image a job that needs them runs
+# `src/scripts/fetch-testsuites.sh emscripten node` itself (python3, curl, xz)
+if [ -n "$prebuilt" ] && [ -d /opt/vroom-ci/work/emscripten ]; then
+	top=$(cd "$(dirname "$0")/../.." && pwd)
+	mkdir -p "$top/work"
+	for d in emscripten node; do
+		[ -e "$top/work/$d" ] || ln -s "/opt/vroom-ci/work/$d" "$top/work/$d"
+	done
+fi
+
 if [ "${1:-}" = win64 ]; then
 	# Debian 13's Wine (10.0; WineHQ's 11.0 runs on the Mac and the dev
 	# hosts): its 64-bit loader is enough, the test programs are x86-64 only,

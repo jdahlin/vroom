@@ -148,9 +148,20 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 
 ## Other targets
 
-- **arm64 Linux:** the same suites; natively on an arm64 host, on an Apple
-  Silicon Mac in a virtual machine ([vm.sh](../src/scripts/env/linux/vm.sh)),
-  or on x86-64 with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
+- **arm64 Linux:** the same suites; natively on an arm64 host, or on x86-64
+  with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
+- **WebAssembly (wasm32, wasm64):** `vtest SUITE --target wasm32|wasm64` for the
+  suites that build and run programs.  The programs are
+  `wasmNN-unknown-emscripten` standalone modules, linked against the
+  emscripten sysroot in `work/emscripten` and run by `work/node`, a shard's
+  modules in one node process (`src/test/rt/wasm-run.mjs`);
+  `src/scripts/fetch-testsuites.sh emscripten node` fetches both.  `--linker
+  wasm-ld` links with LLVM's linker until vlink has `-m wasm32|wasm64`.  A
+  test filters itself with the usual lines (`when=os:emscripten`,
+  `when=arch:wasm32`, `requires abi=lp64`), and `NAME.wasm32.expect` /
+  `NAME.wasm64.expect` hold another right answer.  `vtest wasm-runtime` tests
+  the sysroot, the link line and the launcher on objects clang compiled
+  ([PLAN-wasm.md](PLAN-wasm.md) W3).
 - **Windows MSVC target:** `vtest cxx-run --msvc-root DIR` under Wine, or
   `vtest --tests -L windows` when configuring found msvc-wine
   ([PLAN-msvc.md](PLAN-msvc.md)).
