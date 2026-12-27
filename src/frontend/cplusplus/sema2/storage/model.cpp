@@ -3198,8 +3198,22 @@ static Class::BaseSubobjects nonvirtual_subobjects(Class c, Class base)
     return found;
 }
 
-/* (a virtual base's are one set, along however many paths) */
+/* (that `base` is none is what a unit without the class's definition has:
+   that depends on it only when it is one) */
 Class::BaseSubobjects Class::find_base(Class base) const
+{
+    if (!home->watch) [[likely]]
+        return base_subobjects(base);
+    (*home->watch).aside(true);
+    BaseSubobjects found = base_subobjects(base);
+    (*home->watch).aside(false);
+    if (found.count)
+        return base_subobjects(base);
+    return found;
+}
+
+/* (a virtual base's are one set, along however many paths) */
+Class::BaseSubobjects Class::base_subobjects(Class base) const
 {
     BaseSubobjects found = nonvirtual_subobjects(*this, base);
     for (BaseClass shared : virtual_bases()) {

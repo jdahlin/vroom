@@ -6,3 +6,4 @@
 #include "leaning-keeps.h"
 #include "leaning-bases.h"
 #include "leaning-finds-by.h"
+#include "leaning-small-by.h"

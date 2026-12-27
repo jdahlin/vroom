@@ -338,8 +338,15 @@ void Context::tell_use(Declaration used) const
         f &&
         (f->is_implicitly_declared_allocation() || f->builtin_descriptor()))
         return;
-    (*storage.watch).uses(used.watched());
-    if (Declaration origin = written_origin(used); origin != used)
+    const Declaration origin = written_origin(used);
+    PrefixEntity entity = used.watched();
+    /* (a variable template's specialization has the place that first named
+       it, which may be any file's) */
+    if (auto v = used.as_variable();
+        v && v->specialization() && v->explicitly() != Explicitly::Specialized)
+        entity.token = origin.watched().token;
+    (*storage.watch).uses(entity);
+    if (origin != used)
         (*storage.watch).uses(origin.watched());
 }
 
