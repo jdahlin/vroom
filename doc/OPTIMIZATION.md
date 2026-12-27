@@ -105,12 +105,11 @@ Most passes start here ("The passes" below).  Besides them:
 
 ### Inlining
 
-- **C**, in the walker, per call site.  At `-O1`: `static` and `inline`
-  functions of up to 40 AST nodes.  At `-O2`: a static function called once up
-  to 4000 nodes, other callees up to 150 nodes counting what they inline
-  themselves (600 when constant arguments fold them); a call in no loop takes a
-  callee of up to 40 only, unless it is declared `inline`.  An external function
-  of the unit is a candidate too, unless it is `weak` or `noinline`.
+- **C**, in the walker, per call site, from `-O1`: a static function called
+  once up to 4000 AST nodes, other callees up to 150 nodes counting what they
+  inline themselves (600 when constant arguments fold them), in a loop or not, as
+  clang.  An external function of the unit is a candidate too, unless it is
+  `weak` or `noinline`.
 - **C++**, on VIR (`vir/inline.cpp`, limits in
   `codegen/vir/build-attempt.cpp`); `PLAN-vir-inline.md` is the plan to do the
   same for C.  A callee too large as the front end built it is weighed again
