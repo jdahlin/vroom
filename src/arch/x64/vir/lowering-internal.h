@@ -106,6 +106,7 @@ struct X64VirContext {
         return_record; /* returns_in_body: the record in front of the X64OpReturn */
     uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
         setcc_record;
+    bool *edge_block_written; /* by vx_edge_blocks, of each edge */
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as
        the record carry_record with its flags (x64_vir_carry_follows); 0 none */
     uint32_t carry_value, carry_record;

@@ -126,22 +126,34 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
     return true;
 }
 
-/* the edge blocks asked for: a label, the edge's moves, a jump */
+/* the edge blocks asked for: a label, the edge's moves, a jump.  A block copied
+   in place of the jump may end in a branch that asks for the block of any
+   edge, an earlier one too: again until each asked for is written, once */
 static void vx_edge_blocks(X64VirContext *l)
 {
     const vir::AllocOut *o = l->allocation;
+    bool *written = l->edge_block_written;
+    bool more = true;
 
-    for (uint32_t g = 0; g < o->edge_count; g++)
-        if (l->edge_labels[g]) {
-            const vir::AllocEdge *edge = &o->edge[g];
+    while (more) {
+        more = false;
+        for (uint32_t g = 0; g < o->edge_count; g++)
+            if (l->edge_labels[g] && !written[g]) {
+                const vir::AllocEdge *edge = &o->edge[g];
 
-            virbuild_lower_edge_block(&l->drv, l->edge_labels[g], g);
-            l->edge_labels[g] = 0;
-            l->may_fall_through = false;
-            l->drv.mark_depth++; /* (a copy here marks nothing) */
-            x64_vir_goto_emit(l, edge->from, edge->to);
-            l->drv.mark_depth--;
-        }
+                more = written[g] = true;
+                virbuild_lower_edge_block(&l->drv, l->edge_labels[g], g);
+                l->may_fall_through = false;
+                l->drv.mark_depth++; /* (a copy here marks nothing) */
+                x64_vir_goto_emit(l, edge->from, edge->to);
+                l->drv.mark_depth--;
+            }
+    }
+    /* (what follows the prologue asks for its own) */
+    for (uint32_t g = 0; g < o->edge_count; g++) {
+        l->edge_labels[g] = 0;
+        written[g] = false;
+    }
 }
 
 /* the edge blocks of what runs in front of the save point stand in front of the prologue */
@@ -689,6 +701,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     context->lowering_edge_labels.assign(
         size_t{context->allocation.edge_count} + 1, 0);
     x64_vir_context.edge_labels = context->lowering_edge_labels.data();
+    context->lowering_edge_written.assign(
+        size_t{context->allocation.edge_count} + 1, false);
+    x64_vir_context.edge_block_written = context->lowering_edge_written.data();
     context->lowering_slots.resize_for_overwrite(f->slot_count + 1);
     x64_vir_context.slot = context->lowering_slots.data();
     context->lowering_spills.resize_for_overwrite(
