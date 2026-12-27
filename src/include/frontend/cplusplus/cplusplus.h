@@ -1140,6 +1140,8 @@ class SourceFiles
        one of those before a boundary, hidden from the unit until it
        includes them; else none */
     Optional<const char *> prefix_file(SourceLocation location) const;
+    /* pp::prefix_declared_in_scope */
+    void prefix_declared_in_scope(SourceLocation location) const;
     /* pp::prefix_section_at, pp::prefix_order */
     uint64_t prefix_section(SourceLocation location) const;
     uint64_t prefix_order(uint64_t section) const;

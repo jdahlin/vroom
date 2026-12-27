@@ -93,6 +93,7 @@ class SourceReader
     bool in_system_header(Location at) const;
     /* SourceFiles::prefix_file of `at` */
     Optional<const char *> prefix_file(TokenIndex at) const;
+    void prefix_declared_in_scope(TokenIndex at) const;
     /* SourceFiles::prefix_section of `at` */
     uint64_t prefix_section(TokenIndex at) const;
     /* SourceFiles::prefix_order */

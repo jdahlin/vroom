@@ -44,6 +44,10 @@
  *   rewritten   the same compiles, whose header is vbuild's own
  *   appearing   appearing-*.cpp with appearing.h, which asks __has_include of that file: there is none until the
  *               build writes it
+ *   linked      the same, with a symbolic link that leads to no file until then
+ *   quoted      quoted-*.cpp with quoted.h, whose commands name a target of the depfile by -MQ too
+ *   named       named-*.cpp with named.h, which has using-declarations of functions that are named and not
+ *               called, and a typedef that two files declare once, one of them in a namespace
  *   instantiated  instantiated-*.cpp with instantiated.h, a file of which instantiates a template explicitly
  *   packed, weakened, diagnosed   with a file that leaves a #pragma in effect: nothing is shared
  *   language    language-*.cpp compiled as C: nothing is shared, each is its own object
@@ -103,6 +107,8 @@ struct Build {
     bool chosen = false;  /* ... and vbuild chooses it */
     bool changed = false; /* the build rewrites changed-generated.h */
     bool appearing = false; /* ... and there is none before */
+    bool linked = false;    /* ... but a symbolic link to where it is made */
+    bool quoted = false;    /* -MQ beside -MT */
     char *directory = nullptr;
 };
 
@@ -124,6 +130,9 @@ void flags_of(const Build &build, const Unit &unit,
     flags->push_back(text_dup(build.directory));
     if (build.quiet)
         flags->push_back(text_dup("-w"));
+    if (build.quoted)
+        for (const char *flag : {"-MQ", "a #target"})
+            flags->push_back(text_dup(flag));
     if (build.chosen) {
         flags->push_back(text_dup("-I"));
         flags->push_back(text_format("%s-library", suite.fixtures));
@@ -237,6 +246,18 @@ char *report_of(const char *report, const char *output)
 bool write_generated(const Build &build, bool after)
 {
     char *generated = text_format("%s/changed-generated.h", build.directory);
+    if (build.linked) {
+        char *made = text_format("%s/made", build.directory);
+        char *to = text_format("%s/file.h", made);
+        bool there = port::tree_make(made);
+        remove(generated);
+        there = there && symlink(to, generated) == 0;
+        free(generated);
+        free(made);
+        generated = to;
+        if (!there)
+            return false;
+    }
     const char *text = "changed-first.h.in";
     if (after)
         text = "changed-second.h.in";
@@ -288,8 +309,8 @@ char *build_and_compare(Build &build, int jobs)
     }
     if (build.changed) {
         fprintf(f,
-                "rule rewrite\n  command = cp %s/changed-second.h.in "
-                "%s/changed-generated.h && touch $out\n",
+                "rule rewrite\n  command = cat %s/changed-second.h.in "
+                "> %s/changed-generated.h && touch $out\n",
                 suite.fixtures, build.directory);
         fprintf(f, "build %s/rewritten: rewrite ||%s\n", directory, before);
     }
@@ -301,10 +322,22 @@ char *build_and_compare(Build &build, int jobs)
         struct timespec pause = {.tv_sec = 0, .tv_nsec = 50 * 1000 * 1000};
         nanosleep(&pause, nullptr);
     }
+    const char *share = "";
+    if (build.chosen) {
+        /* (vbuild chooses headers when it is asked to) */
+        share = "--share-headers";
+        char *unasked = command_output(
+            text_format("cd '%s' && rm -rf .vbuild && '%s' -k 0 -j %d -d "
+                        "report=report.tsv >/dev/null 2>&1; "
+                        "tail -n +2 report.tsv | cut -f7 | grep -x shared",
+                        directory, suite.vbuild, jobs));
+        if (*unasked)
+            return text_dup("headers shared without --share-headers");
+    }
     char *command =
-        text_format("cd '%s' && rm -rf .vbuild && '%s' -k 0 -j %d -d "
+        text_format("cd '%s' && rm -rf .vbuild && '%s' %s -k 0 -j %d -d "
                     "report=report.tsv 2>&1",
-                    directory, suite.vbuild, jobs);
+                    directory, suite.vbuild, share, jobs);
     char *printed = command_output(command);
     char *report_path = text_format("%s/report.tsv", directory);
     size_t length = 0;
@@ -527,13 +560,22 @@ void run_units(Build *build)
 
 /* whose the -include file is (Named: the command's own), and whether the
    build writes a header of it meanwhile */
-enum class How { Named, Changed, Added, Rewritten, Appearing, Chosen };
+enum class How {
+    Named,
+    Quoted,
+    Changed,
+    Added,
+    Rewritten,
+    Appearing,
+    Linked,
+    Chosen
+};
 struct Kind {
     const char *tag;
     const char *fixtures;
     How how;
 };
-constexpr std::array<Kind, 20> kinds = {{
+constexpr std::array<Kind, 23> kinds = {{
     {.tag = "cxx-run", .fixtures = "", .how = How::Named},
     {.tag = "warn", .fixtures = "warn", .how = How::Named},
     {.tag = "dated", .fixtures = "dated", .how = How::Named},
@@ -541,6 +583,9 @@ constexpr std::array<Kind, 20> kinds = {{
     {.tag = "changed", .fixtures = "changed", .how = How::Changed},
     {.tag = "rewritten", .fixtures = "rewritten", .how = How::Rewritten},
     {.tag = "appearing", .fixtures = "appearing", .how = How::Appearing},
+    {.tag = "linked", .fixtures = "appearing", .how = How::Linked},
+    {.tag = "quoted", .fixtures = "quoted", .how = How::Quoted},
+    {.tag = "named", .fixtures = "named", .how = How::Added},
     {.tag = "added", .fixtures = "added", .how = How::Added},
     {.tag = "emitted", .fixtures = "emitted", .how = How::Added},
     {.tag = "ordered", .fixtures = "ordered", .how = How::Added},
@@ -567,11 +612,14 @@ char *judge_build(void *, const Instance &instance)
     const Kind *kind = kinds.data();
     while (strcmp(kind->tag, build.tag))
         kind++;
-    build.appearing = kind->how == How::Appearing;
+    build.linked = kind->how == How::Linked;
+    build.appearing = kind->how == How::Appearing || build.linked;
+    build.quoted = kind->how == How::Quoted;
     build.changed = kind->how == How::Changed || kind->how == How::Rewritten ||
                     build.appearing;
     build.chosen = kind->how == How::Chosen;
-    build.added = kind->how != How::Named && kind->how != How::Changed;
+    build.added =
+        kind->how != How::Named && kind->how != How::Changed && !build.quoted;
     if (run) {
         build.quiet = true;
         run_units(&build);

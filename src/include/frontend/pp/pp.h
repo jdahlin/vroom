@@ -177,6 +177,9 @@ bool prefix_hides(const Context *p);
 void prefix_file_names(const Context *p, common::vector<const char *> *names);
 /* a #pragma push_macro or diagnostic, not undone, is in effect here */
 bool pragmas_in_effect(const Context *p);
+/* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
+   macro is the one another file declares it by, the name is not that one's */
+void prefix_declared_in_scope(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown

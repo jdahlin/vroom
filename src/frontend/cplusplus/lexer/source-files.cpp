@@ -438,6 +438,12 @@ SourceLocation SourceFiles::c_location(SourceLocation location) const
     return e->c_origin + (location - e->base);
 }
 
+void SourceFiles::prefix_declared_in_scope(SourceLocation location) const
+{
+    if (c_preprocessor)
+        pp::prefix_declared_in_scope(&*c_preprocessor, c_location(location));
+}
+
 Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
 {
     if (!c_preprocessor)

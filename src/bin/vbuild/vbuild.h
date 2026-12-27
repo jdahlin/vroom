@@ -207,7 +207,10 @@ struct Options {
     bool verbose = false;
     bool explain = false;
     bool silent_no_work = false; // the manifest's own update
-    std::string report;          // -d report: per-edge time and memory, as TSV
+    // choose headers for compiles that name no -include file to share
+    // (prefix_to_choose); an edge's `vbuild_prefix = none` is left out
+    bool share_headers = false;
+    std::string report; // -d report: per-edge time and memory, as TSV
 };
 
 // The prerequisites of a depfile (build.cpp).

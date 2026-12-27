@@ -47,8 +47,23 @@ void OverloadedAddress::explicit_arguments(Expression set,
             out->append(argument);
 }
 
+void OverloadedAddress::none_chosen(Expression set)
+{
+    if (!context.watch())
+        return;
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        Declaration d = set.overload(i);
+        context.uses(d);
+        context.uses_brought(d);
+    }
+}
+
 Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
 {
+    Declaration entry = f;
+    if (auto made = f.specialization())
+        entry = made->of();
+    context.uses_brought(entry);
     /* [namespace.std]/6: "the behavior of a C++ program is unspecified
        (possibly ill-formed) if it explicitly or implicitly attempts to form a
        pointer to F"; [impl.clang]: ill-formed for those whose calls are no
@@ -175,8 +190,10 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
     }
     auto found =
         ConstraintOrder(context).most_constrained({left.data(), left.size()});
-    if (!found && !left.empty())
+    if (!found && !left.empty()) {
+        none_chosen(set);
         return Result();
+    }
     if (found) {
         auto made = named(set, *found);
         if (!made)
@@ -213,8 +230,10 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
         if (compatible(*type, wanted->type()))
             selected.append(**made);
     }
-    if (selected.empty())
+    if (selected.empty()) {
+        none_chosen(set);
         return Result();
+    }
     /* /5: "Any given function template specialization F1 is eliminated if
        the set contains a second function template specialization whose
        function template is more specialized than the function template of
@@ -232,8 +251,10 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
     for (uint32_t i = 0; i < selected.size(); i++)
         if (i != best && !templates.more_specialized(
                              selected[best].specialization()->of(),
-                             selected[i].specialization()->of(), count))
+                             selected[i].specialization()->of(), count)) {
+            none_chosen(set);
             return Result();
+        }
     auto made = named(set, selected[best]);
     if (!made)
         return made.failure();
@@ -427,6 +448,7 @@ Analysed<Expression> OverloadedAddress::with_address(Location at,
 
 Failed OverloadedAddress::unresolved(Expression set)
 {
+    none_chosen(set);
     Failed failed = context.ill_formed(set.where(), "over.over",
                                        "reference to overloaded function "
                                        "could not be resolved; did you mean "

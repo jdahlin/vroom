@@ -430,7 +430,12 @@ struct PrefixDeclaredOnce {
     uint32_t id;
     uint64_t text; /* the group's tokens, hashed: the same in each file */
     const pp::Macro *macro;
-    bool otherwise; /* X is also defined or undefined elsewhere */
+    bool otherwise; /* X is also defined or undefined elsewhere, or a group
+                       is not at file scope (prefix_declared_in_scope) */
+};
+/* a PrefixDeclaredOnce's group in one file, by location */
+struct PrefixOnceGroup {
+    uint32_t once, from, to;
 };
 /* a record defined a macro (or undefined it: null), after `step` of its
    #include lines; a record's are a list, the last first */
@@ -464,6 +469,7 @@ struct PrefixState {
        kind (PrefixMacroRead::defines_only); 0: none */
     uint32_t condition_defines;
     pp::PermanentVector<pp::PrefixDeclaredOnce> declared_once;
+    pp::PermanentVector<pp::PrefixOnceGroup> once_groups;
     /* X while the condition of its #ifndef is evaluated, and until its
        group's #define; 0: none */
     uint32_t condition_declares, group_declares;

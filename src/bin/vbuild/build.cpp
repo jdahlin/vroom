@@ -732,10 +732,9 @@ struct Builder {
             std::vector<std::string> words;
             std::string cwd, key;
             SharedJob job;
-            // (no file named: vbuild's to choose, unless the manifest says
-            // `vbuild_prefix = none`)
             std::string prefix = added_prefix(e);
-            if (prefix.empty() && e->get("vbuild_prefix") != "none")
+            if (prefix.empty() && opts.share_headers &&
+                e->get("vbuild_prefix") != "none")
                 prefix = prefix_to_choose;
             if (compile_argv(e, &words, &cwd) &&
                 shared_compile_key(words, cwd, sources_of(e), prefix, &key,

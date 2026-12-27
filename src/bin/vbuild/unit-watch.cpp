@@ -13,12 +13,11 @@
 //    not that of the added file
 #include "unit-watch.h"
 
-#include "common/hash.h"
+#include "common/hash-table.h"
 
 #include <algorithm>
+#include <bit>
 #include <tuple>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace vbuild
@@ -31,6 +30,35 @@ using cplusplus::PrefixEntity;
 using cplusplus::PrefixFact;
 
 constexpr uint32_t no_token = UINT32_MAX;
+
+// Lists by a key: most keys have none, so what is asked of each is one probe
+template <typename Key, typename T> class ListsByKey
+{
+  public:
+    // (moves the lists: one found before is gone)
+    std::vector<T> &operator[](Key key)
+    {
+        auto [at, added] = index.try_emplace(key, uint32_t(lists.size()));
+        if (added)
+            lists.emplace_back();
+        return lists[at->second];
+    }
+    const std::vector<T> *find(Key key) const
+    {
+        auto at = index.find(key);
+        if (at == index.end())
+            return nullptr;
+        return &lists[at->second];
+    }
+    bool contains(Key key) const
+    {
+        return index.contains(key);
+    }
+
+  private:
+    common::unordered_map<Key, uint32_t> index;
+    std::vector<std::vector<T>> lists;
+};
 
 const char *fact_name(PrefixFact fact)
 {
@@ -60,7 +88,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     void tell(PrefixFact fact, const char *path, uint32_t position) override
     {
         if (fact == PrefixFact::Reached)
-            reached.emplace(path, position);
+            reached.try_emplace(path, position);
         else
             missed(fact_name(fact), path);
     }
@@ -75,12 +103,12 @@ class UnitWatch final : public cplusplus::PrefixWatch
         leading = count;
         within = no_token;
         // (of what a file asks again, the first time is the one to hold)
-        std::unordered_map<const char *, Questions> known;
+        common::unordered_set<AskedBy> known;
         for (const Declared &d : declared) {
             const char *path = text->file(d.end);
             for (const Question &q : d.asked)
                 if (path && !is_beside(q, path) &&
-                    known[path].insert(q.key()).second)
+                    known.insert({q.key(), path}).second)
                     leaning[path].push_back({d.end, q});
         }
         // (`declared` is left: a child's allocations would go where it was,
@@ -89,8 +117,12 @@ class UnitWatch final : public cplusplus::PrefixWatch
         // (`first` - 1 is still the added file's end, and will be the unit's)
         const uint32_t count_added = first - 1;
         sections.reserve(count_added);
-        for (uint32_t token = 0; token < count_added; token++)
-            sections.push_back(text->section(token));
+        for (uint32_t token = 0; token < count_added; token++) {
+            const uint64_t of = text->section(token);
+            if (stretches.empty() || stretches.back() != of)
+                stretches.push_back(of);
+            sections.push_back(uint32_t(stretches.size()) - 1);
+        }
     }
 
     void analyses(uint32_t token) override
@@ -100,7 +132,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
             return;
         if (!declared.empty())
             declared.back().end = token - 1;
-        declared.push_back({.end = token, .asked = {}, .known = {}});
+        declared.push_back({.end = token, .asked = {}});
+        known_here.clear();
     }
 
     void lowers(uint32_t count, uint32_t *order) override
@@ -109,10 +142,9 @@ class UnitWatch final : public cplusplus::PrefixWatch
         // (as the unit reaches the files: an answer is mostly checked first
         // where it is first used, and then not again)
         std::vector<std::pair<Place, const Leaning *>> files;
-        for (const auto &[path, position] : reached)
-            if (auto found = leaning.find(path); found != leaning.end())
-                files.push_back(
-                    {place(found->second.front().first), &found->second});
+        for (const auto &file : reached)
+            if (const Leaning *found = leaning.find(file.first))
+                files.push_back({place(found->front().first), found});
         std::sort(files.begin(), files.end());
         for (const auto &[first, asked] : files)
             for (const auto &[at, question] : *asked)
@@ -180,10 +212,12 @@ class UnitWatch final : public cplusplus::PrefixWatch
 
     void ends(uint64_t lookup, Entities at, Entities hidden) override
     {
-        ended[lookup] = {{at.begin(), at.end()},
-                         {hidden.begin(), hidden.end()}};
-        for (const Asked &asked : asked_end[lookup])
-            check_end(ended[lookup], asked);
+        const Ended now = {{at.begin(), at.end()},
+                           {hidden.begin(), hidden.end()}};
+        ended[lookup].assign(1, now);
+        if (auto asked = asked_end.find(lookup))
+            for (const Asked &a : *asked)
+                check_end(now, a);
     }
 
     void uses_defined(PrefixEntity class_, PrefixEntity from) override
@@ -211,14 +245,16 @@ class UnitWatch final : public cplusplus::PrefixWatch
         if (kept == UINT64_MAX || ended.asked.empty())
             return;
         std::vector<Question> &behind = answers[kept];
-        Questions known;
+        known_behind.clear();
         for (const Question &q : ended.asked)
-            if (known.insert(q.key()).second)
+            if (known_behind.insert(q.key()).second)
                 behind.push_back(q);
         // (used before it was made)
-        if (auto used = checked.find(kept); used != checked.end())
+        if (auto used = checked.find(kept); used != checked.end()) {
+            const Place place_used = used->second.place();
             for (const Question &q : ended.asked)
-                check(q, used->second);
+                check(q, place_used);
+        }
     }
 
     void uses_answer(uint64_t kept) override
@@ -296,6 +332,15 @@ class UnitWatch final : public cplusplus::PrefixWatch
     // where the unit has something: when it reaches it, then the token
     using Place = std::pair<uint64_t, uint32_t>;
     using Placed = std::pair<Place, uint32_t>;
+    // a Place in a table (whose entries are copied as bytes)
+    struct Limit {
+        uint64_t when;
+        uint32_t token;
+        Place place() const
+        {
+            return {when, token};
+        }
+    };
     // The declarations a lookup ends at, and those it then does not find
     struct Ended {
         std::vector<PrefixEntity> at;
@@ -326,12 +371,9 @@ class UnitWatch final : public cplusplus::PrefixWatch
             uint64_t what;
             uint64_t candidate;
             bool operator==(const Key &) const = default;
-        };
-        struct KeyHash {
-            size_t operator()(const Key &key) const
+            uint64_t hashed() const
             {
-                return common::hash_combine(common::hash_u64(key.what),
-                                            key.candidate);
+                return common::hash_combine(common::hash_u64(what), candidate);
             }
         };
         Key key() const
@@ -342,7 +384,18 @@ class UnitWatch final : public cplusplus::PrefixWatch
             return {what << 3 | kind, candidate.number};
         }
     };
-    using Questions = std::unordered_set<Question::Key, Question::KeyHash>;
+    using Questions = common::unordered_set<Question::Key>;
+    // ... of the file at a path
+    struct AskedBy {
+        Question::Key key;
+        const char *path;
+        bool operator==(const AskedBy &) const = default;
+        uint64_t hashed() const
+        {
+            return common::hash_combine(common::hash_u64(key.hashed()),
+                                        std::bit_cast<uintptr_t>(path));
+        }
+    };
     // a file's questions, each with the token it was asked before
     using Leaning = std::vector<std::pair<uint32_t, Question>>;
     // An answer in the making, or a candidate being judged
@@ -355,7 +408,6 @@ class UnitWatch final : public cplusplus::PrefixWatch
     struct Declared {
         uint32_t end; // its last token
         std::vector<Question> asked;
-        Questions known;
     };
 
     void ask(Question q)
@@ -385,7 +437,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
             if (settled.insert(q.key()).second)
                 check(q, now);
         } else if (within != no_token && !declared.empty() &&
-                   declared.back().known.insert(q.key()).second) {
+                   known_here.insert(q.key()).second) {
             declared.back().asked.push_back(q);
         }
     }
@@ -408,8 +460,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
                 asked.limit = std::min(limit, place(from));
             const uint64_t lookup = uint32_t(q.of.number);
             asked_end[lookup].push_back(asked);
-            if (auto found = ended.find(lookup); found != ended.end())
-                check_end(found->second, asked);
+            if (auto found = ended.find(lookup))
+                check_end(found->back(), asked);
             return;
         }
         if (q.kind == Question::Uses) {
@@ -427,18 +479,19 @@ class UnitWatch final : public cplusplus::PrefixWatch
                 missed("depends-on", text->file(written));
         if (q.kind == Question::Text)
             return;
-        auto [at, first] = checked.try_emplace(q.of.number, limit);
+        auto [at, first] = checked.try_emplace(
+            q.of.number, {.when = limit.first, .token = limit.second});
         if (!first) {
-            if (at->second <= limit)
+            if (at->second.place() <= limit)
                 return;
-            at->second = limit;
+            at->second = {.when = limit.first, .token = limit.second};
         }
         auto behind = answers.find(q.of.number);
-        if (behind == answers.end())
+        if (!behind)
             return;
-        // (by index: checking makes no answer, but reads this one's)
-        for (size_t i = 0; i < behind->second.size(); i++)
-            check(behind->second[i], limit);
+        // (checking makes no answer)
+        for (const Question &asked : *behind)
+            check(asked, limit);
     }
 
     // An entity several files declare (a typedef of <stdarg.h> and of
@@ -448,8 +501,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
     {
         if (entity.number >= leading || is_before(entity.token, limit))
             return true;
-        if (auto named = again.find(entity.number); named != again.end())
-            for (const Named &n : named->second)
+        if (auto named = again.find(entity.number))
+            for (const Named &n : *named)
                 if (section(n.token) == UINT64_MAX ||
                     (n.how != Again::Defines && is_before(n.token, limit)))
                     return true;
@@ -478,9 +531,9 @@ class UnitWatch final : public cplusplus::PrefixWatch
     uint32_t altered_by(uint64_t number, Place limit) const
     {
         auto found = alterations.find(number);
-        if (found == alterations.end())
+        if (!found)
             return no_token;
-        for (uint32_t token : found->second)
+        for (uint32_t token : *found)
             if (!is_before(token, limit) &&
                 (place(token).first == UINT64_MAX || token < limit.second))
                 return token;
@@ -500,8 +553,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
     uint32_t defined_at(PrefixEntity class_) const
     {
         uint32_t at = class_.token;
-        if (auto named = again.find(class_.number); named != again.end())
-            for (const Named &n : named->second)
+        if (auto named = again.find(class_.number))
+            for (const Named &n : *named)
                 if (n.how == Again::Defines)
                     at = n.token;
         return at;
@@ -525,7 +578,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     {
         if (token >= sections.size())
             return UINT64_MAX;
-        return sections[token];
+        return stretches[sections[token]];
     }
 
     Place place(uint32_t token) const
@@ -557,8 +610,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
         if (entity.token == no_token || place(entity.token).first != UINT64_MAX)
             return true;
         if (is_renamed(entity.number))
-            if (auto named = again.find(entity.number); named != again.end())
-                for (const Named &n : named->second)
+            if (auto named = again.find(entity.number))
+                for (const Named &n : *named)
                     if (place(n.token).first != UINT64_MAX)
                         return true;
         return false;
@@ -572,8 +625,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
             return first;
         if (made_visible.contains(entity.number))
             first = place(no_token);
-        if (auto named = again.find(entity.number); named != again.end())
-            for (const Named &n : named->second)
+        if (auto named = again.find(entity.number))
+            for (const Named &n : *named)
                 if (n.how != Again::Befriends)
                     first = std::min(first, place(n.token));
         return first;
@@ -590,33 +643,37 @@ class UnitWatch final : public cplusplus::PrefixWatch
     void (*missed)(const char *why, const char *what);
     const cplusplus::PrefixText *text = nullptr;
     uint64_t leading = 0;
-    // PrefixText::section of each token before the unit's
-    std::vector<uint64_t> sections;
+    // the PrefixText::section of each token before the unit's: which of the
+    // stretches of one section it is in
+    std::vector<uint32_t> sections;
+    std::vector<uint64_t> stretches;
     uint32_t within = no_token;
     uint32_t asides = 0;
     bool lowering = false;
     // the files of the added one the unit has reached (by the compiler's
     // string for each), and the token of the unit each was reached before
-    std::unordered_map<const char *, uint32_t> reached;
-    std::unordered_map<uint64_t, std::vector<Named>> again;
-    std::unordered_map<uint64_t, std::vector<uint32_t>> alterations;
+    common::unordered_map<const char *, uint32_t> reached;
+    ListsByKey<uint64_t, Named> again;
+    ListsByKey<uint64_t, uint32_t> alterations;
     // the lookups that would go on to find something else, each with what
     // ends it; and where each was asked of, first, with the token it found
-    std::unordered_map<uint64_t, Ended> ended;
-    std::unordered_map<uint64_t, std::vector<Asked>> asked_end;
-    std::unordered_set<uint64_t> made_visible;
+    ListsByKey<uint64_t, Ended> ended; // (the last is the one)
+    ListsByKey<uint64_t, Asked> asked_end;
+    common::unordered_set<uint64_t> made_visible;
     std::vector<bool> renamed; // by number: in one of the two
     std::vector<Asker> open;
     std::vector<Declared> declared;
+    // of the last declared; and of an answer that ends
+    Questions known_here, known_behind;
     // by the file that leans on others
-    std::unordered_map<const char *, Leaning> leaning;
+    ListsByKey<const char *, Leaning::value_type> leaning;
     // by what the analysis keeps, what is behind it; and where the unit has
     // used it
-    std::unordered_map<uint64_t, std::vector<Question>> answers;
-    std::unordered_map<uint64_t, Place> checked;
+    ListsByKey<uint64_t, Question> answers;
+    common::unordered_map<uint64_t, Limit> checked;
     Questions settled; // the unit's questions, by key
     // the lookups whose answer the unit has; and those it adds to
-    std::unordered_set<uint32_t> found_by_unit, found_since;
+    common::unordered_set<uint32_t> found_by_unit, found_since;
     std::vector<uint32_t> explicit_at;
 };
 

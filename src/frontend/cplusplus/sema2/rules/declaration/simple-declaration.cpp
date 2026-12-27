@@ -377,6 +377,9 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
                                     Type type, AliasAlignment alias)
 {
     Name name = context.name(id);
+    if (context.watch() && !context.scope().is_global()) [[unlikely]]
+        context.prefix_declared_in_scope(
+            TokenIndex(context.location(id).token_number()));
     auto previous = context.scope().find(name);
     if (!previous) {
         /* [dcl.typedef]/9: "If the typedef declaration defines an unnamed

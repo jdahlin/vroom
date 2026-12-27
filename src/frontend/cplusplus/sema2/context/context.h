@@ -985,6 +985,9 @@ class Context : public Diagnostics
     }
     void tell_use(Declaration used) const;
     void uses(const LookupResult &found) const;
+    /* the function was named in no call: on the using-declarations that
+       brought it among others (brought) */
+    void uses_brought(Declaration named) const;
     /* ... on the parameter having its default argument, which the
        declaration that gives it may not have been the first to declare */
     void uses_default(const TemplateParameter &parameter) const
@@ -1060,6 +1063,14 @@ class Context : public Diagnostics
     }
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
+    /* (storage.watch) a function, or a function template, that a lookup
+       found by a using-declaration, and that one */
+    struct Brought {
+        DeclarationIndex function;
+        DeclarationIndex by;
+    };
+    mutable OwnedArray<Brought> brought;
+    mutable IndexSet<DeclarationIndex> brought_by;
     OwnedArray<Hiding> hidings;
     unordered_map<Hiding, uint32_t> hiding_numbers;
     bool may_take(Function function, const Hiding &by) const;

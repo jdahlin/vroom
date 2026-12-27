@@ -1210,8 +1210,27 @@ static bool prefix_declares_once(pp::Context *p, const pp::PpContext *c,
     } else if (found->otherwise || found->text != text) {
         return false;
     }
+    uint32_t once = 0;
+    while (s->declared_once[once].id != name->id)
+        once++;
+    const pp::DirectiveSpan *end = &c->skeleton->directives[d->next_in_group];
+    s->once_groups.push_back(
+        {.once = once,
+         .from = c->location + c->lexed_tokens[d->hash_token].off,
+         .to = c->location + c->lexed_tokens[end->hash_token].off});
     s->condition_declares = s->group_declares = name->id;
     return true;
+}
+
+void prefix_declared_in_scope(const pp::Context *p, uint32_t loc)
+{
+    pp::PrefixState *s = p->prefix;
+
+    if (!s || s->hiding)
+        return;
+    for (const pp::PrefixOnceGroup &group : s->once_groups)
+        if (loc >= group.from && loc < group.to)
+            s->declared_once[group.once].otherwise = true;
 }
 
 VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
@@ -1308,6 +1327,7 @@ void prefix_track(pp::Context *p)
     p->prefix->reads = decltype(p->prefix->reads)(permanent);
     p->prefix->orders = decltype(p->prefix->orders)(permanent);
     p->prefix->declared_once = decltype(p->prefix->declared_once)(permanent);
+    p->prefix->once_groups = decltype(p->prefix->once_groups)(permanent);
     p->prefix->read_start = decltype(p->prefix->read_start)(permanent);
     p->prefix->read = decltype(p->prefix->read)(permanent);
 }

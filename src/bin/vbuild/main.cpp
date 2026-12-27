@@ -32,6 +32,9 @@ static void usage()
         "  -v             show all command lines while building\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
+        "  --share-headers\n"
+        "                 analyse headers that many C++ files include once "
+        "for all of them\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
         "clean, restat, cleandead\n");
 }
@@ -253,6 +256,8 @@ int main(int argc, char **argv)
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
         } else if (a == "--quiet") {
+        } else if (a == "--share-headers") {
+            opts.share_headers = true;
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");
             if (mode == "explain") {

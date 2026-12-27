@@ -26,7 +26,6 @@
 #include "port/file.h"
 
 #include <fcntl.h>
-#include <malloc.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/mman.h>
@@ -37,6 +36,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -87,7 +87,12 @@ struct AbsentFrom {
     // changed unseen since
     bool is_settled = false;
     struct timespec modified = {};
+    dev_t device = 0;
+    ino_t inode = 0;
     std::vector<std::string> paths = {};
+    // those of the paths that are symbolic links to nothing: a file made
+    // where one leads to changes no time here
+    std::vector<std::string> links = {};
 };
 
 struct Server {
@@ -178,7 +183,7 @@ bool is_there(const std::string &path)
 
 // Nothing was made at a path where the analysis found no file, or in a
 // directory it found missing.  A name is looked for again only when its
-// directory was written to since
+// directory was written to since, or when it is a link
 bool still_absent()
 {
     for (AbsentFrom &from : server.absent) {
@@ -186,18 +191,31 @@ bool still_absent()
         bool is_directory = stat(from.directory.c_str(), &st) == 0;
         if (is_directory != from.is_directory)
             return false;
-        if (!is_directory ||
-            (from.is_settled && st.st_mtim.tv_sec == from.modified.tv_sec &&
-             st.st_mtim.tv_nsec == from.modified.tv_nsec))
+        if (!is_directory)
             continue;
+        if (from.is_settled && st.st_dev == from.device &&
+            st.st_ino == from.inode &&
+            st.st_mtim.tv_sec == from.modified.tv_sec &&
+            st.st_mtim.tv_nsec == from.modified.tv_nsec) {
+            for (const std::string &path : from.links)
+                if (is_there(path))
+                    return false;
+            continue;
+        }
         struct timespec now;
         clock_gettime(CLOCK_REALTIME_COARSE, &now);
         from.modified = st.st_mtim;
+        from.device = st.st_dev;
+        from.inode = st.st_ino;
+        from.links.clear();
         // (made in the tick of the clock that it is: another file may be)
         from.is_settled = before(st.st_mtim, now);
-        for (const std::string &path : from.paths)
+        for (const std::string &path : from.paths) {
             if (is_there(path))
                 return false;
+            if (lstat(path.c_str(), &st) == 0)
+                from.links.push_back(path);
+        }
     }
     return true;
 }
@@ -258,7 +276,8 @@ struct Request {
 
 constexpr size_t request_names = 5;
 
-bool receive(Request *request)
+// waits: for one; otherwise none when none is there
+bool receive(Request *request, bool waits)
 {
     static char text[1 << 16];
     union {
@@ -271,9 +290,12 @@ bool receive(Request *request)
     message.msg_iovlen = 1;
     message.msg_control = control.bytes;
     message.msg_controllen = sizeof control.bytes;
+    int flags = 0;
+    if (!waits)
+        flags = MSG_DONTWAIT;
     ssize_t n;
     do {
-        n = recvmsg(0, &message, 0);
+        n = recvmsg(0, &message, flags);
     } while (n < 0 && errno == EINTR);
     if (n <= 0)
         return false;
@@ -376,34 +398,6 @@ static void tell_lines_in_error()
         (void)!send(0, &lines, sizeof lines, MSG_NOSIGNAL);
 }
 
-// What the server freed is taken from the heap's lists and kept: a child's
-// malloc would hand it out, and copy a page of the server's for each small
-// piece.  A child then has its own from the heap's end, side by side
-void take_free_memory()
-{
-    // (larger ones first: what is left of a piece is a smaller one.  From
-    // 1 KiB down each size malloc has a list for)
-    size_t size = size_t(1) << 20;
-    while (size >= 16) {
-        const char *end = static_cast<const char *>(sbrk(0));
-        size_t room = mallinfo2().keepcost;
-        for (;;) {
-            // (written to: a compiler may leave out a malloc of no use)
-            volatile char *at = static_cast<char *>(std::malloc(size));
-            if (!at)
-                return;
-            *at = 0;
-            // (none left of the size: it is from the end, or mapped)
-            if (at + room >= end)
-                break;
-        }
-        if (size > 1024)
-            size /= 2;
-        else
-            size -= 16;
-    }
-}
-
 // driver::Environment::cxx_boundary.  In the server it returns never; in a
 // child, once, with the job's names
 void at_boundary(void *, driver::BoundaryFiles *files)
@@ -434,23 +428,36 @@ void at_boundary(void *, driver::BoundaryFiles *files)
     std::fflush(nullptr);
     // (what each child would do again, and copy pages for)
     cc::tables_ready();
-    take_free_memory();
     struct sigaction reap = {};
     reap.sa_handler = SIG_IGN;
     reap.sa_flags = SA_NOCLDWAIT;
     sigaction(SIGCHLD, &reap, nullptr);
     for (;;) {
-        Request request;
-        if (!receive(&request) || !files_unchanged() || !still_absent())
+        // (the files are looked at after the requests came, so once for all
+        // that wait: a thousand calls, as long as a fork)
+        std::vector<Request> waiting(1);
+        if (!receive(&waiting.back(), true))
             _exit(0);
-        (void)port::file_write_all(request.record, "F", 1);
-        pid_t child = fork();
-        if (child == 0) {
-            become_job(request, files);
-            return;
+        for (Request next; receive(&next, false); next = {})
+            waiting.push_back(std::move(next));
+        if (!files_unchanged() || !still_absent())
+            _exit(0);
+        for (size_t i = 0; i < waiting.size(); i++) {
+            Request &request = waiting[i];
+            (void)port::file_write_all(request.record, "F", 1);
+            pid_t child = fork();
+            if (child == 0) {
+                // (another job's output ends when all that write to it have)
+                for (size_t j = i + 1; j < waiting.size(); j++) {
+                    close(waiting[j].output);
+                    close(waiting[j].record);
+                }
+                become_job(request, files);
+                return;
+            }
+            close(request.output);
+            close(request.record);
         }
-        close(request.output);
-        close(request.record);
     }
 }
 
@@ -591,6 +598,7 @@ bool shared_compile_key(const std::vector<std::string> &argv,
         defines_from(argv, job);
     size_t mains = 0;
     std::string defined, value;
+    std::array<char, 4096> target = {};
     for (size_t i = 0; i < argv.size(); i++) {
         const std::string &word = argv[i];
         if (!word.empty() && word[0] == '@')
@@ -600,8 +608,6 @@ bool shared_compile_key(const std::vector<std::string> &argv,
             name = &job->output;
         else if (word == "-MF")
             name = &job->depfile;
-        else if (word == "-MT")
-            name = &job->depfile_target;
         if (name) {
             if (i + 1 >= argv.size() || !name->empty())
                 return false;
@@ -609,6 +615,17 @@ bool shared_compile_key(const std::vector<std::string> &argv,
             *key += '\0' + word;
             continue;
         }
+        if (word == "-MT" || word == "-MQ") {
+            if (i + 1 >= argv.size())
+                return false;
+            driver::depfile_target_add(target.data(), target.size(),
+                                       argv[++i].c_str(), word == "-MQ");
+            *key += '\0' + word;
+            continue;
+        }
+        // (a name for the depfile, or its target, may be in these)
+        if (word == "-Xpreprocessor" || word.rfind("-Wp,-M", 0) == 0)
+            return false;
         if (word.rfind("-D", 0) == 0 && define_of(word, &defined, &value) &&
             job->defines.contains(defined))
             continue;
@@ -634,6 +651,7 @@ bool shared_compile_key(const std::vector<std::string> &argv,
     // (the driver names a depfile after the output, before the boundary)
     if (depends && job->depfile.empty())
         return false;
+    job->depfile_target = target.data();
     // -MT's default: the output
     if (job->depfile_target.empty())
         job->depfile_target = job->output;

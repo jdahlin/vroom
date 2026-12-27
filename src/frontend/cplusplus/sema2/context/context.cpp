@@ -387,9 +387,22 @@ void Context::lowering_begins()
 
 /* [basic.lookup]: what a lookup finds the unit's declarations depend on,
    but for functions, of which the one called is told (append); a
-   using-declaration that brings one, too */
+   using-declaration that brings one, too (of a function named in no call:
+   uses_brought) */
 void Context::uses(const LookupResult &found) const
 {
+    if (!storage.watch)
+        return;
+    for (auto it = found.begin(); it != found.end(); ++it) {
+        if (!it.entry().is_using())
+            continue;
+        const DeclarationIndex by = it.entry().introduction().index();
+        if (!brought_by.contains(by))
+            brought.append({.function = (*it).index(), .by = by});
+    }
+    for (auto it = found.begin(); it != found.end(); ++it)
+        if (it.entry().is_using())
+            (void)brought_by.insert(it.entry().introduction().index());
     if (instantiation_depth)
         return;
     for (auto it = found.begin(); it != found.end(); ++it) {
@@ -404,6 +417,15 @@ void Context::uses(const LookupResult &found) const
             uses(it.entry().introduction());
         uses(d);
     }
+}
+
+void Context::uses_brought(Declaration named) const
+{
+    if (!storage.watch)
+        return;
+    for (const Brought &entry : brought)
+        if (entry.function == named.index())
+            uses(declaration(entry.by));
 }
 
 bool Context::may_convert(Class from) const

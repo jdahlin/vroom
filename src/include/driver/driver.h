@@ -80,6 +80,10 @@ struct Environment {
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);
+/* the target of an -MT, or of an -MQ (quoted), behind those already in
+   `targets`, as a job's own command line has them */
+void depfile_target_add(char *targets, size_t size, const char *target,
+                        bool quoted);
 /* off: the jobs of this process read no file ahead on threads of their own,
    so that a job with no thread stays so (a process that forks in
    Environment::cxx_boundary); on, the default, also after it was off */
