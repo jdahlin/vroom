@@ -65,6 +65,16 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: an lvalue of `std::nullptr_t` that is read is not evaluated
+- **Symptom**: with `std::nullptr_t &f();`, neither `int *p = f();`, `f() == nullptr` nor `std::nullptr_t x = f();` called `f`; an
+  exception it throws was lost.  All levels and targets.  `constexpr int *p = f();` was accepted.
+- **Reduced**: `cxx/run/conv.lval-nullptr-glvalue-evaluated.cpp`; found by Boost.JSON's value and value_to tests.
+- **Root cause**: the evaluator gave the null value of any glvalue of the type, constant or not, and code is made of what has a value.
+- **Why nothing caught it**: the tests converted calls that return `std::nullptr_t` by value.
+- **Fix and test**: the glvalue is evaluated first, its object not read; the test fails before.
+- **Class**: a value known from the type alone, the operand's effects forgotten.
+- **Structure**: a value the evaluator gives has evaluated every operand.
+
 ### 2026-12-27 C++: an address through a narrower integer keeps all its bits in static data
 - **Symptom**: `long w = (long)(unsigned)(intptr_t)&g;` at namespace scope held the whole address.  All levels and targets.
   Beside it, `const void *p = (const void *)(intptr_t)&f;` was initialized by code: a weak one exported by a program and by a

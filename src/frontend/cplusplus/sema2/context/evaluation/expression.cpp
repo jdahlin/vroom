@@ -33,11 +33,13 @@ Evaluated Evaluator::read(Expression glvalue)
     if (glvalue.kind() == ExpressionKind::Name)
         if (Evaluated local = local_value(glvalue))
             return local;
-    if (glvalue.type().fundamental_type() == FundamentalType::StdNullptrT)
-        return value(0);
     Evaluated object = locate(glvalue);
     if (!object)
         return object;
+    /* [conv.lval]/3.1: "the result is a null pointer constant", the object
+       not read; its glvalue is evaluated */
+    if (glvalue.type().fundamental_type() == FundamentalType::StdNullptrT)
+        return value(0);
     return load(glvalue, object.address());
 }
 
