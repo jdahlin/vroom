@@ -1,0 +1,14 @@
+{
+  "name": "fast-float-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of fast_float, number parsing in C++ headers: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/fastfloat/fast_float",
+  "license": "Apache-2.0 OR BSL-1.0 OR MIT",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

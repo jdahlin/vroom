@@ -932,7 +932,8 @@ bool blend_by_lanes(Operators &operators, uint32_t q)
 
     if (in.op != vir::Op::X86Dot ||
         !(in.flags &
-          (vir::VirInsnFlagDotMaskBlendPs | vir::VirInsnFlagDotMaskBlendD)))
+          (vir::VirInsnFlagDotMaskBlendPs | vir::VirInsnFlagDotMaskBlendD)) ||
+        (in.flags & vir::VirInsnFlagDotLanes))
         return false;
     uint32_t mask = in.c;
     while (true) {

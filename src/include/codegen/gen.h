@@ -494,6 +494,10 @@ class FunctionBuilder
        lanes it leaves out are source's */
     Value x86_gather(vir::Type t, uint32_t flags, Value indices, Value base,
                      Value source = {}, Value mask = {});
+    /* AVX-512's load (else others) and store of the lanes that mask names; flags: X86MaskLoad's */
+    Value x86_mask_load(uint32_t flags, Value address, Value others,
+                        Value mask);
+    void x86_mask_store(uint32_t flags, Value address, Value v, Value mask);
     /* v is a constant of the function (an address of a slot or symbol, a
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;

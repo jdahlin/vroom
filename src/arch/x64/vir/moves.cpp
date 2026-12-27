@@ -917,7 +917,7 @@ static void reload_dies(X64VirContext *context)
 
 /* a register copy at the width of value v: x64_mov copies 16 bytes of an xmm
    register, and a wide value has 32 or 64 */
-static void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v)
+VPRIV void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v)
 {
     int size =
         static_cast<int>(vir::type_size(context->function->insns[v].type));
