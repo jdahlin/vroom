@@ -658,7 +658,9 @@ void Mangler::dependent(Expression e)
         writer.write(itanium::OperatorName::IxSubscript);
         break;
     case DependentForm::Cast:
-        written_cast(static_cast<WrittenCast>(op), e.type());
+        /* (a parameter's argument converted to its type: the argument) */
+        if (static_cast<WrittenCast>(op) != WrittenCast::Implicit)
+            written_cast(static_cast<WrittenCast>(op), e.type());
         break;
     /* [abi:expressions]: "cp <base-unresolved-name> <expression>* E  #
        (name) (expr-list), call that would use argument-dependent lookup but

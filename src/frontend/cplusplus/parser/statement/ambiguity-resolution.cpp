@@ -143,6 +143,12 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                 undeclared_for_certain(tokens.identifier(position + ahead),
                                        true))
                 return Reading::Expression;
+            /* (A::f(x); of an alias A of a class the parser does not know: a
+               declaration would have a type redeclare x) */
+            if (length > 1 && at_identifier(ahead) &&
+                !names.within_template() &&
+                at(PreprocessingOpOrPunc::LeftParenthesis, ahead + length))
+                return Reading::Expression;
             return Reading::Unknown;
         case NameClass::Constructor:
             return Reading::Unknown;

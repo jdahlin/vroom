@@ -943,6 +943,19 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
                 if (Checked defined = TemplateRules(context).use(*function, at);
                     !defined)
                     return defined.failure();
+        /* [temp.arg.nontype]/2: one still dependent is converted when its
+           value is known, but what the parameter names has its type */
+        Type to = context.unqualified(pattern.type());
+        if (argument.kind != TemplateArgumentKind::Expression ||
+            !to.is_integral() || context.unqualified(value.type()) == to)
+            return value;
+        if (value.is_type_dependent())
+            return ExpressionRules(context).made_dependent(
+                at, DependentForm::Cast,
+                static_cast<uint8_t>(WrittenCast::Implicit),
+                CheckedSpan<const Expression>(&value, 1), to);
+        if (value.type().is_integral())
+            return InitializationRules(context).copy_initialize(to, value);
         return value;
     }
     /* ([temp.dep.type]/1: an object of the current instantiation: the

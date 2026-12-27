@@ -214,8 +214,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
         }
         auto may_be_unknown_bases = [&] {
             return class_name && class_known &&
-                   (p.names.has_dependent_base(scope) ||
-                    p.names.derives_from_dependent(scope));
+                   p.names.may_have_unknown_members(scope);
         };
         unsigned after = i + 1;
         bool arguments = false;

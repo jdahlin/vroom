@@ -65,6 +65,18 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a dependent argument of an alias template keeps its own type
+- **Symptom**: with `template <unsigned char N> using S = Number<(N << 1) + sizeof(N)>;`, `S<M>` of a template's `int M` was
+  `Number<2 * M + 4>` for `Number<2 * M + 1>`; `template <unsigned N> using W = Number<(N - 4 > 0)>` compared as `int`.
+  All levels and targets.
+- **Reduced**: `cxx/run/temp.alias.dependent-argument-converted.cpp`; found by Boost.SafeNumerics' test_cast_constexpr.
+- **Root cause**: the substitution put the argument's expression where the parameter was named, without the conversion to the
+  parameter's type ([temp.arg.nontype]/2), which only an argument with a known value got.
+- **Why nothing caught it**: tests gave alias templates arguments of the parameter's type.
+- **Fix and test**: the expression is converted, by a node that waits for the type when that is dependent.  The test fails before.
+- **Class**: a rule applied to a known value and not to a dependent one.
+- **Structure**: a template argument is converted where it is matched with its parameter, whatever it is.
+
 ### 2026-12-27 C++: a class template's own member template is not a dependent argument
 - **Symptom**: in `template <class T> struct L { template <class... U> struct Box; using type = Bind<Box>; }`, `L<int>::type` was
   `Bind` of the pattern's `Box`, not of `L<int>`'s: a type of its own, so `is_same<L<int>::type, Bind<L<int>::Box>>` was false.

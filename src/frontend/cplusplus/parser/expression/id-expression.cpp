@@ -615,6 +615,11 @@ NodeIndex Parser::id_expression(bool member)
             else
                 kind = names.lookup_unqualified(name);
         }
+        /* (a class with a base the parser cannot look into is as one it does
+           not know, for a name it does not declare) */
+        bool may_have =
+            !known || (qualifier && !member && kind == NameKind::NotDeclared &&
+                       names.may_have_unknown_members(scope));
         size_t id_mark = begin_node();
         TokenIndex id_first = position;
         add_token();
@@ -671,7 +676,7 @@ NodeIndex Parser::id_expression(bool member)
                 /* (of a type the parser does not know, a decltype's, too:
                    decltype(x)::v<int> && y) */
                 bool maybe_var =
-                    (member || (qualifier && !known)) &&
+                    (member || (qualifier && may_have)) &&
                     names.declared_as_member_variable_template(name) &&
                     (member || !angle_group_compares());
                 /* [temp.names]/3: a member function template named without
@@ -683,7 +688,7 @@ NodeIndex Parser::id_expression(bool member)
                    decltype(x)::m<3>) */
                 if ((member && !maybe_var &&
                      names.declared_as_member_template(name)) ||
-                    (!member && !known)) {
+                    (!member && may_have)) {
                     unsigned after = angle_group_end(0);
                     ends_expression = after && ends_expression_at(after);
                 }

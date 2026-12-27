@@ -417,6 +417,9 @@ Substitution::dependent(Expression pattern,
         auto written = static_cast<WrittenCast>(pattern.dependent_operator());
         if (written == WrittenCast::ConvertVector)
             return expressions.convert_vector(at, *to, operands[0]);
+        if (written == WrittenCast::Implicit)
+            return InitializationRules(context).copy_initialize(*to,
+                                                                operands[0]);
         /* [expr.type.conv]/2: T(e) of a class type direct-initializes */
         if (written == WrittenCast::Functional && to->as_class()) {
             InitializationRules initialization(

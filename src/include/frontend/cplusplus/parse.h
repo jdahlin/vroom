@@ -830,6 +830,11 @@ class DeclaredNames
         }
         return false;
     }
+    /* a member the parser does not find in region may be one of a base */
+    bool may_have_unknown_members(ScopeIndex region) const
+    {
+        return has_unresolved_base(region) || derives_from_dependent(region);
+    }
     void set_unknown_base(ScopeIndex region)
     {
         scopes[region].unknown_base = true;
