@@ -26,6 +26,11 @@ function(ci_test job name guard)
   endif()
 endfunction()
 
+# The WebAssembly targets (doc/PLAN-wasm.md): v++'s objects linked against emscripten's sysroot and run by
+# node, both from the image (work/emscripten, work/node; without them the step is skipped).  wasm-ld links
+# until vlink does.  A suite is added here when it is green.
+ci_test(wasm runtime [=[-d work/emscripten -a -x work/node/bin/node]=] [=["$BUILD/vtest" wasm-runtime --linker wasm-ld]=])
+
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])
 ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" builtins -k body/]=])

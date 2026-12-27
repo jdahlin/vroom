@@ -78,6 +78,9 @@ jobs:
           - { name: debian13-clang23-x86,        preset: x86 }
           - { name: debian13-clang23-vir-checks, preset: checks }
           - { name: debian13-clang23-vir-passes, preset: passes }
+          # the WebAssembly targets: v++'s objects linked against emscripten's
+          # sysroot and run by node, both in the image (doc/PLAN-wasm.md)
+          - { name: debian13-clang23-wasm,       preset: wasm }
     steps:
       - uses: actions/checkout@v7
       - run: |

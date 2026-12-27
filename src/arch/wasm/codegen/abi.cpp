@@ -144,6 +144,33 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
 }
 
+namespace
+{
+char wasm_abi_piece_letter(const WalkArgument &piece)
+{
+    if (piece.classes[0] == WalkArgumentSse)
+        return piece.size == 4 ? 'f' : 'd';
+    return piece.eightbyte_count == 1 && piece.size <= 4 ? 'i' : 'l';
+}
+} // namespace
+
+VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
+                                      common::vector<char> *letters)
+{
+    WalkArgument a;
+
+    wasm_abi_classify(c, t, &a, false);
+    if (a.is_in_memory) {
+        letters->push_back(c->o->target == pp::PpWasm32 ? 'i' : 'l');
+    } else if (a.is_vector) {
+        letters->push_back('l');
+        letters->push_back('l');
+    } else {
+        for (int piece = 0; piece < a.eightbyte_count; piece++)
+            letters->push_back(wasm_abi_piece_letter(a));
+    }
+}
+
 VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
                                        common::vector<char> *parameters,
                                        char *result)
@@ -152,11 +179,6 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
     const bool is_32 = c->o->target == pp::PpWasm32;
     const char address = is_32 ? 'i' : 'l';
     WalkArgument a;
-    auto letter = [](const WalkArgument &piece) {
-        if (piece.classes[0] == WalkArgumentSse)
-            return piece.size == 4 ? 'f' : 'd';
-        return piece.eightbyte_count == 1 && piece.size <= 4 ? 'i' : 'l';
-    };
 
     parameters->clear();
     *result = 0;
@@ -165,20 +187,11 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
         if (a.is_in_memory || a.is_vector || a.eightbyte_count > 1)
             parameters->push_back(address);
         else if (a.eightbyte_count)
-            *result = letter(a);
+            *result = wasm_abi_piece_letter(a);
     }
-    for (uint32_t i = 0; i < function->n; i++) {
-        wasm_abi_classify(c, c->types.params[function->aux + i], &a, false);
-        if (a.is_in_memory) {
-            parameters->push_back(address);
-        } else if (a.is_vector) {
-            parameters->push_back('l');
-            parameters->push_back('l');
-        } else {
-            for (int piece = 0; piece < a.eightbyte_count; piece++)
-                parameters->push_back(letter(a));
-        }
-    }
+    for (uint32_t i = 0; i < function->n; i++)
+        wasm_abi_parameter_letters(c, c->types.params[function->aux + i],
+                                   parameters);
     if (function->flags & cc::AstTypeFlagVariadic)
         parameters->push_back(address);
 }

@@ -799,9 +799,13 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         break;
     case vir::Op::Icmp:
         integer_compare(lowering, in);
+        if (letter == 'l')
+            line(lowering, "i64.extend_i32_u");
         break;
     case vir::Op::Fcmp:
         float_compare(lowering, in);
+        if (letter == 'l')
+            line(lowering, "i64.extend_i32_u");
         break;
     case vir::Op::Select:
         value_push(lowering, in->b);
@@ -949,9 +953,25 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         const char *text =
             statement->tmpl ? lowering->unit->strs[statement->tmpl - 1].s : "";
 
-        if (statement->nout || text[strspn(text, " \t\n;")])
+        const uint32_t outputs = f->extra[in->b], inputs = f->extra[in->b + 1];
+
+        if (text[strspn(text, " \t\n;")] || outputs > 1)
             fail(lowering, "inline assembly");
-        return;
+        if (!outputs || !letter)
+            return;
+        /* an empty statement's register output: the input tied to it, which
+           is all such a statement can mean (asm("" : "=r"(x) : "0"(x))) */
+        if (inputs) {
+            uint32_t tied = f->extra[in->b + 2 + outputs + 1];
+
+            if (letter_of(lowering, tied) != letter)
+                fail(lowering, "inline assembly");
+            value_push(lowering, tied);
+        } else {
+            common::buffer_format_append(out, "\t%s.const\t0\n",
+                                         letter_name(letter));
+        }
+        break;
     }
     case vir::Op::Hext: /* compiler-rt's, a half in an i32 */
         value_push(lowering, in->a);

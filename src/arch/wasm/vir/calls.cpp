@@ -218,6 +218,34 @@ static bool symbol_signature(Lowering *lowering, uint32_t reference,
         return false;
     wasm_abi_function_signature(c, symbol.type, &signature->parameters,
                                 &signature->result);
+    if (!(T(c, symbol.type)->flags & cc::AstTypeFlagNoPrototype))
+        return true;
+    /* without a prototype: a definition here has its parameters' types (a
+       float one arrives as the double the caller promoted it to); a
+       function only declared has the type its first call gives it */
+    SymbolInfo definition =
+        SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), true);
+    if (!definition.body)
+        return false;
+    const bool variadic =
+        (T(c, symbol.type)->flags & cc::AstTypeFlagVariadic) != 0;
+    if (variadic)
+        signature->parameters.pop_back();
+    for (uint32_t i = 0; i < N(definition.body)->aux; i++) {
+        cc::AstQualifiedType type =
+            c->syms[c->lists[N(definition.body)->a + i]].ty;
+        common::vector<char> one;
+        char none = 0;
+
+        if (KIND(c, type) == cc::AstTypeFloat)
+            type = codegen_type_primitive(cc::AstTypeDouble);
+        wasm_abi_parameter_letters(c, type, &one);
+        (void)none;
+        for (char letter : one)
+            signature->parameters.push_back(letter);
+    }
+    if (variadic)
+        signature->parameters.push_back(lowering->is_32 ? 'i' : 'l');
     return true;
 }
 
@@ -226,7 +254,9 @@ VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
 {
     Signature signature;
 
-    if (!symbol_signature(lowering, reference, &signature))
+    /* (one only declared without a prototype: the type's, no parameters) */
+    if (!symbol_signature(lowering, reference, &signature) &&
+        !reference_is_function(lowering, reference))
         fail(lowering, "the address of a function without a type");
     function_declare(lowering, reference, signature);
 }
@@ -397,9 +427,20 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
        through the table: it works where the definition has the call's type) */
     bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c &&
                   reference_is_function(lowering, callee->a);
+    /* ... and a call of another type than a function defined here has is
+       made with the definition's: what it has no argument for is zero, what
+       the definition has no parameter for is dropped, as LLVM's wrappers
+       for a call through a cast (WebAssemblyFixFunctionBitcasts) */
+    bool adapted = false;
     if (direct && symbol_signature(lowering, callee->a, &declared) &&
-        !signatures_equal(signature, declared))
-        direct = false;
+        !signatures_equal(signature, declared)) {
+        adapted = SymbolInfo::of(lowering->unit,
+                                 CODEGEN_REFERENCE_INDEX(callee->a), true)
+                      .has_body &&
+                  VIR_GROUP_KIND(words[1]) != vir::VirGroupSret &&
+                  !result_is_by_address(words) && !variadic;
+        direct = adapted;
+    }
     /* (the library's memset, named by the walker: its value is an int) */
     const bool is_memset =
         direct && callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset) &&
@@ -504,7 +545,55 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
             address_constant(lowering, 0);
     }
     common::Buffer *out = lowering->out;
-    if (direct) {
+    if (adapted) {
+        /* the arguments, pushed as the call has them, to locals; then as
+           the definition takes them */
+        common::vector<uint32_t> held;
+
+        for (uint32_t i = signature.parameters.size(); i-- > 0;) {
+            held.push_back(local_new(lowering, signature.parameters[i]));
+            line_unsigned(lowering, "local.set", held.back());
+        }
+        for (uint32_t i = 0; i < declared.parameters.size(); i++) {
+            const char want = declared.parameters[i];
+            const char have =
+                i < signature.parameters.size() ? signature.parameters[i] : 0;
+
+            if (have)
+                line_unsigned(lowering, "local.get",
+                              held[signature.parameters.size() - 1 - i]);
+            if (have == want)
+                continue;
+            if (have == 'l' && want == 'i') {
+                line(lowering, "i32.wrap_i64");
+            } else if (have == 'i' && want == 'l') {
+                line(lowering, "i64.extend_i32_s");
+            } else if (have == 'f' && want == 'd') {
+                line(lowering, "f64.promote_f32");
+            } else if (have == 'd' && want == 'f') {
+                line(lowering, "f32.demote_f64");
+            } else {
+                if (have)
+                    line(lowering, "drop");
+                common::buffer_format_append(out, "\t%s.const\t0\n",
+                                             letter_name(want));
+            }
+        }
+        function_declare(lowering, callee->a, declared);
+        common::vtext_string_append(out, "\tcall\t");
+        codegen_reference_name_append(lowering->unit, out, callee->a);
+        common::vtext_char_append(out, '\n');
+        if (declared.result && !signature.result) {
+            line(lowering, "drop");
+        } else if (!declared.result && signature.result) {
+            common::buffer_format_append(out, "\t%s.const\t0\n",
+                                         letter_name(signature.result));
+        } else if (declared.result != signature.result) {
+            line(lowering, "drop");
+            common::buffer_format_append(out, "\t%s.const\t0\n",
+                                         letter_name(signature.result));
+        }
+    } else if (direct) {
         function_declare(lowering, callee->a, signature);
         common::vtext_string_append(out, "\tcall\t");
         codegen_reference_name_append(lowering->unit, out, callee->a);

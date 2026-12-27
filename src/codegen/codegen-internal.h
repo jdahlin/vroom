@@ -1726,6 +1726,9 @@ VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
                                        const char *defsec, uint32_t s,
                                        const char *suffix);
 struct WalkArgument;
+/* the letters one parameter of type t takes in a function type */
+VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
+                                      common::vector<char> *letters);
 VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
                              WalkArgument *a, bool unnamed);
 VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
