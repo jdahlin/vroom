@@ -299,8 +299,8 @@ struct PrefixScan {
     std::vector<std::string> known;
 };
 // The file of the library headers the group's sources include, written under
-// `under`, or empty when they share none (choose-prefix.cpp); a source
-// without `known` is asked with -M, `jobs` at a time
+// `under`, or empty when they share none (choose-prefix.cpp); a few
+// sources without `known` are asked with -M, `jobs` at a time
 std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
                           const std::string &under);
 // what stands for a group's prefix until it is chosen

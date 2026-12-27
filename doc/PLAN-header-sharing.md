@@ -447,13 +447,14 @@ file that vbuild writes (`.vbuild/prefix-HASH.h`); `vbuild_prefix = none` leaves
 manifest's compiles alone.
 
 - **What goes in:** the library headers the group's sources include, by the names they
-  include them by.  What a source reaches is its dependencies: the last build's log, or
-  for a source never built the command run with `-M` (5-6 % of its compile).  The `#include
-  <X>` lines of the source and of the project's files among those (the files under the
-  directory the group's sources share) are read as text; X is taken when a file the source
-  reached ends in `/X` and lies outside the project, and ten sources have it (half the
-  group, of a smaller one).  System headers only, as planned; project headers are not
-  measured.
+  include them by.  Which sources include one is read as text: the sources and the
+  project's files they include (those under the directory the sources share), each file
+  once, conditions not evaluated.  Text does not say whether a line is under a false
+  condition (`<windows.h>`, `<immintrin.h>`), so a few compiles are asked: the ones that
+  cover the candidates, four per header, with `-M`, or free from the last build's log.  A
+  header goes in when most of those reach it and that share of the sources whose text has
+  it is ten or more (half the group, of a smaller one).  System headers only, as planned;
+  project headers are not measured.
 - **In what order:** the order the sources reach them themselves (each header's mean place
   in its sources' dependencies).  This is what HS4's largest fallback needed: glibc
   declares `pid_t`, `va_list`, `ssize_t` in whichever header comes first, so the file's
@@ -483,24 +484,23 @@ Two changes to HS4's check came out of it, both in the preprocessor:
 file, Stockfish 23/23 and Skia 551/551 (stronger than the planned equal symbols and
 sizes).  The programs were not linked and run.
 
-| Cold build, `-j 6`, instructions:u | No file | File given by hand | Chosen by vbuild (scans included) |
+| Cold build, `-j 6`, instructions:u | No file | Chosen, every source asked with `-M` | Chosen, by text and a sample |
 |---|---|---|---|
-| Stockfish, 23 compiles | 75.4 G | 45.9 G, 18 shared | 72.4 G, 9 shared |
-| Skia, 545 compiles | 1,190 G | 826 G, 309 shared (before the declare-once work) | **711 G**, 469 shared |
+| Stockfish, 23 compiles | 75.4 G | 72.4 G, 9 shared | **65.4 G**, 9 shared |
+| Skia, 545 compiles | 1,190 G | 711 G, 469 shared | **527 G**, 468 shared |
 
-Skia with the chosen file given instead of chosen (before the typedef groups, 446 shared):
-550 G, so choosing costs roughly 150 G.  Wall time on a loaded machine: 19-20 s against
-26.6 s without a file; the plan's 6.5 s is far off.
+The sample chose the same headers as asking every source, for Skia's largest group.  Taking
+a header as soon as one asked compile reached it gave 912 G: `<immintrin.h>`, which many
+sources name and few reach, made 172 compiles miss.  Stockfish with a file given by hand:
+45.9 G, 18 shared.
+Skia's wall time, three runs each on a loaded machine (load 7-14): 14.7, 14.8 and 21.3 s
+against 27.1, 30.7 and 31.2 s without a file.  The plan's 6.5 s is not reached.
 
 **Open.**
-- **The scan is now the largest avoidable cost**: `-M` runs the whole preprocessor for each
-  source, before the first compile starts.  The old scan (`scan.cpp` at `289b103f21`) read
-  `#include` lines as text and each file once.
 - Skia's remaining 76 misses: a macro name in a reached file's text (`<vector>` 18,
   `<stdlib.h>` 6, ...), `__STDDEF_H` 11, `__off64_t_defined` 6.  Stockfish's 14: the same
   text rule 6, `popcntintrin.h` 3, `__off64_t_defined` 3, `_WCHAR_H` 2.
 - Whether choosing is the default for a small group (D8).
-- The scan runs the whole preprocessor; a build log makes it free from the second build on.
 
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
@@ -540,5 +540,5 @@ within twice HS2's bound plus the file's own work.
 
 **D8. Is choosing a file the default?**  Open.  It is on now for every group of two
 compiles or more without a file of its own; `vbuild_prefix = none` turns it off for a
-manifest.  It saves Stockfish 4 % and Skia 40 % of the instructions.  Options: on (as built); on from
+manifest.  It saves Stockfish 13 % and Skia 56 % of the instructions.  Options: on (as built); on from
 some group size; off until the declare-once fallbacks are gone..
