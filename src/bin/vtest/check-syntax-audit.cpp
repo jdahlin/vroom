@@ -153,8 +153,10 @@ void audit(void *, size_t index)
 /* a plain clang-tidy can be an old one, without custom checks */
 char *find_tidy()
 {
-    static constexpr std::array<const char *, 4> commands = {
-        "command -v clang-tidy-23", "ls /usr/lib/llvm-23/bin/clang-tidy",
+    static constexpr std::array<const char *, 5> commands = {
+        "command -v clang-tidy-23",
+        "ls /usr/lib/llvm-23/bin/clang-tidy 2>/dev/null",
+        "ls /opt/homebrew/opt/llvm@23/bin/clang-tidy 2>/dev/null",
         "command -v clang-tidy-22", "command -v clang-tidy"};
     for (const char *command : commands) {
         FILE *p = popen(command, "r");

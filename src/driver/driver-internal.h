@@ -101,7 +101,7 @@ struct Job {
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
-    const char *sysroot;       /* --sysroot= */
+    const char *sysroot;       /* --sysroot=, -isysroot */
     const char *rust_option;   /* the last -C or -Z option */
     int rust_edition;          /* --edition=, or 0 */
     int rust_library;          /* --crate-type=lib */
@@ -242,10 +242,11 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
 VPRIV void searchpath_alloc(driver::Job *job, int argc,
                             const driver::Environment *env);
 VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env);
+/* the macOS SDK: NAMED (-isysroot, --sysroot), else SDKROOT, else the installed
+   one of the command line tools or of Xcode */
+VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env);
 /* predef.c */
 VPRIV void predef_build(driver::Job *job);
-VPRIV const char *const *predef_darwin_system_directories(size_t *n);
-VPRIV const char *const *predef_darwin_framework_directories(size_t *n);
 /* target-a64.c, target-x64.c */
 VPRIV int target_lse_detect(const char *v, bool cpu);
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv);

@@ -1,5 +1,8 @@
 /* vcc's <limits.h> for the freestanding targets, from the predefined macros. */
-#ifndef _VCC_LIMITS_H
+#if defined(__APPLE__) && __STDC_HOSTED__ && __has_include_next(<limits.h>)
+/* (as clang's: a hosted program's limits are the C library's) */
+#include_next <limits.h>
+#elif !defined(_VCC_LIMITS_H)
 #define _VCC_LIMITS_H
 #define CHAR_BIT __CHAR_BIT__
 #define SCHAR_MIN (-__SCHAR_MAX__ - 1)

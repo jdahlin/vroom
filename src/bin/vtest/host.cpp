@@ -18,6 +18,14 @@
 namespace vtest_suite
 {
 
+char *own_executable()
+{
+    std::array<char, 4096> path{};
+    if (port::process_executable(path.data(), path.size()) <= 0)
+        return nullptr;
+    return text_dup(path.data());
+}
+
 bool file_exists(const char *path)
 {
     struct stat st = {};
@@ -86,6 +94,7 @@ char *command_output(const char *command)
 }
 
 const char *expect_arch = nullptr;
+const char *expect_os = nullptr;
 
 /* the newest version directory under DIR, or null */
 static char *newest_version(const char *dir)
@@ -132,7 +141,7 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
     if (!h->source_root) {
         /* this vtest's own place wins over the path compiled into it: a build moved to another checkout (an archive
            unpacked elsewhere) must read that checkout's tests, not the one it was built in */
-        char *self = realpath("/proc/self/exe", nullptr);
+        char *self = own_executable();
         char *build = nullptr;
         for (char *p = self; p && (p = strstr(p, "/build/")) != nullptr; p++)
             build =
@@ -209,6 +218,7 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
         /* macOS: arm64 images of the Mach-O linker, libSystem through -lc, the SDK's headers; no crt files */
         h->cpu = "aarch64";
         expect_arch = "aarch64";
+        expect_os = "darwin";
         h->triple = "arm64-apple-macos";
         h->native_triple = h->triple;
         h->dynamic_linker = nullptr;

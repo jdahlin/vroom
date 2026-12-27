@@ -251,8 +251,8 @@ char *judge_rerun()
     FILE *f = fopen(path, "wb");
     if (!f)
         return text_dup("cannot write the archive");
-    std::array<char, 4096> self = {};
-    if (readlink("/proc/self/exe", self.data(), self.size() - 1) <= 0)
+    char *self = own_executable();
+    if (!self)
         return text_dup("cannot find this program");
     fprintf(
         f,
@@ -265,7 +265,7 @@ char *judge_rerun()
         "\"FAIL\","
         "\"elapsed_ns\":1,\"stage\":\"judge\",\"detail\":\"it failed once\"}\n"
         "{\"seq\":3,\"kind\":\"end\",\"complete\":true}\n",
-        self.data(), run_record_tool_digest());
+        self, run_record_tool_digest());
     fclose(f);
     std::array<char *, 3> argv = {dir, const_cast<char *>("--case"),
                                   const_cast<char *>("first-plain")};
@@ -296,7 +296,7 @@ char *judge_rerun()
         "{\"seq\":2,\"kind\":\"result\",\"id\":\"first-plain\",\"outcome\":"
         "\"FAIL\","
         "\"elapsed_ns\":1}\n{\"seq\":3,\"kind\":\"end\",\"complete\":true}\n",
-        self.data());
+        self);
     fclose(g);
     std::array<char *, 3> other_argv = {other, const_cast<char *>("--case"),
                                         const_cast<char *>("first-plain")};
@@ -310,7 +310,7 @@ char *judge_rerun()
     char *moved = text_format("%s/moved", record_root);
     port::tree_make(moved);
     unlink(text_format("%s/vtest", moved));
-    if (symlink(self.data(), text_format("%s/vtest", moved)) != 0)
+    if (symlink(self, text_format("%s/vtest", moved)) != 0)
         return text_dup("cannot link the moved vtest");
     char *old_root = text_format("%s/never-existed", record_root);
     char *relocated = text_format("%s/relocated", record_root);
@@ -458,7 +458,7 @@ char *judge_prune()
             run_record_end(&r, true);
         }
         char *t =
-            text_format("touch -d '2026-01-0%d' '%s/run.jsonl'", i + 1, dir);
+            text_format("touch -t 2026010%d0000 '%s/run.jsonl'", i + 1, dir);
         system(t);
     }
     system(text_format("touch '%s/pinned/pinned'", root));

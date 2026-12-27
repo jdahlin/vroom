@@ -18,4 +18,3 @@ int main(void)
 	free((void *)s);
 	return 0;
 }
-/* vcc-xfail-darwin: T-darwin-vtest, link: undefined symbol: _mempcpy */
