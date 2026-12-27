@@ -1663,12 +1663,15 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 - MSVC run harness: a separate test should exit a worker thread to check
   thread-exit destruction.  Validate: the runner's msvc job.
 ## macOS, what is left (arm64-apple-macos)
-- [ ] **T-darwin-debug-info No DWARF in Mach-O objects.**  `-g` is accepted and
-  gives none (`driver/job.cpp`).  Validate: `dwarfdump --verify`, an lldb
-  breakpoint by line.
-- [ ] **T-darwin-link-kinds vlink makes executables only for Mach-O**: `-dylib`,
-  `-bundle` and `-r` are errors.  Validate: a dylib of ours that a program
-  links and `dlopen`s, exceptions across it; `vtest rust-depfile` with `-r`.
+- [ ] **T-darwin-debugger -g is checked by reading it, not by running a
+  debugger**: `dwarfdump --verify`, and lldb's line breakpoints, types and
+  static variables without a process.  Validate: `vtest debug-values`' stops
+  and values from lldb, on a Mac with Developer Mode on.
+- [ ] **T-darwin-link-relocatable `vlink -r` is an error for Mach-O.**
+  Validate: `vtest rust-depfile` with `-r`.
+- [ ] **T-darwin-dead-strip vlink accepts `-dead_strip` and removes nothing**
+  for Mach-O; a weak definition that another object's replaces stays in the
+  image too.  Validate: the size of `v++` against ld64's.
 - [ ] **T-darwin-ifunc `ifunc` is an error on Mach-O** (clang makes a
   `.symbol_resolver`).  Validate: `inline/gcc.dg-ipa-ipa-pta-19` loses its skip.
 - [ ] **T-darwin-cfstring `__builtin___CFStringMakeConstantString`** (`CFSTR`)

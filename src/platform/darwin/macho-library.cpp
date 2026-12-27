@@ -39,10 +39,11 @@ namespace
 
 constexpr uint32_t MachoMagic64 = 0xfeedfacf;
 constexpr uint32_t MachoCpuArm64 = 0x0100000c;
-constexpr uint32_t MachoDylib = 6, MachoDylibStub = 9;
+constexpr uint32_t MachoExecute = 2, MachoDylib = 6, MachoDylibStub = 9;
 constexpr uint32_t LoadCommandSymtab = 2, LoadCommandIdDylib = 0xd,
                    LoadCommandReexportDylib = 0x8000001f;
 constexpr size_t SymbolSize = 16;
+constexpr uint8_t WeakDefinition = 0x80; /* of n_desc */
 
 uint32_t load_word(const char *at)
 {
@@ -65,10 +66,13 @@ struct Reading {
         read.release();
         reexports.release();
     }
-    void export_name(std::string_view name) const
+    void export_name(std::string_view name, bool weak) const
     {
-        library->exports.insert(common::string_key(
-            name.data(), static_cast<uint32_t>(name.size())));
+        common::StringKey key =
+            common::string_key(name.data(), static_cast<uint32_t>(name.size()));
+        library->exports.insert(key);
+        if (weak)
+            library->weak_exports.insert(key);
     }
     bool has_read(std::string_view install) const
     {
@@ -91,7 +95,7 @@ std::string_view unquoted(std::string_view text)
         text.remove_suffix(1);
     if (text.size() >= 2 && (text.front() == '\'' || text.front() == '"') &&
         text.back() == text.front())
-        text = text.substr(1, text.size() - 2);
+        text = text_part(text, 1, text.size() - 2);
     return text;
 }
 
@@ -114,14 +118,14 @@ size_t list_items(std::string_view text, size_t at, Each each)
             end = text.find(text[at], at + 1);
             if (end == std::string_view::npos)
                 return text.size();
-            each(text.substr(at + 1, end - at - 1));
+            each(text_part(text, at + 1, end - at - 1));
             at = end + 1;
             continue;
         }
         while (end < text.size() && !is_separator(text[end]) &&
                text[end] != ']')
             end++;
-        each(text.substr(at, end - at));
+        each(text_part(text, at, end - at));
         at = end;
     }
     return at;
@@ -145,12 +149,12 @@ void stub_read(Reading &reading, std::string_view text)
         if (end == std::string_view::npos)
             end = text.size();
         at = end + 1;
-        std::string_view line = text.substr(start, end - start);
+        std::string_view line = text_part(text, start, end - start);
         size_t colon = line.find(':');
         if (colon == std::string_view::npos)
             continue;
-        std::string_view key = line.substr(0, colon);
-        std::string_view value = unquoted(line.substr(colon + 1));
+        std::string_view key = text_part(line, 0, colon);
+        std::string_view value = unquoted(text_part(line, colon + 1));
         size_t list = start + colon + 1;
         auto items = [&](auto each) {
             size_t after = list_items(text, list, each);
@@ -182,7 +186,7 @@ void stub_read(Reading &reading, std::string_view text)
                    key == "thread-local-symbols") {
             items([&](std::string_view name) {
                 if (for_arm64)
-                    reading.export_name(name);
+                    reading.export_name(name, key == "weak-symbols");
             });
         }
     }
@@ -203,7 +207,7 @@ std::string_view arm64_image(std::string_view file)
         uint32_t offset = big(entry + 8), size = big(entry + 12);
         if (big(entry) == MachoCpuArm64 && offset <= file.size() &&
             size <= file.size() - offset)
-            return file.substr(offset, size);
+            return text_part(file, offset, size);
     }
     return {};
 }
@@ -214,7 +218,8 @@ bool dylib_read(Reading &reading, std::string_view file)
     auto word = [&](size_t at) { return load_word(image.data() + at); };
     if (image.size() < 32 || word(0) != MachoMagic64 ||
         word(4) != MachoCpuArm64 ||
-        (word(12) != MachoDylib && word(12) != MachoDylibStub)) {
+        (word(12) != MachoDylib && word(12) != MachoDylibStub &&
+         word(12) != MachoExecute)) {
         reading.why = "not an arm64 dynamic library";
         return false;
     }
@@ -223,8 +228,8 @@ bool dylib_read(Reading &reading, std::string_view file)
         uint32_t offset = word(at + 8);
         if (offset >= size)
             return std::string_view();
-        std::string_view name = image.substr(at + offset, size - offset);
-        return name.substr(0, name.find('\0'));
+        std::string_view name = text_part(image, at + offset, size - offset);
+        return text_part(name, 0, name.find('\0'));
     };
     reading.why = "a malformed dynamic library";
     size_t at = 32;
@@ -251,7 +256,7 @@ bool dylib_read(Reading &reading, std::string_view file)
                 count > (image.size() - symbols) / SymbolSize ||
                 strings > image.size() || strings_size > image.size() - strings)
                 return false;
-            std::string_view names = image.substr(strings, strings_size);
+            std::string_view names = text_part(image, strings, strings_size);
             for (size_t k = 0; k < count; k++) {
                 size_t symbol = symbols + k * SymbolSize;
                 auto type = static_cast<uint8_t>(image[symbol + 4]);
@@ -259,15 +264,19 @@ bool dylib_read(Reading &reading, std::string_view file)
                 if ((type & 0xe0) || !(type & 1) || !(type & 0x0e) ||
                     (type & 0x10) || word(symbol) >= names.size())
                     continue;
-                std::string_view name = names.substr(word(symbol));
+                std::string_view name = text_part(names, word(symbol));
                 size_t length = name.find('\0');
                 if (length == std::string_view::npos)
                     return false;
-                reading.export_name(name.substr(0, length));
+                auto description = static_cast<uint8_t>(image[symbol + 6]);
+                reading.export_name(text_part(name, 0, length),
+                                    description & WeakDefinition);
             }
         }
         at += size;
     }
+    if (word(12) == MachoExecute && !reading.library->install)
+        reading.library->install = "";
     if (!reading.library->install) {
         reading.why = "a dynamic library without an LC_ID_DYLIB";
         return false;
@@ -334,10 +343,16 @@ uint32_t macho_version_parse(const char *s)
 const MachoLibrary *macho_library_open(const char *sdk, const char *path,
                                        const char **why)
 {
+    constexpr int64_t second = 1000000000;
+    port::FileStat st{};
+    int64_t modified = 0;
+    if (!port::path_stat(path, &st))
+        modified = st.st_mtim.tv_sec * second + st.st_mtim.tv_nsec;
     port::task_mutex_lock(&libraries_lock);
     MachoLibrary *library = nullptr;
+    /* (a library that was linked again since is another one) */
     for (MachoLibrary *one : libraries_read)
-        if (!strcmp(one->path, path))
+        if (!strcmp(one->path, path) && one->modified == modified)
             library = one;
     if (!library) {
         library = static_cast<MachoLibrary *>(calloc(1, sizeof *library));
@@ -358,6 +373,7 @@ const MachoLibrary *macho_library_open(const char *sdk, const char *path,
         *why = reading.why;
         if (ok) {
             library->path = strdup(path);
+            library->modified = modified;
             libraries_read.push_back(library);
         } else {
             library = nullptr;

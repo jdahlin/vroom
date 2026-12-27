@@ -9,8 +9,9 @@
  * The SDK is -isysroot's or --sysroot's, else SDKROOT's, else the installed one (driver::darwin_sdk).  libc++ is
  * added when the program is called by a name ending in "++" (clang++'s rule); -nostdlib and -nodefaultlibs drop
  * the libraries, -nostdlib++ libc++.  There are no start files: dyld calls main.  -fuse-ld= and the like are
- * ignored: the linker is vlink.  A shared library or a bundle is vlink's error: it makes executables only.
- * -v prints the line.  The linker is the caller's, as for MinGW.
+ * ignored: the linker is vlink.  -dynamiclib (-shared) makes a dynamic library, -bundle a bundle.  The debug
+ * information of a program linked straight from sources is in temporary objects, so with -g dsymutil collects it
+ * in OUT.dSYM before they go, as in clang's driver.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
 #include "common/block-arena.h"
 #include "common/vector.h"
@@ -18,6 +19,7 @@
 #include "port/fd.h"
 #include "port/file.h"
 #include "port/path.h"
+#include "port/process.h"
 #include "port/response-files.h"
 
 #include <array>
@@ -62,6 +64,7 @@ bool is_link_flag(const char *a)
                                       "-s",
                                       "-v",
                                       "-dead_strip",
+                                      "-headerpad_max_install_names",
                                       "-static-libgcc",
                                       "-static-libstdc++"};
     static constexpr std::array prefixes{
@@ -76,14 +79,44 @@ bool is_link_flag(const char *a)
     return found;
 }
 
-bool link_flag_takes_value(const char *a)
+/* ... those whose value goes to the linker behind them */
+bool is_linker_option(const char *a)
 {
-    static constexpr std::array options{
-        "-o", "-l", "-L", "-F", "-x", "-framework", "-rpath", "-Xlinker"};
+    static constexpr std::array options{"-l",
+                                        "-L",
+                                        "-F",
+                                        "-framework",
+                                        "-rpath",
+                                        "-install_name",
+                                        "-current_version",
+                                        "-compatibility_version",
+                                        "-undefined",
+                                        "-bundle_loader",
+                                        "-exported_symbols_list",
+                                        "-unexported_symbols_list"};
     bool found = false;
     for (const char *option : options)
         found = found || !strcmp(a, option);
     return found;
+}
+
+bool link_flag_takes_value(const char *a)
+{
+    return is_linker_option(a) || !strcmp(a, "-o") || !strcmp(a, "-x") ||
+           !strcmp(a, "-Xlinker");
+}
+
+/* a -g option: 1 when it asks for debug information, 0 for none, -1: another */
+int debug_requested(const char *a)
+{
+    static constexpr std::array others{"-gcc-", "-gsplit-dwarf", "-gno-",
+                                       "-gcolumn-info", "-gz"};
+    if (strncmp(a, "-g", 2))
+        return -1;
+    for (const char *prefix : others)
+        if (!strncmp(a, prefix, strlen(prefix)))
+            return -1;
+    return strcmp(a, "-g0") != 0;
 }
 
 /* -lNAME, -LDIR and -FDIR, written as one word */
@@ -127,6 +160,7 @@ class DarwinLink
     const char *out = "a.out";
     const char *sdk = nullptr;
     bool verbose = false, has_libraries = true, has_cxx_library = true;
+    bool debug = false;
     common::vector<char *> line, compile;
     common::vector<char *> objects; /* temporary */
     common::BlockArena<> memory;
@@ -146,6 +180,7 @@ class DarwinLink
     int inputs_add();
     int source_compile(const char *source, const char *language);
     void print_line() const;
+    void debug_collect();
 };
 
 /* the options of the whole link, and what every compile is given */
@@ -163,6 +198,8 @@ void DarwinLink::options_read()
         else if (!strncmp(a, "--sysroot=", 10))
             sdk = a + 10;
         verbose = verbose || !strcmp(a, "-v");
+        if (int wanted = debug_requested(a); wanted >= 0)
+            debug = wanted;
         if (!strcmp(a, "-nostdlib") || !strcmp(a, "-nodefaultlibs"))
             has_libraries = false;
         if (!strcmp(a, "-nostdlib++"))
@@ -252,10 +289,11 @@ int DarwinLink::inputs_add()
         } else if (!strcmp(a, "-shared") || !strcmp(a, "-dynamiclib")) {
             append(line, "-dylib");
         } else if (!strcmp(a, "-bundle") || !strcmp(a, "-r") ||
-                   !strcmp(a, "-dead_strip") || names_library(a)) {
+                   !strcmp(a, "-dead_strip") ||
+                   !strcmp(a, "-headerpad_max_install_names") ||
+                   names_library(a)) {
             append(line, a);
-        } else if (!strcmp(a, "-framework") || !strcmp(a, "-rpath") ||
-                   !strcmp(a, "-l") || !strcmp(a, "-L") || !strcmp(a, "-F")) {
+        } else if (is_linker_option(a)) {
             append(line, a);
             if (has_next)
                 append(line, argv[++i]);
@@ -283,6 +321,29 @@ void DarwinLink::print_line() const
     }
 }
 
+/* OUT.dSYM from the temporary objects, by the SDK's dsymutil: a warning when
+   there is none, the program is as good without */
+void DarwinLink::debug_collect()
+{
+    size_t size = strlen(out) + sizeof ".dSYM";
+    char *bundle = static_cast<char *>(memory.allocate_zeroed(size));
+    snprintf(bundle, size, "%s.dSYM", out);
+    common::vector<char *> command;
+    append(command, "dsymutil");
+    append(command, out);
+    append(command, "-o");
+    append(command, bundle);
+    command.push_back(nullptr);
+    const char *directory = env->cwd;
+    if (!directory)
+        directory = ".";
+    if (port::process_run_in("dsymutil", command.data(), directory, errfd))
+        dprintf(errfd,
+                "vcc: warning: dsymutil failed: %s has no debug information\n",
+                out);
+    command.release();
+}
+
 int DarwinLink::run(driver::LinkerFunction *link, void *ctx)
 {
     options_read();
@@ -303,7 +364,10 @@ int DarwinLink::run(driver::LinkerFunction *link, void *ctx)
         print_line();
     auto count = static_cast<int>(line.size());
     line.push_back(nullptr);
-    return link(count, line.data(), ctx);
+    int status = link(count, line.data(), ctx);
+    if (!status && debug && !objects.empty())
+        debug_collect();
+    return status;
 }
 
 } // namespace

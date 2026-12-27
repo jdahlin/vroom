@@ -339,6 +339,17 @@ inline char *path_current_directory(char *out, size_t cap)
 {
     return _getcwd(out, static_cast<int>(cap));
 }
+/* DIR's own path in out: out, or nullptr */
+inline char *dir_absolute_path(Dir dir, char *out, size_t cap)
+{
+    const char *path = dir_path(dir);
+    if (!path)
+        return path_current_directory(out, cap);
+    if (strlen(path) >= cap)
+        return nullptr;
+    memcpy(out, path, strlen(path) + 1);
+    return out;
+}
 inline int path_change_directory(const char *path)
 {
     return _chdir(path);

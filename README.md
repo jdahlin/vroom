@@ -44,7 +44,7 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
-- **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It builds itself, and the result builds identical objects. Not yet: debug information (`-g` is accepted and gives none) and making dylibs or bundles; link those with Apple's `ld`.
+- **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
@@ -147,7 +147,7 @@ The objects are not byte for byte clang's, but they behave the same and can be l
 | **Same symbols** | SQLite exports the same 273 symbols, and Stockfish the same 234 non-inline functions |
 | **Mixed objects** | Stockfish linked half from `v++` and half from clang objects searches the same number of positions |
 | **ABI** | Itanium C++ ABI on Linux and macOS, Microsoft's for the MSVC target |
-| **Debug info** | DWARF 2 to 5 with `-g`, not on macOS |
+| **Debug info** | DWARF 2 to 5 with `-g` |
 
 <sub>Measured 2026-12-27 on a Ryzen 7 9700X shared with other work, with the `release` preset. Compile times are the best of 5 runs for SQLite and of 2 for Stockfish. Benchmarks are llvm-test-suite's `SingleSource/Benchmarks`, one run each, in CPU cycles: programs that clang's build finishes within 2 seconds, the average is geometric, and very short ones are not timed. Two C++ programs that `v++` refuses are left out; [#1736](https://github.com/jdahlin/vroom/pull/1736) fixes both.</sub>
 
