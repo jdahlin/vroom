@@ -230,8 +230,10 @@ function imported_memory(binary, wide) {
         const end = at + size;
         if (id !== 2) { at = end; continue; }
         for (let n = Number(leb()); n > 0; n--) {
-            at += Number(leb()); // the module's name
-            at += Number(leb()); // the field's
+            for (let name = 0; name < 2; name++) { // the module's name, the field's
+                const length = Number(leb());
+                at += length;
+            }
             const kind = binary[at++];
             if (kind === 0) leb(); // a function: its type
             else if (kind === 1) { // a table: element type, limits
@@ -243,8 +245,7 @@ function imported_memory(binary, wide) {
             else if (kind === 4) { // a tag: attribute, type
                 at++;
                 leb();
-            }
-            else if (kind === 2) {
+            } else if (kind === 2) {
                 const flags = Number(leb());
                 const initial = leb();
                 const maximum = flags & 1 ? leb() : undefined;
