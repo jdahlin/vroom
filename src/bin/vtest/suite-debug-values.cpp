@@ -4,8 +4,8 @@
  * (or the levels of a LEVELS comment (-O1 -O2); C++ also through the direct VIR builder,
  * -fvir-cxx=only), linked in this process, stopped at the line marked STOP under gdb, and each name
  * (and each a WHATIS comment type) printed: the values are those of the program's .expect,
- * which are clang's (made once by the Python this replaces).  Needs gdb and the x86-64 Linux C
- * runtime (collection drops the suite without them).
+ * which are clang's (made once by the Python this replaces).  Needs gdb and an x86-64 or arm64 Linux C
+ * runtime of this host (collection drops the suite without them).
  */
 #include "collect.h"
 #include "collector.h"
@@ -119,7 +119,8 @@ char *debug_values_render(const char *base, const char *argument)
 
 void collect_debug_values(const Host &h, const Options &o, Collected *out)
 {
-    if (!tool_exists("gdb") || !host_has_runtime(h))
+    if (!tool_exists("gdb") || strcmp(h.os, "linux") != 0 || h.qemu ||
+        !host_has_native_runtime(h))
         return;
     char *directory = text_format("%s/src/test/debug-info", h.source_root);
     Collector collector;
@@ -152,6 +153,10 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                 "%s\x1f%s\x1f%d\x1f%s\x1f%s", directory, names[i], stop,
                 printed, choose_text(types != nullptr, types, ""));
             char *expect = text_format("%s.expect", path);
+            /* what clang's arm64 program prints where it is not x86-64's */
+            if (char *own = text_format("%s.%s.expect", path, h.cpu);
+                file_exists(own))
+                expect = own;
             for (char *r = levels, *level = nullptr;
                  (level = strsep(&r, " "));) {
                 if (!*level)
@@ -185,9 +190,8 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                     for (char *a : compile)
                         test.probe_argument(a);
                     common::vector<char *> link;
-                    for (const char *a :
-                         {"vlink", "-no-pie", "--eh-frame-hdr",
-                          "--dynamic-linker", "/lib64/ld-linux-x86-64.so.2"})
+                    for (const char *a : {"vlink", "-no-pie", "--eh-frame-hdr",
+                                          "--dynamic-linker", h.dynamic_linker})
                         link.push_back(text_dup(a));
                     for (const char *a : {h.crt1, h.crti, h.crtbegin})
                         link.push_back(text_dup(a));

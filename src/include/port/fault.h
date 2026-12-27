@@ -6,7 +6,8 @@
  * of the stack and the call frames.  fault_handlers_install takes a handler for a set of fault kinds and calls it with a
  * FaultState on the faulting thread, in signal context: it may only use what a signal handler may use, and it may
  * longjmp out.  What a host cannot give is left as it is (registers_valid false); Windows installs nothing
- * (fault_handlers_install returns false).  Today the register state is x86-64 Linux's.
+ * (fault_handlers_install returns false).  Today the register state is x86-64 and arm64 Linux's;
+ * the x87 and SSE state is x86-64's alone.
  */
 #ifndef VCC_PORT_FAULT_H
 #define VCC_PORT_FAULT_H
@@ -30,7 +31,11 @@ inline constexpr unsigned FaultPipe = 1u << 7;  /* SIGPIPE */
 inline constexpr unsigned FaultCrashes =
     FaultSegmentation | FaultBus | FaultIllegal | FaultArithmetic | FaultAbort;
 
+#if defined(__aarch64__)
+inline constexpr size_t fault_register_count = 31; /* x0 to x30 */
+#else
 inline constexpr size_t fault_register_count = 18;
+#endif
 inline constexpr size_t fault_frame_limit = 24;
 inline constexpr size_t fault_stack_bytes = 512;
 

@@ -1,4 +1,4 @@
-/*% xfail stage=compile bug=T-gcc-dg-vir */
+/*% xfail when=arch:x86_64 stage=compile bug=T-gcc-dg-vir */
 /* { dg-do run } */
 /* { dg-require-effective-target stdint_types } */
 /* { dg-options "-O2 -Wno-psabi -w" } */

@@ -109,7 +109,8 @@ run in the prebuilt image of `.github/ci/Dockerfile` (Debian 13, clang 23, qemu)
 `nightly.yml` runs `vtest asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f seed=N`).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
-Locally, as CI: `(cd src && cmake --workflow --preset arm64)`.  main is
+Locally, as CI: `(cd src && cmake --workflow --preset arm64)`; the arm64 job then runs the `generic` and `vcc` presets too
+(on a Mac: `src/scripts/env/linux/vm.sh`, an arm64 Debian VM at native speed).  main is
 protected: a pull request is required, and every job of
 `premerge.yml` but the macOS ones is a required check (by name; a new or renamed job
 changes the list; look at the macOS result after landing), admins are held to it, and the branch

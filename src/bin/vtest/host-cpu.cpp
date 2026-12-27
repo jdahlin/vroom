@@ -8,6 +8,9 @@
 #include <intrin.h>
 #elif defined(__x86_64__)
 #include <cpuid.h>
+#elif defined(__aarch64__) && defined(__linux__)
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
 #endif
 
 namespace vtest_suite
@@ -515,6 +518,16 @@ bool cpuid_has(const Bit &)
 }
 #endif
 
+/* arm64's features, as the kernel reports them to a process */
+bool a64_has([[maybe_unused]] const char *name)
+{
+#if defined(__aarch64__) && defined(__linux__)
+    if (!strcmp(name, "sve"))
+        return (getauxval(AT_HWCAP) & HWCAP_SVE) != 0;
+#endif
+    return false;
+}
+
 bool in_list(const char *list, const char *name)
 {
     if (!list)
@@ -546,7 +559,7 @@ bool usable(const char *name)
     for (const Bit &b : bits)
         if (!strcmp(b.name, name))
             return cpuid_has(b);
-    return false;
+    return a64_has(name);
 }
 
 } // namespace

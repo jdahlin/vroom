@@ -119,6 +119,11 @@ char *judge_clang_mangle(void *, const Instance &instance)
         args.push_back(text_dup("-isystem"));
         args.push_back(resource);
     }
+#else
+    /* (<stdarg.h>, whichever host this is: the target's system headers are
+       only found on a host of its own) */
+    args.push_back(text_dup("-isystem"));
+    args.push_back(text_format("%s/freestanding", suite_host.headers));
 #endif
     for (const char *f : std::array<const char *, 3>{"-O0", "-w", "-c"})
         args.push_back(text_dup(f));

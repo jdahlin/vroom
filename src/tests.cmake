@@ -69,6 +69,9 @@ vcc_add_test(NAME driver-link-script-run COMMAND ${OUT}/link-script)
 vcc_test_properties(driver-link-script PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-script)
 vcc_test_properties(driver-link-script-last PROPERTIES LABELS "x86;fast")
 vcc_test_properties(driver-link-script-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-script)
+# ... which refuses an arm64 shared library (vlink makes none yet) instead of writing one without a .dynsym
+vcc_add_test(NAME driver-link-shared-a64 COMMAND ${OUT}/v++ --target=aarch64-linux-gnu -shared ${SRC}/test/driver/link-linux.c -o ${OUT}/link-shared-a64)
+vcc_test_properties(driver-link-shared-a64 PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION "-shared is not supported for arm64 Linux yet")
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
   vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
@@ -134,7 +137,7 @@ vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULA
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 # a target v++ has no link step for: an error, not some other output
-foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc)
+foreach(target x86_64-pc-windows-msvc)
   vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "cannot link for ${target}")
   vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)

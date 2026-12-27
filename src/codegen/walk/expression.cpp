@@ -5664,7 +5664,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinSubc: {
         /* (arm64 only: elsewhere the front end gives these a C body, builtin-body.cpp)
            x +- y +- carry_in; *carry_out = the carry (borrow) of either step.  Up to 32 bits
-           in 64, the carry is bit `bits` of the exact result; 64 bits by two compares */
+           in 64, the carry says that the exact result has bits above (2 when both steps carry); 64 bits by two compares */
         cc::AstQualifiedType ty = x->ty, tc = T(c, N(arg[3])->ty)->base,
                              wide = codegen_type_primitive(
                                  cc::AstTypeUnsignedLongLong);
@@ -5693,12 +5693,12 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             int rs = walk_value_to_register_t<Target>(e, &sum),
                 cp = Target::op_treg(e);
             Target::op_mov(e, cp, rs);
-            carry = Target::op_bin(
-                e, lex::LexTokenAmpersand, 8, false,
+            carry = Target::op_cmp(
+                e, lex::LexTokenExclamationEqual, 8, false,
                 Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false,
                                walk_value_from_register_t<Target>(cp),
                                codegen_value_constant(bits)),
-                codegen_value_constant(1));
+                codegen_value_constant(0));
             sum = walk_value_from_register_t<Target>(rs);
         } else {
             std::array<int, 3> r{};

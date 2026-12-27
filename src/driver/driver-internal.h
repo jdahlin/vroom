@@ -134,8 +134,8 @@ struct Job {
         [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
-    int hosted, no_standard_includes, asm_mode, undefine_predefined,
-        raw_assembler,
+    int hosted, target_linux_gnu, no_standard_includes, asm_mode,
+        undefine_predefined, raw_assembler,
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
     const char *
         debug_compilation_dir; /* -fdebug-compilation-dir=DIR: the compilation directory -g records (NULL: the job's directory) */
