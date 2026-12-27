@@ -87,13 +87,15 @@ static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
     if (x64_record_effects(e, i).defines & X_COPY_BIT(from))
         return false;
     bool found = false;
-    for (unsigned f = 1; f <= 2; f++) {
+    for (unsigned f = 1; f <= 3; f++) {
         if ((fields & (1u << f)) && i->registers[f] == from) {
             found = true;
             if (apply)
                 i->registers[f] = to;
         }
     }
+    if (apply && (x64_record_effects(e, i).used & X_COPY_BIT(from)))
+        VBUG("x64 copies: a record still reads the copy that is taken away");
     return found;
 }
 

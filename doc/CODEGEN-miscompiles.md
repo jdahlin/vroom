@@ -62,11 +62,24 @@ Template:
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | What a record reads as an operand and what it only keeps of its result are two answers of its description | 2026-12-27 (reload in front of a sum) | open |
+| A pass that redirects a register asks the record afterwards whether it still reads the old one | 2026-12-28 (index that is the value) | `x64_copy_rewrite` does; the other passes over records open |
 | That an instruction reads the value is asked once, in front of every rule for how it may read it | 2026-12-27 (load in front of an fma) | open: each rule asks |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-28 x86-64: `p[i] = i` stores at a register nobody set
+- **Symptom**: a crash, or stores at wrong addresses.  `-O1` and up: a loop with an `unsigned` index that is also the value stored.
+- **Reduced**: `vcc/store-index-as-value.c`; found by random loops for the vectorizer, one program of 1500, in a loop it left alone.
+- **Root cause**: a copy of a register is taken away when all its readers can read the original.  Which fields of a record are such
+  readers is one table (`x64_copy_fields`), with the index of a load or store in field 3; the loop that rewrites them stopped at
+  field 2.  A store that reads the copy twice had its value rewritten, which counted as done, and its index left.
+- **Why nothing caught it**: a load or store that reads the copy as its index alone is refused, so the copy stays: only slower.  It
+  takes a value that is also its own index.  `-fvir-check` checks the allocation, which was right; this pass runs behind it.
+- **Fix and test**: the commit that adds this entry; the test crashes without it.
+- **Class**: a table and the loop over it with a bound of its own.
+- **Structure**: after a rewrite the record's effects are asked again: reading the old register still is an internal error.
 
 ### 2026-12-27 x86-64: a vector load in front of an fma that does not read it is lost
 - **Symptom**: the value loaded was 0, and the fma computed with the memory in place of a factor.  `-O2` and `-O3`, vectors of 256
