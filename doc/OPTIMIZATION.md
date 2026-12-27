@@ -149,7 +149,7 @@ last unmarked one changed the function.
 | `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
 | `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early`, `slot-copies-again` | `-O1` | the same passes again, on the joined blocks |
 | `merge-slot-stores`, `slot-copies-merged`* | `-O1` | a private slot filled in pieces and read whole is filled at once; then `slot-copies` on the vectors that fill it |
-| `lane-moves` | `-O1` | x86-64: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them |
+| `lane-moves` | `-O1` | x86-64: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
 | `pair-loads` | `-O1` | a load of bytes stored in pieces, or inside a wider store, is made of the values stored |
 | `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
 | `promote-again`, then `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes |

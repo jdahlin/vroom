@@ -2861,8 +2861,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
         }
         return;
-    /* the accumulator is the destination; a 256-bit one is computed on zmm,
-	 * whose upper lanes nothing reads */
+    /* the accumulator is the destination; vpdpbusd is as wide as its vectors, and
+     * the others of 256 bits are computed on zmm, whose upper lanes nothing reads */
     case vir::Op::X86Dot: {
         std::array<char, 160> text;
         int third = x64_vir_register_number(p[2]);
@@ -2870,6 +2870,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool memory = context->vector_load && i->c == context->vector_load;
         const char *copy = "vmovdqa64";
         char letter = 'z';
+        const bool narrow = !i->flags && vir::type_size(i->type) == 32;
+        if (narrow) {
+            copy = "vmovdqa";
+            letter = 'y';
+        }
         if (i->flags &
             (vir::VirInsnFlagDotMaskBlendPs | vir::VirInsnFlagDotMaskBlendD)) {
             /* the mask's 16 bits to k1, then b where they are set, else a */
@@ -2912,8 +2917,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
         }
         const char *accumulate = "vpdpbusd";
-        /* (a 256-bit vpdpbusd is computed on zmm) */
-        char reg = 'z';
+        /* (the assembler's own choice of encoding is AVX-512's) */
+        if (narrow && context->avx_vnni)
+            accumulate = "{vex} vpdpbusd";
+        char reg = letter;
         if (i->flags & vir::VirInsnFlagDotPermi2pd) {
             accumulate = "vpermi2pd";
         } else if (i->flags & vir::VirInsnFlagDotPermi2d) {
