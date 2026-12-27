@@ -201,13 +201,23 @@ void c_native_flags(const Host &h, const Options &o,
              h.os,
              "darwin"))) /* the SDK's and the CRT's headers (the registry; the SDK on macOS: the test runtime's are glibc's) */
         hosted = true;
+    wasm_target_flags(h, flags);
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->push_back(text_dup("-nostdinc"));
         flags->push_back(text_dup("-I"));
         flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
+    } else if (
+        h.wasm_bits) { /* the sysroot's C library headers, and nothing of this host's */
+        flags->push_back(text_dup("-nostdinc"));
     }
     flags->push_back(text_dup("-isystem"));
     flags->push_back(text_format("%s/freestanding", h.headers));
+    if (hosted && h.wasm_bits) {
+        flags->push_back(text_dup("-isystem"));
+        flags->push_back(text_format("%s/include/compat", h.wasm_sysroot));
+        flags->push_back(text_dup("-isystem"));
+        flags->push_back(text_format("%s/include", h.wasm_sysroot));
+    }
     const bool arm64 = !strcmp(h.cpu, "aarch64");
     if (arm64) { /* vcc's own <arm_neon.h>, <arm_sve.h>, <arm_acle.h> */
         flags->push_back(text_dup("-isystem"));
@@ -228,7 +238,8 @@ void c_native_flags(const Host &h, const Options &o,
         flags->push_back(text_dup("-isystem"));
         flags->push_back(text_dup(h.system_include));
     }
-    flags->push_back(text_dup(o.pic));
+    if (!h.wasm_bits) /* (a wasm module has one code model) */
+        flags->push_back(text_dup(o.pic));
     flags->push_back(text_dup(o.level));
     /* clang's leniency for old code: the tests were written for gcc -w */
     static constexpr std::array<const char *, 9> lenient_flags = {
@@ -247,6 +258,14 @@ void c_native_flags(const Host &h, const Options &o,
     }
 }
 
+/* a wasm target's own flags: exceptions, setjmp and longjmp are WebAssembly's (the sysroot's libraries are built
+   for them; emscripten's other scheme calls into JavaScript, which a standalone module has none of) */
+void wasm_target_flags(const Host &h, common::vector<char *> *flags)
+{
+    if (h.wasm_bits)
+        flags->push_back(text_dup("-fwasm-exceptions"));
+}
+
 /* every case also compiles the test runtime's assert.c (__rt_assert) into its image */
 void runtime_source_add(const Host &h, Case *c)
 {
@@ -259,6 +278,8 @@ void runtime_source_add(const Host &h, Case *c)
     char *target = text_format("--target=%s", h.native_triple);
     common::vector<const char *> argv;
     argv.push_back(target);
+    if (h.wasm_bits)
+        argv.push_back("-fwasm-exceptions");
     if (strcmp(
             h.os,
             "windows")) { /* (Windows: the SDK's headers, found through the registry) */

@@ -48,6 +48,8 @@ enum class Opt {
     Why,
     Bless,
     MsvcRoot,
+    Target,
+    Linker,
     Keep,
     Full,
     Isolate,
@@ -72,8 +74,9 @@ const common::CmdlibOption *option_table();
 
 /* what the host can run: answered once, at collection */
 struct Host {
-    const char *cpu;     /* "x86_64", "aarch64" */
-    const char *os;      /* "linux", "darwin" */
+    const char *cpu; /* "x86_64", "aarch64"; "wasm32", "wasm64" (--target) */
+    const char
+        *os; /* "linux", "darwin"; "emscripten" (--target wasm32|wasm64) */
     const char *headers; /* VCC_INCDIR: vcc's own headers */
     /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
     char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
@@ -97,7 +100,31 @@ struct Host {
     char *arch_include;   /* arm64: the glibc headers of the target's own */
     char *system_include; /* arm64: and the common ones */
     const char *wine;     /* runs the Windows images (--msvc-root), else null */
+    /* --target wasm32|wasm64 (doc/PLAN-wasm.md W3): emscripten's standalone modules, run by node through
+       src/test/rt/wasm-run.mjs; what `src/scripts/fetch-testsuites.sh emscripten node` puts in work/ */
+    int wasm_bits = 0; /* 32 or 64; 0: not a wasm target */
+    char *node =
+        nullptr; /* work/node/bin/node (one that runs memory64), else null */
+    char *wasm_launcher = nullptr; /* src/test/rt/wasm-run.mjs */
+    char *wasm_sysroot =
+        nullptr; /* work/emscripten/emscripten/cache/sysroot: include/ */
+    char *wasm_lib =
+        nullptr; /* its lib/wasm32-emscripten or lib/wasm64-emscripten: crt1.o and the archives; null when not built */
+    char *wasm_pthread_layout =
+        nullptr; /* "STACK,SIZE": where struct pthread keeps its stack (the launcher starts threads) */
 };
+/* the wasm part of the probe (wasm-target.cpp) */
+void host_probe_wasm(Host *h, const char *target);
+/* the linker's inputs of a wasm program, in order after the program's objects: the C library of the sysroot
+   (threads: the variants built with -pthread; cxx: libc++abi and libunwind with wasm exceptions first) */
+void wasm_link_libraries(const Host &h, bool threads, bool cxx,
+                         common::vector<char *> *out);
+/* its options and start-up objects, before the program's objects */
+void wasm_link_prefix(const Host &h, bool threads, common::vector<char *> *out);
+/* run the modules of MANIFEST (wasm-run.mjs's format) in one node process; the launcher's exit status */
+int wasm_launcher_run(const char *node, const char *launcher, int bits,
+                      const char *pthread_layout, const char *manifest,
+                      const char *results);
 
 bool file_exists(const char *path);
 bool tool_exists(const char *name);
@@ -108,10 +135,11 @@ char *
 command_output(const char *command); /* standard output of a shell command */
 /* what is left of a stream, a NUL after it, its size in *length (may be null) */
 char *stream_text(FILE *f, size_t *length = nullptr);
-void host_probe(Host *h, const char *argv0, const char *msvc_root);
+void host_probe(Host *h, const char *argv0, const char *msvc_root,
+                const char *target = nullptr);
 extern const char *
-    expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
-extern const char *expect_os; /* "darwin" on macOS (NAME.darwin.expect) */
+    expect_arch; /* the target's CPU where its expectations may differ from x86-64's (NAME.aarch64.expect,
+                    NAME.wasm32.expect, NAME.wasm64.expect): "aarch64", "wasm32", "wasm64"; null on x86-64 */
 /* the C runtime files of this host's target (x86-64 or arm64) */
 bool host_has_native_runtime(const Host &h);
 /* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */
@@ -277,6 +305,10 @@ struct Options {
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */
     /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
     const char *msvc_root = nullptr;
+    /* --target wasm32|wasm64: build for wasm32|wasm64-unknown-emscripten, run by node (null: this host's target) */
+    const char *target = nullptr;
+    /* --linker PROG: PROG links the programs with vlink's command line (ld.lld, wasm-ld), not vlink in process */
+    const char *linker = nullptr;
     const char *report = nullptr; /* -r LETTERS: the short summary */
     int durations =
         -1; /* --durations N: the N slowest cases (0: all); -1: none */

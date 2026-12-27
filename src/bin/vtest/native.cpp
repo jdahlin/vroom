@@ -5,6 +5,7 @@
 #include "port/fd.h"
 #include "port/path.h"
 #include "port/process.h"
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +52,20 @@ bool link_program(const Host &h, const char *directory, const char *image,
         for (int i = 0; i < extra_count; i++)
             a.push_back(extra[i]);
         a.push_back(text_dup("-lc"));
+        a.push_back(nullptr);
+        return link_run(a, directory, log);
+    }
+    if (h.wasm_bits) { /* a wasm module against the sysroot (wasm-target.cpp) */
+        a.push_back(text_dup("-m"));
+        a.push_back(text_dup(h.cpu));
+        a.push_back(text_dup("-o"));
+        a.push_back(text_dup(image));
+        wasm_link_prefix(h, false, &a);
+        for (int i = 0; i < object_count; i++)
+            a.push_back(objects[i]);
+        for (int i = 0; i < extra_count; i++)
+            a.push_back(extra[i]);
+        wasm_link_libraries(h, false, true, &a);
         a.push_back(nullptr);
         return link_run(a, directory, log);
     }
@@ -195,6 +210,50 @@ void native_run(const char *image, const char *out, NativeResult *r)
         r->output = text_dup("");
 }
 
+/* one wasm module through the launcher (a node process for it: the check suites run a case at a time) */
+static void wasm_run(const Host &h, const char *image, const char *out,
+                     NativeResult *r)
+{
+    char *manifest = text_format("%s.manifest", image);
+    char *results = text_format("%s.result", image);
+    if (FILE *m = fopen(manifest, "w")) {
+        /* (standard error into the same file, after standard output: NativeResult::output) */
+        fprintf(m,
+                "case\x1f%s\x1f%s\x1f%s.err\x1f\x1f"
+                "20000\x1f%s\n",
+                image, out, out, image);
+        fclose(m);
+    }
+    unlink(results);
+    r->exit_code = 127;
+    wasm_launcher_run(h.node, h.wasm_launcher, h.wasm_bits,
+                      h.wasm_pthread_layout, manifest, results);
+    size_t n = 0;
+    if (char *line = file_text(results, &n)) {
+        std::array<char, 32> state = {};
+        int code = 0;
+        if (sscanf(line, "case\t%31s\t%d", state.data(), &code) == 2) {
+            r->exit_code = code;
+            if (!strcmp(state.data(), "signal")) {
+                r->signal = code;
+                r->exit_code = 128 + code;
+            } else if (!strcmp(state.data(), "timeout")) {
+                r->timed_out = true;
+                r->signal = 14;
+                r->exit_code = 128 + 14;
+            } else if (strcmp(state.data(), "ok")) {
+                r->exit_code = 127;
+            }
+        }
+        free(line);
+    }
+    r->output = file_text(out, &n);
+    if (!r->output)
+        r->output = text_dup("");
+    free(manifest);
+    free(results);
+}
+
 char *native_link_shared(const Host &h, const char *directory,
                          const char *image, char **objects, int object_count)
 {
@@ -233,7 +292,10 @@ NativeResult native_link_and_run(const Host &h, const char *directory,
         r.why = text_format("link failed: %.400s", text_or_empty(text));
         return r;
     }
-    native_run(image, out, &r);
+    if (h.wasm_bits)
+        wasm_run(h, image, out, &r);
+    else
+        native_run(image, out, &r);
     return r;
 }
 

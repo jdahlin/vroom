@@ -36,6 +36,7 @@ void common_flags(const Host &h, const Options &o, bool hosted,
                   common::vector<char *> *flags, bool c = false)
 {
     flags->push_back(text_format("--target=%s", h.native_triple));
+    wasm_target_flags(h, flags);
     flags->push_back(text_dup("-nostdinc"));
     flags->push_back(text_dup("-I"));
     flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
@@ -45,11 +46,13 @@ void common_flags(const Host &h, const Options &o, bool hosted,
         flags->push_back(text_dup("-isystem"));
         flags->push_back(text_dup(h.intrinsics_include));
     }
-    flags->push_back(text_dup("-fno-PIE"));
+    if (!h.wasm_bits)
+        flags->push_back(text_dup("-fno-PIE"));
     /* (an exception unwinds through the frame tables; Windows' longjmp and exceptions through .pdata, which are not optional) */
-    if (!hosted && strcmp(h.os, "windows"))
+    if (!hosted && strcmp(h.os, "windows") && !h.wasm_bits)
         flags->push_back(text_dup("-fno-asynchronous-unwind-tables"));
-    flags->push_back(text_dup("-fno-stack-protector"));
+    if (!h.wasm_bits)
+        flags->push_back(text_dup("-fno-stack-protector"));
     flags->push_back(text_dup("-x"));
     if (c) {
         flags->push_back(text_dup("c"));
@@ -143,6 +146,8 @@ void cxx_runtime_add(const Host &h, Case *c)
     char *target = text_format("--target=%s", h.native_triple);
     common::vector<const char *> argv;
     argv.push_back(target);
+    if (h.wasm_bits)
+        argv.push_back("-fwasm-exceptions");
     if (strcmp(
             h.os,
             "windows")) { /* (Windows: the SDK's headers, found through the registry) */
@@ -230,10 +235,10 @@ void run_declare(Test &test, const RunContext *ctx)
     test.with_runtime().with_cxx_runtime();
     test.xfail(*ctx->spec, h, o);
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
-    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol
-       files; a Mach-O object has other linkages and no groups) */
+    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
+    /* (nor a wasm object: the files are ELF's symbol tables, and vtest reads no wasm object yet) */
     if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc") &&
-        !expect_os) {
+        !h.wasm_bits) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {
@@ -634,7 +639,9 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
             collector.drop(text_format("%s: arm64 Linux only", names[i]));
             continue;
         }
-        if (expect_arch) { /* `vcc-skip-arm64: WHY` in caller.cpp: the old arm64 runs left it out */
+        if (!strcmp(
+                h.cpu,
+                "aarch64")) { /* `vcc-skip-arm64: WHY` in caller.cpp: the old arm64 runs left it out */
             if (char *why = directive_text(caller_source, "vcc-skip-arm64")) {
                 collector.drop(text_format("%s: %s", names[i], why));
                 continue;

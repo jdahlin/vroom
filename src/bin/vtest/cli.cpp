@@ -242,6 +242,18 @@ constexpr std::array<common::CmdlibOption, 44> option_rows = {
       .description =
           "the Windows target, run by Wine, against this msvc-wine install",
       .attached = false},
+     {.id = static_cast<int>(Opt::Target),
+      .spelling = "--target",
+      .metavar = "NAME",
+      .description = "wasm32 or wasm64: build for NAME-unknown-emscripten, "
+                     "run by node (fetch-testsuites.sh emscripten node)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Linker),
+      .spelling = "--linker",
+      .metavar = "PROG",
+      .description = "PROG (ld.lld, wasm-ld) links the programs, with vlink's "
+                     "command line",
+      .attached = false},
      {.id = static_cast<int>(Opt::Set),
       .spelling = "--set",
       .metavar = "KEY=VALUE",

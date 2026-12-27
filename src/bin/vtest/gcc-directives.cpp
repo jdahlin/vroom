@@ -18,8 +18,12 @@ namespace
 /* the triple selectors are matched against: the target's, as GCC's config.guess would say */
 const char *host_triple()
 {
-    if (expect_arch)
+    if (expect_arch && !strcmp(expect_arch, "aarch64"))
         return "aarch64-unknown-linux-gnu";
+    if (expect_arch && !strcmp(expect_arch, "wasm32"))
+        return "wasm32-unknown-emscripten";
+    if (expect_arch && !strcmp(expect_arch, "wasm64"))
+        return "wasm64-unknown-emscripten";
     return "x86_64-pc-linux-gnu";
 }
 
@@ -132,6 +136,13 @@ bool in_list(const char *name, std::initializer_list<const char *> list)
     return found;
 }
 
+Tri tri_of(bool yes)
+{
+    if (yes)
+        return Tri::Yes;
+    return Tri::No;
+}
+
 Tri selector_text(const char *expr)
 {
     int dashes = 0;
@@ -141,6 +152,19 @@ Tri selector_text(const char *expr)
         if (port::glob_match(expr, host_triple()))
             return Tri::Yes;
         return Tri::No;
+    }
+    if (expect_arch && !strncmp(expect_arch, "wasm", 4)) {
+        /* what a WebAssembly module has no form of: a jump to an address, a call through another function's
+           type, a return address, position-independent code as an option; and wasm32 is ILP32 */
+        if (in_list(expr, {"indirect_jumps", "nonlocal_goto", "label_values",
+                           "untyped_assembly", "non_strict_prototype", "fpic",
+                           "return_address"}))
+            return Tri::No;
+        const bool narrow = !strcmp(expect_arch, "wasm32");
+        if (!strcmp(expr, "lp64"))
+            return tri_of(!narrow);
+        if (!strcmp(expr, "ilp32"))
+            return tri_of(narrow);
     }
     if (in_list(expr, {"indirect_calls",
                        "indirect_jumps",
