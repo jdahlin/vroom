@@ -24,6 +24,8 @@
  * Analyses: finish keeps the dominators when no edge changed.  It sees
  * the edges of the blocks the edit adds and rebuilds; a pass that writes the targets of a branch
  * in place calls vir::analyses_invalidate, as anything else that changes an edge does.
+ * That includes the target list of a switch, invoke, asm goto or indirect branch: finish
+ * compares where the list is, not what is in it, and a release build does not notice.
  * -fvir-passes=verify compares what is kept with a fresh computation.
  *
  * Scratch: the map is the context's auxiliary array (a uint32_t per value); f->scratch, the

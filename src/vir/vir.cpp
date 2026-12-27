@@ -805,9 +805,8 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
 VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
 {
     vir::Context *x = vir::context_get();
-    uint32_t was = f->valid, checked = was & which,
-             nextra = f->extra_count, mark = x->cfg_mark, end = x->cfg_end,
-             nb = f->block_count;
+    uint32_t was = f->valid, checked = was & which, nextra = f->extra_count,
+             mark = x->cfg_mark, end = x->cfg_end, nb = f->block_count;
     vir::Block *snap = nullptr;
     uint32_t *lists = nullptr, nl = 0;
     const char *stale = nullptr;
@@ -819,8 +818,7 @@ VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
     if (!snap)
         return nullptr;
     memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
-    if ((checked & vir::VirValidCfg) && end >= mark &&
-        end <= f->extra_count) {
+    if ((checked & vir::VirValidCfg) && end >= mark && end <= f->extra_count) {
         nl = end - mark;
         size_t selected = 0;
         if (nl) {
@@ -850,8 +848,7 @@ VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
                             stale = "cfg";
             }
         }
-        if (!stale &&
-            (checked & vir::VirValidDom)) {
+        if (!stale && (checked & vir::VirValidDom)) {
             if (!vir::dominators_build(f))
                 stale = "dom";
             for (uint32_t b = 0; b < nb && !stale; b++)

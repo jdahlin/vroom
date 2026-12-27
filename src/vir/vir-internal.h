@@ -52,7 +52,7 @@ struct Context {
     common::ClearableHashIndex constants; /* by content (constant_find) */
     bool fail{};
     uint32_t cfg_mark{},
-        cfg_end{};      /* extra before the predecessor lists, and after */
+        cfg_end{}; /* extra before the predecessor lists, and after */
     /* what Editor::finish keeps is compared with a fresh computation (vir::pass_run's checks);
        the stale analysis it found, or null */
     bool check_analyses{};

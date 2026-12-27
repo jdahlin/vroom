@@ -627,9 +627,9 @@ int analyses_kept()
         std::array<char, 200> error = {};
 
         edge_edit = edit;
-        t.check(vir::pass_run(&t.f, &pass, &context, error.data(),
-                              error.size()),
-                "the edit did not finish");
+        t.check(
+            vir::pass_run(&t.f, &pass, &context, error.data(), error.size()),
+            "the edit did not finish");
         /* (finish's own check found it: a later edit in the pass could hide it from the one after
            the pass) */
         t.check(static_cast<bool>(strstr(error.data(), "an edit changed")) ==
