@@ -26,17 +26,19 @@ if(VCPKG AND NOT MSVC)
   endfunction()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe and chromium test inside their install (the port runs the project's
+  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe, chromium and libreoffice test inside their install (the port runs the project's
   # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view;
-  # chromium loads one in headless_shell)
+  # chromium loads one in headless_shell; libreoffice's `make unitcheck slowcheck`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium libreoffice)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   # (2,900 files, 20 minutes on six processors, and its libraries)
   vcc_test_properties(packages.webkit-wpe.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 7200)
   # (39,000 steps, 4.3 hours on six processors)
   vcc_test_properties(packages.chromium.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
+  # (16,000 files and 628 test programs: 1.2 hours on four processors)
+  vcc_test_properties(packages.libreoffice.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   vcc_test_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc

@@ -1355,6 +1355,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
   `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
+- [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
+  clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
+  takes the first for supported).  *Validate:* T11 rows, exit status 1.
+- [ ] **`-Xclang -verify` is ignored**: LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+  `sal/qa/rtl/strings/compile-oustring.cxx`) are left out of `packages/ports/libreoffice` for it; v++ reports the
+  errors their `expected-error` comments name, on those lines.  *Validate:* the port with them in.
 - [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
   `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
   asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,
