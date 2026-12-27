@@ -2328,7 +2328,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
            program's) */
         if (e.called().library_builtin() == BuiltinId::Alloca &&
             !e.called().symbol_attributes().asm_label)
-            return stack_space(e, expression(e.argument(0), b), b);
+            return stack_space(
+                e, from_word(expression(e.argument(0), b), false, b), b);
         if (!into)
             if (auto made = library_copy(e, b))
                 return *made;
@@ -4680,6 +4681,12 @@ Value Lowering::pointer_integer(Expression e, FunctionBuilder &b)
     Scalar wide = Scalar::U64;
     if (context.is_signed(integral.representation()))
         wide = Scalar::I64;
+    /* (an address of 32 bits: the integer's low ones) */
+    if (word_bytes() == 4) {
+        value = b.convert(value, *scalar, Scalar::U32);
+        scalar = Scalar::U32;
+        wide = Scalar::U64;
+    }
     return b.convert(b.convert(value, *scalar, wide), wide, Scalar::Ptr);
 }
 

@@ -107,7 +107,7 @@ bool Lowering::coroutine_body(Function f, CoroutineLowering &out)
 {
     const Context::CoroutineParts &parts = context.coroutine_parts(f);
     ObjectLayout promise = *context.layout(Type::of_class(parts.promise));
-    out.promise = std::max(promise.alignment, uint32_t{16});
+    out.promise = std::max(promise.alignment, 2 * word_bytes());
     out.fields =
         static_cast<uint32_t>((out.promise + promise.size + 7) & ~7ULL);
     OwnedBuffer name;

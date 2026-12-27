@@ -604,6 +604,15 @@ Checked DeclarationRules::simple_type_keyword(SyntaxElement specifier,
         return done;
     }
     bool added = seq.keywords.add(specifier.keyword());
+    /* [impl.clang]: WebAssembly has neither */
+    if (context.is_wasm() &&
+        specifier.extension_keyword() == ExtensionKeyword::Float16)
+        return context.ill_formed(specifier, "ext:clang_float16",
+                                  "_Float16 is not supported on this target");
+    if (context.is_wasm() &&
+        specifier.extension_keyword() == ExtensionKeyword::Bfloat16)
+        return context.ill_formed(specifier, "ext:clang_float16",
+                                  "__bf16 is not supported on this target");
     if (specifier.extension_keyword() != ExtensionKeyword::None)
         added = seq.keywords.add(specifier.extension_keyword());
     if (!added)

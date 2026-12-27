@@ -26,6 +26,8 @@ CC_PRIVATE I128 constant_truncate(cc::Context *c, I128 v,
 
     if (k == cc::AstTypeBool)
         return v != 0;
+    if (k == cc::AstTypePointer && cc::type_size(c, t) == 4)
+        return static_cast<I128>(static_cast<uint32_t>(v));
     if (k == cc::AstTypePointer)
         return static_cast<I128>(static_cast<uint64_t>(v));
     return common::integer_extend(cc::constant_integer_type(c, t),

@@ -417,7 +417,8 @@ type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size)
 {
     const cc::Ctype *e = AST_TYPE(c, elem);
     cc::Ctype t = {.kind = cc::AstTypeVector,
-                   .align = vector_alignment(size, CC_X86_64(c)),
+                   .align = vector_alignment(
+                       size, CC_X86_64(c) || PP_IS_WASM(c->o->target)),
                    .size = size,
                    .base = AST_QUALIFIED_TYPE_UNQUALIFIED(elem)};
 

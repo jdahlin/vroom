@@ -414,7 +414,8 @@ Evaluated Evaluator::address_as_number(Expression e, Evaluated operand)
     if (auto number = number_of(operand.address()))
         return value(
             context.integral_value(*number, e.type().representation()));
-    if (context.width(e.type().representation()) < 64)
+    if (context.width(e.type().representation()) <
+        context.pointer_layout().size * 8)
         return violated(Violation::None, e);
     address_numbers.append(operand.value);
     return value(operand.value);

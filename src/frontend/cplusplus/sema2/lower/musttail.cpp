@@ -48,12 +48,18 @@ void Lowering::tail_return(Statement s, FunctionBuilder &b)
         return;
     }
     bool in_memory = returned.aggregate;
-    if (in_memory && returned.passing.kind != Passing::Kind::Registers) {
+    /* (WebAssembly: a tail call passes the caller's result object on) */
+    const bool passes_memory = vir::target_is_wasm(back_end.target());
+    const bool by_address =
+        in_memory && returned.passing.kind != Passing::Kind::Registers;
+    if (by_address && (!passes_memory || !result_object)) {
         refuse_tail(s.where(), "a musttail call with a result in memory");
         return;
     }
     Optional<Value> into;
-    if (in_memory)
+    if (by_address)
+        into = result_object;
+    else if (in_memory)
         into = temporary(lowered->return_type(), b);
     pending_tail = true;
     Value value = call(returned_value, b, into);
@@ -62,6 +68,10 @@ void Lowering::tail_return(Statement s, FunctionBuilder &b)
     pending_tail = false;
     if (failed)
         return;
+    if (by_address) {
+        b.return_void();
+        return;
+    }
     if (in_memory) {
         std::array<Value, 4> pieces{};
         b.load_pieces(returned.passing, *into, returned.passing.align,
@@ -86,11 +96,12 @@ const char *Lowering::no_tail_call(Expression e, bool non_throwing_callee,
         return "a musttail call that needs a terminate pad";
     if (variadic)
         return "a musttail call to a variadic function";
-    if (abi.has_result && abi.result.aggregate &&
+    const bool passes_memory = vir::target_is_wasm(back_end.target());
+    if (!passes_memory && abi.has_result && abi.result.aggregate &&
         abi.result.passing.kind != Passing::Kind::Registers)
         return "a musttail call with a result in memory";
     for (const AbiSignature::Group &group : abi.groups)
-        if (group.passed.aggregate &&
+        if (!passes_memory && group.passed.aggregate &&
             group.passed.passing.kind != Passing::Kind::Registers)
             return "a musttail call with a class argument in memory";
     for (Expression argument : e.arguments())

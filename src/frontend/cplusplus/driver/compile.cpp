@@ -95,8 +95,12 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     if (co->target == pp::PpWasm32 || co->target == pp::PpWasm64) {
         /* emscripten: wchar_t is int, long double binary128, va_list a
            pointer; wasm32 is ILP32 */
+        b.wasm = true;
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 112;
+        if (co->emscripten)
+            b.long_double_alignment = 8;
+        b.vector_alignment_uncapped = true;
         b.va_list_is_pointer = true;
         if (co->target == pp::PpWasm32) {
             b.long_width = 32;

@@ -264,9 +264,14 @@ class Lowering
        registers are part of */
     codegen::gen::PassingRules passing_rules() const
     {
-        return {.target = back_end.target(),
-                .microsoft = back_end.windows(),
-                .vector_bytes = vectors.bytes};
+        codegen::gen::PassingRules rules = {.target = back_end.target(),
+                                            .microsoft = back_end.windows(),
+                                            .vector_bytes = vectors.bytes};
+        if (context.is_wasm())
+            rules.binary128_align =
+                context.fundamental_layout(FundamentalType::LongDouble)
+                    ->alignment;
+        return rules;
     }
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: what a function takes, by the language: its result, the

@@ -537,7 +537,7 @@ uint64_t ClassLayout::place_wide_bits(uint32_t width)
         if (natural->size * 8 <= width)
             needed = natural->alignment;
     }
-    if (width >= 128 && !context.is_x86_64())
+    if (width >= 128 && !context.is_x86_64() && !context.is_wasm())
         needed = 16;
     uint64_t start = 0;
     if (!union_)

@@ -68,7 +68,7 @@ Value Lowering::coroutine_builtin(Expression e, BuiltinId which,
                    "no constant");
             return frame;
         }
-        int64_t offset = std::max(*alignment, int64_t{16});
+        int64_t offset = std::max(*alignment, int64_t{2} * word_bytes());
         if (*from_promise)
             offset = -offset;
         return b.offset(frame, offset);

@@ -342,7 +342,7 @@ Passing PassingRules::extended(Extended kind, bool result) const
         return out;
     }
     case Extended::Binary128:
-        return one_register(vir::VirClassV128, 16, 16);
+        return one_register(vir::VirClassV128, 16, binary128_align);
     case Extended::X87: {
         /* SysV: class X87, a result in st(0) */
         if (!result)

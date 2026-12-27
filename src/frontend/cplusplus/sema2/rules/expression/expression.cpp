@@ -1500,9 +1500,12 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     /* [impl.gnu]: __null, an integer zero of the pointer's width and so
        a null pointer constant */
     if (context.spells(token, "__null")) {
-        FundamentalType type = FundamentalType::LongInt;
-        if (context.width(type) != 64)
-            type = FundamentalType::LongLongInt;
+        const uint64_t width = context.pointer_layout().size * 8;
+        FundamentalType type = FundamentalType::LongLongInt;
+        if (context.width(FundamentalType::LongInt) == width)
+            type = FundamentalType::LongInt;
+        if (context.width(FundamentalType::Int) == width)
+            type = FundamentalType::Int;
         return new (context) LiteralExpression(token, Type::fundamental(type),
                                                0, LiteralCategory::Integer);
     }

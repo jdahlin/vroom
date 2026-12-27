@@ -717,6 +717,8 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
     Passing how = codegen::gen::PassingRules::unnamed(passed.passing);
     if (!passed.aggregate) {
         uint32_t size = codegen::gen::scalar_size(passed.scalar);
+        if (passed.scalar == Scalar::Ptr)
+            size = word_bytes();
         uint8_t register_class = vir::VirClassInt;
         if (passed.scalar == Scalar::F32)
             register_class = vir::VirClassF32;
@@ -817,7 +819,9 @@ Value Lowering::register_read(const char *text, bool is_volatile,
 Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
 {
     const char *text = "movq %%fs:0, %0";
-    if (back_end.target() != vir::Target::X8664linux)
+    if (vir::target_is_wasm(back_end.target()))
+        text = "global.get __tls_base\n\tlocal.set %0";
+    else if (back_end.target() != vir::Target::X8664linux)
         text = "mrs %0, TPIDR_EL0";
     /* [impl.clang] "Target OS doesn't support __builtin_thread_pointer()":
        Windows' thread block is elsewhere */

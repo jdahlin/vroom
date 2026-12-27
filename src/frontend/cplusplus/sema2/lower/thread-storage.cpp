@@ -139,6 +139,13 @@ bool Lowering::declare_thread_variable(Variable v, ObjectLinkage linkage,
             function.data(), function.size());
         back_end.visibility(*made.wrapper, "hidden");
     }
+    codegen::gen::Signature wrapper;
+    wrapper.result(Scalar::Ptr);
+    back_end.signature_note(*made.wrapper, wrapper);
+    if (made.initializer) {
+        codegen::gen::Signature none;
+        back_end.signature_note(*made.initializer, none);
+    }
     back_end.thread_wrapper(*made.wrapper);
     thread_variables.append(made);
     return true;

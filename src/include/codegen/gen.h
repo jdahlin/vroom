@@ -219,6 +219,8 @@ struct PassingRules {
     bool microsoft = false;
     /* the widest vector register the function uses */
     uint32_t vector_bytes = 16;
+    /* a binary128 long double's alignment (Emscripten: 8) */
+    uint32_t binary128_align = 16;
 
     /* in memory whatever its bytes are */
     static Passing in_memory(const Extent &of, bool result);
