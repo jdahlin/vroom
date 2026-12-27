@@ -2114,9 +2114,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
         /* [basic.def.odr]/12.9: a class type "shall be complete if ... a
            function with a return type or argument type of type T is
            defined ... or called" */
-        if (auto c = parameters[at].as_class();
-            c && context.within.unevaluated ==
-                     context.within.requirement_unevaluated) {
+        if (auto c = parameters[at].as_class()) {
             Location passed = place;
             if (at < arguments.size())
                 passed = arguments[at].where();
