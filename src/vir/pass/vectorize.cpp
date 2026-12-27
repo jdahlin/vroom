@@ -1050,6 +1050,10 @@ bool insn_classify(State *state, uint32_t q)
             if (!(oi->effects & vir::VirEffectP))
                 return vectorize_reject(
                     state, "an ordered reduction used by an effect");
+            for (uint32_t i = 0; i < state->reduction_count; i++)
+                if (state->reductions[i].update == q)
+                    return vectorize_reject(state,
+                                            "a sum of an ordered reduction");
             r.kind = Kind::Fold;
             done = true;
             break;
