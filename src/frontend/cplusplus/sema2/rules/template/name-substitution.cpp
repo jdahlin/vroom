@@ -298,11 +298,11 @@ Substitution::scoped_call(Expression callee, Location at,
     Name name = parts->name;
     if (names_non_static_member(member->found) &&
         expressions.implies_object(*member->found.first())) {
-        auto object = expressions.implicit_object(at, *member->found.first());
+        auto object = expressions.implied_object(at, member->found);
         if (!object)
             return object.failure();
         auto target = expressions.member_lookup(
-            at, SyntaxElement(), at, *object, name, false, *member->of);
+            at, SyntaxElement(), at, **object, name, false, *member->of);
         if (!target)
             return target.failure();
         return expressions.member_function_call(

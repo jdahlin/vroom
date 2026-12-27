@@ -1143,11 +1143,11 @@ Analysed<Expression> ExpressionRules::implied_qualified_call(
     Name name = context.name(identifier);
     Class naming = *region.owner()->as_class();
     Location place = context.location(identifier);
-    auto object = implicit_object(place, *found.first());
+    auto object = implied_object(place, found);
     if (!object)
         return object.failure();
     auto target =
-        member_lookup(place, identifier, place, *object, name, false, naming);
+        member_lookup(place, identifier, place, **object, name, false, naming);
     if (!target)
         return target.failure();
     return member_function_call(identifier, place, name, target->object,
@@ -1775,6 +1775,24 @@ Analysed<Expression> ExpressionRules::resolved_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
+static bool names_base_of(Expression object)
+{
+    return object.kind() == ExpressionKind::Conversion &&
+           object.conversion() == ConversionKind::DerivedToBase;
+}
+
+/* *this, if `object` is that or the object of a base class of it that
+   qualifies the member's name ([class.mfct.non-static]/3) */
+static Optional<Expression> object_of_this(Expression object)
+{
+    if (names_base_of(object))
+        object = object.operand();
+    if (object.kind() == ExpressionKind::Indirection &&
+        object.operand().kind() == ExpressionKind::This)
+        return object;
+    return none_value;
+}
+
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
    expression shall be an implicit ([class.mfct.non-static],
    [class.static]) or explicit class member access ([expr.ref]) whose
@@ -1872,8 +1890,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
         bool reference = best->constexpr_kind() != ConstexprKind::None &&
                          names_reference(context, object);
         bool plain = (object.kind() == ExpressionKind::Name && !reference) ||
-                     (object.kind() == ExpressionKind::Indirection &&
-                      object.operand().kind() == ExpressionKind::This);
+                     object_of_this(object);
         Expression call =
             call_made(context, new (context) CallExpression(
                                    place, *best, converted, false, qualified));
@@ -1890,14 +1907,18 @@ Analysed<Expression> ExpressionRules::member_function_call(
     }
     /* (an implied object the lambda-expression has not captured, of a set
        with static members: [expr.prim.lambda.capture]/8 captures it now) */
-    if (context.active_lambda() && context.within.unevaluated == 0 &&
-        object.kind() == ExpressionKind::Indirection &&
-        object.operand().kind() == ExpressionKind::This) {
-        auto pointer = this_expression(place);
-        if (!pointer)
-            return pointer.failure();
-        object = new (context) Indirection(place, *pointer, object.type());
-    }
+    if (context.active_lambda() && context.within.unevaluated == 0)
+        if (auto whole = object_of_this(object)) {
+            auto pointer = this_expression(place);
+            if (!pointer)
+                return pointer.failure();
+            Expression captured =
+                new (context) Indirection(place, *pointer, whole->type());
+            if (names_base_of(object))
+                captured = new (context)
+                    BaseSubobject(captured, *object.type().as_class());
+            object = captured;
+        }
     /* [class.access.base]/6: the object as one of the class that names the
        function */
     if (through)
