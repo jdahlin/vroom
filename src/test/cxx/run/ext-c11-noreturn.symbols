@@ -1,0 +1,11 @@
+_Z11of_templateI6memberEvT_ weak comdat
+_Z5laterv global
+_Z6choseni global
+_Z7betweenv global
+_ZN6member13leaves_staticEv weak comdat
+_ZN6member14leaves_virtualEv weak comdat
+_ZN6memberC2Ev weak comdat
+_ZNK6member6leavesEv global
+_ZTV6member weak comdat
+die global
+main global

@@ -4,6 +4,6 @@ constructors.rs:8:32: error: mismatched types: expected `f64`, found `i32` [E030
 constructors.rs:9:37: error: mismatched types: expected `fn(f64, f64) -> Metres`, found `{closure@constructors.rs:9:37}` [E0308]
     9 |     let g: fn(f64, f64) -> Metres = Metres;
       |                                     ^
-constructors.rs:10:13: error: expected value, found struct variant `Named` [E0533]
+constructors.rs:10:13: error: expected value, found struct `Named` [E0423]
    10 |     let h = Named;
       |             ^

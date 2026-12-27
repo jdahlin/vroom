@@ -138,6 +138,10 @@ class CrateLowering
     /* the type that the function of that symbol drops, or null */
     Type *dropped_by(Symbol symbol) const;
     void has_other_in_constant(Type *f, Type *in_constant);
+    /* the number of a place, for VIR's instructions */
+    uint32_t noted_place(Location at);
+    /* the function that a run has something else for, by its symbol */
+    const Function *own_of_constants(Symbol symbol) const;
     Symbol symbol_in_constant(Symbol symbol);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
@@ -172,8 +176,8 @@ class CrateLowering
     bool keep(const vir::RunMemory &memory, Type *t, uint64_t at,
               StaticData &out, uint32_t depth);
     bool finish_run(const vir::RunMemory &memory, Type *t, uint64_t at,
-                    StaticData &out);
-    void refuse_open(Symbol symbol);
+                    StaticData &out, bool &has_lost);
+    bool is_open(Symbol symbol) const;
     uint64_t size_of_data(Symbol symbol);
     /* a function that waits to be made, if symbol is one's */
     void make_now(Symbol symbol);
@@ -191,6 +195,9 @@ class CrateLowering
     void name_function(Type *definition, OwnedArray<char> &out);
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
+    /* a whole block of a run's heap as data, `place` that of its start */
+    Symbol keep_block(const vir::RunMemory &memory, uint64_t address,
+                      const vir::RunPlace &place, uint32_t depth);
     bool keep_address(const vir::RunMemory &memory, const Type &t, uint64_t at,
                       StaticData &out, uint32_t depth);
     void run_associated(Type *own, Type *t, StaticData &out);
@@ -225,11 +232,13 @@ class CrateLowering
     void make(Type *definition, Checker &with);
     void make_later(Function &f);
     [[nodiscard]] bool check_unused();
+    void check_symbols();
     void evaluate_constants();
     bool has_constants(const Checker &with);
     /* no type or impl is wrong: bodies are not only checked */
     bool is_sound = true;
     void check_unused(Function &f);
+    void check_unused(const Constant &c, bool is_generic);
     Type *next_pending();
     void make_closures(Checker &with);
     void make_closure(Type *closure);
@@ -265,6 +274,8 @@ class CrateLowering
     OwnedArray<Type *> pending_drops;
     /* by a function's symbol: what a run has in its place, or null */
     OwnedArray<Type *> others_in_constant;
+    /* by symbol: of Function::has_other_in_constant */
+    OwnedArray<Type *> own_in_constant;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     struct Table {
@@ -287,6 +298,11 @@ class CrateLowering
         Symbol symbol = 0;
     };
     OwnedArray<Kept> interned;
+    /* the blocks of a run's heap that are data, by their number */
+    OwnedArray<Symbol> kept_blocks;
+    /* CrateLowering::noted_place's, from 1 on */
+    OwnedArray<Location> noted_places;
+    bool is_block_lost = false; /* freed, or not made global */
     Symbol personality_symbol = 0;
     uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, private_count = 0;
@@ -390,6 +406,7 @@ struct LoopTarget {
     Value result;
     LoopTarget *outer = nullptr;
     size_t scheduled = 0; /* what was, outside it */
+    size_t slots = 0;     /* ... and the slots there were */
     uint32_t scope = 0;   /* the one around it */
 };
 
@@ -416,6 +433,23 @@ class FunctionLowering
                (!f || !f->module->in_core || !unit.has_newer_library ||
                 f->inherits_overflow);
     }
+    /* whether it checks the raw pointers it dereferences, and the enums it
+       transmutes something to, as rustc does with -Zub-checks: the library's
+       own functions do not */
+    bool may_misuse(const Type *definition) const
+    {
+        const Function *f = nullptr;
+        if (definition && definition->is(Type::Kind::Definition))
+            f = definition->function;
+        return unit.has_ub_checks && unit.has_newer_library && unit.standard &&
+               (!f || !f->module->in_core) && !is_of_constant(definition);
+    }
+    /* what a place is reached for */
+    enum class Reason : uint8_t { Name, Use, Borrow };
+    Reason reason = Reason::Name;
+    Type *borrowed = nullptr; /* the type of the place that is */
+    void check_pointer(Type *t, Value address);
+    void check_enum(Type *t, Value address);
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
     void run_coroutine();
@@ -537,6 +571,8 @@ class FunctionLowering
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
     void panic_if(Value condition, const char *message);
+    void panic_unless(Value condition, const char *function,
+                      const Value *arguments);
 
     /* ---- 128-bit integers, by address (lower-wide.cpp) ---- */
     Value wide_word(Value x, uint32_t i);
@@ -557,6 +593,7 @@ class FunctionLowering
     Value count_bits(Intrinsic what, Type *t, Value x);
     Value wide_number(Bits bits);
     Value wide_discriminant(Type *t, Value address);
+    Value ordered_discriminant(Type *t, Value address);
 
     /* ---- vectors, by address (lower-vectors.cpp) ---- */
     struct Lanes {
@@ -620,21 +657,16 @@ class FunctionLowering
         Type *type = nullptr;
     };
     Resumption resumption;
-    struct Slot {
-        Value address;
-        uint64_t size = 0;
-        uint32_t align = 0;
-        bool is_free = false;
-        uint64_t made = 0; /* the how manieth */
-    };
-    OwnedArray<Slot> slots;
+    /* what it has made and still uses: when it is done with one it says so */
+    OwnedArray<Value> slots;
     Value make_slot(uint64_t size, uint32_t align);
     void release_slots(size_t first);
+    /* the same on a way out: they are still there on the others */
+    void end_slots(size_t first);
     /* those made since then that a call of definition took as its arguments,
        which gave `given`: it has moved out of them */
-    void release_arguments(uint64_t since, Type *definition,
+    void release_arguments(size_t since, Type *definition,
                            const OwnedArray<Value> &arguments, Value given);
-    uint64_t slots_made = 0;
     void set_state(uint32_t state);
     void suspend();
     Value is_dropping();
@@ -655,8 +687,16 @@ class FunctionLowering
     void match_slice(Pattern *p, Type *t, Value address, Label no);
     void match_pattern(Pattern *p, Type *t, Value address, Label no);
     /* ... which matches everything */
+    /* where a match's arms go when they are done */
+    struct MatchEnd {
+        Type *type = nullptr;
+        Value into;
+        Label end;
+        size_t first = 0; /* of what is scheduled */
+    };
+    void lower_arm(const Arm &arm, const MatchEnd &at);
     void match_guarded(const Arm &arm, Type *matched, const Reached &value,
-                       Label no);
+                       Label no, const MatchEnd &at);
     void match_all(Pattern *p, Type *t, Value address);
     /* a pattern's `address`: where e is; of an unsized type, where a reference
        to it is */
@@ -713,6 +753,8 @@ class FunctionLowering
     void require_aligned(const Expression &matched, const Pattern &p);
     void require_aligned(const Pattern &p, Type *t, uint32_t packed);
     Value aligned_field(Type *whole, const FieldLayout &field, Value address);
+    Value borrowed_field(Type *whole, List<FieldLayout> fields, uint32_t i,
+                         Value of);
     uint32_t alignment(uint32_t natural) const;
     void refuse_move(Location at);
     void moved_from(const Owned *place);
@@ -805,9 +847,12 @@ class FunctionLowering
     Value no_more_than(Value align, uint32_t packed);
     Value rounded_up(Value n, Value align);
     Extent extent_of(Type *t, Value length);
+    Type *external_tail(Type *t) const;
     Reached field_of(Type *t, const Reached &whole, uint32_t index);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
+    Value call_variadic(Type *callee, const Value *arguments,
+                        const OwnedArray<Expression *> &unnamed, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value rotated(const char *name, Type *definition, const Value *arguments);
     Value absolute(Type *t, Value x);
@@ -816,6 +861,10 @@ class FunctionLowering
     Value intrinsic(Type *definition, const Value *arguments, Value into);
     Value instruction(const Type &definition, const Value *arguments,
                       Value into);
+    void copy_volatile(Value to, Value from, uint64_t size, uint32_t align,
+                       bool is_read);
+    Value volatile_access(Intrinsic which, Type *t, const Value *arguments,
+                          Value into);
     Value unaligned(Intrinsic which, Type *t, const Value *arguments,
                     Value into);
     Value atomic(Type *definition, const Value *arguments, Value into);
@@ -841,11 +890,20 @@ class FunctionLowering
     /* it runs, or may run, as a constant is evaluated: no destructor does
        then */
     bool is_in_constant = false;
+    /* a constant's own function: its instructions have places, by which its
+       error says where it failed; `noted` is the one now */
+    bool notes_places = false;
+    uint32_t noted = 0;
     /* the constant whose part a reference is made to, and its data */
     const Expression *shared_base = nullptr;
     Symbol shared_data = 0;
     Type *result = nullptr;
     Value result_address;
+    /* the call of the `become` that is made, and whether it comes next */
+    const Expression *becomes = nullptr;
+    bool becomes_next = false;
+    Location tail_at; /* ... which is there */
+    void end_before(const Expression *call);
     LoopTarget *loops = nullptr;
     OwnedArray<Scheduled> scheduled;
     /* the times a match's guard has been lowered, once for each choice */

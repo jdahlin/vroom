@@ -13,11 +13,16 @@ namespace rust
    variable of that same call, or one in scope where the macro is defined */
 Local *Checker::find_local(Name name, uint32_t expansion) const
 {
+    expansion = unit.site(expansion);
     for (size_t i = scope.size(); i > 0; i--) {
         Local *local = scope[i - 1];
         if (local->macro) {
             if (expansion && unit.expansions[expansion].macro == local->macro)
-                expansion = unit.expansions[expansion].outside;
+                expansion = unit.site(unit.expansions[expansion].outside);
+        } else if (local->block) {
+            const Definitions *d = unit.definitions(local->block, name);
+            if (d && d->has(Namespace::Value))
+                return nullptr;
         } else if (local->name == name && local->expansion == expansion) {
             return local;
         }
@@ -73,6 +78,13 @@ bool Checker::names_associated(const Path &path)
             unit.resolve(path, path.segments.count, Namespace::Value, false);
         if (r.found && r.next == path.segments.count)
             return false;
+        /* (Trait::N, of what is matched) */
+        const uint32_t before = path.segments.count - 1;
+        r = unit.resolve(path, before, Namespace::Type, false);
+        if (!path.as_trait && r.found && r.next == before && r.found->trait)
+            for (const Constant *c : r.found->trait->constants)
+                if (c->name == path.last().name)
+                    return true;
     }
     if (!path.as_trait) {
         Type *of =
@@ -274,9 +286,9 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     if (p->binds_reference)
         type = types.reference(type, is_mutable);
     Local *same = nullptr;
+    const uint32_t site = unit.site(p->name_at.expansion);
     for (size_t i = pattern_scope; i < scope.size(); i++)
-        if (scope[i]->name == p->name &&
-            scope[i]->expansion == p->name_at.expansion)
+        if (scope[i]->name == p->name && scope[i]->expansion == site)
             same = scope[i];
     if (same && in_alternative) {
         p->local = same;
@@ -292,8 +304,10 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local = unit.pool.make<Local>();
     p->local->name = p->name;
     p->local->at = p->at;
-    p->local->expansion = p->name_at.expansion;
+    p->local->expansion = site;
     p->local->is_mutable = p->is_mutable;
+    p->local->is_of_field = p->is_of_field;
+    p->local->is_plain = !p->element && !p->by_reference;
     p->local->type = type;
     p->local->closure = closure;
     scope.push_back(p->local);
@@ -312,10 +326,16 @@ void Checker::check_alternatives(Pattern *p, Type *type, Binding mode)
         in_alternative = outer || has_bound;
         check_pattern(p->alternatives[i], type, mode);
         in_alternative = outer;
+        /* (one that has alternatives itself binds a variable in each) */
         size_t bound = 0;
-        for (size_t k = seen; k < patterns.size(); k++)
-            if (patterns[k]->kind == Pattern::Kind::Binding)
+        for (size_t k = seen; k < patterns.size(); k++) {
+            bool is_new = patterns[k]->kind == Pattern::Kind::Binding;
+            for (size_t before = seen; is_new && before < k; before++)
+                is_new = patterns[before]->kind != Pattern::Kind::Binding ||
+                         patterns[before]->local != patterns[k]->local;
+            if (is_new)
                 bound++;
+        }
         if (matches_nothing(*p->alternatives[i]))
             continue;
         if (!has_bound)
@@ -339,6 +359,13 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
         const PathSegment &last = p->path->last();
         if (p->is_assigned)
             unit.error(p->at, "E0070", "invalid left-hand side of assignment");
+        else if (const char *what = unit.type_kind(*p->path);
+                 what && unit.failures() == failures)
+            unit.error(p->at, "E0532",
+                       "expected unit struct, unit variant or constant, found "
+                       "%s `%.*s`",
+                       what, unit.length_of(last.name),
+                       unit.text_of(last.name));
         else if (unit.failures() == failures)
             unit.error(p->at, "E0531",
                        "cannot find struct, variant or constant `%.*s`",
@@ -395,7 +422,9 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                           mode);
             continue;
         }
-        if (f.name)
+        if (v.is_unfinished)
+            unit.hushed++;
+        else if (f.name)
             unit.error(f.at, "E0026",
                        "`%.*s` does not have a field named `%.*s`",
                        unit.length_of(v.name), unit.text_of(v.name),
@@ -441,9 +470,9 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     for (const FieldPattern &f : p->fields)
         if (f.is_rest)
             count--;
-    /* ([a, b] of what is not known is an array of two) */
+    /* (let [a, b] = ... of what is not known is an array of two) */
     const bool is_unknown =
-        type->is(Type::Kind::Unknown) ||
+        (type->is(Type::Kind::Unknown) && (is_in_let || p->is_assigned)) ||
         (type->is(Type::Kind::Array) && settled(type->arguments[0])->is_open());
     if (is_unknown && !p->has_rest &&
         types.unify(type, types.array(types.unknown(), count)))
@@ -457,7 +486,7 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     } else if (!is_array) {
         Spelled spelled(types, type);
         if (type->is_open())
-            unit.error(p->at, "E0282", "type annotations needed");
+            needs_annotation(p->at, type);
         else
             unit.error(p->at, "E0529", "expected an array or slice, found `%s`",
                        spelled.c_str());
@@ -773,7 +802,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
                     (p->fields.count == count ||
                      (p->has_rest && p->fields.count < count));
         if (type->is_open()) {
-            unit.error(p->at, "E0282", "type annotations needed");
+            needs_annotation(p->at, type);
         } else if (!fits) {
             Spelled spelled(types, type);
             unit.error(p->at, "E0308",
@@ -798,6 +827,9 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
             Type *of = program.constant_type(*p->constant);
             if (!types.unify(type, of))
                 mismatch(p->at, type, of);
+            if (p->path->segments.count == 1)
+                report_not_upper(unit, "constant in pattern",
+                                 p->path->last().name, p->at);
             return;
         }
         [[fallthrough]];
@@ -825,6 +857,49 @@ Bits Checker::pattern_value(Expression *e, Type *type)
     return bits;
 }
 
+/* the number that a literal or a constant's literal is; false: not known here */
+static bool literal_number(const Expression *e, double &value)
+{
+    bool is_negated = false;
+    while (e) {
+        if (e->kind == Expression::Kind::Negate) {
+            is_negated = !is_negated;
+            e = e->left;
+        } else if (e->kind == Expression::Kind::Path && e->constant &&
+                   !e->constant->is_static) {
+            e = e->constant->value;
+        } else {
+            break;
+        }
+    }
+    if (!e || (e->kind != Expression::Kind::Float &&
+               (e->kind != Expression::Kind::Path || !e->is_known)))
+        return false;
+    value = e->floating;
+    if (is_negated)
+        value = -value;
+    return true;
+}
+
+void Checker::check_float_range(const Pattern &p)
+{
+    double from = 0, to = 0;
+    const bool has_first = literal_number(p.first, from);
+    const bool has_last = literal_number(p.last, to);
+    if ((has_first && is_nan(std::bit_cast<uint64_t>(from), 64)) ||
+        (has_last && is_nan(std::bit_cast<uint64_t>(to), 64))) {
+        unit.error(p.at, nullptr, "cannot use NaN in patterns");
+        return;
+    }
+    if (!has_first || !has_last)
+        return;
+    if (p.excludes_last && from >= to)
+        unit.error(p.at, "E0579", "lower range bound must be less than upper");
+    else if (from > to)
+        unit.error(p.at, "E0030",
+                   "lower range bound must be less than or equal to upper");
+}
+
 /* the values a literal, a constant or a range matches */
 void Checker::finish_pattern(Pattern *p)
 {
@@ -836,6 +911,11 @@ void Checker::finish_pattern(Pattern *p)
         return;
     bool is_scalar = t->is(Type::Kind::Integer) || t->is(Type::Kind::Bool) ||
                      t->is(Type::Kind::Character);
+    /* (its ends are compared with when it runs) */
+    if (t->is(Type::Kind::Float) && p->kind == Pattern::Kind::Range) {
+        check_float_range(*p);
+        return;
+    }
     if (!is_scalar) {
         /* (a string or a float is compared as == does) */
         const bool names_constant =

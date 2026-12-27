@@ -23,6 +23,10 @@
  * rust-depfile: -MD of the run programs that have modules, and other crates,
  * in files of their own writes src/test/rust/NAME.d.  And two objects that each
  * have the same --extern crate link.
+ *
+ * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
+ * and what they make is looked at as the constants of uses.rs are evaluated.
+ * It needs the library of 1.97 (--sysroot=DIR among the --vflags).
  */
 #include <array>
 #include <stdlib.h>
@@ -121,13 +125,17 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
     Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", dir, names[i]);
-        Test &test = collector.test(names[i]).source(path).directory(dir).probe(
-            {.argv = {"v++", "-fsyntax-only"},
-             .format = ProbeFormat::Refusal,
-             .expectation = text_format("%s.stderr", path)});
         size_t length = 0;
         char *source = file_text(path, &length);
         char *flags = directive_text(source, "rust-fail-flags");
+        /* (-c: what is only refused where an object is made) */
+        const char *what = "-fsyntax-only";
+        if (flags && strstr(flags, "-c "))
+            what = "-w";
+        Test &test = collector.test(names[i]).source(path).directory(dir).probe(
+            {.argv = {"v++", what},
+             .format = ProbeFormat::Refusal,
+             .expectation = text_format("%s.stderr", path)});
         char *rest = flags;
         for (char *word = nullptr; (word = strsep(&rest, " \t"));)
             if (*word)
@@ -182,8 +190,68 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                .expectation = "",
                .checks = check_silent,
                .link = true});
+#ifdef _WIN32
+    /* (port::process_start_connected) */
+    collector.drop("no-macros, broken-list: a program of macros is not started "
+                   "on Windows");
+#else
+    /* what --extern names is no program of macros: one that says what it is
+       told, and one whose list is broken */
+    collector.test("no-macros")
+        .source(text_format("%s/macros/uses-none.rs", dir))
+        .directory(text_format("%s/macros", dir))
+        .probe({.argv = {"v++", "-fsyntax-only", "uses-none.rs", "--extern",
+                         "m=/bin/cat"},
+                .format = ProbeFormat::Refusal,
+                .expectation = text_format("%s/macros/no-macros.stderr", dir)});
+    Test &broken = collector.test("broken-list")
+                       .source(text_format("%s/macros/uses-none.rs", dir))
+                       .directory(text_format("%s/macros", dir));
+    broken.probe({.argv = {"v++", "broken-list.c", "-o", "@OBJECT@"},
+                  .expectation = "",
+                  .checks = check_silent,
+                  .link = true});
+    broken.probe(
+        {.argv = {"v++", "-fsyntax-only", "uses-none.rs", "--extern",
+                  "m=@OBJECT@"},
+         .format = ProbeFormat::Refusal,
+         .expectation = text_format("%s/macros/broken-list.stderr", dir)});
+#endif
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
+}
+
+void collect_rust_macros(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust/macros", h.source_root);
+    Collector collector;
+    const char *sysroot = nullptr;
+    for (char *flag : o.vflags)
+        if (!strncmp(flag, "--sysroot=", strlen("--sysroot=")))
+            sysroot = flag;
+    if (!sysroot || access(text_format("%s/lib/rustlib/src/rust/library/vendor/"
+                                       "hashbrown-0.17.1/src/lib.rs",
+                                       sysroot + strlen("--sysroot=")),
+                           R_OK)) {
+        collector.drop(text_dup("makers: needs the library of 1.97"));
+    } else {
+        Test &test = collector.test("makers")
+                         .source(text_format("%s/uses.rs", dir))
+                         .directory(dir);
+        test.probe(
+            {.argv = {"v++", o.level, sysroot, "--edition=2018",
+                      "--crate-type=proc-macro", "makers.rs", "-o", "@OBJECT@"},
+             .expectation = "",
+             .checks = check_silent,
+             .link = true});
+        test.probe(
+            {.argv = {"v++", o.level, sysroot, "--edition=2024", "-c",
+                      "uses.rs", "-o", "@ALT_OBJECT@", "--extern",
+                      "makers=@OBJECT@", "--extern-edition", "makers=2018"},
+             .expectation = "",
+             .checks = check_silent});
+    }
+    collector_cases("rust-macros", collector, h, o, out);
 }
 
 Suite run_suite = {.name = "rust-run",
@@ -208,6 +276,14 @@ Suite depfile_suite = {.name = "rust-depfile",
                        .collect = collect_rust_depfile,
                        .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);
+
+Suite macros_suite = {.name = "rust-macros",
+                      .covers = "src/frontend/rust src/test/rust/macros",
+                      .about = "procedural macros of Rust, made and used "
+                               "(src/test/rust/macros)",
+                      .collect = collect_rust_macros,
+                      .snapshot = true};
+SuiteRegistration macros_registration(&macros_suite);
 
 } // namespace
 

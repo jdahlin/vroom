@@ -1,3 +1,10 @@
+# What takes longer than a pull request can wait for, at three in the morning in Stockholm:
+#   build        vcc once per architecture: every job below runs these files, and the release holds them
+#   installed    the release's archive unpacked on a Debian without clang or vcc's source
+#   asm-random   random programs, below
+#   packages     real projects through vcpkg (packages/tests.cmake), built by v++ and tested, a job each
+#   release      when all of it passed, on main: the archives replace those of the one prerelease `nightly`
+#
 # Random programs with new seeds every night (doc/PLAN-invariants.md IV4): vtest's asm-random suite, inline asm
 # constraint shapes that check themselves, native on x86-64 and on arm64, each level with VIR's verifier
 # after every pass (the allocation check is on in every compile).  A pull request runs 48 fixed programs per level.
@@ -9,7 +16,9 @@
 name: nightly
 on:
   schedule:
-    - cron: '17 2 * * *'
+    # (seven past: GitHub delays, and sometimes drops, what is due on the hour)
+    - cron: '7 3 * * *'
+      timezone: Europe/Stockholm
   workflow_dispatch:
     inputs:
       seed:
@@ -22,15 +31,115 @@ on:
         default: '20000'
 permissions:
   contents: read
+concurrency:
+  group: nightly-${{ github.ref }}
 jobs:
   image:
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/ci-image.yml
+  build:
+    name: build ${{ matrix.arch }}
+    needs: image
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04, cpu: x86_64, flags: '' }
+          - { arch: arm64, os: ubuntu-24.04-arm, cpu: aarch64, flags: '-DVCC_HOST_CPU=-march=armv8-a+crc' }
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh
+      # Configuring lists the packages tests when it finds a vcpkg program; those jobs fetch vcpkg itself.
+      # arm64's default is the processor it is built on, which a release cannot ask for.
+      - run: |
+          mkdir -p work/vcpkg
+          printf '#!/bin/sh\nexit 1\n' > work/vcpkg/vcpkg
+          chmod +x work/vcpkg/vcpkg
+          cd src && cmake --preset vcc ${{ matrix.flags }} && cmake --build --preset vcc
+          ../build/linux/src/vtest --tests --preset packages -N
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vcc-build-${{ matrix.arch }}
+          path: build/linux/src
+          retention-days: 1
+      - name: the release's archive
+        run: |
+          name=vcc-linux-${{ matrix.cpu }}
+          cmake --install build/cmake/vcc --prefix "$PWD/build/$name"
+          for f in v++ vlink vasm; do cmp build/linux/src/$f build/$name/bin/$f; done
+          tar -C build --owner=0 --group=0 -cJf build/$name.tar.xz $name
+          ls -l build/$name.tar.xz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vcc-linux-${{ matrix.cpu }}
+          path: build/vcc-linux-${{ matrix.cpu }}.tar.xz
+          retention-days: 90
+
+  installed:
+    name: installed ${{ matrix.arch }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04, cpu: x86_64 }
+          - { arch: arm64, os: ubuntu-24.04-arm, cpu: aarch64 }
+    container: debian:trixie
+    timeout-minutes: 15
+    steps:
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends g++ xz-utils
+      - uses: actions/download-artifact@v8
+        with:
+          name: vcc-linux-${{ matrix.cpu }}
+      - name: C and C++ programs built by the unpacked v++
+        run: |
+          tar xf vcc-linux-${{ matrix.cpu }}.tar.xz
+          mv vcc-linux-${{ matrix.cpu }} /opt/moved
+          cat > hello.c <<'EOF'
+          #include <stddef.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          int main(void) { size_t n = SIZE_MAX; return printf("C %d\n", n == SIZE_MAX) != 4; }
+          EOF
+          cat > hello.cpp <<'EOF'
+          #include <cstdio>
+          #include <stdexcept>
+          #include <string>
+          #include <vector>
+          int main()
+          {
+              std::vector<std::string> words{"C++", "works"};
+              try {
+                  throw std::runtime_error(words[0] + " " + words[1]);
+              } catch (const std::exception &e) {
+                  std::puts(e.what());
+                  return 0;
+              }
+          }
+          EOF
+          for f in hello.c hello.cpp; do
+            /opt/moved/bin/v++ -O2 -c $f -o hello.o
+            g++ hello.o -o hello && ./hello
+            # (v++ does not link on arm64 Linux yet)
+            if [ "$(uname -m)" = x86_64 ]; then /opt/moved/bin/v++ -O2 $f -o hello && ./hello; fi
+          done
+
   asm-random:
     name: asm-random ${{ matrix.arch }}
-    needs: image
+    needs: [image, build]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -53,7 +162,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
-      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - uses: actions/download-artifact@v8
+        with:
+          name: vcc-build-${{ matrix.arch }}
+          path: build/linux/src
+      - run: chmod +x build/linux/src/*
       - name: random programs
         shell: bash
         run: |
@@ -91,3 +204,113 @@ jobs:
           name: nightly-logs-${{ matrix.arch }}
           path: build/linux/ci-logs/
           if-no-files-found: ignore
+
+  # One job per large project, so that a failure names it and stops no other; `libraries` is everything else in
+  # packages/tests.cmake, also what is added there later.  Not here: chromium, 4.3 hours on six processors, which
+  # is more than a job's six hours on these runners' four.  By hand: vtest --tests --preset packages -R NAME
+  packages:
+    name: ${{ matrix.project }} ${{ matrix.arch }}
+    needs: [image, build]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64] # (arm64 when v++ links there: driver/link-linux.cpp)
+        project: [v8, skia, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libraries]
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      # (PostgreSQL's servers and WebKit's processes share memory; Docker gives 64 MB)
+      options: --shm-size=2g
+    timeout-minutes: 350
+    env:
+      PROJECT: ${{ matrix.project }}
+      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|chromium)[.]
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh
+      - name: what the ports take from the system
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex gettext \
+            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev nasm perl pkg-config python3-venv \
+            tzdata unzip zip
+      - uses: actions/download-artifact@v8
+        with:
+          name: vcc-build-${{ matrix.arch }}
+          path: build/linux/src
+      - name: vcpkg at the registry commit packages/vcpkg.json pins
+        run: |
+          git config --global --add safe.directory '*'
+          chmod +x build/linux/src/*
+          commit=$(sed -n 's/.*"builtin-baseline": "\(.*\)".*/\1/p' packages/vcpkg.json)
+          git init -q work/vcpkg
+          git -C work/vcpkg fetch -q --depth 1 https://github.com/microsoft/vcpkg "$commit"
+          git -C work/vcpkg checkout -q FETCH_HEAD
+          work/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          # (initdb refuses to run as root)
+          useradd --create-home builder
+          chown -R builder .
+          df -h .
+      - name: build and test
+        shell: bash
+        run: |
+          if [ "$PROJECT" = libraries ]; then
+            select=(-E "$LARGE")
+          else
+            select=(-R "^packages[.]${PROJECT}[.]")
+          fi
+          runuser -u builder -- env HOME=/home/builder VCPKG_MAX_CONCURRENCY="$(nproc)" \
+            build/linux/src/vtest --tests --preset packages "${select[@]}"
+      - if: always()
+        run: |
+          df -h .
+          du -sh build/linux/vcpkg/buildtrees/* | sort -h | tail -n 20 || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: packages-logs-${{ matrix.project }}-${{ matrix.arch }}
+          path: |
+            build/linux/src/vtest-tests-out/
+            build/linux/vcpkg/buildtrees/*/*.log
+            build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/regression.diffs
+          if-no-files-found: ignore
+
+  # One prerelease, `nightly`, whose tag, notes and archives move: the releases page keeps one entry for it and
+  # "Latest" stays with a real version.  Older nights are the runs' artifacts, 90 days.
+  release:
+    needs: [build, installed, asm-random, packages]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vcc-linux-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum vcc-linux-*.tar.xz > SHA256SUMS
+          cat > notes.md <<EOF
+          Built from $GITHUB_SHA, after [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) passed. Replaced every night that passes.
+
+          Needs glibc 2.41 or newer (Debian 13), and the system's libc and GCC C++ library headers. Unpack anywhere and run \`bin/v++\`. On arm64 Linux it compiles (\`-c\`) but does not link yet.
+          EOF
+          title="Nightly $(date -u +%F) (${GITHUB_SHA%"${GITHUB_SHA#??????????}"})"
+          if gh release view nightly > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release upload nightly --clobber vcc-linux-*.tar.xz SHA256SUMS
+            gh release edit nightly --title "$title" --notes-file notes.md --prerelease
+          else
+            gh release create nightly --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md \
+              vcc-linux-*.tar.xz SHA256SUMS
+          fi

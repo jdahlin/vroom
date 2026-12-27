@@ -1,6 +1,6 @@
-static-cycles.rs:10:8: error: cycle detected when evaluating `ITSELF` [E0391]
+static-cycles.rs:10:22: error: evaluation of constant value failed [E0080]
    10 | static ITSELF: u32 = ITSELF;
-      |        ^
-static-cycles.rs:11:8: error: cycle detected when evaluating `A` [E0391]
-   11 | static A: F = F { r: &B, n: B.n };
-      |        ^
+      |                      ^
+static-cycles.rs:12:29: error: evaluation of constant value failed [E0080]
+   12 | static B: F = F { r: &A, n: A.n };
+      |                             ^

@@ -587,8 +587,13 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
     }
     auto c = type.as_class();
     /* [class.mi]/4: any other expression makes a complete object, whose
-       virtual bases are not where the most derived object's are */
-    if (base && c->has_virtual_bases()) {
+       virtual bases are not where the most derived object's are; but a
+       value-initialized one ([dcl.init]/8.2), whose virtual bases are the
+       most derived object's to make (Microsoft's pointers to where they are
+       are not to be zeroed) */
+    if (base && c->has_virtual_bases() &&
+        (initializer.kind() != ExpressionKind::ValueInitialize ||
+         context.microsoft_layout())) {
         refuse(initializer.where(), "class.base.init",
                "lowering this initializer of a base class with virtual bases");
         return;

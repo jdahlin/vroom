@@ -1,0 +1,4 @@
+_ZNK10QuaternionIiL9Precision1EEcv6MatrixILi3EiLS0_1EEEv weak comdat
+_ZNK10QuaternionIiL9Precision1EEcv6MatrixILi4EiLS0_1EEEv weak comdat
+_ZNK10QuaternionIiL9Precision1EEcv6MatrixILi5ET_LS0_1EEIcEEv weak comdat
+main global

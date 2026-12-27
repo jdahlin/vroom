@@ -1,0 +1,20 @@
+_ZN5HoldsD1Ev global
+_ZN5HoldsD2Ev global
+_ZN5PlainD1Ev global
+_ZN5PlainD2Ev global
+_ZN7WrittenD1Ev global
+_ZN7WrittenD2Ev global
+_ZN8ThrowingD1Ev global
+_ZN8ThrowingD2Ev global
+_ZN9ReferenceIcEC1Ev global
+_ZN9ReferenceIcEC2Ev global
+_ZN9ReferenceIcED2Ev weak comdat
+_ZN9ReferenceIiEC1Ev global
+_ZN9ReferenceIiEC2Ev global
+_ZN9ReferenceIiED1Ev global
+_ZN9ReferenceIiED2Ev global
+_ZNK9ReferenceIcE5valueEv global
+_ZNK9ReferenceIcEcviEv weak comdat
+_ZNK9ReferenceIiE5valueEv global
+_ZNK9ReferenceIiEcviEv global
+main global

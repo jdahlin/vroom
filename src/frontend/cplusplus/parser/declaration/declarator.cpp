@@ -34,9 +34,13 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
         kind = NameKind::TypeName;
         if (facts.first == Derivation::None)
             region = specifiers.type_region;
+        record_alias_arguments(facts.name, region, specifiers.node);
     }
+    /* (outside every template nothing is dependent: typedef A<X> w; with A an
+       alias template the parser cannot follow is as using w = A<X>) */
     names.declare(facts.name, declared_kind(kind), region,
-                  specifiers.typedef_ && specifiers.dependent);
+                  specifiers.typedef_ && specifiers.dependent &&
+                      names.in_template());
 }
 
 /*
@@ -444,6 +448,19 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     return 0;
                 facts.has_parameters = true;
             } else {
+                /* ([basic.lookup.argdep]: T x(f(a)); with f a hidden friend,
+                   no type: an initializer; a member has none) */
+                if (!member_declarator_context) {
+                    /* (what follows X<T>::on is looked up in X<T>,
+                       [basic.scope.class]/1: its R (*)(int) is a parameter) */
+                    ScopeIndex outside = names.current();
+                    if (facts.has_member_of)
+                        names.reenter(facts.member_of);
+                    bool initializer = call_of_undeclared_name(1);
+                    names.reenter(outside);
+                    if (initializer)
+                        break;
+                }
                 /* [dcl.ambig.res]/1: "the resolution is to consider any
                    construct that could possibly be a declaration a
                    declaration": parameters, unless they do not parse; then
@@ -487,6 +504,18 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                        an initializer */
                     bool this_argument =
                         block_scope && at(StandardKeyword::This, 1);
+                    /* ([dcl.ambig.res]/1: what is no parameters whatever
+                       type its unknown names are, S::I::f(3), is the
+                       initializer; as parenthesized_type_id does) */
+                    if (failed_with.beyond_step && !this_argument &&
+                        !unknown_names_are_types && block_scope) {
+                        TentativeParse attempt(*this);
+                        FlagSet as_types(unknown_names_are_types, true);
+                        DeclaratorFacts read;
+                        parameters_and_qualifiers(read.parameters);
+                        if (failed() && !failure.beyond_step)
+                            failed_with = failure;
+                    }
                     if (failed_with.beyond_step && !this_argument) {
                         failure = failed_with;
                         return 0;

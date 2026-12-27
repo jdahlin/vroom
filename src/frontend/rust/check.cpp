@@ -7,6 +7,7 @@
 #include "flow.h"
 #include "intrinsics.h"
 #include "lifetimes.h"
+#include <utility>
 
 namespace rust
 {
@@ -38,6 +39,16 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
         return;
     }
     Spelled wanted(types, expected), got(types, found);
+    const Type *left = TypeTable::known(expected);
+    const Type *right = TypeTable::known(found);
+    const bool is_in_other =
+        (left->is(Type::Kind::Unknown) && types.contains(found, left)) ||
+        (right->is(Type::Kind::Unknown) && types.contains(expected, right));
+    if (left != right && is_in_other) {
+        unit.error(at, "E0275", "overflow assigning `%s` to `%s`", got.c_str(),
+                   wanted.c_str());
+        return;
+    }
     unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
                wanted.c_str(), got.c_str());
 }
@@ -45,8 +56,47 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
 void Checker::require_unsafe(Location at, const char *what)
 {
     /* (core has been compiled by rustc) */
-    if (!in_unsafe && !environment.module->in_core)
+    if (environment.module->in_core)
+        return;
+    if (unsafe_block)
+        unsafe_block->is_used = true;
+    else if (in_unsafe && checked && checked->function->delegation)
+        return;
+    else if (in_unsafe)
+        unit.lint(Lint::UnsafeInUnsafe, at,
+                  "%s is unsafe and requires unsafe block", what);
+    else
         unit.error(at, "E0133", "%s is unsafe and requires unsafe block", what);
+}
+
+/* { } or unsafe { }.  Of two, one in the other, the inner is of no use if the
+   outer has a use of its own, else the outer */
+Type *Checker::check_block_expression(const Expression &e, Type *expected,
+                                      bool demanded)
+{
+    if (!e.is_unsafe)
+        return check_block(e.block, expected, demanded);
+    const bool was_unsafe = in_unsafe;
+    UnsafeBlock *outer = unsafe_block;
+    UnsafeBlock own;
+    const uint32_t from = useful_unsafe.size();
+    in_unsafe = true;
+    unsafe_block = &own;
+    Type *t = check_block(e.block, expected, demanded);
+    unsafe_block = outer;
+    in_unsafe = was_unsafe;
+    if (own.is_used) {
+        for (uint32_t i = from; i < useful_unsafe.size(); i++)
+            unit.lint(Lint::UnusedUnsafe, useful_unsafe[i],
+                      "unnecessary `unsafe` block");
+        useful_unsafe.resize(from);
+        useful_unsafe.push_back(e.at);
+    } else {
+        unit.lint(Lint::UnusedUnsafe, e.at, "unnecessary `unsafe` block");
+    }
+    if (!outer)
+        useful_unsafe.clear();
+    return t;
 }
 
 void Checker::enter(const Environment &in)
@@ -71,6 +121,11 @@ void Checker::enter(const Environment &in)
     loops = nullptr;
     in_alternative = false;
     in_unsafe = false;
+    unsafe_block = nullptr;
+    useful_unsafe.clear();
+    discarded.clear();
+    lets.clear();
+    loops_over.clear();
     ended = false;
     environment.block = in.module;
     pattern_scope = 0;
@@ -148,7 +203,8 @@ bool Checker::check_function(Type *of)
     Function &f = *of->function;
     for (uint32_t i = 0; i < most; i++) {
         f.checked_for = of;
-        if (!check_body(of))
+        f.is_refused = !check_body(of);
+        if (f.is_refused)
             return false;
         if (f.checked_for == of)
             return true;
@@ -180,7 +236,7 @@ class Checking
 bool Checker::check_body(Type *of)
 {
     const Checking now(program, this);
-    uint32_t before = unit.failures();
+    const uint32_t before = began = unit.failures();
     const Function &f = *of->function;
     /* (an impl does not give it: E0046) */
     if (!f.body) {
@@ -260,7 +316,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
         return false;
     }
     const Checking now(program, this);
-    uint32_t before = unit.failures();
+    const uint32_t before = began = unit.failures();
     c.state = Constant::State::Checking;
     enter(in);
     program.open_scope(environment);
@@ -293,6 +349,21 @@ void Checker::check_impl_function(const Impl &i, Function *own,
     const char *what = "method";
     if (own->constant)
         what = "const";
+    if (own->has_self != declared->has_self && !own->constant) {
+        const Function *with = own;
+        const char *code = "E0185", *in = "impl", *lacks = "trait";
+        if (declared->has_self) {
+            with = declared;
+            code = "E0186";
+            std::swap(in, lacks);
+        }
+        unit.error(own->at, code,
+                   "method `%.*s` has a `%s` declaration in the %s, but not in "
+                   "the %s",
+                   unit.length_of(own->name), unit.text_of(own->name),
+                   self_text(program, *with), in, lacks);
+        return;
+    }
     if (own->has_self != declared->has_self ||
         own->parameters.count != declared->parameters.count) {
         unit.error(own->at, "E0050",
@@ -378,6 +449,13 @@ bool Checker::check_implementer(const Impl &i, Type *self)
         unit.error(i.self_type->at, "E0120",
                    "the `Drop` trait may only be implemented for local "
                    "structs, enums, and unions");
+        return false;
+    }
+    if (i.trait == program.reborrow_trait && self->is(Type::Kind::Adt) &&
+        self->adt->generics.lifetimes.count != 1) {
+        unit.error(i.at, nullptr,
+                   "implementing `Reborrow` requires that a single lifetime "
+                   "parameter is passed between source and target");
         return false;
     }
     if (i.trait != program.copy_trait || is_primitive(*self) ||
@@ -472,8 +550,10 @@ void Checker::require_coherent(Impl &i)
     if (!in.trait)
         return;
     Type *self = TypeTable::known(in.self);
+    /* (rustc does not look behind a projection) */
+    const Path *written = i.self_type->path;
     if (self->is(Type::Kind::Object) && self->trait &&
-        program.extends(*self->trait, *i.trait))
+        (!written || !written->of) && program.extends(*self->trait, *i.trait))
         unit.error(i.at, "E0371",
                    "the object type automatically implements the trait `%.*s`",
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));
@@ -483,7 +563,8 @@ void Checker::require_coherent(Impl &i)
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));
     const bool is_allowed =
         check_orphan(i, in.trait) && check_automatic(i, *self);
-    if (!i.is_negative && !check_implementer(i, self))
+    if (!i.is_negative &&
+        (!check_implementer(i, self) || !check_coercion(i, self, in.trait)))
         return;
     check_overlaps(i, *self, is_allowed);
     if (!is_allowed)
@@ -750,6 +831,8 @@ void Checker::check_derives(Adt &a)
     for (const DerivedTrait &row : derived_traits)
         if ((a.derives & row.flag & ~derive::Copy) && !a.is_union)
             check_parts(t, *(program.*row.trait));
+    if (a.is_union && (a.derives & derive::Eq))
+        check_parts(t, *program.total_trait);
 }
 
 /* a field that nothing drops (reference.items.union.fields) */
@@ -822,6 +905,30 @@ void Checker::check_generics(const Generics &of, const Module &in)
     }
 }
 
+/* whether a value of t may have to be dropped, whatever its parameters are */
+static bool may_need_drop(Program &program, Type *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 50;
+    t = TypeTable::known(t);
+    if (!t->has_parameter || depth > deepest)
+        return program.needs_drop(t);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        return may_need_drop(program, t->element, depth + 1);
+    bool found = t->is(Type::Kind::Parameter) && !program.is_copy(t);
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || may_need_drop(program, element, depth + 1);
+    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
+        program.is_lang(*t, "manually_drop"))
+        return found;
+    found = program.has_destructor(t);
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found =
+                may_need_drop(program, program.field_type(t, v, i), depth + 1);
+    return found;
+}
+
 /* the types of a struct's fields, whatever it is made of */
 void Checker::check_fields(Adt &a)
 {
@@ -833,15 +940,20 @@ void Checker::check_fields(Adt &a)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             const FieldSyntax &field = v.fields[i];
             Type *t = program.convert(*field.type, in);
-            /* (a struct's last field may have no size) */
-            if (a.is_enum || a.is_union || i + 1 < v.fields.count)
+            /* (a struct's last field may have no size, if it need not be moved
+               to where it can be dropped) */
+            const bool is_moved =
+                a.representation.packed && may_need_drop(program, t, 0);
+            if (a.is_enum || a.is_union || i + 1 < v.fields.count || is_moved)
                 require_size(field.type->at, t);
             else
                 require_parts(field.type->at, t);
             check_written(field.type->at, t);
+            check_foreign_pointers(field.type, in);
         }
     check_written(a.generics, 0, in);
     check_defaults(a.generics, in);
+    check_conflicts(a.generics, 0, {}, in);
     check_formed(program, a, in);
     program.scope = nullptr;
 }
@@ -1095,6 +1207,61 @@ void Checker::check_impl(Impl &i)
 
 /* ---- once the types are known ---- */
 
+/* what is refused is so for what a coroutine of this crate keeps */
+bool Checker::keeps_wrong(Location at)
+{
+    const Program::Refused why = program.refused;
+    if (!why.is_whole)
+        return false;
+    const ClosureType &c = *why.coroutine->closure;
+    if (c.in && c.in->function->module->root() != unit.root)
+        return false;
+    const char *what = "future", *how = "sent";
+    if (c.coroutine != Coroutine::Async)
+        what = "coroutine";
+    if (why.trait == program.core_trait("Sync"))
+        how = "shared";
+    else if (why.trait != program.core_trait("Send"))
+        return false;
+    const Spelled part(types, why.part);
+    if (unit.quiet || unit.is_first(at, "coroutine"))
+        unit.error(at, nullptr,
+                   "%s cannot be %s between threads safely: it keeps a value "
+                   "of type `%s`",
+                   what, how, part.c_str());
+    return true;
+}
+
+/* a function that is called with a tuple of `given`: it takes others */
+bool Checker::refuse_arguments(Location at, Type *callee, Type *given)
+{
+    if (!given->is(Type::Kind::Tuple))
+        return false;
+    List<Type *> takes;
+    if (callee->is(Type::Kind::Function)) {
+        if (callee->convention.is_unsafe || callee->convention.is_c)
+            return false;
+        takes = callee->arguments;
+    } else if (callee->is(Type::Kind::Definition)) {
+        const Function &f = *callee->function;
+        if (f.is_unsafe || f.is_c || f.is_variadic || f.features)
+            return false;
+        takes = program.signature_of(callee).parameters;
+    } else {
+        return false;
+    }
+    if (takes.count != given->arguments.count) {
+        unit.error(at, "E0593",
+                   "function is expected to take %u arguments, but it takes %u",
+                   given->arguments.count, takes.count);
+        return true;
+    }
+    if (types.unify(types.tuple(takes), given))
+        return false;
+    unit.error(at, "E0631", "type mismatch in function arguments");
+    return true;
+}
+
 void Checker::unsatisfied(Location at, const Unmet &missing)
 {
     if (program.has_overflowed)
@@ -1111,6 +1278,12 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         return;
     }
     const Type *self = TypeTable::known(missing.trait.self());
+    if (!missing.trait.self()->has_unknown) {
+        program.refused = {};
+        static_cast<void>(program.satisfies(missing.trait, false));
+        if (keeps_wrong(at))
+            return;
+    }
     if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
         self->is(Type::Kind::Closure)) {
         const ClosureType &c = *self->closure;
@@ -1128,13 +1301,17 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         const char *code = "E0631";
         if (wanted->arguments.count != c.parameters.count)
             code = "E0593";
-        unit.error(c.expression->at, code,
+        unit.error(at, code,
                    "expected a closure that is `%.*s` of `%s`, found one of "
                    "`%s`",
                    unit.length_of(t.name), unit.text_of(t.name), asked.c_str(),
                    takes.c_str());
         return;
     }
+    if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
+        refuse_arguments(at, TypeTable::known(missing.trait.self()),
+                         TypeTable::known(missing.trait.arguments[1])))
+        return;
     if (&t == program.sized_trait) {
         require_size(at, missing.trait.self());
         return;
@@ -1207,19 +1384,102 @@ bool Checker::is_impossible(const Environment &in)
     return false;
 }
 
-void Checker::check_bounds(Location at, Type *definition)
+/* what one of the others that fail says too: T: Copy, of T: Clone */
+bool Checker::is_said_by_others(const OwnedArray<Unmet> &missing,
+                                size_t i) const
+{
+    const Unmet &one = missing[i];
+    if (one.wanted)
+        return false;
+    for (size_t k = 0; k < missing.size(); k++) {
+        const Unmet &other = missing[k];
+        if (k == i || other.wanted || other.constness != one.constness ||
+            TypeTable::known(other.trait.self()) !=
+                TypeTable::known(one.trait.self()))
+            continue;
+        const bool is_same = other.trait.trait == one.trait.trait;
+        if ((is_same && k < i &&
+             program.is_same_instance(other.trait, one.trait)) ||
+            (!is_same &&
+             program.is_below(*other.trait.trait, *one.trait.trait)))
+            return true;
+    }
+    return false;
+}
+
+void Checker::check_bounds(const Expression &e, Type *definition)
 {
     const Function &f = *definition->function;
     Environment in = program.environment_of(definition);
-    Unmet missing{.trait = in.trait};
-    bool fails = false;
-    if (f.trait)
-        fails = program.satisfies(in.trait, false) == Match::None ||
-                program.fails(f.trait->generics, 0, in, missing);
+    OwnedArray<Unmet> missing;
+    drop_kept();
+    if (f.trait && program.satisfies(in.trait, false) == Match::None)
+        missing.push_back({.trait = in.trait});
+    else if (f.trait)
+        program.failing(f.trait->generics, 0, in, missing);
     else if (f.impl)
-        fails = program.fails(f.impl->generics, 0, in, missing);
-    if (fails || program.fails(f.generics, in.outer.count, in, missing))
-        unsatisfied(at, missing);
+        program.failing(f.impl->generics, 0, in, missing);
+    if (missing.empty())
+        program.failing(f.generics, in.outer.count, in, missing);
+    for (size_t i = 0; i < missing.size(); i++)
+        if (!is_said_by_others(missing, i))
+            unsatisfied(blamed(e, f, missing[i]), missing[i]);
+    place_kept(e.at);
+}
+
+/* (what was only tried) */
+void Checker::drop_kept()
+{
+    OwnedArray<Program::KeptQuestion> &all = program.kept_questions;
+    while (!all.empty() && !all.back().is_placed)
+        all.resize(all.size() - 1);
+}
+
+void Checker::place_kept(Location at)
+{
+    for (Program::KeptQuestion &one : program.kept_questions)
+        if (!one.is_placed) {
+            one.at = at;
+            one.is_placed = true;
+        }
+}
+
+/* what is so of t depends on what is known of a function's parameters */
+static bool is_of_parameters(const Type &t)
+{
+    return t.has_parameter ||
+           (t.is(Type::Kind::Closure) && !t.closure->is_erased &&
+            t.closure->in && !t.closure->in->arguments.empty());
+}
+
+/* those of this function's parameters: they are asked once for all types */
+void Checker::forget_kept()
+{
+    OwnedArray<Program::KeptQuestion> later;
+    for (const Program::KeptQuestion &one : program.kept_questions)
+        if (!is_of_parameters(*one.trait.self()))
+            later.push_back(one);
+    program.kept_questions = std::move(later);
+}
+
+/* once the bodies have been gone through.  all: at the crate's end.  else those
+   of this function's parameters, which are known now */
+void Checker::check_kept(bool all)
+{
+    OwnedArray<Program::KeptQuestion> asked, later;
+    for (const Program::KeptQuestion &one : program.kept_questions) {
+        if (!one.is_placed)
+            continue;
+        if (is_of_parameters(*one.trait.self()) != all)
+            asked.push_back(one);
+        else
+            later.push_back(one);
+    }
+    program.kept_questions.resize(0);
+    for (const Program::KeptQuestion &one : asked)
+        if (program.satisfies(one.trait, false) == Match::None)
+            unsatisfied(one.at, {.trait = one.trait});
+    program.kept_questions = std::move(later);
 }
 
 /* a derived function goes through of's fields: each has the trait */
@@ -1250,12 +1510,30 @@ static bool is_thin_pointer(Program &program, const Type &t)
            !program.unsized_tail(t.element);
 }
 
+/* (a function by its name has no size, unlike a pointer to it) */
+void Checker::check_transmute(Location at, const Type &callee)
+{
+    Type *from = settled(callee.arguments[0]);
+    Type *to = settled(callee.arguments[1]);
+    if (environment.module->in_core || from->has_unknown || to->has_unknown ||
+        program.may_transmute(from, to, *environment.module))
+        return;
+    if (from->is(Type::Kind::Definition) &&
+        (to->is(Type::Kind::Function) || to->is(Type::Kind::Pointer) ||
+         to->is(Type::Kind::Reference) || to->is_size))
+        unit.error(at, "E0591", "can't transmute zero-sized type");
+    else
+        unit.error(at, "E0512",
+                   "cannot transmute between types of different sizes, or "
+                   "dependently-sized types");
+}
+
 void Checker::finish_call(Expression *e)
 {
     const Function &f = *e->callee->function;
     /* (a call's path is checked as one) */
     if (e->kind == Expression::Kind::MethodCall)
-        check_bounds(e->at, e->callee);
+        check_bounds(*e, e->callee);
     switch (f.intrinsic) {
     case Intrinsic::EqualParts:
         check_parts(e->callee->arguments[0], *program.equal_trait);
@@ -1272,6 +1550,9 @@ void Checker::finish_call(Expression *e)
     case Intrinsic::FormatParts:
         check_parts(e->callee->arguments[0], *program.debug_trait);
         break;
+    case Intrinsic::Transmute:
+        check_transmute(e->at, *e->callee);
+        break;
     default:
         break;
     }
@@ -1285,15 +1566,23 @@ void Checker::finish_call(Expression *e)
     }
     if (!f.is_variadic)
         return;
-    for (uint32_t i = f.parameters.count; i < e->items.count; i++) {
+    uint32_t named = f.parameters.count;
+    if (e->kind == Expression::Kind::MethodCall)
+        named--;
+    for (uint32_t i = named; i < e->items.count; i++) {
         const Type &t = *used_type(e->items[i]);
-        bool passes = t.is(Type::Kind::Pointer) || t.is(Type::Kind::Function) ||
-                      is_thin_pointer(program, t);
+        bool passes = !t.is(Type::Kind::Definition) && !t.is(Type::Kind::Bool);
         if (t.is_number())
             passes = t.bits >= 32 && !(t.is(Type::Kind::Float) && t.bits == 32);
         if (!passes)
             unit.error(e->items[i]->at, "E0617",
                        "can't pass this type to a variadic function");
+        else if (!t.is(Type::Kind::Parameter) && !t.is_number() &&
+                 !t.is(Type::Kind::Pointer) && !t.is(Type::Kind::Function) &&
+                 !is_thin_pointer(program, t) && !t.is_open())
+            unit.error(e->items[i]->at, nullptr,
+                       "an argument of this type for `...` is not supported "
+                       "yet");
     }
 }
 
@@ -1305,9 +1594,17 @@ static bool has_same_metadata(Program &program, const Type &a, const Type &b)
     const Type *y = program.unsized_tail(b.element);
     if (!x || !y)
         return false;
-    /* (what stands for a parameter is checked for each instance) */
-    return x->is(Type::Kind::Parameter) || y->is(Type::Kind::Parameter) ||
-           x->is(Type::Kind::Object) == y->is(Type::Kind::Object);
+    if (x == y || x->has_unknown || y->has_unknown)
+        return true;
+    if (!x->is(Type::Kind::Object) || !y->is(Type::Kind::Object))
+        return (x->is(Type::Kind::Str) || x->is(Type::Kind::Slice)) &&
+               (y->is(Type::Kind::Str) || y->is(Type::Kind::Slice));
+    if (x->trait != y->trait || x->arguments.count != y->arguments.count)
+        return false;
+    for (uint32_t i = 0; i < x->arguments.count; i++)
+        if (x->arguments[i] != y->arguments[i])
+            return false;
+    return true;
 }
 
 /* reference.expressions.operator-expr.type-cast */
@@ -1316,6 +1613,22 @@ void Checker::finish_cast(Expression *e)
     const Type &from = *used_type(e->left), &to = *e->type;
     if (&from == &to)
         return;
+    if (from.is(Type::Kind::Pointer) && to.is(Type::Kind::Pointer)) {
+        const Type *has = program.unsized_tail(from.element);
+        const Type *wants = program.unsized_tail(to.element);
+        /* (one of auto traits alone may become any other) */
+        if (has && wants && has->is(Type::Kind::Object) && has->trait &&
+            wants->trait == has->trait)
+            for (const Trait *one : wants->autos)
+                if (!program.object_has(*has, *one)) {
+                    unit.error(e->at, "E0804",
+                               "cannot add auto trait `%.*s` to dyn bound via "
+                               "pointer cast",
+                               unit.length_of(one->name),
+                               unit.text_of(one->name));
+                    return;
+                }
+    }
     bool from_integer = from.is(Type::Kind::Integer);
     bool to_integer = to.is(Type::Kind::Integer);
     bool good = from.is_number() && to.is_number(), is_open = false;
@@ -1327,14 +1640,13 @@ void Checker::finish_cast(Expression *e)
                (from.is(Type::Kind::Pointer) && is_thin_pointer(program, from));
     else if (to.is(Type::Kind::Character))
         good = from_integer && from.bits == 8 && !from.is_signed;
-    else if (to.is(Type::Kind::Pointer) && is_thin_pointer(program, to))
+    else if (to.is(Type::Kind::Pointer) && (is_thin_pointer(program, to) ||
+                                            program.is_said_sized(to.element)))
         good = from_integer || is_thin_pointer(program, from) ||
                from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function) ||
                from.is(Type::Kind::Definition);
     else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
-        /* (what stands for a parameter is checked for each instance) */
-        good = to.element->is(Type::Kind::Parameter) ||
-               has_same_metadata(program, from, to);
+        good = has_same_metadata(program, from, to);
     /* (a reference's coercion to the pointer has been tried; one to an array is
        also cast to its elements' pointer) */
     if (from.is(Type::Kind::Adt))
@@ -1350,14 +1662,24 @@ void Checker::finish_cast(Expression *e)
     if (good || is_undispatched(to))
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
-    if (is_open || (Program::is_plain_enum(from) && to.is_number()) ||
-        (to_integer && from.is(Type::Kind::Pointer)) ||
-        (from.is(Type::Kind::Reference) && to.is(Type::Kind::Pointer)))
-        unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
+    const bool is_from_scalar =
+        from.is_number() || from.is(Type::Kind::Bool) ||
+        from.is(Type::Kind::Character) || from.is(Type::Kind::Pointer) ||
+        from.is(Type::Kind::Function) || from.is(Type::Kind::Definition) ||
+        Program::is_plain_enum(from) || from.is(Type::Kind::Reference);
+    const bool is_to_scalar = to.is_number() || to.is(Type::Kind::Character) ||
+                              to.is(Type::Kind::Pointer);
+    if (from.is(Type::Kind::Pointer) && to.is(Type::Kind::Pointer) &&
+        is_thin_pointer(program, from) && !is_thin_pointer(program, to))
+        unit.error(e->at, "E0607",
+                   "cannot cast thin pointer `%s` to wide pointer `%s`",
                    source.c_str(), target.c_str());
     else if (to.is(Type::Kind::Character) && from_integer)
         unit.error(e->at, "E0604", "only `u8` can be cast as `char`, not `%s`",
                    source.c_str());
+    else if (is_open || (is_from_scalar && is_to_scalar))
+        unit.error(e->at, "E0606", "casting `%s` as `%s` is invalid",
+                   source.c_str(), target.c_str());
     else
         unit.error(e->at, "E0605", "non-primitive cast: `%s` as `%s`",
                    source.c_str(), target.c_str());
@@ -1425,6 +1747,8 @@ void Checker::finish_expression(Expression *e)
 {
     finish_closure_use(e);
     check_constant_use(*e);
+    if (unit.has_levels || e->kind == Expression::Kind::Call)
+        check_useless(program, *e);
     if (e->kind == Expression::Kind::Constant)
         check_constant_borrows(*e->left, false);
     switch (e->kind) {
@@ -1451,11 +1775,15 @@ void Checker::finish_expression(Expression *e)
     case Expression::Kind::Cast:
         finish_cast(e);
         return;
+    case Expression::Kind::Return:
+        if (e->is_tail)
+            finish_become(*e);
+        return;
     case Expression::Kind::Path:
         if (e->type->is(Type::Kind::Definition))
-            check_bounds(e->at, e->type);
+            check_bounds(*e, e->type);
         if (e->constant && e->callee)
-            check_bounds(e->at, e->callee);
+            check_bounds(*e, e->callee);
         return;
     case Expression::Kind::Call:
     case Expression::Kind::MethodCall:
@@ -1474,6 +1802,8 @@ void Checker::finish_expression(Expression *e)
         }
         return;
     case Expression::Kind::For: {
+        if (!environment.module->in_core)
+            loops_over.push_back(e);
         if (e->source != LoopSource::Range)
             return;
         const Type *t = used_type(e->left->left);
@@ -2288,9 +2618,11 @@ bool Checker::settle_hidden(Unmet &missing, Location &at)
         at = h.syntax->at;
         if (!h.in)
             at = checked->function->result->at;
+        drop_kept();
         for (const Path *bound : h.syntax->bounds)
             if (!program.bound_holds(*bound, h.type, *in, missing))
                 return false;
+        place_kept(at);
     }
     return true;
 }
@@ -2414,9 +2746,13 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
                                                   "const_precise_live_drops");
     }
     check_moves(program, flow, of_closure);
+    if (body.function && !of_closure)
+        check_recursion(unit, flow, *body.function);
+    report_pointers(program, flow);
+    find_held(program, flow, of_closure, environment.function);
     check_unused(program, flow, of_closure);
     check_placeholders(unit, regions);
-    check_loans(program, flow, regions);
+    check_loans(program, flow, regions, of_closure);
     check_outlives(program, regions, body);
 }
 
@@ -2424,13 +2760,17 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
    is) */
 bool Checker::check_flow()
 {
-    if (environment.module->in_core || program.is_checking_apart())
+    if (environment.module->in_core || program.is_checking_apart()) {
+        forget_kept();
         return true;
+    }
     const uint32_t before = unit.errors;
     FlowBody body;
     if (checked) {
-        if (checked->function->is_flow_checked)
+        if (checked->function->is_flow_checked) {
+            forget_kept();
             return true;
+        }
         checked->function->is_flow_checked = true;
         body.function = checked->function;
         body.definition = checked;
@@ -2444,6 +2784,7 @@ bool Checker::check_flow()
     }
     body.in = &environment;
     check_reachable(unit, body);
+    check_known_panics(program, body);
     check_flow(body, nullptr);
     body.function = nullptr;
     body.value = nullptr;
@@ -2452,8 +2793,21 @@ bool Checker::check_flow()
         if (!t->closure->is_flow_checked)
             check_flow(body, t);
     }
+    check_kept(false);
     for (const Local *local : locals)
         report_unused(unit, *local);
+    for (const Local *local : locals)
+        report_name(unit, *local);
+    for (const Expression *e : discarded)
+        report_discarded(program, e);
+    if (unit.errors == before) {
+        for (const Expression *e : discarded)
+            report_statement(program, *e);
+        for (const Statement *s : lets)
+            report_let(program, *s);
+        for (const Expression *e : loops_over)
+            report_loop(program, *e);
+    }
     return unit.errors == before;
 }
 
@@ -2618,12 +2972,18 @@ void Checker::finish_known()
                                  e->kind == Expression::Kind::CompoundAssign;
         const bool is_method =
             e->kind == Expression::Kind::MethodCall && e->callee;
+        /* (a bound may fail whatever the rest is) */
+        const Type *named = TypeTable::known(e->type);
+        const bool is_function = e->kind == Expression::Kind::Path &&
+                                 named->is(Type::Kind::Definition);
         if ((!is_operator && !is_method && e->kind != Expression::Kind::Path &&
              e->kind != Expression::Kind::Cast) ||
-            !is_known(*e))
+            (!is_known(*e) && !is_method && !is_function))
             continue;
         if (is_method)
-            check_bounds(e->at, e->callee);
+            check_bounds(*e, e->callee);
+        else if (is_function && !is_known(*e))
+            check_bounds(*e, e->type);
         else
             finish_expression(e);
     }
@@ -2631,6 +2991,105 @@ void Checker::finish_known()
         if (!local->is_doubtful &&
             !types.resolve(local->type, true)->has_unknown)
             require_value_size(local->at, revealed(local->type));
+}
+
+/* the function that e is or calls, where whether its bounds hold is not known
+   (E0283); null: they are.  about: what is asked */
+const Type *Checker::open_question(const Expression &e, TraitRef &about) const
+{
+    Type *of = e.callee;
+    if (!of && e.type->is(Type::Kind::Definition))
+        of = e.type;
+    if (!of || !of->has_unknown || !of->is(Type::Kind::Definition))
+        return nullptr;
+    const Function &f = *of->function;
+    const Environment in = program.environment_of(of);
+    const Generics *outer = nullptr;
+    if (f.impl)
+        outer = &f.impl->generics;
+    OpenQuestion found;
+    if (f.trait)
+        found = program.undecided(in.trait, 0);
+    if (!found.asked && outer)
+        found = program.undecided(*outer, 0, in);
+    if (!found.asked)
+        found = program.undecided(f.generics, in.outer.count, in);
+    about = found.asked;
+    if (!about)
+        return nullptr;
+    /* (f(Vec::new()): the argument is what the type is not known of) */
+    Type *self = TypeTable::known(about.self());
+    if (found.is_inner && self->is(Type::Kind::Unknown))
+        for (Type *parameter : program.signature_of(of).parameters)
+            if (types.contains(parameter, self))
+                return nullptr;
+    return of;
+}
+
+/* what is not said of a type, once all else is known */
+void Checker::refuse_first_unknown(Location at, Type *of)
+{
+    bool is_constant = false;
+    Type *unknown = first_unknown(of, is_constant);
+    const char *code = "E0282";
+    if (is_constant)
+        code = "E0284";
+    /* ([a; _]: whether a may be copied is asked before how many there are) */
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Repeat && unknown &&
+            e->left->kind != Expression::Kind::Constant &&
+            types.contains(e->type, unknown))
+            code = "E0282";
+    refuse_unknown(at, code, unknown);
+}
+
+void Checker::refuse_open_question(const Expression &e)
+{
+    TraitRef about;
+    const Type *of = open_question(e, about);
+    const Function &f = *of->function;
+    const Expression *named = &e;
+    if (e.kind == Expression::Kind::Call)
+        named = e.left;
+    /* Trait::f, whose Self or arguments nothing says */
+    const bool names_trait =
+        f.trait && named->kind == Expression::Kind::Path && !named->path->of &&
+        named->path->segments.count > 1 && of->arguments[0]->has_unknown;
+    const char *how = "call", *what = "function";
+    if (f.constant) {
+        how = "refer to the";
+        what = "constant";
+    }
+    if (names_trait)
+        unit.error(e.at, "E0790",
+                   "cannot %s associated %s on trait without specifying the "
+                   "corresponding `impl` type",
+                   how, what);
+    if (names_trait)
+        return;
+    Type *unknown = nullptr;
+    for (Type *argument : about.arguments)
+        if (!unknown && types.resolve(argument, false)->has_unknown)
+            unknown = argument;
+    const char *code = "E0283";
+    if (!program.projections.empty())
+        code = "E0284";
+    refuse_unknown(e.at, code, unknown);
+}
+
+/* something is asked of a type that nothing before `at` says.  (What was wrong
+   before may be why) */
+void Checker::needs_annotation(Location at, Type *unknown)
+{
+    if (unit.failures() == began)
+        refuse_unknown(at, "E0282", unknown);
+    else
+        unit.hushed++;
+}
+
+void Checker::needs_annotation(const Expression &e)
+{
+    needs_annotation(e.at, e.type);
 }
 
 bool Checker::finish(uint32_t errors_before)
@@ -2654,12 +3113,14 @@ bool Checker::finish(uint32_t errors_before)
         for (const Expression *e : expressions)
             if (unit.failures() == errors_before &&
                 (e->type == definition || e->callee == definition))
-                check_bounds(e->at, types.resolve(definition, false));
+                check_bounds(*e, types.resolve(definition, false));
     if (unit.failures() != errors_before) {
         finish_known();
         return false;
     }
-    const Expression *open = nullptr;
+    const Expression *open = nullptr, *asked = nullptr;
+    /* (each that is of a known type is said) */
+    OwnedArray<const Expression *> also_asked;
     for (Expression *e : expressions) {
         e->type = revealed(e->type);
         if (e->adjusted)
@@ -2677,6 +3138,13 @@ bool Checker::finish(uint32_t errors_before)
                        (e->callee && e->callee->has_unknown);
         if (is_open && !open)
             open = e;
+        TraitRef about;
+        if (!is_open || !open_question(*e, about))
+            continue;
+        if (!asked)
+            asked = e;
+        else if (e->callee && !types.resolve(about.self(), false)->has_unknown)
+            also_asked.push_back(e);
     }
     for (Pattern *p : patterns) {
         p->type = revealed(p->type);
@@ -2689,18 +3157,32 @@ bool Checker::finish(uint32_t errors_before)
         program.is_for_any && environment.module->root()->has_generic_constants;
     /* (what else is wrong may be why a type is not known, or has no size) */
     const bool is_wrong = unit.errors && unit.failures() != errors_before;
+    /* (a cast is of a type that is known where it is written) */
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Cast && e->left == asked)
+            asked = nullptr;
+    if (asked && !may_be_open && !is_wrong) {
+        refuse_open_question(*asked);
+        for (const Expression *e : also_asked)
+            refuse_open_question(*e);
+        return false;
+    }
     for (Local *local : locals) {
         local->type = revealed(local->type);
         if (local->type->has_unknown && !may_be_open && !is_wrong) {
-            unit.error(local->at, "E0282", "type annotations needed for `%.*s`",
-                       unit.length_of(local->name), unit.text_of(local->name));
+            refuse_first_unknown(local->at, local->type);
             return false;
         }
     }
     if (open && !may_be_open && is_wrong)
         return false;
     if (open && !may_be_open) {
-        unit.error(open->at, "E0282", "type annotations needed");
+        Type *of = open->type;
+        if (open->callee && open->callee->has_unknown)
+            of = open->callee;
+        else if (!of->has_unknown)
+            of = open->adjusted;
+        refuse_first_unknown(open->at, of);
         return false;
     }
     find_captures();
@@ -2754,16 +3236,29 @@ bool Checker::finish(uint32_t errors_before)
     erase_closures();
     reveal();
     erase();
+    /* (a function called here, whose result's type its body does not say) */
+    if (unit.failures() != errors_before)
+        return false;
     /* (what is laid out may have asked for this check, or a body that is in
        the middle of its own: one of its coroutines cannot be made yet) */
     if (program.is_for_any || program.is_laying_out() ||
         program.is_checking_apart())
         return unit.failures() == errors_before;
+    program.has_refused_size = false;
+    program.works_on_constant = !checked || !!checked->function->constant;
+    /* (rustc makes no bodies after a constant that is wrong) */
+    const bool wants_shapes = unit.errors && !program.works_on_constant;
+    program.wants_shapes = wants_shapes;
+    for (const Local *local : locals)
+        program.require_layout(local->type, local->at);
     for (const Expression *e : expressions) {
         Type *t = e->type;
+        program.wants_shapes = wants_shapes || t->is(Type::Kind::Reference) ||
+                               t->is(Type::Kind::Pointer);
         while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
             t = t->element;
-        program.layout_of(t);
+        program.require_layout(t, e->at);
+        program.wants_shapes = false;
     }
     return unit.failures() == errors_before;
 }

@@ -7,7 +7,7 @@ func @f %f {
 b0:
   v0:ptr = param 0.0
   store.8 $0, 1:i64
-  suspend b1 [$0]
+  suspend b1
 b1:
   store.8 v0, 2:i64
   ret

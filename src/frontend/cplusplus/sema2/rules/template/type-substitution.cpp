@@ -625,8 +625,14 @@ Substituted<Type> Substitution::member_type(Type written)
     if (!*named)
         return invalid();
     auto parts = (*named)->as_dependent_name();
-    if (parts->qualifier.is_dependent())
+    Optional<Scope> named_in = alias_class;
+    if (!named_in)
+        named_in = context.alias_naming(written);
+    if (parts->qualifier.is_dependent()) {
+        if (named_in)
+            context.named_in_alias(**named, *named_in);
         return made(**named);
+    }
     auto c = parts->qualifier.as_class();
     if (!c)
         return invalid();
@@ -652,7 +658,15 @@ Substituted<Type> Substitution::member_type(Type written)
        substitution process.": a member the substitution's context may not
        name makes the type invalid (reported by none of this; the trap
        keeps the access rule's message out) */
-    if (diagnoses_failures && !context.is_trapping()) {
+    auto accessible_in = [&](Scope in) {
+        EnteredScope around(context, in);
+        return AccessRules(context).found_allowed(point, *found);
+    };
+    /* [class.access]/4: a member alias template's type names it where the
+       alias template is declared, whatever class names the alias */
+    if (named_in && accessible_in(*named_in)) {
+        /* (no check of the substitution's own context) */
+    } else if (diagnoses_failures && !context.is_trapping()) {
         if (Checked checked =
                 AccessRules(context).accessible_found(point, *found);
             !checked)

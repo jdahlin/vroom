@@ -1,0 +1,16 @@
+_Z1gic global
+_ZN2FnIdJicEE4nameEv weak comdat
+_ZN2FnIdJicEEC2EPFdicE weak comdat
+_ZN3ArrIiJLi3ELi4EEE4nameEv weak comdat
+_ZN3ArrIiJLi3ELi4EEEC2ERA3_KiRA4_S1_ weak comdat
+_ZN4BindIPFdicEJiiEE4nameEv weak comdat
+_ZN4BindIPFdicEJiiEEC2ES1_ii weak comdat
+_ZN5TupleIJEEC2Ev weak comdat
+_ZN5TupleIJEEC2IJidA2_cEEEiRKS_IJDpT_EE weak comdat
+_ZN5TupleIJiEEC2ERKi weak comdat
+_ZN5TupleIJidA2_cEEC2ERKiRKdRA2_Kc weak comdat
+_ZN6HolderIdEC2Ed weak comdat
+_ZN6HolderIiEC2Ei weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEd local
+main global

@@ -35,7 +35,7 @@ Expression declared_value(Context &context, Location at, Type t)
 {
     ValueCategory category = ValueCategory::Xvalue;
     if (auto reference = t.as_reference()) {
-        if (reference->is_lvalue())
+        if (reference->is_lvalue() || reference->referred().as_function_type())
             category = ValueCategory::Lvalue;
         t = reference->referred();
     } else if (t.as_function_type()) {
@@ -175,6 +175,10 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
+        /* [temp.inst]/2: overload resolution reads the class's members, also
+           of one that only a reference names */
+        if (Checked made = TemplateRules(context).complete(*c); !made)
+            return made.failure();
         if (!type.is_complete())
             return Optional<Expression>(none_value);
         return unrelated(context,

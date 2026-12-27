@@ -1,0 +1,5 @@
+_ZN6MatrixI6TraitsE3getIiLP5typesIJcslEE0EEEii weak comdat
+_ZN6MatrixI6TraitsE3setITk2inIN7list_ofIT_E4typeEEsEEiiRKS5_ weak comdat
+_ZN6MatrixI6TraitsE5InnerIsE4deepITk2inIN7list_ofIT_E4typeEEcEEiS7_ weak comdat
+_ZN6MatrixI6TraitsE7currentIiLi3EEEiT_ weak comdat
+main global

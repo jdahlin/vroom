@@ -1,0 +1,28 @@
+{
+  "name": "libreoffice",
+  "version": "27.2.0.1",
+  "description": "LibreOffice without a graphical desktop, by its own configure and make: v++ compiles it, the libraries it bundles, and its code generators, which run during the build",
+  "homepage": "https://www.libreoffice.org",
+  "license": "MPL-2.0",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "boost-date-time",
+    "boost-filesystem",
+    "boost-iostreams",
+    "boost-locale",
+    "boost-logic",
+    "boost-multi-array",
+    "boost-property-tree",
+    "boost-rational",
+    "boost-spirit",
+    "boost-system",
+    "boost-uuid",
+    "expat",
+    "fast-float",
+    "frozen",
+    "glm",
+    "libtommath",
+    "zlib",
+    "zstd"
+  ]
+}

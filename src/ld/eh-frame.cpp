@@ -92,8 +92,8 @@ VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
         }
         return LD_NONE;
     }
-    if (o->symbols[y].st_shndx && o->symbols[y].st_shndx < 0xff00) {
-        return o->first_input_section + o->symbols[y].st_shndx;
+    if (ld::symbol_is_in_section(&o->symbols[y])) {
+        return o->first_input_section + ld::symbol_section(o, &o->symbols[y]);
     }
     return LD_NONE;
 }

@@ -65,6 +65,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
         return cc::arm_rsr_body_build(c, (*args)[0], ty, loc);
     if (id == cc::CcBuiltinThreadPointer && args->empty())
         return cc::thread_pointer_body_build(c, ty, loc);
+    if (id == cc::CcBuiltinFltRounds && args->empty() && CC_X86_64(c))
+        return cc::flt_rounds_body_build(c, ty, loc);
     if (id == cc::CcBuiltinReadCycleCounter && args->empty())
         return cc::cycle_counter_body_build(c, ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is

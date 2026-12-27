@@ -1,0 +1,9 @@
+_ZN4user2goEm weak comdat
+_ZN6primesIvE2atEmm weak comdat
+_ZN6primesIvE5indexEm weak comdat
+_ZN6primesIvE5sizesE weak comdat
+_ZN6primesIvE8positionILm0ELm13EEEmm weak comdat
+_ZN6primesIvE8positionILm1ELm29EEEmm weak comdat
+_ZN6primesIvE8positionILm2ELm53EEEmm weak comdat
+_ZN6primesIvE9positionsE weak comdat
+main global

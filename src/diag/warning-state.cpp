@@ -187,6 +187,13 @@ const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
     return &engine->pragma_enabling_count;
 }
 
+/* a warning -Werror leaves one (clang's DefaultWarnNoWerror: what the source
+   says to its reader); -Werror=FLAG makes it an error */
+static bool stays_warning(const char *flag)
+{
+    return !strcmp(flag, "#pragma-messages");
+}
+
 /* the command line's state of flag; *w: -w (no pragma turns it on) */
 static int warning_state_compute(const diag::Engine *engine, const char *flag,
                                  bool on, const char *const *groups, bool *w,
@@ -208,7 +215,7 @@ static int warning_state_compute(const diag::Engine *engine, const char *flag,
             continue;
         }
         if (!strcmp(a, "-Werror")) {
-            allerr = true;
+            allerr = !stays_warning(flag);
             continue;
         }
         if (!strcmp(a, "-Wno-error")) {

@@ -12,6 +12,35 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by Qt (2026-12-27)
+
+Qt Base 6.12.1, static, compiles with vcc (1215 files at `-O0`, `-O2` and
+`-O3`), and 441 of its test programs of one file give what clang's give.
+With libstdc++ 13 that needs the fix of `<new>`'s redeclared `launder` too, on
+branch claude/nice-ritchie-yk41xy and not on main when this was measured.
+Validated by a run or diagnostic test each:
+- `using Base::Template;` in a class template whose dependent base alone
+  derives from `Base`: `Template<int>` is refused ("is not a template").
+- `template <class T, T... c> operator""_x` (GNU's string literal operator
+  template) is refused: "a choice among literal operator templates".
+- `N::operator""_a(1)`, a literal operator called by its qualified name, is
+  refused as not analysed yet.
+- A variable template's specialization is initialized where it is first used,
+  not at the end of the translation unit, so its initializer cannot name a
+  class completed after that ([temp.point]/7).
+- A generic lambda's conversion function whose `noexcept` names the parameter
+  is mangled `fL0p_`, clang's is `fp_`.
+- `alias("f")` of a constructor or destructor, or with internal linkage, is
+  refused as not analysed yet.
+- An error in a member's initializer is reported without "in instantiation of
+  default member initializer ... requested here".
+- Template-heavy C++ takes five times clang's code: HarfBuzz's
+  `hb-subset-table-layout.cc` at `-O2` has 3.7 MB of `.text`, clang's 0.74 MB
+  (vcc's `-O0`: 1.6 MB), and keeps 330 kB of `__PRETTY_FUNCTION__` strings.
+  `-fno-inline` tells how much of it is inlining.
+- `-fno-inline` keeps no constant across a call that stays: clang finds a
+  static function's constant result or argument there too.
+
 ## Left by Daniel Lemire's 13 libraries (2026-12-27)
 
 The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
@@ -78,7 +107,16 @@ From building and running them, and from the review of that change; each was tri
   a copy from a volatile object is accepted.  Clang does neither.
 - [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
+- [ ] **C++ mangling: a designated initializer in a signature** (`decltype(init<T>(t, Y{.x = 1}))`) is written as
+  `tl1YLi1EE`, clang's `tl1Ydi1xLi1EEE`: the Aggregate keeps its values, not the designators.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
+- [ ] **C++ mangling: a prvalue of the class itself in a list, in a signature**: `D{D(d)}` is written `tl1Dfp0_E`,
+  clang's `tl1DcvS1_fp0_EE`, and `Y{{D()}}` `tl1Ycv1D_EE`, clang's `tl1Yilcv1D_EEE`: no node is made for the list.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
 - [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.
+- [ ] **C++ mangling: `A::template v<T>` in the signature of a member template, `A` its class's parameter**, is
+  `sr1n2RPIlEE2v...` with the class `A` is, clang's `srS2_2v...` (the substitution of the parameter's argument).
+  *Validate:* `src/test/cxx/mangle`.
 - [ ] **C++: `[=] { return s.m; }` of a constexpr class object in a template captures `s`** (4 bytes, clang 1).
 - [ ] **`&&label` in a function without a computed goto is the address of a trap after the function**: base's
   `StackTraceTest.TraceStackFramePointers` compares it with a return address.  VIR has no marker for the place.
@@ -625,6 +663,9 @@ by its effect, whoever found it and however sure it is.
   implemented yet") is fixed by 5c4f7abf33 (`src/test/cxx/run/enumeration-operator-declared-after-template.cpp`); the Stockfish
   sources were not rechecked since.  The Stockfish port still uses `-stdlib=libc++` (`packages/ports/stockfish/portfile.cmake`).
   *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `vtest --tests -R packages.stockfish`.
+- [ ] **T-vlink-strip-all vlink's `-s` keeps the globals' `.symtab`.**  `-s`/`--strip-all` (b2 links its own
+  engine with it, `packages/ports/boost-tests`) drops the debug sections and the local symbols; lld drops
+  `.symtab` and `.strtab` whole.  *Validate:* a `vlink-opts` case, the loaded image and the section list as lld's.
 - [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
   (1) `--failed` keeps earlier failures only when it selects them: a filtered
   run without it drops the others from `build/vtest-failed` (collect.cpp
@@ -1042,6 +1083,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: 256-bit vectors, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
+  Validated by: that document's kernels timed again, and an `asm-shape` test for each.
+- [ ] **arm64: the largest and smallest of an array stay scalar**: if-conversion leaves a maximum kept in a
+  loop parameter a branch there (TSVC s314, s316), so the vectorizer never sees its select; `smax`,
+  `umin` and their kind, once a loop is known to go on lanes.  Validated by `largest` and `smallest` of
+  `src/test/cxx/run/vectorized-reductions.cpp` in `-fvir-vectorize-report`.
 - [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
   1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
   insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
@@ -1360,7 +1407,18 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
   `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
-- [ ] **Missing**: `-save-temps`.  (`-print-*`, `-v`, `-###`, `-shared`,
+- [ ] **C++ `__builtin_flt_rounds` reads the x87 control word with `-mno-80387` or `-mgeneral-regs-only`**
+  (`Lowering::rounding_mode`), where clang's and the C front end's is 1: the lowering has no question about a target
+  feature.  *Validate:* an `asm-shape` test with `-mgeneral-regs-only`.
+- [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
+  clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
+  takes the first for supported).  *Validate:* T11 rows, exit status 1.
+- [ ] **`-Xclang -verify` is ignored**: LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+  `sal/qa/rtl/strings/compile-oustring.cxx`) are left out of `packages/ports/libreoffice` for it; v++ reports the
+  errors their `expected-error` comments name, on those lines.  *Validate:* the port with them in.
+- [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
+  `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
+  asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,
   `-l`/`-L` and `-Wl,` are in `src/driver/link-linux.cpp` and `cmdline.cpp`.)
   *Validate:* T11 rows.
 
@@ -1889,6 +1947,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
   refusing them (`src/test/vas-obj`).
 
+## Rust in CI (2026-12-27)
+
+- What needs the library of 1.97 does not run in CI, which does not fetch it: unwinding (`unwind`, `coroutine-unwinds`,
+  `clone-unwinds`), the coroutines of `coroutine-frames` and `rust-macros` (`src/tests.cmake` registers them where
+  `work/rust-src/rust-src-1.97.0` exists).  Frames without the library are `coroutine-jumps` and `src/test/vir/coroutine`.
+  *Validate:* the image of `.github/ci/Dockerfile` has the library, and `rust-run` takes it.
+- `become` with arguments in memory, or on the stack, is refused but for x86-64 System V (`src/test/rust/run/tail-calls.rs`).
+
+- On a Windows host no program of procedural macros is started (`port::process_start_connected` of
+  `src/include/host-windows/host/process.h` always fails), so `rust-depfile` drops `no-macros` and `broken-list` there.
+  *Validate:* the two cases in `src/bin/vtest/suite-rust.cpp` without their `#ifdef`.
+
 ## Left of sections on the first C++ analysis (2026-12-25)
 
 - `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
@@ -1896,3 +1966,17 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   output equals a reference's: build a base from the merge-base there once the macOS job's
   checkout has history (`vbench.py mkbase` is gone).
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
+
+## C++: names in a template argument of an unevaluated operand (2026-12-27, Boost)
+`sizeof(I<&f<int>>)` with `template <void (*)()> struct I` and an `f` with the attribute `used` defines and emits `f<int>` in clang and GCC:
+the template-argument is a constant expression of its own ([expr.context]/1), not part of the unevaluated operand.  sema2 leaves it undefined,
+and `requires (&f<T> != nullptr)` defines one that clang does not.  Validated by: a `cxx-run` test whose `.symbols` are clang's.
+
+## vnm, vobjcopy, vlink -r: objects of more than 65279 sections (2026-12-27, Boost)
+`v++` writes them (SHN_XINDEX, SHT_SYMTAB_SHNDX) and `vlink` links them; these three refuse them with a message.  Validated by: `vnm` of
+`cxx/run/object-of-many-sections.cpp`'s object prints what `nm` does, and `vobjcopy`'s and `vlink -r`'s output links and runs.
+
+## C++: a member template only a partial specialization has (2026-12-27, review of #1749)
+With `template <class T> struct R { static constexpr int value = 3; }; template <class T> struct R<T *> { template <int I> static constexpr int
+value = I; };`, `K<R<int *>::value<7>>` is a syntax error: the parser finds an explicit specialization by its arguments, but matches none with a
+partial one's and takes the primary's `value`.  Validated by: that line in `cxx/run/temp.names-member-template-of-specialization.cpp`.

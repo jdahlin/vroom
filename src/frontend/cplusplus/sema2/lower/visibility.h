@@ -42,11 +42,16 @@ class SymbolVisibilities
   private:
     SymbolVisibility attributed(Optional<Declaration> around,
                                 bool classes) const;
-    SymbolVisibility type_visibility(Type type, uint32_t depth) const;
-    SymbolVisibility arguments_visibility(Declaration entity,
-                                          uint32_t depth) const;
-    SymbolVisibility narrowed(SymbolVisibility found, Declaration entity,
-                              uint32_t depth) const;
+    /* a visibility, and whether an attribute says it (-fvisibility=
+       otherwise) */
+    struct Found {
+        SymbolVisibility visibility = SymbolVisibility::Default;
+        bool by_attribute = false;
+    };
+    static Found more_restrictive_found(Found a, Found b);
+    Found type_visibility(Type type, uint32_t depth) const;
+    Found arguments_visibility(Declaration entity, uint32_t depth) const;
+    Found narrowed(Found found, Declaration entity, uint32_t depth) const;
 
     const Context &context;
     SymbolVisibility otherwise;

@@ -537,9 +537,29 @@ Analysed<Expression> Substitution::fold(Expression pattern)
         return context.rebuilt(pattern, operands.span(), pattern.type(),
                                none_value);
     }
-    if (expands)
+    /* (elements that are expansions still, beside others: each a binary fold
+       whose E is what was made before it, which an empty one is; the first of
+       a unary fold would have none) */
+    uint32_t first = 0;
+    if (!operation.left && expanding->count)
+        first = expanding->count - 1;
+    if (expands && !init && element_expands(named, first))
         return context.not_yet(at, "temp.variadic",
-                               "a fold of a pack partly expanded");
+                               "a unary fold of a pack partly expanded, its "
+                               "first operand an expansion");
+    auto combined = [&](Expression value, Expression one,
+                        uint32_t i) -> Analysed<Expression> {
+        if (expands && element_expands(named, i)) {
+            ScratchFrame<Expression> operands(context.scratch);
+            operands.append(one);
+            operands.append(value);
+            return context.rebuilt(pattern, operands.span(), pattern.type(),
+                                   none_value);
+        }
+        if (operation.left)
+            return folded(pattern, operation, value, one);
+        return folded(pattern, operation, one, value);
+    };
     ScratchFrame<Expression> elements(context.scratch);
     for (uint32_t i = 0; i < expanding->count; i++)
         elements.append(repeated);
@@ -585,7 +605,7 @@ Analysed<Expression> Substitution::fold(Expression pattern)
             next = 0;
         }
         for (uint32_t i = next; i < elements.size(); i++) {
-            auto one = folded(pattern, operation, value, elements[i]);
+            auto one = combined(value, elements[i], i);
             if (!one)
                 return one.failure();
             value = *one;
@@ -602,7 +622,7 @@ Analysed<Expression> Substitution::fold(Expression pattern)
         left = elements.size();
     }
     for (uint32_t i = left; i > 0; i--) {
-        auto one = folded(pattern, operation, elements[i - 1], value);
+        auto one = combined(value, elements[i - 1], i - 1);
         if (!one)
             return one.failure();
         value = *one;

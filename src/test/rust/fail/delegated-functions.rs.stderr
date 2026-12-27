@@ -1,0 +1,63 @@
+delegated-functions.rs:22:5: error: item `SIDES` is an associated method, which doesn't match its trait `Shape` [E0324]
+   22 |     reuse Shape::* { self.0 }
+      |     ^
+delegated-functions.rs:22:5: error: expected function, found associated constant `Shape::SIDES` [E0423]
+   22 |     reuse Shape::* { self.0 }
+      |     ^
+delegated-functions.rs:28:5: error: duplicate definitions with name `area`: [E0201]
+   28 |     reuse Shape::*;
+      |     ^
+delegated-functions.rs:33:25: error: cannot find function `volume` in trait `Shape` [E0425]
+   33 |     reuse Shape::{area, volume, sides} { self.0 }
+      |                         ^
+delegated-functions.rs:42:18: error: cannot find function `absent` in module `functions` [E0425]
+   42 | reuse functions::absent;
+      |                  ^
+delegated-functions.rs:43:7: error: cannot find module or crate `nowhere` in this scope [E0433]
+   43 | reuse nowhere::known;
+      |       ^
+delegated-functions.rs:44:18: error: `hidden` is private [E0603]
+   44 | reuse functions::hidden;
+      |                  ^
+delegated-functions.rs:46:7: error: expected function, found module `functions` [E0423]
+   46 | reuse functions as module;
+      |       ^
+delegated-functions.rs:48:7: error: failed to resolve delegation callee
+   48 | reuse round;
+      |       ^
+delegated-functions.rs:49:7: error: encountered a cycle during delegation signature resolution
+   49 | reuse there as back;
+      |       ^
+delegated-functions.rs:50:7: error: encountered a cycle during delegation signature resolution
+   50 | reuse back as there;
+      |       ^
+delegated-functions.rs:33:33: error: this function takes 0 arguments but 1 argument was supplied [E0061]
+   33 |     reuse Shape::{area, volume, sides} { self.0 }
+      |                                 ^
+delegated-functions.rs:45:18: error: function takes 1 lifetime argument but 0 lifetime arguments were supplied [E0107]
+   45 | reuse functions::two::<u8>;
+      |                  ^
+delegated-functions.rs:47:14: error: delegation self type is not specified
+   47 | reuse Shape::sides;
+      |              ^
+delegated-functions.rs:47:14: error: type annotations needed [E0283]
+   47 | reuse Shape::sides;
+      |              ^
+delegated-functions.rs:51:18: error: this function takes 0 arguments but 1 argument was supplied [E0061]
+   51 | reuse functions::known as given { 1 }
+      |                  ^
+delegated-functions.rs:22:11: error: this function takes 0 arguments but 1 argument was supplied [E0061]
+   22 |     reuse Shape::* { self.0 }
+      |           ^
+delegated-functions.rs:27:11: error: this function takes 0 arguments but 1 argument was supplied [E0061]
+   27 |     reuse Shape::* { self.0 }
+      |           ^
+delegated-functions.rs:33:25: error: method `volume` is not a member of trait `Shape` [E0407]
+   33 |     reuse Shape::{area, volume, sides} { self.0 }
+      |                         ^
+delegated-functions.rs:21:6: error: not all trait items implemented, missing: `SIDES` [E0046]
+   21 | impl Shape for Missing {
+      |      ^
+delegated-functions.rs:54:5: error: this function takes 0 arguments but 1 were supplied [E0061]
+   54 |     fine(1);
+      |     ^

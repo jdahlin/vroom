@@ -1807,16 +1807,18 @@ Value FunctionBuilder::selects(Value selector, uint32_t type)
     return compare(Compare::Eq, selector, id, true);
 }
 
-void FunctionBuilder::suspend(Label l, const Value *over, uint32_t count)
+void FunctionBuilder::suspend(Label l)
 {
-    /* (the slots as they are numbered: a pass before the split adds none) */
-    const uint32_t list = vir::extra_add(f, &count, 1);
-    for (uint32_t i = 0; i < count; i++) {
-        if (f->insns[over[i].id].op != vir::Op::Slotaddr)
-            VBUG("no slot ends at a suspend");
-        vir::extra_add(f, &f->insns[over[i].id].a, 1);
-    }
-    terminate(emit<vir::Op::Suspend>(0, l, vir::Extra{list}));
+    terminate(emit<vir::Op::Suspend>(0, l));
+}
+
+void FunctionBuilder::end_slot(Value address)
+{
+    const vir::Insn &at = f->insns[address.id];
+    if (terminated || at.op != vir::Op::Slotaddr || at.b || at.c)
+        return;
+    const Value size = integer(vir::Type::I64, 0);
+    emit<vir::Op::Memset>(0, address, integer(vir::Type::I32, 0), size);
 }
 
 void FunctionBuilder::resume(Value exception)

@@ -1,0 +1,3 @@
+left-out-arguments.rs:16:23: error: `short` does not live long enough [E0597]
+   16 |         all.join(Held(&short));
+      |                       ^

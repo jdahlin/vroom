@@ -53,6 +53,7 @@ enum {
     ShtInitArray = 14,
     ShtFiniArray = 15,
     ShtPreinitArray = 16,
+    ShtX8664Unwind = 0x70000001,
     ShtGroup = 17,
 };
 enum : uint32_t {

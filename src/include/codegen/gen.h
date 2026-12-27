@@ -657,9 +657,10 @@ class FunctionBuilder
     void resume(Value exception);
     /* the same with the pad's selector: a function that may be copied to an invoke */
     void resume(Value exception, Value selector);
-    /* returns; the next call of the function goes on at l (SPEC-vir.md 8.9).
-       What is in the slots `over` is not needed there */
-    void suspend(Label l, const Value *over, uint32_t count);
+    /* returns; the next call of the function goes on at l (SPEC-vir.md 8.9) */
+    void suspend(Label l);
+    /* what is at address, if that is a slot, is not needed any more */
+    void end_slot(Value address);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
        (SPEC-vir.md 7, va_start) */

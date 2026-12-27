@@ -90,7 +90,8 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
         const ld::ElfSymbol *y = &o->symbols[k];
         uint8_t t = y->st_info & 15;
 
-        if (y->st_shndx == sec && t != ld::SttSection && t != ld::SttFile &&
+        if (ld::symbol_is_in_section(y) && ld::symbol_section(o, y) == sec &&
+            t != ld::SttSection && t != ld::SttFile &&
             o->string_table[y->st_name] && o->string_table[y->st_name] != '$' &&
             y->st_value <= off && off < y->st_value + y->st_size)
             fn = o->string_table + y->st_name;
@@ -190,7 +191,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 &b, "\n>>> did you mean: %s\n>>> defined in: %s", alt, where);
     }
     common::buffer_append(&b, "", 1);
-    ld::error_report(ctx, "%s", static_cast<const char *>(b.p));
+    if (ctx->options.noinhibit_exec)
+        ld::warning_report(ctx, "%s", static_cast<const char *>(b.p));
+    else
+        ld::error_report(ctx, "%s", static_cast<const char *>(b.p));
     free(b.p);
 }
 

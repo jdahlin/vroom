@@ -37,6 +37,11 @@ struct Rel {
     uint32_t sec, pad;
 };
 
+/* [gabi] an index from here on is no 16-bit field's: SHN_XINDEX in st_shndx,
+   the index in .symtab_shndx; the count of headers in the first one */
+constexpr uint32_t shn_loreserve = 0xff00;
+constexpr uint16_t shn_xindex = 0xffff;
+
 struct Out {
     Rel *rel;
     uint32_t nrel;
@@ -55,6 +60,9 @@ struct Out {
     uint64_t *secoff, *relaoff, symoff_, stroff, shoff, size;
     uint32_t *relbeg; /* per section: first Rel index */
     uint32_t nshdr;
+    uint32_t shndx_idx, shndx_name; /* .symtab_shndx, 0: not needed */
+    uint64_t shndx_off;
+    uint32_t *next_member; /* per section: the next of its group, or 0 */
 };
 
 static Out out_of(obj::ElfObj *o)
@@ -158,16 +166,26 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     }
     /* section groups: the first member section carries the SHT_GROUP header */
     int ngroup = 0;
+    size_t member_bytes = sizeof(uint32_t) * ns;
+    size_t last_bytes = sizeof(uint32_t) * (o->nsym + 1);
+    w->next_member = static_cast<uint32_t *>(
+        common::region_push(&o->arena, member_bytes, 8));
+    memset(w->next_member, 0, member_bytes);
+    /* per group symbol: its last member so far */
+    auto *last_member =
+        static_cast<uint32_t *>(common::region_push(&o->arena, last_bytes, 8));
+    memset(last_member, 0, last_bytes);
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         se->gidx = 0;
         if (!se->group)
             continue;
-        uint32_t k = 1;
-        while (k < s && obj::elf_sec(o, k)->group != se->group)
-            k++;
-        if (k < s)
+        uint32_t last = last_member[se->group];
+        last_member[se->group] = s;
+        if (last) {
+            w->next_member[last] = s;
             continue;
+        }
         se->gidx = 1;
         ngroup++;
         obj::ElfSym *g = obj::elf_symp(o, se->group);
@@ -236,6 +254,8 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         w->as_idx = 0;
     }
     w->symtab_idx = idx++;
+    if (idx > shn_loreserve)
+        w->shndx_idx = idx++;
     w->nshdr = idx;
     if (w->as_idx) { /* ULEB128 symbol indices of the listed symbols in the symbol table */
         w->as_data = static_cast<uint8_t *>(common::region_push(
@@ -259,7 +279,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         w->as_size = n;
     }
     /* strings */
-    uint32_t nstr = 0, cap = w->nsymtab + 2 * ns + 4;
+    uint32_t nstr = 0, cap = w->nsymtab + 2 * ns + 5;
     auto *sv = static_cast<common::StringRef *>(
         common::region_push(&o->arena, sizeof(common::StringRef) * cap, 8));
     w->secname = static_cast<uint32_t *>(
@@ -282,6 +302,9 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         }
     }
     sv[nstr++] = VCC_LITERAL(common::StringRef, ".symtab", 7, &w->symtab_name);
+    if (w->shndx_idx)
+        sv[nstr++] =
+            VCC_LITERAL(common::StringRef, ".symtab_shndx", 13, &w->shndx_name);
     if (w->as_idx)
         sv[nstr++] =
             VCC_LITERAL(common::StringRef, ".llvm_addrsig", 13, &w->as_name);
@@ -327,20 +350,21 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         off = common::align_up_power(off, 4);
         w->goff[s] = off;
         off += 4;
-        for (uint32_t k = s; k < ns; k++) {
-            obj::ElfSec *m = obj::elf_sec(o, k);
-            if (m->group == se->group) {
-                if (m->rela_idx) {
-                    off += 8;
-                } else {
-                    off += 4;
-                }
+        for (uint32_t k = s; k; k = w->next_member[k]) {
+            if (obj::elf_sec(o, k)->rela_idx) {
+                off += 8;
+            } else {
+                off += 4;
             }
         }
     }
     off = common::align_up_power(off, 8);
     w->symoff_ = off;
     off += 24 * static_cast<uint64_t>(w->nsymtab + 1);
+    if (w->shndx_idx) {
+        w->shndx_off = off;
+        off += 4 * static_cast<uint64_t>(w->nsymtab + 1);
+    }
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         if (!se->rela_idx)
@@ -396,7 +420,8 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     vbytes_store_u64(b + 40, w->shoff);
     vbytes_store_u16(b + 52, 64);
     vbytes_store_u16(b + 58, 64);
-    vbytes_store_u16(b + 60, static_cast<uint16_t>(w->nshdr));
+    if (w->nshdr < shn_loreserve)
+        vbytes_store_u16(b + 60, static_cast<uint16_t>(w->nshdr));
     vbytes_store_u16(b + 62, 1);
     /* section data */
     for (uint32_t s = 1; s < ns; s++) {
@@ -410,6 +435,7 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     for (uint32_t k = 0; k < w->nsymtab; k++, y += 24) {
         obj::ElfSym *s = obj::elf_symp(o, w->symtab[k]);
         uint16_t shndx = 0;
+        uint32_t section = 0;
         uint64_t val = 0;
         if (s->flags & obj::EsymAbs) {
             shndx = 0xfff1;
@@ -418,13 +444,17 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
             shndx = 0xfff2;
             val = s->value;
         } else if (s->common == 2)
-            shndx = static_cast<uint16_t>(
-                obj::elf_sec(o, static_cast<uint32_t>(s->value))->gidx);
+            section = obj::elf_sec(o, static_cast<uint32_t>(s->value))->gidx;
         else if (s->flags & obj::EsymDefined) {
-            shndx =
-                static_cast<uint16_t>(obj::elf_sec(o, obj::symsec(o, s))->idx);
+            section = obj::elf_sec(o, obj::symsec(o, s))->idx;
             val = obj::symoff(o, s);
         }
+        if (section >= shn_loreserve) {
+            shndx = shn_xindex;
+            vbytes_store_u32(
+                b + w->shndx_off + 4 * (static_cast<uint64_t>(k) + 1), section);
+        } else if (section)
+            shndx = static_cast<uint16_t>(section);
         uint8_t type = s->type;
         uint64_t size = s->size;
         if (s->alias) { /* mergeTypeForSet / inherited size */
@@ -489,6 +519,8 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     memcpy(b + w->stroff, w->strtab, w->strsize);
     /* headers */
     uint8_t *h = b + w->shoff;
+    if (w->nshdr >= shn_loreserve)
+        shdr(h, 0, 0, 0, 0, w->nshdr, 0, 0, 0, 0);
     shdr(h + 64, w->strtab_name, obj::ShtStrtab, 0, w->stroff, w->strsize, 0, 0,
          1, 0);
     for (uint32_t s = 1; s < ns; s++) {
@@ -497,10 +529,8 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
             uint8_t *g = b + w->goff[s];
             uint64_t n = 4;
             vbytes_store_u32(g, se->comdat);
-            for (uint32_t k = s; k < ns; k++) {
+            for (uint32_t k = s; k; k = w->next_member[k]) {
                 obj::ElfSec *m = obj::elf_sec(o, k);
-                if (m->group != se->group)
-                    continue;
                 vbytes_store_u32(g + n, m->idx);
                 n += 4;
                 if (m->rela_idx) {
@@ -531,6 +561,10 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     }
     shdr(h + 64 * w->symtab_idx, w->symtab_name, obj::ShtSymtab, 0, w->symoff_,
          24 * static_cast<uint64_t>(w->nsymtab + 1), 1, w->nlocal + 1, 8, 24);
+    if (w->shndx_idx)
+        shdr(h + 64 * static_cast<size_t>(w->shndx_idx), w->shndx_name,
+             18 /* SHT_SYMTAB_SHNDX */, 0, w->shndx_off,
+             4 * static_cast<uint64_t>(w->nsymtab + 1), w->symtab_idx, 0, 4, 4);
 }
 
 int elf_write_file(obj::ElfObj *o, const char *path)

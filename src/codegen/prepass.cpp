@@ -518,7 +518,8 @@ VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c,
         return false;
     /* an external function too, as clang: this unit's definition is the one
      * called unless it is weak */
-    return !(y->flags & (cc::AstSymbolFlagNoinline | cc::AstSymbolFlagWeak));
+    return !(y->flags & cc::AstSymbolFlagWeak) &&
+           !codegen_is_noinline(unit, y->flags);
 }
 
 /*

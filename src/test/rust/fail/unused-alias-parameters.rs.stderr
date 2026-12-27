@@ -1,0 +1,15 @@
+unused-alias-parameters.rs:3:10: error: type parameter `T` is never used [E0091]
+    3 | type One<T> = u32;
+      |          ^
+unused-alias-parameters.rs:4:16: error: type parameter `B` is never used [E0091]
+    4 | type Second<A, B> = Vec2<A>;
+      |                ^
+unused-alias-parameters.rs:14:29: error: generic parameters may not be used in const operations
+   14 |     fn bytes(&self) -> [u8; Self::LENGTH] {
+      |                             ^
+unused-alias-parameters.rs:14:29: error: generic parameters may not be used in const operations
+   14 |     fn bytes(&self) -> [u8; Self::LENGTH] {
+      |                             ^
+unused-alias-parameters.rs:14:29: error: generic parameters may not be used in const operations
+   14 |     fn bytes(&self) -> [u8; Self::LENGTH] {
+      |                             ^

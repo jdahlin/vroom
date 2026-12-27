@@ -31,10 +31,10 @@ trait-objects.rs:40:10: error: cannot move a value of type `dyn Eats`, whose siz
 trait-objects.rs:45:7: error: no method named `nothing` found for type `dyn Good` [E0599]
    45 |     g.nothing();
       |       ^
-trait-objects.rs:48:5: error: the size for values of type `dyn Good` cannot be known at compilation time [E0277]
+trait-objects.rs:48:16: error: the size for values of type `dyn Good` cannot be known at compilation time [E0277]
    48 |     sized_only(g);
-      |     ^
-trait-objects.rs:51:7: error: non-primitive cast: `*const dyn Good` as `*const [u8]` [E0605]
+      |                ^
+trait-objects.rs:51:7: error: casting `*const dyn Good` as `*const [u8]` is invalid [E0606]
    51 |     g as *const [u8]
       |       ^
 trait-objects.rs:54:5: error: mismatched types: expected `&dyn Above`, found `&dyn Good` [E0308]
@@ -52,6 +52,6 @@ trait-objects.rs:62:28: error: mismatched types: expected `&mut dyn Good`, found
 trait-objects.rs:64:44: error: type mismatch resolving `<Range<u8> as Iterator>::Item == i32` [E0271]
    64 |     let _: &mut dyn Iterator<Item = i32> = &mut numbers;
       |                                            ^
-trait-objects.rs:65:12: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
+trait-objects.rs:65:11: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
    65 |     calls(&|a: u8| 1);
-      |            ^
+      |           ^

@@ -22,6 +22,8 @@ OPTIONS:
   -Bdynamic               Link against shared libraries
   -Bstatic                Do not link against shared libraries
   -Bsymbolic              Bind references to global symbols locally
+  -Bsymbolic-functions    Bind references to global functions locally
+  -Bno-symbolic           Do not bind references to global symbols locally
   --build-id=<value>      Generate a build ID note
   --disable-new-dtags     Emit DT_RPATH
   --enable-new-dtags      Emit DT_RUNPATH

@@ -44,6 +44,13 @@ static uint32_t relocation_width(uint32_t type, uint16_t machine)
     }
 }
 
+/* the contents of a section of 32-bit words */
+static const uint32_t *section_words(const ld::Object *o,
+                                     const ld::ElfSectionHeader *h)
+{
+    return reinterpret_cast<const uint32_t *>(o->file_bytes + h->sh_offset);
+}
+
 /* a string table: in the file, NUL-terminated */
 static bool string_table_is_valid(const ld::Object *o, uint32_t k)
 {
@@ -115,7 +122,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
     o->section_name_table = reinterpret_cast<const char *>(o->file_bytes) +
                             o->section_headers[shstrndx].sh_offset;
     uint64_t shstrsz = o->section_headers[shstrndx].sh_size;
-    const ld::ElfSectionHeader *symtab = nullptr;
+    const ld::ElfSectionHeader *symtab = nullptr, *extended = nullptr;
 
     for (uint32_t s = 0; s < o->section_header_count; s++) {
         const ld::ElfSectionHeader *h = &o->section_headers[s];
@@ -127,6 +134,8 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
                 LD_OBJECT_INVALID("%s: more than one SHT_SYMTAB", o->path);
             symtab = h;
         }
+        if (h->sh_type == ld::ShtSymtabShndx)
+            extended = h;
     }
     uint64_t nsym = 0, strsz = 0;
 
@@ -144,15 +153,31 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
         const auto *y = reinterpret_cast<const ld::ElfSymbol *>(
             o->file_bytes + symtab->sh_offset);
 
+        const uint32_t *indices = nullptr;
+        if (extended) {
+            if (extended->sh_offset % 4 ||
+                extended->sh_size != nsym * sizeof(uint32_t) ||
+                extended->sh_link >= o->section_header_count ||
+                &o->section_headers[extended->sh_link] != symtab)
+                LD_OBJECT_INVALID("%s: invalid SHT_SYMTAB_SHNDX", o->path);
+            indices = section_words(o, extended);
+        }
         for (const auto &symbol : common::vspan(y, nsym)) {
             if (symbol.st_name >= strsz)
                 LD_OBJECT_INVALID("%s: invalid symbol name offset", o->path);
-            uint16_t x = symbol.st_shndx;
+            uint32_t x = symbol.st_shndx;
 
-            if (x == ld::ShnXindex)
-                LD_OBJECT_INVALID("%s: SHN_XINDEX symbols are not supported",
-                                  o->path);
-            if (x != ld::ShnUndef && x < 0xff00 && x >= o->section_header_count)
+            if (x == ld::ShnXindex) {
+                if (!indices)
+                    LD_OBJECT_INVALID("%s: SHN_XINDEX without a "
+                                      "SHT_SYMTAB_SHNDX section",
+                                      o->path);
+                x = indices[&symbol - y];
+                if (x == ld::ShnUndef || x >= o->section_header_count)
+                    LD_OBJECT_INVALID("%s: invalid section index: %u", o->path,
+                                      x);
+            } else if (x != ld::ShnUndef && x < ld::ShnLoreserve &&
+                       x >= o->section_header_count)
                 LD_OBJECT_INVALID("%s: invalid section index: %u", o->path, x);
         }
     }
@@ -165,8 +190,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
                 &o->section_headers[h->sh_link] != symtab || h->sh_info >= nsym)
                 LD_OBJECT_INVALID("%s: invalid SHT_GROUP section %u", o->path,
                                   s);
-            const auto *w = reinterpret_cast<const uint32_t *>(o->file_bytes +
-                                                               h->sh_offset);
+            const auto *w = section_words(o, h);
 
             for (uint64_t k = 1; k < h->sh_size / 4; k++)
                 if (w[k] == 0 || w[k] >= o->section_header_count)
@@ -293,7 +317,14 @@ VPRIV void object_parse(void *arg, size_t i)
                 reinterpret_cast<const char *>(o->file_bytes) +
                 o->section_headers[section_header.sh_link].sh_offset;
         }
+        if (section_header.sh_type == ld::ShtSymtabShndx)
+            o->extended_section_indices = section_words(o, &section_header);
     }
+    if (ctx->options.relocatable && o->extended_section_indices)
+        ld::error_report(ctx,
+                         "%s: more than 65279 sections not supported "
+                         "with -r",
+                         o->path);
     if (o->symbol_count > o->first_global_index)
         o->global_slots = static_cast<uint32_t *>(ld::region_alloc(
             (o->symbol_count - o->first_global_index) * sizeof(uint32_t)));

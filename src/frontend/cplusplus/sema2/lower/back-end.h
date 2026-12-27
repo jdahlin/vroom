@@ -313,6 +313,8 @@ class BackEnd final : public codegen::gen::LaneTables
     void imported(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
+    /* `symbol` is another name of the one named `name` */
+    void alias(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);
     /* a call of `function` is replaced by its body at every level, or at
        none */

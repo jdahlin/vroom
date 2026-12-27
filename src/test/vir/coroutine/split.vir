@@ -19,7 +19,8 @@ b1(v3:i64):
   store.8 $1, v3
   v4:i64 = load.8 $1
   call @use %u (v4)
-  suspend b2 [$1]
+  memset $1, 0:i32, 0
+  suspend b2
 b2:
   v5:i64 = load.8 $0
   v6:i64 = add v3, v5

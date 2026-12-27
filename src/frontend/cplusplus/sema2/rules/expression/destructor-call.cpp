@@ -48,7 +48,7 @@ ExpressionRules::destroyed_object(Location at,
             glvalue = new (context)
                 Indirection(glvalue.where(), *pointer, to->pointee());
         } else {
-            glvalue = *dependent_operation(at, DependentForm::Indirection, 0,
+            glvalue = *dependent_operation(at, DependentForm::Indirection, 1,
                                            glvalue);
         }
     }

@@ -638,7 +638,8 @@ bool CoroutineRules::has_dependent_promise(Function function)
         ExpressionRules::associates_current_instantiation(Type::of_class(*of)))
         return true;
     for (Parameter parameter : function.parameters())
-        if (parameter.type.is_dependent())
+        if (parameter.type.is_dependent() ||
+            ExpressionRules::associates_current_instantiation(parameter.type))
             return true;
     return function.return_type().is_dependent() ||
            function.declared_return_type().has_placeholder();

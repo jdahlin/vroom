@@ -170,6 +170,10 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
     /* -Os and -Oz: nor does it make loops longer */
     if (job->optimize_size && !job->optimization[DRIVER_OPT_unroll_loops])
         on[DRIVER_OPT_unroll_loops] = false;
+    /* as clang: -finline and -fno-inline decide before -f[no-]inline-functions,
+       whatever their order */
+    if (!job->optimization[DRIVER_OPT_inlining])
+        on[DRIVER_OPT_inlining] = on[DRIVER_OPT_inline_functions];
     cc::Optimizations result = {
 #define X(field, name, level) .field = on[DRIVER_OPT_##field],
         CC_OPTIMIZATIONS(X)

@@ -13,9 +13,9 @@ attribute-places.rs:11:3: error: `#[non_exhaustive]` attribute cannot be used on
 attribute-places.rs:11:69: error: `#[target_feature]` attribute cannot be used on associated types
    11 | #[non_exhaustive] trait G { #[inline] fn a(); #[inline] fn b() {} #[target_feature(enable = "sse2")] type C; }
       |                                                                     ^
-attribute-places.rs:13:43: error: `#[inline]` attribute cannot be used on foreign statics
-   13 | extern "C" { #[link_name = "x"] fn h(); #[inline] static H: u8; }
-      |                                           ^
+attribute-places.rs:13:50: error: `#[inline]` attribute cannot be used on foreign statics
+   13 | unsafe extern "C" { #[link_name = "x"] fn h(); #[inline] static H: u8; }
+      |                                                  ^
 attribute-places.rs:14:3: error: `derive` may only be applied to `struct`s, `enum`s and `union`s [E0774]
    14 | #[derive(Clone)] fn i() {}
       |   ^
@@ -79,7 +79,7 @@ attribute-places.rs:17:3: error: `#[path]` attribute cannot be used on use state
 attribute-places.rs:18:3: error: `#[macro_export]` attribute cannot be used on constants
    18 | #[macro_export] const L: u8 = 1;
       |   ^
-attribute-places.rs:19:3: error: crate-level attribute should be an inner attribute
+attribute-places.rs:19:3: error: crate-level attribute should be an inner attribute: add an exclamation mark: `#![crate_name]`
    19 | #[crate_name = "x"] static M: u8 = 1;
       |   ^
 attribute-places.rs:21:25: error: `#[cold]` attribute cannot be used on const parameters

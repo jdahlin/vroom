@@ -545,8 +545,7 @@ NodeIndex Parser::clang_friend_type_declaration(size_t mark, TokenIndex first)
     accept(PreprocessingOpOrPunc::Ellipsis);
     while (accept(PreprocessingOpOrPunc::Comma)) {
         DeclSpecifierFacts specifiers;
-        specifiers.implicit_typename =
-            tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+        specifiers.implicit_typename = typename_implied();
         decl_specifier_seq(specifiers, false);
         if (failed())
             return 0;
@@ -622,8 +621,7 @@ NodeIndex Parser::member_declaration_alternative()
     specifiers.constructor_name = member_class_name;
     /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
        member-declaration" */
-    specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+    specifiers.implicit_typename = typename_implied();
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -860,7 +858,14 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                         PreprocessingOpOrPunc::RightBracket))
             return violates("a non-static data member's array bound",
                             "dcl.array", facts.id_last + 1);
-        if (collecting_members) {
+        if (specifiers.static_ && (deferring || !collecting_members)) {
+            /* [class.mem.general]: a default member initializer is a
+               complete-class context, a static data member's initializer is
+               none: what the class declares after it is not found */
+            FlagSet reading(collecting_members, false);
+            FlagSet again(deferring, false);
+            initializer();
+        } else if (collecting_members) {
             skipped_initializer();
         } else {
             CompleteClassContext context(names);

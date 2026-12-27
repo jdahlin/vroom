@@ -7,9 +7,9 @@ parameter-uses.rs:53:7: error: mismatched types: expected `<U as Source>::Item`,
 parameter-uses.rs:50:13: error: no method named `name` found for type `<T as Source>::Item` [E0599]
    50 |     x.get().name()
       |             ^
-parameter-uses.rs:33:5: error: the trait bound `T: A` is not satisfied [E0277]
+parameter-uses.rs:33:11: error: the trait bound `T: A` is not satisfied [E0277]
    33 |     needs(x)
-      |     ^
+      |           ^
 parameter-uses.rs:30:20: error: `T` doesn't implement `Display` [E0277]
    30 |     println!("{}", x);
       |                    ^

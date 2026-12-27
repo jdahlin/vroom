@@ -143,6 +143,16 @@ Substitution::explicit_overload_set(const LookupResult &found,
     return OverloadedAddress(context).alone(set);
 }
 
+/* how many names a qualifier that names all of `region` has */
+static uint8_t levels_of(Scope region)
+{
+    uint8_t levels = 0;
+    for (Scope around = region; !around.is_global() && around.owner();
+         around = around.owner()->scope())
+        levels++;
+    return levels;
+}
+
 Analysed<Expression> Substitution::scoped_value(const ScopedMember &member,
                                                 Location at)
 {
@@ -158,6 +168,7 @@ Analysed<Expression> Substitution::scoped_value(const ScopedMember &member,
             for (TemplateArgument argument :
                  context.specialization(*parts->arguments).arguments())
                 given.append(argument);
+            uint32_t written = given.size();
             auto valid = TemplateRules(context).arranged(*of, given, at);
             if (!valid)
                 return valid.failure();
@@ -166,6 +177,23 @@ Analysed<Expression> Substitution::scoped_value(const ScopedMember &member,
                                           "template arguments invalid for "
                                           "template '{}'",
                                           of->name());
+            /* [temp.dep.expr]/3: one of arguments still dependent, those of
+               a member template's own parameters */
+            bool dependent = false;
+            for (TemplateArgument argument : given)
+                dependent = dependent || context.is_dependent(argument);
+            /* ([impl.clang]: mangled with the class the qualifier now is) */
+            WrittenQualifier qualifier{.levels = levels_of(of->scope())};
+            /* (none by default of a parameter pack's) */
+            uint32_t defaulted = 0;
+            if (given.size() > written)
+                defaulted = given.size() - written;
+            if (dependent)
+                return new (context) VariableTemplateIdNode(
+                    at, context.dependent_type(),
+                    Specializations(context).written(
+                        *of, given.span(), static_cast<uint16_t>(defaulted)),
+                    ValueCategory::Lvalue, qualifier);
             auto variable = TemplateRules(context).variable_specialization(
                 *of, given.span(), at);
             if (!variable)
@@ -298,11 +326,11 @@ Substitution::scoped_call(Expression callee, Location at,
     Name name = parts->name;
     if (names_non_static_member(member->found) &&
         expressions.implies_object(*member->found.first())) {
-        auto object = expressions.implicit_object(at, *member->found.first());
+        auto object = expressions.implied_object(at, member->found);
         if (!object)
             return object.failure();
         auto target = expressions.member_lookup(
-            at, SyntaxElement(), at, *object, name, false, *member->of);
+            at, SyntaxElement(), at, **object, name, false, *member->of);
         if (!target)
             return target.failure();
         return expressions.member_function_call(

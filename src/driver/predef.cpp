@@ -277,6 +277,10 @@ VPRIV void predef_build(driver::Job *job)
     if (job->optimize == 0 && !job->undefine_predefined)
         common::buffer_string_append(
             &job->predefines, "#undef __OPTIMIZE__\n#define __NO_INLINE__ 1\n");
+    else if (!job->undefine_predefined &&
+             !driver::optimization_resolve(job).inlining)
+        common::buffer_string_append(&job->predefines,
+                                     "#define __NO_INLINE__ 1\n");
     if (job->optimize_size && !job->undefine_predefined)
         common::buffer_string_append(&job->predefines,
                                      "#define __OPTIMIZE_SIZE__ 1\n");

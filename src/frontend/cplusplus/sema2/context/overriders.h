@@ -9,6 +9,7 @@
 
 #include "../model/class.h"
 #include "../model/function.h"
+#include "../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -52,6 +53,10 @@ struct VirtualMember {
     uint32_t slot = 0;
     SubobjectPlace at;
 };
+
+/* the virtual base classes a walk of the subobjects has been in: each is
+   one subobject, however many paths lead to it ([class.mi]/4) */
+using VirtualBasesMet = IndexSet<DeclarationIndex>;
 
 /* the virtual member functions the class of `at` declares, in the order
    of its virtual table: the implicit destructor last */

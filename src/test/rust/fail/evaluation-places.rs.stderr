@@ -1,0 +1,12 @@
+evaluation-places.rs:11:9: error: evaluation of constant value failed [E0080]
+   11 |     a + half(
+      |         ^
+evaluation-places.rs:31:5: error: evaluation of constant value failed [E0080]
+   31 |     endless(0);
+      |     ^
+evaluation-places.rs:35:9: error: evaluation of constant value failed [E0080]
+   35 |     a + ITSELF
+      |         ^
+evaluation-places.rs:21:9: error: evaluation of constant value failed [E0080]
+   21 |         [1u8, 2]
+      |         ^

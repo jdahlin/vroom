@@ -222,7 +222,13 @@ static int objcopy_elf_open(ObjcopyElf *e, port::Dir dirfd, const char *path)
     }
     e->file_header = reinterpret_cast<const ld::ElfFileHeader *>(e->file_bytes);
     if (!objcopy_elf_is_valid(e)) {
-        objcopy_error_report("'%s': invalid ELF file", path);
+        /* (e_shnum is 0 then, and section 0 has the count) */
+        if (!e->file_header->e_shnum && e->file_header->e_shoff)
+            objcopy_error_report("'%s': an object of more than 65279 sections "
+                                 "is not supported",
+                                 path);
+        else
+            objcopy_error_report("'%s': invalid ELF file", path);
         port::file_unmap(&m);
         e->file_bytes = nullptr;
         return -1;

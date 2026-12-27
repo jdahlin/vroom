@@ -15,6 +15,6 @@ _ZN1SIiE1kEv weak comdat
 _ZN1SIiE1sEi weak comdat
 _ZNK1SIiE1qEv weak comdat
 _ZZ4mainENK3$_0clIiEEiT_ local
-_ZZ4mainENK3$_1clIiEET_S1_ local
+_ZZ4mainENK3$_1clIiEEDtfp_ET_ local
 _ZZ4mainENK3$_2clEi local
 main global

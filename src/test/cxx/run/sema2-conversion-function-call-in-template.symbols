@@ -1,0 +1,7 @@
+_ZN4NodeIiE2ofEPKNS0_9ReferenceE weak comdat
+_ZN4NodeIiE9ReferenceaSE5Color weak comdat
+_ZN4NodeIiE9ReferenceaSEPS0_ weak comdat
+_ZN4NodeIiE9ReferenceaSERKS1_ weak comdat
+_ZNK4NodeIiE9Referencecv5ColorEv weak comdat
+_ZNK4NodeIiE9ReferencecvPS0_Ev weak comdat
+main global

@@ -1,0 +1,39 @@
+deprecated.rs:31:1: error: declaration of an `unsafe` function
+   31 | unsafe fn call() {}
+      | ^
+deprecated.rs:32:1: error: declaration of an `unsafe` trait
+   32 | unsafe trait Marked {}
+      | ^
+deprecated.rs:33:1: error: implementation of an `unsafe` trait
+   33 | unsafe impl Marked for Point {}
+      | ^
+deprecated.rs:34:10: error: declaration of a `no_mangle` function
+   34 | #[unsafe(no_mangle)]
+      |          ^
+deprecated.rs:36:1: error: usage of an `unsafe extern` block
+   36 | unsafe extern "C" {
+      | ^
+deprecated.rs:50:5: error: use of deprecated item `nothing`
+   50 |     nothing!();
+      |     ^
+deprecated.rs:53:5: error: usage of an `unsafe` block
+   53 |     unsafe { call() }
+      |     ^
+deprecated.rs:6:5: error: use of deprecated item `older`: use `new`
+    6 |     older();
+      |     ^
+deprecated.rs:45:5: error: use of deprecated item `old`
+   45 |     old();
+      |     ^
+deprecated.rs:46:5: error: use of deprecated item `make`: gone
+   46 |     inner::make();
+      |     ^
+deprecated.rs:47:21: error: use of deprecated item `x`
+   47 |     let p = Point { x: 1 };
+      |                     ^
+deprecated.rs:48:15: error: use of deprecated item `x`
+   48 |     let _ = p.x;
+      |               ^
+deprecated.rs:49:7: error: use of deprecated item `run`
+   49 |     p.run();
+      |       ^

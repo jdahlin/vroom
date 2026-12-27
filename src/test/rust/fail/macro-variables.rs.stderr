@@ -1,0 +1,15 @@
+macro-variables.rs:8:9: error: unknown macro variable `name`
+    8 |         $name
+      |         ^
+macro-variables.rs:13:9: error: variable `a` is still repeating at this depth
+   13 |         $a
+      |         ^
+macro-variables.rs:18:11: error: meta-variable repeats with different Kleene operator
+   18 |         $($a)*
+      |           ^
+macro-variables.rs:24:33: error: unknown macro variable `c`
+   24 |             ($b:expr) => { $b + $c };
+      |                                 ^
+macro-variables.rs:25:14: error: variable `a` is still repeating at this depth
+   25 |             ($a:expr) => { 1 };
+      |              ^

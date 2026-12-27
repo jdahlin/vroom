@@ -190,6 +190,9 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                         type = obj::ShtFiniArray;
                     else if (as::text_equals(t, "preinit_array"))
                         type = obj::ShtPreinitArray;
+                    else if (as::text_equals(t, "unwind") &&
+                             a->object->machine == obj::EmX8664)
+                        type = obj::ShtX8664Unwind;
                     else
                         return as::error_report(a, "unknown section type");
                     p = as::whitespace_skip(p, e);

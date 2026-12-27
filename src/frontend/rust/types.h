@@ -69,6 +69,9 @@ struct Layout {
     uint32_t packed = 0;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
+    /* it, or the part of it, that has more bytes than an object may; the size
+       is not one then */
+    Type *too_big = nullptr;
     /* what an enum around it may use */
     Niche niche;
     /* an enum without a tag: its largest variant has a scalar, `tag`, that is
@@ -78,6 +81,10 @@ struct Layout {
     /* an enum that is its variant `largest` alone, without a tag: no value of
        another one can be made */
     bool is_single = false;
+    /* what an enum's tag is stored as: Adt::tag, or wider where there is room */
+    codegen::gen::Scalar own_tag = codegen::gen::Scalar::U8;
+    /* of the fields that leave as many values the last one is `niche` */
+    bool is_at_end = false;
     Niche tag;
     uint64_t first_value = 0;
     uint32_t largest = 0, first_empty = 0, empty_count = 0;
@@ -277,6 +284,8 @@ struct Type {
     Function *function = nullptr;
     /* an object's; null: only auto traits */
     const Trait *trait = nullptr;
+    /* ... and those: dyn A + Send, each once and in the names' order */
+    List<const Trait *> autos;
     /* what an unknown was found to be */
     Type *found = nullptr;
     uint32_t serial = 0; /* an unknown's, by when it was made */
@@ -405,7 +414,11 @@ class TypeTable
                    Convention convention);
     Type *definition(Function *of, List<Type *> arguments);
     Type *closure(const ClosureType &of);
-    Type *object(const Trait *of, List<Type *> arguments);
+    /* (autos in any order) */
+    Type *object(const Trait *of, List<Type *> arguments,
+                 List<const Trait *> autos = {});
+    /* a `dyn A + Send` as `dyn A` */
+    Type *without_autos(Type *object);
     Type *opaque(Function *of, List<Type *> arguments, uint32_t number);
     Type *unknown(Type::Unknown kind = Type::Unknown::Any);
 
@@ -447,6 +460,7 @@ class TypeTable
     void find_again(const List<Found> &found);
 
     void spell(Type *t, OwnedArray<char> &out);
+    void spell_principal(const Type &t, OwnedArray<char> &out);
     /* ... as core::any::type_name does, with the paths of its names */
     void spell_paths(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */

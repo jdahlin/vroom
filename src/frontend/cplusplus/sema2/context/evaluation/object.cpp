@@ -1049,6 +1049,12 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         Evaluated condition = prvalue(glvalue.condition());
         if (!condition)
             return condition;
+        /* [impl.clang]: `__builtin_constant_p(e) ? e : other` folds e as the
+           probe did */
+        Expression chooses = glvalue.condition().without_conversions();
+        Restore<bool> reads(
+            reads_floating,
+            reads_floating || chooses.kind() == ExpressionKind::ConstantProbe);
         if (condition.value)
             return locate(glvalue.if_true(), extend);
         return locate(glvalue.if_false(), extend);

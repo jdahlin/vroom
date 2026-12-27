@@ -97,6 +97,12 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
         if (!m->is_block)
             break;
     }
+    return look_up_outside(scope, name, n);
+}
+
+const Definitions *Unit::look_up_outside(const Module *scope, Name name,
+                                         Namespace n) const
+{
     const Definitions *of_prelude = nullptr;
     if (has_prelude(scope))
         of_prelude = definitions(std_prelude, name);
@@ -194,8 +200,8 @@ static Namespace namespace_at(uint32_t i, uint32_t segments, Namespace n)
 /* the module of the `macro` that wrote the path, or null */
 static const Module *written_in(const Unit &unit, const Path &path)
 {
-    const uint32_t in = path.segments[0].at.expansion;
-    if (!in || !unit.expansions[in].macro->is_item)
+    const uint32_t in = unit.site(path.segments[0].at.expansion);
+    if (!in || !unit.expansions[in].is_opaque)
         return nullptr;
     return unit.expansions[in].macro->scope;
 }
@@ -243,10 +249,11 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         if (!r.in)
             return r;
     } else if (path.is_global) {
+        check_rooted(path);
         /* reference.paths.qualifiers.global-root.edition2018: until then from
            the crate's root, and only what that does not have is a crate */
         const Definitions *crate = crate_named(path.scope, first);
-        if (path.scope->edition == 2015) {
+        if (edition_at(path.at, *path.scope) == 2015) {
             const Definitions *own = definitions(path.scope->root(), first);
             if (!crate || (own && own->has(namespace_at(0, segments, n))) ||
                 is_undecided(*this, path)) {
@@ -256,6 +263,8 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         }
         if (!r.in)
             r = {.found = crate, .next = 1};
+        if (crate)
+            use_imports(*crate, Namespace::Type);
         if (crate)
             r.in = crate->submodule;
         else if (!r.in)
@@ -273,10 +282,11 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             r.found = look_up(writer, first, namespace_at(0, segments, n));
         if (!r.found)
             return r;
-        if (reports &&
-            r.found->binding(namespace_at(0, segments, n)).is_ambiguous)
-            error(path.segments[0].at, "E0659", "`%.*s` is ambiguous",
-                  length_of(first), text_of(first));
+        if (reports)
+            refuse_ambiguous(path.segments[0],
+                             r.found->binding(namespace_at(0, segments, n)),
+                             false);
+        use_imports(*r.found, namespace_at(0, segments, n));
         r.in = r.found->submodule;
         r.next = 1;
     }
@@ -292,6 +302,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     }
     while (r.next < segments && r.in) {
         const PathSegment &s = path.segments[r.next];
+        Module *in = r.in;
         Namespace of = namespace_at(r.next, segments, n);
         const Definitions *d = definitions(r.in, s.name);
         if (!d || !d->has(of)) {
@@ -307,9 +318,9 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             !sees(path.scope, binding.visibility))
             error(s.at, "E0603", "`%.*s` is private", length_of(s.name),
                   text_of(s.name));
-        if (reports && binding.is_ambiguous)
-            error(s.at, "E0659", "`%.*s` is ambiguous", length_of(s.name),
-                  text_of(s.name));
+        if (reports)
+            refuse_ambiguous(s, binding, in->root() != path.scope->root());
+        use_imports(*d, of);
         r.found = d;
         r.in = nullptr;
         if (of == Namespace::Type)
@@ -332,6 +343,50 @@ Trait *Unit::trait_of_path(const Path &path)
     return r.found->trait;
 }
 
+/* is_other: a name of another crate */
+void Unit::refuse_ambiguous(const PathSegment &s, const Binding &binding,
+                            bool is_other)
+{
+    if (binding.is_ambiguous && (binding.was_accepted || is_other))
+        lint(Lint::AmbiguousGlobImports, s.at, "`%.*s` is ambiguous",
+             length_of(s.name), text_of(s.name));
+    else if (binding.is_ambiguous)
+        error(s.at, "E0659", "`%.*s` is ambiguous", length_of(s.name),
+              text_of(s.name));
+}
+
+const char *Unit::type_kind(const Path &path)
+{
+    const PathSegment &s = path.last();
+    const char *what = nullptr;
+    const Resolved r =
+        resolve(path, path.segments.count, Namespace::Type, false);
+    if (r.found && r.next == path.segments.count) {
+        const Definitions &d = *r.found;
+        if (d.trait)
+            what = "trait";
+        else if (d.adt && d.adt->is_enum)
+            what = "enum";
+        else if (d.adt && d.adt->is_union)
+            what = "union";
+        else if (d.adt)
+            what = "struct";
+        else if (d.alias)
+            what = "type alias";
+        else if (d.submodule)
+            what = "module";
+    } else if (path.segments.count == 1 && !path.is_global &&
+               is_primitive(s.name)) {
+        what = "builtin type";
+    } else if (path.segments.count == 1 && !path.is_global) {
+        for (const char *name : {"Clone", "Copy", "Debug", "Default", "Eq",
+                                 "Hash", "Ord", "PartialEq", "PartialOrd"})
+            if (is_named(s.name, name))
+                what = "derive macro";
+    }
+    return what;
+}
+
 /* what is no trait: something else of that name, or nothing at all */
 void Unit::refuse_trait(const Path &path, const List<Generic> &generics)
 {
@@ -344,33 +399,13 @@ void Unit::refuse_trait(const Path &path, const List<Generic> &generics)
         if (is_named(s.name, "Self"))
             what = "self type";
     }
-    if (!path.of && !what) {
-        const Resolved r =
-            resolve(path, path.segments.count, Namespace::Type, false);
-        if (r.found && r.next == path.segments.count) {
-            const Definitions &d = *r.found;
-            if (d.adt && d.adt->is_enum)
-                what = "enum";
-            else if (d.adt && d.adt->is_union)
-                what = "union";
-            else if (d.adt)
-                what = "struct";
-            else if (d.alias)
-                what = "type alias";
-            else if (d.submodule)
-                what = "module";
-        } else if (path.segments.count == 1 && !path.is_global &&
-                   is_primitive(s.name)) {
-            what = "builtin type";
-        } else if (path.segments.count == 1 && !path.is_global) {
-            for (const char *name : {"Clone", "Copy", "Debug", "Default", "Eq",
-                                     "Hash", "Ord", "PartialEq", "PartialOrd"})
-                if (is_named(s.name, name))
-                    what = "derive macro";
-        }
-    }
+    if (!path.of && !what)
+        what = type_kind(path);
+    const char *code = "E0404";
+    if (is_named(s.name, "Self"))
+        code = "E0411";
     if (what)
-        error(s.at, "E0404", "expected trait, found %s `%.*s`", what,
+        error(s.at, code, "expected trait, found %s `%.*s`", what,
               length_of(s.name), text_of(s.name));
     else
         error(s.at, "E0405", "cannot find trait `%.*s`", length_of(s.name),
@@ -420,6 +455,13 @@ class Collector
     bool run();
 
   private:
+    void name_items();
+    /* how many of the unit's have their names */
+    struct Named {
+        uint32_t modules = 0, adts = 0, aliases = 0, traits = 0, functions = 0,
+                 constants = 0;
+    };
+    Named done;
     Definitions &item(Module *m, Name name, Location at, Namespace n,
                       Visibility visibility);
     void adt(Adt *a);
@@ -440,6 +482,7 @@ class Collector
     Alias *primitive(const Import &i);
     bool widen(Import &i, Definitions &to, const Definitions &from,
                Namespace n);
+    void refuse_second(const Import &i, const Definitions &to, Namespace n);
     void bind(Import &i, Definitions &to, const Definitions &from, Namespace n);
     void report(Import &i);
 
@@ -455,9 +498,15 @@ Definitions &Collector::item(Module *m, Name name, Location at, Namespace n,
                              Visibility visibility)
 {
     Definitions &d = *unit.define(m, name);
-    if (d.has(n))
+    if (d.has(n)) {
+        /* (the later of them is wrong) */
+        const Module *in = nullptr;
+        const Location other = written_at(d, n, in);
+        if (other.at > at.at)
+            at = other;
         unit.error(at, "E0428", "the name `%.*s` is defined multiple times",
                    unit.length_of(name), unit.text_of(name));
+    }
     d.binding(n).visibility = visibility;
     return d;
 }
@@ -641,6 +690,31 @@ static bool same(const Definitions &a, const Definitions &b, Namespace n)
            a.variant == b.variant && a.constructor == b.constructor;
 }
 
+/* a macro made it, or it has a #[derive]: it was found after the first `*`s */
+static bool is_made_late(const Definitions &of, Namespace n)
+{
+    if (n == Namespace::Type)
+        return of.adt && (of.adt->derives || of.adt->derived.count ||
+                          of.adt->at.expansion);
+    return (of.function && of.function->at.expansion) ||
+           (of.constant && of.constant->at.expansion);
+}
+
+/* of's own item, which hides what a `*` there had before it was found */
+static bool is_late(const Definitions &of, Namespace n)
+{
+    return !of.binding(n).by && of.binding(n).hides_glob && is_made_late(of, n);
+}
+
+/* given, one of from's, was not known to be ambiguous when i was looked at: i is
+   before what makes it so, or in another crate */
+static bool was_missed(const Import &i, const Definitions &from,
+                       const Binding &given, Namespace n)
+{
+    return given.was_accepted || !given.second || is_made_late(from, n) ||
+           i.at.at < given.second->at.at || i.in->root() != from.module->root();
+}
+
 /* the same item once more, by a `*`: it is seen where either lets it be */
 bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
                       Namespace n)
@@ -654,11 +728,41 @@ bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
         narrower(wanted, binding.visibility).in != binding.visibility.in)
         return false;
     binding.visibility = wanted;
+    binding.by->is_used = i.is_used = true;
+    unit.use_imports(from, n);
     i.is_resolved = changed = true;
     return true;
 }
 
 /* what `from` is in one namespace, if that is anything, becomes `to` */
+/* i gives `to` a name that it has already: the later of the two is wrong */
+void Collector::refuse_second(const Import &i, const Definitions &to,
+                              Namespace n)
+{
+    const Import *by = to.binding(n).by;
+    const Module *in = nullptr;
+    Location at = i.at, other = {};
+    if (by)
+        other = by->at;
+    else
+        other = written_at(to, n, in);
+    if (other.at > at.at)
+        at = other;
+    const bool is_crate = i.path->is_crate;
+    const bool was_crate = by && by->path->is_crate;
+    const char *code = "E0252";
+    if (is_crate && was_crate)
+        code = "E0259";
+    else if ((is_crate || was_crate) && by)
+        code = "E0254";
+    else if (is_crate)
+        code = "E0260";
+    else if (!by)
+        code = "E0255";
+    unit.error(at, code, "the name `%.*s` is defined multiple times",
+               unit.length_of(to.name), unit.text_of(to.name));
+}
+
 void Collector::bind(Import &i, Definitions &to, const Definitions &from,
                      Namespace n)
 {
@@ -681,22 +785,32 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
         bool is_glob = binding.by && binding.by->all;
         if (i.all) {
             /* reference.items.use.glob.shadowing */
+            if (!binding.by && !binding.hides_glob && !same(to, from, n))
+                binding.hides_glob = changed = true;
+            const bool was_accepted =
+                is_late(from, n) ||
+                (binding.from && is_late(*binding.from, n)) ||
+                (given.is_ambiguous && same(to, from, n));
+            if (is_glob && binding.is_ambiguous && was_accepted &&
+                !binding.was_accepted && !same(to, from, n))
+                binding.was_accepted = changed = true;
             if (is_glob && !binding.is_ambiguous &&
                 (given.is_ambiguous || !same(to, from, n))) {
-                binding.is_ambiguous = true;
-                changed = true;
+                binding.is_ambiguous = changed = true;
+                binding.was_accepted = was_accepted;
+                binding.second = &i;
             }
             return;
         }
         if (!is_glob) {
-            const char *code = "E0252";
-            if (!binding.by)
-                code = "E0255";
-            unit.error(i.at, code, "the name `%.*s` is defined multiple times",
-                       unit.length_of(to.name), unit.text_of(to.name));
+            refuse_second(i, to, n);
             return;
         }
     }
+    /* (a variant's or a trait's item is not a module's) */
+    const Definitions *source = nullptr;
+    if (from.module)
+        source = &from;
     /* (what is ambiguous in a module is through a `*` of it) */
     const bool is_ambiguous = i.all && given.is_ambiguous;
     /* (another `*` may have found something else, or let more see it) */
@@ -705,7 +819,12 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
         narrower(wanted, binding.visibility).in == wanted.in)
         return;
     changed = true;
-    binding = {.visibility = wanted, .by = &i, .is_ambiguous = is_ambiguous};
+    binding = {.visibility = wanted,
+               .by = &i,
+               .from = source,
+               .is_ambiguous = is_ambiguous,
+               .second = given.second,
+               .was_accepted = is_ambiguous && was_missed(i, from, given, n)};
     if (n == Namespace::Type) {
         to.adt = from.adt;
         to.alias = from.alias;
@@ -825,8 +944,8 @@ void Collector::import(Import &i)
         const Definitions *from = r.found;
         /* (`use crate as c`: no name's; `extern crate c`: whoever knows of it) */
         const bool is_crate =
-            i.path->is_crate ||
-            (i.path->is_global && segments == 1 && i.in->edition != 2015);
+            i.path->is_crate || (i.path->is_global && segments == 1 &&
+                                 unit.edition_at(i.path->at, *i.in) != 2015);
         if ((!from || is_crate) && r.in && n == Namespace::Type)
             from = &of_module;
         if (!from || !from->has(n))
@@ -902,6 +1021,7 @@ void Collector::resolve_imports()
     /* (a round that names nothing new is the last; each other one settles an
        import, or what a `*` found that another import then hid) */
     size_t rounds = size_t{unit.imports.size()} * 2 + 2;
+    takes_private = false;
     do {
         changed = false;
         for (Import *i : unit.imports)
@@ -910,7 +1030,7 @@ void Collector::resolve_imports()
         for (Import *i : unit.imports)
             if (i->all)
                 import_all(*i);
-    } while (changed && !unit.errors && --rounds);
+    } while (changed && !unit.is_cut && --rounds);
     /* (what is private everywhere is so said, and bound after all) */
     takes_private = true;
     for (Import *i : unit.imports)
@@ -920,17 +1040,25 @@ void Collector::resolve_imports()
         report(*i);
 }
 
-bool Collector::run()
+/* the names of what was read since the last time */
+void Collector::name_items()
 {
-    for (Module *m : unit.modules)
+    for (; done.modules < unit.modules.size(); done.modules++) {
+        Module *m = unit.modules[done.modules];
         item(m->parent, m->name, m->at, Namespace::Type, m->visibility)
             .submodule = m;
-    for (Adt *a : unit.adts)
+    }
+    for (; done.adts < unit.adts.size(); done.adts++) {
+        Adt *a = unit.adts[done.adts];
         adt(a);
-    for (Alias *a : unit.aliases)
+    }
+    for (; done.aliases < unit.aliases.size(); done.aliases++) {
+        Alias *a = unit.aliases[done.aliases];
         item(a->module, a->name, a->at, Namespace::Type, a->visibility).alias =
             a;
-    for (Trait *t : unit.traits) {
+    }
+    for (; done.traits < unit.traits.size(); done.traits++) {
+        Trait *t = unit.traits[done.traits];
         Trait *&named =
             item(t->module, t->name, t->at, Namespace::Type, t->visibility)
                 .trait;
@@ -944,27 +1072,47 @@ bool Collector::run()
         for (Constant *c : t->constants)
             add_constant(c);
     }
-    for (Function *f : unit.functions)
+    for (; done.functions < unit.functions.size(); done.functions++) {
+        Function *f = unit.functions[done.functions];
         item(f->module, f->name, f->at, Namespace::Value, f->visibility)
             .function = f;
-    for (Constant *c : unit.constants) {
+    }
+    for (; done.constants < unit.constants.size(); done.constants++) {
+        Constant *c = unit.constants[done.constants];
         /* (`const _`: checked, never named) */
         if (unit.is_named(c->name, "_"))
             continue;
         item(c->module, c->name, c->at, Namespace::Value, c->visibility)
             .constant = c;
     }
+}
+
+bool Collector::run()
+{
+    /* (those of the text that could be read behind them) */
+    uint32_t allowed = unit.errors;
+    name_items();
     uint32_t kept = 0;
     for (Trait *t : unit.traits)
         if (!t->stands_for)
             unit.traits[kept++] = t;
     unit.traits.resize(kept);
     resolve_imports();
+    if (!unit.delegates_all.empty() && !unit.is_cut) {
+        done.traits = unit.traits.size();
+        const uint32_t imports = unit.imports.size();
+        expand_delegations(unit);
+        allowed = unit.errors;
+        name_items();
+        if (unit.imports.size() != imports)
+            resolve_imports();
+    }
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
     /* (every use of a name that is not known would be another error) */
-    if (unit.errors)
+    if (unit.errors > allowed)
         return false;
+    resolve_delegations(unit);
     for (Impl *i : unit.impls)
         impl(i);
     for (Impl *i : unit.refusals)

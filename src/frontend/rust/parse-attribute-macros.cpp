@@ -22,12 +22,27 @@ const MacroRules *Parser::attribute_macro(MacroRule::Use use)
     const MacroRules *m = nullptr;
     if (!failed)
         m = find_macro(unit, *name, textual);
+    if (m && m->program && m->use == use)
+        return m;
     if (m)
         for (const MacroRule &rule : m->rules)
             if (rule.use == use)
                 return m;
     go_back(before);
     return nullptr;
+}
+
+/* whether one of what given derives has an attribute of the name */
+bool Parser::is_helper(const Attributes &given, Name name) const
+{
+    for (const Name one : helpers)
+        if (one == name)
+            return true;
+    for (const AttributeMacro &by : given.derived_by)
+        for (const Name one : by.macro->helpers)
+            if (one == name)
+                return true;
+    return false;
 }
 
 /* at an attribute, without its #[ ]: whether it is a macro's.  A second one is
@@ -77,17 +92,13 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
         delimiter.kind = TokenKind::RightParenthesis;
         call.push_back(delimiter);
     }
-    for (uint32_t i = given.begins; i < position; i++) {
-        bool is_given = i < by.from || i >= by.to;
-        for (const AttributeMacro &other : given.derived_by)
-            if (derives && i >= other.from && i < other.to)
-                is_given = false;
-        if (is_given)
-            call.push_back(tokens[i]);
-    }
+    outside = here();
+    const uint32_t end = position;
+    go_to(given.begins);
+    configure(end, by, call);
+    go_back(outside);
     delimiter.kind = TokenKind::End;
     call.push_back(delimiter);
-    outside = here();
     tokens = unit.pool.list(call);
     go_to(0);
     OwnedArray<Token> made;
@@ -104,7 +115,13 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
 /* an item with its attributes, and what macros make of it */
 void Parser::attributed_item()
 {
-    const Attributes given = attributes(Around::Module);
+    const List<Name> outside = helpers;
+    item_with(attributes(Around::Module));
+    helpers = outside;
+}
+
+void Parser::item_with(const Attributes &given)
+{
     Stream outside;
     if (given.is_left_out || matching) {
         item(given);

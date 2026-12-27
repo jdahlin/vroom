@@ -1,0 +1,15 @@
+const-parameter-types.rs:7:28: error: the constant `N` is not of type `i128`
+    7 | impl<const N: u64> T for A<N> { const C: u8 = 0; }
+      |                            ^
+const-parameter-types.rs:2:34: error: the constant `N` is not of type `usize`
+    2 | struct A<const N: i128>(pub [u8; N]);
+      |                                  ^
+const-parameter-types.rs:8:40: error: the constant `M` is not of type `u8`
+    8 | fn h<const N: u8, const M: usize>(b: B<M, M>) {}
+      |                                        ^
+const-parameter-types.rs:5:28: error: the constant `K` is not of type `usize`
+    5 | fn g<const K: u32>() { f::<K>(); let _ = [0u8; K]; }
+      |                            ^
+const-parameter-types.rs:5:48: error: the constant `K` is not of type `usize`
+    5 | fn g<const K: u32>() { f::<K>(); let _ = [0u8; K]; }
+      |                                                ^

@@ -1,0 +1,24 @@
+named-as-type.rs:13:6: error: expected type, found function `function` [E0573]
+   13 | impl function {}
+      |      ^
+named-as-type.rs:14:6: error: expected type, found module `module` [E0573]
+   14 | impl module {}
+      |      ^
+named-as-type.rs:10:18: error: expected type, found variant `Apple` [E0573]
+   10 | fn a() -> Fruit::Apple {}
+      |                  ^
+named-as-type.rs:11:9: error: expected type, found constant `LIMIT` [E0573]
+   11 | fn b(x: LIMIT) {}
+      |         ^
+named-as-type.rs:12:13: error: constant provided when a type was expected [E0747]
+   12 | fn c(x: Any<SHARED>) {}
+      |             ^
+named-as-type.rs:15:11: error: cannot find type `Missing` in this scope [E0425]
+   15 | fn d() -> Missing {}
+      |           ^
+named-as-type.rs:19:51: error: expected type, found variant `Apple` [E0573]
+   19 | fn e(x: Of<{ LIMIT }>, y: Of<{ 1 }>, z: Of<Fruit::Apple>) {}
+      |                                                   ^
+named-as-type.rs:19:44: error: type provided when a constant was expected [E0747]
+   19 | fn e(x: Of<{ LIMIT }>, y: Of<{ 1 }>, z: Of<Fruit::Apple>) {}
+      |                                            ^

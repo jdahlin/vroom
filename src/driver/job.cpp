@@ -71,6 +71,7 @@ static void job_assemble_buffer(driver::Job *job,
     as::include_directory_set(driver::assembler, env->cwd);
     as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
+    as::no_executable_stack_set(driver::assembler, job->no_executable_stack);
     const char *debug_directory = nullptr;
     if (job->debug)
         debug_directory =
@@ -188,8 +189,12 @@ static void job_pp_options_finish(driver::Job *job,
                                   const driver::Environment *env, int argc,
                                   char **argv)
 {
-    if (job->no_line_markers || job->compare_file ||
-        !job->pp_options.fatal_continue || job->dump_macros) {
+    /* (an assembler source that is assembled: the assembler reads them, for
+       its errors' lines and -g's) */
+    bool read =
+        job->pp_options.fatal_continue || (job->asm_mode && job->object_mode);
+    if (job->no_line_markers || job->compare_file || !read ||
+        job->dump_macros) {
         job->pp_options.markers = 0;
     } else if (job->undefine_predefined) {
         job->pp_options.markers = 2;
@@ -229,6 +234,8 @@ static void job_pp_options_finish(driver::Job *job,
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoRtti;
+        if (job->target_x64)
+            job->pp_options.x86_features = &job->x64_features;
     }
     /* its NUL, and zeros after it for the lexers, which read ahead */
     common::buffer_append(&job->predefines, "", 1);
@@ -378,6 +385,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
+    o.is_macros = job->rust_macros;
     o.is_test = job->rust_test;
     o.panic_aborts = job->rust_panic_aborts;
     o.has_debug_assertions = !co.opt;
@@ -385,11 +393,17 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
         o.has_debug_assertions = job->rust_debug_assertions == 1;
     o.checks_overflow = o.has_debug_assertions;
     o.checks_contracts = job->rust_contract_checks == 1;
+    o.has_ub_checks = o.has_debug_assertions;
+    if (job->rust_ub_checks)
+        o.has_ub_checks = job->rust_ub_checks == 1;
+    o.debug_format = static_cast<rust::DebugFormat>(job->rust_debug_format);
     if (job->rust_overflow_checks)
         o.checks_overflow = job->rust_overflow_checks == 1;
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
+    if (job->rust_levels.n)
+        o.levels = {job->rust_levels.p, job->rust_levels.n};
     if (job->rust_attributes.n)
         o.attributes = {job->rust_attributes.p, job->rust_attributes.n};
     if (job->rust_externals.n)
@@ -460,6 +474,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .x86_raw = job->x64_features_raw,
         .x86_override_on = job->x64_features_forced_on,
         .x86_override_off = job->x64_features_forced_off,
+        .x86_tuning = job->x64_tuning,
         .x86_features_set = job->target_x64,
         .strict_align = job->strict_align,
         .general_regs_only = job->general_regs_only ||
@@ -854,6 +869,7 @@ static void job_init(driver::Job *job, const driver::Environment *env)
         .unwind_tables = -1,
         .cfi = -1,
         .x64_cpu = "x86-64",
+        .x64_tuning = x64::generic_tuning,
         .omit_frame_pointer = -1,
         .unsigned_char = -1,
         .trigraphs = -1,
@@ -1025,6 +1041,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->include_macros_text);
     common::buffer_release(&job->rust_configuration);
     common::buffer_release(&job->rust_attributes);
+    common::buffer_release(&job->rust_levels);
     common::buffer_release(&job->rust_externals);
     driver::object_state_release();
 }
