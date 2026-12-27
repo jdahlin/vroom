@@ -338,6 +338,7 @@ class TemplateRules
     void define_constructed_members(uint32_t &next);
     /* ... one of them, `at` where an object is made */
     void define_constructed_member(Function member, Location at);
+    void define_construction_tables(Class of, Location at);
     /* [temp.inst]/3: a static data member of a class template
        specialization likewise: its initializer instantiated, and the
        bound its type has from it */

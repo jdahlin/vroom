@@ -185,6 +185,28 @@ static void inherited_virtual_functions(Class most_derived,
     }
 }
 
+/* (Itanium C++ ABI, 2.6.2: with the virtual tables of a class goes a
+   construction virtual table for each base class with virtual bases, which has
+   that class's own functions, its destructor among them) */
+void TemplateRules::define_construction_tables(Class of, Location at)
+{
+    for (BaseClass base : of.bases()) {
+        Class constructed = base.base;
+        if (!constructed.is_polymorphic() ||
+            !constructed.has_virtual_bases())
+            continue;
+        OwnedArray<Function> inherited;
+        VirtualBasesMet met;
+        inherited_virtual_functions(
+            constructed, {.of = constructed, .in = none_value, .within = 0},
+            met, inherited);
+        for (Function f : inherited)
+            define_constructed_member(f, at);
+        context.mark_constructed(constructed, at);
+        define_construction_tables(constructed, at);
+    }
+}
+
 /* [temp.inst]/11: the destructors and virtual functions of the classes a
    program makes objects of, from the `next`th on */
 void TemplateRules::define_constructed_members(uint32_t &next)
@@ -205,6 +227,7 @@ void TemplateRules::define_constructed_members(uint32_t &next)
                 inherited);
             for (Function f : inherited)
                 define_constructed_member(f, made.at);
+            define_construction_tables(made.class_, made.at);
         }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
