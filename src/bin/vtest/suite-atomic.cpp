@@ -26,9 +26,14 @@ void collect_atomic(const Host &h, const Options &o, Collected *out)
             case_drop(out, name, "no libatomic");
             continue;
         }
-        collector.test(name)
-            .source(text_format("%s/%s.c", dir, name))
-            .native({"-std=c2y", "-O2", threads}, true);
+        char *path = text_format("%s/%s.c", dir, name);
+        size_t length = 0;
+        DirectiveSpec spec;
+        if (!source_directives(h, o, collector, name, path,
+                               file_text(path, &length), &spec))
+            continue;
+        collector.test(name).source(path).native({"-std=c2y", "-O2", threads},
+                                                 true);
     }
     if (h.libatomic)
         collector.test("cxx_wide")

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc
 /* abi-cxx-x86_64: also built and run for x86-64 Linux (vcc-abi.py) */
 /* abi-vflags: -fvir-cxx=only */
 /* vcc-skip-arm64: the direct builder (-fvir-cxx=only) classifies halves in classes on x86-64 only */

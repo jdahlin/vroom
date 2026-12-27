@@ -556,6 +556,9 @@ void collect_eh(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
+        DirectiveSpec spec;
+        if (!source_directives(h, o, collector, stem, path, source, &spec))
+            continue;
         const EhContext ctx = {.h = &h,
                                .o = &o,
                                .dir = dir,
@@ -647,6 +650,10 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
                 continue;
             }
         }
+        DirectiveSpec spec;
+        if (!source_directives(h, o, collector, names[i], caller, caller_source,
+                               &spec))
+            continue;
         const AbiContext ctx = {.h = &h,
                                 .o = &o,
                                 .dir = dir,

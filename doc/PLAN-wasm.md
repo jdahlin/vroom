@@ -427,8 +427,13 @@ one pointer, and has the scope placement instead.
   - Beyond the steps: tail calls (`-mtail-call`: `musttail`, a coroutine's
     transfer, sibling calls), `-fstack-protector*`, inline assembly, DWARF
     (`-g`: line table, types, globals and, at `-O0`, locals).
-  - **Left here**: `eh` (cleanups in C under forced unwinding, 6-8 cases),
-    `cxx-abi` (8), `atomic` (2), `inline` (2), `bitint` (clang has 128 bits
-    at most); control flow is one dispatch loop around a function that has
-    any backward branch, and every value is a local: W6's scopes and
-    stackification.  V8 spends minutes optimizing the largest test function.
+- 2026-12-27, **W13: done but for measuring large programs.**  Structured
+  control flow (`control-flow.cpp`: the dominator tree, a dispatch only for
+  loops with two entries, computed gotos and `setjmp`), dense switches as
+  `br_table`, expression trees on the operand stack and wasm32's pointers
+  in `i32` locals (`expression.cpp`).  The `vcc` suite at `-O2` runs in
+  10 s instead of 140 s (V8's optimizer on the old dispatch loops).
+  `eh`, `cxx-abi`, `atomic`, `inline` and `bitint` are green too, `-O0` to
+  `-O3`, both widths.  A computed goto still makes its whole function a
+  dispatch; a `ptradd` with a constant is folded into an access only from a
+  pointer the program holds as such.

@@ -1,4 +1,5 @@
-/*% skip when=os:darwin why=ifunc, which vcc has not on Mach-O (TODO.md T-darwin-ifunc) */
+/*% skip when=os:emscripten why=no indirect functions (ifunc) in the WebAssembly object format */
+/*% xfail when=os:darwin bug=T-darwin-vtest */
 /* { dg-do run } */
 /* { dg-require-ifunc "" } */
 /* { dg-options "-O2 -fipa-pta" } */

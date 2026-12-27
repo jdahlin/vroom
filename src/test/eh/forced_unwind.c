@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=no _Unwind_ForcedUnwind in emscripten's libunwind */
 /* __attribute__((cleanup)) under -fexceptions: the cleanups run when an exception unwinds their
    scope, innermost first, through a function with no cleanups of its own, and not for a variable
    whose scope was not entered yet.  The exception is a forced unwind (_Unwind_ForcedUnwind, as

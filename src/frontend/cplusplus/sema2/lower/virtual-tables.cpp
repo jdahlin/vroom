@@ -652,6 +652,15 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
         target, mangler.unit_local() || has_local_symbol(of), name, emitted);
     variant_attributes(symbol, target, *entry.of);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
+    if (!emitted) {
+        /* (a thunk is called as its function) */
+        if (entry.kind == VtableComponent::Kind::Function)
+            note_signature(*entry.function, symbol);
+        else
+            note_destructor_signature(
+                symbol,
+                entry.kind == VtableComponent::Kind::DeletingDestructor);
+    }
     return symbol;
 }
 

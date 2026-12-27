@@ -2706,7 +2706,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     memset(&state->eh_lsda, 0, sizeof state->eh_lsda);
     state->eh_vir = 0;
     state->eh_cleanup_limit = INT32_MAX;
-    state->eh_fn = e->unit->options->eh && e->unit->options->cfi &&
+    state->eh_fn = e->unit->options->eh &&
+                   (e->unit->options->cfi || CODEGEN_IS_WASM(c)) &&
                    (e->unit->function_flags[s] & CodegenNodeHasCleanup) &&
                    c->eh_resume_sym;
     em_tail_sites_find(e, s);

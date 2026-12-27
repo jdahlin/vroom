@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=__float128 is not a type on WebAssembly, in clang and in vcc: long double is
 /* abi-cxx-x86_64: also built and run for x86-64 Linux */
 /* vcc-skip-arm64: __float128 is x86-64's */
 /* abi-vflags: -std=c++20 */
