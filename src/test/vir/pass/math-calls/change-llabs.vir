@@ -1,0 +1,29 @@
+; PASSES: canon,math-calls
+; CHANGES: yes
+; EQUIV: @f 5 ; @f -5 ; @f 0
+; ... a long long
+vir 1
+target x86_64-linux
+extern @llabs
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = call @llabs %s (v0)
+  ret v1
+}
+; ---
+vir 1
+target x86_64-linux
+extern @llabs
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = sub 0, v0
+  v2:i32 = icmp.slt v0, 0
+  v3:i64 = select v2, v1, v0
+  ret v3
+}
+; pass math-calls @f: changed, 1 instructions

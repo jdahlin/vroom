@@ -1042,9 +1042,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
-- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: reductions other than sums, widening sums, 256-bit
-  vectors, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
+- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: 256-bit vectors, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
   Validated by: that document's kernels timed again, and an `asm-shape` test for each.
+- [ ] **arm64: the largest and smallest of an array stay scalar**: if-conversion leaves a maximum kept in a
+  loop parameter a branch there (TSVC s314, s316), so the vectorizer never sees its select; `smax`,
+  `umin` and their kind, once a loop is known to go on lanes.  Validated by `largest` and `smallest` of
+  `src/test/cxx/run/vectorized-reductions.cpp` in `-fvir-vectorize-report`.
 - [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
   1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
   insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.

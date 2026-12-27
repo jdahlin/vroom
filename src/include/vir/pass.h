@@ -47,6 +47,9 @@ enum class LibraryFunction : uint8_t {
     Fmaxf,
     Fabs,
     Fabsf,
+    Abs,
+    Labs,
+    Llabs,
     Floor,
     Floorf,
     Ceil,
@@ -56,7 +59,14 @@ enum class LibraryFunction : uint8_t {
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {
-    enum class Operation : uint8_t { SquareRoot, Minimum, Maximum, Magnitude };
+    enum class Operation : uint8_t {
+        SquareRoot,
+        Minimum,
+        Maximum,
+        Magnitude,
+        MagnitudeOfInt, /* of the low 32 bits */
+        MagnitudeOfLong
+    };
     const char *name;
     vir::LibraryFunction function;
     Operation operation;
