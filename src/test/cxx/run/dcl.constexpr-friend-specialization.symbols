@@ -1,0 +1,9 @@
+_Z10make_ownerI3BoxIlEJlEE5OwnerIT_EDpOT0_ weak comdat
+_Z10make_ownerI6HiddenJiEE5OwnerIT_EDpOT0_ weak comdat
+_Z5plainI6HiddenEiT_ weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN5OwnerI3BoxIlEEC2EPS1_ weak comdat
+_ZN5OwnerI6HiddenEC2EPS0_ weak comdat
+_ZN6HiddenC2Ei weak comdat
+_ZNK5Maker6memberI6HiddenEEiT_ weak comdat
+main global

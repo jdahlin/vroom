@@ -464,10 +464,14 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
         return;
     }
     Function befriended = **chosen;
-    if (Checked same =
-            same_constexpr(context, id, befriended, flags.constexpr_.kind);
-        !same)
-        return;
+    /* [dcl.constexpr]/1: "all its declarations shall contain the same
+       specifier"; [impl.clang] a specialization's friend declaration may
+       differ from its template's, as an explicit specialization may */
+    if (!befriended.specialization())
+        if (Checked same =
+                same_constexpr(context, id, befriended, flags.constexpr_.kind);
+            !same)
+            return;
     if (!AccessRules(context).befriended(context.location(meaning->id),
                                          befriended))
         return;

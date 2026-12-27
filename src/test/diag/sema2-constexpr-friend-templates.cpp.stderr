@@ -1,0 +1,46 @@
+sema2-constexpr-friend-templates.cpp:16:41: error: non-constexpr declaration of 'f' follows constexpr declaration [dcl.constexpr]
+   16 | class B { template <class T> friend int f(T); };
+      |                                         ^
+sema2-constexpr-friend-templates.cpp:4:34: note: previous declaration is here
+    4 | template <class T> constexpr int f(T) { return 1; }
+      |                                  ^
+sema2-constexpr-friend-templates.cpp:17:51: error: consteval declaration of 'f' follows constexpr declaration [dcl.constexpr]
+   17 | class C { template <class T> friend consteval int f(T); };
+      |                                                   ^
+sema2-constexpr-friend-templates.cpp:4:34: note: previous declaration is here
+    4 | template <class T> constexpr int f(T) { return 1; }
+      |                                  ^
+sema2-constexpr-friend-templates.cpp:18:51: error: constexpr declaration of 'g' follows non-constexpr declaration [dcl.constexpr]
+   18 | class D { template <class T> friend constexpr int g(T); };
+      |                                                   ^
+sema2-constexpr-friend-templates.cpp:5:24: note: previous declaration is here
+    5 | template <class T> int g(T) { return 1; }
+      |                        ^
+sema2-constexpr-friend-templates.cpp:19:44: error: non-constexpr declaration of 'q' follows constexpr declaration [dcl.constexpr]
+   19 | class E { template <class T> friend int n::q(T); };
+      |                                            ^
+sema2-constexpr-friend-templates.cpp:9:34: note: previous declaration is here
+    9 | template <class T> constexpr int q(T) { return 1; }
+      |                                  ^
+sema2-constexpr-friend-templates.cpp:20:44: error: non-constexpr declaration of 'm' follows constexpr declaration [dcl.constexpr]
+   20 | class F { template <class T> friend int M::m(T); friend int M::one(); };
+      |                                            ^
+sema2-constexpr-friend-templates.cpp:12:38: note: previous declaration is here
+   12 |     template <class T> constexpr int m(T) { return 1; }
+      |                                      ^
+sema2-constexpr-friend-templates.cpp:20:61: error: non-constexpr declaration of 'M::one' follows constexpr declaration [dcl.constexpr]
+   20 | class F { template <class T> friend int M::m(T); friend int M::one(); };
+      |                                                             ^
+sema2-constexpr-friend-templates.cpp:13:19: note: previous declaration is here
+   13 |     constexpr int one() { return 1; }
+      |                   ^
+sema2-constexpr-friend-templates.cpp:21:60: error: non-constexpr declaration of 'f' follows constexpr declaration [dcl.constexpr]
+   21 | template <class V> class G { template <class T> friend int f(T); };
+      |                                                            ^
+   22 | G<int> of_int;
+      |        - in instantiation of template class 'G<int>' requested here
+sema2-constexpr-friend-templates.cpp:4:34: note: previous declaration is here
+    4 | template <class T> constexpr int f(T) { return 1; }
+      |                                  ^
+sema2-constexpr-friend-templates.cpp:22:8: note: in instantiation of template class 'G<int>' requested here
+7 errors generated.
