@@ -289,6 +289,21 @@ static bool is_unsaid(Type *t)
     return t->is(Type::Kind::Unknown) && t->unknown == Type::Unknown::Any;
 }
 
+/* what an assert!() became */
+static bool is_of_assertion(const Unit &unit, Location at)
+{
+    if (!at.expansion)
+        return false;
+    const MacroRules *of = unit.expansions[at.expansion].macro;
+    if (!of || !of->name)
+        return false;
+    std::string_view name(unit.text_of(of->name),
+                          static_cast<size_t>(unit.length_of(of->name)));
+    if (name.starts_with("debug_"))
+        name.remove_prefix(strlen("debug_"));
+    return name == "assert" || name == "assert_eq" || name == "assert_ne";
+}
+
 /* an `if` that has no `else`, whose value would be ().  wanted: what is asked
    of it, if anything is (reference.expressions.if.type) */
 Type *Checker::check_without_else(Location at, Expression *value, Type *wanted)
@@ -304,7 +319,11 @@ Type *Checker::check_without_else(Location at, Expression *value, Type *wanted)
     }
     if (is_unit)
         return types.unit_type;
-    if (unit.failures() == failures)
+    if (unit.failures() != failures)
+        return types.unknown();
+    if (is_of_assertion(unit, at))
+        unit.error(at, "E0308", "mismatched types: an assertion is no value");
+    else
         unit.error(at, "E0317", "`if` may be missing an `else` clause");
     return types.unknown();
 }

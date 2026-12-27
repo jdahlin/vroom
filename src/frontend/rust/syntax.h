@@ -512,6 +512,9 @@ struct Generics : List<Generic> {
     /* where 'a: 'b: beside the parameters' own */
     List<LifetimeParameter> orders;
     List<Predicate> predicates;
+    /* one is there twice or misplaced, which is an error: nothing is said of
+       those that are not used */
+    bool is_wrong = false;
 };
 
 struct MacroRule;
@@ -1019,10 +1022,11 @@ struct Function {
     /* `ap: ...`: what binds the list, in a function with a body */
     Pattern *rest = nullptr;
     bool is_rest_refused = false;
-    bool is_final = false;     /* a trait's, which no impl has its own of */
-    bool is_internal = false;  /* of the library: known by its name alone */
-    bool must_use = false;     /* #[must_use] */
-    bool is_live = false;      /* it is used somewhere (dead-code.cpp) */
+    bool is_unfinished = false; /* its parameters had a syntax error */
+    bool is_final = false;      /* a trait's, which no impl has its own of */
+    bool is_internal = false;   /* of the library: known by its name alone */
+    bool must_use = false;      /* #[must_use] */
+    bool is_live = false;       /* it is used somewhere (dead-code.cpp) */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
     /* #[rustc_do_not_const_check]: it calls what a constant may not */
     bool is_unchecked = false;

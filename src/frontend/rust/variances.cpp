@@ -412,7 +412,7 @@ static void add_constrained(Unit &unit, const Generics &all,
    generic_const_exprs a constant in it is of all of them) */
 void check_alias_used(Unit &unit, const Alias &a)
 {
-    if (a.module->root()->has_generic_constants)
+    if (a.module->root()->has_generic_constants || a.generics.is_wrong)
         return;
     List<uint8_t> written = none_used(unit, a.generics);
     VarianceWalk walk(unit, a.generics, written);
@@ -428,6 +428,8 @@ void check_alias_used(Unit &unit, const Alias &a)
 /* (reference.items.generics: each is used, or in a PhantomData) */
 void check_generics_used(Unit &unit, Adt &a)
 {
+    if (a.generics.is_wrong)
+        return;
     const uint32_t lifetimes = a.generics.lifetimes.count;
     const List<uint8_t> &how = variances_of(unit, a);
     List<uint8_t> known = none_used(unit, a.generics);

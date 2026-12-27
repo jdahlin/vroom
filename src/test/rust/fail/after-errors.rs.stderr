@@ -1,0 +1,21 @@
+after-errors.rs:2:17: error: the name `T` is already used for a generic parameter [E0403]
+    2 | struct Twice<T, T>(T);
+      |                 ^
+after-errors.rs:3:21: error: lifetime parameters must be declared prior to type and const parameters
+    3 | struct Misplaced<T, 'a>(&'a ());
+      |                     ^
+after-errors.rs:4:14: error: the name `T` is already used for a generic parameter [E0403]
+    4 | type Same<T, T> = Option<T>;
+      |              ^
+after-errors.rs:6:26: error: the type of const parameters must not depend on other generic parameters [E0770]
+    6 | struct Value<T, const N: T>(T);
+      |                          ^
+after-errors.rs:10:8: error: a function in an `extern` block has no body
+   10 |     fn with_body() {
+      |        ^
+after-errors.rs:16:17: error: expected `:`, found `self`
+   16 |     fn wrong(&a self);
+      |                 ^
+after-errors.rs:23:11: error: expected `an identifier`, found `async`
+   23 |     const async fn f() {}
+      |           ^

@@ -356,6 +356,8 @@ bool Checker::check_value(Constant &c, const Environment &in)
 void Checker::check_impl_function(const Impl &i, Function *own,
                                   Function *declared)
 {
+    if (own->is_unfinished || declared->is_unfinished)
+        return;
     const char *what = "method";
     if (own->constant)
         what = "const";
@@ -1008,7 +1010,7 @@ bool Checker::finds_by(Type *of, const Path &bound, const Environment &in,
 void Checker::check_parameters_used(Impl &i)
 {
     check_lifetimes_used(i);
-    if (i.generics.empty())
+    if (i.generics.empty() || i.generics.is_wrong)
         return;
     Environment in{.module = i.module};
     program.open_generics(i.generics, in);

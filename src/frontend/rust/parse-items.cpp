@@ -2105,6 +2105,7 @@ Generics Parser::generics()
                            "lifetime parameters must be declared prior to type "
                            "and const parameters");
                 is_misplaced = true;
+                made.is_wrong = true;
             }
             if (!given.is_left_out)
                 of_life.push_back(p);
@@ -2151,12 +2152,14 @@ Generics Parser::generics()
         for (size_t k = 0; k < i; k++)
             if (found[i].name == found[k].name &&
                 unit.site(found[i].at.expansion) ==
-                    unit.site(found[k].at.expansion))
+                    unit.site(found[k].at.expansion)) {
+                made.is_wrong = true;
                 unit.error(found[i].at, "E0403",
                            "the name `%.*s` is already used for a generic "
                            "parameter",
                            unit.length_of(found[i].name),
                            unit.text_of(found[i].name));
+            }
     static_cast<List<Generic> &>(made) = unit.pool.list(found);
     made.lifetimes = unit.pool.list(of_life);
     made.predicates = unit.pool.list(predicates);
@@ -2388,7 +2391,7 @@ void Parser::function_parameters(Function *f)
     }
     expect(TokenKind::RightParenthesis);
     if (is_open)
-        resume_behind(open);
+        f->is_unfinished = resume_behind(open);
     f->parameters = unit.pool.list(parameters);
 }
 
@@ -2745,9 +2748,13 @@ void Parser::external_items(const ExternalItems &of)
         is_foreign = false;
         f->is_unsafe = !is_safe;
         f->visibility = visible;
-        if (f->body)
+        if (f->body) {
             unit.error(f->at, nullptr,
                        "a function in an `extern` block has no body");
+            /* (it is not looked at) */
+            f->body = nullptr;
+            bodies.pop_back();
+        }
         if (f->has_self)
             misplaced_self(*f);
         if (of.instructions) {
@@ -3920,13 +3927,16 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     if (reuses_impl.at) {
         if (!i->trait_path) {
             unit.error(reuses_impl, nullptr, "only trait impls can be reused");
-            i->trait_path = i->self_type->path;
         } else if (i->is_negative) {
             unit.error(i->at, "E0749", "negative impls cannot have any items");
         }
         const Delegates all{.at = std::exchange(reuses_impl, {}), .impl = i};
         if (i->trait_path)
             delegate_all(all, *i->trait_path);
+        else if (at(TokenKind::LeftBrace))
+            skip_tree();
+        else
+            expect(TokenKind::Semicolon);
         if (i->is_negative)
             unit.refusals.push_back(i);
         else

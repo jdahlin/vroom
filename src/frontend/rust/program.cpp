@@ -390,6 +390,10 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
         provides_constant(syntax);
         return types.unknown();
     }
+    if (g.constant->is_wrong) {
+        unit.hushed++;
+        return types.unknown();
+    }
     if (!kind)
         kind = constant_kind(g);
     return constant_from(syntax, kind, in);
@@ -441,6 +445,11 @@ static bool names_trait(Unit &unit, const Path &path)
 void Program::refuse_type(const Path &path)
 {
     const PathSegment &last = path.last();
+    /* (there was a syntax error) */
+    if (!last.name) {
+        unit.hushed++;
+        return;
+    }
     if (path.segments.count > 1 && !path.is_global &&
         unit.is_named(path.segments[0].name, "Self"))
         unit.error(path.segments[0].at, "E0433",
