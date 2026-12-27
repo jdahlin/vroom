@@ -311,24 +311,30 @@ static bool next_choice(const OwnedArray<Pattern *> &choices)
 }
 
 /* reference.expressions.match.guard: a guard is evaluated for each
-   alternative that matches, until it holds */
+   alternative that matches, until it holds.  An arm that takes something of
+   the value, or keeps something of the guard, is made for each of them */
 void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
-                                     const Reached &value, Label no)
+                                     const Reached &value, Label no,
+                                     const MatchEnd &at)
 {
-    constexpr uint32_t most = 256, most_in_function = 4096;
+    constexpr uint32_t most = 1024, most_in_function = 4096;
     Label holds = b.label();
     OwnedArray<Pattern *> choices;
     find_choices(arm.pattern, choices);
     uint32_t made = 0;
-    bool is_left = true;
-    const size_t first = scheduled.size();
+    bool is_left = true, is_shared = false;
     while (is_left) {
         Label next = b.label(), passes = b.label();
         match_pattern(arm.pattern, matched, value.address, next);
         condition(arm.guard, passes, next);
         b.place(passes);
         take(arm.pattern, matched, value.address, value.owned);
-        b.branch(holds);
+        if (choices.empty() || has_scheduled(at.first)) {
+            lower_arm(arm, at);
+        } else {
+            is_shared = true;
+            b.branch(holds);
+        }
         b.place(next);
         if (++made == most || ++guards > most_in_function) {
             unit.unsupported(arm.pattern->at,
@@ -338,17 +344,32 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
             break;
         }
         is_left = next_choice(choices);
-        if (is_left && has_scheduled(first)) {
-            unit.unsupported(arm.guard->at, "a guard whose pattern takes a "
-                                            "value, on several alternatives");
-            scheduled.resize(first);
-        }
         choices.clear();
         if (is_left)
             find_choices(arm.pattern, choices);
     }
     b.branch(no);
+    if (!is_shared)
+        return;
     b.place(holds);
+    lower_arm(arm, at);
+}
+
+void FunctionLowering::lower_arm(const Arm &arm, const MatchEnd &at)
+{
+    /* (what the guard has made is inside the scope of the arm's variables) */
+    OwnedArray<Scheduled> of_guard;
+    for (size_t i = at.first; i < scheduled.size(); i++)
+        of_guard.push_back(scheduled[i]);
+    scheduled.resize(at.first);
+    own_bindings(arm.pattern);
+    for (Scheduled &one : of_guard) {
+        one.lands = one.cleans = {};
+        scheduled.push_back(one);
+    }
+    store(at.type, at.into, evaluate(arm.body, at.into));
+    end_branch(at.first);
+    b.branch(at.end);
 }
 
 Value FunctionLowering::evaluate_match(Expression *e, Value into)
@@ -371,20 +392,18 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
         into = slot_of(t);
     Label end = b.label();
     const Branches branches = begin_branches(*e);
-    const size_t first = scheduled.size();
+    const MatchEnd to{
+        .type = t, .into = into, .end = end, .first = scheduled.size()};
     const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
         Label next = b.label();
         if (arm.guard) {
-            match_guarded(arm, matched, at, next);
+            match_guarded(arm, matched, at, next, to);
         } else {
             match_pattern(arm.pattern, matched, at.address, next);
             take(arm.pattern, matched, at.address, at.owned);
+            lower_arm(arm, to);
         }
-        own_bindings(arm.pattern);
-        store(t, into, evaluate(arm.body, into));
-        end_branch(first);
-        b.branch(end);
         b.place(next);
     }
     scope = outer;

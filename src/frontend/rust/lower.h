@@ -684,8 +684,16 @@ class FunctionLowering
     void match_slice(Pattern *p, Type *t, Value address, Label no);
     void match_pattern(Pattern *p, Type *t, Value address, Label no);
     /* ... which matches everything */
+    /* where a match's arms go when they are done */
+    struct MatchEnd {
+        Type *type = nullptr;
+        Value into;
+        Label end;
+        size_t first = 0; /* of what is scheduled */
+    };
+    void lower_arm(const Arm &arm, const MatchEnd &at);
     void match_guarded(const Arm &arm, Type *matched, const Reached &value,
-                       Label no);
+                       Label no, const MatchEnd &at);
     void match_all(Pattern *p, Type *t, Value address);
     /* a pattern's `address`: where e is; of an unsized type, where a reference
        to it is */

@@ -2296,3 +2296,13 @@ Template:
   passed before it.
 - **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
 - **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.
+### 2026-12-27 What is left of an array is dropped from its first element on (Rust)
+- **Symptom**: `let [_, y, _, _] = x;` dropped elements 0, 2, 3 of `x`; rustc 2, 3, 0.  An arm's variables were dropped before what
+  its guard's `let` had made, too, though they are declared before it.
+- **Reduced**: `test/rust/run/drop-array-rest.rs`; found by rustc's own `tests/ui/drop/or-pattern-drop-order.rs` and `if-let-guards.rs`.
+- **Root cause**: `FunctionLowering::drop_parts` took an array for a struct.  rustc drops the elements that are moved alone, and the
+  runs between them, from the last to the first, and a run's elements in their order.
+- **Why nothing caught it**: the tests of moved elements had one element left, or a tuple.
+- **Fix and test**: the order is rustc's, and a guard's values are scheduled behind the arm's.  The test failed without it.
+- **Class**: an order taken for granted, where the reference does not specify it.
+- **Structure**: none asked for.
