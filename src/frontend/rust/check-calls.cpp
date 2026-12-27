@@ -695,6 +695,10 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         unit.error(e->at, code,
                    "this function takes %u arguments but %u were supplied",
                    wanted, e->items.count);
+    Location at = e->at;
+    if (e->kind == Expression::Kind::Call)
+        at = e->left->at;
+    const Location outer_called = std::exchange(called_at, at);
     /* (what a closure takes may be known by the other arguments) */
     OwnedArray<uint32_t> later;
     for (uint32_t i = 0; i < e->items.count; i++) {
@@ -708,9 +712,8 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         else
             check(e->items[i], nullptr);
     }
-    if (later.empty())
-        return;
-    settle();
+    if (!later.empty())
+        settle();
     for (uint32_t i : later) {
         if (i < wanted && !hints.empty())
             check_argument(e->items[i], parameters[first + i],
@@ -720,6 +723,7 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         else
             check(e->items[i], nullptr);
     }
+    called_at = outer_called;
 }
 
 /* Some(x): a tuple variant or struct from its fields */

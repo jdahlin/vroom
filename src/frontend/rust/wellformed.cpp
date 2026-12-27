@@ -183,7 +183,7 @@ void Checker::check_written(const Generics &generics, uint32_t first,
 }
 
 /* whether the type is written with `name`, or a path that starts with it */
-static bool names_type(const TypeSyntax &syntax, Name name)
+bool names_type(const TypeSyntax &syntax, Name name)
 {
     bool names = false;
     if (const Path *path = syntax.path) {

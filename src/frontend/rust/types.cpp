@@ -740,6 +740,23 @@ void TypeTable::write_function(const Function &f, OwnedArray<char> &out)
     write(out, f.name);
 }
 
+/* a constant that is the least or the greatest of its type, as rustc writes it:
+   usize::MAX */
+static const char *end_of(const Type &t)
+{
+    const Type &of = *t.element;
+    if (!of.is(Type::Kind::Integer) || of.bits > 64)
+        return nullptr;
+    uint64_t most = UINT64_MAX >> (64 - of.bits);
+    if (of.is_signed)
+        most >>= 1;
+    if (t.length == most)
+        return "MAX";
+    if (of.is_signed && t.length == ~most)
+        return "MIN";
+    return nullptr;
+}
+
 /* a::b:: */
 void TypeTable::write_module(const Module *m, OwnedArray<char> &out)
 {
@@ -842,6 +859,9 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
         if (t->element->is(Type::Kind::Character))
             snprintf(value.data(), value.size(), "'\\u{%llx}'",
                      static_cast<unsigned long long>(t->length));
+        else if (const char *end = end_of(*t))
+            snprintf(value.data(), value.size(), "%s::%s",
+                     Spelled(*this, t->element).c_str(), end);
         else if (t->element->is_signed)
             snprintf(value.data(), value.size(), "%lld",
                      static_cast<long long>(t->length));

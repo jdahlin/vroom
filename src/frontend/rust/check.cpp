@@ -39,6 +39,16 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
         return;
     }
     Spelled wanted(types, expected), got(types, found);
+    const Type *left = TypeTable::known(expected);
+    const Type *right = TypeTable::known(found);
+    const bool is_in_other =
+        (left->is(Type::Kind::Unknown) && types.contains(found, left)) ||
+        (right->is(Type::Kind::Unknown) && types.contains(expected, right));
+    if (left != right && is_in_other) {
+        unit.error(at, "E0275", "overflow assigning `%s` to `%s`", got.c_str(),
+                   wanted.c_str());
+        return;
+    }
     unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
                wanted.c_str(), got.c_str());
 }
@@ -1221,6 +1231,36 @@ bool Checker::keeps_wrong(Location at)
     return true;
 }
 
+/* a function that is called with a tuple of `given`: it takes others */
+bool Checker::refuse_arguments(Location at, Type *callee, Type *given)
+{
+    if (!given->is(Type::Kind::Tuple))
+        return false;
+    List<Type *> takes;
+    if (callee->is(Type::Kind::Function)) {
+        if (callee->convention.is_unsafe || callee->convention.is_c)
+            return false;
+        takes = callee->arguments;
+    } else if (callee->is(Type::Kind::Definition)) {
+        const Function &f = *callee->function;
+        if (f.is_unsafe || f.is_c || f.is_variadic || f.features)
+            return false;
+        takes = program.signature_of(callee).parameters;
+    } else {
+        return false;
+    }
+    if (takes.count != given->arguments.count) {
+        unit.error(at, "E0593",
+                   "function is expected to take %u arguments, but it takes %u",
+                   given->arguments.count, takes.count);
+        return true;
+    }
+    if (types.unify(types.tuple(takes), given))
+        return false;
+    unit.error(at, "E0631", "type mismatch in function arguments");
+    return true;
+}
+
 void Checker::unsatisfied(Location at, const Unmet &missing)
 {
     if (program.has_overflowed)
@@ -1260,13 +1300,17 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         const char *code = "E0631";
         if (wanted->arguments.count != c.parameters.count)
             code = "E0593";
-        unit.error(c.expression->at, code,
+        unit.error(at, code,
                    "expected a closure that is `%.*s` of `%s`, found one of "
                    "`%s`",
                    unit.length_of(t.name), unit.text_of(t.name), asked.c_str(),
                    takes.c_str());
         return;
     }
+    if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
+        refuse_arguments(at, TypeTable::known(missing.trait.self()),
+                         TypeTable::known(missing.trait.arguments[1])))
+        return;
     if (&t == program.sized_trait) {
         require_size(at, missing.trait.self());
         return;
@@ -1339,21 +1383,47 @@ bool Checker::is_impossible(const Environment &in)
     return false;
 }
 
-void Checker::check_bounds(Location at, Type *definition)
+/* what one of the others that fail says too: T: Copy, of T: Clone */
+bool Checker::is_said_by_others(const OwnedArray<Unmet> &missing,
+                                size_t i) const
+{
+    const Unmet &one = missing[i];
+    if (one.wanted)
+        return false;
+    for (size_t k = 0; k < missing.size(); k++) {
+        const Unmet &other = missing[k];
+        if (k == i || other.wanted || other.constness != one.constness ||
+            TypeTable::known(other.trait.self()) !=
+                TypeTable::known(one.trait.self()))
+            continue;
+        const bool is_same = other.trait.trait == one.trait.trait;
+        if ((is_same && k < i &&
+             program.is_same_instance(other.trait, one.trait)) ||
+            (!is_same &&
+             program.is_below(*other.trait.trait, *one.trait.trait)))
+            return true;
+    }
+    return false;
+}
+
+void Checker::check_bounds(const Expression &e, Type *definition)
 {
     const Function &f = *definition->function;
     Environment in = program.environment_of(definition);
-    Unmet missing{.trait = in.trait};
-    bool fails = false;
+    OwnedArray<Unmet> missing;
     drop_kept();
-    if (f.trait)
-        fails = program.satisfies(in.trait, false) == Match::None ||
-                program.fails(f.trait->generics, 0, in, missing);
+    if (f.trait && program.satisfies(in.trait, false) == Match::None)
+        missing.push_back({.trait = in.trait});
+    else if (f.trait)
+        program.failing(f.trait->generics, 0, in, missing);
     else if (f.impl)
-        fails = program.fails(f.impl->generics, 0, in, missing);
-    if (fails || program.fails(f.generics, in.outer.count, in, missing))
-        unsatisfied(at, missing);
-    place_kept(at);
+        program.failing(f.impl->generics, 0, in, missing);
+    if (missing.empty())
+        program.failing(f.generics, in.outer.count, in, missing);
+    for (size_t i = 0; i < missing.size(); i++)
+        if (!is_said_by_others(missing, i))
+            unsatisfied(blamed(e, f, missing[i]), missing[i]);
+    place_kept(e.at);
 }
 
 /* (what was only tried) */
@@ -1462,7 +1532,7 @@ void Checker::finish_call(Expression *e)
     const Function &f = *e->callee->function;
     /* (a call's path is checked as one) */
     if (e->kind == Expression::Kind::MethodCall)
-        check_bounds(e->at, e->callee);
+        check_bounds(*e, e->callee);
     switch (f.intrinsic) {
     case Intrinsic::EqualParts:
         check_parts(e->callee->arguments[0], *program.equal_trait);
@@ -1710,9 +1780,9 @@ void Checker::finish_expression(Expression *e)
         return;
     case Expression::Kind::Path:
         if (e->type->is(Type::Kind::Definition))
-            check_bounds(e->at, e->type);
+            check_bounds(*e, e->type);
         if (e->constant && e->callee)
-            check_bounds(e->at, e->callee);
+            check_bounds(*e, e->callee);
         return;
     case Expression::Kind::Call:
     case Expression::Kind::MethodCall:
@@ -2901,12 +2971,18 @@ void Checker::finish_known()
                                  e->kind == Expression::Kind::CompoundAssign;
         const bool is_method =
             e->kind == Expression::Kind::MethodCall && e->callee;
+        /* (a bound may fail whatever the rest is) */
+        const Type *named = TypeTable::known(e->type);
+        const bool is_function = e->kind == Expression::Kind::Path &&
+                                 named->is(Type::Kind::Definition);
         if ((!is_operator && !is_method && e->kind != Expression::Kind::Path &&
              e->kind != Expression::Kind::Cast) ||
-            !is_known(*e))
+            (!is_known(*e) && !is_method && !is_function))
             continue;
         if (is_method)
-            check_bounds(e->at, e->callee);
+            check_bounds(*e, e->callee);
+        else if (is_function && !is_known(*e))
+            check_bounds(*e, e->type);
         else
             finish_expression(e);
     }
@@ -3036,7 +3112,7 @@ bool Checker::finish(uint32_t errors_before)
         for (const Expression *e : expressions)
             if (unit.failures() == errors_before &&
                 (e->type == definition || e->callee == definition))
-                check_bounds(e->at, types.resolve(definition, false));
+                check_bounds(*e, types.resolve(definition, false));
     if (unit.failures() != errors_before) {
         finish_known();
         return false;
@@ -3164,11 +3240,21 @@ bool Checker::finish(uint32_t errors_before)
     if (program.is_for_any || program.is_laying_out() ||
         program.is_checking_apart())
         return unit.failures() == errors_before;
+    program.has_refused_size = false;
+    program.works_on_constant = !checked || !!checked->function->constant;
+    /* (rustc makes no bodies after a constant that is wrong) */
+    const bool wants_shapes = unit.errors && !program.works_on_constant;
+    program.wants_shapes = wants_shapes;
+    for (const Local *local : locals)
+        program.require_layout(local->type, local->at);
     for (const Expression *e : expressions) {
         Type *t = e->type;
+        program.wants_shapes = wants_shapes || t->is(Type::Kind::Reference) ||
+                               t->is(Type::Kind::Pointer);
         while (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer))
             t = t->element;
-        program.layout_of(t);
+        program.require_layout(t, e->at);
+        program.wants_shapes = false;
     }
     return unit.failures() == errors_before;
 }

@@ -205,9 +205,23 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     if (!program.is_checking_apart())
         c.is_flow_checked = false;
     SignatureTypes wanted;
-    if (!expected_call(expected, wanted) ||
-        wanted.parameters.count != e->parameters.count)
+    if (!expected_call(expected, wanted))
         wanted = {};
+    if (wanted.parameters.count != e->parameters.count) {
+        /* (what its parameters are is not known then) */
+        if (wanted.bound && !e->parameters.empty()) {
+            Location at = called_at;
+            if (!at.at)
+                at = e->at;
+            unit.error(at, "E0593",
+                       "closure is expected to take %u arguments, but it "
+                       "takes %u",
+                       wanted.parameters.count, e->parameters.count);
+            closures.pop_back();
+            return types.unknown();
+        }
+        wanted = {};
+    }
     c.most = wanted.called_by;
     c.is_most = wanted.states_use;
     c.bound = wanted.bound;

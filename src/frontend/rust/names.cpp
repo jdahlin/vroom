@@ -482,6 +482,7 @@ class Collector
     Alias *primitive(const Import &i);
     bool widen(Import &i, Definitions &to, const Definitions &from,
                Namespace n);
+    void refuse_second(const Import &i, const Definitions &to, Namespace n);
     void bind(Import &i, Definitions &to, const Definitions &from, Namespace n);
     void report(Import &i);
 
@@ -497,9 +498,15 @@ Definitions &Collector::item(Module *m, Name name, Location at, Namespace n,
                              Visibility visibility)
 {
     Definitions &d = *unit.define(m, name);
-    if (d.has(n))
+    if (d.has(n)) {
+        /* (the later of them is wrong) */
+        const Module *in = nullptr;
+        const Location other = written_at(d, n, in);
+        if (other.at > at.at)
+            at = other;
         unit.error(at, "E0428", "the name `%.*s` is defined multiple times",
                    unit.length_of(name), unit.text_of(name));
+    }
     d.binding(n).visibility = visibility;
     return d;
 }
@@ -728,6 +735,34 @@ bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
 }
 
 /* what `from` is in one namespace, if that is anything, becomes `to` */
+/* i gives `to` a name that it has already: the later of the two is wrong */
+void Collector::refuse_second(const Import &i, const Definitions &to,
+                              Namespace n)
+{
+    const Import *by = to.binding(n).by;
+    const Module *in = nullptr;
+    Location at = i.at, other = {};
+    if (by)
+        other = by->at;
+    else
+        other = written_at(to, n, in);
+    if (other.at > at.at)
+        at = other;
+    const bool is_crate = i.path->is_crate;
+    const bool was_crate = by && by->path->is_crate;
+    const char *code = "E0252";
+    if (is_crate && was_crate)
+        code = "E0259";
+    else if ((is_crate || was_crate) && by)
+        code = "E0254";
+    else if (is_crate)
+        code = "E0260";
+    else if (!by)
+        code = "E0255";
+    unit.error(at, code, "the name `%.*s` is defined multiple times",
+               unit.length_of(to.name), unit.text_of(to.name));
+}
+
 void Collector::bind(Import &i, Definitions &to, const Definitions &from,
                      Namespace n)
 {
@@ -768,11 +803,7 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
             return;
         }
         if (!is_glob) {
-            const char *code = "E0252";
-            if (!binding.by)
-                code = "E0255";
-            unit.error(i.at, code, "the name `%.*s` is defined multiple times",
-                       unit.length_of(to.name), unit.text_of(to.name));
+            refuse_second(i, to, n);
             return;
         }
     }

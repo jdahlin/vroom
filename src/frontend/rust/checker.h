@@ -261,7 +261,12 @@ class Checker
     void refuse_comparison(Expression *e, Type *left);
     void check_transmute(Location at, const Type &callee);
     void finish_call(Expression *e);
-    void check_bounds(Location at, Type *definition);
+    /* e: what names the function, or calls it as a method */
+    void check_bounds(const Expression &e, Type *definition);
+    bool is_said_by_others(const OwnedArray<Unmet> &missing, size_t i) const;
+    Location blamed(const Expression &e, const Function &f,
+                    const Unmet &missing) const;
+    bool refuse_arguments(Location at, Type *callee, Type *given);
     void unsatisfied(Location at, const Unmet &missing);
     void refuse_call(Location at, const char *what, const Function *f);
     void check_constant_call(const Expression &e, Type &callee,
@@ -400,6 +405,7 @@ class Checker
                                  bool demanded);
     void check_statement(Statement &s);
     void check_condition(Expression *e);
+    Type *check_without_else(Location at, Expression *value, Type *wanted);
     Type *check_if(Expression *e, Type *expected, bool demanded);
     Type *check_match(Expression *e, Type *expected, bool demanded);
     Type *check_loop(Expression *e, Type *expected, bool demanded);
@@ -450,6 +456,8 @@ class Checker
     bool refuse_method_value(Expression &e);
     Type *find_delegated(Expression *e, Type *receiver);
     bool fits_delegated(Type *callee, Type *receiver);
+    /* the name of the function whose arguments are checked */
+    Location called_at;
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic, List<Type *> hints = {});
 

@@ -279,6 +279,26 @@ static bool is_unsaid(Type *t)
     return t->is(Type::Kind::Unknown) && t->unknown == Type::Unknown::Any;
 }
 
+/* an `if` that has no `else`, whose value would be ().  wanted: what is asked
+   of it, if anything is (reference.expressions.if.type) */
+Type *Checker::check_without_else(Location at, Expression *value, Type *wanted)
+{
+    const uint32_t failures = unit.failures();
+    bool is_unit = false;
+    if (wanted && !is_unsaid(wanted)) {
+        demand(value, wanted);
+        is_unit = types.unify(wanted, types.unit_type);
+    } else {
+        check(value, wanted);
+        is_unit = coerce(value, types.unit_type);
+    }
+    if (is_unit)
+        return types.unit_type;
+    if (unit.failures() == failures)
+        unit.error(at, "E0317", "`if` may be missing an `else` clause");
+    return types.unknown();
+}
+
 Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
 {
     const bool says_type = demanded && is_unsaid(expected);
@@ -287,10 +307,13 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
     bool before = ended;
     if (!e->right) {
         /* (without an else its value is ()) */
-        demand(e->third, types.unit_type);
+        Type *wanted = nullptr;
+        if (demanded)
+            wanted = expected;
+        Type *value = check_without_else(e->at, e->third, wanted);
         scope.resize(outer);
         ended = before;
-        return types.unit_type;
+        return value;
     }
     Join j;
     j.is_demanded = demanded && !says_type;
@@ -322,6 +345,8 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
     j.is_demanded = demanded && !says_type;
     if (j.is_demanded)
         j.type = expected;
+    const bool lacks_else =
+        e->is_if && e->arms[1].body->kind == Expression::Kind::Tuple;
     for (Arm &arm : e->arms) {
         size_t outer = scope.size();
         ended = before;
@@ -330,6 +355,17 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         if (arm.guard)
             check_condition(arm.guard);
         ended = before;
+        if (lacks_else) {
+            Type *wanted = nullptr;
+            if (demanded)
+                wanted = expected;
+            Type *value = check_without_else(e->at, arm.body, wanted);
+            check(e->arms[1].body, nullptr);
+            check_whole_pattern(e->arms[1].pattern, matched);
+            scope.resize(outer);
+            ended = before;
+            return value;
+        }
         join(j, arm.body, expected);
         ends = ends && ended;
         scope.resize(outer);

@@ -8,6 +8,8 @@
  * may be a Dst if Dst's machine, which is in several states at once, accepts
  * whatever Src's may read; where validity is assumed, something of it.
  */
+#include <utility>
+
 #include <algorithm>
 #include <array>
 
@@ -556,7 +558,11 @@ Match Program::is_transmutable(const TraitRef &wanted)
                           .safety = what->arguments[2]->length != 0,
                           .validity = what->arguments[3]->length != 0};
     TransmuteSearch search(*this, assumed);
-    if (search.may_be(types.erase(from), types.erase(to)))
+    /* (a type that is too big has no layout, which is no error here) */
+    const bool outer = std::exchange(wants_shapes, true);
+    const bool may_be = search.may_be(types.erase(from), types.erase(to));
+    wants_shapes = outer;
+    if (may_be)
         return Match::One;
     return Match::None;
 }

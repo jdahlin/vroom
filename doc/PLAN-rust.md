@@ -368,7 +368,8 @@ take otherwise: names and paths (`editions.cpp`) and what a closure captures
 rustc renamed, removed or never had are lints of their own (`lint-names.cpp`).
 
 A type that nothing says is an error where it is best written: `annotations.cpp` weighs the
-`let`s, parameters, results and generic arguments that have it, as rustc does.
+`let`s, parameters, results and generic arguments that have it, as rustc does.  A bound of a function
+that does not hold is said at the argument that it is about (`blamed.cpp`).
 
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,

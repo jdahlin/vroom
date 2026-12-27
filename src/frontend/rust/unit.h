@@ -612,5 +612,8 @@ void check_ambiguous(Unit &unit);
 bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name);
 bool names_own_type(const Unit &unit, const PathSegment &s, Name name);
 
+/* where what d is among its names is written, and in which module */
+Location written_at(const Definitions &d, Namespace n, const Module *&in);
+
 } // namespace rust
 #endif

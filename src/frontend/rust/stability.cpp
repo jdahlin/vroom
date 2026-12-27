@@ -157,7 +157,7 @@ void Unit::refuse_unstable(const Module &user, Location use, Name feature)
 }
 
 /* where what d is among its names is written */
-static Location written_at(const Definitions &d, Namespace n, const Module *&in)
+Location written_at(const Definitions &d, Namespace n, const Module *&in)
 {
     in = d.module;
     if (n == Namespace::Type) {

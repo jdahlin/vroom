@@ -10,9 +10,9 @@ object-autos.rs:14:11: error: mismatched types: expected `&dyn A + Send`, found 
 object-autos.rs:15:11: error: mismatched types: expected `&dyn A + Send`, found `&dyn A + Sync` [E0308]
    15 |     boxed(y);
       |           ^
-object-autos.rs:19:5: error: the trait bound `dyn A: Send` is not satisfied [E0277]
+object-autos.rs:19:10: error: the trait bound `dyn A: Send` is not satisfied [E0277]
    19 |     send(x);
-      |     ^
+      |          ^
 object-autos.rs:25:30: error: the trait bound `Pointer: Send` is not satisfied [E0277]
    25 |     let _: &(dyn A + Send) = &Pointer(&0);
       |                              ^
@@ -22,6 +22,6 @@ object-autos.rs:28:5: error: mismatched types: expected `Option<&dyn A>`, found 
 object-autos.rs:31:15: error: cannot add auto trait `Send` to dyn bound via pointer cast [E0804]
    31 |     let _ = x as *const (dyn A + Send);
       |               ^
-object-autos.rs:59:5: error: the trait bound `Foreign: Send` is not satisfied [E0277]
+object-autos.rs:59:10: error: the trait bound `Foreign: Send` is not satisfied [E0277]
    59 |     send(x);
-      |     ^
+      |          ^

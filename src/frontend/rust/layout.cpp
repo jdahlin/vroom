@@ -105,7 +105,7 @@ Program::Placed Program::place_once(OwnedArray<FieldLayout> &fields,
         if (how.packed)
             align = std::min(align, how.packed);
         field.offset = valign_up(made.end, align);
-        made.end = field.offset + of.size;
+        made.end = std::min(field.offset + of.size, largest_object);
         made.align = std::max(made.align, align);
         if (!made.first_align && (of.size || of.align > 1))
             made.first_align = of.align;
@@ -819,8 +819,8 @@ Layout *Program::laid_out(Type *t)
             return made;
         const Layout &element = layout_of(t->element);
         made->align = element.align;
-        if (element.size && t->length > largest_object / element.size)
-            refuse_size(*t);
+        if (element.size && t->length >= largest_object / element.size)
+            part_too_big = t;
         else
             made->size = element.size * t->length;
         return made;
@@ -950,6 +950,9 @@ Layout *Program::laid_out(Type *t)
 /* t, which has more bytes than there are addresses */
 void Program::refuse_size(Type &t)
 {
+    if (wants_shapes || has_refused_size)
+        return;
+    has_refused_size = true;
     const char *code = nullptr;
     if (works_on_constant)
         code = "E0080";
@@ -964,6 +967,11 @@ const Layout &Program::layout_of(Type *t)
 {
     if (t->layout) {
         meets_packed = meets_packed || t->layout->packed != 0;
+        if (t->layout->too_big) {
+            part_too_big = t->layout->too_big;
+            if (!layout_depth)
+                refuse_size(*part_too_big);
+        }
         return *t->layout;
     }
     if (t->has_parameter)
@@ -989,6 +997,8 @@ const Layout &Program::layout_of(Type *t)
     }
     t->is_laying_out = true;
     layout_depth++;
+    Type *outer_too_big = part_too_big;
+    part_too_big = nullptr;
     Layout *made = nullptr;
     if (t->is_coroutine())
         made = coroutine_layout(t);
@@ -997,6 +1007,16 @@ const Layout &Program::layout_of(Type *t)
     made->niche = niche_of(t, *made);
     layout_depth--;
     t->is_laying_out = false;
+    if (!part_too_big && made->size >= largest_object)
+        part_too_big = t;
+    if (part_too_big) {
+        made->too_big = part_too_big;
+        made->size = 0;
+        if (!layout_depth)
+            refuse_size(*part_too_big);
+    } else {
+        part_too_big = outer_too_big;
+    }
     if (!t->layout)
         t->layout = made;
     if (!open_coroutines.empty())

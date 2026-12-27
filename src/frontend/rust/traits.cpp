@@ -2081,26 +2081,63 @@ bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
     return true;
 }
 
+void Program::failing(const Generics &generics, uint32_t first,
+                      const Environment &in, OwnedArray<Unmet> &out)
+{
+    find_failing(generics, first, in, false, out);
+}
+
 bool Program::fails(const Generics &generics, uint32_t first,
                     const Environment &in, Unmet &missing)
+{
+    OwnedArray<Unmet> found;
+    find_failing(generics, first, in, true, found);
+    if (found.empty())
+        return false;
+    missing = found[0];
+    return true;
+}
+
+/* only_one: the first is enough */
+void Program::find_failing(const Generics &generics, uint32_t first,
+                           const Environment &in, bool only_one,
+                           OwnedArray<Unmet> &out)
 {
     for (uint32_t i = 0; i < generics.count; i++) {
         const Generic &g = generics[i];
         Type *argument = in.arguments[first + i];
+        Unmet missing;
         if (!g.may_be_unsized && unsized_tail(argument) &&
-            !is_said_sized(argument)) {
-            missing = {.trait = standard_ref(*sized_trait, argument)};
-            return true;
+            !is_said_sized(argument))
+            out.push_back(
+                {.trait = standard_ref(*sized_trait, argument), .of = g.name});
+        for (const Path *bound : g.bounds) {
+            if (only_one && !out.empty())
+                return;
+            if (bound_holds(*bound, argument, in, missing))
+                continue;
+            missing.of = g.name;
+            out.push_back(missing);
         }
-        for (const Path *bound : g.bounds)
-            if (!bound_holds(*bound, argument, in, missing))
-                return true;
     }
     for (const Predicate &p : generics.predicates)
-        for (const Path *bound : p.bounds)
-            if (!bound_holds(*bound, convert(*p.type, in), in, missing))
-                return true;
-    return false;
+        for (const Path *bound : p.bounds) {
+            if (only_one && !out.empty())
+                return;
+            /* (a type of a trait that is missing is no other error) */
+            const bool follows = !out.empty();
+            const uint32_t before = unit.failures();
+            unit.quiet += static_cast<uint32_t>(follows);
+            Unmet missing;
+            const bool holds =
+                bound_holds(*bound, convert(*p.type, in), in, missing);
+            unit.quiet -= static_cast<uint32_t>(follows);
+            if (holds || (follows && unit.failures() != before))
+                continue;
+            missing.predicate = &p;
+            missing.bound = bound;
+            out.push_back(missing);
+        }
 }
 
 /* whether more than one impl may be what a bound asks for, as nothing says what

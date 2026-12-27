@@ -414,8 +414,11 @@ void CrateLowering::ask_for(Type *definition)
         pending.push_back(definition);
     } else if (!is_too_deep) {
         is_too_deep = true;
+        Location at = program.working_at;
+        if (!at.at)
+            at = f.at;
         program.unit.error(
-            f.at, nullptr,
+            at, nullptr,
             "reached the recursion limit while instantiating `%.*s`",
             program.unit.length_of(f.name), program.unit.text_of(f.name));
     }
@@ -880,6 +883,7 @@ bool CrateLowering::run()
             if (unit.errors == errors && !a->opaque)
                 check_alias_used(unit, *a);
         }
+    program.wants_shapes = true;
     for (Adt *a : unit.adts)
         if (!a->module->in_core && a->generics.empty()) {
             Type *t = program.types.adt(a, {});
@@ -887,6 +891,7 @@ bool CrateLowering::run()
                     {.outer = a->generics, .self = t, .module = a->module}))
                 program.layout_of(t);
         }
+    program.wants_shapes = false;
     for (Adt *a : unit.adts)
         if (!a->module->in_core) {
             const uint32_t errors = unit.errors;
@@ -929,14 +934,18 @@ bool CrateLowering::run()
     for (Constant *c : unit.constants)
         if (!c->module->in_core && !c->function) {
             checker.check_static(*c);
-            program.layout_of(program.constant_type(*c));
+            program.has_refused_size = false;
+            program.works_on_constant = true;
+            program.require_layout(program.constant_type(*c), c->at);
             checker.check_constant(*c);
         }
     for (const Impl *i : unit.impls)
         for (Constant *c : i->constants)
             if (!i->module->in_core && i->generics.empty() &&
                 c->function->generics.empty()) {
-                program.layout_of(program.constant_type(*c));
+                program.has_refused_size = false;
+                program.works_on_constant = true;
+                program.require_layout(program.constant_type(*c), c->at);
                 checker.check_constant(*c);
             }
     is_sound = !unit.errors;
@@ -1565,6 +1574,7 @@ void FunctionLowering::run(const SignatureTypes &signature)
         f.is_constant && !f.module->in_core && instance->arguments.empty();
     notes_places = f.constant != nullptr;
     program.working_at = f.at;
+    program.has_refused_size = false;
     aborts = !f.may_unwind();
     OwnedArray<Value> received;
     receive(signature, received);

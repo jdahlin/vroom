@@ -416,7 +416,16 @@ Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
     return types.unknown();
 }
 
-/* path names nothing */
+/* path names a trait (in 2021 it is no type without a `dyn`:
+   reference.types.trait-object.syntax-edition2021) */
+static bool names_trait(Unit &unit, const Path &path)
+{
+    const Resolved r =
+        unit.resolve(path, path.segments.count, Namespace::Type, false);
+    return r.found && r.found->trait;
+}
+
+/* path names no type */
 void Program::refuse_type(const Path &path)
 {
     const PathSegment &last = path.last();
@@ -426,6 +435,9 @@ void Program::refuse_type(const Path &path)
                    "cannot find `Self` in this scope");
     else if (unit.is_named(last.name, "Self"))
         unit.error(last.at, "E0411", "cannot find type `Self` in this scope");
+    else if (names_trait(unit, path))
+        unit.error(path.segments[0].at, "E0782",
+                   "expected a type, found a trait");
     else
         unit.error(last.at, "E0425", "cannot find type `%.*s` in this scope",
                    unit.length_of(last.name), unit.text_of(last.name));
@@ -1087,6 +1099,11 @@ static bool is_below(Unit &unit, const Trait &of, const Trait &super,
     return false;
 }
 
+bool Program::is_below(const Trait &of, const Trait &super) const
+{
+    return rust::is_below(unit, of, super, 0);
+}
+
 const Trait *Program::nearest_of(const OwnedArray<const Trait *> &traits,
                                  const Environment &in)
 {
@@ -1097,8 +1114,7 @@ const Trait *Program::nearest_of(const OwnedArray<const Trait *> &traits,
     for (const Trait *one : traits) {
         bool is_nearest = true;
         for (const Trait *other : traits)
-            is_nearest =
-                is_nearest && (one == other || is_below(unit, *one, *other, 0));
+            is_nearest = is_nearest && (one == other || is_below(*one, *other));
         if (is_nearest)
             return one;
     }

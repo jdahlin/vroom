@@ -78,7 +78,7 @@ Skeleton Skeletons::of_array(Type *t)
     if (made.kind == Skeleton::Kind::Unsure)
         return made;
     if (made.kind != Skeleton::Kind::Known || t->arguments[0]->has_parameter ||
-        (made.size && t->length > largest_object / made.size))
+        (made.size && t->length >= largest_object / made.size))
         return {};
     made.size *= t->length;
     return made;

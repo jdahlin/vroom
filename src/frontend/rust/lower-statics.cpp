@@ -672,6 +672,7 @@ Symbol CrateLowering::constant_symbol(Constant &c)
         return c.symbol;
     program.working_at = c.at;
     program.works_on_constant = true;
+    program.has_refused_size = false;
     c.symbol = evaluated(*c.value, c.type);
     c.is_lowering = false;
     c.is_written = true;

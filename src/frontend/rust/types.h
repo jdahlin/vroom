@@ -69,6 +69,9 @@ struct Layout {
     uint32_t packed = 0;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
+    /* it, or the part of it, that has more bytes than an object may; the size
+       is not one then */
+    Type *too_big = nullptr;
     /* what an enum around it may use */
     Niche niche;
     /* an enum without a tag: its largest variant has a scalar, `tag`, that is

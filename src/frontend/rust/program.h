@@ -163,6 +163,10 @@ struct Unmet {
     Type *wanted = nullptr;
     /* it has the trait, but not for a constant */
     Constness constness = Constness::Never;
+    /* whose bound it is: a parameter's own, or that of a `where` */
+    Name of;
+    const Predicate *predicate = nullptr;
+    const Path *bound = nullptr;
 };
 
 /* what T::NAME is: an associated constant's function (Constant::function) as
@@ -192,8 +196,9 @@ bool may_have_twin(const Impl &i);
 /* whether e, a field of something, is v's field i */
 bool names_field(const Variant &v, uint32_t i, const Expression &e);
 
-/* the largest object: past it a size computed from it might wrap */
-constexpr uint64_t largest_object = uint64_t{1} << 40;
+/* an object has fewer bytes, as rustc has it: a size computed from this one
+   does not wrap */
+constexpr uint64_t largest_object = uint64_t{1} << 61;
 
 class Program
 {
@@ -504,8 +509,16 @@ class Program
     /* whether a bound of the generics does not hold, whose arguments are
        in.arguments from the first-th on: the first such, if it is `missing`;
        what the bounds say of unknown arguments is found */
+    /* of has the trait super above it */
+    bool is_below(const Trait &of, const Trait &super) const;
     bool fails(const Generics &generics, uint32_t first, const Environment &in,
                Unmet &missing);
+    /* ... all of them */
+    void failing(const Generics &generics, uint32_t first,
+                 const Environment &in, OwnedArray<Unmet> &out);
+    void find_failing(const Generics &generics, uint32_t first,
+                      const Environment &in, bool only_one,
+                      OwnedArray<Unmet> &out);
     bool bound_holds(const Path &bound, Type *of, const Environment &in,
                      Unmet &missing);
     bool is_copy(Type *t)
@@ -650,7 +663,17 @@ class Program
     /* the expression that is being lowered, for what a layout is refused */
     Location working_at;
     bool works_on_constant = false;
+    /* no value is made: a type may be too big */
+    bool wants_shapes = false;
+    /* one refusal is enough for a body */
+    bool has_refused_size = false;
     void refuse_size(Type &t);
+    /* a value of type t is written at `at` */
+    void require_layout(Type *t, Location at)
+    {
+        working_at = at;
+        layout_of(t);
+    }
     /* where the evaluation that was an Overflow last failed */
     Location failed_at;
     /* ... for its report, once; `whole`: what was evaluated */
@@ -881,6 +904,8 @@ class Program
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0, tail_depth = 0, drop_depth = 0;
+    /* of what is being laid out: Layout::too_big */
+    Type *part_too_big = nullptr;
     /* ... of satisfies() and projected() */
     uint32_t question_depth = 0, projection_depth = 0;
     /* the coroutines whose bodies are being made, one for another's */
@@ -899,6 +924,8 @@ class Program
     Layout *coroutine_layout(Type *t);
 };
 
+/* whether the type is written with `name`, or a path that starts with it */
+bool names_type(const TypeSyntax &syntax, Name name);
 /* whether syntax names Self, or a type of it */
 bool names_self(Unit &unit, const TypeSyntax &syntax);
 /* whether t is of the crate */
