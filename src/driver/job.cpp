@@ -186,8 +186,12 @@ static void job_pp_options_finish(driver::Job *job,
                                   const driver::Environment *env, int argc,
                                   char **argv)
 {
-    if (job->no_line_markers || job->compare_file ||
-        !job->pp_options.fatal_continue || job->dump_macros) {
+    /* (an assembler source that is assembled: the assembler reads them, for
+       its errors' lines and -g's) */
+    bool read =
+        job->pp_options.fatal_continue || (job->asm_mode && job->object_mode);
+    if (job->no_line_markers || job->compare_file || !read ||
+        job->dump_macros) {
         job->pp_options.markers = 0;
     } else if (job->undefine_predefined) {
         job->pp_options.markers = 2;

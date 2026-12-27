@@ -434,7 +434,8 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
             obj::coff_section_late(o, ls);
         obj::elf_data(o, ls);
     }
-    int md5 = v5;
+    /* (none for a preprocessed source: MC knows no sum of its markers' files) */
+    int md5 = v5 && !(a->gen_dwarf && a->cpp_file);
     for (const auto &dwarf_file : a->dwarf_files)
         if (dwarf_file.is_set && !dwarf_file.has_md5)
             md5 = 0;
@@ -731,6 +732,11 @@ VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len)
         std::array<uint8_t, 16> md5;
         common::digest_md5(text, len, md5);
         as::gen_file_register(a, 0, a->debug_directory, name, md5.data());
+        /* (a cpp marker of its name is of it: MC's isRootFile) */
+        a->gen_names.push_back(
+            {.name = {.text = name,
+                      .length = static_cast<uint32_t>(strlen(name))},
+             .file = 0});
         a->gen_file = 0;
     } else { /* (file 1 at the first instruction or label: MC's enabledGenDwarfForAssembly) */
         a->gen_names.push_back(
