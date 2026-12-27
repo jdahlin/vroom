@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* GNU vectors of float lanes with no vector instruction (_Float16, long double,
    __float128): negation and comparisons flipped a double's sign bit, and with
    AVX compared with cmpps.  float and double beside them. */

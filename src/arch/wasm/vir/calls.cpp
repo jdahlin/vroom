@@ -709,7 +709,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
        the definition has no parameter for is dropped, as LLVM's wrappers
        for a call through a cast (WebAssemblyFixFunctionBitcasts) */
     bool adapted = false;
-    if (direct && symbol_signature(lowering->unit, callee->a, &declared) &&
+    if (direct && symbol_signature(lowering, callee->a, &declared) &&
         !signatures_equal(signature, declared)) {
         adapted = function_definition(lowering->unit,
                                       CODEGEN_REFERENCE_INDEX(callee->a))

@@ -556,20 +556,108 @@ static void prologue(Lowering *lowering)
 
 /* ---- the function ---- */
 
+/* the free locals' list of a value's letter */
+static uint32_t letter_index(char letter)
+{
+    switch (letter) {
+    case 'i':
+        return 0;
+    case 'l':
+        return 1;
+    case 'f':
+        return 2;
+    default:
+        return 3;
+    }
+}
+
+/* A local per value.  A value read only in its own block gives its local
+   back after the instruction that reads it last, and a later value of that
+   type takes it: a function of 100000 statements has a few locals, not more
+   than an engine allows (50000).  A block's parameters, which other blocks
+   write, and a value another block reads keep theirs. */
 static void locals_assign(Lowering *lowering)
 {
-    const vir::Function *f = lowering->function;
+    vir::Function *f = lowering->function;
+    constexpr uint32_t escapes = UINT32_MAX, released = UINT32_MAX - 1;
+    /* per value: the instruction that reads it last in its block (itself
+       when nothing reads it) */
+    common::vector<uint32_t> last, home;
+    std::array<common::vector<uint32_t>, 4> unused;
+    auto release = [&](uint32_t v) {
+        if (lowering->locals[v] == UINT32_MAX || last[v] >= released)
+            return;
+        last[v] = released;
+        unused[letter_index(type_letter(lowering, f->insns[v].type))].push_back(
+            lowering->locals[v]);
+    };
 
     lowering->locals.resize(f->insn_count);
+    last.resize(f->insn_count);
+    home.resize(f->insn_count);
     for (uint32_t v = 0; v < f->insn_count; v++) {
-        const vir::Insn *in = &f->insns[v];
-        char letter = type_letter(lowering, in->type);
-
         lowering->locals[v] = UINT32_MAX;
-        if (v < f->constant_count || !letter ||
-            (is_terminator(in->op) && in->op != vir::Op::Invoke))
-            continue;
-        lowering->locals[v] = local_new(lowering, letter);
+        last[v] = v;
+        home[v] = UINT32_MAX;
+    }
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *block = &f->blocks[b];
+
+        for (uint32_t k = 0; k < block->insn_count; k++)
+            home[block->first + k] = b;
+        for (uint32_t k = 0; k < block->parameter_count; k++)
+            last[block->first + k] = escapes;
+        /* (setjmp returns again: a value read last after it is read once
+           more) */
+        for (uint32_t k = 0; lowering->setjmp_count && k < block->insn_count;
+             k++)
+            last[block->first + k] = escapes;
+    }
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *block = &f->blocks[b];
+
+        for (uint32_t v = block->first; v < block->first + block->insn_count;
+             v++) {
+            vir::OperandIterator it;
+
+            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
+                if (*operand >= f->insn_count || last[*operand] == escapes)
+                    continue;
+                last[*operand] = home[*operand] == b ? v : escapes;
+            }
+        }
+    }
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *block = &f->blocks[b];
+
+        for (uint32_t v = block->first; v < block->first + block->insn_count;
+             v++) {
+            vir::Insn *in = &f->insns[v];
+            char letter = type_letter(lowering, in->type);
+
+            if (v >= f->constant_count && letter &&
+                (!is_terminator(in->op) || in->op == vir::Op::Invoke)) {
+                common::vector<uint32_t> &list = unused[letter_index(letter)];
+
+                if (last[v] != escapes && !list.empty()) {
+                    lowering->locals[v] = list.back();
+                    list.pop_back();
+                } else {
+                    lowering->locals[v] = local_new(lowering, letter);
+                }
+            }
+            /* (after it: an instruction may write its result before it has
+               read every operand) */
+            vir::OperandIterator it;
+
+            vir::operand_iterator_init(&it, f, in, false);
+            while (const uint32_t *operand = vir::operand_iterator_next(&it))
+                if (*operand < f->insn_count && last[*operand] == v)
+                    release(*operand);
+            if (last[v] == v)
+                release(v);
+        }
     }
 }
 

@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* vcc-flags: -std=c23 */
 constexpr int i = __builtin_elementwise_abs(-2);
 constexpr double d = __builtin_elementwise_abs(-2.5);

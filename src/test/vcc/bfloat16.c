@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* bfloat16 is distinct from IEEE half: storage, rounding and all bit patterns. */
 typedef __bf16 bf;
 _Static_assert(sizeof(bf)==2 && _Alignof(bf)==2,"storage");

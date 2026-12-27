@@ -102,7 +102,21 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         a->is_record = true;
         if (!size || wasm_abi_is_empty(c, t))
             return;
-        if (!wasm_abi_single_element(c, t, &element)) {
+        /* (clang's useFirstFieldIfTransparentUnion: a transparent union
+           is passed as its first member) */
+        bool as_member = false;
+        if (T(c, t)->flags & cc::AstTypeFlagTransparent) {
+            const cc::Tag *tag = &c->types.tags[T(c, t)->aux];
+
+            auto fields = tag->fields_range();
+
+            if (fields.begin() != fields.end()) {
+                element = (*fields.begin()).ty;
+                as_member = !codegen_type_is_record(c, element) &&
+                            codegen_type_size(c, element) == size;
+            }
+        }
+        if (!as_member && !wasm_abi_single_element(c, t, &element)) {
             a->is_in_memory = true;
             a->size = size;
             return;

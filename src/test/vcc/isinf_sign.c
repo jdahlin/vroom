@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* Signed infinity classification is used by musl's isinf macro. */
 #define CHECK(T, TAG, INF, NAN, SNAN) \
 static volatile T TAG##_values[] = {0.0,-0.0,1.0,-1.0,INF,-INF,NAN,-NAN,SNAN,-SNAN}; \

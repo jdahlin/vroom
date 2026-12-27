@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* binary128 and halves through VIR (SPEC-vir.md 7.6): by value, aggregates of
    long double, arithmetic, comparisons, conversions */
 int printf(const char *, ...);

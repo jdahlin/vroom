@@ -1186,8 +1186,16 @@ done:
     } else if (base == cc::KW_float) {
         ds->ty = cc::type_basic(cc::AstTypeFloat);
     } else if (base == cc::KW___bf16) {
+        /* (clang: WebAssembly has neither __bf16 nor _Float16; __fp16, which
+           is only stored, it has) */
+        if (PP_IS_WASM(c->o->target))
+            cc::report_error(c, ds->loc,
+                             "__bf16 is not supported on this target");
         ds->ty = cc::type_basic(cc::AstTypeBfloat16);
     } else if (base == cc::KW__Float16 || base == cc::KW___fp16) {
+        if (base == cc::KW__Float16 && PP_IS_WASM(c->o->target))
+            cc::report_error(c, ds->loc,
+                             "_Float16 is not supported on this target");
         ds->ty = cc::type_basic(cc::AstTypeFloat16);
     } else if (base == cc::KW_double) {
         int selected_2 = 0;
