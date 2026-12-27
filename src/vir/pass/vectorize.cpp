@@ -5471,8 +5471,6 @@ uint32_t rounds_choose(State *state)
     for (const auto &reduction :
          common::vspan(state->reductions.data(), state->reduction_count))
         sums += f->insns[reduction.parameter].type != state->fty;
-    if (!sums && state->vector_bytes == 64)
-        return 1; /* (a trip is a cache line, and shorter counts get in) */
     if (!sums || state->sum_accumulators < 2 || 2 * sums > SUM_REGISTERS)
         return 2;
     state->sums_split = true;
@@ -6264,14 +6262,17 @@ struct StagingMark {
     }
 };
 
-/* the bytes of the registers that the loop headed by h is tried on first */
+/* the bytes of the registers that a loop is tried on first.  A wide loop's rest is up to two of its
+   registers less a lane: half the width does it in fewer trips than 128 bits */
 uint32_t vector_bytes_first(const State &state)
 {
-    const vir::PassContext *ctx = state.ctx;
+    uint32_t bytes = state.ctx->loop_vector_bytes;
 
-    if (!ctx->wide_operation || state.rest)
+    if (!state.ctx->wide_operation || (state.rest && !state.wide_rest))
         return 16;
-    return std::max<uint32_t>(ctx->loop_vector_bytes, 16);
+    if (state.rest)
+        bytes /= 2;
+    return std::max<uint32_t>(bytes, 16);
 }
 
 /* the loop on the widest registers that have what it needs */

@@ -15,11 +15,42 @@ it; until then it is `generic`, also when it is the next Zen.
 | `sum_accumulators` | 2 | 4 | a sum of 2048 ints: 0.50 cycles an int in one register, 0.26 in two, 0.17-0.19 in four |
 | `fence_by_lock` | yes | yes | `mfence` 82 cycles, `lock orl $0, -64(%rsp)` 20 |
 | `scan_waits_for_destination` | no | yes | `tzcnt`, `bsf`, `blsr` into one register: 1 cycle, 0.38 behind an `xor` |
+| `loop_vector_bytes` | 32 | 64 | `y[i] += a * x[i]` over 2 KB of floats, TSC cycles for 16 bytes: 0.78 at 128 bits, 0.39 at 256, 0.24 at 512 |
 
 Looked at and left out: a `mov` fuses with the operation right behind it on Zen 5 (AMD's guide 58455,
 2.9.4), and the two-address pass already puts it there (GCC's torture tests at `-O2`: 5122 pairs,
 53 taken apart).  clang's fused multiply-add in a float dot product costs 4.02 cycles an element
 where the multiplication and the addition cost 2.02: the chain then waits for the whole operation.
+
+## Loops on ymm and zmm registers
+
+The vectorizer (`vir/pass/vectorize.cpp`) does a loop of 32- or 64-bit lanes on `loop_vector_bytes`
+where the target has them (AVX2, AVX-512BW), `-mprefer-vector-width=` says otherwise.  It thinks in lanes;
+`arch/x64/vir/wide-lanes.cpp` names the instruction of each operation, and an operation without one makes it
+try half the width.  Two registers a trip; `vectorize-rest` does the remainder on half as wide ones.
+
+TSC cycles for 16 bytes, 2 KB of data, `-march=znver5`:
+
+| Loop | v++ 128 | v++ 256 | v++ 512 | clang 512 |
+|---|---|---|---|---|
+| `y[i] += a * x[i]`, float | 0.78 | 0.39 | 0.24 | 0.23 |
+| `d[i] = a[i] + b[i]`, int | 0.78 | 0.41 | 0.23 | 0.22 |
+| `d[i] = a[i] / b[i]`, double | 2.87 | 1.41 | 0.71 | 0.71 |
+| sum of ints | 0.37 | 0.18 | 0.11 | |
+| largest int | 0.40 | 0.21 | 0.16 | |
+
+At 64 bytes the wide loops are no faster, and integer ones up to a quarter slower: 1.87 and 2.15 cycles for
+the addition, 1.07 in clang's.
+
+llvm-test-suite's single-source programs (73 of them, `-march=znver5`): 3.5 % fewer cycles than at 128 bits,
+8 % fewer instructions; `dt.c` 4 times as fast.
+
+LINPACK (`linpack-pc.c`, single precision) ran no faster at 512 bits than at 128 with one register a trip
+and the remainder at 128 bits; two a trip and the remainder at 256 took 6 % off.
+
+Still at 128 bits: 8- and 16-bit lanes, loops with carries, gathers, strides or widened sums, and sums of
+floats.  Not vectorized at any width: shifts, orders and extrema of 64-bit lanes, though AVX2 and AVX-512
+have most of them.
 
 ## The kernels
 
