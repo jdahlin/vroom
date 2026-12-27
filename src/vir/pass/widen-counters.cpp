@@ -83,9 +83,10 @@ bool comes_from_outside(const vir::Function *f, const WidenedCounter &counter,
 /* v is the counter, or its next value */
 bool counts(const WidenedCounter &counter, uint32_t v)
 {
-    const auto *end = counter.next.begin() + counter.next_count;
+    const uint32_t *next = counter.next.data(),
+                   *end = next + counter.next_count;
 
-    return v == counter.value || std::find(counter.next.begin(), end, v) != end;
+    return v == counter.value || std::find(next, end, v) != end;
 }
 
 /* v is made of the counter and of values from outside the loop, by operations that 64 bits
