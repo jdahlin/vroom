@@ -563,7 +563,7 @@ Checked InitializationRules::use_constructor(Function constructor, Location at)
        may evaluate */
     if (constructor.constexpr_kind() == ConstexprKind::None) {
         if (!context.scope().is_templated())
-            return TemplateRules(context).use(constructor, at);
+            return TemplateRules(context).use_called(constructor, at);
         /* (a subobject's, which is used once for every object of its class:
            a template's body may hold the first) */
         TemplateRules(context).define_later(constructor, at);
