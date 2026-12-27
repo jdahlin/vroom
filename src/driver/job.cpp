@@ -725,7 +725,14 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     const char *text = nullptr;
     size_t length = 0;
 
-    {
+    if (job->dependency_print_mode && !job->dump_macros && !job->compare_file &&
+        !job->object_mode) {
+        /* -M: only which files are read, and the errors */
+        pp::Ptok t;
+        do
+            pp::token_next(p, &t);
+        while (t.kind != lex::LexTokenEof);
+    } else {
         pp::text_render(p, &text, &length);
         if (job->dump_macros) {
             char *m = nullptr;

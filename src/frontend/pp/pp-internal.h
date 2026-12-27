@@ -246,7 +246,6 @@ struct FileEntry {
         diagnostic_state; /* the #pragma diagnostic state where it was entered (diag::Engine::pragma_state) */
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
-    uint8_t hidden; /* a shared prefix's, not yet included by the unit */
     uint32_t
         prefix_file; /* its index + 1 among a hidden prefix's files, 0: none */
 };

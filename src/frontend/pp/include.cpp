@@ -526,7 +526,6 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         name = d;
         nl = tl + nl - fl;
     }
-    e->hidden = 0;
     e->location_base = p->next_location_base;
     e->diagnostic_state = p->diagnostics.pragma_state;
     e->lex_file = f;

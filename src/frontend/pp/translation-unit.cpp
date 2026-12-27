@@ -838,9 +838,6 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
         pp::prefix_file_mark(p, i, false);
     file->order = ++s->shown_count;
     file->read_again = !skipped;
-    for (uint32_t k = 0; k < p->file_count; k++)
-        if (p->files[k].prefix_file == i + 1)
-            p->files[k].hidden = 0;
     if (skipped && p->options->deps)
         pp::dependency_add(p, path, file->system);
     /* (one the unit reads itself is not told: what the unit has of the
@@ -1310,7 +1307,6 @@ void prefix_hide(pp::Context *p)
         if (!p->files[k].prefix_file)
             p->files[k].prefix_file =
                 pp::prefix_file_find(s, p->files[k].lex_file);
-        p->files[k].hidden = p->files[k].prefix_file != 0;
     }
 }
 
@@ -1325,7 +1321,7 @@ bool location_is_hidden(const pp::Context *p, uint32_t loc)
         return false;
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
-    return e && e->hidden;
+    return e && e->prefix_file && p->prefix->files[e->prefix_file - 1].hidden;
 }
 
 uint64_t prefix_section_at(const pp::Context *p, uint32_t loc)
