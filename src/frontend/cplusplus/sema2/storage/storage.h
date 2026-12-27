@@ -365,7 +365,8 @@ struct Storage {
            temporaries bound to references are not lifetime-extended */
         bool parenthesized_aggregate : 1 = false;
         /* Construct: [class.conv.ctor]/1: an implicit conversion of its
-           first argument, no construction written */
+           first argument, no construction written;
+           Call: of __builtin_operator_new or __builtin_operator_delete */
         bool implicit_construction : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves

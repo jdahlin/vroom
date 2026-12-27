@@ -8,6 +8,7 @@
 #include "common/checked-arithmetic.h"
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
+#include "../../float-constants.h"
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -316,6 +317,21 @@ void float_arithmetic_fold(State *state, const vir::Insn &in, uint32_t *r)
     *r = constant_float(state, vir::Type::F64, zb);
 }
 
+/* two float constants compared (a NaN is unordered, as the instruction has it) */
+void float_compare_fold(State *state, const vir::Insn &in, uint32_t *r)
+{
+    double x = 0, y = 0;
+
+    if (in.type != vir::Type::I32 || !state->is_constant(in.a) ||
+        !state->is_constant(in.b) || !vir::float_constant(state->f, in.a, &x) ||
+        !vir::float_constant(state->f, in.b, &y))
+        return;
+    int64_t holds = 0;
+    if (vir::float_compare(in.flags & 15, x, y))
+        holds = 1;
+    *r = constant_integer(state, vir::Type::I32, holds);
+}
+
 /* fneg of a constant: its sign bit flipped (exact, a NaN's too, and raises nothing) */
 void float_negation_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
@@ -333,10 +349,111 @@ void float_negation_fold(State *state, const vir::Insn &in, uint32_t *r)
 }
 
 /* fext, ftrunc of a constant */
+/* the float that the double v is, exactly: an extension's operand, a constant that a float holds;
+   0: it is none.  *widened: v is an extension */
+static uint32_t float_of_double(State *state, uint32_t v, bool *widened)
+{
+    const vir::Insn &in = state->f->insns[v];
+
+    if (in.op == vir::Op::Fext && in.type == vir::Type::F64) {
+        *widened = true;
+        return state->resolve(in.a);
+    }
+    double d = 0;
+    if (in.type != vir::Type::F64 || !state->is_constant(v) ||
+        !vir::float_constant(state->f, v, &d) || !(d - d == 0))
+        return 0;
+    const auto narrow =
+        static_cast<float>(common::softfloat_to_double(common::float_round(
+            common::FloatFormat::Binary32, common::softfloat_of_double(d))));
+    if (static_cast<double>(narrow) != d)
+        return 0;
+    return constant_float(state, vir::Type::F32,
+                          std::bit_cast<uint32_t>(narrow));
+}
+
+/* q compares two floats as doubles: the order of the floats is the same */
+static bool float_compare_narrow(State *state, uint32_t q)
+{
+    vir::Insn &in = state->f->insns[q];
+    const uint32_t old_a = in.a, old_b = in.b;
+    bool widened = false;
+    const uint32_t a = float_of_double(state, old_a, &widened);
+    uint32_t b = 0;
+
+    if (a)
+        b = float_of_double(state, old_b, &widened);
+    if (!a || !b || !widened)
+        return false;
+    use_count_increment(state, a), use_count_increment(state, b);
+    use_count_decrement(state, old_a), use_count_decrement(state, old_b);
+    state->f->insns[q].a = a;
+    state->f->insns[q].b = b;
+    return true;
+}
+
+/* q, the magnitude or the negation of an extended float that nothing else reads, is the extension
+   of the float's: a compare or a conversion back then does without the double.  The two
+   instructions trade places. */
+static bool float_sign_narrow(State *state, uint32_t q)
+{
+    vir::Insn &in = state->f->insns[q];
+    vir::Insn &wide = state->f->insns[in.a];
+
+    if (in.type != vir::Type::F64 || wide.op != vir::Op::Fext ||
+        wide.type != vir::Type::F64 || state->use_counts[in.a] != 1)
+        return false;
+    debug_values_forget(state, in.a);
+    wide = vir::Insn{.op = in.op, .type = vir::Type::F32, .a = wide.a};
+    in = vir::Insn{.op = vir::Op::Fext, .type = vir::Type::F64, .a = in.a};
+    return true;
+}
+
+/* q, a division by a power of two, is the product by its reciprocal, which is exact: the same
+   number, rounded and flagged alike, for a fraction of the time.  Not where either is subnormal */
+static bool float_reciprocal_make(State *state, uint32_t q)
+{
+    const uint32_t by = state->f->insns[q].b;
+    const vir::Insn divisor = state->f->insns[by];
+    const vir::Type type = divisor.type;
+    if (divisor.op != vir::Op::Fconst || !state->is_constant(by))
+        return false;
+    uint32_t bits = 23, bias = 127, upper = divisor.b, rest = 0;
+    if (type == vir::Type::F64) {
+        bits = 20;
+        bias = 1023;
+        upper = divisor.c;
+        rest = divisor.b;
+    } else if (type != vir::Type::F32) {
+        return false;
+    }
+    const uint32_t exponent = (upper & 0x7fffffffU) >> bits;
+    /* (2 to the exponent - bias, and its reciprocal's 2 * bias - exponent, neither the first nor
+       the last) */
+    if (rest || (upper & ((1U << bits) - 1)) || !exponent ||
+        exponent >= 2 * bias)
+        return false;
+    upper = (upper & 0x80000000U) | (2 * bias - exponent) << bits;
+    uint64_t reciprocal = upper;
+    if (type == vir::Type::F64)
+        reciprocal <<= 32;
+    const uint32_t made = constant_float(state, type, reciprocal);
+    if (!made)
+        return false;
+    state->f->insns[q].op = vir::Op::Fmul;
+    state->f->insns[q].b = made;
+    return true;
+}
+
 void float_conversion_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
     const vir::Insn &x = state->f->insns[in.a];
 
+    if (in.op == vir::Op::Ftrunc && x.op == vir::Op::Fext &&
+        state->f->insns[state->resolve(x.a)].type == in.type) {
+        *r = state->resolve(x.a);
+        return;
+    }
     if (x.op != vir::Op::Fconst || !state->is_constant(in.a))
         return;
     uint64_t bits = static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c)
@@ -602,6 +719,20 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
     auto offset = static_cast<int64_t>(static_cast<uint64_t>(x.b) |
                                        static_cast<uint64_t>(x.c) << 32);
     return offset >= 0 && static_cast<uint64_t>(offset) <= f->slot[x.a].size;
+}
+
+/* the address of a slot, or what a new-expression allocates */
+bool is_never_null(const State *state, uint32_t v)
+{
+    const vir::Function *f = state->f;
+    if (f->insns[v].op == vir::Op::I2p || f->insns[v].op == vir::Op::P2i)
+        v = state->resolve(f->insns[v].a);
+    const vir::Insn &in = f->insns[v];
+
+    if (vir::op_is_call(in.op) && in.type != vir::Type::Void &&
+        (in.flags & vir::VirInsnFlagCallAllocation))
+        return true;
+    return slot_address_inside(f, v);
 }
 
 /* the values x of type ty (signed or unsigned, by the domain) for which
@@ -1146,6 +1277,33 @@ bool compare_without_step(State *state, uint32_t q)
     return false;
 }
 
+/* the address of a pointer compared, with a constant or another such, is the pointer compared: its
+   address as an integer is a second value that lives beside it (`mov`, then `test`) */
+bool addresses_compare(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const vir::Insn left = f->insns[in.a], right = f->insns[in.b];
+    const uint32_t code = in.flags & 15u;
+    int64_t k = 0;
+    uint32_t to = 0;
+
+    /* (pointers have no signed order) */
+    if (left.op != vir::Op::P2i || in.flags & ~15u || (code > 1 && code < 6))
+        return false;
+    if (right.op == vir::Op::P2i)
+        to = right.a;
+    else if (value_integer_constant(state, in.b, &k))
+        to = constant_integer(state, vir::Type::Ptr, k);
+    if (!to)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, left.a), use_count_increment(state, to);
+    f->insns[q].a = left.a;
+    f->insns[q].b = to;
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1169,6 +1327,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
             static_cast<uint16_t>((in.flags & ~15u) | exchanged_condition[cc]);
         return true;
     }
+    if (addresses_compare(state, q))
+        return true;
     if (in.type == vir::Type::I32 && quotients_compare(state, q, in, cc))
         return true;
     /* a value compared with itself: equal (an integer has no NaN) */
@@ -1179,11 +1339,11 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     }
     /* a stack slot's address is never null (an address inside it, up to one past its end:
-       another addend may wrap to 0) */
+       another addend may wrap to 0), nor is what a new-expression allocates */
     if ((cc == 0 /* eq */ || cc == 1 /* ne */) &&
-        ((slot_address_inside(f, in.a) &&
+        ((is_never_null(state, in.a) &&
           value_integer_constant(state, in.b, &k) && !k) ||
-         (slot_address_inside(f, in.b) &&
+         (is_never_null(state, in.b) &&
           value_integer_constant(state, in.a, &k) && !k))) {
         *r = constant_integer(state, vir::Type::I32, cc == 1);
         return false;
@@ -1934,6 +2094,54 @@ static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
     }
 }
 
+/* a floating-point value whose sign bit is masked off as an integer is its magnitude, as
+   __builtin_fabs is built: the target then keeps it in its register */
+static bool magnitude_simplify(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    int64_t mask = 0;
+
+    if (in.op != vir::Op::Bitcast ||
+        (in.type != vir::Type::F64 && in.type != vir::Type::F32))
+        return false;
+    const vir::Insn &masked = f->insns[in.a];
+    if (masked.op != vir::Op::And || state->use_counts[in.a] != 1 ||
+        !value_integer_constant(state, masked.b, &mask))
+        return false;
+    const vir::Insn &bits = f->insns[masked.a];
+    if (bits.op != vir::Op::Bitcast || f->insns[bits.a].type != in.type)
+        return false;
+    if (in.type == vir::Type::F64) {
+        if (mask != INT64_MAX)
+            return false;
+    } else if (static_cast<uint32_t>(mask) != INT32_MAX) {
+        return false;
+    }
+    const uint32_t x = bits.a;
+    const vir::Insn from = f->insns[x];
+    if (from.op == vir::Op::Fext && from.type == vir::Type::F64 &&
+        state->use_counts[masked.a] == 1) {
+        /* (of a float: its magnitude, in the place of the bits, extended) */
+        const uint32_t narrow = masked.a, wide = in.a;
+        debug_values_forget(state, narrow);
+        use_count_increment(state, state->resolve(from.a));
+        use_count_decrement(state, x);
+        f->insns[narrow] = vir::Insn{.op = vir::Op::Fabs,
+                                     .type = vir::Type::F32,
+                                     .a = state->resolve(from.a)};
+        use_count_increment(state, narrow);
+        use_count_decrement(state, wide);
+        f->insns[q] =
+            vir::Insn{.op = vir::Op::Fext, .type = vir::Type::F64, .a = narrow};
+        return true;
+    }
+    use_count_decrement(state, in.a);
+    use_count_increment(state, x);
+    f->insns[q] = vir::Insn{.op = vir::Op::Fabs, .type = in.type, .a = x};
+    return true;
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *state, uint32_t q, uint32_t *r)
 {
@@ -2002,7 +2210,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Bitcast:
     case vir::Op::Vextract:
     case vir::Op::Vinsert:
-        rewritten = lanes_simplify(state, q, r);
+        rewritten = magnitude_simplify(state, q) || lanes_simplify(state, q, r);
         break;
     case vir::Op::X86:
         rewritten = mask_choice_simplify(state, q, r);
@@ -2101,6 +2309,14 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Fdiv:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_arithmetic_fold(state, in, r);
+        if (*r == q && in.op == vir::Op::Fdiv)
+            rewritten = float_reciprocal_make(state, q);
+        break;
+    case vir::Op::Fcmp:
+        if (!(f->flags & vir::VirFunctionFlagFenv))
+            float_compare_fold(state, in, r);
+        if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))
+            rewritten = float_compare_narrow(state, q);
         break;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
@@ -2110,6 +2326,11 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::
         Fneg: /* (exact: no rounding, nothing raised, so under fenv too) */
         float_negation_fold(state, in, r);
+        if (*r == q)
+            rewritten = float_sign_narrow(state, q);
+        break;
+    case vir::Op::Fabs:
+        rewritten = float_sign_narrow(state, q);
         break;
     case vir::Op::Add:
     case vir::Op::Sub:

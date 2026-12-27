@@ -18,7 +18,7 @@
  *
  * The merged store stands where the last of them was: nothing between them may read or write their
  * bytes (accessed-bytes.h), and an instruction that touches memory in another way ends the run.
- * Constants of 8 bytes that x86-64 has no immediate for take a register, so two stores are not
+ * Constants of 8 bytes that x86-64 has no immediate for take a register, so outside a loop two stores are not
  * worth it, three are, and two into a private slot; sixteen bytes of constants are a vector on x86-64 alone (`vconst`), two of
  * eight when one of them needs a register anyway.
  *
@@ -151,8 +151,9 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
             bits &= (uint64_t{1} << (run[i].bytes.size * 8)) - 1;
         whole |= bits << ((run[i].bytes.offset - low.offset) * 8);
     }
-    /* (what reads a private slot reads all of it, and would wait for both) */
-    return n >= 3 || low.is_private ||
+    /* (what reads a private slot reads all of it, and would wait for both; in a loop the number is
+       made once in front of it: hoist-loop-constants) */
+    return n >= 3 || low.is_private || loop_first[at_block] ||
            fits_immediate(static_cast<int64_t>(whole));
 }
 

@@ -1,0 +1,72 @@
+; PASSES: canon,rotate-loops
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 3
+; the counter and the sum have a value up to the branch that ends the loop
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  br b1(0, 0)
+b1(v2:i32, v3:i32):
+  dbg 1 = v2
+  dbg 2 = v3
+  v4:i32 = icmp.sge v3, v1
+  brif v4, b3, b2
+b2:
+  v7:i32 = mul v3, v3
+  v8:i32 = add v2, v7
+  dbg 1 = v8
+  v9:i32 = add v3, 1
+  dbg 2 = v9
+  br b1(v8, v9)
+b3:
+  v10:i64 = ext.4u v2
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  dbg 1 = 0:i32
+  dbg 2 = 0:i32
+  v2:i32 = icmp.sle v1, 0
+  brif v2, b1, b2
+b1:
+  br b6(0)
+b2:
+  br b3(0, 0)
+b3(v3:i32, v4:i32):
+  dbg 1 = v4
+  dbg 2 = v3
+  v5:i32 = mul v3, v3
+  v6:i32 = add v4, v5
+  dbg 1 = v6
+  v7:i32 = add v3, 1
+  dbg 2 = v7
+  dbg 1 = v6
+  dbg 2 = v7
+  v8:i32 = icmp.sge v7, v1
+  dbg 1 = v6
+  dbg 2 = v7
+  brif v8, b5, b4
+b4:
+  br b3(v7, v6)
+b5:
+  br b6(v6)
+b6(v9:i32):
+  dbg 1 = v9
+  dbg 2 = none
+  v10:i64 = ext.4u v9
+  ret v10
+}
+; pass rotate-loops @f: changed, 22 instructions

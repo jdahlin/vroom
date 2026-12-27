@@ -11,14 +11,6 @@ namespace codegen
 
 constexpr auto X_ZERO_SCAN = 24;
 
-/* a loop's alignment: text, but no instruction */
-static bool x64_record_is_alignment(const CodegenContext *e, const Record *i)
-{
-    return i->opcode == X64OpRaw && i->shift != X64RawUser &&
-           i->reference == sizeof x64_loop_alignment - 1 &&
-           !memcmp(e->raw.p + i->offset, x64_loop_alignment, i->reference);
-}
-
 /* the flags are dead after record k: the next record to touch them writes them, with no read
  * before it, within X_ZERO_SCAN records; a label and a loop's alignment are passed (the path that
  * falls through is the one that counts).  A jump and a return leave the block, where the flags are
@@ -32,7 +24,7 @@ static bool x64_zero_flags_dead(const CodegenContext *e, uint32_t k)
         const Record *i = &x->records[j];
         RecordEffects f;
 
-        if (i->opcode == X64OpLabel || x64_record_is_alignment(e, i))
+        if (i->opcode == X64OpLabel || x64_record_is_loop_alignment(e, i))
             continue;
         if (i->opcode == X64OpJmp || i->opcode == X64OpReturn)
             return true;

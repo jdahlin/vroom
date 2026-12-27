@@ -2314,6 +2314,9 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         b.musttail_next();
     } else {
         before_call(may_throw, b);
+        /* (one that does not throw returns null instead) */
+        if (e.is_omissible_allocation() && (may_throw || !has_result))
+            b.allocation_next();
     }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};

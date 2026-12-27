@@ -17,8 +17,8 @@
  *
  * keep, never: a counter that is a number alone stays one of 32 bits
  * WITHOUT: number: movslq
- * keep, todo: a search returns its counter
- * TEXT: search: \tmovslq\t%e
+ * a search that returns its counter reads the low half too (widen-counters)
+ * NO-TEXT: search: movslq
  */
 extern "C" {
 void sum(int *p, const int *q, int n)

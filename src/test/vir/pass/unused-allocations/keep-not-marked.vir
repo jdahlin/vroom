@@ -1,0 +1,33 @@
+; PASSES: canon,unused-allocations
+; CHANGES: no
+; a call of ::operator new that the program writes is made
+vir 1
+target x86_64-linux
+extern @_Znwm
+extern @_ZdlPv
+sig %m = (int) -> int
+sig %d = (int) -> none
+sig %f = (int, int) -> int
+func @f %f{
+b0:
+  v0:i64 = call @_Znwm %m (16:i64)
+  v1:ptr = i2p v0
+  call @_ZdlPv %d (v1)
+  ret 0:i64
+}
+; ---
+vir 1
+target x86_64-linux
+extern @_Znwm
+extern @_ZdlPv
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = (int, int) -> int
+
+func @f %s2 {
+b0:
+  v0:i64 = call @_Znwm %s0 (16:i64)
+  v1:ptr = i2p v0
+  call @_ZdlPv %s1 (v1)
+  ret 0:i64
+}

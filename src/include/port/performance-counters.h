@@ -17,7 +17,7 @@ namespace port
 {
 
 struct Perf {
-    uint64_t ins, cyc;
+    uint64_t ins = 0, cyc = 0;
     /* Linux: the nanoseconds the thread's counters were enabled, and those
        they counted in.  The kernel shares a CPU's counters between their
        users; over an interval in which `running` advanced less than

@@ -399,6 +399,8 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     x64_two_address_convert(e);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_zero_idioms(e);
+    if (e->unit->options->opt >= 1)
+        x64_loops_align(e);
     x64_allocated_registers_save(e);
     b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
