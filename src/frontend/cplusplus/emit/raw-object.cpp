@@ -34,6 +34,17 @@ static bool is_character_type(FundamentalType f)
  * else, with `bytes` to be dropped.
  */
 /* an integer or enumeration type */
+/* the bits of an x87 long double (ten bytes of its sixteen) or a binary128 */
+static void store_extended(common::F128U q, bool x87, uint8_t *bytes)
+{
+    if (x87) {
+        common::softfloat_to_x87(q, bytes);
+        return;
+    }
+    for (uint32_t i = 0; i < 16; i++)
+        bytes[i] = static_cast<uint8_t>(q >> (8 * i));
+}
+
 static bool integral_type(const Type &r)
 {
     return r.kind == Type::Kind::Enumeration ||
@@ -268,26 +279,18 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                          r.fundamental == FundamentalType::Bfloat16 ||
                          r.fundamental == FundamentalType::LongDouble ||
                          r.fundamental == FundamentalType::Float128);
-        /* a long double or __float128 literal that a double does not hold
-           ([lex.fcon]): the bits the lexer made, in the target's format */
-        if (n.kind == SemanticNode::Kind::Constant && size == 16 &&
-            r.kind == Type::Kind::Fundamental &&
-            (r.fundamental == FundamentalType::LongDouble ||
-             r.fundamental == FundamentalType::Float128) &&
-            analysis.floating_literal_at(n.at)) {
-            const LiteralValue &literal = analysis.literal_value(n.at);
-            common::F128U q =
-                (static_cast<common::F128U>(literal.wide_bits_high) << 64) |
-                literal.wide_bits_low;
-            if (x86_64 && r.fundamental == FundamentalType::LongDouble) {
-                std::array<uint8_t, 10> x87{};
-                common::softfloat_to_x87(q, x87.data());
-                for (uint32_t i = 0; i < 10; i++)
-                    bytes[base + i] = x87[i];
-            } else {
-                for (uint32_t i = 0; i < 16; i++)
-                    bytes[base + i] = static_cast<uint8_t>(q >> (8 * i));
-            }
+        /* a long double, or a __float128 literal, that a double does not
+           hold ([lex.fcon]): its bits, in the target's format */
+        bool extended = r.kind == Type::Kind::Fundamental && size == 16 &&
+                        (r.fundamental == FundamentalType::LongDouble ||
+                         r.fundamental == FundamentalType::Float128);
+        common::UInt128 wide = 0;
+        if (extended && evaluator.long_double_constant(index, wide, manifest)) {
+            if (common::softfloat_is_nan(wide))
+                return false;
+            store_extended(
+                wide, x86_64 && r.fundamental == FundamentalType::LongDouble,
+                &bytes[base]);
             return true;
         }
         if (n.kind == SemanticNode::Kind::Constant || (!integral && !floating))
@@ -347,15 +350,9 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             common::F128U q = common::softfloat_of_double(d);
             if (common::softfloat_is_nan(q))
                 return false;
-            if (x86_64 && r.fundamental == FundamentalType::LongDouble) {
-                std::array<uint8_t, 10> x87{};
-                common::softfloat_to_x87(q, x87.data());
-                for (uint32_t i = 0; i < 10; i++)
-                    bytes[base + i] = x87[i];
-            } else {
-                for (uint32_t i = 0; i < 16; i++)
-                    bytes[base + i] = static_cast<uint8_t>(q >> (8 * i));
-            }
+            store_extended(
+                q, x86_64 && r.fundamental == FundamentalType::LongDouble,
+                &bytes[base]);
             return true;
         }
     }

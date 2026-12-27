@@ -259,7 +259,8 @@ Constness opaque_access(Trace &evaluation_trace, const State &state,
 bool is_value(const ConstantValue &v)
 {
     return v.kind == ConstantValue::Kind::Integer ||
-           v.kind == ConstantValue::Kind::Floating;
+           v.kind == ConstantValue::Kind::Floating ||
+           v.kind == ConstantValue::Kind::LongDouble;
 }
 
 /* the end of a scope ([basic.stc.auto]/1): its objects and their elements
@@ -520,6 +521,169 @@ FundamentalType SemanticAnalysis::evaluated_type(QualifiedType t) const
     return f;
 }
 
+/* [basic.fundamental]/12: a value of type long double as binary128: a double
+   when one holds it (Kind::Floating), else its bits (Kind::LongDouble) */
+common::UInt128 long_double_bits(const ConstantValue &v)
+{
+    if (v.kind == ConstantValue::Kind::LongDouble)
+        return v.integer;
+    return common::softfloat_of_double(v.floating);
+}
+
+ConstantValue long_double_value(common::UInt128 bits)
+{
+    ConstantValue r;
+    double d = common::softfloat_to_double(bits);
+    if (common::softfloat_of_double(d) == bits) {
+        r.kind = ConstantValue::Kind::Floating;
+        r.floating = d;
+        return r;
+    }
+    r.kind = ConstantValue::Kind::LongDouble;
+    r.integer = bits;
+    return r;
+}
+
+/* [conv.double], [conv.fpint], [conv.integral], [conv.bool] from a long
+   double that no double holds, or of an integer to long double; from != to
+   unless both are long double */
+Constness SemanticAnalysis::evaluate_long_double_conversion(
+    ConstantValue &v, FundamentalType from, FundamentalType to)
+{
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    bool to_nearest =
+        floating_pragma_here() == SourceFiles::FloatingRoundingMode::Default;
+    if (to == FundamentalType::LongDouble &&
+        v.kind == ConstantValue::Kind::Integer) {
+        auto integer = static_cast<common::Int128>(v.integer);
+        if (!wide_integer(from))
+            integer = integer_value(b, from, kept_of(from, v));
+        common::UInt128 exact = common::softfloat_of_integer_with_precision(
+            integer, from != FundamentalType::UnsignedInt128, 112);
+        common::UInt128 rounded = common::softfloat_of_integer_with_precision(
+            integer, from != FundamentalType::UnsignedInt128,
+            b.long_double_fraction_bits);
+        /* (an inexact one depends on the rounding mode) */
+        if (!to_nearest &&
+            (rounded != exact ||
+             common::softfloat_to_integer_wrapping(exact) != integer))
+            return CONST_UNKNOWN;
+        v = long_double_value(rounded);
+        return Constness::Constant;
+    }
+    if (from != FundamentalType::LongDouble ||
+        v.kind != ConstantValue::Kind::LongDouble)
+        return CONST_UNKNOWN;
+    if (to == FundamentalType::LongDouble)
+        return Constness::Constant;
+    common::UInt128 bits = v.integer;
+    if (to == FundamentalType::Bool) {
+        /* (a double holds zero) */
+        v = value_of(to, 1);
+        return Constness::Constant;
+    }
+    if (to == FundamentalType::Double || to == FundamentalType::Float) {
+        if (!to_nearest)
+            return CONST_UNKNOWN;
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::Floating;
+        v.floating = common::softfloat_to_double(bits);
+        if (to == FundamentalType::Float)
+            v.floating = static_cast<double>(common::softfloat_to_float(bits));
+        return Constness::Constant;
+    }
+    if (!fundamental_type_is_integral(to))
+        return CONST_UNKNOWN;
+    /* [conv.fpint]/1: truncated, undefined if to cannot represent that */
+    common::Int128 truncated = common::softfloat_to_integer_wrapping(bits);
+    uint32_t exponent = static_cast<uint32_t>(bits >> 112) & 0x7fff;
+    if (exponent >= 16383 + 127) {
+        if (wide_integer(to))
+            return CONST_UNKNOWN;
+        return CONST_NOT_CONSTANT_RULE;
+    }
+    if (!integer_holds(b, to, truncated))
+        return CONST_NOT_CONSTANT_RULE;
+    v = ConstantValue();
+    v.kind = ConstantValue::Kind::Integer;
+    v.integer = static_cast<common::UInt128>(truncated);
+    if (!wide_integer(to))
+        v = value_of(to, integer_wrap(b, to, v.integer));
+    return Constness::Constant;
+}
+
+/* [expr.mul], [expr.add], [expr.rel] and [expr.eq] on long double operands
+   wider than double, rounded to the target's format */
+Constness SemanticAnalysis::evaluate_long_double_binary(uint8_t op,
+                                                        FundamentalType result,
+                                                        const ConstantValue &x,
+                                                        const ConstantValue &y,
+                                                        ConstantValue &out)
+{
+    auto o = static_cast<PreprocessingOpOrPunc>(op);
+    common::UInt128 p = long_double_bits(x), q = long_double_bits(y);
+    common::Comparison comparison{};
+    if (comparison_of(o, comparison)) {
+        out = value_of(result, common::float_compare(comparison, p, q));
+        return Constness::Constant;
+    }
+    using Mode = SourceFiles::FloatingRoundingMode;
+    if (floating_pragma_here() != Mode::Default &&
+        floating_pragma_here() != Mode::Tonearest)
+        return CONST_UNKNOWN;
+    common::FloatFormat format = common::FloatFormat::Binary128;
+    if (tokens.files.behavior.long_double_fraction_bits == 63)
+        format = common::FloatFormat::X87Extended;
+    common::FloatResult r =
+        common::float_operate(float_operation_of(o), format,
+                              common::FloatRounding::NearestEven, p, q);
+    if (!r.folded)
+        return CONST_UNKNOWN;
+    /* [expr.pre]/4, as fold_binary's */
+    if ((o == PreprocessingOpOrPunc::Slash &&
+         !common::softfloat_is_nonzero(q)) ||
+        common::softfloat_is_nan(r.value))
+        return CONST_NOT_CONSTANT;
+    out = long_double_value(r.value);
+    return Constness::Constant;
+}
+
+/* a long double constant that no double holds as a tree of ones that do,
+   the sum of its leading and trailing bits: exact at compile and at run
+   time; none for one outside double's range */
+SemanticIndex SemanticAnalysis::long_double_tree(QualifiedType t,
+                                                 const ConstantValue &v,
+                                                 TokenIndex at)
+{
+    ExpressionMeaning m;
+    m.type = QualifiedType::make(t.unqualified(), cv_none);
+    m.category = ValueCategory::Prvalue;
+    SemanticIndex sum = {};
+    common::UInt128 rest = v.integer;
+    /* (113 bits are three doubles' at the most) */
+    for (int i = 0; i < 3 && common::softfloat_is_nonzero(rest); i++) {
+        double part = common::softfloat_to_double(rest);
+        if (!isnormal(part))
+            return {};
+        rest =
+            common::softfloat_subtract(rest, common::softfloat_of_double(part));
+        m.evaluation = Constness::Constant;
+        m.value = floating_kept(part);
+        SemanticIndex term =
+            expression_node(SemanticNode::Kind::Constant, m, at);
+        m.evaluation = Constness::Unknown;
+        if (sum)
+            sum = expression_node(
+                SemanticNode::Kind::Binary, m, at, sum, term,
+                static_cast<uint8_t>(PreprocessingOpOrPunc::Plus));
+        else
+            sum = term;
+    }
+    if (common::softfloat_is_nonzero(rest))
+        return {};
+    return sum;
+}
+
 uint64_t SemanticAnalysis::kept_of(FundamentalType t,
                                    const ConstantValue &v) const
 {
@@ -638,6 +802,7 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
     if (f == FundamentalType::LongDouble) {
         /* (x87's padding bytes, past its 10, give no value) */
         uint32_t value_bytes = 0;
+        /* (a wider value than a double is not encoded here) */
         if (v.kind != ConstantValue::Kind::Floating ||
             !long_double_encode(fraction_bits, v.floating, bits, value_bytes) ||
             value_bytes > size)
@@ -823,6 +988,11 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
 void SemanticAnalysis::evaluated_meaning(ExpressionMeaning &m,
                                          const ConstantValue &v)
 {
+    /* (a long double that no double holds: value is 64 bits) */
+    if (v.kind == ConstantValue::Kind::LongDouble) {
+        m.evaluation = Constness::Unknown;
+        return;
+    }
     m.evaluation = Constness::Constant;
     m.value = kept_of(evaluated_type(m.type), v);
 }
@@ -845,6 +1015,11 @@ Constness SemanticAnalysis::evaluate_conversion(ConstantValue &v,
 {
     if (from == FundamentalType::None || to == FundamentalType::None)
         return CONST_UNKNOWN;
+    if (v.kind == ConstantValue::Kind::LongDouble ||
+        (to == FundamentalType::LongDouble &&
+         fundamental_type_is_integral(from) &&
+         tokens.files.behavior.long_double_fraction_bits != 52))
+        return evaluate_long_double_conversion(v, from, to);
     if (wide_integer(from) || wide_integer(to)) {
         /* [conv.integral]/2, /3: the value modulo 2^N; /1 for bool (a
            floating operand is not evaluated) */
@@ -894,6 +1069,9 @@ Constness SemanticAnalysis::evaluate_binary(uint8_t op, FundamentalType t,
 {
     if (wide_integer(t))
         return evaluate_wide_binary(op, t, right, result, x, y, out);
+    if (t == FundamentalType::LongDouble &&
+        tokens.files.behavior.long_double_fraction_bits != 52)
+        return evaluate_long_double_binary(op, result, x, y, out);
     uint64_t value = 0;
     Constness c = fold_binary(tokens.files.behavior, floating_pragma_here(),
                               static_cast<PreprocessingOpOrPunc>(op), t, right,
@@ -1161,6 +1339,19 @@ Constness SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
     return evaluate_variable(t, init, semantics[init].at, result, variable);
 }
 
+bool SemanticAnalysis::long_double_constant(SemanticIndex n,
+                                            common::UInt128 &bits,
+                                            bool manifest)
+{
+    ConstantValue v;
+    if (evaluate_value(n, v, manifest) != Constness::Constant ||
+        (v.kind != ConstantValue::Kind::Floating &&
+         v.kind != ConstantValue::Kind::LongDouble))
+        return false;
+    bits = long_double_bits(v);
+    return true;
+}
+
 bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits,
                                          bool manifest)
 {
@@ -1219,12 +1410,11 @@ Constness SemanticAnalysis::evaluate_value(SemanticIndex node, ConstantValue &v,
     /* (an immediate invocation of a function returning void has none;
        a prvalue of type std::nullptr_t has only the null pointer value) */
     if (c == Constness::Constant && !is_value(v) &&
-        v.kind != ConstantValue::Kind::LongDouble &&
         fundamental_of(semantics[node].type) != FundamentalType::Void &&
         fundamental_of(semantics[node].type) != FundamentalType::StdNullptrT)
         c = Constness::Unknown;
     /* a 128-bit value that expression_meaning's 64 bits do not hold */
-    if (c == Constness::Constant && v.kind != ConstantValue::Kind::LongDouble &&
+    if (c == Constness::Constant &&
         !value_kept_exactly(semantics[node].type, v))
         c = Constness::Unknown;
     return c;
@@ -1348,15 +1538,22 @@ common::UInt128 SemanticAnalysis::wide_variable_value(EntityIndex e) const
 
 bool SemanticAnalysis::keep_wide_value(EntityIndex e, SemanticIndex node)
 {
-    if (!node || !wide_integer(evaluated_type(entity_table[e].type)))
+    FundamentalType t = evaluated_type(entity_table[e].type);
+    if (!node || (!wide_integer(t) && t != FundamentalType::LongDouble))
         return false;
     ConstantEvaluation state;
     evaluation_trace.forget_refusal();
     ConstantValue v;
-    if (evaluate_node(state, node, v) != Constness::Constant ||
-        state.heap_live || v.kind != ConstantValue::Kind::Integer ||
-        value_kept_exactly(entity_table[e].type, v))
+    if (evaluate_node(state, node, v) != Constness::Constant || state.heap_live)
         return false;
+    /* (a long double that a double holds is kept as one) */
+    if (t == FundamentalType::LongDouble) {
+        if (v.kind != ConstantValue::Kind::LongDouble)
+            return false;
+    } else if (v.kind != ConstantValue::Kind::Integer ||
+               value_kept_exactly(entity_table[e].type, v)) {
+        return false;
+    }
     WideVariable w;
     w.entity = e;
     w.value = v.integer;
@@ -4336,6 +4533,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         if (e.wide_value) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::Integer;
+            if (!wide_integer(evaluated_type(e.type)))
+                v.kind = ConstantValue::Kind::LongDouble;
             v.integer = wide_variable_value(x.entity_a());
             return Constness::Constant;
         }
@@ -7775,6 +7974,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             v.integer = static_cast<common::UInt128>(r);
             return Constness::Constant;
         }
+        if (v.kind == ConstantValue::Kind::LongDouble) {
+            if (x.operator_token() == PreprocessingOpOrPunc::Minus)
+                v.integer ^= static_cast<common::UInt128>(1) << 127;
+            else if (x.operator_token() != PreprocessingOpOrPunc::Plus)
+                return CONST_UNKNOWN;
+            return Constness::Constant;
+        }
         uint64_t value = 0;
         c = fold_unary(tokens.files.behavior, x.operator_token(), operand,
                        kept_of(operand, v), value);
@@ -8896,15 +9102,18 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             return Constness::Constant;
         }
         /* [lex.fcon]: a long double or __float128 literal that a double
-           does not hold (3.14159265358979323846L): the analysis keeps no
-           value, the evaluator no arithmetic on one; the value is only
-           copied (a constexpr variable's initialization), and anything
-           that reads it answers unknown */
+           does not hold (3.14159265358979323846L): the lexer's bits */
         FundamentalType wide = fundamental_of(x.type);
         if (wide == FundamentalType::LongDouble ||
             wide == FundamentalType::Float128) {
+            if (!floating_literal_at(x.at))
+                return CONST_UNKNOWN;
+            const LiteralValue &literal = literal_value(x.at);
             v = ConstantValue();
             v.kind = ConstantValue::Kind::LongDouble;
+            v.integer =
+                (static_cast<common::UInt128>(literal.wide_bits_high) << 64) |
+                literal.wide_bits_low;
             return Constness::Constant;
         }
         return CONST_UNKNOWN;
@@ -11507,6 +11716,8 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
     /* [ext:clang_atomic] an _Atomic(T) object holds its T value as data */
     if (type_table[t.unqualified()].kind == Type::Kind::Atomic)
         return value_tree(state, type_table[t.unqualified()].operand, v, at);
+    if (v.kind == ConstantValue::Kind::LongDouble)
+        return long_double_tree(t, v, at);
     if (is_value(v)) {
         FundamentalType f = evaluated_type(t);
         if (f == FundamentalType::None)

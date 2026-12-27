@@ -151,6 +151,7 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         return Constness::Unknown;
     (void)last;
     bool single = true;
+    bool wide = false, wider_type = false;
     for (uint32_t i = 0; i < operands; i++) {
         Constness c = evaluate_node(state, items[first + i], x[i]);
         if (c != Constness::Constant)
@@ -161,14 +162,34 @@ Constness SemanticAnalysis::evaluate_floating_classification(
             return Constness::Unknown;
         if (!is_single(f))
             single = false;
+        if (f == FundamentalType::LongDouble &&
+            tokens.files.behavior.long_double_fraction_bits != 52)
+            wider_type = true;
         if (x[i].kind == ConstantValue::Kind::Integer)
             x[i].floating =
                 static_cast<double>(static_cast<common::Int128>(x[i].integer));
+        else if (x[i].kind == ConstantValue::Kind::LongDouble)
+            wide = true;
         else if (x[i].kind != ConstantValue::Kind::Floating)
             return Constness::Unknown;
     }
+    if (wide) {
+        /* a long double that no double holds: only its sign is worked on */
+        constexpr common::UInt128 sign = static_cast<common::UInt128>(1) << 127;
+        common::UInt128 bits = long_double_bits(x[0]) & ~sign;
+        auto operation = static_cast<BuiltinFloatOp>(b.which);
+        if (operation == BuiltinFloatOp::Copysign)
+            bits |= long_double_bits(x[1]) & sign;
+        else if (operation != BuiltinFloatOp::Fabs)
+            return Constness::Unknown;
+        v = long_double_value(bits);
+        return Constness::Constant;
+    }
     double a = x[0].floating, c2 = x[1].floating;
     FpClass k = classify_floating_value(a, single);
+    /* (double's subnormal numbers are normal in a wider long double) */
+    if (wider_type && k == FpClass::Subnormal)
+        k = FpClass::Normal;
     bool unordered = isnan(a) || isnan(c2);
     long result = 0;
     switch (static_cast<BuiltinFloatOp>(b.which)) {

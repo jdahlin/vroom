@@ -1662,7 +1662,8 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
     for (auto node : nodes) {
         QualifiedType t = semantics[node].type;
         FundamentalType f = fundamental_of(t);
-        if (!is_pointer(t) &&
+        if (!is_pointer(t) && !scoped_enumeration(t) &&
+            !unscoped_enumeration(t) &&
             (f == FundamentalType::None || f == FundamentalType::Void))
             return not_supported_builtin(
                 n, "ext.gnu", called,
@@ -1798,7 +1799,8 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
        not constexpr makes it 0, as clang's evaluation of the operand) */
     if (which == 1 && c == Constness::Constant &&
         (x.kind == ConstantValue::Kind::Integer ||
-         x.kind == ConstantValue::Kind::Floating))
+         x.kind == ConstantValue::Kind::Floating ||
+         x.kind == ConstantValue::Kind::LongDouble))
         c = end_full_expression(state, destructions, c, x);
     state.speculative_objects = outer_objects;
     state.speculative_elements = outer_elements;
@@ -1837,7 +1839,8 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
                     .typeinfo_of)
                 constant_pointer = true;
         } else if (x.kind != ConstantValue::Kind::Integer &&
-                   x.kind != ConstantValue::Kind::Floating) {
+                   x.kind != ConstantValue::Kind::Floating &&
+                   x.kind != ConstantValue::Kind::LongDouble) {
             return Constness::Unknown;
         }
         v = ConstantValue();

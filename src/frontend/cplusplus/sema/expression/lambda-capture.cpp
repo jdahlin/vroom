@@ -720,7 +720,8 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
     const struct Type &variable_type =
         type_table[entity_table[e].type.unqualified()];
     if (entity_table[e].usable != Constness::NotConstant && !forced_odr_use) {
-        if (entity_table[e].usable != Constness::Constant ||
+        if ((entity_table[e].usable != Constness::Constant &&
+             !entity_table[e].wide_value) ||
             (variable_type.kind != Type::Kind::Fundamental &&
              variable_type.kind != Type::Kind::Enumeration)) {
             if (l.default_capture != CaptureDefault::None)

@@ -73,15 +73,13 @@ BUILTIN_FOLD("__builtin_object_size", ObjectSize, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_dynamic_object_size", ObjectSize, VFOLD_BOTH)
 
 /* floating values: the sign operations, the constants, the classes and
-   the comparisons of <math.h>.  The C++ front end has no long double
-   constexpr variable yet, so fabsl and copysignl, which make one of their
-   operands' type, are C only; infl and nanl fold as an operand. */
+   the comparisons of <math.h> */
 BUILTIN_FOLD("__builtin_fabs", Fabs, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_fabsf", Fabs, VFOLD_BOTH)
-BUILTIN_FOLD("__builtin_fabsl", Fabs, VFOLD_C)
+BUILTIN_FOLD("__builtin_fabsl", Fabs, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_copysign", Copysign, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_copysignf", Copysign, VFOLD_BOTH)
-BUILTIN_FOLD("__builtin_copysignl", Copysign, VFOLD_C)
+BUILTIN_FOLD("__builtin_copysignl", Copysign, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_huge_val", HugeVal, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_huge_valf", HugeVal, VFOLD_BOTH)
 BUILTIN_FOLD("__builtin_huge_vall", HugeVal, VFOLD_BOTH)

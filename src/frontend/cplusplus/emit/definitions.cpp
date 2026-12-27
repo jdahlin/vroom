@@ -1341,7 +1341,9 @@ bool CEmitter::variable_definition(EntityIndex e)
                     "at run time",
                     at);
     }
-    if (x.wide_value) {
+    /* (a long double's is the raw data below, in the target's format) */
+    if (x.wide_value && analysis.type_table[x.type.unqualified()].fundamental !=
+                            FundamentalType::LongDouble) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
         common::UInt128 value = analysis.wide_variable_value(e);

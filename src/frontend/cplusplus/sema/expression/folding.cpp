@@ -73,6 +73,8 @@ bool integer_operation_of(PreprocessingOpOrPunc op,
     }
 }
 
+} // namespace
+
 /* [expr.rel], [expr.eq] */
 bool comparison_of(PreprocessingOpOrPunc op, common::Comparison &comparison)
 {
@@ -100,6 +102,9 @@ bool comparison_of(PreprocessingOpOrPunc op, common::Comparison &comparison)
     }
 }
 
+namespace
+{
+
 common::FloatFormat float_format(FundamentalType t)
 {
     if (t == FundamentalType::Float)
@@ -110,6 +115,8 @@ common::FloatFormat float_format(FundamentalType t)
         return common::FloatFormat::BFloat16;
     return common::FloatFormat::Binary64;
 }
+
+} // namespace
 
 /* [expr.mul], [expr.add]: a floating-point operator, + - * / */
 common::FloatOperation float_operation_of(PreprocessingOpOrPunc op)
@@ -125,6 +132,9 @@ common::FloatOperation float_operation_of(PreprocessingOpOrPunc op)
         return common::FloatOperation::Divide;
     }
 }
+
+namespace
+{
 
 /* the types folded as floating-point: Clang's __bf16 reaches
    here only as a vector's lanes */

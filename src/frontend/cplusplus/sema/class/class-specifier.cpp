@@ -5362,7 +5362,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             value.node = data;
     } else if (value.evaluation == Constness::Unknown && value.node &&
                keep_wide_value(e, value.node)) {
-        /* (a 128-bit value: the evaluator's, the initializer as written) */
+        /* (a 128-bit value or a long double's: the evaluator's, the
+           initializer as written) */
         wide = true;
     } else if (value.evaluation == Constness::Unknown && value.node) {
         ConstantValue v;

@@ -2028,16 +2028,17 @@ struct DeclaredName {
 struct ConstantValue {
     /* [expr.const]/11: the value a constant expression's evaluation gives, as
        the evaluator of the semantic tree (expression/constant-evaluation.cpp)
-       computes it.  Only integer and double are filled today; the other kinds
+       computes it.  Only the arithmetic kinds are filled today; the other kinds
        are the shapes [basic.types] objects have, which the evaluator answers
        unsupported ([expr.const]) for until it models them. */
     enum class Kind : uint8_t {
         None,
         /* [basic.fundamental]/11, up to 128 bits */
         Integer,
-        /* [basic.fundamental]/12: float and double as binary64; long double
-           as binary128 (softfloat.h), not filled yet */
+        /* [basic.fundamental]/12: float and double as binary64, and a long
+           double that a binary64 holds */
         Floating,
+        /* another long double, as binary128 (softfloat.h): in integer */
         LongDouble,
         /* [basic.compound]/3: a null pointer value, or an object's address
            and an offset in it: designator is the entity, offset bytes */
@@ -2109,6 +2110,12 @@ uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
 /* the same as the evaluator keeps it: all the bits of a 128-bit type */
 common::UInt128 evaluated_integer(const ImplementationDefinedBehavior &behavior,
                                   FundamentalType t, common::UInt128 v);
+/* a value of type long double as binary128, and the value of those bits
+   (Kind::Floating if a double holds them) */
+common::UInt128 long_double_bits(const ConstantValue &v);
+ConstantValue long_double_value(common::UInt128 bits);
+bool comparison_of(PreprocessingOpOrPunc op, common::Comparison &comparison);
+common::FloatOperation float_operation_of(PreprocessingOpOrPunc op);
 /* whether the integer type t can represent v */
 bool integer_holds(const ImplementationDefinedBehavior &behavior,
                    FundamentalType t, common::Int128 v);
@@ -3426,6 +3433,9 @@ class SemanticAnalysis
     /* ... of constant data, a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits, bool manifest);
+    /* n's value of type long double as binary128 */
+    bool long_double_constant(SemanticIndex n, common::UInt128 &bits,
+                              bool manifest);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructor_deleted(EntityIndex c) const;
@@ -7475,6 +7485,15 @@ class SemanticAnalysis
     /* the arithmetic type the evaluator computes in for t (none: one it has
        no rules for); a conversion and a binary operator on values */
     FundamentalType evaluated_type(QualifiedType t) const;
+    Constness evaluate_long_double_conversion(ConstantValue &v,
+                                              FundamentalType from,
+                                              FundamentalType to);
+    Constness evaluate_long_double_binary(uint8_t op, FundamentalType result,
+                                          const ConstantValue &x,
+                                          const ConstantValue &y,
+                                          ConstantValue &out);
+    SemanticIndex long_double_tree(QualifiedType t, const ConstantValue &v,
+                                   TokenIndex at);
     Constness evaluate_conversion(ConstantValue &v, FundamentalType from,
                                   FundamentalType to);
     Constness evaluate_binary(uint8_t op, FundamentalType t,

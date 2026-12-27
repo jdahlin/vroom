@@ -4580,6 +4580,16 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
             n, "expr.const",
             "an immediate call that is not a prvalue of fundamental type");
     evaluated_meaning(m, v);
+    if (v.kind == ConstantValue::Kind::LongDouble) {
+        SemanticIndex value = long_double_tree(m.type, v, n.first_token());
+        if (!value)
+            return not_supported_because(
+                n, "expr.const",
+                "an immediate call whose long double value is outside the "
+                "range of double");
+        m.node = value;
+        return AnalysisResult::WellFormed;
+    }
     m.node = semantics.with(m.node, [&](SemanticNode &changed) {
         changed.evaluation = m.evaluation;
     });
