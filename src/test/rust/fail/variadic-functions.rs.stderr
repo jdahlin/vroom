@@ -1,0 +1,21 @@
+variadic-functions.rs:5:19: error: `...` is not supported for non-extern functions
+    5 | unsafe fn of_rust(_: ...) {}
+      |                   ^
+variadic-functions.rs:6:38: error: `...` is not supported for `extern "Rust"` functions
+    6 | unsafe extern "Rust" fn said_of_rust(_: ...) {}
+      |                                      ^
+variadic-functions.rs:7:28: error: functions cannot be both `async` and C-variadic
+    7 | async unsafe extern "C" fn waits(_: ...) {}
+      |                            ^
+variadic-functions.rs:11:30: error: `...` is not supported for non-extern functions
+   11 |     unsafe fn of_rust(&self, _: ...) {}
+      |                              ^
+variadic-functions.rs:15:8: error: C-variadic functions with the "Rust" calling convention are not supported [E0045]
+   15 |     fn declared(a: u8, ...);
+      |        ^
+variadic-functions.rs:18:15: error: C-variadic functions with the "Rust" calling convention are not supported [E0045]
+   18 | fn pointed(_: fn(u8, ...)) {}
+      |               ^
+variadic-functions.rs:8:28: error: c-variadic const function definitions are unstable [E0658]
+    8 | const unsafe extern "C" fn constant(_: ...) {}
+      |                            ^

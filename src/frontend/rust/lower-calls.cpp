@@ -500,10 +500,18 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         release_arguments(since, e->callee, arguments, made);
         return made;
     }
-    SignatureTypes signature = program.lowered_signature(e->callee);
-    return call(b.symbol_address(crate.function_symbol(e->callee)),
-                signature.parameters, signature.result, arguments.data(), into,
-                &unnamed, false);
+    return call_variadic(e->callee, arguments.data(), unnamed, into);
+}
+
+/* f(a, ..) of a function with `...`, the arguments for which are `unnamed` */
+Value FunctionLowering::call_variadic(Type *callee, const Value *arguments,
+                                      const OwnedArray<Expression *> &unnamed,
+                                      Value into)
+{
+    const SignatureTypes signature = program.lowered_signature(callee);
+    return call(b.symbol_address(crate.called_symbol(callee)),
+                signature.parameters, signature.result, arguments, into,
+                &unnamed, callee->function->may_unwind());
 }
 
 Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
@@ -543,10 +551,19 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
             arguments.push_back(v);
         }
     }
-    evaluate_arguments(*e, e->items, arguments);
+    const Function &f = *e->callee->function;
+    const uint32_t named = std::min(e->items.count, f.parameters.count - 1);
+    evaluate_arguments(*e, {.items = e->items.items, .count = named},
+                       arguments);
     consume(first);
     calling = e->at;
     end_before(e);
+    if (f.is_variadic) {
+        OwnedArray<Expression *> unnamed;
+        for (uint32_t i = named; i < e->items.count; i++)
+            unnamed.push_back(e->items[i]);
+        return call_variadic(e->callee, arguments.data(), unnamed, into);
+    }
     const Value made = call_function(e->callee, arguments.data(), into);
     release_arguments(since, e->callee, arguments, made);
     return made;
@@ -1029,6 +1046,25 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return catch_unwind(definition, arguments);
     case Intrinsic::TheAllocator:
         return static_address(*unit.allocator);
+    case Intrinsic::StartList:
+        if (!into.id)
+            into = slot_of(t);
+        b.start_list(into);
+        return into;
+    case Intrinsic::NextArgument: {
+        const Scalar s = scalar_of(*t);
+        const uint32_t size = codegen::gen::scalar_size(s);
+        uint8_t kept_in = vir::VirClassInt;
+        if (s == Scalar::F64)
+            kept_in = vir::VirClassF64;
+        const Value at =
+            b.next_argument(arguments[0], {.kind = Passing::Kind::Registers,
+                                           .pieces = 1,
+                                           .classes = {kept_in},
+                                           .size = size,
+                                           .align = size});
+        return load(t, at);
+    }
     case Intrinsic::CallerLocation:
         return location();
     case Intrinsic::ChecksOn:

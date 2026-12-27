@@ -49,6 +49,8 @@ enum class Intrinsic : uint8_t {
     ChecksOn,
     Absolute, /* of a float */
     CallerLocation,
+    StartList,    /* the arguments behind `...` */
+    NextArgument, /* ... the next one */
     CatchUnwind,
     TheAllocator, /* the program's own, &'static A */
     NeedsDrop,

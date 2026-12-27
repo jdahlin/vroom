@@ -251,6 +251,10 @@ TypeSyntax *Parser::type()
                 break;
         }
         expect(TokenKind::RightParenthesis);
+        if (t->convention.is_variadic && !t->convention.is_c)
+            unit.error(t->at, "E0045",
+                       "C-variadic functions with the \"Rust\" calling "
+                       "convention are not supported");
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow)) {
             may_be_never = true;

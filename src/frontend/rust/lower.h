@@ -812,6 +812,8 @@ class FunctionLowering
     Reached field_of(Type *t, const Reached &whole, uint32_t index);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);
+    Value call_variadic(Type *callee, const Value *arguments,
+                        const OwnedArray<Expression *> &unnamed, Value into);
     Value evaluate_method_call(Expression *e, Value into);
     Value rotated(const char *name, Type *definition, const Value *arguments);
     Value absolute(Type *t, Value x);

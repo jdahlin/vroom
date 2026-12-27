@@ -188,7 +188,11 @@ void CrateLowering::add_parameter(Signature &signature, Type *t,
         signature.parameter(scalar_of(*t), is_unnamed);
         return;
     case Form::Memory:
-        signature.parameter(passing_of(t, false), is_unnamed);
+        /* (C's is an array of one, so what is passed is its address) */
+        if (program.is_lang(*t, "va_list"))
+            signature.parameter(Scalar::Ptr, is_unnamed);
+        else
+            signature.parameter(passing_of(t, false), is_unnamed);
         return;
     }
 }
@@ -1552,6 +1556,8 @@ void FunctionLowering::run(const SignatureTypes &signature)
     if (instance->tracked_symbol)
         caller = load_scalar(Scalar::Ptr, received[received.size() - 1]);
     plan_moves(nullptr, f.body);
+    if (f.is_variadic)
+        b.variadic();
     for (uint32_t i = 0; i < f.parameters.count; i++)
         bind_owned(f.parameters[i].pattern, signature.parameters[i],
                    received[i]);

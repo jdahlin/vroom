@@ -333,6 +333,8 @@ class Parser
     void attribute(Attributes &given);
     void skip_library_path();
     void read_later(UnreadBody made);
+    void refuse_rest(const Function &f, Location where, Name convention);
+    void begin_list(Block &into, const Function &f);
     UnreadBody unread(UnreadBody made) const;
     /* parse-delegation.cpp */
     struct Delegates {
@@ -467,6 +469,9 @@ class Parser
     bool is_after_name(uint32_t n) const;
     /* the functions of a `const trait` or an `impl const` */
     bool are_constant = false;
+    /* the "..." behind the `extern` read last, C's if there is none; no name:
+       no `extern` */
+    Name convention_name;
     /* the `reuse` before an impl */
     Location reuses_impl;
     /* a `[const] A` is about the constness of what it is in */

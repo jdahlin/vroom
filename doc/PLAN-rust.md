@@ -380,6 +380,11 @@ block, the first argument, is borrowed as a method's receiver is.  Not refused: 
 that is left out by a `cfg` but could not be there, and an argument of the wrong count
 where a glob makes a function twice.
 
+`unsafe extern "C" fn f(mut ap: ...)` (`c_variadic`): `ap` is a `VaList` made first in
+the body, `next_arg` is the C front end's `va_arg`, and C gets a list's address.  In a
+constant VIR's interpreter has every unnamed argument in memory.  Not refused there:
+reading more arguments than were passed, or one of another type.
+
 `#[eii(name)]` on a function or static (`extern_item_impls`): an item marked with
 `#[name]`, of any crate, is its body or value (`parse-implementable.cpp`,
 `implementable.cpp`).  All crates are compiled together, so a call is of the

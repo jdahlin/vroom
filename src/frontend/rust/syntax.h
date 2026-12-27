@@ -995,6 +995,8 @@ struct Function {
     bool is_c = false;          /* extern "C" */
     bool is_unwinding = false;  /* extern "C-unwind" */
     bool is_variadic = false;
+    /* `ap: ...`: what binds the list, in a function with a body */
+    Pattern *rest = nullptr;
     bool is_final = false;     /* a trait's, which no impl has its own of */
     bool is_internal = false;  /* of the library: known by its name alone */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */

@@ -68,6 +68,8 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "three_way_compare", .is = Intrinsic::ThreeWay},
     {.name = "catch_unwind", .is = Intrinsic::CatchUnwind},
     {.name = "__the_allocator", .is = Intrinsic::TheAllocator},
+    {.name = "__start_list", .is = Intrinsic::StartList},
+    {.name = "va_arg", .is = Intrinsic::NextArgument},
     {.name = "caller_location", .is = Intrinsic::CallerLocation},
     {.name = "ub_checks", .is = Intrinsic::ChecksOn},
     {.name = "overflow_checks", .is = Intrinsic::ChecksOn},
@@ -2103,7 +2105,8 @@ void Parser::function_parameters(Function *f)
             expect(TokenKind::Colon);
         }
         if (take(TokenKind::DotDotDot)) {
-            f->is_variadic = true;
+            f->is_variadic = !is_left_out;
+            f->rest = p.pattern;
             take(TokenKind::Comma);
             break;
         }
@@ -2117,6 +2120,53 @@ void Parser::function_parameters(Function *f)
     f->parameters = unit.pool.list(parameters);
 }
 
+/* reference.items.fn.c-variadic: f, which is not `extern "C"`, or async */
+void Parser::refuse_rest(const Function &f, Location where, Name convention)
+{
+    gate(f.at, "c_variadic", "C-variadic functions are unstable");
+    if (f.coroutine != Coroutine::None)
+        unit.error(f.at, nullptr,
+                   "functions cannot be both `async` and C-variadic");
+    if (!convention)
+        unit.error(where, nullptr,
+                   "`...` is not supported for non-extern functions");
+    else if (!unit.is_named(convention, "C") &&
+             !unit.is_named(convention, "C-unwind") &&
+             !unit.is_named(convention, "sysv64") &&
+             !unit.is_named(convention, "win64") &&
+             !unit.is_named(convention, "efiapi"))
+        unit.error(where, nullptr,
+                   "`...` is not supported for `extern \"%.*s\"` functions",
+                   unit.length_of(convention), unit.text_of(convention));
+}
+
+/* let mut ap: VaList = the arguments behind the named ones */
+void Parser::begin_list(Block &into, const Function &f)
+{
+    static constexpr auto starts =
+        std::to_array<const char *>({"__library", "__start_list"});
+    static constexpr auto list = std::to_array<const char *>({"ffi", "VaList"});
+    const Location at = f.rest->at;
+    auto *annotation = unit.pool.make<TypeSyntax>();
+    annotation->kind = TypeSyntax::Kind::Path;
+    annotation->at = at;
+    annotation->path =
+        library_path(at, {list.data(), list.data() + list.size()});
+    Expression *call = make(Expression::Kind::Call, at);
+    call->left = make(Expression::Kind::Path, at);
+    call->left->path =
+        library_path(at, {starts.data(), starts.data() + starts.size()});
+    OwnedArray<Statement> statements;
+    statements.push_back({.pattern = f.rest,
+                          .annotation = annotation,
+                          .value = call,
+                          .has_semicolon = true,
+                          .at = at});
+    for (const Statement &s : into.statements)
+        statements.push_back(s);
+    into.statements = unit.pool.list(statements);
+}
+
 void Parser::refuse_async(std::string_view what)
 {
     if (are_constant && coroutine_next == Coroutine::Async)
@@ -2126,6 +2176,7 @@ void Parser::refuse_async(std::string_view what)
 /* const, unsafe and extern "..." before `fn` */
 void Parser::function_qualifiers(Function *f)
 {
+    convention_name = {};
     f->is_constant = take(TokenKind::Const);
     coroutine_next = coroutine_word();
     f->is_unsafe = take(TokenKind::Unsafe);
@@ -2139,9 +2190,12 @@ void Parser::function_qualifiers(Function *f)
 /* the "..." behind `extern` */
 Convention Parser::calling_convention()
 {
+    convention_name = unit.intern("C");
     if (!at(TokenKind::String))
         return {.is_c = true};
     std::string_view name = unit.string_of(current);
+    convention_name =
+        unit.intern(unit.pool.text(name.data(), name.size(), "", 0, ""));
     const bool is_unwinding = name.ends_with("-unwind");
     if (is_unwinding)
         name.remove_suffix(strlen("-unwind"));
@@ -2167,6 +2221,7 @@ Function *Parser::function(bool in_block)
     f->module = scope;
     const Contract given = clauses;
     clauses = {};
+    const Name convention = convention_name;
     expect(TokenKind::Fn);
     f->at = current.at;
     f->name = identifier();
@@ -2181,6 +2236,8 @@ Function *Parser::function(bool in_block)
         may_be_never = true;
         f->result = type_in(in_foreign("`extern fn` return types"));
     }
+    if (f->rest && !is_foreign)
+        refuse_rest(*f, f->rest->at, convention);
     if (f->coroutine != Coroutine::None)
         returns_coroutine(f, found);
     f->opaques = unit.pool.list(found);
@@ -2407,6 +2464,10 @@ void Parser::external_items(const ExternalItems &of)
         } else if (of.intrinsics) {
             make_intrinsic(*f);
         } else {
+            if (f->is_variadic && !of.convention.is_c && !of.intrinsics)
+                unit.error(f->at, "E0045",
+                           "C-variadic functions with the \"Rust\" calling "
+                           "convention are not supported");
             f->is_c = of.convention.is_c;
             f->is_unwinding = of.convention.is_unwinding;
             f->link_name = given.symbol_of(f->name);
@@ -3756,6 +3817,7 @@ void Parser::known_item(const Attributes &given)
         return;
     }
     const Location starts = current.at;
+    convention_name = {};
     Visibility visible = visibility();
     const bool is_reused = at_delegation();
     if (is_reused && ahead(1).kind != TokenKind::Impl &&
@@ -3857,6 +3919,9 @@ void Parser::known_item(const Attributes &given)
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
         f->is_constant = is_constant;
+        if (f->rest && is_constant)
+            gate(f->at, "const_c_variadic",
+                 "c-variadic const function definitions are unstable");
         f->implementable = implementable(given, f, nullptr);
         /* (an intrinsic may be C's) */
         if (!given.is_intrinsic) {
@@ -4123,6 +4188,8 @@ void Parser::function_body(Block &into, Function *function,
             statements.push_back(s);
         into.statements = unit.pool.list(statements);
     }
+    if (function && function->rest)
+        begin_list(into, *function);
     if (function && function->coroutine != Coroutine::None)
         coroutine_body(into, *function);
 }

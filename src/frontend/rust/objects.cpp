@@ -374,6 +374,8 @@ void Program::require_dispatched(const Trait &of, Location at)
             own = "has no `self` parameter";
         else if (!f->generics.empty())
             own = "has generic type parameters";
+        else if (f->is_variadic)
+            own = "is C-variadic";
         else if (!f->opaques.empty())
             own = "has an `impl Trait` result";
         else if (names)

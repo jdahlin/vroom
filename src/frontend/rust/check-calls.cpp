@@ -601,7 +601,13 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
     const char *code = "E0061";
     if (e->kind == Expression::Kind::Call && !e->variant && !e->callee)
         code = "E0057";
-    if (e->items.count < wanted || (e->items.count > wanted && !is_variadic))
+    if (e->items.count < wanted && is_variadic)
+        unit.error(e->at, "E0060",
+                   "this function takes at least %u arguments but %u were "
+                   "supplied",
+                   wanted, e->items.count);
+    else if (e->items.count < wanted ||
+             (e->items.count > wanted && !is_variadic))
         unit.error(e->at, code,
                    "this function takes %u arguments but %u were supplied",
                    wanted, e->items.count);
@@ -1145,7 +1151,7 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (e->borrows_mutable && !e->peeled && is_place(e->left))
         require_mutable(e->left, e->left->at, false);
     SignatureTypes signature = program.signature_of(found);
-    check_arguments(e, signature.parameters, 1, false,
+    check_arguments(e, signature.parameters, 1, found->function->is_variadic,
                     expected_parameters(signature, expected));
     return signature.result;
 }

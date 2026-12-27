@@ -197,6 +197,8 @@ extern "intrinsic" {
     pub fn transmute<A, B>(a: A) -> B;
     /* where the call is, or in what is #[track_caller] the call of that */
     pub safe fn __location() -> &'static Location<'static>;
+    /* a function's `mut ap: ...`: a VaList */
+    pub safe fn __start_list<T>() -> T;
     pub safe fn __offset<T>(a: *const T, count: usize) -> *const T;
     pub safe fn __equal_parts<T: ?Sized>(a: &T, b: &T) -> bool;
     pub safe fn __variant<T: ?Sized>(a: &T) -> isize;

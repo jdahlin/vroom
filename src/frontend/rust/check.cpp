@@ -1424,15 +1424,23 @@ void Checker::finish_call(Expression *e)
     }
     if (!f.is_variadic)
         return;
-    for (uint32_t i = f.parameters.count; i < e->items.count; i++) {
+    uint32_t named = f.parameters.count;
+    if (e->kind == Expression::Kind::MethodCall)
+        named--;
+    for (uint32_t i = named; i < e->items.count; i++) {
         const Type &t = *used_type(e->items[i]);
-        bool passes = t.is(Type::Kind::Pointer) || t.is(Type::Kind::Function) ||
-                      is_thin_pointer(program, t);
+        bool passes = !t.is(Type::Kind::Definition) && !t.is(Type::Kind::Bool);
         if (t.is_number())
             passes = t.bits >= 32 && !(t.is(Type::Kind::Float) && t.bits == 32);
         if (!passes)
             unit.error(e->items[i]->at, "E0617",
                        "can't pass this type to a variadic function");
+        else if (!t.is(Type::Kind::Parameter) && !t.is_number() &&
+                 !t.is(Type::Kind::Pointer) && !t.is(Type::Kind::Function) &&
+                 !is_thin_pointer(program, t) && !t.is_open())
+            unit.error(e->items[i]->at, nullptr,
+                       "an argument of this type for `...` is not supported "
+                       "yet");
     }
 }
 

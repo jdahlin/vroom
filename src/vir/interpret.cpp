@@ -252,6 +252,7 @@ class Machine
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
     uint64_t *slot_addresses_ = nullptr;
     const Value *arguments_ = nullptr; /* the pieces of the call being run */
+    uint64_t unnamed_ = 0; /* its variadic ones, eight bytes for each */
     uint32_t depth_ = 0;
 
     uint32_t object_of(uint32_t symbol);
@@ -259,6 +260,8 @@ class Machine
     bool has_large_object();
     bool check_program(uint64_t addr, uint64_t n);
     bool call_program(const vir::Insn *in, uint32_t id);
+    bool pass_unnamed(const vir::Function &caller, const vir::Insn *in);
+    bool start_list(uint64_t list);
     bool call_function(const vir::Function *called, const vir::Insn *in,
                        const Value *arguments, uint32_t id);
     bool call_library(std::string_view name, const Value *a, uint32_t n,
@@ -1949,6 +1952,11 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         }
         return true;
     }
+    case vir::Op::VaStart:
+        if (host_)
+            return start_list(a.lo);
+        fail(vir::RunStatus::Unsupported, "%s", oi.name);
+        return false;
     case vir::Op::Alloca:
         /* (a big one would overflow a real stack: not a value to compare) */
         if (allocas_ == alloca_sizes_.size() || a.lo > (1u << 20)) {
@@ -2380,6 +2388,60 @@ void Machine::enter_frame()
             values_[i] = argument(&f_->insns[i]);
 }
 
+/* the unnamed arguments of the call `in` of caller's in memory, behind the
+   frame's slots */
+bool Machine::pass_unnamed(const vir::Function &caller, const vir::Insn *in)
+{
+    const uint32_t *signature = caller.extra + in->b;
+    const uint32_t groups = VIR_SIGNATURE_GROUP_COUNT(signature[0]);
+    uint32_t count = 0;
+    for (uint32_t k = 0; k < groups; k++) {
+        const uint32_t group = signature[3 + 2 * k];
+        if (!(VIR_GROUP_FLAGS(group) & VIR_GROUP_UNNAMED))
+            continue;
+        count++;
+        if (VIR_GROUP_KIND(group) != vir::VirGroupReg ||
+            VIR_GROUP_PIECE_COUNT(group) != 1) {
+            fail(vir::RunStatus::Unsupported,
+                 "an unnamed argument of more than one register");
+            return false;
+        }
+    }
+    unnamed_ = common::align_up_power(stack_, uint64_t{16});
+    stack_ = unnamed_ + uint64_t{8} * count;
+    const uint32_t first = caller.extra[in->c] - count;
+    for (uint32_t k = 0; k < count; k++)
+        for (uint32_t i = 0; i < 8; i++)
+            byte_write(unnamed_ + uint64_t{8} * k + i,
+                       static_cast<uint8_t>(arguments_[first + k].lo >>
+                                            (8 * i)));
+    /* (what is read behind the last is in no frame) */
+    stack_ += 16;
+    return true;
+}
+
+/* va_start: every register's area is used up, so va_arg finds all of them in
+   memory */
+bool Machine::start_list(uint64_t list)
+{
+    std::array<uint64_t, 4> words = {unnamed_, 0, 0, 0};
+    uint64_t size = 8;
+    if (f_->target == vir::Target::A64Linux) {
+        size = 32;
+    } else if (f_->target == vir::Target::X8664linux &&
+               !vir::signature_is_ms(f_->extra[f_->signature])) {
+        /* (gp_offset 48, fp_offset 176) */
+        words = {uint64_t{176} << 32 | 48, unnamed_, 0, 0};
+        size = 24;
+    }
+    if (!check(list, size))
+        return false;
+    for (uint64_t i = 0; i < size; i++)
+        byte_write(list + i,
+                   static_cast<uint8_t>(words[i / 8] >> (i % 8 * 8)));
+    return true;
+}
+
 /* the values of ret `in`, one after the other in pool_ */
 uint32_t Machine::return_pieces(const vir::Insn *in)
 {
@@ -2410,12 +2472,15 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     const uint64_t stack = stack_;
     const uint32_t block = block_, at = at_, pool_count = pool_.size();
     const Value *outer_arguments = arguments_;
+    const uint64_t unnamed = unnamed_;
 
     depth_++;
     f_ = &copy;
     arguments_ = arguments;
     enter_frame();
-    run_blocks();
+    if (!(copy.flags & vir::VirFunctionFlagVariadic) || !in ||
+        pass_unnamed(*f, in))
+        run_blocks();
     if (depth_ == 1 && !stopped_ && !finish_program())
         fail(vir::RunStatus::Unsupported, "a result that has no symbols");
     uint32_t returned = 0, piece_count = 0;
@@ -2430,6 +2495,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     values_ = values;
     slot_addresses_ = slot_addresses;
     stack_ = stack;
+    unnamed_ = unnamed;
     block_ = block;
     at_ = at;
     arguments_ = outer_arguments;
