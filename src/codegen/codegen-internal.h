@@ -1733,7 +1733,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
 VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
                                        const char *defsec, uint32_t s,
                                        const char *suffix);
-/* arch/wasm/vir/calls.cpp */
+/* arch/wasm/vir/calls.cpp: the .functype line of function symbol
+   `reference`, nothing for another reference */
 VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
                                      uint32_t reference);
 struct WalkArgument;

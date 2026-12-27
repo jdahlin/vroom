@@ -247,11 +247,9 @@ static SymbolInfo function_definition(const cc::Unit *c, uint32_t index)
 }
 
 /* the type the unit declares function symbol `reference` with */
-static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
-                                  Signature *signature)
+static bool symbol_signature(cc::Unit *c, uint32_t reference,
+                             Signature *signature)
 {
-    const bool is_32 = c->o->target == pp::PpWasm32;
-
     if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
         return false;
     SymbolInfo symbol =
@@ -296,7 +294,8 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
             signature->parameters.push_back(letter);
     }
     if (variadic)
-        signature->parameters.push_back(is_32 ? 'i' : 'l');
+        signature->parameters.push_back(
+            c->o->target == pp::PpWasm32 ? 'i' : 'l');
     return true;
 }
 
@@ -333,9 +332,8 @@ VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
     Signature signature;
 
     /* (one only declared without a prototype: the type's, no parameters) */
-    if (!symbol_signature(lowering, reference, &signature) &&
-        (lowering->unit->prebuilt_functions ||
-         !reference_is_function(lowering, reference)))
+    if (!symbol_signature(lowering->unit, reference, &signature) &&
+        !reference_is_function(lowering, reference))
         fail(lowering, "the address of a function without a type");
     function_declare(lowering, reference, signature);
 }
@@ -710,7 +708,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
        the definition has no parameter for is dropped, as LLVM's wrappers
        for a call through a cast (WebAssemblyFixFunctionBitcasts) */
     bool adapted = false;
-    if (direct && symbol_signature(lowering, callee->a, &declared) &&
+    if (direct && symbol_signature(lowering->unit, callee->a, &declared) &&
         !signatures_equal(signature, declared)) {
         adapted = function_definition(lowering->unit,
                                       CODEGEN_REFERENCE_INDEX(callee->a))
@@ -955,4 +953,26 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
 }
 
 } // namespace wasm
+
+/* a function's address in a variable's initializer: the symbol is a
+   function, with the unit's type for it, to the linker too */
+VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+                                     uint32_t reference)
+{
+    wasm::Signature signature;
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return;
+    SymbolInfo symbol =
+        SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+    if (symbol.kind != cc::AstSymbolFunction ||
+        KIND(c, symbol.type) != cc::AstTypeFunction)
+        return;
+    wasm::symbol_signature(c, reference, &signature);
+    common::vtext_string_append(b, "\t.functype\t");
+    codegen_reference_name_append(c, b, reference);
+    common::vtext_char_append(b, ' ');
+    wasm::signature_append(b, signature);
+    common::vtext_char_append(b, '\n');
+}
 } // namespace codegen
