@@ -623,6 +623,14 @@ if(vtest_dep)
     endif()
     vtest_suite(${suite} "vir;vtest;fast" ${suite} -d ${OUT}/vtest-out/${suite})
   endforeach()
+  # the wasm targets' test runtime (doc/PLAN-wasm.md W3): the emscripten sysroot, vtest's link line and the node
+  # launcher on objects clang compiled once (src/test/wasm-runtime); without work/emscripten and work/node
+  # (src/scripts/fetch-testsuites.sh emscripten node) or the linker its cases are dropped with that reason.
+  # --linker wasm-ld goes when vlink links wasm (-m wasm32|wasm64, W2).
+  if(NOT MSVC)
+    vtest_suite(wasm-runtime "wasm;vtest;fast" wasm-runtime --linker wasm-ld)
+    vcc_test_properties(wasm-runtime PROPERTIES SKIP_REGULAR_EXPRESSION "no case collected")
+  endif()
 endif()
 # register allocation (SPEC-vir.md 15): viralloc on each src/test/vir-alloc/*.vir, which holds the expected
 # output and the `; SWEEP` of register counts it checks (was src/scripts/vir-alloc.py's test mode)
