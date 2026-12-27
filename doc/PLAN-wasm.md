@@ -496,3 +496,8 @@ one pointer, and has the scope placement instead.
 - 2026-12-27, **`__externref_t` in C**, with `__builtin_wasm_ref_null_extern`
   and `__builtin_wasm_ref_is_null_extern`: VIR's type `externref`, whose slots
   are locals.  Not in C++, no table of them, no global.
+- 2026-12-27, **W15: `packages/ports/cpython-tests`** builds CPython 3.14.11,
+  every file by `v++`, with sqlite3, zlib and lzma, and 17 of its test files
+  pass in node (3,111 tests, 162 of them skipped by CPython itself).  Left
+  of W15: `vlink -shared`, for loadable modules, which `test_call` and
+  `test_capi` want.

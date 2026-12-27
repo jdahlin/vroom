@@ -1,0 +1,13 @@
+{
+  "name": "cpython-tests",
+  "version": "3.14.11",
+  "description": "CPython for WebAssembly and a selection of its own tests: running them in node is the build's last step",
+  "homepage": "https://python.org",
+  "license": "Python-2.0",
+  "supports": "emscripten & wasm32",
+  "dependencies": [
+    "liblzma",
+    "sqlite3",
+    "zlib"
+  ]
+}
