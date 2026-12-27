@@ -52,9 +52,6 @@ struct WalkArgument {
        of this many bytes each (0: 16, xmm) */
     uint8_t split_register_bytes;
     bool is_record; /* VIR's: only the record's own bytes are in the slot */
-    /* WebAssembly: a record passed as its one member; its group's size is
-       the member's, not rounded up to eightbytes */
-    bool is_one_member;
     uint32_t align;
     uint64_t size;
     int64_t slot;
