@@ -9,6 +9,14 @@
 // COUNT: find: i32x4 = load : 2
 // COUNT: find: i32x4 = vicmp.eq : 2
 // COUNT: find: i32 = vreduce : 1
+// COUNT: find_pointer: i32x4 = load : 2
+// COUNT: find_pointer: i64 = psub : 1
+// COUNT: find_sentinel: i32x4 = load : 2
+// COUNT: find_int_index: i32x4 = load : 2
+// COUNT: find_short: i16x8 = load : 2
+// COUNT: find_short: i16x8 = vicmp.eq : 2
+// COUNT: find_greater: i32x4 = vicmp.sgt : 2
+// COUNT: find_short_greater: i16x8 = load : 0
 // COUNT: find_step_two: i32x4 = load : 0
 // COUNT: find_and_store: i32x4 = load : 0
 long find(const int *a, long n, int key)
@@ -40,5 +48,59 @@ long find_and_store(int *a, long n, int key)
             break;
         a[i] = 0;
     }
+    return i;
+}
+
+const int *find_pointer(const int *p, const int *end, int key)
+{
+    for (; p != end; ++p)
+        if (*p == key)
+            break;
+    return p;
+}
+
+const int *find_sentinel(const int *p, int key)
+{
+    while (*p != key)
+        p++;
+    return p;
+}
+
+int find_int_index(const int *a, int n, int key)
+{
+    for (int i = 0; i < n; i++)
+        if (a[i] == key)
+            return i;
+    return -1;
+}
+
+/* (an int key: arm64 extends a short one inside the loop, which the pass does not take) */
+long find_short(const short *a, long n, int key)
+{
+    long i;
+
+    for (i = 0; i < n; i++)
+        if (a[i] == key)
+            break;
+    return i;
+}
+
+long find_greater(const int *a, long n, int key)
+{
+    long i;
+
+    for (i = 0; i < n; i++)
+        if (a[i] > key)
+            break;
+    return i;
+}
+
+long find_short_greater(const short *a, long n, short key)
+{
+    long i;
+
+    for (i = 0; i < n; i++)
+        if (a[i] > key)
+            break;
     return i;
 }
