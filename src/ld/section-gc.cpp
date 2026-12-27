@@ -129,10 +129,10 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 
                     if (gs->state == ld::LdSymbolStateObject)
                         LD_SECTION_GARBAGE_MARK(gs->input_section);
-                } else if (o->symbols[y].st_shndx &&
-                           o->symbols[y].st_shndx < 0xff00)
-                    LD_SECTION_GARBAGE_MARK(o->first_input_section +
-                                            o->symbols[y].st_shndx);
+                } else if (ld::symbol_is_in_section(&o->symbols[y]))
+                    LD_SECTION_GARBAGE_MARK(
+                        o->first_input_section +
+                        ld::symbol_section(o, &o->symbols[y]));
             }
             if (is->next_group_member)
                 LD_SECTION_GARBAGE_MARK(is->next_group_member - 1);

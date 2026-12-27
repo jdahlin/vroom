@@ -1023,6 +1023,8 @@ Checked InitializationRules::one_argument_constructors(
         declared.append(f);
     CandidateFunctions candidates(context, arguments);
     candidates.converting(only_converting);
+    if (!ranking.user_defined)
+        candidates.no_user_conversions();
     for (Declaration d : declared) {
         auto made = candidates.of(d);
         if (!made)

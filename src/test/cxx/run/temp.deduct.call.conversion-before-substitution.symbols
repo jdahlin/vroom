@@ -1,0 +1,7 @@
+_Z5queryI8ExecutorI8PropertyEEiRKT_NS1_11ConvertibleEPDTst7AnswersIS3_EE weak comdat
+_Z6chosenz global
+_Z8returnedz global
+_ZN5Class6memberEz weak comdat
+_ZN5ClassC2Ei5Other weak comdat
+_ZN8Property11ConvertibleC2ES_ weak comdat
+main global

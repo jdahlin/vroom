@@ -1,0 +1,5 @@
+_Z5countRK8Interval global
+_ZN3SetI8IntervalEC2ES0_ weak comdat
+_ZN4PairIf8IntervalEC2EfS0_ weak comdat
+_ZN8Interval6closedEii weak comdat
+main global

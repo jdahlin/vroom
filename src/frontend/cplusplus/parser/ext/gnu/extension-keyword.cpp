@@ -35,6 +35,11 @@ NodeIndex Parser::gnu_extension_prefixed(NodeIndex (Parser::*alternative)())
     return finish_node(SyntaxKind::GnuExtensionDeclaration, mark, first);
 }
 
+NodeIndex Parser::ignored_specifier_prefixed()
+{
+    return gnu_extension_prefixed(&Parser::declaration_alternative);
+}
+
 NodeIndex Parser::gnu_extension_expression()
 {
     size_t mark = begin_node();

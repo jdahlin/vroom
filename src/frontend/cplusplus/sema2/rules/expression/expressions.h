@@ -58,8 +58,6 @@ struct MemberLookup {
     /* [temp.arg.explicit]: an instantiation's explicit arguments, a list
        of no template */
     Optional<SpecializationIndex> substituted;
-    /* [class.conv.fct]/1: the type a conversion-function-id names */
-    Optional<Type> converts_to;
 };
 
 /* [expr.new]: a new-expression's analysed parts, as written or as an
@@ -253,9 +251,9 @@ class ExpressionRules
        `end` */
     /* [lex.ext] (literal.cpp) */
     Analysed<Expression> user_defined_literal(SyntaxElement token);
-    Analysed<TemplateArgument> string_argument(SyntaxElement token,
-                                               const LookupResult &found,
-                                               Expression literal);
+    Analysed<Optional<TemplateArgument>>
+    string_argument(SyntaxElement token, const LookupResult &found,
+                    Expression literal);
     Analysed<Expression> call_of(SyntaxElement callee, Location place,
                                  Location parenthesis, Location end,
                                  Expression target,
@@ -267,12 +265,13 @@ class ExpressionRules
     static bool may_have_side_effects(Context &context, Expression e);
 
     /* whether a non-member function may be the operator, of a class (none
-       of the members' own: [over.ass], [over.sub]; & and simple
-       assignment have a built-in meaning of any class) */
+       of the members' own: [over.ass], [over.sub]; simple assignment has a
+       built-in meaning of any class) */
     static bool overloads_by_argument(DependentForm form, uint8_t op)
     {
         return form == DependentForm::Binary || form == DependentForm::Unary ||
                form == DependentForm::Indirection ||
+               form == DependentForm::AddressOf ||
                form == DependentForm::Increment ||
                form == DependentForm::Logical || form == DependentForm::Comma ||
                form == DependentForm::MemberPointer ||

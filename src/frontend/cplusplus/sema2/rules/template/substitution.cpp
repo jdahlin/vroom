@@ -314,6 +314,14 @@ Substitution::of_operands(Expression pattern,
             none = substituted[0].type();
         return context.rebuilt(pattern, substituted.span(), none, none_value);
     }
+    /* [ext:clang_vla]: the bounds of a cast's type-id, before the cast: a
+       constant's, no part of it, the cast is what it is without them */
+    if (pattern.kind() == ExpressionKind::Comma &&
+        substituted[0].kind() == ExpressionKind::VariableBound) {
+        Expression bound = substituted[0].operand();
+        if (bound.kind() == ExpressionKind::Literal)
+            return substituted[1];
+    }
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
@@ -555,11 +563,11 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     }
     /* (a constraint's or another unevaluated operand's name of a constant that
        is the same in each instantiation, or of a variable whose value no
-       constant expression reads; one whose name is type-dependent,
-       [temp.dep.expr]/3's array of unknown bound, is the instantiation's) */
+       constant expression reads; not of an array whose bound its initializer
+       gives, whose name is type-dependent, ExpressionRules::variable_name) */
     if (auto local = from.as_variable();
-        local && !pattern.is_type_dependent() &&
-        !local->type().is_dependent() &&
+        local && !local->type().is_dependent() &&
+        !pattern.is_type_dependent() &&
         !ExpressionRules::associates_current_instantiation(local->type()) &&
         (context.within.unevaluated > 0 || context.constraint_depth > 0)) {
         bool same = local->storage_duration() == StorageDuration::Automatic &&
@@ -943,6 +951,19 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
                 if (Checked defined = TemplateRules(context).use(*function, at);
                     !defined)
                     return defined.failure();
+        /* [temp.arg.nontype]/2: one still dependent is converted when its
+           value is known, but what the parameter names has its type */
+        Type to = context.unqualified(pattern.type());
+        if (argument.kind != TemplateArgumentKind::Expression ||
+            !to.is_integral() || context.unqualified(value.type()) == to)
+            return value;
+        if (value.is_type_dependent())
+            return ExpressionRules(context).made_dependent(
+                at, DependentForm::Cast,
+                static_cast<uint8_t>(WrittenCast::Implicit),
+                CheckedSpan<const Expression>(&value, 1), to);
+        if (value.type().is_integral())
+            return InitializationRules(context).copy_initialize(to, value);
         return value;
     }
     /* ([temp.dep.type]/1: an object of the current instantiation: the
@@ -1081,7 +1102,7 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     }
     case ExpressionKind::TypeId: {
         auto object = pattern.identified_object();
-        if (!pattern.identified_type().is_dependent() &&
+        if (!pattern.identified_type().is_instantiation_dependent() &&
             !(object && object->is_type_dependent()))
             break;
         return type_identity(pattern);

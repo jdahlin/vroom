@@ -174,6 +174,7 @@ void Lowering::translation_unit(const char *main_path)
     }
     scope(context.global_scope());
     explicit_specializations();
+    kept_instantiations();
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -232,6 +233,18 @@ void Lowering::translation_unit(const char *main_path)
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
+}
+
+/* [ext:gnu_attributes] the implicit instantiations of functions with the
+   attribute used, which are emitted though nothing here uses them */
+void Lowering::kept_instantiations()
+{
+    for (const Context::UsedInstantiation &one : context.used_instantiations) {
+        auto f = context.declaration(one.function).as_function();
+        if (f && f->body() && asked_of(*f).used &&
+            f->explicitly() == Explicitly::No && !f->is_templated())
+            function_symbol(*f);
+    }
 }
 
 /* the explicit specializations and instantiations of variables and the
@@ -2465,6 +2478,19 @@ void Lowering::give_visibility(Symbol made, SymbolVisibility v)
         back_end.visibility(made, "default");
 }
 
+/* a function's or a variable's; another unit's is hidden by an attribute, its
+   own or a template argument's, never by what -fvisibility= says */
+void Lowering::entity_visibility(Symbol made, Declaration entity,
+                                 const SymbolAttributes &asked)
+{
+    if (entity.is_defined()) {
+        give_visibility(made, visibilities.of_entity(entity, asked));
+        return;
+    }
+    SymbolVisibilities elsewhere(context, SymbolVisibility::Default, false);
+    give_visibility(made, elsewhere.of_entity(entity, asked));
+}
+
 /* a type's type_info, a class's virtual tables */
 void Lowering::type_symbol_visibility(Symbol made, Type type)
 {
@@ -2492,7 +2518,7 @@ void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
     if (visibilities.all_default() || has_local_symbol(c))
         return;
     if (f)
-        give_visibility(made, visibilities.of_entity(*f, asked_of(*f)));
+        entity_visibility(made, *f, asked_of(*f));
     else
         give_visibility(made, visibilities.of_implicit_member(c));
 }
@@ -2528,7 +2554,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (entity.as_function() && asked.alignment)
         back_end.align(made, asked.alignment);
     if (!visibilities.all_default() && !has_local_symbol(entity))
-        give_visibility(made, visibilities.of_entity(entity, asked));
+        entity_visibility(made, entity, asked);
     if (asked == SymbolAttributes())
         return;
     if (asked.asm_label) {

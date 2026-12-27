@@ -1,0 +1,4 @@
+literal-range-zero.cpp:6:16: warning: magnitude of floating-point constant too small for type 'double'; minimum is 4.9406564584124654E-324 [-Wliteral-range]
+    6 | double small = 1e-400;
+      |                ^
+1 warning generated.

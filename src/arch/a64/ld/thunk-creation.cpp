@@ -64,8 +64,8 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
                 }
             } else {
                 const ld::ElfSymbol *y = &o->symbols[symi];
-                if (y->st_shndx != ld::ShnUndef && y->st_shndx < 0xff00) {
-                    sec = o->first_input_section + y->st_shndx;
+                if (ld::symbol_is_in_section(y)) {
+                    sec = o->first_input_section + ld::symbol_section(o, y);
                     if ((y->st_info & 15) == ld::SttSection) {
                         val = 0;
                     } else {
@@ -160,7 +160,8 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                         }
                     } else {
                         const ld::ElfSymbol *y = &o->symbols[symi];
-                        dsec = o->first_input_section + y->st_shndx;
+                        dsec =
+                            o->first_input_section + ld::symbol_section(o, y);
                         dval = y->st_value;
                     }
                     uint32_t found = LD_NONE;

@@ -78,7 +78,16 @@ From building and running them, and from the review of that change; each was tri
   a copy from a volatile object is accepted.  Clang does neither.
 - [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
+- [ ] **C++ mangling: a designated initializer in a signature** (`decltype(init<T>(t, Y{.x = 1}))`) is written as
+  `tl1YLi1EE`, clang's `tl1Ydi1xLi1EEE`: the Aggregate keeps its values, not the designators.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
+- [ ] **C++ mangling: a prvalue of the class itself in a list, in a signature**: `D{D(d)}` is written `tl1Dfp0_E`,
+  clang's `tl1DcvS1_fp0_EE`, and `Y{{D()}}` `tl1Ycv1D_EE`, clang's `tl1Yilcv1D_EEE`: no node is made for the list.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
 - [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.
+- [ ] **C++ mangling: `A::template v<T>` in the signature of a member template, `A` its class's parameter**, is
+  `sr1n2RPIlEE2v...` with the class `A` is, clang's `srS2_2v...` (the substitution of the parameter's argument).
+  *Validate:* `src/test/cxx/mangle`.
 - [ ] **C++: `[=] { return s.m; }` of a constexpr class object in a template captures `s`** (4 bytes, clang 1).
 - [ ] **`&&label` in a function without a computed goto is the address of a trap after the function**: base's
   `StackTraceTest.TraceStackFramePointers` compares it with a return address.  VIR has no marker for the place.
@@ -1910,3 +1919,8 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   output equals a reference's: build a base from the merge-base there once the macOS job's
   checkout has history (`vbench.py mkbase` is gone).
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
+
+## C++: names in a template argument of an unevaluated operand (2026-12-27, Boost)
+`sizeof(I<&f<int>>)` with `template <void (*)()> struct I` and an `f` with the attribute `used` defines and emits `f<int>` in clang and GCC:
+the template-argument is a constant expression of its own ([expr.context]/1), not part of the unevaluated operand.  sema2 leaves it undefined,
+and `requires (&f<T> != nullptr)` defines one that clang does not.  Validated by: a `cxx-run` test whose `.symbols` are clang's.

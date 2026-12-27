@@ -116,6 +116,13 @@ Substitution::substituted_argument(TemplateArgument written,
         return Result();
     if (!value)
         return value.failure();
+    /* [temp.over.link]/5: enable_if<C> of an alias template's parameter C is
+       equivalent to one of C's argument: this parameter converts it */
+    if (named.kind() == ExpressionKind::TemplateParameterValue &&
+        value->is_value_dependent())
+        if (auto given = argument(named.template_parameter());
+            given && given->kind == TemplateArgumentKind::Expression)
+            value = context.expression(*given->dependent);
     if (value->is_type_dependent() || value->is_value_dependent() ||
         ClassDeduction::at_instantiation(**substituted))
         return Result(

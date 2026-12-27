@@ -332,6 +332,7 @@ class QualifierNames
     {
     }
     Analysed<Qualifier> nominated();
+    Analysed<Optional<ComparedMember>> compared();
 
   private:
     /* a name before a ::, `template_id` with the template arguments after
@@ -364,6 +365,9 @@ class QualifierNames
     syntax::NestedNameParts parts;
     /* how many names follow the one looked up */
     uint32_t after;
+    /* the names so far when the first is a typedef-name of a class, for the
+       alias of a dependent member template's specialization after them */
+    WrittenAlias class_alias;
     /* what the names so far nominate */
     Qualifier result;
 };
@@ -383,6 +387,46 @@ Analysed<Qualifier> QualifierNames::nominated()
     }
     /* (a nested-name-specifier is :: or names one at least) */
     return result;
+}
+
+Analysed<Optional<ComparedMember>> QualifierNames::compared()
+{
+    using Result = Optional<ComparedMember>;
+    /* (the form alone rules most out, before anything is looked up) */
+    if (!parts.plain || names.size() < 2)
+        return Result();
+    SyntaxElement last = names[names.size() - 1];
+    if (last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+        return Result();
+    SimpleTemplateIdTemplateId id = SimpleTemplateId(last).template_id();
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    template_argument_items(id.arguments(), &items);
+    if (!id.name().is_identifier() || items.size() != 1 ||
+        items[0].is(SyntaxKind::BracedInitList) ||
+        (!items[0].is_token() && cplusplus::TypeId::accepts(items[0].kind())))
+        return Result();
+    if (parts.global)
+        result.region = QualifiedRegion::global(context.global_scope());
+    for (uint32_t i = 0; i + 1 < names.size(); i++) {
+        after--;
+        if (Checked checked = component(names[i]); !checked)
+            return checked.failure();
+    }
+    if (result.dependent || !result.region)
+        return Result();
+    auto found = QualifiedNameRules(context).lookup(
+        *result.region, context.name(id.name()), id.name());
+    if (!found)
+        return found.failure();
+    auto first = found->first();
+    if (!first || !(first->as_variable() || first->as_enumerator()))
+        return Result();
+    syntax::AngleBrackets operators = syntax::angle_brackets(last);
+    return Result(ComparedMember{.region = *result.region,
+                                 .identifier = id.name(),
+                                 .less = operators.less,
+                                 .right = items[0],
+                                 .greater = operators.greater});
 }
 
 Checked QualifierNames::component(SyntaxElement element)
@@ -618,6 +662,10 @@ QualifierNames::template_component(const Component &c, Declaration found,
             }
         result.dependent = *named;
         result.alias = {.template_id = written_as};
+        if (class_alias) {
+            result.alias = class_alias;
+            result.alias.members++;
+        }
         result.written.arguments = written_arguments(context, *of, c.written);
         return done;
     }
@@ -721,6 +769,10 @@ QualifierNames::region_component(const Component &c, Declaration found,
     if (!declarator && members_searched && !after)
         if (Checked complete = complete_region(context, *next, c.id); !complete)
             return complete;
+    if (found.as_type_alias() && after + 1 == names.size() && !parts.global)
+        class_alias.name = c.name;
+    else if (class_alias)
+        class_alias.members++;
     result.region = *next;
     result.written.levels++;
     return done;
@@ -734,6 +786,13 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
     return QualifierNames(context, written, declarator, scalar, object,
                           members_searched)
         .nominated();
+}
+
+Analysed<Optional<ComparedMember>> compared_member(Context &context,
+                                                   NestedNameSpecifier written)
+{
+    return QualifierNames(context, written, false, none_value, none_value, true)
+        .compared();
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

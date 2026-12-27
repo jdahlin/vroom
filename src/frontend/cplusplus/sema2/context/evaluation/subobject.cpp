@@ -336,11 +336,13 @@ struct ClassPart {
     Optional<Type> type;
     uint32_t offset = 0;
     Optional<DataMember> member;
+    /* the union members on the way from there */
+    uint32_t through = 0;
 };
 
 /* whether the object of `type` at `offset` has `wanted` */
 bool holds(const Context &context, Type type, uint32_t offset,
-           Designated wanted)
+           Designated wanted, Optional<uint32_t> through)
 {
     auto layout = context.layout(type);
     if (!layout || wanted.offset < offset ||
@@ -348,23 +350,38 @@ bool holds(const Context &context, Type type, uint32_t offset,
         return false;
     FoundSubobject found;
     return find_subobject(context, type, wanted.offset - offset, wanted.type,
-                          none_value, found);
+                          none_value, found, through);
 }
 
-ClassPart part_with(const Context &context, Class c, Designated wanted)
+/* (`through` as find_subobject's: what is left of it within the part) */
+ClassPart part_with(const Context &context, Class c, Designated wanted,
+                    Optional<uint32_t> through = none_value)
 {
     for (BaseClass base : c.bases()) {
         Type type = Type::of_class(base.base);
         auto offset = static_cast<uint32_t>(base.offset);
-        if (holds(context, type, offset, wanted))
-            return {.type = type, .offset = offset, .member = none_value};
+        if (holds(context, type, offset, wanted, through))
+            return {.type = type,
+                    .offset = offset,
+                    .member = none_value,
+                    .through = through.value_or(0)};
     }
+    uint32_t position = 0;
     for (Declaration d : c.members())
         if (auto member = d.as_data_member()) {
+            position++;
+            Optional<uint32_t> within = through;
+            if (through && c.key() == ClassKey::Union) {
+                if (*through < position)
+                    break;
+                within = *through - position;
+            }
             auto offset = static_cast<uint32_t>(member->offset());
-            if (holds(context, member->type(), offset, wanted))
-                return {
-                    .type = member->type(), .offset = offset, .member = member};
+            if (holds(context, member->type(), offset, wanted, within))
+                return {.type = member->type(),
+                        .offset = offset,
+                        .member = member,
+                        .through = within.value_or(0)};
         }
     return {};
 }
@@ -412,6 +429,59 @@ Divergence divergence(const Context &context, Type root, Designated a,
         a.offset -= x.offset;
         b.offset -= y.offset;
     }
+}
+
+void append_designator(const Context &context, DiagnosticText &out, Type root,
+                       Designated wanted, bool past_end, uint32_t through)
+{
+    if (auto whole = context.layout(wanted.type);
+        past_end && whole && wanted.offset >= whole->size)
+        wanted.offset -= static_cast<uint32_t>(whole->size);
+    Type type = root;
+    bool in_base = false;
+    while (wanted.offset || !same_object_type(type, wanted.type)) {
+        if (auto array = type.as_array()) {
+            type = array->element();
+            auto layout = context.layout(type);
+            if (!layout || !layout->size)
+                return;
+            auto size = static_cast<uint32_t>(layout->size);
+            uint32_t index = wanted.offset / size;
+            wanted.offset %= size;
+            if (past_end && !wanted.offset &&
+                same_object_type(type, wanted.type)) {
+                index++;
+                past_end = false;
+            }
+            out.append("[");
+            out.append_integer(index, false);
+            out.append("]");
+            continue;
+        }
+        auto c = type.as_class();
+        if (!c)
+            return;
+        ClassPart part = part_with(context, *c, wanted, through);
+        if (!part.type)
+            return;
+        type = *part.type;
+        wanted.offset -= part.offset;
+        through = part.through;
+        /* (an unnamed member: an anonymous union's members are its class's) */
+        if (part.member && part.member->name() == Name(0))
+            continue;
+        if (!in_base)
+            out.append(".");
+        in_base = !part.member;
+        if (part.member) {
+            context.append_name(out, part.member->name());
+        } else {
+            context.append_name(out, type.as_class()->name());
+            out.append("::");
+        }
+    }
+    if (past_end)
+        out.append(" + 1");
 }
 
 /* an object of `type` has a value to read: no empty class or union, nor a

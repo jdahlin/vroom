@@ -111,37 +111,59 @@ NameKind Parser::declared_kind(NameKind plain)
     }
 }
 
-/* what `member` names in the class template whose template-id's '>' is at
-   lookahead `close`, NotDeclared where the parser does not know: rank<T> of
-   rank<T>::value, by its unqualified name.  Another specialization may
-   declare it otherwise, which [temp.names]/4 lets no one write without
-   template where the arguments depend. */
-NameKind Parser::specialization_member_kind(unsigned close, uint32_t member)
+/*
+ * [temp.names]/3: whether `member`, named after the '>' at lookahead `close`
+ * and a ::, is a template's name: rank<T>::value.  Of a class template that the
+ * parser finds, its member says so where the arguments depend on no template
+ * parameter, and inside the template, where rank<T> is the current instantiation
+ * ([temp.dep.type]/1).  A member of an unknown specialization is one only after
+ * the keyword template.  Nothing where the parser does not know.
+ */
+Optional<bool> Parser::specialization_member_is_template(unsigned close,
+                                                         uint32_t member)
 {
     unsigned depth = 0;
     unsigned open = close;
+    bool dependent = false;
+    /* (a bracketed argument's own < and > are not told apart here) */
+    bool brackets = false;
     for (;; open--) {
         const Token &t = peek(open);
         if (is_operator(t, PreprocessingOpOrPunc::Greater))
             depth++;
+        else if (is_operator(t, PreprocessingOpOrPunc::GreaterGreater))
+            depth += 2;
         else if (is_operator(t, PreprocessingOpOrPunc::Less) && !--depth)
             break;
-        /* (a bracketed argument's own < and > are not told apart here) */
-        if (!open || is_closing_bracket(t) ||
-            is_operator(t, PreprocessingOpOrPunc::GreaterGreater))
-            return NameKind::NotDeclared;
+        if (!open)
+            return {};
+        brackets = brackets || is_closing_bracket(t);
+        if (!at_identifier(open) ||
+            is_operator(peek(open - 1), PreprocessingOpOrPunc::ColonColon))
+            continue;
+        ScopeIndex region = 0;
+        bool depends = false;
+        names.lookup_unqualified(tokens.identifier(position + open), region,
+                                 depends);
+        dependent = dependent || depends;
     }
-    if (!open || !at_identifier(open - 1) ||
+    Optional<bool> unknown;
+    if (dependent)
+        unknown = false;
+    if (brackets || !open || !at_identifier(open - 1) ||
         (open >= 2 &&
          is_operator(peek(open - 2), PreprocessingOpOrPunc::ColonColon)))
-        return NameKind::NotDeclared;
+        return unknown;
     ScopeIndex region = 0;
-    bool dependent = false;
+    bool depends = false;
     if (names.lookup_unqualified(tokens.identifier(position + open - 1), region,
-                                 dependent) != NameKind::TemplateName ||
-        !region)
-        return NameKind::NotDeclared;
-    return names.lookup_qualified(region, member);
+                                 depends) != NameKind::TemplateName ||
+        !region || (dependent && !names.encloses_current(region)))
+        return unknown;
+    NameKind kind = names.lookup_qualified(region, member);
+    if (kind == NameKind::NotDeclared)
+        return unknown;
+    return is_template_kind(kind);
 }
 
 /*
@@ -149,8 +171,8 @@ NameKind Parser::specialization_member_kind(unsigned close, uint32_t member)
  * before it names no template: after a literal, as in
  * R<0 < N<T>::value, T>; after a ')' that is not operator()'s, as in
  * C<sizeof(T) < 4>; after an unqualified name declared as a variable or
- * enumerator, as in C<x < 4>; after a template-id, as in C<V<T> < 64>; after a specialization's member that no class
- * declares as a template, as in C<N<T>::value < 4>.
+ * enumerator, as in C<x < 4>; after a template-id, as in C<V<T> < 64>; after a
+ * specialization's member that is no template, as in C<N<T>::value < 4>.
  */
 bool Parser::less_than_operator(unsigned i)
 {
@@ -172,9 +194,8 @@ bool Parser::less_than_operator(unsigned i)
     if (i >= 3 && is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) &&
         is_operator(peek(i - 3), PreprocessingOpOrPunc::Greater)) {
         uint32_t member = tokens.identifier(position + i - 1);
-        NameKind kind = specialization_member_kind(i - 3, member);
-        if (kind != NameKind::NotDeclared)
-            return !is_template_kind(kind);
+        if (auto known = specialization_member_is_template(i - 3, member))
+            return !*known;
         return !names.declared_as_member_template(member) &&
                !names.declared_as_member_variable_template(member);
     }
@@ -357,6 +378,27 @@ NodeIndex Parser::template_argument_list()
  * The third alternative, id-expression (a template template argument,
  * [temp.arg.template]/1), is an expression's id-expression to the parser.
  */
+/* whether an unqualified name of the tokens from lookahead `first` to `end`
+   depends on a template parameter */
+bool Parser::names_dependent(unsigned first, unsigned end)
+{
+    for (unsigned i = first; i < end; i++) {
+        const Token &before = peek(i - 1);
+        if (!at_identifier(i) ||
+            is_operator(before, PreprocessingOpOrPunc::ColonColon) ||
+            is_operator(before, PreprocessingOpOrPunc::Dot) ||
+            is_operator(before, PreprocessingOpOrPunc::Arrow))
+            continue;
+        ScopeIndex region = 0;
+        bool dependent = false;
+        names.lookup_unqualified(tokens.identifier(position + i), region,
+                                 dependent);
+        if (dependent)
+            return true;
+    }
+    return false;
+}
+
 NodeIndex Parser::template_argument()
 {
     /* [ext:clang_later_edition_features] template-argument:
@@ -390,9 +432,14 @@ NodeIndex Parser::template_argument()
     if (at(StandardKeyword::Decltype) &&
         at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
         TentativeParse attempt(*this);
+        /* [temp.res]/4: what a dependent one qualifies is no type without
+           typename: C<decltype(f<T>())::size()> is given a value */
+        const bool dependent = names_dependent(2, group_end(1));
         NodeIndex n = constant_expression();
-        if (!failed() && n && tree[n].kind == SyntaxKind::QualifiedId &&
-            tokens[position - 1].kind == TokenKind::Identifier) {
+        if (!failed() && n &&
+            (dependent ||
+             (tree[n].kind == SyntaxKind::QualifiedId &&
+              tokens[position - 1].kind == TokenKind::Identifier))) {
             attempt.commit();
             return n;
         }

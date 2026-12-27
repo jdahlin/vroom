@@ -300,7 +300,6 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     }
     MemberLookup looked_up = *found;
     looked_up.specified = specified;
-    looked_up.converts_to = converts_to;
     looked_up.qualified = naming.has_value();
     looked_up.naming = naming;
     looked_up.written_qualifier = levels;
@@ -341,6 +340,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
         if (type.as_class()) {
+            if (Checked made = TemplateRules(context).complete(type); !made)
+                return made.failure();
+            /* [temp.dep.type]/9: as below */
+            if (!type.is_complete() &&
+                !context.in_definition_of(*type.as_class()) &&
+                type.is_instantiation_dependent())
+                return dependent;
             auto pointed = arrow_operand(op, object);
             if (!pointed)
                 return pointed.failure();

@@ -820,6 +820,7 @@ TemplateRules::partial_matches(Template of, Template partial,
             flatten(context.elements(a), given);
     }
     Restore<bool> partials(matching_partial, true);
+    Restore<bool> defaults(took_defaults, false);
     if (!deduce_list(arguments_of(ps), arguments_of(given), found) ||
         !deduce_through_placeholders(partial, found))
         return false;
@@ -881,7 +882,9 @@ TemplateRules::partial_matches(Template of, Template partial,
         values_of_declared_types(partial, substitution, found, deduced);
     if (!typed || !*typed)
         return typed;
-    {
+    /* (with defaults of A's own the template-id cannot be written: L<T, U>
+       names no specialization of the L<T, U, V> deduced) */
+    if (!took_defaults) {
         ScratchFrame<TemplateArgument> made(context.scratch);
         auto valid = substitution.substituted_complete_arguments(written, made);
         if (!valid || !*valid)

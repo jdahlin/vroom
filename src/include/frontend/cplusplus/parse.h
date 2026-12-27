@@ -799,6 +799,11 @@ class DeclaredNames
     {
         return scopes[region].kind;
     }
+    /* a lambda's region, found to be a template's */
+    void make_template(ScopeIndex region)
+    {
+        scopes[region].kind = ScopeKind::TemplateParameter;
+    }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
     void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false,
@@ -816,18 +821,24 @@ class DeclaredNames
     }
     /* ... or from a dependent base it does know the template of
        (template <class T> struct G : A<T>): the members of A<T> for a T may
-       be an explicit or partial specialization's */
+       be an explicit or partial specialization's), or from a class with a
+       base the parser cannot look into */
     bool derives_from_dependent(ScopeIndex region, unsigned depth = 0) const
     {
         for (const Scope::Searched &other : scopes[region].searched_with) {
             if (scopes[other.region].kind != ScopeKind::Class)
                 continue;
-            if (other.dependent)
+            if (other.dependent || has_unresolved_base(other.region))
                 return true;
             if (depth < 16 && derives_from_dependent(other.region, depth + 1))
                 return true;
         }
         return false;
+    }
+    /* a member the parser does not find in region may be one of a base */
+    bool may_have_unknown_members(ScopeIndex region) const
+    {
+        return has_unresolved_base(region) || derives_from_dependent(region);
     }
     void set_unknown_base(ScopeIndex region)
     {
@@ -1749,6 +1760,8 @@ class Parser
     /* ---- ext/gnu/extension-keyword.cpp: __extension__ before a
        declaration (alternative parses what follows) or an expression */
     NodeIndex gnu_extension_prefixed(NodeIndex (Parser::*alternative)());
+    /* inline or static, ignored before a declaration with template */
+    NodeIndex ignored_specifier_prefixed();
     NodeIndex gnu_extension_expression();
     /* ---- ext/gnu/asm-statement.cpp: asm volatile ("..." : out : in : clobbers); */
     NodeIndex gnu_asm_statement();
@@ -1967,6 +1980,7 @@ class Parser
        of a class template, is taken for a member of a dependent base (the
        analysis says whether there is one) */
     bool names_dependent_base_member(uint32_t name);
+    bool typename_implied() const;
     /* whether a declaration kept as tokens may declare the name: one of
        them spells it, or a using or namespace may bring names in; true
        when there are too many to look through */
@@ -2211,7 +2225,9 @@ class Parser
        is at tokens[ahead], brackets balanced; 0 when none ends before a
        ';', '{' or '}' */
     bool less_than_operator(unsigned i);
-    NameKind specialization_member_kind(unsigned close, uint32_t member);
+    Optional<bool> specialization_member_is_template(unsigned close,
+                                                     uint32_t member);
+    bool names_dependent(unsigned first, unsigned end);
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();

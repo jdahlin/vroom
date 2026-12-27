@@ -1334,8 +1334,8 @@ class Context : public Diagnostics
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
     /* a partial specialization's or function template's, from
-       `obligations` */
-    void set_obligations(Template of);
+       `obligations`, those from the `first`th on */
+    void set_obligations(Template of, uint32_t first = 0);
     Template declare_partial_specialization(
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);
@@ -1962,6 +1962,21 @@ class Context : public Diagnostics
         uint32_t later = 0;
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
+    /* [class.access]/4: a dependent name `type` that a member alias
+       template's type has, whose access is that of `in`, the alias
+       template's class, in whatever context it is substituted */
+    void named_in_alias(Type type, Scope in)
+    {
+        alias_namings.insert_or_assign(type.stored(), in);
+    }
+    Optional<Scope> alias_naming(Type type) const
+    {
+        auto known = alias_namings.find(type.stored());
+        if (known == alias_namings.end())
+            return none_value;
+        return known->second;
+    }
+    unordered_map<StoredType, Scope> alias_namings;
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
@@ -2697,7 +2712,7 @@ class ConceptScope
     ConceptScope(Context &context, Optional<Scope> region)
         : asked(context.concept_asked), function(context.function_),
           class_(context.within.initializer_class), used_by(context.used_by),
-          current(context.current)
+          object(context.object), current(context.current)
     {
         if (!region)
             return;
@@ -2708,6 +2723,7 @@ class ConceptScope
         context.function_ = none_value;
         context.within.initializer_class = none_value;
         context.used_by = {};
+        context.object = none_value;
     }
 
   private:
@@ -2715,6 +2731,7 @@ class ConceptScope
     Restore<Optional<Function>> function;
     Restore<Optional<Class>> class_;
     Restore<Context::UsedBy> used_by;
+    Restore<Optional<Type>> object;
     Restore<Scope> current;
 };
 

@@ -4,5 +4,6 @@
   "description": "Boost's own test suites, every library's, built by v++ through b2 and run",
   "homepage": "https://www.boost.org",
   "license": "BSL-1.0",
-  "supports": "linux & (x64 | arm64)"
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [ "nlohmann-json" ]
 }

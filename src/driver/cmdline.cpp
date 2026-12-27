@@ -1861,7 +1861,7 @@ bool is_cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
-           !strncmp(a, "-fcxx-", 6) || cplusplus::is_template_depth(a) ||
+           !strncmp(a, "-fcxx-", 6) || cplusplus::limit_name_length(a) ||
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
@@ -2171,14 +2171,14 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */
-            if (cplusplus::is_template_depth(a)) {
-                uint32_t depth = 0;
-                if (cplusplus::template_depth_value(a, depth))
+            if (size_t name = cplusplus::limit_name_length(a)) {
+                uint32_t limit = 0;
+                if (cplusplus::limit_value(a, limit))
                     continue;
                 dprintf(2,
                         "vcc: error: invalid integral value '%s' in "
-                        "'-ftemplate-depth=%s'\n",
-                        a + 17, a + 17);
+                        "'%.*s=%s'\n",
+                        a + name + 1, static_cast<int>(name), a, a + name + 1);
                 job->status = 1;
                 return 1;
             }

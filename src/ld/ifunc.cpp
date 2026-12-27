@@ -196,7 +196,9 @@ VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
         const ld::Object *o = ctx->inputs.objects[f.object];
 
         resolver = ld::input_section_address(
-            ctx, o->first_input_section + o->symbols[f.symbol].st_shndx,
+            ctx,
+            o->first_input_section +
+                ld::symbol_section(o, &o->symbols[f.symbol]),
             o->symbols[f.symbol].st_value);
     }
     vbytes_store_u64(data, 0);

@@ -115,37 +115,54 @@ static Optional<uint64_t> integer_of(std::string_view digits)
     return value;
 }
 
-/* [over.literal]/6, [lex.ext]/5: the template-argument a string literal
-   operator template takes for `literal`: of one template of one non-type
-   parameter of class type */
-Analysed<TemplateArgument>
+/* [over.literal]/6: whether `t` is a string literal operator template, of one
+   non-type parameter of class type */
+static bool takes_string(Context &context, Template t)
+{
+    if (t.parameter_count() != 1)
+        return false;
+    TemplateParameter parameter = t.parameter(0);
+    if (parameter.kind != TemplateParameterKind::NonType || parameter.pack)
+        return false;
+    Type type = context.bound_type(parameter.type);
+    return type.has_placeholder() || type.as_class();
+}
+
+/* [lex.ext]/5: "If S contains a literal operator template with a non-type
+   template parameter for which str is a well-formed template-argument": the
+   argument; none for the call operator "" X(str, len) of S's functions */
+Analysed<Optional<TemplateArgument>>
 ExpressionRules::string_argument(SyntaxElement token, const LookupResult &found,
                                  Expression literal)
 {
     Optional<Template> one;
-    bool others = false;
+    bool functions = false;
     for (Declaration d : found) {
         auto t = d.as_template();
-        /* (a numeric one takes no string) */
-        if (t && is_numeric(*t))
-            continue;
-        if (t && !one)
+        if (!t)
+            functions = true;
+        else if (takes_string(context, *t) && one)
+            return context.not_yet(token, "over.literal",
+                                   "a choice among string literal operator "
+                                   "templates of a suffix");
+        else if (takes_string(context, *t))
             one = *t;
-        else
-            others = true;
     }
-    if (!one || others || one->parameter_count() != 1)
-        return context.not_yet(token, "over.literal",
-                               "a choice among literal operator templates "
-                               "and functions of a suffix");
-    TemplateParameter parameter = one->parameter(0);
-    Type type = context.bound_type(parameter.type);
-    if (parameter.kind != TemplateParameterKind::NonType || parameter.pack ||
-        !(type.has_placeholder() || type.as_class()))
+    if (!one && functions)
+        return Optional<TemplateArgument>(none_value);
+    if (!one)
         return context.not_yet(token, "over.literal",
                                "a literal operator template of this form");
-    return TemplateRules(context).non_type_argument(type, literal,
-                                                    context.location(token));
+    if (functions)
+        return context.not_yet(token, "over.literal",
+                               "a choice among a string literal operator "
+                               "template and functions of a suffix");
+    auto argument = TemplateRules(context).non_type_argument(
+        context.bound_type(one->parameter(0).type), literal,
+        context.location(token));
+    if (!argument)
+        return argument.failure();
+    return Optional<TemplateArgument>(*argument);
 }
 
 /*
@@ -273,11 +290,15 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         auto value = string_literal(token);
         if (!value)
             return value;
+        Optional<TemplateArgument> of_template;
         if (template_count(*found, false)) {
             auto argument = string_argument(token, *found, *value);
             if (!argument)
                 return argument.failure();
-            characters.append(*argument);
+            of_template = *argument;
+        }
+        if (of_template) {
+            characters.append(*of_template);
             substituted = CheckedSpan<const TemplateArgument>{
                 characters.data(), characters.size()};
         } else {

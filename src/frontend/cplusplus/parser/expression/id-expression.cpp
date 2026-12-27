@@ -44,9 +44,11 @@ bool Parser::nested_name_specifier_follows(unsigned ahead)
         return true;
     if (!at(PreprocessingOpOrPunc::Less, ahead + 1))
         return false;
-    NameKind kind =
-        names.lookup_unqualified(tokens.identifier(position + ahead));
-    if (!is_template_kind(kind))
+    /* (a name found nowhere: as nested_component_length) */
+    const uint32_t name = tokens.identifier(position + ahead);
+    NameKind kind = names.lookup_unqualified(name);
+    if (!is_template_kind(kind) && (kind != NameKind::NotDeclared ||
+                                    !names.declared_as_member_template(name)))
         return false;
     unsigned end = angle_group_end(ahead + 1);
     return end && at(PreprocessingOpOrPunc::ColonColon, end);
@@ -77,6 +79,7 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
     if (!p.at(PreprocessingOpOrPunc::Less, i + 1))
         return 0;
     bool names = *template_keyword;
+    bool found = false;
     if (!names && known) {
         uint32_t name = p.tokens.identifier(p.position + i);
         NameKind kind{};
@@ -89,14 +92,18 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
             kind = p.names.lookup_unqualified(name);
         names = p.names_template(kind, qualified, false) &&
                 kind != NameKind::Function && kind != NameKind::NotDeclared;
+        found = kind != NameKind::NotDeclared;
     }
     /* [temp.names]/2: a name is a template-name when lookup finds a
        template.  The parser cannot look into this type (an alias of a
        specialization), which is not dependent, so no template is written
        before the name: it may be a template's when some class declares a
        member template of it, as member_name_may_be_template says, and the
-       '::' after the '>' says it is a component */
-    if (!names && qualified && !known && !p.qualifier_dependent)
+       '::' after the '>' says it is a component.  So may one be that the
+       parser finds in no class it knows: a member of a base it cannot look
+       into, and a first component that it finds nowhere: a member of the
+       class it cannot look into whose member function this is */
+    if (!names && !found && !p.qualifier_dependent)
         names = p.names.declared_as_member_template(
             p.tokens.identifier(p.position + i));
     if (!names)
@@ -614,6 +621,11 @@ NodeIndex Parser::id_expression(bool member)
             else
                 kind = names.lookup_unqualified(name);
         }
+        /* (a class with a base the parser cannot look into is as one it does
+           not know, for a name it does not declare) */
+        bool may_have =
+            !known || (qualifier && !member && kind == NameKind::NotDeclared &&
+                       names.may_have_unknown_members(scope));
         size_t id_mark = begin_node();
         TokenIndex id_first = position;
         add_token();
@@ -670,7 +682,7 @@ NodeIndex Parser::id_expression(bool member)
                 /* (of a type the parser does not know, a decltype's, too:
                    decltype(x)::v<int> && y) */
                 bool maybe_var =
-                    (member || (qualifier && !known)) &&
+                    (member || (qualifier && may_have)) &&
                     names.declared_as_member_variable_template(name) &&
                     (member || !angle_group_compares());
                 /* [temp.names]/3: a member function template named without

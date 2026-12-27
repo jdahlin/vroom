@@ -215,6 +215,9 @@ class TemplateRules
     static uint32_t heads_around(Scope members);
     /* where the call is, for a note */
     Optional<Location> called_at;
+    /* [over.best.ics]/4: the arguments of the call deduced for may convert by
+       a user-defined conversion */
+    bool converts_by_user = true;
     /* [temp.deduct.call]: the specialization of the function template
        `of` a call of `arguments` names, its arguments deduced and
        substituted into its declaration (none: deduction or substitution
@@ -302,6 +305,7 @@ class TemplateRules
     bool of_class_with_packs(Function used);
     /* `used`, a function to instantiate at the end of the unit */
     void define_later(Function used, Location at);
+    void define_kept_members(Class made);
     void use_compared(Function comparison, Location at);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */
@@ -775,16 +779,19 @@ class TemplateRules
     obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
                      CheckedSpan<const TemplateArgument> arguments);
     /* [temp.deduct.call]/10: each argument of a parameter of a
-       non-dependent type converts to it */
+       non-dependent type converts to it: those whose conversion may be
+       `user_defined`, or the others */
     Analysed<bool>
-    non_dependent_convert(Template of,
-                          const ScratchFrame<Expression> &arguments);
-    Analysed<bool> converts_by_user(Type from, Type to);
+    non_dependent_convert(Template of, CheckedSpan<const Expression> arguments,
+                          bool user_defined);
+    Analysed<bool> may_convert_by_user(Type from, Type to);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
-       substituted into `of`'s declaration */
+       substituted into `of`'s declaration (`called_with`: a call's
+       arguments) */
     Analysed<Optional<Function>>
     deduced_specialization(Template of, const ScratchFrame<Deduced> &deduced,
-                           Optional<SpecializationDeclared> own = {});
+                           Optional<SpecializationDeclared> own = {},
+                           CheckedSpan<const Expression> called_with = {});
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Substitution &substitution, Class pattern,
                               Class made);
@@ -902,6 +909,10 @@ class TemplateRules
        at least as specialized as each other, the one whose pack alone was
        ignored is the less specialized */
     bool ignored_expansion = false;
+    /* [impl.clang], P3310: ... which matched L<T> of a template
+       template-parameter with a template-id of further arguments, the
+       defaults of the template deduced for L */
+    bool took_defaults = false;
     /* [temp.class.spec.match]: deducing a partial specialization's */
     bool matching_partial = false;
     Optional<Location> needed_at;
@@ -1081,6 +1092,9 @@ class Substitution
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
     bool mixed = false;
+    /* the class whose member alias template's type is substituted: the names
+       in it are the class's own ([class.access]/4) */
+    Optional<Scope> alias_class;
     /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
        in a member's declaration or a body (else substituting it is a deduction failure,
        clang's) */
@@ -1417,8 +1431,8 @@ class Substitution
                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> callee(Expression pattern);
     Analysed<Expression> waiting_callee(Expression target);
-    Analysed<LookupResult> as_at_definition(Expression callee);
     Analysed<Expression> member_of_instance(Expression callee);
+    Analysed<LookupResult> found_at_definition(Expression callee, Location at);
     bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);
@@ -1530,6 +1544,7 @@ class Substitution
         Expression initializer;
     };
     Analysed<Deduced> deduced(Variable pattern);
+    Type declared_const(Variable pattern, Type type) const;
 
   private:
     Analysed<LookupResult> unfound_member(Expression callee, Location at);

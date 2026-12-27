@@ -58,6 +58,8 @@ Checked CandidateFunctions::consider(OverloadResolution &resolution,
 {
     if (d.as_template() && !resolution.deduces_templates())
         return done;
+    if (!resolution.considers_user_conversions())
+        no_user_conversions();
     auto candidate = of(d);
     if (!candidate)
         return candidate.failure();

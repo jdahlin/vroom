@@ -193,7 +193,7 @@ Analysed<Optional<Function>> TemplateRules::written_candidate(
 
 /* [over.ics.user]: a constructor of `to` or a conversion function of `from`
    may convert the one to the other */
-Analysed<bool> TemplateRules::converts_by_user(Type from, Type to)
+Analysed<bool> TemplateRules::may_convert_by_user(Type from, Type to)
 {
     if (auto c = from.as_class()) {
         OwnedArray<Declaration> functions;
@@ -234,13 +234,13 @@ Analysed<bool> TemplateRules::converts_by_user(Type from, Type to)
    arguments, if the corresponding argument A cannot be implicitly converted
    to P, deduction fails."  [impl.clang]: before the constraints are checked,
    which may ask for this very candidate, but for a conversion that may be a
-   user-defined one: overload resolution checks that */
-Analysed<bool>
-TemplateRules::non_dependent_convert(Template of,
-                                     const ScratchFrame<Expression> &arguments)
+   user-defined one: those (`user_defined`) after the constraints and before
+   the specialization's type is formed */
+Analysed<bool> TemplateRules::non_dependent_convert(
+    Template of, CheckedSpan<const Expression> arguments, bool user_defined)
 {
     ConversionSequenceRules conversions(context);
-    conversions.user_defined = false;
+    conversions.user_defined = user_defined && converts_by_user;
     uint32_t i = 0;
     for (Parameter parameter : of.pattern()->as_function()->parameters()) {
         if (i == arguments.size() || parameter.type.as_pack_expansion())
@@ -257,10 +257,11 @@ TemplateRules::non_dependent_convert(Template of,
                      context.unqualified(to) &&
                  !to.as_class())
             continue;
-        auto user = converts_by_user(argument.type(), context.unqualified(to));
+        auto user =
+            may_convert_by_user(argument.type(), context.unqualified(to));
         if (!user)
             return user;
-        if (*user)
+        if (*user != user_defined)
             continue;
         auto sequence = conversions.implicit(argument, parameter.type);
         if (!sequence)
@@ -386,12 +387,12 @@ TemplateRules::call_candidate(Template of,
     /* (CWG1391: a parameter whose type has none of them is checked first) */
     if (copies_by_value(context, function, arguments))
         return Optional<Function>();
-    auto convert = non_dependent_convert(of, arguments);
+    auto convert = non_dependent_convert(of, arguments.span(), false);
     if (!convert)
         return convert.failure();
     if (!*convert)
         return Optional<Function>();
-    return deduced_specialization(of, deduced);
+    return deduced_specialization(of, deduced, none_value, arguments.span());
 }
 
 /* [temp.deduct.conv]/1: "Template argument deduction is done by comparing the
@@ -503,7 +504,8 @@ bool TemplateRules::of_parameter_type(Type declared,
 Analysed<Optional<Function>>
 TemplateRules::deduced_specialization(Template of,
                                       const ScratchFrame<Deduced> &deduced,
-                                      Optional<SpecializationDeclared> own)
+                                      Optional<SpecializationDeclared> own,
+                                      CheckedSpan<const Expression> called_with)
 {
     /* [temp.deduct]/8: "Access checking is done as part of the
        substitution process." */
@@ -628,6 +630,11 @@ TemplateRules::deduced_specialization(Template of,
             return Optional<Function>();
         }
     }
+    auto convert = non_dependent_convert(of, called_with, true);
+    if (!convert)
+        return convert.failure();
+    if (!*convert)
+        return Optional<Function>();
     auto valid = obligations_hold(of, deduced, found.span());
     if (!valid)
         return valid.failure();
@@ -1010,7 +1017,8 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
     /* ([over.over]: a template-id of one specialization is that one) */
     if (argument.kind() == ExpressionKind::OverloadSet) {
         auto single =
-            OverloadedAddress(context).single_specialization(argument);
+            OverloadedAddress::question(context).single_specialization(
+                argument);
         if (!single)
             return false;
         argument = *single;
@@ -1394,7 +1402,14 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
         flatten(pattern, ps);
         flatten(*actual, as);
         /* ([impl.clang], P0522: A's further arguments are its template's
-           defaults) */
+           defaults; P3310: in partial ordering those written in A are the
+           deduced template's, L<T, U, V> at least as specialized as
+           L<T, U>) */
+        if (ordering && !ps.empty() && !ps[ps.size() - 1].expansion &&
+            as.size() > ps.size() && !as[as.size() - 1].expansion) {
+            as.truncate(ps.size());
+            took_defaults = true;
+        }
         if (!ps.empty() && !ps[ps.size() - 1].expansion)
             while (as.size() > ps.size() &&
                    as.size() <= actual->of().parameter_count() &&

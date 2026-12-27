@@ -127,7 +127,8 @@ VPRIV void input_section_write(void *arg, size_t j)
                 v = y->st_value;
             } else {
                 v = ld::input_section_address(
-                    ctx, o->first_input_section + y->st_shndx, y->st_value);
+                    ctx, o->first_input_section + ld::symbol_section(o, y),
+                    y->st_value);
                 if (uint64_t plt = ld::ifunc_plt_local(
                         ctx, o, ctx->output.got_locals[k].symbol_index))
                     v = plt;
@@ -164,9 +165,10 @@ VPRIV void input_section_write(void *arg, size_t j)
                 const ld::Object *o = ctx->inputs.objects[e.object_index];
                 const ld::ElfSymbol *y = &o->symbols[e.symbol_index];
 
-                offset = ld::input_section_address(
-                             ctx, o->first_input_section + y->st_shndx,
-                             y->st_value) -
+                offset = ld::input_section_address(ctx,
+                                                   o->first_input_section +
+                                                       ld::symbol_section(o, y),
+                                                   y->st_value) -
                          ctx->layout.tls_start;
             }
             if (!symbolic)

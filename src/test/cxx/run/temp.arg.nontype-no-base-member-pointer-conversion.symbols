@@ -1,0 +1,4 @@
+_Z4readIXmcM8InheritsiadL_ZN4Base4dataEEEEEiRKS0_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN8InheritsC2Ev weak comdat
+main global

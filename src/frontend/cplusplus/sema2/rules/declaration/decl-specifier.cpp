@@ -1507,7 +1507,11 @@ Analysed<Type> DeclarationRules::type_named_in(
        using-declaration or not) */
     if (region->kind() == QualifiedRegion::Kind::Class) {
         Class of = *region->owner()->as_class();
-        bool unknown = !found && of.is_pattern() && of.dependent_base_count();
+        /* ([temp.mem.class]/1: or of a member class defined later, as each
+           specialization has it) */
+        bool later = !of.is_defined() && !context.in_definition_of(of);
+        bool unknown =
+            !found && of.is_pattern() && (of.dependent_base_count() || later);
         Optional<SpecializationIndex> arguments;
         if (unknown && template_id) {
             auto given = TemplateArgumentRules(*this).dependent_arguments(

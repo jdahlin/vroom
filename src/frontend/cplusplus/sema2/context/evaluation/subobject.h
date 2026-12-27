@@ -86,6 +86,13 @@ enum class Divergence : uint8_t { None, Bases, BaseAndMember, Access };
 Divergence divergence(const Context &context, Type root, Designated a,
                       Designated b);
 
+/* [impl.clang] the way from an object of type `root` to `wanted` of it, as a
+   template argument is printed: ".q.y", "[1]", ".S::a" of a base class S;
+   `past_end`: to where `wanted` begins from the end of the object before it;
+   `through` as find_subobject's */
+void append_designator(const Context &context, DiagnosticText &out, Type root,
+                       Designated wanted, bool past_end, uint32_t through);
+
 /* [expr.const]/5.8: "a non-volatile object ... that is usable in constant
    expressions" (/4: "a non-mutable subobject"): the subobject of type
    `target` at `offset` of a `root` is, or has, a mutable one */
