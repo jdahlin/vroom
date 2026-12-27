@@ -47,9 +47,8 @@ bool Parser::nested_name_specifier_follows(unsigned ahead)
     /* (a name found nowhere: as nested_component_length) */
     const uint32_t name = tokens.identifier(position + ahead);
     NameKind kind = names.lookup_unqualified(name);
-    if (!is_template_kind(kind) &&
-        (kind != NameKind::NotDeclared ||
-         !names.declared_as_member_template(name)))
+    if (!is_template_kind(kind) && (kind != NameKind::NotDeclared ||
+                                    !names.declared_as_member_template(name)))
         return false;
     unsigned end = angle_group_end(ahead + 1);
     return end && at(PreprocessingOpOrPunc::ColonColon, end);

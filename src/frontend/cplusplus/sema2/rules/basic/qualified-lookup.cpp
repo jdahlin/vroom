@@ -421,18 +421,12 @@ Analysed<Optional<ComparedMember>> QualifierNames::compared()
     auto first = found->first();
     if (!first || !(first->as_variable() || first->as_enumerator()))
         return Result();
-    ComparedMember made{.region = *result.region,
-                        .identifier = id.name(),
-                        .less = {},
-                        .right = items[0],
-                        .greater = {}};
-    for (SyntaxElement e : last.elements()) {
-        if (e.is(PreprocessingOpOrPunc::Less))
-            made.less = e;
-        else if (e.is(PreprocessingOpOrPunc::Greater))
-            made.greater = e;
-    }
-    return Result(made);
+    syntax::AngleBrackets operators = syntax::angle_brackets(last);
+    return Result(ComparedMember{.region = *result.region,
+                                 .identifier = id.name(),
+                                 .less = operators.less,
+                                 .right = items[0],
+                                 .greater = operators.greater});
 }
 
 Checked QualifierNames::component(SyntaxElement element)

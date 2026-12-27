@@ -198,7 +198,7 @@ Optional<Evaluator::HeldAddress> Evaluator::held_address(Expression e)
         }
         if (known.status != EvaluationStatus::Value)
             break;
-        uint64_t sum = static_cast<uint64_t>(held.added);
+        auto sum = static_cast<uint64_t>(held.added);
         if (op == BinaryOperator::Add)
             sum += known.value.low;
         else

@@ -266,8 +266,8 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
         auto dependent = earlier.as_base_using();
         auto overloads = target.as_template();
         if (dependent && !dependent->typename_ &&
-            (function || (overloads && overloads->templated() ==
-                                           DeclarationKind::Function)))
+            (function || (overloads &&
+                          overloads->templated() == DeclarationKind::Function)))
             continue;
         /* two using-declarations may introduce functions of one signature:
            a call of them is ambiguous */

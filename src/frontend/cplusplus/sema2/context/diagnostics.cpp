@@ -410,7 +410,7 @@ static void spell_value(const Diagnostics &d, DiagnosticText &out, Type type,
         return;
     }
     if (type.is_floating_point() && d.naming) {
-        std::array<char, 32> text;
+        std::array<char, 32> text{};
         snprintf(text.data(), text.size(), "%e",
                  common::softfloat_to_double(
                      d.binary128_of(held, type.representation())));

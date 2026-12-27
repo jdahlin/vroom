@@ -187,7 +187,7 @@ class StatementRules
     Analysed<Statement> break_or_continue(syntax::Jump written, bool is_break);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
-    Analysed<Statement> discarded_value(Location at, Expression value,
+    Analysed<Statement> discarded_value(Location at, Expression written,
                                         uint32_t binaries);
     Analysed<Expression> member_value(QualifiedRegion region,
                                       SyntaxElement identifier);

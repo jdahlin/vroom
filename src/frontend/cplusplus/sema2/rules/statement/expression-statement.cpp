@@ -138,10 +138,10 @@ StatementRules::comparison_statement(syntax::SimpleDeclaration written)
     using Result = Optional<Statement>;
     DeclSpecifierSeq specifiers = written.decl_specifier_seq();
     SyntaxElement right = written.identifier();
-    if (!specifiers || !right || specifiers.elements().size() != 1)
+    if (!specifiers || !right)
         return Result();
-    SyntaxElement type = specifiers.elements()[0];
-    if (type.is_token())
+    SyntaxElement type = syntax::sole_specifier(specifiers);
+    if (!type || type.is_token())
         return Result();
     syntax::QualifiedName named;
     if (SimpleTemplateId::accepts(type.kind()))

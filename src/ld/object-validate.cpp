@@ -44,6 +44,13 @@ static uint32_t relocation_width(uint32_t type, uint16_t machine)
     }
 }
 
+/* the contents of a section of 32-bit words */
+static const uint32_t *section_words(const ld::Object *o,
+                                     const ld::ElfSectionHeader *h)
+{
+    return reinterpret_cast<const uint32_t *>(o->file_bytes + h->sh_offset);
+}
+
 /* a string table: in the file, NUL-terminated */
 static bool string_table_is_valid(const ld::Object *o, uint32_t k)
 {
@@ -153,8 +160,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
                 extended->sh_link >= o->section_header_count ||
                 &o->section_headers[extended->sh_link] != symtab)
                 LD_OBJECT_INVALID("%s: invalid SHT_SYMTAB_SHNDX", o->path);
-            indices = reinterpret_cast<const uint32_t *>(o->file_bytes +
-                                                         extended->sh_offset);
+            indices = section_words(o, extended);
         }
         for (const auto &symbol : common::vspan(y, nsym)) {
             if (symbol.st_name >= strsz)
@@ -184,8 +190,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
                 &o->section_headers[h->sh_link] != symtab || h->sh_info >= nsym)
                 LD_OBJECT_INVALID("%s: invalid SHT_GROUP section %u", o->path,
                                   s);
-            const auto *w = reinterpret_cast<const uint32_t *>(o->file_bytes +
-                                                               h->sh_offset);
+            const auto *w = section_words(o, h);
 
             for (uint64_t k = 1; k < h->sh_size / 4; k++)
                 if (w[k] == 0 || w[k] >= o->section_header_count)
@@ -313,8 +318,7 @@ VPRIV void object_parse(void *arg, size_t i)
                 o->section_headers[section_header.sh_link].sh_offset;
         }
         if (section_header.sh_type == ld::ShtSymtabShndx)
-            o->extended_section_indices = reinterpret_cast<const uint32_t *>(
-                o->file_bytes + section_header.sh_offset);
+            o->extended_section_indices = section_words(o, &section_header);
     }
     if (ctx->options.relocatable && o->extended_section_indices)
         ld::error_report(ctx,

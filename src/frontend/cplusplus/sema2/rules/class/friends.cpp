@@ -611,10 +611,9 @@ Checked FriendRules::friend_arguments(const DeclaratorMeaning &meaning,
 
 static bool has_dependent_type(ParameterList parameters)
 {
-    for (Parameter parameter : parameters)
-        if (parameter.type.is_dependent())
-            return true;
-    return false;
+    return std::ranges::any_of(parameters, [](Parameter parameter) {
+        return parameter.type.is_dependent();
+    });
 }
 
 /* what `target` has of the name `name` lets a friend declaration of a

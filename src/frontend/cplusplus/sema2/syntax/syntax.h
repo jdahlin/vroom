@@ -4006,4 +4006,32 @@ inline bool template_keyword_before(SyntaxElement written, SyntaxElement name)
     return template_keyword_before(written, name, &previous);
 }
 
+/* the < and the > of a template-id, for its reading as two comparisons */
+struct AngleBrackets {
+    SyntaxElement less, greater;
+};
+inline AngleBrackets angle_brackets(SyntaxElement template_id)
+{
+    AngleBrackets made;
+    for (SyntaxElement e : SyntaxRef(template_id).elements()) {
+        if (e.is(PreprocessingOpOrPunc::Less))
+            made.less = e;
+        else if (e.is(PreprocessingOpOrPunc::Greater))
+            made.greater = e;
+    }
+    return made;
+}
+
+/* the one decl-specifier of the sequence (none: it has several) */
+inline SyntaxElement sole_specifier(DeclSpecifierSeq seq)
+{
+    SyntaxElement sole;
+    for (SyntaxElement specifier : SyntaxRef(seq).elements()) {
+        if (sole)
+            return {};
+        sole = specifier;
+    }
+    return sole;
+}
+
 } // namespace cplusplus::sema2::syntax
