@@ -5,10 +5,12 @@ consteval long double third(long double x)
 {
     return x / 3;
 }
+#ifdef __SIZEOF_FLOAT128__
 consteval __float128 quad()
 {
     return 1.5;
 }
+#endif
 consteval _Float16 half()
 {
     return 2.5;
@@ -37,9 +39,11 @@ int main()
     auto closure = [] { return third(15); };
     if (bound != 3 || kept != 4 || closure() != 5)
         return 4;
+#ifdef __SIZEOF_FLOAT128__
     __float128 q = quad();
     if (q != 1.5 || -quad() != -1.5)
         return 5;
+#endif
     _Float16 h = half();
     return h == 2.5 && h * half() == 6.25 && int(third(21)) == 7 ? 0 : 6;
 }
