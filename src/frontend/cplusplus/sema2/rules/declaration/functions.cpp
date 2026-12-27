@@ -315,7 +315,9 @@ FunctionRules::same_function(const WrittenFunction &written,
     if (!same_parameter_list(context, function->parameters(),
                              written.parameters) ||
         (written.name.is_conversion() &&
-         !(function->declared_return_type() == written.returns))) {
+         TemplateRules(context).equivalent(function->declared_return_type(),
+                                           written.returns) !=
+             Equivalence::Same)) {
         /* [dcl.link]/6: one function has the name with C language
            linkage */
         if (context.c_linkage() && !written.static_ && !introduced &&

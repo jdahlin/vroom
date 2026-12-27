@@ -378,6 +378,20 @@ void Mangler::written_members(Type qualifier, uint32_t count)
 {
     if (!count)
         return;
+    /* (of a class the enclosing instantiation made known: X::y<U>, X a
+       typedef-name of T::type) */
+    if (auto of = qualifier.unqualified().as_dependent_specialization()) {
+        Specialization specialization = context.specialization(*of);
+        qualifier_levels(specialization.of().scope(),
+                         static_cast<uint8_t>(count - 1));
+        source_name(specialization.of().name());
+        written_args(specialization, 0, UINT32_MAX);
+        return;
+    }
+    if (auto class_ = qualifier.unqualified().as_class()) {
+        qualifier_levels(class_->members(), static_cast<uint8_t>(count));
+        return;
+    }
     auto name = qualifier.unqualified().as_dependent_name();
     written_members(name->qualifier, count - 1);
     dependent_unqualified(*name);

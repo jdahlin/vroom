@@ -413,7 +413,11 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
     add(scopes[in],
         {.name = name, .kind = kind, .scope = region, .dependent = dependent});
     journal.append(in.index());
-    if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind)) {
+    /* ([temp.local]/1: a class template's injected-class-name, whose region
+       is the class's own, makes no other class's member of the name a
+       template: rank<T>::value < 3 beside a class template `value`) */
+    if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind) &&
+        region != in) {
         assume_member_template(name, kind == NameKind::VariableTemplate);
         if (kind == NameKind::TemplateName)
             member_template_names[name] |= 4u;

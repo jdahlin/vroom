@@ -248,7 +248,8 @@ struct Context : cc::Unit {
     uint32_t visstk
         [16]; /* #pragma GCC visibility push: the visibilities (string + 1), innermost last */
     int nvis;
-    uint32_t target_stack[16]; /* #pragma clang attribute push: the features of a
+    uint32_t
+        target_stack[16]; /* #pragma clang attribute push: the features of a
                       target("...") (string + 1; 0: another attribute's push), innermost last */
     int target_depth;
     bool ms_struct; /* #pragma ms_struct on/off/reset */

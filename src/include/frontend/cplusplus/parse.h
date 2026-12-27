@@ -2185,6 +2185,7 @@ class Parser
        is at tokens[ahead], brackets balanced; 0 when none ends before a
        ';', '{' or '}' */
     bool less_than_operator(unsigned i);
+    NameKind specialization_member_kind(unsigned close, uint32_t member);
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
