@@ -335,6 +335,13 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
+    /* a loop over a sorted constant table: a binary search without branches
+       (vir/pass/sorted-table.cpp) */
+    {.name = "sorted-table",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("sorted-table", 12),
+     .option = &cc::Optimizations::sorted_tables},
     {.name = "vectorize",
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate,

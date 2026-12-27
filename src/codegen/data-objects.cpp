@@ -582,6 +582,90 @@ static bool codegen_type_is_all_const(cc::Context *c, cc::AstQualifiedType t)
     return false;
 }
 
+/* The elements first .. first+count-1 of a constant array of integers, zero-extended, when
+   the unit defines the array with them and nothing can give it other contents: a variable
+   defined here (not tentatively, not weak, no alias), every element const and not volatile, of
+   element_size bytes, initialized by integer constants (C: an initializer list; C++: the
+   object's bytes without a relocation there).  Reads the AST only: no diagnostic, no reference
+   noted, none of the emitter's state (VIR's passes ask through vir::SimplifyHost). */
+VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
+                                          uint64_t first, uint64_t count,
+                                          uint64_t element_size, uint64_t *out)
+{
+    cc::Context *c = e->compile_context;
+    SymbolInfo y = SymbolInfo::of(c, s, false);
+
+    if (y.kind != cc::AstSymbolVariable ||
+        !(y.flags & cc::AstSymbolFlagDefined) ||
+        (y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagThread)) ||
+        y.attributes->alias || !codegen_type_is_array(c, y.type) ||
+        (T(c, y.type)->flags & cc::AstTypeFlagIncomplete))
+        return false;
+    cc::AstQualifiedType element = T(c, y.type)->base;
+    unsigned qualifiers = AST_QUALIFIED_TYPE_QUALIFIERS(element) |
+                          AST_QUALIFIED_TYPE_QUALIFIERS(y.type);
+
+    if (!(qualifiers & cc::AstQualifierConst) ||
+        (qualifiers & cc::AstQualifierVolatile) ||
+        !codegen_type_is_integer(c, element) ||
+        codegen_type_is_bitint(c, element) ||
+        codegen_type_size(c, element) != element_size || element_size > 8 ||
+        first > T(c, y.type)->n || count > T(c, y.type)->n - first)
+        return false;
+    uint64_t mask = ~0ull;
+
+    if (element_size < 8)
+        mask = (1ull << (8 * element_size)) - 1;
+    if (y.raw && !y.body) {
+        uint64_t start = first * element_size, end = start + count * element_size;
+
+        if (end > y.raw->size)
+            return false;
+        for (uint32_t i = 0; i < y.raw->relocation_count; i++) {
+            const cc::RawRelocation &r = y.raw->relocations[i];
+
+            if (r.offset < end && start < static_cast<uint64_t>(r.offset) + r.size)
+                return false;
+        }
+        for (uint64_t k = 0; k < count; k++) {
+            uint64_t v = 0;
+
+            for (uint64_t i = 0; i < element_size; i++)
+                v |= static_cast<uint64_t>(
+                         y.raw->bytes[start + k * element_size + i])
+                     << (8 * i);
+            out[k] = v;
+        }
+        return true;
+    }
+    if (y.raw || !y.body)
+        return false;
+    const cc::Node *x = N(y.body);
+
+    if (x->op != cc::AstNodeInitializer || x->aux != 1)
+        return false;
+    const uint32_t *v = &c->lists[x->b];
+
+    for (uint64_t k = 0; k < count; k++)
+        out[k] = 0;
+    /* (low index, high index, value) triples; a later one wins, as the emitter stores them */
+    for (uint32_t i = 0; i < x->c; i++) {
+        uint64_t low = v[3 * i], high = v[3 * i + 1];
+        cc::Value value;
+
+        if (high < first || low >= first + count)
+            continue;
+        if (!v[3 * i + 2] || N(v[3 * i + 2])->op == cc::AstNodeInitializer ||
+            !cc::eval(c, v[3 * i + 2], &value) ||
+            value.kind != cc::CcValueInteger)
+            return false;
+        for (uint64_t k = std::max(low, first);
+             k <= high && k < first + count; k++)
+            out[k - first] = static_cast<uint64_t>(value.i) & mask;
+    }
+    return true;
+}
+
 VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;

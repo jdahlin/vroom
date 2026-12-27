@@ -544,6 +544,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
       1) /* VIR: a load nothing in the loop writes moves in front of it */     \
     X(hoist_loop_addresses, "hoist-loop-addresses",                            \
       1) /* VIR: an invariant address addition of a loop is made before it */  \
+    X(sorted_tables, "sorted-tables",                                          \
+      2) /* VIR: a loop over a sorted constant table is a binary search */     \
     X(strict_aliasing, "strict-aliasing",                                      \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */

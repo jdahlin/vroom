@@ -932,7 +932,7 @@ bool log_prefix(const common::Buffer &a, const common::Buffer &b)
    any wins; else equal if some seed showed it; else the first seed's reason why none could (UB before,
    unsupported, timeout) */
 const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
-                         uint32_t *at)
+                         uint32_t *at, bool compiler_data = false)
 {
     const char *verdict = nullptr, *inconclusive = nullptr;
     uint32_t first = 0;
@@ -975,7 +975,9 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
                 }
                 continue;
             }
-            if (b.literal) {
+            /* (compiler_data: the pass rewrote by a constant symbol's contents, which the
+               compiler told it and the interpreter does not have) */
+            if (b.literal || (compiler_data && b.symbols)) {
                 if (!inconclusive) {
                     inconclusive = "unsupported";
                     first = s;
@@ -1369,7 +1371,8 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
     }
     if (c->have_runs) {
         uint32_t at = 0;
-        const char *verdict = runs_compare(c->runs, now, seeds, &at);
+        const char *verdict = runs_compare(c->runs, now, seeds, &at,
+                                           !strcmp(pass, "sorted-table"));
         if (!strcmp(verdict, "equal"))
             k->equal++;
         if (!strcmp(verdict, "differ") &&

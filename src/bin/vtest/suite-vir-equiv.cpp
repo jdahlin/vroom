@@ -43,10 +43,13 @@ EquivContext a64_equiv = {.name = "vir-equiv-a64",
                           .triple = "aarch64-linux-gnu"};
 
 /* the rows whose changes are to x86 instructions (Op::X86), which the interpreter does not model: a run that
-   reaches one is not compared, so they need a function they change, not one shown equal */
+   reaches one is not compared, so they need a function they change, not one shown equal.  sorted-table
+   rewrites by the contents of a constant table, which the compiler knows and the interpreter does not: a
+   run that reads a symbol is not compared for it (its run tests are vcc/sorted_table_search and
+   cxx/run/sorted-table-search) */
 bool opaque_row(const char *name)
 {
-    return !strcmp(name, "x86-operators") ||
+    return !strcmp(name, "sorted-table") || !strcmp(name, "x86-operators") ||
            !strcmp(name, "x86-vector-elements") ||
            !strcmp(name, "x86-vector-elements-below-o2");
 }
