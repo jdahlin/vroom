@@ -1,5 +1,5 @@
 /* cxx-run-flags: -std=c++23 */
-/* [over.match.funcs.general]/8, [over.match.copy]/1.1: an explicit
+/* [over.match.funcs]/7, [over.match.copy]/1.1: an explicit
    constructor template is no candidate of a copy-initialization, so it is not
    deduced and its constraints are not asked, which may instantiate what is not
    complete yet (C++23's string_view has such a constructor of a range, which
