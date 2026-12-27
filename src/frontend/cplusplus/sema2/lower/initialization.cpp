@@ -305,6 +305,10 @@ Value Lowering::materialize(Expression e, bool extended, FunctionBuilder &b)
     }
     if (extended && naming)
         return static_temporary(e, b);
+    /* (const as it is written: not what a reference to const binds to) */
+    if (e.operand().type().element_type().is_const())
+        if (auto merged = merged_constant(type, e.operand()))
+            return b.symbol_address(merged->reference());
     Value object = temporary(type, b);
     initialize(type, e.operand(), object, extended, b);
     if (!trivially_destructible(type))

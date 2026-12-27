@@ -1,0 +1,50 @@
+_Z16generic_argumentIiEiT_i weak comdat
+_Z5inneri global
+_Z5localv global
+_Z5twicei global
+_Z6numberILi101EEiv weak comdat
+_Z6numberILi10EEiv weak comdat
+_Z6numberILi11EEiv weak comdat
+_Z6numberILi12EEiv weak comdat
+_Z6numberILi13EEiv weak comdat
+_Z6numberILi14EEiv weak comdat
+_Z6numberILi15EEiv weak comdat
+_Z6numberILi16EEiv weak comdat
+_Z6numberILi17EEiv weak comdat
+_Z6numberILi18EEiv weak comdat
+_Z6numberILi19EEiv weak comdat
+_Z6numberILi1EEiv weak comdat
+_Z6numberILi20EEiv weak comdat
+_Z6numberILi21EEiv weak comdat
+_Z6numberILi2EEiv weak comdat
+_Z6numberILi3EEiv weak comdat
+_Z6numberILi4EEiv weak comdat
+_Z6numberILi5EEiv weak comdat
+_Z6numberILi6EEiv weak comdat
+_Z6numberILi7EEiv weak comdat
+_Z6numberILi8EEiv weak comdat
+_Z6numberILi9EEiv weak comdat
+_Z8argumenti global
+_ZN11ConstructedC2Ei weak comdat
+_ZN5HoldsC2Ev weak comdat
+_ZN5UnionC2Ev weak comdat
+_ZN6AroundC2Ev weak comdat
+_ZN6Method6methodEi weak comdat
+_ZN6MethodC2Ev weak comdat
+_ZN6NumberILi2EEC2Ev weak comdat
+_ZN6NumberILi5EEC2Ei weak comdat
+_ZN6SharedC2Ev weak comdat
+_ZN7ClosureC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7GenericIcEC2Ev weak comdat
+_ZN7OutsideC1Ev global
+_ZN7OutsideC2Ev global
+_ZN7WrittenC2Ei weak comdat
+_ZN7WrittenC2Ev weak comdat
+_ZN8ImplicitC2Ev weak comdat
+_ZN9DefaultedC2Ev weak comdat
+_ZNK6NumberILi2EE3getEv weak comdat
+_ZNK6NumberILi5EE3getEv weak comdat
+_ZNK7Closure1aMUliE_clEi weak comdat
+_ZZ5localvEN5LocalC2Ev local
+main global

@@ -277,6 +277,8 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
                         *member, context.enclosing_function());
                 !used)
                 return used.failure();
+            /* ([impl.clang]: in an unevaluated operand too) */
+            TemplateRules(context).use_default(*initializer);
             /* (clang: the closing brace's) */
             return SourceLocationRules(context).used_at(
                 *initializer, context.closing_brace(at));

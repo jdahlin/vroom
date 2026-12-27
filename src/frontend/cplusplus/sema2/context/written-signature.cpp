@@ -817,15 +817,12 @@ bool written_signature(Context &context, Function function,
     return true;
 }
 
-bool invented_parameter_name(Context &context, DiagnosticText &out,
-                             Function function, uint32_t place)
+/* the parameter-declarations of a parameters-and-qualifiers `list` */
+static void parameter_declarations(SyntaxElement list,
+                                   OwnedArray<SyntaxElement> &parameters)
 {
-    DeclaredSyntax declared;
-    if (!declared_syntax(context, function, declared) || !declared.parameters)
-        return false;
-    OwnedArray<SyntaxElement> parameters;
     OwnedArray<SyntaxElement> pending;
-    pending.append(declared.parameters);
+    pending.append(list);
     for (uint32_t i = 0; i < pending.size(); i++)
         for (SyntaxElement c : pending[i].elements()) {
             if (!c.is_node())
@@ -836,6 +833,68 @@ bool invented_parameter_name(Context &context, DiagnosticText &out,
             else if (c.is(SyntaxKind::ParameterDeclaration))
                 parameters.append(c);
         }
+}
+
+bool written_parameters_around(Context &context, Function function,
+                               Optional<Class> injected, DiagnosticText &out)
+{
+    Optional<Declaration> pattern = Declaration(function).instantiated_from();
+    if (auto s = function.specialization())
+        pattern = s->of().origin().pattern();
+    if (!pattern || !pattern->as_function()) {
+        WrittenSignature written;
+        if (!written_signature(context, function, injected, written))
+            return false;
+        out.append(written.parameters);
+        return true;
+    }
+    DeclaredSyntax declared;
+    OwnedArray<SyntaxElement> syntax;
+    if (declared_syntax(context, function, declared) && declared.parameters)
+        parameter_declarations(declared.parameters, syntax);
+    OwnedArray<Type> denoted;
+    for (Parameter p : function.parameters())
+        denoted.append(p.type);
+    ParameterList general = pattern->as_function()->parameters();
+    uint32_t written = 0;
+    for (Parameter p : general) {
+        (void)p;
+        written++;
+    }
+    uint32_t next = 0;
+    uint32_t place = 0;
+    for (Parameter p : general) {
+        uint32_t count = 1;
+        if (p.type.as_pack_expansion())
+            count = denoted.size() + 1 - written;
+        for (uint32_t i = 0; i < count && next < denoted.size(); i++) {
+            if (next)
+                out.append(", ");
+            /* (the class template itself is no dependent type) */
+            if (!(p.type == denoted[next]) || syntax.size() != written)
+                context.append_type(out, denoted[next]);
+            else if (!written_parameter(context, syntax[place], injected, out))
+                return false;
+            next++;
+        }
+        place++;
+    }
+    if (general.variadic()) {
+        if (next)
+            out.append(", ");
+        out.append("...");
+    }
+    return true;
+}
+
+bool invented_parameter_name(Context &context, DiagnosticText &out,
+                             Function function, uint32_t place)
+{
+    DeclaredSyntax declared;
+    if (!declared_syntax(context, function, declared) || !declared.parameters)
+        return false;
+    OwnedArray<SyntaxElement> parameters;
+    parameter_declarations(declared.parameters, parameters);
     for (SyntaxElement p : parameters) {
         SyntaxElement seq;
         SyntaxElement declarator;

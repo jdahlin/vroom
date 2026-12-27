@@ -369,13 +369,11 @@ static bool function_prefix(Context &context, const PrettyNames &names,
     if (auto f = owner->as_function()) {
         if (!function_prefix(context, names, out, *f))
             return false;
-        WrittenSignature written;
-        if (!written_signature(context, *f, enclosing_specialization(*f),
-                               written))
-            return false;
         append_function_name(context, out, *f);
         out.append("(");
-        out.append(written.parameters);
+        if (!written_parameters_around(context, *f,
+                                       enclosing_specialization(*f), out))
+            return false;
         out.append(")::");
         return true;
     }
@@ -429,10 +427,6 @@ static void append_enclosing_bindings(Context &context,
                                       DiagnosticText &out, Declaration of)
 {
     Optional<Function> f = of.as_function();
-    Optional<Class> closure;
-    if (f)
-        closure = f->member_of();
-    bool lambda_call = closure && closure->is_closure();
     OwnedArray<Declaration> chain;
     for (Optional<Declaration> d = of; d; d = declared_in(*d))
         chain.append(*d);
@@ -447,9 +441,9 @@ static void append_enclosing_bindings(Context &context,
         auto function = d.as_function();
         if (!function || function->explicitly() == Explicitly::Specialized)
             continue;
-        /* (a lambda's in a function template's specialization has the
+        /* (what is declared in a function template's specialization has the
            enclosing classes' bindings, not the function's) */
-        if (lambda_call && !(*function == *f))
+        if (!f || !(*function == *f))
             continue;
         if (auto s = function->specialization())
             append_bindings(context, names, out, *s, *function, any);
@@ -520,7 +514,11 @@ static void append_implicit_parameter(Context &context,
             out.append("const ");
         if (referred.qualifiers().volatile_)
             out.append("volatile ");
-        names.append_class(out, *referred.as_class());
+        Class c = *referred.as_class();
+        if (c.is_closure())
+            context.append_unnamed(out, c);
+        else
+            names.append_class(out, c);
         if (reference.is_lvalue())
             out.append(" &");
         else
@@ -533,6 +531,14 @@ void keep_pretty_function_name(Context &context, Declaration in)
     for (Optional<Declaration> d = in; d; d = declared_in(*d))
         if (auto f = d->as_function())
             keep_written_signature(context, *f);
+}
+
+void keep_names_around(Context &context, Class local)
+{
+    if (context.source_location_uses.empty())
+        return;
+    if (auto around = declared_in(local))
+        keep_pretty_function_name(context, *around);
 }
 
 /* declared in a templated class: a class template's member */
@@ -628,7 +634,14 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         declarator.append("__cdecl ");
     if (!function_prefix(context, names, declarator, f))
         return false;
-    append_function_name(context, declarator, f);
+    /* (clang names a closure's constructor as an operator of its type) */
+    Optional<Class> closure = f.member_of();
+    if (closure && closure->is_closure() && f.is_constructor()) {
+        out.append("auto ");
+        context.append_unnamed(declarator, *closure);
+    } else {
+        append_function_name(context, declarator, f);
+    }
     declarator.append("(");
     if (signature && written.parameters.empty())
         declarator.append("void");

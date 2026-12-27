@@ -2002,6 +2002,8 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                   .place = context.location(written)});
     /* (an initializer-clause: a braced-init-list too) */
     InitializerChecks checks(context);
+    Restore<bool> later(context.within.used_later, true);
+    uint32_t uses = context.default_uses.size();
     uint32_t invoked = context.pending_invocations.size();
     uint32_t objects = context.argument_object_count();
     auto value = initialization.clause(written);
@@ -2027,6 +2029,7 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
         return converted.failure();
     /* (each call converts it again) */
     context.pending_invocations.truncate(invoked);
+    context.uses_of(*value, uses);
     return value;
 }
 

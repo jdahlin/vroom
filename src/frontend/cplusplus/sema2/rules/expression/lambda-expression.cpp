@@ -498,6 +498,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         keep_declared_syntax(context, at, written);
         if (lambda.enclosing)
             keep_pretty_function_name(context, *lambda.enclosing);
+    } else {
+        keep_names_around(context, closure_class);
     }
     if (outer)
         lambda.generic_depth = outer->generic_depth;

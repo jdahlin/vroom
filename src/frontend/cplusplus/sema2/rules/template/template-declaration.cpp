@@ -160,11 +160,11 @@ void TemplateDeclarationRules::template_declaration(
     if (!TemplateParameterRules(rules).default_arguments(
             written.template_head().template_parameter_list(), &parameters))
         return;
-    access.collected();
     TemplateConstraints constraints;
     if (!ConstraintRules(rules).head_constraints(written.template_head(),
                                                  parameters, constraints))
         return;
+    access.collected();
     context.nesting.member_heads = none_value;
     context.nesting.member_defined = around_defined;
     AbbreviatedHead invents{.clause = *clause,
@@ -340,11 +340,11 @@ TemplateDeclarationRules::member_template(syntax::TemplateDeclaration written)
     if (!TemplateParameterRules(rules).default_arguments(
             written.template_head().template_parameter_list(), &parameters))
         return none_value;
-    access.collected();
     TemplateConstraints constraints;
     if (!ConstraintRules(rules).head_constraints(written.template_head(),
                                                  parameters, constraints))
         return none_value;
+    access.collected();
     AbbreviatedHead invents{.clause = *clause,
                             .placeholders = placeholders,
                             .parameters = parameters};

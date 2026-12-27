@@ -879,7 +879,7 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
         return found;
     bool first = chosen.instantiation() == Instantiation::NotBegun;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
-    if (Checked defined = TemplateRules(context).use(chosen, at);
+    if (Checked defined = TemplateRules(context).use_called(chosen, at);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
     if (Checked deduced = PlaceholderRules(context).return_deduced(at, chosen);
