@@ -1,0 +1,347 @@
+/*
+ * WebAssembly lowering: which values stay on the operand stack.
+ *
+ * A value that one instruction of its own block reads, and that nothing in
+ * between can change, has no local: it is computed where it is read, so a
+ * tree of operations is code as LLVM's register stackification makes it.
+ * A load moves down only past instructions that write no memory.
+ *
+ * wasm32.  A pointer is a 64-bit value in VIR and an i32 here: its local is
+ * one, and what is computed for an address, for a narrow store or for a
+ * 32-bit argument is computed in 32 bits (low_push), which has the low half
+ * the 64-bit operations would give.
+ */
+#include "lowering-internal.h"
+
+namespace codegen::wasm
+{
+
+/* whether the value is a parameter of the function in one piece: it is read
+   from there, nothing writes it */
+VPRIV bool is_parameter(const vir::Insn *in)
+{
+    return in->op == vir::Op::Param && !vir::type_is_vector(in->type);
+}
+
+/* deeper trees go through a local: the lowering recurses */
+static constexpr uint8_t tree_depth_maximum = 100;
+
+/* a computation of its operands alone, or a load; its lowering reads each
+   operand once and in full before anything else is written */
+static bool is_computation(const vir::Insn *in)
+{
+    switch (in->op) {
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+    case vir::Op::Srem:
+    case vir::Op::Urem:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Rotl:
+    case vir::Op::Neg:
+    case vir::Op::Not:
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
+    case vir::Op::Popcnt:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+    case vir::Op::Icmp:
+    case vir::Op::Select:
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+    case vir::Op::Fneg:
+    case vir::Op::Fabs:
+    case vir::Op::Fsqrt:
+    case vir::Op::Fext:
+    case vir::Op::Ftrunc:
+    case vir::Op::S2f:
+    case vir::Op::U2f:
+    case vir::Op::F2s:
+    case vir::Op::F2u:
+    case vir::Op::Bitcast:
+    case vir::Op::Ptradd:
+    case vir::Op::Psub:
+    case vir::Op::P2i:
+    case vir::Op::I2p:
+        return true;
+    case vir::Op::Fcmp: /* (the two that compare twice) */
+        return (in->flags & 15) < 6;
+    case vir::Op::Load:
+        return !(in->flags & vir::VirInsnFlagVol);
+    default:
+        return false;
+    }
+}
+
+/* whether the lowering of `in` reads each of its operands once */
+static bool reads_once(const vir::Function *f, const vir::Insn *in)
+{
+    switch (in->op) {
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Memcpy:
+    case vir::Op::Memset:
+    case vir::Op::Call:
+    case vir::Op::Invoke:
+    case vir::Op::Br:
+    case vir::Op::Brif:
+        return true;
+    case vir::Op::Ret: /* (several are stored one after the other) */
+        return in->c && f->extra[in->c] == 1;
+    default:
+        return is_computation(in);
+    }
+}
+
+/* whether a load may not move past `in` */
+static bool orders_memory(const vir::Insn *in)
+{
+    switch (in->op) {
+    case vir::Op::Param:
+    case vir::Op::Bparam:
+    case vir::Op::Proj:
+    case vir::Op::Nop:
+        return false;
+    default:
+        return !is_computation(in);
+    }
+}
+
+static bool type_is_scalar(const Lowering *lowering, vir::Type type)
+{
+    return type_letter(lowering, type) != 0;
+}
+
+VPRIV void expressions_find(Lowering *lowering)
+{
+    vir::Function *f = lowering->function;
+    common::vector<uint32_t> reader;
+    common::vector<uint8_t> depth;
+    constexpr uint32_t several = UINT32_MAX - 1, never = UINT32_MAX,
+                       everywhere = UINT32_MAX;
+
+    lowering->place.resize(f->insn_count);
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        lowering->place[v] = v;
+    if (lowering->setjmp_count)
+        return;
+    reader.assign(f->insn_count, never);
+    depth.assign(f->insn_count, 0);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *block = &f->blocks[b];
+
+        for (uint32_t v = block->first; v < block->first + block->insn_count;
+             v++) {
+            vir::OperandIterator it{};
+            const vir::Insn *in = &f->insns[v];
+            bool scalar =
+                in->type != vir::Type::Multi && !vir::type_is_vector(in->type);
+
+            if (in->op == vir::Op::Store)
+                scalar = !vir::type_is_vector(f->insns[in->b].type);
+            const bool once =
+                reads_once(f, in) && (scalar || in->op == vir::Op::Call ||
+                                      in->op == vir::Op::Invoke);
+            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
+                if (*operand >= f->insn_count)
+                    continue;
+                uint32_t *known = &reader[*operand];
+                if (*known == never && once)
+                    *known = v;
+                else
+                    *known = several;
+            }
+        }
+    }
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *block = &f->blocks[b];
+        const uint32_t end = block->first + block->insn_count;
+        uint32_t barrier = end;
+
+        for (uint32_t v = end; v-- > block->first;) {
+            const vir::Insn *in = &f->insns[v];
+            const uint32_t next_barrier = barrier;
+
+            if (orders_memory(in))
+                barrier = v;
+            /* (the low half of a parameter: no instruction, for any reader) */
+            if ((in->op == vir::Op::Trunc || in->op == vir::Op::P2i ||
+                 in->op == vir::Op::I2p) &&
+                is_parameter(&f->insns[in->a]) && !lowering->setjmp_count) {
+                lowering->place[v] = everywhere;
+                continue;
+            }
+            if (v < f->constant_count || !is_computation(in) ||
+                !type_is_scalar(lowering, in->type) || reader[v] >= several ||
+                reader[v] <= v || reader[v] >= end ||
+                lowering->place[reader[v]] == everywhere)
+                continue;
+            if ((in->op == vir::Op::Bitcast &&
+                 !type_is_scalar(lowering, f->insns[in->a].type)) ||
+                (in->op == vir::Op::Load &&
+                 lowering->place[reader[v]] > next_barrier) ||
+                depth[reader[v]] >= tree_depth_maximum)
+                continue;
+            lowering->place[v] = lowering->place[reader[v]];
+            depth[v] = static_cast<uint8_t>(depth[reader[v]] + 1);
+        }
+    }
+    reader.release();
+    depth.release();
+}
+
+/* the constant `value` is, if it is one */
+static bool constant_of(const Lowering *lowering, uint32_t value,
+                        int64_t *constant)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+
+    if (in->op != vir::Op::Iconst)
+        return false;
+    *constant =
+        static_cast<int64_t>(in->b | static_cast<uint64_t>(in->c) << 32);
+    return true;
+}
+
+/* the low half of instruction `in`'s value, computed in 32 bits; false:
+   that takes more than the operands' low halves */
+VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in)
+{
+    int64_t count = 0;
+    const char *operation = nullptr;
+
+    if (type_letter(lowering, in->type) != 'l')
+        return false;
+    switch (in->op) {
+    case vir::Op::Ptradd:
+    case vir::Op::Add:
+        operation = "i32.add";
+        break;
+    case vir::Op::Psub:
+    case vir::Op::Sub:
+        operation = "i32.sub";
+        break;
+    case vir::Op::Mul:
+        operation = "i32.mul";
+        break;
+    case vir::Op::And:
+        operation = "i32.and";
+        break;
+    case vir::Op::Or:
+        operation = "i32.or";
+        break;
+    case vir::Op::Xor:
+        operation = "i32.xor";
+        break;
+    case vir::Op::Shl:
+        if (!constant_of(lowering, in->b, &count) || count < 0 || count >= 32)
+            return false;
+        operation = "i32.shl";
+        break;
+    case vir::Op::P2i:
+    case vir::Op::I2p:
+        low_push(lowering, in->a);
+        return true;
+    case vir::Op::Ext: {
+        const uint32_t bytes = 1u << (in->flags & 3);
+
+        low_push(lowering, in->a);
+        extend(lowering, 'i', bytes, (in->flags & vir::VirInsnFlagMs) != 0);
+        return true;
+    }
+    case vir::Op::Select:
+        low_push(lowering, in->b);
+        low_push(lowering, in->c);
+        condition_push(lowering, in->a);
+        line(lowering, "i32.select");
+        return true;
+    case vir::Op::Load:
+        load_lower(lowering, in, 'i');
+        return true;
+    default:
+        return false;
+    }
+    low_push(lowering, in->a);
+    low_push(lowering, in->b);
+    line(lowering, operation);
+    return true;
+}
+
+VPRIV void low_push(Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+    int64_t constant = 0;
+
+    if (constant_of(lowering, value, &constant)) {
+        integer_constant(lowering, 'i', constant);
+        return;
+    }
+    if (type_letter(lowering, in->type) == 'i') {
+        value_push(lowering, value);
+        return;
+    }
+    if (lowering->place[value] != value && low_compute(lowering, in))
+        return;
+    if (is_parameter(in)) {
+        parameter_push(lowering, in, 'i');
+        return;
+    }
+    if (in->type == vir::Type::Ptr && lowering->is_32 &&
+        lowering->locals[value] != UINT32_MAX) {
+        local_get(lowering, value);
+        return;
+    }
+    value_push(lowering, value);
+    line(lowering, "i32.wrap_i64");
+}
+
+/* the address `value`, on the stack, less what is returned: a constant the
+   access itself adds, without wrapping around, as the address space of
+   WebAssembly does not.  Only from a pointer the program has as such: one
+   a pass computed may be below its object. */
+VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value)
+{
+    const vir::Function *f = lowering->function;
+    const vir::Insn *in = &f->insns[value];
+    int64_t offset = 0;
+
+    if (in->op == vir::Op::Slotaddr) {
+        offset =
+            static_cast<int64_t>(lowering->frame_bytes) +
+            lowering->slot_offsets[in->a] +
+            static_cast<int64_t>(in->b | static_cast<uint64_t>(in->c) << 32);
+        if (offset >= 0 && offset <= INT32_MAX) {
+            line_unsigned(lowering, "local.get", lowering->frame_local);
+            return static_cast<uint32_t>(offset);
+        }
+    } else if (in->op == vir::Op::Ptradd && lowering->place[value] != value &&
+               constant_of(lowering, in->b, &offset) && offset > 0 &&
+               offset <= INT32_MAX) {
+        switch (f->insns[in->a].op) {
+        case vir::Op::Param:
+        case vir::Op::Load:
+        case vir::Op::Call:
+        case vir::Op::Invoke:
+        case vir::Op::Alloca:
+        case vir::Op::Slotaddr:
+            address_push(lowering, in->a);
+            return static_cast<uint32_t>(offset);
+        default:
+            break;
+        }
+    }
+    address_push(lowering, value);
+    return 0;
+}
+
+} // namespace codegen::wasm

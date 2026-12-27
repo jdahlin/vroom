@@ -183,6 +183,10 @@ uint32_t value_zero_extended_bytes(const State *state, uint32_t v)
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
         return 1;
+    case vir::Op::P2i: /* (SPEC-vir 6.7) */
+        if (state->f->target == vir::Target::Wasm32)
+            return 4;
+        return sz;
     case vir::Op::Select:
     case vir::Op::Bparam:
     case vir::Op::Trunc:
@@ -627,6 +631,12 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
     if (k_value >= ts &&
         xs == ts) { /* (the whole value: a copy or a plain widening) */
         *r = x;
+        return false;
+    }
+    /* all of a wasm32 address is its low half */
+    if (!s && k_value == 4 && xi.op == vir::Op::Trunc &&
+        f->insns[xi.a].op == vir::Op::P2i && f->target == vir::Target::Wasm32) {
+        *r = xi.a;
         return false;
     }
     if (xs == ts) {
@@ -2204,7 +2214,11 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
 
         if (in.op == vir::Op::I2p)
             inverse = vir::Op::P2i;
-        if (f->insns[in.a].op == inverse)
+        /* (wasm32: an integer of more than 32 bits is not its pointer's
+           address) */
+        if (f->insns[in.a].op == inverse &&
+            (inverse == vir::Op::P2i || f->target != vir::Target::Wasm32 ||
+             value_zero_extended_bytes(state, f->insns[in.a].a) <= 4))
             *r = f->insns[in.a].a;
         break;
     }

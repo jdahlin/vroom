@@ -83,6 +83,7 @@ VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
 {
     if (char letter = piece_letter_of(group, piece))
         return letter;
+    // const_cast: fail() writes the reason and does not return
     fail(const_cast<Lowering *>(lowering), "a piece wider than 128 bits");
 }
 
@@ -440,12 +441,14 @@ static void piece_push(Lowering *lowering, uint32_t value, char letter)
         return;
     }
 
+    if (have == 'l' && letter == 'i') {
+        low_push(lowering, value);
+        return;
+    }
     value_push(lowering, value);
     if (have == letter)
         return;
-    if (have == 'l' && letter == 'i')
-        line(lowering, "i32.wrap_i64");
-    else if (have == 'i' && letter == 'l')
+    if (have == 'i' && letter == 'l')
         line(lowering, "i64.extend_i32_u");
     else
         fail(lowering, "an argument of another type than its piece");

@@ -1,19 +1,38 @@
 /*
  * WebAssembly lowering: one VIR instruction as text.  An operand is pushed
- * (a constant as itself, another value from its local), the operation runs
- * on the operand stack, the result goes to the value's local.
+ * (a constant as itself, one only read here by its own instruction, see
+ * expression.cpp, another value from its local), the operation runs on the
+ * operand stack, the result goes to the value's local.
  */
 #include "lowering-internal.h"
 
 #include <stdio.h>
+#include <string_view>
 
 namespace codegen::wasm
 {
+
+/* takes `text` off the end of the code, if it ends so */
+static bool code_drop(Lowering *lowering, std::string_view text)
+{
+    common::Buffer *out = lowering->out;
+
+    if (out->n < text.size() ||
+        memcmp(out->p + out->n - text.size(), text.data(), text.size()) != 0)
+        return false;
+    out->n -= text.size();
+    return true;
+}
 
 VPRIV void line(Lowering *lowering, const char *text)
 {
     common::Buffer *out = lowering->out;
 
+    /* (narrowed right after it was widened) */
+    if (!strcmp(text, "i32.wrap_i64") &&
+        (code_drop(lowering, "\ti64.extend_i32_u\n") ||
+         code_drop(lowering, "\ti64.extend_i32_s\n")))
+        return;
     common::vtext_char_append(out, '\t');
     common::vtext_string_append(out, text);
     common::vtext_char_append(out, '\n');
@@ -29,6 +48,8 @@ VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n)
     common::vtext_unsigned_append(out, n);
     common::vtext_char_append(out, '\n');
 }
+
+static void computation_lower(Lowering *lowering, uint32_t value);
 
 /* "\tTYPE.OPERATION\n" */
 static void typed(Lowering *lowering, char letter, const char *operation)
@@ -86,9 +107,8 @@ VPRIV void address_constant(Lowering *lowering, int64_t value)
     integer_constant(lowering, address_letter(lowering), value);
 }
 
-/* An address is a 64-bit value in VIR, a pointer's local an i64 whatever
-   the target; wasm32 narrows it where WebAssembly takes an address and
-   widens what WebAssembly gives as one. */
+/* An address is a 64-bit value in VIR; wasm32 narrows it where WebAssembly
+   takes an address and widens what WebAssembly gives as one. */
 VPRIV void address_narrow(Lowering *lowering)
 {
     if (lowering->is_32)
@@ -103,8 +123,10 @@ VPRIV void address_widen(Lowering *lowering)
 
 VPRIV void address_push(Lowering *lowering, uint32_t value)
 {
-    value_push(lowering, value);
-    address_narrow(lowering);
+    if (lowering->is_32)
+        low_push(lowering, value);
+    else
+        value_push(lowering, value);
 }
 
 VPRIV uint32_t local_new(Lowering *lowering, char letter)
@@ -165,6 +187,36 @@ static void float_constant(Lowering *lowering, bool is_double, uint64_t bits)
         common::buffer_format_append(out, "\t%s.const\t%a\n", type, value);
 }
 
+VPRIV void local_get(Lowering *lowering, uint32_t value)
+{
+    std::array<char, 32> set{};
+    const uint32_t local = lowering->locals[value];
+
+    if (local == UINT32_MAX)
+        fail(lowering, "a value without a local");
+    /* (read right after it was written) */
+    const int n = snprintf(set.data(), set.size(), "\tlocal.set\t%u\n", local);
+    if (code_drop(lowering, {set.data(), static_cast<size_t>(n)}))
+        line_unsigned(lowering, "local.tee", local);
+    else
+        line_unsigned(lowering, "local.get", local);
+}
+
+VPRIV void local_set(Lowering *lowering, uint32_t value)
+{
+    if (lowering->locals[value] == UINT32_MAX)
+        fail(lowering, "a result without a local");
+    line_unsigned(lowering, "local.set", lowering->locals[value]);
+}
+
+static char letter_of(const Lowering *lowering, uint32_t value);
+
+static bool is_short_pointer(const Lowering *lowering, uint32_t value)
+{
+    return lowering->is_32 &&
+           lowering->function->insns[value].type == vir::Type::Ptr;
+}
+
 VPRIV void value_push(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
@@ -221,16 +273,23 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
     default:
         break;
     }
-    if (lowering->locals[value] == UINT32_MAX)
-        fail(lowering, "a value without a local");
-    line_unsigned(lowering, "local.get", lowering->locals[value]);
+    if (is_parameter(in)) {
+        parameter_push(lowering, in, letter_of(lowering, value));
+    } else if (is_short_pointer(lowering, value)) {
+        low_push(lowering, value);
+        address_widen(lowering);
+    } else if (lowering->place[value] != value) {
+        computation_lower(lowering, value);
+    } else {
+        local_get(lowering, value);
+    }
 }
 
 VPRIV void value_pop(Lowering *lowering, uint32_t value)
 {
-    if (lowering->locals[value] == UINT32_MAX)
-        fail(lowering, "a result without a local");
-    line_unsigned(lowering, "local.set", lowering->locals[value]);
+    if (is_short_pointer(lowering, value))
+        address_narrow(lowering);
+    local_set(lowering, value);
 }
 
 static char letter_of(const Lowering *lowering, uint32_t value)
@@ -238,6 +297,7 @@ static char letter_of(const Lowering *lowering, uint32_t value)
     char letter = type_letter(lowering, lowering->function->insns[value].type);
 
     if (!letter)
+        // const_cast: fail() writes the reason and does not return
         fail(const_cast<Lowering *>(lowering),
              "a value of no WebAssembly type");
     return letter;
@@ -284,8 +344,8 @@ static void unary(Lowering *lowering, const vir::Insn *in,
 }
 
 /* the value on the stack, of type letter, extended from its low `bytes` */
-static void extend(Lowering *lowering, char letter, uint32_t bytes,
-                   bool is_signed)
+VPRIV void extend(Lowering *lowering, char letter, uint32_t bytes,
+                  bool is_signed)
 {
     const uint32_t width = 1u << letter_log2(letter);
 
@@ -319,33 +379,34 @@ static void extension_lower(Lowering *lowering, const vir::Insn *in)
     const uint32_t bytes = 1u << (in->flags & 3);
     const bool is_signed = (in->flags & vir::VirInsnFlagMs) != 0;
 
-    value_push(lowering, in->a);
     if (from == 'l' && to == 'i') {
-        line(lowering, "i32.wrap_i64");
+        low_push(lowering, in->a);
         extend(lowering, 'i', bytes, is_signed);
     } else if (from == 'i' && to == 'l') {
+        value_push(lowering, in->a);
         extend(lowering, 'i', bytes, is_signed);
         integer_convert(lowering, 'l', is_signed);
     } else {
+        value_push(lowering, in->a);
         extend(lowering, to, bytes, is_signed);
     }
 }
 
 static void memory_operand(Lowering *lowering, const char *type,
                            const char *operation, uint32_t width_log2,
-                           uint32_t align_log2)
+                           uint32_t align_log2, uint32_t offset)
 {
-    common::buffer_format_append(lowering->out, "\t%s.%s\t0:p2align=%u\n", type,
-                                 operation, std::min(width_log2, align_log2));
+    common::buffer_format_append(lowering->out, "\t%s.%s\t%u:p2align=%u\n",
+                                 type, operation, offset,
+                                 std::min(width_log2, align_log2));
 }
 
-static void load_lower(Lowering *lowering, const vir::Insn *in)
+VPRIV void load_lower(Lowering *lowering, const vir::Insn *in, char letter)
 {
     static constexpr std::array<const char *, 4> narrow_signed = {
         "load8_s", "load16_s", "load32_s", "load"};
     static constexpr std::array<const char *, 4> narrow_unsigned = {
         "load8_u", "load16_u", "load32_u", "load"};
-    char letter = type_letter(lowering, in->type);
     uint32_t width = in->flags & 3;
     const uint32_t align = (in->flags >> 4) & 15;
     const bool is_signed = (in->flags & vir::VirInsnFlagMs) != 0;
@@ -353,17 +414,12 @@ static void load_lower(Lowering *lowering, const vir::Insn *in)
 
     if (!letter)
         fail(lowering, "a load of no WebAssembly type");
-    address_push(lowering, in->a);
-    if (in->type == vir::Type::Ptr && lowering->is_32) {
-        memory_operand(lowering, "i32", "load", 2, align);
-        address_widen(lowering);
-        return;
-    }
+    const uint32_t offset = access_address_push(lowering, in->a);
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter_log2(letter);
 
         if (in->type == vir::Type::Ptr)
-            width = full;
+            width = letter_log2(address_letter(lowering));
         if (width < full)
             operation = narrow_unsigned[width];
         else
@@ -373,7 +429,8 @@ static void load_lower(Lowering *lowering, const vir::Insn *in)
     } else {
         width = letter_log2(letter);
     }
-    memory_operand(lowering, letter_name(letter), operation, width, align);
+    memory_operand(lowering, letter_name(letter), operation, width, align,
+                   offset);
 }
 
 static void store_lower(Lowering *lowering, const vir::Insn *in)
@@ -385,19 +442,18 @@ static void store_lower(Lowering *lowering, const vir::Insn *in)
     const uint32_t align = (in->flags >> 4) & 15;
     const char *operation = "store";
 
-    address_push(lowering, in->a);
-    value_push(lowering, in->b);
-    if (lowering->function->insns[in->b].type == vir::Type::Ptr &&
-        lowering->is_32) {
-        address_narrow(lowering);
-        memory_operand(lowering, "i32", "store", 2, align);
-        return;
+    const uint32_t offset = access_address_push(lowering, in->a);
+    if (lowering->function->insns[in->b].type == vir::Type::Ptr)
+        width = letter_log2(address_letter(lowering));
+    if (letter == 'l' && width < 3) {
+        letter = 'i';
+        low_push(lowering, in->b);
+    } else {
+        value_push(lowering, in->b);
     }
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter_log2(letter);
 
-        if (lowering->function->insns[in->b].type == vir::Type::Ptr)
-            width = full;
         if (width < full)
             operation = narrow[width];
         else
@@ -405,7 +461,8 @@ static void store_lower(Lowering *lowering, const vir::Insn *in)
     } else {
         width = letter_log2(letter);
     }
-    memory_operand(lowering, letter_name(letter), operation, width, align);
+    memory_operand(lowering, letter_name(letter), operation, width, align,
+                   offset);
 }
 
 static void integer_compare(Lowering *lowering, const vir::Insn *in)
@@ -660,11 +717,15 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
         if (is_float)
             line(lowering, to_bits);
     };
+    /* (not the bits of the value's own local) */
+    const bool converted =
+        is_float || (lowering->is_32 && in->type == vir::Type::Ptr);
     /* the result's bits, on the stack, to the value */
     auto finish = [&]() {
-        if (is_float) {
+        if (converted) {
             line_unsigned(lowering, "local.get", result);
-            line(lowering, from_bits);
+            if (is_float)
+                line(lowering, from_bits);
             value_pop(lowering, value);
         }
     };
@@ -690,7 +751,7 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
     }
     if (letter != 'i' && letter != 'l')
         fail(lowering, "an atomic access of a vector");
-    if (is_float && in->op != vir::Op::Astore)
+    if (converted && in->op != vir::Op::Astore)
         result = local_new(lowering, letter);
     address_push(lowering, in->a);
     switch (in->op) {
@@ -770,30 +831,22 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
     }
 }
 
-/* a parameter piece: from its WebAssembly parameter to the value's local */
-static void parameter_lower(Lowering *lowering, uint32_t value)
+/* the parameter of the function that `in` is (a piece of) */
+static uint32_t parameter_number(Lowering *lowering, const vir::Insn *in)
 {
-    const vir::Insn *in = &lowering->function->insns[value];
-    uint32_t parameter = 0;
-    char have = 0;
+    if (in->a == VIR_GROUP_RESULT)
+        return 0;
+    if (in->a >= lowering->group_parameters.size() ||
+        lowering->group_parameters[in->a] == UINT32_MAX)
+        fail(lowering, "a parameter of an unnamed group");
+    return lowering->group_parameters[in->a] + in->b;
+}
 
-    if (in->a == VIR_GROUP_RESULT) {
-        parameter = 0;
-    } else {
-        if (in->a >= lowering->group_parameters.size() ||
-            lowering->group_parameters[in->a] == UINT32_MAX)
-            fail(lowering, "a parameter of an unnamed group");
-        parameter = lowering->group_parameters[in->a] + in->b;
-    }
-    if (vir::type_is_vector(in->type)) { /* two i64, low word first */
-        for (uint32_t word = 0; word < 2; word++) {
-            line_unsigned(lowering, "local.get", parameter + word);
-            wide_word_pop(lowering, value, word);
-        }
-        return;
-    }
-    have = lowering->signature.parameters[parameter];
-    char want = letter_of(lowering, value);
+VPRIV void parameter_push(Lowering *lowering, const vir::Insn *in, char want)
+{
+    const uint32_t parameter = parameter_number(lowering, in);
+    const char have = lowering->signature.parameters[parameter];
+
     line_unsigned(lowering, "local.get", parameter);
     if (have == 'i' && want == 'l')
         line(lowering, "i64.extend_i32_u");
@@ -801,10 +854,39 @@ static void parameter_lower(Lowering *lowering, uint32_t value)
         line(lowering, "i32.wrap_i64");
     else if (have != want)
         fail(lowering, "a parameter of another type than its piece");
-    value_pop(lowering, value);
+}
+
+/* a parameter of 16 bytes, two i64, low word first: to its place */
+static void parameter_lower(Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+
+    if (is_parameter(in))
+        return;
+    const uint32_t parameter = parameter_number(lowering, in);
+    for (uint32_t word = 0; word < 2; word++) {
+        line_unsigned(lowering, "local.get", parameter + word);
+        wide_word_pop(lowering, value, word);
+    }
 }
 
 VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+
+    /* (computed where it is read) */
+    if (lowering->place[value] != value)
+        return;
+    if (is_short_pointer(lowering, value) && low_compute(lowering, in)) {
+        local_set(lowering, value);
+        return;
+    }
+    computation_lower(lowering, value);
+}
+
+/* the instruction, its result to the value's local or, of one computed
+   where it is read, on the stack */
+static void computation_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -904,9 +986,7 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         extension_lower(lowering, in);
         break;
     case vir::Op::Trunc:
-        value_push(lowering, in->a);
-        if (letter_of(lowering, in->a) == 'l')
-            line(lowering, "i32.wrap_i64");
+        low_push(lowering, in->a);
         break;
     case vir::Op::Icmp:
         integer_compare(lowering, in);
@@ -985,11 +1065,9 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         value_push(lowering, in->a);
         if (letter_of(lowering, in->a) != letter)
             integer_convert(lowering, letter, false);
-        else if (lowering->is_32 && in->op == vir::Op::P2i)
-            line(lowering, "i64.const\t4294967295\n\ti64.and");
         break;
     case vir::Op::Load:
-        load_lower(lowering, in);
+        load_lower(lowering, in, type_letter(lowering, in->type));
         break;
     case vir::Op::Store:
         store_lower(lowering, in);
@@ -1111,10 +1189,10 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
                  "instruction %u", static_cast<unsigned>(in->op));
         fail(lowering, nullptr);
     }
-    if (letter)
-        value_pop(lowering, value);
-    else
+    if (!letter)
         fail(lowering, "a result of no WebAssembly type");
+    if (lowering->place[value] == value)
+        value_pop(lowering, value);
 }
 
 } // namespace codegen::wasm

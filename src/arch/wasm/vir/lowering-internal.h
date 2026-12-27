@@ -30,6 +30,26 @@ struct Signature {
     char result = 0;
 };
 
+/* a source position, the last a line-table row was written for */
+struct DebugPosition {
+    uint32_t location = UINT32_MAX;
+    uint32_t file = 0, row = 0, column = 0;
+};
+
+/* how the blocks nest (control-flow.cpp), per block; VIR_BLOCK_NONE for none */
+struct Structure {
+    bool is_ladder{};               /* no structure: the ladder in its loop */
+    common::vector<uint32_t> order; /* the reverse postorder number */
+    common::vector<uint32_t> sequence; /* the blocks in that order */
+    common::vector<uint32_t> loop;     /* the header of its innermost loop */
+    common::vector<uint32_t> loop_parent, loop_depth; /* a header's */
+    common::vector<uint32_t> first_child, first_follower, next_sibling;
+    /* the label a branch to it names now, counted from the outermost, and
+       how many are open; the block whose code follows without a label */
+    common::vector<uint32_t> label;
+    uint32_t labels{}, next{};
+};
+
 struct Lowering {
     CodegenContext *context{};
     cc::Unit *unit{};
@@ -39,6 +59,10 @@ struct Lowering {
     uint32_t features{};   /* ::wasm::Feature bits */
     /* per value: its local, UINT32_MAX for none */
     common::vector<uint32_t> locals;
+    /* per value: the instruction whose code computes it: its own, or the
+       one at the root of the tree of operands it is in, UINT32_MAX for
+       every one that reads it (expression.cpp) */
+    common::vector<uint32_t> place;
     /* the locals after the parameters, a letter each */
     common::vector<char> local_types;
     uint32_t parameter_count{};
@@ -52,7 +76,7 @@ struct Lowering {
     common::vector<int64_t> slot_offsets; /* from the frame's top, negative */
     uint64_t outgoing_bytes{}, frame_bytes{};
     uint32_t frame_alignment{};
-    bool has_frame{}, has_dispatch{}, has_indirect_branch{};
+    bool has_frame{}, has_indirect_branch{};
     /* -fstack-protector*: the canary's place from the frame's lowest
        address, above every slot; UINT64_MAX without one */
     uint64_t canary_offset = UINT64_MAX;
@@ -89,6 +113,8 @@ struct Lowering {
     uint32_t exception_local{}, selector_local{};
     bool has_invoke{};
     CodegenEhLsda tables{};
+    Structure structure;
+    DebugPosition debug_position; /* -g: the last row's */
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
@@ -189,7 +215,33 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value);
    caller names in a first parameter */
 VPRIV bool result_is_by_address(const uint32_t *words);
 
+/* the function's parameter as a value of type `want` */
+VPRIV void parameter_push(Lowering *lowering, const vir::Insn *in, char want);
+/* expression.cpp */
+VPRIV bool is_parameter(const vir::Insn *in);
+VPRIV void expressions_find(Lowering *lowering);
+/* an integer's low half, or an address of wasm32, as an i32 */
+VPRIV void low_push(Lowering *lowering, uint32_t value);
+VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in);
+VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value);
+VPRIV void extend(Lowering *lowering, char letter, uint32_t bytes,
+                  bool is_signed);
+/* the load as a value of type `letter`, its own or an i64's low half */
+VPRIV void load_lower(Lowering *lowering, const vir::Insn *in, char letter);
+/* the value's local as it is: an address of wasm32 is an i32 there */
+VPRIV void local_get(Lowering *lowering, uint32_t value);
+VPRIV void local_set(Lowering *lowering, uint32_t value);
+/* control-flow.cpp */
+VPRIV void control_flow_analyse(Lowering *lowering);
+VPRIV void control_flow_lower(Lowering *lowering);
+/* the end of the block being lowered: to `target` */
+VPRIV void jump(Lowering *lowering, uint32_t target);
+VPRIV void dispatch_jump(Lowering *lowering);
+VPRIV void branch_lower(Lowering *lowering, const vir::Insn *in);
+VPRIV void switch_lower(Lowering *lowering, const vir::Insn *in);
+
 /* function.cpp */
+VPRIV void block_lower(Lowering *lowering, uint32_t b);
 /* the stack pointer as the activation had it, after a catch */
 VPRIV void stack_pointer_reset(Lowering *lowering);
 VPRIV void terminator_lower(Lowering *lowering, uint32_t value);

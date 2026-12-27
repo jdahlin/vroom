@@ -3,15 +3,6 @@
  * (LLVM's syntax, arch/wasm/as): the symbol's header, .functype, the locals
  * and the body.
  *
- * Control flow.  The blocks are in VIR's order, each after its dominator,
- * and nest as a ladder: block i's code follows the end of the i-th of N
- * nested `block`s, so a forward branch from block i to block j is `br` to
- * depth j - i - 1 and falling into the next block is no instruction at all.
- * A backward branch (and an indirect one) stores the target's number in a
- * local and branches to a `loop` around the ladder, whose `br_table` goes
- * to that block.  A function without backward branches has neither loop nor
- * table.  (Loops as `loop`s of their own: doc/PLAN-wasm.md W6.)
- *
  * The frame.  When the function has slots, outgoing arguments in memory or
  * calls alloca, it takes its frame below __stack_pointer at entry and puts
  * the pointer back at each return.
@@ -38,43 +29,6 @@ VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what)
     VLONGJMP(e->bail_jump, 3);
 }
 
-/* ---- control flow ---- */
-
-/* a branch to block `target` from the block being lowered */
-static void jump(Lowering *lowering, uint32_t target)
-{
-    const uint32_t count = lowering->function->block_count;
-
-    if (target > lowering->block) {
-        uint32_t depth = target - lowering->block - 1 + lowering->nesting;
-
-        /* (the next block: its code is what follows) */
-        if (target == lowering->block + 1 && !lowering->nesting)
-            return;
-        line_unsigned(lowering, "br", depth);
-        return;
-    }
-    line_unsigned(lowering, "i32.const", target);
-    line_unsigned(lowering, "local.set", lowering->block_local);
-    line_unsigned(lowering, "br",
-                  count - 1 - lowering->block + lowering->nesting);
-}
-
-/* the i32 on the stack nonzero: to `target`; else on */
-static void jump_if(Lowering *lowering, uint32_t target)
-{
-    if (target > lowering->block) {
-        line_unsigned(lowering, "br_if",
-                      target - lowering->block - 1 + lowering->nesting);
-        return;
-    }
-    line(lowering, "if");
-    lowering->nesting++;
-    jump(lowering, target);
-    lowering->nesting--;
-    line(lowering, "end_if");
-}
-
 /* a br's arguments to the target's parameters, all read before any is
    written (one may be another's source) */
 static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
@@ -87,6 +41,11 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
     for (uint32_t k = 0; k < target->parameter_count; k++) {
         uint32_t argument = f->extra[in->c + k];
 
+        if (lowering->is_32 &&
+            f->insns[target->first + k].type == vir::Type::Ptr) {
+            low_push(lowering, argument);
+            continue;
+        }
         if (!vir::type_is_vector(f->insns[argument].type)) {
             value_push(lowering, argument);
             continue;
@@ -98,6 +57,10 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
     for (uint32_t k = target->parameter_count; k-- > 0;) {
         uint32_t parameter = target->first + k;
 
+        if (lowering->is_32 && f->insns[parameter].type == vir::Type::Ptr) {
+            local_set(lowering, parameter);
+            continue;
+        }
         if (!vir::type_is_vector(f->insns[parameter].type)) {
             value_pop(lowering, parameter);
             continue;
@@ -106,45 +69,6 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
              word-- > 0;)
             wide_word_pop(lowering, parameter, word);
     }
-}
-
-/* the constant a switch on a value of `type` compares with */
-static long long switch_constant(vir::Type type, uint64_t value)
-{
-    if (type == vir::Type::I64)
-        return static_cast<long long>(value);
-    return static_cast<int32_t>(value);
-}
-
-static void switch_lower(Lowering *lowering, const vir::Insn *in)
-{
-    const vir::Function *f = lowering->function;
-    const uint32_t count = vir::switch_count(f, in);
-    const vir::Type kind = f->insns[in->a].type;
-    const char *type = "i32";
-    if (kind == vir::Type::I64)
-        type = "i64";
-    common::Buffer *out = lowering->out;
-
-    for (uint32_t k = 0; k < count; k++) {
-        vir::SwitchCase one = vir::switch_case_get(f, in, k);
-
-        value_push(lowering, in->a);
-        if (one.lo == one.hi) {
-            common::buffer_format_append(out, "\t%s.const\t%lld\n\t%s.eq\n",
-                                         type, switch_constant(kind, one.lo),
-                                         type);
-        } else {
-            uint64_t span = one.hi - one.lo;
-            common::buffer_format_append(
-                out,
-                "\t%s.const\t%lld\n\t%s.sub\n\t%s.const\t%lld\n\t%s.le_u\n",
-                type, switch_constant(kind, one.lo), type, type,
-                switch_constant(kind, span), type);
-        }
-        jump_if(lowering, one.block);
-    }
-    jump(lowering, in->b);
 }
 
 VPRIV void stack_pointer_reset(Lowering *lowering)
@@ -220,12 +144,14 @@ static void return_lower(Lowering *lowering, const vir::Insn *in)
         uint32_t value = f->extra[in->c + 1];
         char have = type_letter(lowering, f->insns[value].type);
 
-        value_push(lowering, value);
-        if (have == 'l' && lowering->signature.result == 'i')
-            line(lowering, "i32.wrap_i64");
-        else if (have == 'i' && lowering->signature.result == 'l')
+        const bool narrows = have == 'l' && lowering->signature.result == 'i';
+        if (narrows)
+            low_push(lowering, value);
+        else
+            value_push(lowering, value);
+        if (have == 'i' && lowering->signature.result == 'l')
             line(lowering, "i64.extend_i32_u");
-        else if (have != lowering->signature.result)
+        else if (!narrows && have != lowering->signature.result)
             fail(lowering, "a return of another type than the result's");
     }
     epilogue(lowering);
@@ -390,9 +316,7 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
         jump(lowering, in->a);
         return;
     case vir::Op::Brif:
-        condition_push(lowering, in->a);
-        jump_if(lowering, in->b);
-        jump(lowering, in->c);
+        branch_lower(lowering, in);
         return;
     case vir::Op::Switch:
         switch_lower(lowering, in);
@@ -412,8 +336,7 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
         value_push(lowering, in->a);
         line(lowering, "i32.wrap_i64\n\ti32.const\t1\n\ti32.sub");
         line_unsigned(lowering, "local.set", lowering->block_local);
-        line_unsigned(lowering, "br",
-                      f->block_count - 1 - lowering->block + lowering->nesting);
+        dispatch_jump(lowering);
         return;
     case vir::Op::Asmgoto:
         /* (a jump to a label has no way to be written: %l is refused) */
@@ -460,46 +383,6 @@ static bool is_terminator(vir::Op op)
     default:
         return false;
     }
-}
-
-/* whether any branch goes to a block that is not after its own */
-static bool has_backward_branch(const vir::Function *f)
-{
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const vir::Block *block = &f->blocks[b];
-        const vir::Insn *in = &f->insns[block->first + block->insn_count - 1];
-
-        switch (in->op) {
-        case vir::Op::Br:
-            if (in->a <= b)
-                return true;
-            break;
-        case vir::Op::Brif:
-            if (in->b <= b || in->c <= b)
-                return true;
-            break;
-        case vir::Op::Switch:
-            if (in->b <= b)
-                return true;
-            for (uint32_t k = 0; k < vir::switch_count(f, in); k++)
-                if (vir::switch_case_get(f, in, k).block <= b)
-                    return true;
-            break;
-        case vir::Op::Ibr:
-            return true;
-        case vir::Op::Invoke: {
-            const uint32_t count = f->extra[in->c];
-
-            if (f->extra[in->c + 1 + count] <= b ||
-                f->extra[in->c + 2 + count] <= b)
-                return true;
-            break;
-        }
-        default:
-            break;
-        }
-    }
-    return false;
 }
 
 /* ---- the frame ---- */
@@ -639,47 +522,81 @@ static uint32_t letter_index(char letter)
     }
 }
 
-/* A local per value.  A value read only in its own block gives its local
-   back after the instruction that reads it last, and a later value of that
-   type takes it: a function of 100000 statements has a few locals, not more
-   than an engine allows (50000).  A block's parameters, which other blocks
-   write, and a value another block reads keep theirs. */
-static void locals_assign(Lowering *lowering)
+/* the letter of a value's local: an address is one of the machine's */
+static char local_letter(const Lowering *lowering, const vir::Insn *in)
 {
-    vir::Function *f = lowering->function;
-    constexpr uint32_t escapes = UINT32_MAX, released = UINT32_MAX - 1;
-    /* per value: the instruction that reads it last in its block (itself
-       when nothing reads it) */
-    common::vector<uint32_t> last, home;
-    std::array<common::vector<uint32_t>, 4> unused;
-    auto release = [&](uint32_t v) {
+    if (in->type == vir::Type::Ptr)
+        return address_letter(lowering);
+    return type_letter(lowering, in->type);
+}
+
+/* What is known of the values while they get their locals. */
+struct LocalAssignment {
+    Lowering *lowering = nullptr;
+    /* per value: the instruction whose code reads it last in its block
+       (itself when nothing reads it) */
+    common::vector<uint32_t> last;
+    std::array<common::vector<uint32_t>, 4> unused{};
+    static constexpr uint32_t escapes = UINT32_MAX, released = UINT32_MAX - 1;
+
+    void release(uint32_t v)
+    {
         if (lowering->locals[v] == UINT32_MAX || last[v] >= released)
             return;
         last[v] = released;
-        unused[letter_index(type_letter(lowering, f->insns[v].type))].push_back(
-            lowering->locals[v]);
-    };
-
-    lowering->locals.resize(f->insn_count);
-    last.resize(f->insn_count);
-    home.resize(f->insn_count);
-    for (uint32_t v = 0; v < f->insn_count; v++) {
-        lowering->locals[v] = UINT32_MAX;
-        last[v] = v;
-        home[v] = UINT32_MAX;
+        unused[letter_index(
+                   local_letter(lowering, &lowering->function->insns[v]))]
+            .push_back(lowering->locals[v]);
     }
+
+    /* the locals the code of instruction v is the last to read */
+    void release_operands(uint32_t v, uint32_t root)
+    {
+        vir::OperandIterator it{};
+        vir::Function *f = lowering->function;
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
+            if (*operand >= f->insn_count)
+                continue;
+            if (lowering->place[*operand] != *operand)
+                release_operands(*operand, root);
+            else if (last[*operand] == root)
+                release(*operand);
+        }
+    }
+};
+
+/* A local per value that has one (expression.cpp).  A value read only in
+   its own block gives its local back after the instruction that reads it
+   last, and a later value of that type takes it: a function of 100000
+   statements has a few locals, not more than an engine allows (50000).  A
+   block's parameters, which other blocks write, and a value another block
+   reads keep theirs. */
+static void locals_assign(Lowering *lowering)
+{
+    vir::Function *f = lowering->function;
+    LocalAssignment state{.lowering = lowering};
+    common::vector<uint32_t> home;
+    constexpr uint32_t escapes = LocalAssignment::escapes;
+
+    lowering->locals.assign(f->insn_count, UINT32_MAX);
+    home.assign(f->insn_count, UINT32_MAX);
+    state.last.resize(f->insn_count);
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        state.last[v] = v;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *block = &f->blocks[b];
 
         for (uint32_t k = 0; k < block->insn_count; k++)
             home[block->first + k] = b;
         for (uint32_t k = 0; k < block->parameter_count; k++)
-            last[block->first + k] = escapes;
+            state.last[block->first + k] = escapes;
         /* (setjmp returns again: a value read last after it is read once
            more) */
         for (uint32_t k = 0; lowering->setjmp_count && k < block->insn_count;
              k++)
-            last[block->first + k] = escapes;
+            state.last[block->first + k] = escapes;
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *block = &f->blocks[b];
@@ -690,11 +607,13 @@ static void locals_assign(Lowering *lowering)
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
-                if (*operand >= f->insn_count || last[*operand] == escapes)
+                if (*operand >= f->insn_count ||
+                    state.last[*operand] == escapes)
                     continue;
-                last[*operand] = escapes;
                 if (home[*operand] == b)
-                    last[*operand] = v;
+                    common::keep_max(state.last[*operand], lowering->place[v]);
+                else
+                    state.last[*operand] = escapes;
             }
         }
     }
@@ -704,13 +623,17 @@ static void locals_assign(Lowering *lowering)
         for (uint32_t v = block->first; v < block->first + block->insn_count;
              v++) {
             vir::Insn *in = &f->insns[v];
-            char letter = type_letter(lowering, in->type);
+            char letter = local_letter(lowering, in);
 
+            if (lowering->place[v] != v)
+                continue;
             if (v >= f->constant_count && letter &&
+                type_letter(lowering, in->type) && !is_parameter(in) &&
                 (!is_terminator(in->op) || in->op == vir::Op::Invoke)) {
-                common::vector<uint32_t> &list = unused[letter_index(letter)];
+                common::vector<uint32_t> &list =
+                    state.unused[letter_index(letter)];
 
-                if (last[v] != escapes && !list.empty()) {
+                if (state.last[v] != escapes && !list.empty()) {
                     lowering->locals[v] = list.back();
                     list.pop_back();
                 } else {
@@ -719,16 +642,15 @@ static void locals_assign(Lowering *lowering)
             }
             /* (after it: an instruction may write its result before it has
                read every operand) */
-            vir::OperandIterator it{};
-
-            vir::operand_iterator_init(&it, f, in, false);
-            while (const uint32_t *operand = vir::operand_iterator_next(&it))
-                if (*operand < f->insn_count && last[*operand] == v)
-                    release(*operand);
-            if (last[v] == v)
-                release(v);
+            state.release_operands(v, v);
+            if (state.last[v] == v)
+                state.release(v);
         }
     }
+    home.release();
+    state.last.release();
+    for (common::vector<uint32_t> &list : state.unused)
+        list.release();
 }
 
 static void parameters_assign(Lowering *lowering)
@@ -784,12 +706,6 @@ static void tail_calls_allow(Lowering *lowering, uint32_t s)
         !virbuild_tail_call_reason(e, f, frame_address.data());
 }
 
-/* a source position, the last a line-table row was written for */
-struct DebugPosition {
-    uint32_t location = UINT32_MAX;
-    uint32_t file = 0, row = 0, column = 0;
-};
-
 /* -g: where the locals are in the frame, whose base is a WebAssembly local
    (a one-byte LEB128 in the frame base's expression) */
 static void debug_frame_store(Lowering *lowering, uint32_t s)
@@ -809,9 +725,9 @@ static void debug_frame_store(Lowering *lowering, uint32_t s)
 
 /* -g: the line-table row of instruction `value`, if a run of one source
    location (*run) starts there or, at a block's start, is under way */
-static void debug_row_lower(Lowering *lowering, uint32_t value, uint32_t *run,
-                            DebugPosition *last)
+static void debug_row_lower(Lowering *lowering, uint32_t value, uint32_t *run)
 {
+    DebugPosition *last = &lowering->debug_position;
     const vir::Function *f = lowering->function;
     CodegenContext *e = lowering->context;
 
@@ -840,13 +756,43 @@ static void debug_row_lower(Lowering *lowering, uint32_t value, uint32_t *run,
                                  row, column, end);
 }
 
+/* the code of one block */
+VPRIV void block_lower(Lowering *lowering, uint32_t b)
+{
+    vir::Function *f = lowering->function;
+    const vir::Block *block = &f->blocks[b];
+    const uint32_t end = block->first + block->insn_count;
+    uint32_t run = 0;
+
+    lowering->block = b;
+    lowering->nesting = 0;
+    if (lowering->unit->o->debug) {
+        const auto runs = common::vspan(f->locations, f->location_count);
+
+        run = static_cast<uint32_t>(
+            std::ranges::upper_bound(runs, block->first, {},
+                                     &vir::Location::first) -
+            runs.begin());
+    }
+    for (uint32_t v = block->first; lowering->setjmp_count && v < end; v++)
+        if (call_jump_kind(lowering, &f->insns[v]) == 1) {
+            setjmp_region_open(lowering);
+            break;
+        }
+    for (uint32_t v = block->first; v < end; v++) {
+        debug_row_lower(lowering, v, &run);
+        if (is_terminator(f->insns[v].op))
+            terminator_lower(lowering, v);
+        else
+            instruction_lower(lowering, v);
+    }
+}
+
 static void body_lower(Lowering *lowering)
 {
     const vir::Function *f = lowering->function;
-    const uint32_t count = f->block_count;
-    uint32_t run = 0;
-    DebugPosition last;
 
+    lowering->debug_position = {};
     prologue(lowering);
     for (uint32_t v = 0; v < f->constant_count; v++)
         if (vir::type_is_vector(f->insns[v].type) &&
@@ -854,49 +800,7 @@ static void body_lower(Lowering *lowering)
             fail(lowering, "a constant vector");
     if (lowering->setjmp_count)
         line(lowering, "loop\n\ttry");
-    if (lowering->has_dispatch)
-        line(lowering, "loop");
-    for (uint32_t b = 1; b < count; b++)
-        line(lowering, "block");
-    if (lowering->has_dispatch) {
-        line(lowering, "block");
-        common::Buffer *out = lowering->out;
-
-        line_unsigned(lowering, "local.get", lowering->block_local);
-        common::vtext_string_append(out, "\tbr_table\t{");
-        for (uint32_t b = 0; b < count; b++) {
-            common::vtext_unsigned_append(out, b);
-            common::vtext_string_append(out, ", ");
-        }
-        /* (a number that is no block's: the last, which nothing computes) */
-        common::vtext_unsigned_append(out, count - 1);
-        common::vtext_string_append(out, "}\n");
-    }
-    for (uint32_t b = 0; b < count; b++) {
-        const vir::Block *block = &f->blocks[b];
-
-        if (b || lowering->has_dispatch)
-            line(lowering, "end_block");
-        lowering->block = b;
-        lowering->nesting = 0;
-        if (lowering->setjmp_count)
-            for (uint32_t v = block->first;
-                 v < block->first + block->insn_count; v++)
-                if (call_jump_kind(lowering, &f->insns[v]) == 1) {
-                    setjmp_region_open(lowering);
-                    break;
-                }
-        for (uint32_t v = block->first; v < block->first + block->insn_count;
-             v++) {
-            debug_row_lower(lowering, v, &run, &last);
-            if (is_terminator(f->insns[v].op))
-                terminator_lower(lowering, v);
-            else
-                instruction_lower(lowering, v);
-        }
-    }
-    if (lowering->has_dispatch)
-        line(lowering, "end_loop");
+    control_flow_lower(lowering);
     if (lowering->setjmp_count) {
         setjmp_catch_lower(lowering);
         line(lowering, "end_try\n\tend_loop");
@@ -971,10 +875,10 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         lowering.resume_local = wasm::local_new(&lowering, 'i');
         lowering.setjmp_value_local = wasm::local_new(&lowering, 'i');
     }
+    wasm::expressions_find(&lowering);
     wasm::locals_assign(&lowering);
     wasm::frame_lay_out(&lowering);
-    lowering.has_dispatch = lowering.setjmp_count != 0 ||
-                            wasm::has_backward_branch(lowering.function);
+    wasm::control_flow_analyse(&lowering);
     wasm::body_lower(&lowering);
     /* (a label whose address is taken and that no goto * reaches: any) */
     uint32_t unreached = 0;

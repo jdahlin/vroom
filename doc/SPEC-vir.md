@@ -437,7 +437,7 @@ other than to equal values, must clear its UB flags (R2).
 | 49 | `bitcast` | i32 i64 f32 f64 | v | - | - | P | Same bits; i32 with f32, i64 with f64 only |
 | 50 | `ptradd` | ptr | v:ptr | v:i64 | - | P | Address plus `b` modulo 2^64, same basis as `a` |
 | 51 | `psub` | i64 | v:ptr | v:ptr | - | P | Address difference modulo 2^64 |
-| 52 | `p2i` | i64 | v:ptr | - | - | P | The address; exposes (6.4) |
+| 52 | `p2i` | i64 | v:ptr | - | - | P | The address; exposes (6.4). In a unit for wasm32 its low 32 bits, zero-extended: all of a pointer there |
 | 53 | `i2p` | ptr | v:i64 | - | - | P | Pointer to that address, based on the exposed set |
 | 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag | - | R,U | The `W` bytes at `a`; the tag is 7.2's alias tag. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
 | 55 | `store` | void | v:ptr | v value | # alias tag | W,U | The low `W` bytes of `b` to `a`. f32 needs W=4; f64 and ptr W=8 |
