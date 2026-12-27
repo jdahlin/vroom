@@ -54,7 +54,7 @@ struct Lowering {
     common::vector<int64_t> slot_offsets; /* from the frame's top, negative */
     uint64_t outgoing_bytes, frame_bytes;
     uint32_t frame_alignment;
-    bool has_frame, has_dispatch;
+    bool has_frame, has_dispatch, has_indirect_branch;
     /* per value: where a wide one (wide.cpp) is in the frame, from its
        lowest address; UINT64_MAX for the others */
     common::vector<uint64_t> wide_offsets;
@@ -68,6 +68,7 @@ struct Lowering {
        its signature's letters are in signature_text */
     common::vector<uint32_t> declared;
     common::vector<char> declarations; /* the lines themselves */
+    common::vector<const char *> library_declared;
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
@@ -102,6 +103,10 @@ VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference);
 VPRIV void condition_push(Lowering *lowering, uint32_t value);
 VPRIV void function_declare(Lowering *lowering, uint32_t reference,
                             const Signature &signature);
+/* a call of the runtime library's `name`, its arguments on the stack:
+   parameters is a letter each, result one or 0 */
+VPRIV void library_call(Lowering *lowering, const char *name,
+                        const char *parameters, char result);
 
 /* wide.cpp */
 VPRIV bool type_is_wide(vir::Type type);

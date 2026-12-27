@@ -176,6 +176,33 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
         lowering->declarations.push_back(text.p[i]);
 }
 
+VPRIV void library_call(Lowering *lowering, const char *name,
+                        const char *parameters, char result)
+{
+    bool known = false;
+
+    for (const char *have : lowering->library_declared)
+        known = known || !strcmp(have, name);
+    if (!known) {
+        Signature signature;
+        static thread_local common::Buffer text;
+
+        lowering->library_declared.push_back(name);
+        for (const char *p = parameters; *p; p++)
+            signature.parameters.push_back(*p);
+        signature.result = result;
+        if (!text.p)
+            port::vtext_init(&text, static_cast<size_t>(1) << 16);
+        text.n = 0;
+        common::buffer_format_append(&text, "\t.functype\t%s ", name);
+        signature_append(&text, signature);
+        common::vtext_char_append(&text, '\n');
+        for (size_t i = 0; i < text.n; i++)
+            lowering->declarations.push_back(text.p[i]);
+    }
+    common::buffer_format_append(lowering->out, "\tcall\t%s\n", name);
+}
+
 /* the type the unit declares function symbol `reference` with */
 static bool symbol_signature(Lowering *lowering, uint32_t reference,
                              Signature *signature)
@@ -373,6 +400,13 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     if (direct && symbol_signature(lowering, callee->a, &declared) &&
         !signatures_equal(signature, declared))
         direct = false;
+    /* (the library's memset, named by the walker: its value is an int) */
+    const bool is_memset =
+        direct && callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset) &&
+        signature.parameters.size() == 3 && signature.parameters[1] == 'l';
+    if (is_memset)
+        signature.parameters[1] = 'i';
+    uint32_t pushed = 0;
     if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret) {
         value_push(lowering, operands[next++]);
     } else if (result_is_by_address(words)) {
@@ -395,9 +429,13 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
             continue;
         }
         for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
-             piece++)
+             piece++) {
             piece_push(lowering, operands[next++],
                        group_piece_letter(lowering, group, piece));
+            if (is_memset && pushed == 1)
+                line(lowering, "i32.wrap_i64");
+            pushed++;
+        }
     }
     if (variadic) {
         /* the copies of the unnamed arguments passed by address first */

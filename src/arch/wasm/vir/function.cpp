@@ -215,6 +215,17 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
         switch_lower(lowering, in);
         return;
     case vir::Op::Ibr:
+        /* a label's address is its block's number, here and in the data
+           that names it (.Ltmp.lbl.N) */
+        lowering->has_indirect_branch = true;
+        for (uint32_t k = 0; k < f->extra[in->c]; k++) {
+            common::vtext_string_append(lowering->out, "\t.set\t");
+            codegen_reference_name_append(
+                lowering->unit, lowering->out,
+                lowering->context->vir_builder->indirect_targets[k].reference);
+            common::buffer_format_append(lowering->out, ", %u\n",
+                                         f->extra[in->c + 1 + k]);
+        }
         value_push(lowering, in->a);
         if (!lowering->is_32)
             line(lowering, "i32.wrap_i64");
@@ -494,11 +505,13 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.local_types.clear();
     lowering.declared.clear();
     lowering.declarations.clear();
+    lowering.library_declared.clear();
 
     *why = nullptr;
     if (!body.p)
         port::vtext_init(&body, static_cast<size_t>(1) << 32);
     body.n = 0;
+    lowering.has_indirect_branch = false;
     lowering.is_32 = c->o->target == pp::PpWasm32;
     lowering.features = c->o->wasm_features;
     if (lowering.is_32)
@@ -517,6 +530,13 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     wasm::frame_lay_out(&lowering);
     lowering.has_dispatch = wasm::has_backward_branch(lowering.function);
     wasm::body_lower(&lowering);
+    /* (a label whose address is taken and that no goto * reaches: any) */
+    if (!lowering.has_indirect_branch)
+        for (const auto &target : builder->indirect_targets) {
+            common::vtext_string_append(&body, "\t.set\t");
+            codegen_reference_name_append(c, &body, target.reference);
+            common::vtext_string_append(&body, ", 0\n");
+        }
 
     /* the chunk: the header, the functions named, the locals, the body */
     common::Buffer *b = &e->out;

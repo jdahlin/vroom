@@ -550,7 +550,26 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
     const bool threads = (lowering->features & ::wasm::FeatureAtomics) != 0;
     const uint32_t width = in->flags & 3;
     const vir::Insn *data = in->op == vir::Op::Aload ? in : &f->insns[in->b];
-    char letter = type_letter(lowering, data->type);
+    /* (a float's bits as the integer of its size) */
+    const char real = type_letter(lowering, data->type);
+    const bool is_float = real == 'f' || real == 'd';
+    char letter = real == 'f' ? 'i' : real == 'd' ? 'l' : real;
+    uint32_t result = lowering->locals[value];
+    auto push = [&](uint32_t operand) {
+        value_push(lowering, operand);
+        if (is_float)
+            line(lowering,
+                 real == 'f' ? "i32.reinterpret_f32" : "i64.reinterpret_f64");
+    };
+    /* the result's bits, on the stack, to the value */
+    auto finish = [&]() {
+        if (is_float) {
+            line_unsigned(lowering, "local.get", result);
+            line(lowering,
+                 real == 'f' ? "f32.reinterpret_i32" : "f64.reinterpret_i64");
+            value_pop(lowering, value);
+        }
+    };
     const uint32_t full = letter == 'i' ? 2 : 3;
     static constexpr std::array<const char *, 4> bits = {"8", "16", "32", ""};
     const char *narrow = width < full ? bits[width] : "";
@@ -559,13 +578,15 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
     common::Buffer *out = lowering->out;
     const uint32_t log2 = std::min(width, full);
 
-    if (letter != 'i' && letter != 'l')
-        fail(lowering, "an atomic access of a float");
     if (in->op == vir::Op::Afence) {
         if (threads)
             line(lowering, "atomic.fence");
         return;
     }
+    if (letter != 'i' && letter != 'l')
+        fail(lowering, "an atomic access of a vector");
+    if (is_float && in->op != vir::Op::Astore)
+        result = local_new(lowering, letter);
     value_push(lowering, in->a);
     switch (in->op) {
     case vir::Op::Aload:
@@ -576,10 +597,11 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
         else
             common::buffer_format_append(out, "\t%s.load%s%s\t0:p2align=%u\n",
                                          type, narrow, suffix, log2);
-        value_pop(lowering, value);
+        line_unsigned(lowering, "local.set", result);
+        finish();
         return;
     case vir::Op::Astore:
-        value_push(lowering, in->b);
+        push(in->b);
         common::buffer_format_append(out, "\t%s.%sstore%s\t0:p2align=%u\n",
                                      type, threads ? "atomic." : "", narrow,
                                      log2);
@@ -587,20 +609,22 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
     case vir::Op::Axchg:
     case vir::Op::Axadd:
         if (threads) {
-            value_push(lowering, in->b);
+            push(in->b);
             common::buffer_format_append(
                 out, "\t%s.atomic.rmw%s.%s%s\t0:p2align=%u\n", type, narrow,
                 in->op == vir::Op::Axchg ? "xchg" : "add", suffix, log2);
-            value_pop(lowering, value);
+            line_unsigned(lowering, "local.set", result);
+            finish();
             return;
         }
         common::buffer_format_append(out, "\t%s.load%s%s\t0:p2align=%u\n", type,
                                      narrow, suffix, log2);
-        value_pop(lowering, value);
+        line_unsigned(lowering, "local.set", result);
+        finish();
         value_push(lowering, in->a);
-        value_push(lowering, in->b);
+        push(in->b);
         if (in->op == vir::Op::Axadd) {
-            value_push(lowering, value);
+            line_unsigned(lowering, "local.get", result);
             typed(lowering, letter, "add");
         }
         common::buffer_format_append(out, "\t%s.store%s\t0:p2align=%u\n", type,
@@ -608,14 +632,15 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
         return;
     case vir::Op::Acas:
         /* (the expected value as the memory's: its low bytes) */
-        value_push(lowering, in->b);
+        push(in->b);
         extend(lowering, letter, 1u << width, false);
         if (threads) {
-            value_push(lowering, in->c);
+            push(in->c);
             common::buffer_format_append(
                 out, "\t%s.atomic.rmw%s.cmpxchg%s\t0:p2align=%u\n", type,
                 narrow, suffix, log2);
-            value_pop(lowering, value);
+            line_unsigned(lowering, "local.set", result);
+            finish();
             return;
         }
         {
@@ -623,11 +648,12 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
             line_unsigned(lowering, "local.set", expected);
             common::buffer_format_append(out, "\t%s.load%s%s\t0:p2align=%u\n",
                                          type, narrow, suffix, log2);
-            value_pop(lowering, value);
+            line_unsigned(lowering, "local.set", result);
+            finish();
             value_push(lowering, in->a);
-            value_push(lowering, in->c);
-            value_push(lowering, value);
-            value_push(lowering, value);
+            push(in->c);
+            line_unsigned(lowering, "local.get", result);
+            line_unsigned(lowering, "local.get", result);
             line_unsigned(lowering, "local.get", expected);
             typed(lowering, letter, "eq");
             line(lowering, "select");
@@ -916,6 +942,33 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         value_push(lowering, in->a);
         line(lowering, "global.set\t__stack_pointer");
         return;
+    case vir::Op::Asm: {
+        /* (clang has no WebAssembly inline assembly with operands either;
+           an empty one, a barrier to the optimizer, is nothing) */
+        const AstAsmStatement *statement = &lowering->unit->asms[in->a];
+        const char *text =
+            statement->tmpl ? lowering->unit->strs[statement->tmpl - 1].s : "";
+
+        if (statement->nout || text[strspn(text, " \t\n;")])
+            fail(lowering, "inline assembly");
+        return;
+    }
+    case vir::Op::Hext: /* compiler-rt's, a half in an i32 */
+        value_push(lowering, in->a);
+        library_call(lowering,
+                     letter == 'd' ? "__extendhfdf2" : "__extendhfsf2", "i",
+                     letter);
+        break;
+    case vir::Op::Htrunc:
+        value_push(lowering, in->a);
+        if (letter_of(lowering, in->a) == 'd')
+            library_call(lowering, "__truncdfhf2", "d", 'i');
+        else
+            library_call(lowering, "__truncsfhf2", "f", 'i');
+        line(lowering, "i32.const\t65535\n\ti32.and");
+        if (letter == 'l')
+            line(lowering, "i64.extend_i32_u");
+        break;
     case vir::Op::Debugtrap:
         line(lowering, "unreachable");
         return;

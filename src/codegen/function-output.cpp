@@ -9,6 +9,7 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
+#include "arch/wasm/features.h"
 #include "port/sync.h"
 #include <array>
 #include <bit>
@@ -213,6 +214,13 @@ VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
         name = defsec + 10;
     end = name + strcspn(name, ",\n");
     bool tls = !strncmp(name, ".tdata", 6) || !strncmp(name, ".tbss", 5);
+    /* (without threads a thread-local is plain data, as LLVM strips it:
+       wasm-ld takes thread-local storage only with the atomics feature) */
+    if (tls && !(c->o->wasm_features & ::wasm::FeatureAtomics)) {
+        name = name[2] == 'b' ? ".bss" : ".data";
+        end = name + strlen(name);
+        tls = false;
+    }
     const bool quoted = !suffix && codegen_symbol_name_is_quoted(c, s);
     common::vtext_string_append(b, "\t.section\t");
     if (quoted)
