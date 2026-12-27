@@ -813,8 +813,12 @@ static void body_lower(Lowering *lowering)
         setjmp_catch_lower(lowering);
         line(lowering, "end_try\n\tend_loop");
     }
-    /* (every block ends in a branch, a return or a trap) */
-    line(lowering, "unreachable");
+    /* (every block ends in a branch, a return or a trap: the last return is
+       the end) */
+    if (!code_drop(lowering, "\treturn\n")) {
+        (void)code_drop(lowering, "\tunreachable\n");
+        line(lowering, "unreachable");
+    }
     line(lowering, "end_function");
 }
 

@@ -145,6 +145,7 @@ VPRIV void expressions_find(Lowering *lowering)
     lowering->place.resize(f->insn_count);
     for (uint32_t v = 0; v < f->insn_count; v++)
         lowering->place[v] = v;
+    lowering->read_once.assign(f->insn_count, 0);
     if (lowering->setjmp_count)
         return;
     reader.assign(f->insn_count, never);
@@ -211,6 +212,8 @@ VPRIV void expressions_find(Lowering *lowering)
             depth[v] = static_cast<uint8_t>(depth[reader[v]] + 1);
         }
     }
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        lowering->read_once[v] = static_cast<uint8_t>(reader[v] < several);
     reader.release();
     depth.release();
 }

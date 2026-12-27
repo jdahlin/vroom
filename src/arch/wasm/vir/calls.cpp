@@ -535,6 +535,12 @@ static void memory_copy(Lowering *lowering)
 static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
                           uint64_t size)
 {
+    if (copy_is_small(lowering, size)) {
+        const CopyAddress from = copy_address(lowering, source);
+        copy_small(lowering, {.local = lowering->frame_local, .offset = offset},
+                   from, size);
+        return;
+    }
     frame_address_push(lowering, offset);
     address_push(lowering, source);
     address_constant(lowering, static_cast<int64_t>(size));

@@ -65,6 +65,8 @@ struct Lowering {
        one at the root of the tree of operands it is in, UINT32_MAX for
        every one that reads it (expression.cpp) */
     common::vector<uint32_t> place;
+    /* by value: one instruction reads it, and once */
+    common::vector<uint8_t> read_once;
     /* the locals after the parameters, a letter each */
     common::vector<char> local_types;
     uint32_t parameter_count{};
@@ -138,6 +140,17 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value);
 VPRIV void value_push(Lowering *lowering, uint32_t value);
 VPRIV void value_pop(Lowering *lowering, uint32_t value);
 VPRIV void line(Lowering *lowering, const char *text);
+VPRIV bool code_drop(Lowering *lowering, std::string_view text);
+/* an address of a small copy: the value it is, or a local, and bytes on */
+struct CopyAddress {
+    uint32_t value = 0;
+    uint32_t local = UINT32_MAX;
+    uint64_t offset = 0;
+};
+VPRIV CopyAddress copy_address(Lowering *lowering, uint32_t value);
+VPRIV bool copy_is_small(const Lowering *lowering, uint64_t size);
+VPRIV void copy_small(Lowering *lowering, const CopyAddress &to,
+                      const CopyAddress &from, uint64_t size);
 VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n);
 VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value);
 VPRIV void address_constant(Lowering *lowering, int64_t value);

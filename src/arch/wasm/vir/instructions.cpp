@@ -13,7 +13,7 @@ namespace codegen::wasm
 {
 
 /* takes `text` off the end of the code, if it ends so */
-static bool code_drop(Lowering *lowering, std::string_view text)
+VPRIV bool code_drop(Lowering *lowering, std::string_view text)
 {
     common::Buffer *out = lowering->out;
 
@@ -24,6 +24,30 @@ static bool code_drop(Lowering *lowering, std::string_view text)
     return true;
 }
 
+/* `i64.const N`, the last line, made an i32's */
+static bool constant_narrow(Lowering *lowering)
+{
+    constexpr std::string_view constant = "\ti64.const\t";
+    common::Buffer *out = lowering->out;
+
+    if (!out->n)
+        return false;
+    size_t start = out->n - 1;
+    while (start && out->p[start - 1] != '\n')
+        start--;
+    const std::string_view last(out->p + start, out->n - start);
+    if (!last.starts_with(constant))
+        return false;
+    /* (a number, not a symbol's address) */
+    char *end = nullptr;
+    const int64_t value = strtoll(out->p + start + constant.size(), &end, 10);
+    if (*end != '\n')
+        return false;
+    out->n = start;
+    integer_constant(lowering, 'i', value);
+    return true;
+}
+
 VPRIV void line(Lowering *lowering, const char *text)
 {
     common::Buffer *out = lowering->out;
@@ -31,7 +55,8 @@ VPRIV void line(Lowering *lowering, const char *text)
     /* (narrowed right after it was widened) */
     if (!strcmp(text, "i32.wrap_i64") &&
         (code_drop(lowering, "\ti64.extend_i32_u\n") ||
-         code_drop(lowering, "\ti64.extend_i32_s\n")))
+         code_drop(lowering, "\ti64.extend_i32_s\n") ||
+         constant_narrow(lowering)))
         return;
     common::vtext_char_append(out, '\t');
     common::vtext_string_append(out, text);
@@ -256,10 +281,10 @@ VPRIV void local_get(Lowering *lowering, uint32_t value)
         fail(lowering, "a value without a local");
     /* (read right after it was written) */
     const int n = snprintf(set.data(), set.size(), "\tlocal.set\t%u\n", local);
-    if (code_drop(lowering, {set.data(), static_cast<size_t>(n)}))
-        line_unsigned(lowering, "local.tee", local);
-    else
+    if (!code_drop(lowering, {set.data(), static_cast<size_t>(n)}))
         line_unsigned(lowering, "local.get", local);
+    else if (!lowering->read_once[value])
+        line_unsigned(lowering, "local.tee", local);
 }
 
 VPRIV void local_set(Lowering *lowering, uint32_t value)
@@ -709,12 +734,134 @@ static void multiply_high(Lowering *lowering, const vir::Insn *in,
     line(lowering, "i64.const\t63\n\ti64.shr_s\n\ti64.and\n\ti64.sub");
 }
 
+/* The pieces of a copy of `size` bytes, largest first; none: more than eight
+   words, or none at all.  The last may overlap the one before it. */
+struct CopyPieces {
+    struct Piece {
+        const char *load;
+        const char *store;
+        uint32_t offset;
+    };
+    std::array<Piece, 8> piece;
+    uint32_t count = 0;
+};
+
+static CopyPieces copy_pieces(const Lowering *lowering, uint64_t size)
+{
+    CopyPieces pieces = {};
+    if (!size || size > 64)
+        return pieces;
+    struct Width {
+        uint32_t bytes;
+        const char *load;
+        const char *store;
+    };
+    static constexpr std::array<Width, 5> widths = {{
+        {.bytes = 16, .load = "v128.load", .store = "v128.store"},
+        {.bytes = 8, .load = "i64.load", .store = "i64.store"},
+        {.bytes = 4, .load = "i32.load", .store = "i32.store"},
+        {.bytes = 2, .load = "i32.load16_u", .store = "i32.store16"},
+        {.bytes = 1, .load = "i32.load8_u", .store = "i32.store8"},
+    }};
+    const auto total = static_cast<uint32_t>(size);
+    uint32_t done = 0;
+    for (const Width &width : widths) {
+        if (width.bytes == 16 && !lowering->has_simd)
+            continue;
+        for (; total - done >= width.bytes; done += width.bytes)
+            pieces.piece[pieces.count++] = {
+                .load = width.load, .store = width.store, .offset = done};
+        /* (the rest in one that begins before the end of this) */
+        if (done && done < total && !std::has_single_bit(total - done) &&
+            total - done > width.bytes / 2) {
+            pieces.piece[pieces.count++] = {.load = width.load,
+                                            .store = width.store,
+                                            .offset = total - width.bytes};
+            break;
+        }
+    }
+    return pieces;
+}
+
+static void copy_line(Lowering *lowering, const char *operation,
+                      uint64_t offset)
+{
+    common::buffer_format_append(lowering->out, "\t%s\t%llu:p2align=0\n",
+                                 operation,
+                                 static_cast<unsigned long long>(offset));
+}
+
+/* An address that a copy reads `count` times: from the local it is in or
+   made one's */
+VPRIV CopyAddress copy_address(Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+
+    if (lowering->place[value] == value || in->op == vir::Op::Slotaddr ||
+        is_parameter(lowering, in)) {
+        lowering->read_once[value] = 0;
+        return {.value = value};
+    }
+    CopyAddress made = {.local = local_new(lowering, address_letter(lowering))};
+    address_push(lowering, value);
+    line_unsigned(lowering, "local.set", made.local);
+    return made;
+}
+
+static uint64_t copy_address_push(Lowering *lowering, const CopyAddress &from)
+{
+    if (from.local == UINT32_MAX)
+        return from.offset + access_address_push(lowering, from.value);
+    line_unsigned(lowering, "local.get", from.local);
+    return from.offset;
+}
+
+VPRIV bool copy_is_small(const Lowering *lowering, uint64_t size)
+{
+    return copy_pieces(lowering, size).count != 0;
+}
+
+/* a small copy by loads and stores, as clang's: every load before the first
+   store, so the two may overlap */
+VPRIV void copy_small(Lowering *lowering, const CopyAddress &to,
+                      const CopyAddress &from, uint64_t size)
+{
+    const CopyPieces pieces = copy_pieces(lowering, size);
+    std::array<uint64_t, 8> places = {};
+
+    for (uint32_t i = 0; i < pieces.count; i++) {
+        const CopyPieces::Piece &piece = pieces.piece[i];
+        places[i] = piece.offset + copy_address_push(lowering, to);
+        const uint64_t at = copy_address_push(lowering, from);
+        copy_line(lowering, piece.load, at + piece.offset);
+    }
+    for (uint32_t i = pieces.count; i-- > 0;)
+        copy_line(lowering, pieces.piece[i].store, places[i]);
+}
+
+/* the bytes a copy has, where that is a constant, else 0 */
+static uint64_t constant_size(const Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+
+    if (in->op != vir::Op::Iconst)
+        return 0;
+    return in->b | static_cast<uint64_t>(in->c) << 32;
+}
+
 /* memory.copy and memory.fill, or the library's functions without them */
 static void block_operation(Lowering *lowering, const vir::Insn *in,
                             bool is_copy)
 {
     const char address = address_letter(lowering);
+    const uint64_t size = constant_size(lowering, in->c);
 
+    if (is_copy && copy_is_small(lowering, size)) {
+        const CopyAddress to = copy_address(lowering, in->a);
+        const CopyAddress from = copy_address(lowering, in->b);
+        copy_small(lowering, to, from, size);
+        return;
+    }
     address_push(lowering, in->a);
     if (is_copy) {
         address_push(lowering, in->b);
