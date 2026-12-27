@@ -2593,6 +2593,8 @@ void Parser::value_of(Constant *c)
         const uint32_t start = position;
         c->value = expression();
         check_parentheses(start, c->value, Enclosed::Assigned);
+        if (c->is_of_type && !scope->in_core && !failed)
+            c->value->is_complex = !require_direct(*c->value);
         return;
     }
     read_later({.kind = UnreadBody::Kind::Constant, .constant = c});
@@ -2928,7 +2930,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         v.name = identifier();
         variant_fields(v);
         if (take(TokenKind::Equal))
-            v.discriminant = expression();
+            v.discriminant = expression_with_tokens(false);
         if (!own.is_left_out && !failed)
             variants.push_back(v);
         if (!list_goes_on(TokenKind::RightBrace))
@@ -2983,9 +2985,11 @@ TypeSyntax *Parser::constant_type(bool is_static)
     return made;
 }
 
-void Parser::constant(Visibility visible, const Attributes &given)
+void Parser::constant(Visibility visible, const Attributes &given,
+                      bool is_of_type)
 {
     auto *c = unit.pool.make<Constant>();
+    c->is_of_type = is_of_type;
     c->is_static = tokens[position - 1].kind == TokenKind::Static;
     c->is_mutable = c->is_static && take(TokenKind::Mut);
     c->visibility = visible;
@@ -4475,7 +4479,7 @@ void Parser::known_item(const Attributes &given)
     case TokenKind::Type:
         advance();
         if (take(TokenKind::Const)) { /* type const N: usize = 3; */
-            constant(visible, given);
+            constant(visible, given, true);
             return;
         }
         unit.aliases.push_back(alias(false, visible));

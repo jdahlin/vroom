@@ -470,7 +470,8 @@ class Parser
     void structure(Visibility visible, const Attributes &given, bool is_union);
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
-    void constant(Visibility visible, const Attributes &given);
+    void constant(Visibility visible, const Attributes &given,
+                  bool is_of_type = false);
     /* without the `;`, or a where clause before it */
     Alias *alias(bool declared_only, Visibility visible);
     Alias *associated_alias(bool declared_only);
@@ -541,6 +542,8 @@ class Parser
     PathSegment segment(bool in_expression);
     TypeSyntax *generic_argument();
     Expression *constant_argument(bool is_operand);
+    Expression *expression_with_tokens(bool is_operand);
+    bool require_direct(const Expression &e);
     void generic_arguments(PathSegment &s);
     void function_arguments(PathSegment &s);
     Pattern *pattern();

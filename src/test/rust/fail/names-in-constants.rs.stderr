@@ -1,0 +1,30 @@
+names-in-constants.rs:9:17: error: generic parameters may not be used in const operations
+    9 |         let _: &'a u8;
+      |                 ^
+names-in-constants.rs:33:17: error: generic parameters may not be used in enum discriminant values
+   33 |         let _: &'a u8;
+      |                 ^
+names-in-constants.rs:36:9: error: generic parameters may not be used in enum discriminant values
+   36 |     B = N,
+      |         ^
+names-in-constants.rs:37:30: error: generic parameters may not be used in enum discriminant values
+   37 |     C = core::mem::size_of::<T>() as isize,
+      |                              ^
+names-in-constants.rs:17:22: error: function pointer calls are not allowed in constants
+   17 |             break 'a f(s);
+      |                      ^
+names-in-constants.rs:17:22: error: function pointer calls are not allowed in constants
+   17 |             break 'a f(s);
+      |                      ^
+names-in-constants.rs:17:22: error: function pointer calls are not allowed in constants
+   17 |             break 'a f(s);
+      |                      ^
+names-in-constants.rs:43:52: error: generic parameters may not be used in const operations
+   43 | struct Bytes<const N: usize>([u8; { N }], [u8; { { N } }]);
+      |                                                    ^
+names-in-constants.rs:27:13: error: use of undeclared lifetime name `'missing` [E0261]
+   27 |     let _: &'missing u8 = x;
+      |             ^
+names-in-constants.rs:24:24: error: generic parameters may not be used in const operations
+   24 |         let _: Option<&'a u8> = None;
+      |                        ^

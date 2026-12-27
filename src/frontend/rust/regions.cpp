@@ -1878,7 +1878,7 @@ RegionType RegionTable::output_of(const Function &f, const RegionScope &in)
 
 /* reference.items.generics.lifetime and rustc's early and late bound ones: 'a
    is a call's own unless a bound names it */
-static bool is_late(const Function &f, const LifetimeParameter &p)
+bool is_late(const Function &f, const LifetimeParameter &p)
 {
     if (!p.bounds.empty())
         return false;

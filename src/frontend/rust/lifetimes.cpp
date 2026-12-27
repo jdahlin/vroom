@@ -44,6 +44,7 @@ struct Declared {
     bool is_opaque = false;
     /* those of a body's closures, which need not be around it */
     bool is_loose = false;
+    const Function *of = nullptr; /* they are its own */
 };
 
 /* a lifetime that a function's result may take over: a name, or, if it has
@@ -111,6 +112,9 @@ class LifetimeCheck
                        const char *code, Name binding);
     void statements(const Block &b, const Declared *in);
     void missing_type(Location at);
+    /* what a type's constant names, which is a body of its own */
+    void in_constant(const Expression &e, const Declared *in);
+    void in_discriminants(const Adt &a);
     void expression(const Expression &e, const Declared *in);
 
     static bool names(const TypeSyntax &t, Name lifetime);
@@ -119,7 +123,10 @@ class LifetimeCheck
     Unit &unit;
     LeftOut how = LeftOut::Any;
     bool in_body = false;
+    /* a type's constant: in_constant() has said all of its names */
+    bool is_constant = false;
     const Module *feature_of = nullptr;
+    const Module *module = nullptr; /* where what is looked at is */
     /* where a result may take its lifetime from; null: not looked for */
     OwnedArray<Candidate> *candidates = nullptr;
     /* ... whose names are these: a binder's within a parameter is none */
@@ -242,6 +249,8 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
             return;
         }
     }
+    if (is_constant)
+        return;
     unit.error(one.at, "E0261", "use of undeclared lifetime name `'%.*s`",
                unit.length_of(one.name), unit.text_of(one.name));
 }
@@ -647,9 +656,15 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
         type(*t.element, in);
         break;
     case TypeSyntax::Kind::Pointer:
-    case TypeSyntax::Kind::Array:
     case TypeSyntax::Kind::Slice:
         type(*t.element, in);
+        break;
+    case TypeSyntax::Kind::Array:
+        type(*t.element, in);
+        in_constant(*t.length, in);
+        break;
+    case TypeSyntax::Kind::Constant:
+        in_constant(*t.length, in);
         break;
     case TypeSyntax::Kind::Tuple:
         for (const TypeSyntax *element : t.elements)
@@ -699,7 +714,6 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
         break;
     case TypeSyntax::Kind::Never:
     case TypeSyntax::Kind::Inferred:
-    case TypeSyntax::Kind::Constant:
     case TypeSyntax::Kind::Primitive:
         break;
     }
@@ -795,13 +809,14 @@ void LifetimeCheck::declare_types(const List<Generic> &all,
 
 void LifetimeCheck::function(const Function &f, const Declared *outer)
 {
+    module = f.module;
     feature_of = f.module;
     if (f.impl)
         declare_types(f.generics, f.impl->generics);
     else if (f.trait)
         declare_types(f.generics, f.trait->generics);
     declare(f.generics.lifetimes, outer);
-    const Declared in{.names = f.generics.lifetimes, .outer = outer};
+    const Declared in{.names = f.generics.lifetimes, .outer = outer, .of = &f};
     generics(f.generics, in);
     OwnedArray<Candidate> found;
     candidates = &found;
@@ -858,6 +873,7 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
 void LifetimeCheck::alias(const Alias &a, const Declared *outer,
                           LeftOut missing)
 {
+    module = a.module;
     declare(a.generics.lifetimes, outer);
     const Declared in{.names = a.generics.lifetimes, .outer = outer};
     generics(a.generics, in);
@@ -873,6 +889,7 @@ void LifetimeCheck::alias(const Alias &a, const Declared *outer,
 /* (one that is left out is 'static) */
 void LifetimeCheck::constant(const Constant &c, const Declared *outer)
 {
+    module = c.module;
     Declared in{.names = {}, .outer = outer};
     if (c.function)
         in.names = c.function->generics.lifetimes;
@@ -882,6 +899,7 @@ void LifetimeCheck::constant(const Constant &c, const Declared *outer)
 
 void LifetimeCheck::implementation(const Impl &i)
 {
+    module = i.module;
     declare(i.generics.lifetimes, nullptr);
     const Declared in{.names = i.generics.lifetimes};
     generics(i.generics, in);
@@ -902,6 +920,7 @@ void LifetimeCheck::implementation(const Impl &i)
 
 void LifetimeCheck::trait(const Trait &t)
 {
+    module = t.module;
     declare(t.generics.lifetimes, nullptr);
     const Declared in{.names = t.generics.lifetimes};
     generics(t.generics, in);
@@ -923,6 +942,7 @@ void LifetimeCheck::trait(const Trait &t)
 
 void LifetimeCheck::adt(const Adt &a)
 {
+    module = a.module;
     declare(a.generics.lifetimes, nullptr);
     const Declared in{.names = a.generics.lifetimes};
     generics(a.generics, in);
@@ -931,9 +951,121 @@ void LifetimeCheck::adt(const Adt &a)
         for (const FieldSyntax &f : v.fields)
             type(*f.type, &in);
     how = LeftOut::Any;
+    in_discriminants(a);
 }
 
 /* ---- bodies ---- */
+
+/* the lifetimes that the tokens name but neither declare nor have as a loop's
+   label */
+static void lifetimes_in(const Unit &unit, const List<Token> &tokens,
+                         OwnedArray<Lifetime> &out)
+{
+    OwnedArray<Name> own;
+    TokenKind before = TokenKind::End;
+    bool is_declaring = false, may_declare = false;
+    for (uint32_t i = 0; i < tokens.count; i++) {
+        const Token &t = tokens[i];
+        TokenKind after = TokenKind::End;
+        if (i + 1 < tokens.count)
+            after = tokens[i + 1].kind;
+        /* for<'a>, impl<'a>, fn f<'a> */
+        if (t.kind == TokenKind::For || t.kind == TokenKind::Impl ||
+            before == TokenKind::Fn || before == TokenKind::Struct ||
+            before == TokenKind::Enum || before == TokenKind::Trait ||
+            before == TokenKind::Type)
+            may_declare = after == TokenKind::Less;
+        else if (t.kind == TokenKind::Less)
+            is_declaring = std::exchange(may_declare, false);
+        else if (t.kind == TokenKind::Greater)
+            is_declaring = false;
+        const bool is_label = before == TokenKind::Break ||
+                              before == TokenKind::Continue ||
+                              (after == TokenKind::Colon && !is_declaring);
+        before = t.kind;
+        if (t.kind != TokenKind::Lifetime || is_label)
+            continue;
+        if (is_declaring)
+            own.push_back(t.name);
+        bool is_own =
+            unit.is_named(t.name, "static") || unit.is_named(t.name, "_");
+        for (const Name name : own)
+            is_own = is_own || name == t.name;
+        if (!is_own)
+            out.push_back({.name = t.name, .at = t.at});
+    }
+}
+
+/* (rustc's ribs: what is around such a constant is not seen from it, or with
+   the features that let it be generic, only what no call decides) */
+void LifetimeCheck::in_constant(const Expression &e, const Declared *in)
+{
+    if (is_constant)
+        return;
+    OwnedArray<Lifetime> all;
+    lifetimes_in(unit, e.written, all);
+    if (all.empty())
+        return;
+    const Module *root = module->root();
+    const bool sees_all = unit.has_feature(*root, "generic_const_exprs");
+    const bool sees_some =
+        sees_all || unit.has_feature(*root, "min_generic_const_args");
+    for (const Lifetime &one : all) {
+        bool is_found = false, is_of_call = false;
+        for (const Declared *around = in; around && !is_found;
+             around = around->outer)
+            for (const LifetimeParameter &p : around->names) {
+                if (p.name != one.name || is_found)
+                    continue;
+                is_found = true;
+                is_of_call = around->is_binder || around->is_loose ||
+                             (around->of && is_late(*around->of, p));
+                use(p);
+            }
+        if (sees_some && !is_found)
+            named(one, in);
+        else if (sees_some && is_of_call)
+            unit.error(one.at, nullptr,
+                       "cannot capture late-bound lifetime in constant");
+        else if (!sees_all)
+            unit.error(one.at, nullptr,
+                       "generic parameters may not be used in const "
+                       "operations");
+    }
+}
+
+/* a discriminant is one for all that the enum's parameters are */
+void LifetimeCheck::in_discriminants(const Adt &a)
+{
+    for (Variant &v : a.variants) {
+        if (!v.discriminant)
+            continue;
+        OwnedArray<Location> all;
+        OwnedArray<Lifetime> lifetimes;
+        lifetimes_in(unit, v.discriminant->written, lifetimes);
+        for (const Lifetime &one : lifetimes)
+            for (const LifetimeParameter &p : a.generics.lifetimes)
+                if (p.name == one.name)
+                    all.push_back(one.at);
+        TokenKind before = TokenKind::End;
+        for (const Token &t : v.discriminant->written) {
+            const bool is_first =
+                before != TokenKind::PathSeparator && before != TokenKind::Dot;
+            before = t.kind;
+            if (t.kind != TokenKind::Identifier || !is_first)
+                continue;
+            for (const Generic &g : a.generics)
+                if (g.name == t.name)
+                    all.push_back(t.at);
+        }
+        for (const Location at : all)
+            unit.error(at, nullptr,
+                       "generic parameters may not be used in enum "
+                       "discriminant values");
+        if (!all.empty())
+            v.discriminant = nullptr;
+    }
+}
 
 void LifetimeCheck::statements(const Block &b, const Declared *in)
 {
@@ -971,11 +1103,18 @@ void LifetimeCheck::expression(const Expression &e, const Declared *in)
         segment(*e.method, in, nullptr, "");
     if (e.block)
         statements(*e.block, in);
+    if (e.kind == Expression::Kind::Repeat)
+        in_constant(*e.right, in);
 }
 
 void LifetimeCheck::body(const FlowBody &of,
                          const OwnedArray<Expression *> &all)
 {
+    is_constant = of.value && !of.value->written.empty();
+    if (of.function)
+        module = of.function->module;
+    else if (of.constant)
+        module = of.constant->module;
     const List<LifetimeParameter> none;
     const List<LifetimeParameter> *of_item = &none, *of_function = &none;
     if (const Function *f = of.function) {
@@ -985,7 +1124,7 @@ void LifetimeCheck::body(const FlowBody &of,
         else if (f->trait)
             of_item = &f->trait->generics.lifetimes;
         const Declared outer{.names = *of_item};
-        const Declared in{.names = *of_function, .outer = &outer};
+        const Declared in{.names = *of_function, .outer = &outer, .of = f};
         if (f->body)
             statements(*f->body, &in);
     }
@@ -995,7 +1134,8 @@ void LifetimeCheck::body(const FlowBody &of,
         for (const LifetimeParameter &p : e->binder)
             bound.push_back(p);
     const Declared outer{.names = *of_item};
-    const Declared in{.names = *of_function, .outer = &outer};
+    const Declared in{
+        .names = *of_function, .outer = &outer, .of = of.function};
     const List<LifetimeParameter> binders{.items = bound.data(),
                                           .count = bound.size()};
     const Declared inner{.names = binders, .outer = &in, .is_loose = true};

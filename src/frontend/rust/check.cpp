@@ -60,8 +60,14 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
                    wanted.c_str());
         return;
     }
-    unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
-               wanted.c_str(), got.c_str());
+    if (checked_constant &&
+        (checked_constant->is_of_type ||
+         program.is_direct(*checked_constant->value, checked_constant->module)))
+        unit.error(at, nullptr, "the constant is not of type `%s`",
+                   wanted.c_str());
+    else
+        unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
+                   wanted.c_str(), got.c_str());
 }
 
 void Checker::require_unsafe(Location at, const char *what)

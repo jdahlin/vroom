@@ -556,8 +556,65 @@ void Parser::function_arguments(PathSegment &s)
     s.bindings = unit.pool.list(&binding, 1);
 }
 
-/* a type's constant, with its tokens */
+/* min_generic_const_args: what a type may have without a `const {}` around it,
+   as it is made of it and not evaluated (rustc's
+   lower_expr_to_const_arg_direct); false: refused */
+bool Parser::require_direct(const Expression &e)
+{
+    bool is_direct = true;
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+    case Expression::Kind::Float:
+    case Expression::Kind::Bool:
+    case Expression::Kind::Character:
+    case Expression::Kind::String:
+    case Expression::Kind::ByteString:
+    case Expression::Kind::CString:
+    case Expression::Kind::Path:
+    case Expression::Kind::Constant:
+        return true;
+    case Expression::Kind::Negate:
+        if (e.left->kind == Expression::Kind::Integer)
+            return true;
+        break;
+    case Expression::Kind::Call:
+        if (e.left->kind != Expression::Kind::Path)
+            break;
+        for (const Expression *item : e.items)
+            is_direct = require_direct(*item) && is_direct;
+        return is_direct;
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+        for (const Expression *item : e.items)
+            is_direct = require_direct(*item) && is_direct;
+        return is_direct;
+    case Expression::Kind::Struct:
+        for (const FieldValue &field : e.fields)
+            is_direct = require_direct(*field.value) && is_direct;
+        return is_direct;
+    case Expression::Kind::Block:
+        if (e.block->statements.empty() && e.block->tail)
+            return require_direct(*e.block->tail);
+        break;
+    default:
+        break;
+    }
+    refuse(e.at, nullptr,
+           "complex const arguments must be placed inside of a `const` block");
+    return false;
+}
+
 Expression *Parser::constant_argument(bool is_operand)
+{
+    Expression *e = expression_with_tokens(is_operand);
+    if (!scope->in_core && !matching && !failed &&
+        unit.has_feature(*scope->root(), "min_generic_const_args"))
+        e->is_complex = !require_direct(*e);
+    return e;
+}
+
+/* a type's constant, or a discriminant, with its tokens */
+Expression *Parser::expression_with_tokens(bool is_operand)
 {
     const uint32_t from = position;
     Expression *e = nullptr;

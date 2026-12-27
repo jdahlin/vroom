@@ -483,6 +483,7 @@ class RegionTable
    'a is */
 bool names_lifetime(const TypeSyntax &t, Name name, bool only_given = false);
 bool names_lifetime(const Path &p, Name name, bool only_given = false);
+bool is_late(const Function &f, const LifetimeParameter &p);
 /* how many of f's own lifetimes are no call's */
 uint32_t early_lifetimes(const Function &f);
 

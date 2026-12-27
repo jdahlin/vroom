@@ -780,6 +780,18 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     return types.unknown();
 }
 
+/* rustc's direct constants (min_generic_const_args): what a type's constant is
+   made of is part of the type, not the value of a body, but for a `const {}` */
+bool Program::is_direct(const Expression &e, const Module *in) const
+{
+    const Expression *whole = &e;
+    while (whole->kind == Expression::Kind::Block &&
+           whole->block->statements.empty() && whole->block->tail)
+        whole = whole->block->tail;
+    return !e.written.empty() && whole->kind != Expression::Kind::Constant &&
+           in && unit.has_feature(*in->root(), "min_generic_const_args");
+}
+
 /* e says no other type than `of`; reported otherwise */
 bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
 {
@@ -787,8 +799,12 @@ bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
     if (!stated || stated == of || stated->is(Type::Kind::Never))
         return true;
     Spelled wanted(types, of), given(types, stated);
-    unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
-               wanted.c_str(), given.c_str());
+    if (is_direct(e, in.module))
+        unit.error(e.at, nullptr, "the constant is not of type `%s`",
+                   wanted.c_str());
+    else
+        unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
+                   wanted.c_str(), given.c_str());
     return false;
 }
 
@@ -799,10 +815,17 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
         where = unit.root;
     Environment in = asked;
     in.module = where;
+    if (e.is_complex) {
+        unit.hushed++;
+        return types.unknown();
+    }
     const Expression *named = &e;
+    uint32_t braces = 0;
     while (named->kind == Expression::Kind::Block &&
-           named->block->statements.empty() && named->block->tail)
+           named->block->statements.empty() && named->block->tail) {
         named = named->block->tail;
+        braces++;
+    }
     /* (`[x; _]`: as in a type) */
     if (named->kind == Expression::Kind::Path && !named->path->of &&
         named->path->segments.count == 1 &&
@@ -820,6 +843,13 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
     }
     if (named->kind == Expression::Kind::Path)
         if (Type *t = constant_parameter(*named->path, in)) {
+            /* (`{ { N } }`: only one block is no body) */
+            if (braces > 1 && !where->root()->has_generic_constants) {
+                unit.error(named->at, nullptr,
+                           "generic parameters may not be used in const "
+                           "operations");
+                return types.unknown();
+            }
             const Name name = named->path->segments[0].name;
             if (Type *stated = constant_type(name, in))
                 if (is_number(*stated) && is_number(*of) && stated != of) {
@@ -836,7 +866,14 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
             return t;
         }
     OwnedArray<Type *> known;
-    if (!where->root()->has_generic_constants) {
+    /* (`const { N }`: a body still sees none of them) */
+    const Module &root = *where->root();
+    const bool sees_none = !root.has_generic_constants ||
+                           (named->kind == Expression::Kind::Constant &&
+                            unit.has_feature(root, "min_generic_const_args") &&
+                            !unit.has_feature(root, "generic_const_exprs") &&
+                            !unit.has_feature(root, "generic_const_args"));
+    if (sees_none) {
         if (is_generic(e, in, false)) {
             unit.error(e.at, nullptr,
                        "generic parameters may not be used in const "

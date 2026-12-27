@@ -883,6 +883,8 @@ struct Expression {
     bool is_known = false;
     /* a const parameter of a type that is no number: its value, a Constant */
     Type *known = nullptr;
+    bool is_complex =
+        false; /* a type's constant: require_direct() refused it */
     /* a type's constant: how it is written */
     List<Token> written;
 
