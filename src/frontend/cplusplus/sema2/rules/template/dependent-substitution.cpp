@@ -165,6 +165,26 @@ bool Substitution::waits(Type named) const
     return false;
 }
 
+/* [temp.dep.candidate]/1: "the candidate functions are found using the usual
+   lookup rules from the template definition context": the declarations of
+   `callee`'s name made before it (argument-dependent lookup adds those of the
+   instantiation context, Note 1); of a namespace's member written qualified,
+   those of that namespace alone ([namespace.qual]/2) */
+Analysed<LookupResult> Substitution::found_at_definition(Expression callee,
+                                                         Location at)
+{
+    Name name = callee.unresolved_name();
+    Scope region = callee.unresolved_scope();
+    WrittenQualifier qualifier = callee.written_qualifier();
+    EnteredScope defined_in(context, region);
+    NameLookup as_at_definition(context);
+    as_at_definition.before(callee.unresolved_before());
+    if ((qualifier.levels != 0 || qualifier.global) &&
+        region.kind() == ScopeKind::Namespace)
+        return as_at_definition.in_namespace(region, name, at);
+    return as_at_definition.unqualified(name, at);
+}
+
 /* [temp.dep.type]/5: `callee`, the name of a call that still depends, looked
    up from now on in the specialization of the class it is a member of, which
    a later substitution does not know */
@@ -173,21 +193,14 @@ Analysed<Expression> Substitution::member_of_instance(Expression callee)
     if (instances.empty())
         return callee;
     Name name = callee.unresolved_name();
-    LookupResult found;
-    {
-        EnteredScope defined_in(context, callee.unresolved_scope());
-        NameLookup as_at_definition(context);
-        as_at_definition.before(callee.unresolved_before());
-        auto looked_up = as_at_definition.unqualified(name, callee.where());
-        if (!looked_up)
-            return looked_up.failure();
-        found = *looked_up;
-    }
-    auto first = found.first();
+    auto found = found_at_definition(callee, callee.where());
+    if (!found)
+        return found.failure();
+    auto first = found->first();
     if (!first)
         return callee;
     Optional<Declaration> owner = first->scope().owner();
-    if (auto naming = found.naming())
+    if (auto naming = found->naming())
         owner = Declaration(*naming);
     if (!owner)
         return callee;
@@ -532,23 +545,12 @@ Substitution::dependent(Expression pattern,
                 {.callee = {}, .at = at, .parenthesis = at, .closing = at},
                 callee, call_arguments, written);
         Name name = callee.unresolved_name();
-        LookupResult found;
         bool parenthesized = static_cast<DependentCallee>(op) ==
                              DependentCallee::ParenthesizedName;
-        {
-            EnteredScope defined_in(context, callee.unresolved_scope());
-            /* [temp.dep.candidate]/1: "the candidate functions are found
-               using the usual lookup rules from the template definition
-               context": the declarations made before it (argument-
-               dependent lookup adds those of the instantiation context,
-               Note 1) */
-            NameLookup as_at_definition(context);
-            as_at_definition.before(callee.unresolved_before());
-            auto looked_up = as_at_definition.unqualified(name, at);
-            if (!looked_up)
-                return looked_up.failure();
-            found = *looked_up;
-        }
+        auto looked_up = found_at_definition(callee, at);
+        if (!looked_up)
+            return looked_up.failure();
+        LookupResult found = *looked_up;
         /* (functions the body declares, bound to the instance's: those its
            own block has declared so far) */
         bool of_block = false;
