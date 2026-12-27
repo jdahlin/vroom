@@ -383,6 +383,51 @@ void extract(Lowering *lowering, uint32_t value)
     value_pop(lowering, value);
 }
 
+/* the 8 bytes of the f64 a, each zero-extended to a lane of 16 bits */
+void widen(Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+
+    for (uint32_t lane = 0; lane < 8; lane++) {
+        base_push(lowering);
+        value_push(lowering, in->a);
+        common::buffer_format_append(
+            lowering->out,
+            "\ti64.reinterpret_f64\n\ti64.const\t%u\n\ti64.shr_u\n"
+            "\ti64.const\t255\n\ti64.and\n\ti32.wrap_i64\n",
+            lane * 8);
+        access(lowering, "i32.store16", place(lowering, value) + lane * 2);
+    }
+}
+
+/* the lanes as signed numbers clamped to 0..255, a byte each, in an f64 */
+void narrow(Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+    const uint32_t lane_local = local_new(lowering, 'i');
+
+    line(lowering, "i64.const\t0");
+    for (uint32_t lane = 0; lane < 8; lane++) {
+        base_push(lowering);
+        access(lowering, "i32.load16_s", place(lowering, in->a) + lane * 2);
+        line_unsigned(lowering, "local.tee", lane_local);
+        /* max(x, 0), then min(that, 255) */
+        line(lowering, "i32.const\t0");
+        line_unsigned(lowering, "local.get", lane_local);
+        line(lowering, "i32.const\t0\n\ti32.gt_s\n\tselect");
+        line_unsigned(lowering, "local.tee", lane_local);
+        line(lowering, "i32.const\t255");
+        line_unsigned(lowering, "local.get", lane_local);
+        line(lowering, "i32.const\t255\n\ti32.lt_s\n\tselect");
+        common::buffer_format_append(
+            lowering->out,
+            "\ti64.extend_i32_u\n\ti64.const\t%u\n\ti64.shl\n\ti64.or\n",
+            lane * 8);
+    }
+    line(lowering, "f64.reinterpret_i64");
+    value_pop(lowering, value);
+}
+
 /* a constant vector: its 32-bit words from extra[a] */
 void constant(Lowering *lowering, uint32_t value)
 {
@@ -493,6 +538,9 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
     case vir::Op::Vextract:
         extract(lowering, value);
         return true;
+    case vir::Op::Vnarrow:
+        narrow(lowering, value);
+        return true;
     case vir::Op::Proj: {
         const vir::Insn *source = &f->insns[in->a];
 
@@ -592,6 +640,9 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
         return true;
     case vir::Op::Vconst:
         constant(lowering, value);
+        return true;
+    case vir::Op::Vwiden:
+        widen(lowering, value);
         return true;
     default:
         return false;

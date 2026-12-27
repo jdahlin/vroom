@@ -566,6 +566,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     if (attributes->destructor)
         codegen_constructor_entry_append(c, b, s, true);
     e->unit->function_total++;
+    em_switch_values_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
     return true;
 }
