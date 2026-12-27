@@ -130,8 +130,9 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         return;
     }
     if (k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128) {
-        /* (binary128's value is a vector of 16 bytes, SPEC-vir.md 7.6) */
-        a->align = 16;
+        /* (binary128's value is a vector of 16 bytes, SPEC-vir.md 7.6; its
+           alignment is the type's: 8 for emscripten, where an unnamed one
+           follows a double without padding) */
         a->is_record = false;
         a->is_vector = true;
         a->eightbyte_count = 1;

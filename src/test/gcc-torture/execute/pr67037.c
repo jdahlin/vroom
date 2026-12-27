@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=calls a function of no parameters through a pointer with an argument: a WebAssembly indirect call of another type traps (clang 23 too) */
 /* { dg-additional-options "-std=gnu17" } */
 
 long (*extfunc)();

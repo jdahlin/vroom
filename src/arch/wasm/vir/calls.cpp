@@ -373,9 +373,10 @@ static uint64_t unnamed_place(const Lowering *lowering, const uint32_t *group,
         bytes += size;
         alignment = std::max(alignment, size);
     }
-    /* (two words: an __int128 or a binary128, aligned as one) */
-    if (VIR_GROUP_PIECE_COUNT(group[0]) == 2)
-        alignment = 16;
+    /* (16 bytes: an __int128, a binary128 or a vector, aligned as its
+       type is) */
+    if (bytes == 16)
+        alignment = uint32_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]);
     uint64_t at = common::align_up_power(*cursor, alignment);
     *cursor = at + bytes;
     return at;
