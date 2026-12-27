@@ -308,6 +308,12 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     }
     if (retained)
         section_retain(b, directive);
+    /* [ext:gnu_attributes] used: the linker may not drop it either, as clang */
+    if (CODEGEN_IS_DARWIN(c) && a->used) {
+        common::vtext_string_append(b, "\t.no_dead_strip\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+    }
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */
@@ -416,6 +422,8 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
+    if (CODEGEN_IS_DARWIN(c))
+        return; /* (a64_darwin_start_table_append's, of the whole unit) */
     if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */

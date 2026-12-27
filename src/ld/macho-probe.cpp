@@ -6,14 +6,17 @@
 namespace ld
 {
 
-/* the first input file (an argument that is not an option or its value) is Mach-O */
+/* the first input file (an argument that is not an option or its value) is Mach-O, or the command line ld64's */
 VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (a[0] == '-') {
-            if (!strcmp(a, "-o") || !strcmp(a, "-T") || !strcmp(a, "-arch") ||
-                !strcmp(a, "-L") || !strcmp(a, "-syslibroot"))
+            /* (an option of ld64's alone) */
+            if (!strcmp(a, "-arch"))
+                return true;
+            if (!strcmp(a, "-o") || !strcmp(a, "-T") || !strcmp(a, "-L") ||
+                !strcmp(a, "-syslibroot"))
                 i++;
             else if (!strcmp(a, "-platform_version"))
                 i += 3; /* the platform, its minimum version, the SDK's */

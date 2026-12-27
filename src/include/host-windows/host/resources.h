@@ -43,13 +43,5 @@ inline void stack_limit_raise(size_t)
 {
 }
 
-/* the running executable's path; false if unknown */
-inline bool executable_path(char *out, size_t cap)
-{
-    DWORD n = GetModuleFileNameA(nullptr, out, static_cast<DWORD>(cap));
-
-    return n > 0 && n < cap;
-}
-
 } // namespace port
 #endif

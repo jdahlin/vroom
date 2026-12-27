@@ -956,8 +956,9 @@ uint64_t Lowering::word_of(Type type, ConstantValue value) const
     if (!type.is_floating_point() ||
         !has_two_words(type.atomic_value().representation()))
         return value.low;
-    return std::bit_cast<uint64_t>(common::softfloat_to_double(
-        context.binary128_of(value, type.representation())));
+    /* (a NaN keeps its payload, and signals if it did) */
+    return common::softfloat_to_kept(
+        context.binary128_of(value, type.representation()));
 }
 
 /* the constant `value` of scalar type `type` as it is held at run time */

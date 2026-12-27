@@ -159,8 +159,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-46 [P] Objects with very many sections**: from 65,280 sections the ELF writer's count wraps and the object is
   wrong, exit status 0 (`platform/linux/elf.cpp`); the PE linker refuses our own objects above 32,767.  Group headers (ELF)
   and COMDAT lookup (PE) are quadratic: 40,000 groups take 1.78 s, clang 0.14 s.
-- [ ] **R24-47 [P] Mach-O writer**: a branch to a weak symbol in the same section is patched without a relocation, so a strong
-  definition elsewhere is ignored; absolute symbols are dropped (`platform/darwin/macho.cpp`).
 - [ ] **R24-48 vbuild: a command that fails after writing its output counts as done in the next build**
   (`bin/vbuild/build.cpp`); ninja runs it again.  vbuild has no registered test.
 - [ ] **R24-51 port/**: `fault.cpp` replaces `reserve.cpp`'s SIGSEGV handler without calling it (`vtest --record`), so a crash can
@@ -440,9 +438,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-192 [P] Closure types in a function template's default arguments are local.**  Two in template arguments there,
   `int a = cnt<decltype([](T *) {})>()`, are `$_0` and `$_1`, weak `UlPiE_` and `UlPiE0_` in clang, so two files do not share
   what they instantiate.  *Validate:* `src/test/cxx/mangle`.
-- [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
-  `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
-  unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
 - [ ] **R24-174 Names that are not clang's**, found by comparing every program of `cxx/run` with clang's symbols, on Linux
   too: a pack expansion's (`ps` missing: `...EEfpTscT_fp_E`, clang `...EpsfpTscT_fp_E`; `4ListIJDplEE` for
   `makeIJciEE`), an inherited constructor template with constraints (`S1_`, clang `S0_`), a constrained placeholder's return
@@ -692,12 +687,12 @@ by its effect, whoever found it and however sure it is.
   left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
   checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
-  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
-  `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
+  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Every suite passes at
+  `-O2` (2026-12-27), clang's own tests (`sema2`, `cxx-mangle`) too; what does not
+  apply says `skip when=os:darwin` in its source, and `NAME.darwin.expect` is what clang prints there.  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
-  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named say `xfail when=os:darwin` in
-  their sources (two suites that compare against Linux output are xfail on that host as a whole: `darwin_gap`).
-  Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`), `NAME.darwin.expect`.
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Two suites that compare against Linux output are xfail on that host as a whole (`darwin_gap`).
+  Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`).
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
@@ -840,15 +835,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `pp_close`, so the set never returns to its pool (and the signature buffer
   leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
   *Validate:* failing allocations: the pool's size stays flat.
-- [ ] **T-darwin-cxx-eh C++ `catch` is left out for arm64-apple-macos.**  A handler compiles without an error and
-  is not in the output: no landing pad, no personality, no `__cxa_*` call, so an exception passes `caught` by:
-  ```
-  void may_throw();
-  int caught(int a) { try { may_throw(); } catch (int e) { return e; } return a; }
-  ```
-  `v++ --target=arm64-apple-macos -std=c++20 -O0 -S`; aarch64-linux-gnu has them.  A destructor's cleanup on the
-  exceptional path is missing too.  Until Darwin has exception tables, such a function has to be refused.
-  Validate: that refusal, or the program run on macOS.
 
 - **`_Atomic` arguments clang passes by accident of its lowering** (review of #1690): C, `ms_abi`: a whole `_Atomic` record is
   spread over one position per member in clang (`_Atomic(struct { int a, b; })` takes `rcx` and `rdx`, the next argument is in
@@ -981,8 +967,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   record and callee-saved registers), `-c` goes through the text and the
   assembler's `.eh_frame` (as `-g`).  *Validated:* `vtest cfi`
   1393/1393: one FDE per function covering it, `.text` unchanged, every
-  frame function's last row CFA=W29+16 with W29/W30 saved.  Left: Darwin
-  (`__eh_frame` or `__LD,__compact_unwind` in the Mach-O writer), the
+  frame function's last row CFA=W29+16 with W29/W30 saved.  Darwin: `vtest
+  cxx-target` `macho-unwind`.  Left: the
   direct object path (-c with unwind tables goes through the text), an
   unwinder run (T3 `unwind.c`: no unwinder in the freestanding qemu runtime).
   *Validate:* T6 (`.eh_frame` present, `llvm-dwarfdump --eh-frame` valid
@@ -1372,21 +1358,17 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (`--gc-sections` is done as lld's MarkLive: `src/ld/section-gc.cpp`.)
   *Validate:* T8.
 - [ ] **`vlink -r`** output differs from lld's.
-- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`), `.eh_frame` to
-  `__TEXT,__const`, no compact unwind, no `MH_SUBSECTIONS_VIA_SYMBOLS`,
-  `LC_BUILD_VERSION` fixed at 11.0 (`src/platform/darwin/macho.cpp:885`).
-  Without the flag ld64 cannot replace a weak definition of vcc's by a
-  strong one ("duplicate symbol").
+- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`),
+  `LC_BUILD_VERSION` fixed at 11.0.
   *Validate:* T3 (`ld64 -dead_strip` removes an unused function;
   `dwarfdump` / lldb line lookup; `-mmacosx-version-min=14.0` in
   `otool -l`); `vtest abi` for `pragma_weak` on the host (its xfail goes).
 
 ### Driver (`driver/`)
-- [ ] **No macOS link driver, no crt/sysroot discovery there** (`src/driver/`
-  has `link-linux.cpp` and `link-mingw.cpp` only; Linux finds crt and sysroot).
-  *Validate:* T11 `vcc hello.c -o hello` on aarch64 Linux (qemu-user) and
-  macOS; then an autoconf project (e.g. GNU hello) and a CMake project
-  configure and build with `CC=vcc`, tests pass.
+- [ ] **Real projects by the link drivers**: `v++ x.cpp -o x` works on Linux,
+  macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
+  *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
+  with `CC=v++`, tests pass, on aarch64 Linux and macOS.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
   `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
@@ -1695,17 +1677,28 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
 - MSVC run harness: a separate test should exit a worker thread to check
   thread-exit destruction.  Validate: the runner's msvc job.
-## macOS self-host build and run (off in src/ci-tests.cmake)
-`macos.self-host` and `macos.self-host-run` built vcc with vcc and linked it by
-vld, the Mach-O linker (the vccd server they once went through is gone).  Linked by ld64 instead (clang), v++'s objects
-fail twice: a weak reference to `_ZTH…` (the initialization function of an
-extern thread_local) is undefined, and `vir::opcode_table` (an
-`inline constexpr` std::array, `include/vir/opcode-table.h`) is a duplicate
-symbol between virtest.cpp.o and codegen/gen/function-builder.cpp.o, so one
-of the two is not weak.  `-c` of a small inline constexpr variable is weak
-external as it should be, so the cause is in how that table is reached.
-Needs a macOS machine.  *Validate:* re-enable the two steps in
-src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
+## macOS, what is left (arm64-apple-macos)
+- [ ] **T-darwin-debugger -g is checked by reading it, not by running a
+  debugger**: `dwarfdump --verify`, and lldb's line breakpoints, types and
+  static variables without a process.  Validate: `vtest debug-values`' stops
+  and values from lldb, on a Mac with Developer Mode on.
+- [ ] **T-darwin-link-relocatable `vlink -r` is an error for Mach-O.**
+  Validate: `vtest rust-depfile` with `-r`.
+- [ ] **T-darwin-dead-strip vlink accepts `-dead_strip` and removes nothing**
+  for Mach-O; a weak definition that another object's replaces stays in the
+  image too.  Validate: the size of `v++` against ld64's.
+- [ ] **T-darwin-ifunc `ifunc` is an error on Mach-O** (clang makes a
+  `.symbol_resolver`).  Validate: `inline/gcc.dg-ipa-ipa-pta-19` loses its skip.
+- [ ] **T-darwin-cfstring `__builtin___CFStringMakeConstantString`** (`CFSTR`)
+  is not implemented.  Validate: a CoreFoundation program that prints one.
+- [ ] **T-darwin-simd `<simd/simd.h>` in C** fails at `simd/vector_make.h`
+  ("expression is not assignable").  Validate: the header alone, `-fsyntax-only`.
+- [ ] **T-darwin-vtest-program `--program` and the machine state of a fault** are
+  the ELF loader's (`bin/vtest/vtest.cpp`), not `macho-run.cpp`'s.  Validate:
+  the three cases `s1-acceptance` drops on macOS.
+- [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
+  `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
+  Validate: that test with the self-hosted `vtest`.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 

@@ -119,6 +119,7 @@ ci_test(generic sema2 "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$
 ci_test(generic vir-tests "" [=[    "$BUILD/vtest" vir -j "$J"]=])
 ci_test(generic vir-roundtrip "" [=["$BUILD/vtest" vir-roundtrip -j "$J"]=])
 ci_test(generic vir-shape "" [=[    "$BUILD/vtest" vir-shape -j "$J"]=])
+ci_test(generic vir-random "" [=[   "$BUILD/vtest" vir-random -j "$J"]=])
 ci_test(generic vir-roundtrip-x86 "" [=["$BUILD/vtest" vir-roundtrip-x86 -j "$J"]=])
 ci_test(generic asm-shape "" [=[   "$BUILD/vtest" asm-shape -j "$J"]=])
 ci_test(generic vir-vectorize "" [=["$BUILD/vtest" vir-vectorize -j "$J"]=])
@@ -150,17 +151,23 @@ ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(gcc vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
-# the known gaps of the arm64-apple-macos target are `vcc-xfail-darwin:` in the test sources (TODO.md T-darwin-vtest)
+# what does not apply to the target says `skip when=os:darwin` in its source
 ci_test(macos vtest-vcc "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" vcc -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
-# (`vtest` is not here yet: 10 suites still fail on the Mac for the known gaps of TODO.md T-darwin-vtest, and it takes 12 minutes on the runner)
+# exceptions: vcc's compact unwind and tables, linked by vlink and by ld64, through the system's unwinder and libc++abi
+ci_test(macos vtest-eh "" [=[for L in 0 1 2 3; do "$BUILD/vtest" eh -j "$J" -O "$L" || exit 1; done]=])
+ci_test(macos eh-ld64 "" [=[SDK=$(xcrun --show-sdk-path) && for f in cxx_exceptions cxx_ctor_throw cxx_dynamic_cast_reference; do "$BUILD/v++" -std=c++20 -O2 -c src/test/eh/$f.cpp -o "$LOGS/$f.o" && xcrun ld -arch arm64 -platform_version macos 11.0 14.0 -syslibroot "$SDK" -dead_strip -lSystem -lc++ "$LOGS/$f.o" -o "$LOGS/$f" && "$LOGS/$f" > /dev/null || exit 1; done]=])
+ci_test(macos vtest-c "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do for S in gcc tcc inline alias bitint; do "$BUILD/vtest" "$S" -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done; done]=])
+ci_test(macos cxx-run "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" cxx-run -j "$J" -O "$L" || exit 1; done]=])
+ci_test(macos abi "" [=["$BUILD/vtest" abi -j "$J" && "$BUILD/vtest" cxx-abi -j "$J"]=])
+ci_test(macos rust "" [=[for S in rust-run rust-fail rust-depfile; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
+# vcc built by v++ and linked by the vlink beside it, then that compiler over the C++ programs
+ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vlink" "$BUILD/libvcc.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/v++" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && ninja -C "$D/tree" v++ vlink vtest && "$D/out/vtest" vcc -j "$J"]=])
+# (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
 ci_test(apple-clang task-test "" [=["$BUILD/task-test"]=])
 ci_test(apple-clang virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
-# macos self-host and self-host-run are off: they linked through the vcc shim and vccd (vld).
-# Linking with ld64 instead shows vcc's Mach-O objects have a duplicate strong
-# vir::opcode_table (an inline constexpr variable) and an unbound weak _ZTH; see TODO.md.
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)

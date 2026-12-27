@@ -37,13 +37,14 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 | --- | :---: | :---: | :---: | :---: | --- |
 | **Linux x86-64** | ✅ | ✅ | ✅ | ✅ | all suites, plus ASan and TSan |
 | **Linux arm64** | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run natively |
-| **macOS arm64** | ✅ | ✅ | ❌ | ❌ | C programs, run natively |
+| **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C, C++ and Rust programs, run natively, and `v++` building itself |
 | **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
 | **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
+- **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
@@ -71,7 +72,7 @@ Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an er
 | Language | State |
 | --- | --- |
 | **C** | C89 to C23, with most GNU extensions |
-| **Rust** | Experimental. Small programs compile and run on Linux with a small built-in library. The real `core`, `alloc` and `std` need their sources and `--sysroot`. |
+| **Rust** | Experimental. Small programs compile and run on Linux and macOS with a small built-in library. The real `core`, `alloc` and `std` need their sources and `--sysroot`. |
 
 What `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
 
@@ -180,7 +181,7 @@ You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is 
 export PATH="$PWD/build/linux/src:$PATH"   # build/src on macOS
 ```
 
-On x86-64 Linux, compile and run a program:
+On x86-64 Linux and arm64 macOS, compile and run a program:
 
 ```sh
 echo 'int main(void) { return 0; }' > foo.c
@@ -246,7 +247,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | --- | --- | --- |
 | [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, VIR verifier, pass equivalence, ASan, TSan, format and lint |
 | [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
-| [macos](.github/workflows/macos.yml) | macOS | Mach-O, arm64 macOS |
+| [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
 | [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |

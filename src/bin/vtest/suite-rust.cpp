@@ -173,7 +173,11 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                         "--extern", "counted=counted.rs"},
                .expectation = "",
                .checks = check_silent});
-    two.probe({.argv = {"vlink", "-r", "@OBJECT@", "@ALT_OBJECT@", "-o",
+    /* (a Mach-O link makes an executable) */
+    const char *kind = "-r";
+    if (!strcmp(h.os, "darwin"))
+        kind = "-lSystem";
+    two.probe({.argv = {"vlink", "@OBJECT@", "@ALT_OBJECT@", kind, "-o",
                         "@THIRD_OBJECT@"},
                .expectation = "",
                .checks = check_silent,

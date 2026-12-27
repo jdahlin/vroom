@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=dyld's _tlv_atexit registers the destructors, not the __cxa_thread_atexit the test replaces
 /* cxx-run-requires: os!=windows */
 /* (the Itanium ABI's functions and names) */
 // [basic.stc.thread]: block-scope thread_local variable with user destructor.

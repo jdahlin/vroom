@@ -1,3 +1,4 @@
+/*% skip when=os:darwin why=long double is a double */
 /* x86 uses x87 XF helpers; ARM uses binary128 TF helpers. */
 typedef __int128 I;
 typedef unsigned __int128 U;
@@ -39,4 +40,3 @@ int main(void)
     if ((I)fp() != 0 || (U)fp() != 0) return 8;
     return 0;
 }
-/* vcc-xfail-darwin: T-darwin-vtest, compile: cannot compile function 'main': VIR: an argument or result passed as a record: kind=19 sz= */

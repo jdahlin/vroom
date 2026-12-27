@@ -101,6 +101,7 @@ enum {
     CcBuiltinCpuInit,
     CcBuiltinArmRsr,
     CcBuiltinThreadPointer,
+    CcBuiltinReadCycleCounter,
     CcBuiltinFltRounds,
     CcBuiltinOsLogFormat,
     CcBuiltinOsLogSize,

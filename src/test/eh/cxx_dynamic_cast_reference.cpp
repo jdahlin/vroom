@@ -14,6 +14,10 @@ class exception
 };
 class bad_cast : public exception
 {
+  public:
+    /* (its first is the key function: its type_info is the library's) */
+    virtual ~bad_cast();
+    virtual const char *what() const noexcept;
 };
 } // namespace std
 

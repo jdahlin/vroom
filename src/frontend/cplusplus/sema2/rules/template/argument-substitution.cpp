@@ -54,7 +54,8 @@ Substitution::substituted_argument(TemplateArgument written,
             auto found = argument(*position);
             if (!found)
                 return Result(written);
-            /* ([temp.dep]: or T::template X of a T that is dependent still) */
+            /* ([temp.alias]/2: an alias's parameter may stand for T::template X
+               of a T not known yet) */
             if (found->kind != TemplateArgumentKind::Template &&
                 found->kind != TemplateArgumentKind::DependentTemplate)
                 return Result();

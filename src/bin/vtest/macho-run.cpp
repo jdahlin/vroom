@@ -61,6 +61,7 @@ size_t exit_handler_count;
 sigjmp_buf test_exit;
 volatile int test_exit_code;
 volatile sig_atomic_t test_running;
+pid_t test_process; /* the shard: a child that the test forked ends for good */
 
 int vtest_atexit(void (*function)())
 {
@@ -88,6 +89,8 @@ int vtest_cxa_atexit(void (*function)(void *), void *argument, void *)
             h.with_argument(h.argument);
     }
     fflush(nullptr);
+    if (getpid() != test_process)
+        _exit(code);
     test_exit_code = code;
     siglongjmp(test_exit, 1);
 }
@@ -181,7 +184,8 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         fixups->dataoff + fixups->datasize > f.size)
         return false;
 
-    /* the imports first: nothing is mapped yet when one is missing */
+    /* the imports first: nothing is mapped yet when one is missing.  A program
+       that unwinds is exec'd: dyld tells the unwinder where an image's tables are */
     const auto *fh = reinterpret_cast<const dyld_chained_fixups_header *>(
         f.file + fixups->dataoff);
     if (fh->imports_format != DYLD_CHAINED_IMPORT ||
@@ -197,6 +201,11 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         const char *name = names + imports[i].name_offset;
         if (*name == '_')
             name++;
+        if (strstr(name, "_personality_v0") || !strcmp(name, "__cxa_throw") ||
+            !strncmp(name, "_Unwind_", 8)) {
+            free(resolved);
+            return false;
+        }
         resolved[i] = symbol_resolve(name, in_process);
         if (!resolved[i] && !imports[i].weak_import) {
             free(resolved);
@@ -347,6 +356,11 @@ void stdio_repair(FILE *f, int fd, const char *mode)
 {
     if (!test_running)
         _exit(128 + sig);
+    if (getpid() != test_process) {
+        signal(sig, SIG_DFL);
+        raise(sig);
+        _exit(128 + sig);
+    }
     siglongjmp(test_exit, 1000 + sig);
 }
 
@@ -419,6 +433,7 @@ Outcome run_in_process(const char *path, char **argv, char **envp,
     timer.it_value.tv_usec = (timeout_milliseconds % 1000) * 1000;
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
+        test_process = getpid();
         test_running = 1;
         exit_handler_count = 0;
         setitimer(ITIMER_REAL, &timer, nullptr);

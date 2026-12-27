@@ -537,6 +537,10 @@ void test_build_one(Test *t)
         for (int i = 0; i < exe_post_count; i++)
             lv[n++] = exe_post[i];
     } else {
+#ifdef __APPLE__ /* (libc++: every image is for the system's loader) */
+        for (int i = 0; i < extra_link_count; i++)
+            lv[n++] = extra_links[static_cast<size_t>(i)];
+#endif
         for (int i = 0; i < link_input_count; i++)
             lv[n++] = link_inputs[i];
     }
@@ -1410,7 +1414,7 @@ int run_main(char **only, int only_count, bool resume)
     if (!getenv("GLIBC_TUNABLES")) {
         setenv("GLIBC_TUNABLES",
                "glibc.malloc.perturb=255:glibc.malloc.tcache_count=0", 1);
-        execv("/proc/self/exe", saved_argv);
+        execv(vtest_suite::own_executable(), saved_argv);
     }
     const char *results_name = "results.tsv";
     std::array<char, 64> shard_name{};

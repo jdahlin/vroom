@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=Apple's layout of a base class's tail padding and of packed classes differs
 /* [ext:clang_type_traits] __is_trivially_equality_comparable of a class:
    clang's answers */
 struct E {};

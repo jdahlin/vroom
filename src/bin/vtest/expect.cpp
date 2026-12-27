@@ -57,13 +57,32 @@ void expectation_read(const char *path, Expectation *e, bool plain_ok)
     free(text);
 }
 
+char *expectation_own_path(char *path)
+{
+    const char *own = expect_os;
+    if (!own)
+        own = expect_arch;
+    char *dot = strrchr(path, '.');
+    if (!own || !dot)
+        return path;
+    auto stem = static_cast<size_t>(dot - path);
+    for (const char *tag : {expect_arch, expect_os}) {
+        if (!tag)
+            continue;
+        size_t n = strlen(tag);
+        if (stem > n + 1 && path[stem - n - 1] == '.' &&
+            !strncmp(path + stem - n, tag, n))
+            stem -= n + 1;
+    }
+    return text_format("%.*s.%s%s", static_cast<int>(stem), path, own, dot);
+}
+
 /* exit 0 and no output is the default: no file */
 bool expectation_write(const char *path, int exit_code, const char *out,
                        size_t length)
 {
-    /* an empty success needs no file, except as arm64's override of an x86-64 expectation */
-    if (exit_code == 0 && length == 0 &&
-        !(expect_arch && strstr(path, expect_arch)))
+    /* an empty success needs no file, except as arm64's or macOS's override of an x86-64 expectation */
+    if (exit_code == 0 && length == 0 && !expect_arch)
         return unlink(path) == 0 || access(path, F_OK) != 0;
     FILE *f = fopen(path, "wb");
     if (!f)

@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=Apple's layout of a base class's tail padding and of packed classes differs
 /* cxx-run-flags: -std=c++20 */
 /* [abi:class-types]: a base that is no POD for layout has its tail
    padding reused (the Itanium ABI) */

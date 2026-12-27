@@ -20,6 +20,7 @@
  * beside it.
  */
 #include "port/path.h"
+#include "port/process.h"
 #include "port/resources.h"
 #include <array>
 #include "port/fd.h"
@@ -65,7 +66,7 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
     }
     std::array<char, PATH_MAX> self{};
 
-    if (!port::executable_path(self.data(), self.size()))
+    if (port::process_executable(self.data(), self.size()) <= 0)
         return false;
     char *slash = port::path_last_separator(self.data());
 

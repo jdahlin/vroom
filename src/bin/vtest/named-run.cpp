@@ -206,7 +206,7 @@ int named_run_main(int argc, char **argv)
         fprintf(stderr, "vtest: no run named %s (--list-runs)\n", name);
         return 2;
     }
-    char *self = realpath("/proc/self/exe", nullptr);
+    char *self = own_executable();
     if (!self)
         self = argv[0];
     /* every step names a registered suite: refused before the first starts */

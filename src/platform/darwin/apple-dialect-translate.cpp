@@ -67,6 +67,13 @@ static void dt_section(common::Buffer *b, const char *p, const char *e)
             common::buffer_string_append(b, entry.elf);
             return;
         }
+    if (static_cast<size_t>(q - p) > 10 && !memcmp(p, "__DWARF,__", 10)) {
+        /* __DWARF,__debug_NAME -> .debug_NAME */
+        common::buffer_string_append(b, "\t.section\t.");
+        common::buffer_append(b, p + 10, static_cast<size_t>(q - p - 10));
+        common::buffer_string_append(b, ",\"\",@progbits\n");
+        return;
+    }
     /* section("seg,sect") as the attribute gave it; flags from the segment and type
 	 * (the Mach-O writer gives each such name its own section) */
     {
@@ -359,11 +366,9 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
         ".build_version",
         ".macosx_version_min",
         ".ios_version_min",
-        ".subsections_via_symbols",
         ".loh",
         ".data_region",
         ".end_data_region",
-        ".no_dead_strip",
         ".alt_entry",
     });
 
@@ -405,11 +410,6 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
                     dt_section(&b, a, c);
                     done = true;
                 }
-            }
-            if (!done && !strncmp(s, ".cfi_", 5)) {
-                common::buffer_string_append(
-                    &b, "\n"); /* no unwind info in vcc's Mach-O yet */
-                done = true;
             }
             if (!done &&
                 (dt_word(s, c, ".zerofill") || dt_word(s, c, ".tbss"))) {

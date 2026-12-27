@@ -1,4 +1,3 @@
-/*% xfail when=os:darwin bug=T-darwin-vtest */
 /* PR target/92904 */
 
 #include <stdarg.h>

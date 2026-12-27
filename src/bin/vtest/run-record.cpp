@@ -302,7 +302,7 @@ bool run_record_open(RunRecord *r, const char *directory, const char *suite,
     fprintf(r->file, R"j(",)j");
     fprintf(r->file, R"j("cwd":)j");
     json_string(r->file, cwd, 4096);
-    char *tool = realpath("/proc/self/exe", nullptr);
+    char *tool = own_executable();
     char *digest = file_digest(tool);
     fprintf(r->file,
             R"j(,"tool_xxh3":"%s"})j"
@@ -956,7 +956,7 @@ const RunResult *result_of(const RunSummary &s, const char *id)
 
 char *run_record_tool_digest()
 {
-    char *path = realpath("/proc/self/exe", nullptr);
+    char *path = own_executable();
     if (!path)
         return text_dup("unknown");
     return file_digest(path);
@@ -997,7 +997,7 @@ int run_record_rerun(int argc, char **argv)
     }
     /* an exact rerun needs the same tool: refuse another build (inspection with `show` stays possible) */
     /* the program that runs is this one, never a path the archive names: it must be the vtest that made the archive */
-    char *self_path = realpath("/proc/self/exe", nullptr);
+    char *self_path = own_executable();
     if (!self_path || !s.tool_digest) {
         printf("rerun: the archive has no tool identity to check (inspect it "
                "with --show)\n");
