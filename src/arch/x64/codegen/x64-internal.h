@@ -314,6 +314,10 @@ VPRIV bool x64_copy_forward_at(CodegenContext *e, uint32_t k);
 VPRIV bool x64_last_u32(const CodegenContext *e, int r);
 VPRIV void x64_dead(CodegenContext *e);
 VPRIV void x64_zero_idioms(CodegenContext *e);
+VPRIV void x64_loops_align(CodegenContext *e);
+/* the record is x64_loop_alignment: text, but no instruction */
+VPRIV bool x64_record_is_loop_alignment(const CodegenContext *e,
+                                        const Record *i);
 VPRIV void
 x64_dead_budget(CodegenContext *e,
                 uint32_t budget); /* internal bounded-fallback contracts */
