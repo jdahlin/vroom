@@ -599,16 +599,27 @@ int SemanticAnalysis::conversion_template_order(EntityIndex t1, EntityIndex t2)
 }
 
 /* whether function template t's parameter i is a template parameter, by
-   value or by reference */
+   value or by reference; a trailing function parameter pack's pattern is
+   that of every parameter from it on ([temp.deduct.type]/10) */
 bool SemanticAnalysis::template_parameter_alone(TemplateRef t, uint32_t i) const
 {
     QualifiedType type = entity_table[function_templates[t].entity].type;
     const struct Type &r = type_table[type.unqualified()];
-    if (r.kind != Type::Kind::Function || i >= r.parameter_count)
+    if (r.kind != Type::Kind::Function || !r.parameter_count)
+        return false;
+    CheckedSpan<const QualifiedType> list =
+        type_table.parameters(type.unqualified());
+    QualifiedType declared;
+    const struct Type &last =
+        type_table[list[r.parameter_count - 1].unqualified()];
+    if (last.kind == Type::Kind::PackExpansion && i + 1 >= r.parameter_count)
+        declared = last.operand;
+    else if (i < r.parameter_count)
+        declared = list[i];
+    else
         return false;
     Qualifiers cv = cv_none;
-    QualifiedType p = transformed(
-        type_table, type_table.parameters(type.unqualified())[i], cv);
+    QualifiedType p = transformed(type_table, declared, cv);
     return type_table[p.unqualified()].kind == Type::Kind::TemplateParameter;
 }
 

@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::deduction_guide_type(SyntaxRef guide,
  * constructor's parameters-and-qualifiers), once per class template.  A
  * constructor whose parameters are not analysed in the guide's scope (the
  * injected-class-name of the copy constructor) makes no guide.  The class
- * template's pack and template template-parameters make none.
+ * template's template template-parameters make none.
  */
 void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
 {
@@ -219,9 +219,8 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
     if (!c.definition || !c.definition.is(SyntaxKind::ClassSpecifier))
         return;
     for (uint32_t i = 0; i < c.parameter_count; i++)
-        if (template_parameter_is_pack(c.first_parameter + i) ||
-            entity_table[template_parameters_of(c)[i]].kind ==
-                Entity::Kind::TemplateEntity)
+        if (entity_table[template_parameters_of(c)[i]].kind ==
+            Entity::Kind::TemplateEntity)
             return;
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
@@ -359,7 +358,14 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
          enumerate(template_parameter_entities.run(first, c.parameter_count))) {
         EntityIndex pe = parameter;
         TemplateArgument a;
-        if (entity_table[pe].kind == Entity::Kind::TypedefName) {
+        if (template_parameter_is_pack(first + i)) {
+            /* [temp.dep.type]/3: a pack's is its expansion */
+            a.kind = TemplateArgument::KindT::Pack;
+            a.template_entity = pe;
+            a.value = entity_table[pe].value;
+            a.count = UINT32_MAX;
+            a = make_pack({&a, 1});
+        } else if (entity_table[pe].kind == Entity::Kind::TypedefName) {
             a.kind = TemplateArgument::KindT::Type;
             a.type = entity_table[pe].type;
         } else {
@@ -378,7 +384,12 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     function_ref = RefQualifier::None;
     function_parameters.clear();
     bind_guide_member_types(c.definition, scope);
-    VTRY(typed, function(ctor.parameters(), type));
+    /* (without its exception specification, as implicit_guide_type) */
+    forming_guide_type = true;
+    AnalysisResult typed = function(ctor.parameters(), type);
+    forming_guide_type = false;
+    if (typed != AnalysisResult::WellFormed)
+        return typed;
     if (index != function_templates.size()) {
         index = function_templates.size();
         for (auto &parameter :
@@ -419,8 +430,29 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
                           "a parameter type of the deduction guide names no "
                           "member type of its template argument",
                           "temp.deduct");
-    VTRY(r, instantiate_class(at, ct, arguments,
-                              function_templates[ct].parameter_count, c));
+    const uint32_t count = function_templates[ct].parameter_count;
+    /* (nor is the class instantiated for a guide whose own parameters do
+       not take the argument: A(T [10]) for a function type T) */
+    bool compound = false;
+    for (const TemplateArgument &a : CheckedSpan(arguments, count)) {
+        if (a.kind != TemplateArgument::KindT::Type)
+            continue;
+        Type::Kind k = type_table[a.type.unqualified()].kind;
+        compound |= k == Type::Kind::Function || k == Type::Kind::Array;
+    }
+    if (compound) {
+        size_t unsupported_before = unsupported.size();
+        QualifiedType probe = QualifiedType::make(
+            type_table.fundamental(FundamentalType::Void), cv_none);
+        function_parameters.clear();
+        forming_guide_type = true;
+        AnalysisResult formed = function(ft.declarator, probe);
+        forming_guide_type = false;
+        if (formed == AnalysisResult::IllFormed)
+            return formed;
+        unsupported.resize(unsupported_before);
+    }
+    VTRY(r, instantiate_class(at, ct, arguments, count, c));
     type = entity_table[c].type;
     function_cv = cv_none;
     function_ref = RefQualifier::None;

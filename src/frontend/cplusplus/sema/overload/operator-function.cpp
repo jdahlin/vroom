@@ -89,6 +89,23 @@ void SemanticAnalysis::name_operator_declarator(SyntaxElement d)
     name_operator_function(id.operator_function_id());
 }
 
+/* [expr.prim.id.unqual]: the token that carries the name of an
+   operator-function-id or literal-operator-id written in an expression,
+   operator+ and operator""_x; {} for another id */
+AnalysisResult SemanticAnalysis::function_id_name(SyntaxElement id,
+                                                  TokenIndex &name)
+{
+    name = {};
+    DeclaratorMeaning named;
+    if (auto function = id.operator_function_id()) {
+        VTRY(r, operator_function_id(function, named));
+    } else if (auto literal = id.literal_operator_id()) {
+        VTRY(r, literal_operator_id(literal, named));
+    }
+    name = named.id;
+    return AnalysisResult::WellFormed;
+}
+
 /* the `operator` token of f named by the operator (a declarator's, or a
    template-id's in an expression: [temp.names]/1) */
 void SemanticAnalysis::name_operator_function(OperatorFunctionId f)

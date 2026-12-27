@@ -6139,6 +6139,7 @@ class SemanticAnalysis
     AnalysisResult reference_cast(SyntaxRef at, QualifiedType to,
                                   ExpressionMeaning &m, CastKinds kinds);
     /* ... of a class by its conversion function ([over.match.ref]) */
+    void bound_object(SyntaxRef at, QualifiedType of, ExpressionMeaning &m);
     AnalysisResult reference_by_conversion_function(SyntaxRef at,
                                                     QualifiedType to,
                                                     ExpressionMeaning &m,
@@ -6810,6 +6811,12 @@ class SemanticAnalysis
        own definition ends: a class being defined, or a specialization one
        of whose type arguments is (a pair<int, J> inside J) */
     bool awaits_definition(QualifiedType t, unsigned depth = 0) const;
+    /* ... one of the type arguments of the specialization c */
+    bool arguments_await_definition(EntityIndex c) const;
+    /* [temp.inst]/15: instantiates the exception specification of f, a
+       member of a specialization, if it was left for when it is needed
+       (lazy_noexcepts) and can be now */
+    void exceptions_needed(EntityIndex f);
     /* [expr.const]/5: the evaluation of the semantic tree node as a core
        constant expression (expression/constant-evaluation.cpp): well_formed
        with its value in v and constant true; constant false if it is not one;
@@ -12084,6 +12091,7 @@ class SemanticAnalysis
     mutable OwnedArray<uint32_t> operator_names;
     void name_operator_declarator(SyntaxElement d);
     void name_operator_function(OperatorFunctionId f);
+    AnalysisResult function_id_name(SyntaxElement id, TokenIndex &name);
     /* operator followed by the spelling rest, as an identifier number (no
        identifier is spelt so) */
     uint32_t operator_identifier(const char *rest, size_t length) const;
@@ -12231,6 +12239,11 @@ class SemanticAnalysis
     AnalysisResult literal_operator_declaration(SyntaxRef n, EntityIndex f);
     /* [lex.ext]: the user-defined-literal t as its literal operator's call */
     AnalysisResult user_defined_literal(TokenIndex t, ExpressionMeaning &m);
+    bool string_operator_template(TokenIndex t, EntityIndex held,
+                                  EntityIndex &chosen);
+    /* a user-defined-string-literal analysed without its ud-suffix, the
+       template-argument of its literal operator template, or 0 */
+    TokenIndex literal_as_argument = {};
     AnalysisResult floating_literal_call(TokenIndex t, const char *s,
                                          size_t length, EntityIndex chosen,
                                          ExpressionMeaning &m);

@@ -528,6 +528,8 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
                                        template_lexical_outer(ft));
     ScopedValue in_scope(current_scope, scope);
     ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
+    /* (names in the template's own declaration: its access) */
+    ScopedValue own_access(unrelated_access_context, false);
     SyntaxElement specifiers = first_element(node.elements());
     uint32_t pack_count = 0;
     bool expanded_pack =
@@ -2417,6 +2419,10 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
         EntityIndex scope = argument_scope(names, i, arguments.data(),
                                            template_lexical_outer(ft));
         ScopedValue in_scope(current_scope, scope);
+        /* [class.access]/8: a default template-argument's names are checked
+           where it appears, a member template's in its class, whatever
+           context asks for it (std::is_convertible of two durations) */
+        ScopedValue own_access(unrelated_access_context, false);
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         /* ([temp.param]/10: a later redeclaration may have given it,
            after names the first declaration did not see) */

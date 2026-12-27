@@ -1345,14 +1345,17 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         clauses.append(parts.clause);
     } else if (parts.form == InitializerParts::SyntaxForm::Parenthesized &&
                parts.list) {
-        for (SyntaxElement a : parts.list.items(SyntaxKind::InitializerList))
-            clauses.append(a);
+        if (parts.list.is(SyntaxKind::InitializerList)) {
+            VTRY(gathered, list_clauses(parts.list, clauses, packs));
+        } else {
+            clauses.append(parts.list);
+        }
     }
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     OwnedArray<ExpressionMeaning> arguments;
     OwnedArray<bool> braced;
-    bool any_braced = false;
+    bool any_braced = false, function_argument = false;
     for (size_t i = 0; i < clauses.size(); i++) {
         SyntaxElement a = clauses[i];
         if (a.is(PreprocessingOpOrPunc::Ellipsis))
@@ -1392,9 +1395,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         }
         VTRY(r, passed_expression(a, e));
         if (e.entity && entity_table[e.entity].kind == Entity::Kind::Function)
-            return not_supported_because(
-                n, "over.match.class.deduct",
-                "class template argument deduction from a function argument");
+            function_argument = true;
         arguments.append(e);
     }
     implicit_deduction_guides(ct);
@@ -1512,9 +1513,23 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             if (braced_deduction_elements(list, braced_arg) ==
                     AnalysisResult::WellFormed &&
                 braced_arg.braced_known) {
-                VTRY(b_added,
-                     template_candidates(n, group, {&braced_arg, 1}, candidates,
-                                         first_arguments, all, none_value, {}));
+                /* [over.match.list]/1.1: this phase's candidates are the
+                   initializer-list constructors', whose first parameter is
+                   no pack */
+                OwnedArray<TemplateRef> taking_list;
+                for (TemplateRef guide : group) {
+                    CheckedSpan<const QualifiedType> parameters =
+                        type_table.parameters(
+                            entity_table[function_templates[guide].entity]
+                                .type.unqualified());
+                    if (parameters.empty() ||
+                        type_table[parameters[0].unqualified()].kind !=
+                            Type::Kind::PackExpansion)
+                        taking_list.append(guide);
+                }
+                VTRY(b_added, template_candidates(
+                                  n, taking_list, {&braced_arg, 1}, candidates,
+                                  first_arguments, all, none_value, {}));
                 if (!candidates.empty()) {
                     call_args.append(braced_arg);
                     used_braced = true;
@@ -1639,6 +1654,10 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             n, "over.match.class.deduct",
             "class template argument deduction from a "
             "specialization of itself, beside such a guide");
+    if (function_argument)
+        return not_supported_because(
+            n, "over.match.class.deduct",
+            "class template argument deduction from a function argument");
     /* [over.match.class.deduct]/1.1: implicit deduction guides synthesized
        from the primary class template's non-template constructors */
     const FunctionTemplate ct_rec = function_templates[ct];
@@ -2100,10 +2119,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     if (callee.is_token() && callee.is_identifier()) {
         adl_token = callee.token();
         adl_name = tokens.identifier(adl_token);
-    } else if (auto op = callee.operator_function_id()) {
-        DeclaratorMeaning dm;
-        VTRY_SET(r, operator_function_id(op, dm));
-        adl_token = dm.id;
+    } else if (callee.is(SyntaxKind::OperatorFunctionId,
+                         SyntaxKind::LiteralOperatorId)) {
+        VTRY_SET(r, function_id_name(callee, adl_token));
         adl_name = tokens.identifier(adl_token);
     }
     if (adl_token) {
@@ -2484,7 +2502,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 /* [temp.variadic]/5: an element of a pack expansion,
                    analysed above */
                 e = expanded[i];
-            } else {
+            } else if (!overload_set_operand(a, e)) {
+                /* ([over.over]/1: an overload set's function is chosen for
+                   operator()'s parameter, qOverload<int>(&C::f)) */
                 VTRY_SET(r, expression(a, e));
             }
             operand_syntax.append(a);
@@ -2731,12 +2751,11 @@ AnalysisResult SemanticAnalysis::template_callee(
     overloaded_written.clear();
     overloaded_written_expansion.clear();
     overloaded_written_at = SyntaxRef();
-    if (auto op = callee.operator_function_id()) {
+    if (callee.is(SyntaxKind::OperatorFunctionId,
+                  SyntaxKind::LiteralOperatorId)) {
         /* [over.call.func]/3: operator<(a, b) names the function templates
            of that operator found by unqualified lookup too */
-        DeclaratorMeaning function_name;
-        VTRY(r, operator_function_id(op, function_name));
-        name = function_name.id;
+        VTRY(r, function_id_name(callee, name));
         LookupResult x =
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         if (!x.entity)
@@ -2941,23 +2960,20 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
             return AnalysisResult::WellFormed;
         name = first_element(id.elements()).token();
         VTRY(r, written_arguments_of(id, written, expansion));
-    } else if (qualified && id.operator_function_id()) {
+    } else if (qualified && id.is(SyntaxKind::OperatorFunctionId,
+                                  SyntaxKind::LiteralOperatorId)) {
         /* [namespace.qual]: N::operator@(args), operator functions and
            templates of a namespace (abseil's
            detect_specialization::operator<<) */
-        name_operator_function(id.operator_function_id());
-        name = id.operator_function_id().operator_keyword().token();
+        VTRY(r, function_id_name(id, name));
     } else if (id.is(SyntaxKind::TemplateId) && id.size() >= 3 &&
-               first_element(id.elements()).operator_function_id() &&
-               !qualified) {
-        /* [temp.names]/1: operator-function-id < template-argument-list >,
-           looked up by the operator's name */
-        name_operator_function(
-            first_element(id.elements()).operator_function_id());
-        name = first_element(id.elements())
-                   .operator_function_id()
-                   .operator_keyword()
-                   .token();
+               first_element(id.elements())
+                   .is(SyntaxKind::OperatorFunctionId,
+                       SyntaxKind::LiteralOperatorId)) {
+        /* [temp.names]/1: operator-function-id < template-argument-list >
+           or literal-operator-id < template-argument-list >, looked up by
+           the operator's name */
+        VTRY(nr, function_id_name(first_element(id.elements()), name));
         VTRY(r, written_arguments_of(id, written, expansion));
     } else {
         return AnalysisResult::WellFormed;
@@ -3646,6 +3662,12 @@ AnalysisResult SemanticAnalysis::template_call(
                 (length - at >= 6 && memcmp(spelled + at, "delete", 6) == 0))
                 operator_name = false;
         }
+        /* (a literal operator, operator""_x, whose next token is the
+           string-literal; [over.oper]/6 is not about it) */
+        if (operator_name && spelled[8] == '"') {
+            template_id = static_cast<bool>(written_at);
+            operator_name = false;
+        }
         if (operator_name) {
             template_id = static_cast<bool>(written_at);
             /* [over.oper]/6: an operator function shall have a parameter of
@@ -4084,6 +4106,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                 name_uses[k].entity = {};
         }
     }
+    if (called)
+        exceptions_needed(called);
     /* [over.match.viable]/3: the only function of its name is no more
        viable with its constraints unsatisfied */
     if (called && entity_table[called].trailing_requires &&

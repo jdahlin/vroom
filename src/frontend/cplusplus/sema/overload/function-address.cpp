@@ -901,6 +901,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
         VTRY_SET(r, instantiate(at, function_templates[template_index].entity,
                                 deduced.data(), deduced.size(), chosen));
     }
+    exceptions_needed(chosen);
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */
     if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {

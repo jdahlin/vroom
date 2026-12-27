@@ -1029,6 +1029,14 @@ void SemanticAnalysis::end_translation_unit()
 {
     finishing = true;
     instantiate_pending();
+    /* [temp.inst]/15: a function defined here has its specification, which
+       says whether an exception leaves it ([except.terminate]) */
+    OwnedArray<EntityIndex> unspecified;
+    for (const PendingNoexcept &p : lazy_noexcepts)
+        if (entity_table[p.function].member_definition_needed)
+            unspecified.append(p.function);
+    for (EntityIndex f : unspecified)
+        exceptions_needed(f);
     check_late_undeclared_calls();
     for (const UndefinedExplicitInstantiation &u :
          undefined_explicit_instantiations)

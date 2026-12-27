@@ -364,6 +364,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
     if (overridden) {
+        exceptions_needed(overridden);
         const Entity &g = entity_table[overridden];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden

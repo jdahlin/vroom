@@ -745,7 +745,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
          (last_element(n.elements()).is(SyntaxKind::TemplateId) &&
           last_element(n.elements()).size() >= 3 &&
           first_element(last_element(n.elements()).elements())
-              .operator_function_id())) &&
+              .is(SyntaxKind::OperatorFunctionId,
+                  SyntaxKind::LiteralOperatorId))) &&
         (n.size() == 2 ||
          (n.size() == 3 &&
           first_element(n.elements(1)).is(StandardKeyword::Template))))
@@ -768,11 +769,10 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (n.identifier()) {
         t = n.identifier().token();
         name = tokens.identifier(t);
-    } else if (auto function =
-                   first_element(n.elements(1)).operator_function_id()) {
-        DeclaratorMeaning function_name;
-        VTRY(or_, operator_function_id(function, function_name));
-        t = function_name.id;
+    } else if (first_element(n.elements(1))
+                   .is(SyntaxKind::OperatorFunctionId,
+                       SyntaxKind::LiteralOperatorId)) {
+        VTRY(or_, function_id_name(first_element(n.elements(1)), t));
         name = tokens.identifier(t);
     } else if (auto conversion =
                    first_element(n.elements(1)).conversion_function_id()) {
@@ -980,17 +980,16 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
 {
     SyntaxElement id = last_element(n.elements());
     SyntaxElement written = first_element(id.elements());
-    if (id.size() < 3 ||
-        (!written.is_identifier() && !written.operator_function_id()))
+    if (id.size() < 3 || (!written.is_identifier() &&
+                          !written.is(SyntaxKind::OperatorFunctionId,
+                                      SyntaxKind::LiteralOperatorId)))
         return not_supported_because(
             n, "temp.names",
             "a qualified template-id without an identifier and arguments");
     VTRY_VALUE(scope, nested_name_specifier(first_element(n.elements())));
     TokenIndex t = 0;
-    if (auto function = written.operator_function_id()) {
-        DeclaratorMeaning function_name;
-        VTRY(named_operator, operator_function_id(function, function_name));
-        t = function_name.id;
+    if (!written.is_token()) {
+        VTRY(named_function, function_id_name(written, t));
     } else {
         t = written.token();
     }

@@ -420,6 +420,9 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
                        entity_table[ft.entity].enclosing,
                        {forwarded.data(), forwarded.size()});
+    /* [class.access]/5: the names of the alias-declaration are checked in
+       its own context */
+    ScopedValue own_access(unrelated_access_context, false);
     EntityIndex saved_scope = current_scope;
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();

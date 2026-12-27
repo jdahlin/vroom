@@ -1366,6 +1366,12 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
             bool quiet = f.non_throwing;
+            /* (a callee named before its specification was instantiated) */
+            if (callee.kind == SemanticNode::Kind::Entity &&
+                callee.as<SemanticNode::Kind::Entity>().entity())
+                quiet |= entity_table[callee.entity_a()].exceptions.written &&
+                         entity_table[callee.entity_a()].exceptions.allows ==
+                             ExceptionSpecification::Allowance::None;
             /* [temp.inst]/15: a specialization's specification not
                instantiated yet (deferred, or one that needs itself): its
                type does not say it */

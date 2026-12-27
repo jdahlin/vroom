@@ -166,6 +166,43 @@ AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
+/* [lex.ext]/5: the specialization of the literal operator template declared
+   as held for which the string literal t without its ud-suffix is a
+   well-formed template-argument; false where there is none */
+bool SemanticAnalysis::string_operator_template(TokenIndex t, EntityIndex held,
+                                                EntityIndex &chosen)
+{
+    OwnedArray<TemplateRef> group;
+    function_template_overloads(held, group);
+    ScopedValue<TokenIndex> without_suffix(literal_as_argument, t);
+    for (TemplateRef ft : group) {
+        const FunctionTemplate declared = function_templates[ft];
+        TemplateParameterParts form;
+        if (declared.parameter_count != 1 ||
+            !template_parameter_form(
+                template_parameter_nodes[declared.first_parameter], form) ||
+            form.type || form.template_template || form.pack)
+            continue;
+        SubstitutionMark mark = mark_substitution();
+        TemplateArgument str;
+        AnalysisResult r = AnalysisResult::WellFormed;
+        {
+            ScopedValue<unsigned> substitution(substituting, substituting + 1);
+            r = template_argument_for(current_declaration, ft, 0,
+                                      SyntaxElement::from_token(t), &str, str);
+        }
+        if (r != AnalysisResult::WellFormed) {
+            undo_substitution(mark);
+            continue;
+        }
+        if (instantiate(current_declaration, declared.entity, &str, 1,
+                        chosen) == AnalysisResult::WellFormed)
+            return true;
+    }
+    chosen = {};
+    return false;
+}
+
 /*
  * [lex.ext]/2: "A user-defined-literal is treated as a call to a literal
  * operator or literal operator template ([over.literal]).  To determine the
@@ -179,6 +216,15 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                                       ExpressionMeaning &m)
 {
     const Token &k = tokens[t];
+    /* (the str of operator "" X<str>(), below) */
+    if (literal_as_argument && literal_as_argument == t) {
+        if (!k.value_known || !string_literal_meaning(t, m))
+            return not_supported_because(
+                current_declaration, "lex.ext",
+                "a user-defined string literal whose value is not available");
+        m.node = expression_node(SemanticNode::Kind::StringLiteral, m, t);
+        return AnalysisResult::WellFormed;
+    }
     if (operators_held)
         /* a literal operator (template) analysis did not follow */
         return not_supported_because(current_declaration, "lex.ext",
@@ -429,6 +475,12 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                              integer_wrap(tokens.files.behavior, k.type,
                                           tokens.files.value_of(k).value),
                              t));
+    } else if (held_templates &&
+               string_operator_template(t, held_templates, chosen)) {
+        /* /5: "If S contains a literal operator template with a non-type
+           template parameter for which str is a well-formed
+           template-argument, the literal L is treated as a call of the
+           form operator "" X<str>()" */
     } else {
         /* /5: "let str be the literal without its ud-suffix and let len be
            the number of code units in str (i.e., its length excluding the

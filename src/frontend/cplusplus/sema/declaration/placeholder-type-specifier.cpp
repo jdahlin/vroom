@@ -302,8 +302,9 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         return not_supported_because(declaration, "dcl.spec.auto",
                                      "a deduced return type before C++14");
     if (placeholder &&
-        (kind == Entity::Kind::TypedefName || m.qualifier ||
-         m.qualified_namespace ||
+        (kind == Entity::Kind::TypedefName ||
+         ((m.qualifier || m.qualified_namespace) &&
+          !(m.template_id && specialization_declarator)) ||
          /* (a member function template's: its name is the
                            template's, held by the class,
                            member-template.cpp) */

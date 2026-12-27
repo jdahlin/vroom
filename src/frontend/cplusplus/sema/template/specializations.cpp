@@ -788,17 +788,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     EntityIndex e = instantiations.at_index(index).specialization;
     if (!defines)
         return AnalysisResult::WellFormed;
-    /* (one of a deduced return type is not followed here) */
-    if (entity_table[e].defined && !contains_placeholder(entity_table[e].type))
+    if (entity_table[e].defined)
         /* [basic.def.odr]/1: a second definition */
         return ill_formed(n,
                           "an explicit specialization shall not be defined "
                           "twice",
                           "basic.def.odr");
-    if (entity_table[e].defined)
-        return not_supported_because(
-            n, "basic.def.odr",
-            "a second definition of an explicit specialization");
     /* [dcl.fct.def.delete]/4: = delete on the specialization's first
        declaration; no body to analyse */
     if (deleted_body) {
@@ -2342,8 +2337,15 @@ AnalysisResult SemanticAnalysis::named_specialization(
                     "first use of the specialization that would cause an "
                     "implicit instantiation",
                     "temp.expl.spec");
+            /* ([dcl.spec.auto]/13: with the placeholder the first one was
+               declared with) */
+            const QualifiedType first_returns =
+                entity_table[e].details().declared_returns;
+            QualifiedType first_type = entity_table[e].type;
+            if (first_returns.unqualified())
+                first_type = function_returning(first_type, first_returns);
             if (entity_table[e].constexpr_ != s.constexpr_ ||
-                !(entity_table[e].type == type))
+                !(first_type == type))
                 return ill_formed(
                     n, "an explicit specialization redeclared differently",
                     rule);
@@ -2427,6 +2429,10 @@ AnalysisResult SemanticAnalysis::named_specialization(
         unevaluated++;
     {
         ScopedValue<bool> hard(explicitly_instantiating, !specialization);
+        /* [temp.expl.spec]/12: the specialization is a function of its
+           own: a return type is not deduced from the template's body */
+        ScopedValue<bool> declaration_only(
+            collecting_candidates, collecting_candidates || specialization);
         r = instantiate(n, f.entity, values.data(), values.size(), e);
     }
     if (specialization || extern_)

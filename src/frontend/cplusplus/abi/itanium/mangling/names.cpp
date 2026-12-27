@@ -459,11 +459,20 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
     Entity::Linkage declared = x.linkage_of_name;
     if (x.instantiation && x.kind == Entity::Kind::Function)
         declared = table[analysis.specialized_template(e)].linkage_of_name;
+    /* (a literal operator is named operator""X, and as another operator
+       has no L) */
+    size_t length = 0;
+    const char *bytes = "";
+    if (x.kind == Entity::Kind::Function && x.name)
+        bytes = spelling(x.name, &length);
+    bool literal_operator =
+        length > 10 && !memcmp(bytes, "operator\"\"", 10);
     if (declared == Entity::Linkage::Internal && namespace_scope &&
         (x.kind == Entity::Kind::Function ||
          x.kind == Entity::Kind::Variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
-        !x.operator_function && !anonymous_union_variable(e))
+        !x.operator_function && !literal_operator &&
+        !anonymous_union_variable(e))
         enc.write(Terminal::LInternalLinkage);
     if (x.special != Entity::SpecialMember::None) {
         /* [impl.clang] an inherited default constructor is named as
@@ -492,16 +501,12 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
             return type(x.details().declared_returns);
         return type(analysis.type_table[x.type.unqualified()].operand);
     }
-    if (x.kind == Entity::Kind::Function && x.name) {
+    if (literal_operator) {
         /* [abi:mangling-operator]: "<operator-name> ::= li <source-name>
-           # operator \"\"": a literal operator, named operator""X */
-        size_t length = 0;
-        const char *bytes = spelling(x.name, &length);
-        if (length > 10 && !memcmp(bytes, "operator\"\"", 10)) {
-            enc.write(Terminal::LiLiteralOperator);
-            enc.source_name(bytes + 10, length - 10);
-            return true;
-        }
+           # operator \"\"": a literal operator */
+        enc.write(Terminal::LiLiteralOperator);
+        enc.source_name(bytes + 10, length - 10);
+        return true;
     }
     if (is_class_entity(e) && x.details().lambda)
         return closure_type_name(e);

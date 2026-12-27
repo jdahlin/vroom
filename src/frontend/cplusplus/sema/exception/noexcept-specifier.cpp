@@ -162,6 +162,51 @@ bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
     return false;
 }
 
+bool SemanticAnalysis::arguments_await_definition(EntityIndex c) const
+{
+    if (entity_table[c].instantiation.number() == 0)
+        return false;
+    const InstantiationRecord &x =
+        instantiations[entity_table[c].instantiation];
+    for (uint32_t i = 0; i < x.argument_count; i++) {
+        const TemplateArgument &argument =
+            template_arguments[x.first_argument + i];
+        if (argument.kind == TemplateArgument::KindT::Type &&
+            awaits_definition(argument.type))
+            return true;
+    }
+    return false;
+}
+
+void SemanticAnalysis::exceptions_needed(EntityIndex f)
+{
+    if (lazy_noexcepts.empty() ||
+        entity_table[f].exceptions.allows !=
+            ExceptionSpecification::Allowance::Unknown ||
+        entity_table[f].constraint_pending)
+        return;
+    EntityIndex c = entity_table[f].enclosing;
+    if (!is_class_entity(c) || arguments_await_definition(c))
+        return;
+    OwnedArray<PendingNoexcept> keep;
+    bool found = false;
+    for (const PendingNoexcept &p : lazy_noexcepts) {
+        if (p.function != f) {
+            keep.append(p);
+            continue;
+        }
+        pending_noexcepts.append(p);
+        found = true;
+    }
+    if (!found)
+        return;
+    lazy_noexcepts.clear();
+    for (const PendingNoexcept &p : keep)
+        lazy_noexcepts.append(p);
+    FunctionParameterGuard guard(*this);
+    (void)member_noexcept_specifiers(c);
+}
+
 /*
  * [class.mem]/6: the noexcept-specifier of member functions of the class c
  * that name c, analysed with c complete: each function's type then says
@@ -197,18 +242,12 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
     /* [temp.inst]/15: a specialization's specification is instantiated when
        needed, and not while an argument class has no size yet (a vector of
        pair<int, J> inside J: its specifications complete the pair, whose
-       traits ask J, being defined, for its size): left unknown */
-    if (entity_table[c].instantiation.number() != 0) {
-        const InstantiationRecord &x =
-            instantiations[entity_table[c].instantiation];
-        for (uint32_t i = 0; i < x.argument_count; i++) {
-            const TemplateArgument &argument =
-                template_arguments[x.first_argument + i];
-            if (argument.kind != TemplateArgument::KindT::Type)
-                continue;
-            if (awaits_definition(argument.type))
-                return result;
-        }
+       traits ask J, being defined, for its size): left unknown until then
+       (exceptions_needed) */
+    if (arguments_await_definition(c)) {
+        for (const PendingNoexcept &p : mine)
+            lazy_noexcepts.append(p);
+        return result;
     }
     for (const PendingNoexcept &p : mine) {
         function_parameters.clear();
@@ -621,7 +660,14 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         !entity_table[defining_class].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
         names_parameter_of_class(n, defining_class);
-    if (friend_of_class ||
+    /* [temp.inst]/15: not instantiated with the class while one of its
+       arguments has no size yet: QHash<int, A> as a member of A, whose
+       members say noexcept(is_nothrow_destructible<Node<int, A>>::value) */
+    bool awaiting = member && defining_class &&
+                    !entity_table[defining_class].details().size &&
+                    first_element(n.elements(2)).is_node() &&
+                    arguments_await_definition(defining_class);
+    if (friend_of_class || awaiting ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (noexcept_needs_complete_class(n) ||
           noexcept_names_later_member(n)))) {

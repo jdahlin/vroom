@@ -1109,6 +1109,13 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
                 (pointee == Type::Kind::TemplateParameter && pr.operand.cv()))
                 return false;
         }
+        /* (nor a pointer to a function type for an object pointer) */
+        if ((k == Type::Kind::Fundamental || k == Type::Kind::Enumeration ||
+             k == Type::Kind::Pointer || k == Type::Kind::Array ||
+             k == Type::Kind::ClassType) &&
+            pr.kind == Type::Kind::Pointer &&
+            table[pr.operand.unqualified()].kind == Type::Kind::Function)
+            return false;
         /* (a pointer to a function of another parameter count, neither
            variadic nor with a pack: R (*)() against Ad (*)(const M &),
            clang's makeMatcherAutoMarshall overloads) */

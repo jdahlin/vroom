@@ -1181,15 +1181,23 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     QualifiedType first_deduced;
     for (SyntaxElement item : items) {
         s.type = written_type;
+        /* the initializer the class is deduced from; C x; is
+           default-initialized, from no arguments ([over.match.class.deduct]
+           /1): the declaration, which is no initializer */
+        SyntaxRef deduced_from;
         if (deduced_template && item.is(SyntaxKind::InitDeclarator) &&
             item.size() == 2 && plain_name(first_element(item.elements())) &&
             last_element(item.elements())
                 .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
                     SyntaxKind::BraceOrEqualInitializer)) {
-            EntityIndex deduced_c = {};
+            deduced_from = last_element(item.elements());
             closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
-            r = deduced_class(last_element(item.elements()), deduced_template,
-                              deduced_c);
+        } else if (deduced_template && item.is_identifier() && !s.extern_) {
+            deduced_from = declaration;
+        }
+        if (deduced_from) {
+            EntityIndex deduced_c = {};
+            r = deduced_class(deduced_from, deduced_template, deduced_c);
             if (r == AnalysisResult::IllFormed)
                 return r;
             if (r == AnalysisResult::WellFormed && deduced_c) {

@@ -2461,14 +2461,28 @@ bool SemanticAnalysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b,
     TemplateParameterParts x, y;
     if (!template_parameter_form(a, x) || !template_parameter_form(b, y))
         return false;
+    auto is_split_angle = [&](TokenIndex t) {
+        return (is_operator(tokens[t], PreprocessingOpOrPunc::GreaterGreater) ||
+                is_operator(tokens[t], PreprocessingOpOrPunc::GreaterEqual) ||
+                is_operator(tokens[t],
+                            PreprocessingOpOrPunc::GreaterGreaterEqual)) &&
+               tree.is_split(t);
+    };
     TokenIndex ea = a.end_token(), eb = b.end_token();
     /* (the default-argument follows the "=") */
     if (x.has_default)
         ea = default_argument_start(x.default_argument) - 1;
     if (y.has_default)
         eb = default_argument_start(y.default_argument) - 1;
+    /* ([temp.names]/3: the token the parser split into the > of the
+       parameter's last template-id and what follows it) */
+    if (is_split_angle(ea))
+        ea = ea + 1;
+    if (is_split_angle(eb))
+        eb = eb + 1;
     /* (each parameter's own name is optional: not compared) */
     TokenIndex p = a.first_token(), q = b.first_token();
+    const PreprocessingOpOrPunc angle = PreprocessingOpOrPunc::Greater;
     for (;;) {
         if (x.named && p < ea && p == x.id)
             p = p + 1;
@@ -2479,7 +2493,10 @@ bool SemanticAnalysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b,
         uint32_t k = parameter_position_named(p, first, count);
         if (k != parameter_position_named(q, other_first, count))
             return false;
-        if (k == count && !same_token_spelling(p, q))
+        /* (a split token's first >) */
+        bool closed = (is_split_angle(p) || is_operator(tokens[p], angle)) &&
+                      (is_split_angle(q) || is_operator(tokens[q], angle));
+        if (k == count && !closed && !same_token_spelling(p, q))
             return false;
         p = p + 1;
         q = q + 1;

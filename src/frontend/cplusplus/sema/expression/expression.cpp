@@ -331,6 +331,11 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         }
         return id_expression(function_name.id, m);
     }
+    case SyntaxKind::LiteralOperatorId: {
+        TokenIndex name = {};
+        VTRY(r, function_id_name(e, name));
+        return id_expression(name, m);
+    }
     case SyntaxKind::ConversionFunctionId:
         return implicit_conversion_function(e, m);
     default:

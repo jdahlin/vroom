@@ -644,9 +644,9 @@ bool SemanticAnalysis::casts_away_constness(QualifiedType from,
                    t.kind == Type::Kind::PointerToMember;
         };
         if (ta.kind != tb.kind || !level(ta)) {
-            /* what the other side lacks is not compared */
-            if (ta.kind != tb.kind && level(ta) && level(tb))
-                *unknown = true;
+            /* what the other side lacks is not compared; below levels of
+               different kinds (F C::** as void **) casting away constness is
+               a clang extension with a warning, not an error */
             return false;
         }
         from = a;
@@ -948,6 +948,26 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
         .into(converted);
 }
 
+/* m, bound to an rvalue reference by reference_binding: the object of type
+   of it refers to, an xvalue ([expr.type]/1) */
+void SemanticAnalysis::bound_object(SyntaxRef at, QualifiedType of,
+                                    ExpressionMeaning &m)
+{
+    TokenIndex t = at.first_token();
+    ExpressionMeaning address;
+    address.type = QualifiedType::make(type_table.pointer_to(of), cv_none);
+    address.category = ValueCategory::Prvalue;
+    address.evaluation = Constness::Unknown;
+    address.node =
+        expression_node(SemanticNode::Kind::Address, address, t, m.node);
+    m = ExpressionMeaning();
+    m.type = of;
+    m.category = ValueCategory::Xvalue;
+    m.evaluation = Constness::Unknown;
+    m.node =
+        expression_node(SemanticNode::Kind::Indirection, m, t, address.node);
+}
+
 /*
  * A cast to a reference ([expr.cast]/1: "The result is an lvalue if T is an
  * lvalue reference type or an rvalue reference to function type and an
@@ -1091,6 +1111,26 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         kinds.has(CastKind::Static) && may_bind_temporary &&
         ((scalars && (m.category == ValueCategory::Prvalue || !same)) ||
          (!scalars && same && m.category == ValueCategory::Prvalue));
+    /* [expr.static.cast]/2 from a class prvalue to its derived class's
+       rvalue reference: the temporary it materializes
+       (static_cast<Derived &&>(Base())) [impl.clang] */
+    if (!temporary && kinds.has(CastKind::Static) && !lvalue_reference &&
+        !same && m.category == ValueCategory::Prvalue && !scalars &&
+        type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
+        type_table[referenced.unqualified()].kind == Type::Kind::ClassType) {
+        bool ambiguous = false;
+        EntityIndex base = type_table[m.type.unqualified()].entity;
+        EntityIndex derived = type_table[referenced.unqualified()].entity;
+        require_complete(derived);
+        if (base_step(derived, base, ambiguous)) {
+            QualifiedType of = m.type;
+            VTRY(bound, reference_binding(
+                            at, m,
+                            QualifiedType::make(
+                                type_table.rvalue_reference_to(of), cv_none)));
+            bound_object(at, of, m);
+        }
+    }
     bool by_function = false;
     if (!temporary && kinds.has(CastKind::Static) &&
         (kinds == CastKind::Static || may_bind_temporary)) {

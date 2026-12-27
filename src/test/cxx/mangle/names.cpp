@@ -106,3 +106,8 @@ Base::~Base() {}
 // MANGLE: _ZN4BaseD0Ev
 // MANGLE: _ZN4BaseD1Ev
 // MANGLE: _ZN4BaseD2Ev
+
+// [impl.clang] a literal operator of internal linkage has no L
+static unsigned long long operator""_ks(unsigned long long x) { return x; }
+unsigned long long use_ks() { return 4_ks; }
+// MANGLE: _Zli3_ksy
