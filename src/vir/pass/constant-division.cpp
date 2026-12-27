@@ -256,9 +256,9 @@ bool divides_by_constant(const vir::Function *f, uint32_t v, uint64_t *d)
 /* a division behind v in its block, which ends at `end`, of the numbers v takes the remainder of */
 bool is_divided_later(const vir::Function *f, uint32_t v, uint32_t end)
 {
-    constexpr uint32_t far = 32;
+    constexpr uint32_t reach = 32;
 
-    for (uint32_t w = v + 1; w < std::min(end, v + far); w++)
+    for (uint32_t w = v + 1; w < std::min(end, v + reach); w++)
         if (is_division(f->insns[w]) && !is_remainder(f->insns[w]) &&
             divide_alike(f->insns[v], f->insns[w]))
             return true;
