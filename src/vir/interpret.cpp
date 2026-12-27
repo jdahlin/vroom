@@ -565,7 +565,7 @@ void Machine::byte_write(uint64_t addr, uint8_t b)
     p->written[o / 64] |= 1ull << (o % 64);
 }
 
-/* addr is in a string literal */
+/* addr is in a string literal or another constant object */
 bool Machine::in_literal(uint64_t addr) const
 {
     if (!u_ || addr < SYMBOL_BASE)
@@ -576,7 +576,8 @@ bool Machine::in_literal(uint64_t addr) const
         if (options_.symbol_numbers)
             k = options_.symbol_numbers[s];
         if (k == number)
-            return !strncmp(u_->symbols[s].name, ".L.str", 6);
+            return !strncmp(u_->symbols[s].name, ".L.str", 6) ||
+                   (options_.constant_symbols && options_.constant_symbols[s]);
     }
     return false;
 }
@@ -1365,13 +1366,28 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
        fold the computation) */
     uint32_t named = callee->a;
     bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
+    const bool library_type = in->type == vir::Type::I64 ||
+                              in->type == vir::Type::Ptr ||
+                              in->type == vir::Type::Void;
     /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
-    if (direct && n == 3 &&
-        (in->type == vir::Type::I64 || in->type == vir::Type::Ptr) &&
+    if (direct && n == 3 && library_type &&
         !strcmp(symbol_name(named), "memcpy")) {
         const uint64_t to = values_[args[0]].lo;
         values_[id] = {.lo = to};
         return copy_bytes(to, values_[args[1]].lo, values_[args[2]].lo);
+    }
+    /* (nor memset: fill-loops makes the call of a loop) */
+    if (direct && n == 3 && library_type &&
+        !strcmp(symbol_name(named), "memset")) {
+        const uint64_t to = values_[args[0]].lo, size = values_[args[2]].lo;
+        const auto byte = static_cast<uint8_t>(values_[args[1]].lo);
+        values_[id] = {.lo = to};
+        if (!bulk_allowed("memset", size) || !check(to, size))
+            return false;
+        for (uint64_t k = 0; k < size; k++)
+            if (!write(to + k, 1, &byte))
+                return false;
+        return true;
     }
     /* (nor these: math-calls computes them) */
     if (direct) {

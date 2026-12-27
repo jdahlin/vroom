@@ -1252,11 +1252,15 @@ bool parse(vir::Unit *u, const char *src, size_t n,
 /* f as a unit of its own that virtest parses: the symbol references it uses become `extern`s (f's
    own its `func`) named by `name` (writes at most n bytes to buffer), its signatures `sig`s */
 struct UnitNamer {
-    void *context;
-    void (*symbol)(void *context, uint32_t reference, char *buffer, size_t n);
+    void *context = nullptr;
+    void (*symbol)(void *context, uint32_t reference, char *buffer,
+                   size_t n) = nullptr;
     /* the asm template of id (strings that live while printing; arrays from Unit::memory) */
     void (*asm_template)(void *context, uint32_t id, vir::Unit *u,
-                         vir::UnitAsm *out);
+                         vir::UnitAsm *out) = nullptr;
+    /* a `; constants NAME...` line in front of the unit names the references this accepts, objects whose
+       data never change and which the unit does not hold (null: no line) */
+    bool (*is_constant)(void *context, uint32_t reference) = nullptr;
 };
 void print_function_unit(common::Buffer *b, vir::Target target,
                          const vir::Function *f, const vir::UnitNamer *name);

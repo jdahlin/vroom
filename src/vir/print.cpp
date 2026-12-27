@@ -1186,6 +1186,13 @@ void print_function_unit(common::Buffer *b, vir::Target target,
                         .line = 0,
                         .column = 0};
     }
+    if (name->is_constant) {
+        common::buffer_string_append(b, "; constants");
+        for (uint32_t i = 0; i < y.references.size(); i++)
+            if (name->is_constant(name->context, y.references[i]))
+                common::buffer_format_append(b, " %s", u.symbols[i].name);
+        common::buffer_string_append(b, "\n");
+    }
     vir::print_unit(b, &u);
     p.buffer = b;
     p.unit = &u;

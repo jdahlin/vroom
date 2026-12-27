@@ -9,6 +9,8 @@ namespace codegen
 /* vir::PassContext::symbol_size, of a cc::Unit */
 VPRIV uint64_t virbuild_symbol_size(const void *data, uint32_t ref);
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e);
+/* reference is an object whose data never change and are known here */
+VPRIV bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference);
 
 } // namespace codegen
 #endif

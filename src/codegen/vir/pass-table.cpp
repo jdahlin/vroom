@@ -1408,6 +1408,13 @@ static void virbuild_dump_slots_number(vir::Function *f, common::Buffer *line)
     common::buffer_string_append(line, "\n");
 }
 
+/* the simplifier folds loads of reference: a dump does not have its data */
+static bool virbuild_reference_is_constant(void *context, uint32_t reference)
+{
+    return virbuild_is_constant_object(
+        static_cast<CodegenContext *>(context)->compile_context, reference);
+}
+
 VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
@@ -1442,8 +1449,10 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     bool has_asm = false;
     common::Buffer slots = {.p = nullptr};
 
-    if (w->dump_after_all)
+    if (w->dump_after_all) {
         codegen::virbuild_dump_slots_number(f, &slots);
+        namer.is_constant = virbuild_reference_is_constant;
+    }
 
     for (const auto &in : common::vspan(f->insns, f->insn_count))
         has_asm = has_asm || in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto;

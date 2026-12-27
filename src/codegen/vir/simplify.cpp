@@ -297,6 +297,19 @@ static uint32_t virbuild_host_library_symbol(const void *host,
     return vir::NO_LIBRARY_SYMBOL;
 }
 
+VPRIV bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
+{
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return false;
+    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+    const bool copies =
+        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    return y.kind == cc::AstSymbolVariable && y.raw && !y.attributes->alias &&
+           !y.attributes->section && !(y.flags & cc::AstSymbolFlagThread) &&
+           (!(y.flags & cc::AstSymbolFlagWeak) || copies) &&
+           codegen_type_is_all_const(c, y.type);
+}
+
 static bool virbuild_host_constant_data(const void *host, uint32_t reference,
                                         int64_t offset, uint32_t width,
                                         vir::ConstantData *data)
@@ -304,16 +317,10 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
     auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
     const cc::Unit *c = e->compile_context;
 
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (!virbuild_is_constant_object(c, reference) || offset < 0)
         return false;
     SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
-    const bool copies =
-        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
-    if (y.kind != cc::AstSymbolVariable || !y.raw || y.attributes->alias ||
-        y.attributes->section || (y.flags & cc::AstSymbolFlagThread) ||
-        ((y.flags & cc::AstSymbolFlagWeak) && !copies) ||
-        !codegen_type_is_all_const(c, y.type) || offset < 0 ||
-        static_cast<uint64_t>(offset) + width > y.raw->size)
+    if (static_cast<uint64_t>(offset) + width > y.raw->size)
         return false;
     const auto at = static_cast<uint32_t>(offset);
     for (const cc::RawRelocation &r :
