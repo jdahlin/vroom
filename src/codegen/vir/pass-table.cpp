@@ -366,6 +366,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
+    /* a parameter that carries a double's bits, as a copied record's slot leaves it */
+    {.name = "float-parameters",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("float-parameters", 16)},
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
        then the simplifier on what promotion forwarded */
@@ -377,6 +382,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* `return x + f(y)`, whose addition is of values now (vir/pass/tail-recursion.cpp) */
+    {.name = "tail-recursion-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("tail-recursion", 14)},
     /* a slot whose address was kept in one of the slots that are values now has got free: what a
        lambda captures by reference is known through the closure alone, and that was a slot */
     {.name = "merge-slot-stores-freed",
@@ -854,6 +864,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("load-sink", 9)}, /* vir/pass/load-sink.cpp */
+    /* the bytes of a value in the opposite order: one bswap */
+    {.name = "byte-swap",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("byte-swap", 9)}, /* vir/pass/byte-swap.cpp */
     /* two shifts of a value and their or: one rotate (x86-64; arm64's lowering has none yet) */
     {.name = "rotate-form",
      .run = nullptr,

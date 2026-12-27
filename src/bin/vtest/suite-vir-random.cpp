@@ -38,7 +38,8 @@ constexpr const char *O2_ORDER =
     "ies,aggregate-copy,vector-constants,vector-elements,slot-address-l"
     "oads,slot-forwarding,dead-stores,overwritten-stores,slot-copies,me"
     "rge-slot-stores,slot-copies,lane-moves,pair-loads,slot-halves,prom"
-    "ote,trivial,simplify,merge-slot-stores,promote,simplify,dead-branc"
+    "ote,float-parameters,trivial,simplify,tail-recursion,merge-slot-st"
+    "ores,promote,simplify,dead-branc"
     "hes,fill-loops,delete-loops,vector-constants,dead-stores,null-chec"
     "ks,narrow-parameters,simplify,switch-values,condition-merge,thread"
     "-branches,unread-stores,slot-halves,promote,simplify,if-conversion"
@@ -54,7 +55,8 @@ constexpr const char *O2_ORDER =
     "constants,unroll-two,unroll-counted,address-offsets,hoist-loop-add"
     "resses,hoist-loop-loads,rotate-loops,hoist-loop-loads,hoist-loop-v"
     "alues,loop-carried-loads,count-down,address-sink,step-compare,incr"
-    "ement-sink,float-extremes,pair-compares,branch-sink,load-sink,rota"
+    "ement-sink,float-extremes,pair-compares,branch-sink,load-sink,byte-swap,"
+    "rota"
     "te-form,wide-products,compact,redundant-extensions,demanded-bytes,"
     "dead-values,cold-blocks";
 
@@ -63,12 +65,13 @@ struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 6> unreached = {{
+constexpr std::array<Unreached, 7> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
     {.pass = "separate-loops",
      .why = "no generated loop goes back to its header from two blocks; vir"},
+    {.pass = "byte-swap", .why = "no function reverses a value's bytes; vir"},
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},

@@ -156,18 +156,19 @@ last unmarked one changed the function.
 | `pair-loads` | `-O1` | a load of bytes stored in pieces, or inside a wider store, is made of the values stored |
 | `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
-| `promote-again`, then `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes |
+| `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
+| `tail-recursion-again` | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
 | `condition-merge`, `thread-branches`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on; a branch that an earlier one on the same condition decides is not made again |
 | `unread-stores`, `slot-halves-unread`, `promote-unread` | `-O1` | a store to a frame slot whose bytes no path from it reads goes, and the slot that has one width then is a value; slots of at most 64 bytes |
-| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices |
+| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices; not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
-| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop |
+| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
 | `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again (x86-64) and what it leaves |
 | `vector-scalars` | `-O1` | a number that only goes between memory and vectors is a float |
@@ -200,6 +201,7 @@ last unmarked one changed the function.
 | `pair-compares` | `-O2` | x86-64: `a < b && c < d` on the smaller and larger of floats side by side in memory, or made in front of the loop, is one compare of two lanes and one branch |
 | `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
+| `byte-swap` | `-O1` | shifts, masks and ors that reverse a value's bytes are one `bswap` |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
 | `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
@@ -238,6 +240,7 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   without calls, up to six constants that cost instructions each round (a
   symbol's address, a floating-point constant, an operand of a compare or of integer
   arithmetic that is not an immediate, as a hash's multiplier) are made once in front of the loop.
+  A nest with at most four of them in general registers has them made in front of all of it.
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 

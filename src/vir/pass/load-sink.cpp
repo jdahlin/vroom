@@ -15,6 +15,10 @@
  * two loads that `a[i] += b[i]` adds, a[i]'s is the last, though it is read first: load, addition
  * and store are then one instruction (Shootout/ary3).
  *
+ * An operation whose operands trade places has the load second: the instruction writes over its
+ * first operand, which is then a register that ends there, not a copy of it (`y[i] + a * x[i]`,
+ * the loop of Linpack).
+ *
  * A vector loaded in one type and read in another (a cast between) is loaded in that.
  *
  * A constant vector that one instruction reads moves as such a load does.
@@ -30,6 +34,7 @@
  * them.
  */
 #include <bit>
+#include <utility>
 
 #include "../vir-internal.h"
 #include "vir/alias.h"
@@ -100,6 +105,23 @@ bool is_integer_reader(const vir::Function *f, uint32_t v,
         return true;
     case vir::Op::Sub:
         return reads.b == v;
+    default:
+        return false;
+    }
+}
+
+/* the operands of `in` trade places */
+bool commutes(const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Add:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Fadd:
+    case vir::Op::Fmul:
+        return true;
     default:
         return false;
     }
@@ -310,7 +332,7 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
             }
         }
     }
-    bool any = false;
+    bool any = false, swapped = false;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &block = f->blocks[b];
         const uint32_t end = block.first + block.insn_count;
@@ -334,6 +356,13 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
                     (in.flags & vir::VirInsnFlagVol) ||
                     !may_pass(sink, v, root))
                     continue;
+                if (commutes(reads) && reads.a == v &&
+                    reads.b >= f->constant_count &&
+                    f->insns[reads.b].op != vir::Op::Load) {
+                    std::swap(f->insns[to].a, f->insns[to].b);
+                    ctx->changes++;
+                    swapped = true;
+                }
             } else if (is_cast_load(f, in) ||
                        (in.op == vir::Op::X86 && in.a == in.b) ||
                        in.op == vir::Op::Vconst ||
@@ -371,7 +400,7 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
                 reader[v] = 0;
     }
     if (!any)
-        return false;
+        return swapped;
     vir::Editor ed(f);
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block old = f->blocks[b];

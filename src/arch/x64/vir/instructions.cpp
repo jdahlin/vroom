@@ -993,12 +993,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             return;
         }
     }
-    /* A single-use load branched on directly (`if (p[i])`): testl $-1 on memory, no register. */
+    /* A single-use load branched on directly (`if (p[i])`): cmpl $0 on memory, no
+       register.  Of an extended byte too: it is zero when the byte is. */
     if (i->op == vir::Op::Load && context->context->unit->options->opt &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
-        !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
-        (1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) ==
-            x64_vir_type_size(i->type) &&
+        !(i->flags & vir::VirInsnFlagVol) &&
         v + 1 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         context->uses[v] == 1 &&

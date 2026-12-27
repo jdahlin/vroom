@@ -257,6 +257,10 @@ bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* the first test of a loop in front of it, where a load leaves the loop then (rotate-loops.cpp) */
 bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* block parameters that carry a float's bits carry the float (float-parameters.cpp) */
+bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
+/* shifts and ors that reverse a value's bytes: bswap (byte-swap.cpp) */
+bool byte_swap_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */
 bool sink_loop_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
