@@ -970,7 +970,7 @@ Checked AccessRules::accessible_found(Location at, const LookupResult &found,
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
         return done;
-    /* [class.access.general]/4: of overloaded functions, "the function
+    /* [class.access]/4: of overloaded functions, "the function
        selected by overload resolution" is checked */
     if (auto t = entry->target().as_template();
         t && t->templated() == DeclarationKind::Function &&

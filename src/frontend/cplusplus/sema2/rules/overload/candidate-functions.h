@@ -32,7 +32,7 @@ class CandidateFunctions
 
     /* [over.match.copy]/1.1: the converting constructors alone, so that a
        constructor template declared explicit is not deduced, nor are its
-       constraints asked ([over.match.funcs.general]/8) */
+       constraints asked ([over.match.funcs]/7) */
     void converting(bool only)
     {
         converting_only = only;
