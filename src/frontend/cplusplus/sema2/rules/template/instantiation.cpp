@@ -187,13 +187,15 @@ static void inherited_virtual_functions(Class most_derived,
 
 /* (Itanium C++ ABI, 2.6.2: with the virtual tables of a class goes a
    construction virtual table for each base class with virtual bases, which has
-   that class's own functions, its destructor among them) */
-void TemplateRules::define_construction_tables(Class of, Location at)
+   that class's own functions, its destructor among them; each once, however
+   many classes derive from it) */
+void TemplateRules::define_construction_tables(Class of, Location at,
+                                               ClassesMet &defined)
 {
     for (BaseClass base : of.bases()) {
         Class constructed = base.base;
-        if (!constructed.is_polymorphic() ||
-            !constructed.has_virtual_bases())
+        if (!constructed.is_polymorphic() || !constructed.has_virtual_bases() ||
+            !defined.insert(constructed.index()))
             continue;
         OwnedArray<Function> inherited;
         VirtualBasesMet met;
@@ -203,7 +205,7 @@ void TemplateRules::define_construction_tables(Class of, Location at)
         for (Function f : inherited)
             define_constructed_member(f, at);
         context.mark_constructed(constructed, at);
-        define_construction_tables(constructed, at);
+        define_construction_tables(constructed, at, defined);
     }
 }
 
@@ -211,6 +213,7 @@ void TemplateRules::define_construction_tables(Class of, Location at)
    program makes objects of, from the `next`th on */
 void TemplateRules::define_constructed_members(uint32_t &next)
 {
+    ClassesMet tables_defined;
     /* (a body defined may make more) */
     while (next < context.constructed_count()) {
         ConstructedClass made = context.constructed(next++);
@@ -222,12 +225,11 @@ void TemplateRules::define_constructed_members(uint32_t &next)
             VirtualBasesMet met;
             OwnedArray<Function> inherited;
             inherited_virtual_functions(
-                made.class_,
-                {.of = made.class_, .in = none_value, .within = 0}, met,
-                inherited);
+                made.class_, {.of = made.class_, .in = none_value, .within = 0},
+                met, inherited);
             for (Function f : inherited)
                 define_constructed_member(f, made.at);
-            define_construction_tables(made.class_, made.at);
+            define_construction_tables(made.class_, made.at, tables_defined);
         }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
