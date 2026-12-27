@@ -214,7 +214,7 @@ declarations at a cost that shows, and `Lowering::scope` is inside the 5.0 M.
   the main file to a namespace the headers' calls searched.  An explicit specialization in
   the main file of what the headers already use is an error with and without a boundary.
 
-## HS3. vbuild forks at the boundary.  Status: not started.
+## HS3. vbuild forks at the boundary.  Status: done (2026-12-27), with a given P; see "Open" below.
 
 `src/bin/vbuild/`: a server process per group, single-threaded, runs the group's first job
 with I1 set; in the callback it reads the next job, forks, and the child renames the job
@@ -233,6 +233,63 @@ never forks one (the deadlock of 2026-12-21).
 *Identity:* objects byte for byte HS1's with the same P, at `-O0` and `-O2`, one child at a
 time and six, also under ASan.  *Numbers:* Stockfish and Skia `src/core` with a given P:
 instructions, CPU with system time apart, wall at `-j 6`, a child's private dirty memory.
+
+**As built** (`src/bin/vbuild/boundary-server.cpp`, `build.cpp`; front end: `BoundaryFiles::read`,
+`pp::names_time_or_main`, `driver::read_ahead_set`):
+
+- A group is the wanted compiles whose argv is equal once the main file (an explicit input
+  of the edge), `-o X`, `-MF X` and `-MT X` are taken out, with the same directory, and that
+  have an `-include`.  A name given another way (`-MQ`, a response file, `-MD` without
+  `-MF`) leaves the compile alone.
+- A group's first dirty compile goes to a server only when another of the group is dirty and
+  waiting: an edit of one file compiles as before.
+- `vbuild --compile-server ARGV` is the group's first job run with I1 set, started by
+  `posix_spawn`.  At the boundary it reads jobs from a socket (the four names, and by
+  `SCM_RIGHTS` the pipes for the child's output and its record), writes `F` and forks; the
+  child prints what the compile printed before the boundary, takes the names and returns
+  into the compile, and at its end writes its status, whether it missed, CPU and peak RSS.
+- vbuild takes the child's result when it succeeded and did not miss.  Otherwise it removes
+  what the child wrote and runs the compile alone; `-d report=` says which
+  (`shared`, `missed`, `failed`, `no-server`), and has a row per group for its servers.
+- The server ends without a child when its compile has a thread at the boundary (the
+  lexer's read-ahead is off in the server and on again in each child), missed for every
+  main file (HS2's early error, or the date macros and `__BASE_FILE__`), or read a file
+  written since it began (by the clock file times come from).  Before each fork it compares
+  the files read (device, inode, size, mtime) and ends on a difference.  After a server
+  that forked, the group's next job starts another; after one that did not, none.
+
+**Tests:** `vtest vbuild-boundary` (needs the target `vbuild`): the tests of `cxx/run` in 14
+groups by their `#include` lines at `-j 1` and `-j 6` (158 shared, 1 missed, 2 no-server),
+and `src/test/vbuild/boundary`: warnings of the header and of a file, an error, a miss, a
+header that names the date, a header the build writes again between compiles.  Objects,
+depfiles and the lines printed equal each compile alone; each compile's way is the one its
+test states.  Passes at `-O0` and `-O2`.  Not run under ASan.
+
+**Numbers:** Stockfish 17.1, 23 files, libc++, `-O3`, `-j 6` on six cores; P is the 44
+standard headers its files include; a manifest made by hand for the measurement.
+
+| Build | Instructions | CPU | Wall |
+|---|---:|---:|---:|
+| no P (today) | 78.4 G | 12.0 s | 2.8 to 3.4 s |
+| `-include P`, each alone | 89.6 G | 13.7 s | 3.5 to 3.9 s |
+| `-include P`, shared | **39.6 G** | **6.2 s** (server 0.46 s) | **2.0 to 2.2 s** |
+
+All 23 shared, none missed; 23 objects and depfiles byte for byte those of the compiles
+alone.  A child's private dirty memory: mean 36 MB (22 to 191), of 69 MB resident; the server
+86 MB.  System time was not taken apart, and Skia was not measured.
+
+**Open:**
+
+- **The miss check is by name** (D5).  With a P of only the 29 headers that three files or
+  more include, 14 of the 23 files missed: each includes another standard header, which
+  declares an `operator!=` in `std`, and a definition made at the boundary had looked
+  `operator!=` up there.  None of those declarations could be called with the arguments in
+  question.  Either P holds every header of a library the files use (HS5 then has to), or
+  the check also asks whether the new declaration takes the call's arguments.
+- The files a server asked for and did not find are not compared (I3, with HS4): a header
+  that appears during the build earlier on the search path than the one P read.
+- While a server analyses P, the jobs sent to it hold their `-j` slots.
+- CI builds `vbuild` for the suite in the test's own command; that line has not run in CI.
 
 ## HS4. The include check, in vbuild (I2, I3).  Status: not started.
 
@@ -295,3 +352,6 @@ within twice HS2's bound plus the file's own work.
 - **D3. System headers only until HS4 has run on three projects without a miss.**
 - **D4. Where the headers' own template definitions are made** (HS2): decided 2026-12-27,
   at the boundary, with the check; a file that misses is compiled without a boundary.
+- **D5. How fine the miss check is** (HS3): open.  By name and namespace today, which is safe
+  and misses whenever a file includes a library header that P lacks.  Recommended: keep it,
+  and have HS5 put every header of a library in P; refine only if real projects still miss.

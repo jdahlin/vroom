@@ -520,14 +520,21 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
         std::lock_guard<std::mutex> lock(mu);
         forked++;
     }
-    ChildRecord child;
-    if (have < sizeof answer) {
-        r->output.clear();
-        return SharedResult::Failed;
-    }
-    std::memcpy(&child, answer + 1, sizeof child);
+    ChildRecord child = {.status = 1};
+    if (have == sizeof answer)
+        std::memcpy(&child, answer + 1, sizeof child);
     if (child.missed || child.status != 0) {
+        // nothing of the child's is the compile's: what it printed, and
+        // what it may have written
         r->output.clear();
+        for (const std::string *name : {&job.output, &job.depfile}) {
+            if (name->empty())
+                continue;
+            std::string path = *name;
+            if (path[0] != '/' && !cwd.empty())
+                path = cwd + "/" + path;
+            unlink(path.c_str());
+        }
         if (child.missed)
             return SharedResult::Missed;
         return SharedResult::Failed;
