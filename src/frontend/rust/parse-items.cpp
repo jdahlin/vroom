@@ -2384,8 +2384,9 @@ void Parser::function_parameters(Function *f)
 }
 
 /* reference.items.fn.c-variadic: f, which is not `extern "C"`, or async */
-void Parser::refuse_rest(const Function &f, Location where, Name convention)
+void Parser::refuse_rest(Function &f, Location where, Name convention)
 {
+    const uint32_t errors = unit.errors;
     gate(f.at, "c_variadic", "C-variadic functions are unstable");
     if (f.coroutine != Coroutine::None)
         unit.error(f.at, nullptr,
@@ -2401,6 +2402,7 @@ void Parser::refuse_rest(const Function &f, Location where, Name convention)
         unit.error(where, nullptr,
                    "`...` is not supported for `extern \"%.*s\"` functions",
                    unit.length_of(convention), unit.text_of(convention));
+    f.is_rest_refused = unit.errors != errors;
 }
 
 /* let mut ap: VaList = the arguments behind the named ones */
@@ -2415,6 +2417,10 @@ void Parser::begin_list(Block &into, const Function &f)
     annotation->at = at;
     annotation->path =
         library_path(at, {list.data(), list.data() + list.size()});
+    if (f.is_rest_refused) {
+        annotation->kind = TypeSyntax::Kind::Inferred;
+        annotation->is_wrong = true;
+    }
     Expression *call = make(Expression::Kind::Call, at);
     call->left = make(Expression::Kind::Path, at);
     call->left->path =

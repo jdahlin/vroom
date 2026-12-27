@@ -1026,6 +1026,7 @@ struct Function {
     bool has_other_in_constant = false;
     /* `ap: ...`: what binds the list, in a function with a body */
     Pattern *rest = nullptr;
+    bool is_rest_refused = false;
     bool is_final = false;     /* a trait's, which no impl has its own of */
     bool is_internal = false;  /* of the library: known by its name alone */
     bool must_use = false;     /* #[must_use] */

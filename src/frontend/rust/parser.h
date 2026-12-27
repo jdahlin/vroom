@@ -395,7 +395,7 @@ class Parser
     void attribute(Attributes &given);
     void skip_library_path();
     void read_later(UnreadBody made);
-    void refuse_rest(const Function &f, Location where, Name convention);
+    void refuse_rest(Function &f, Location where, Name convention);
     void begin_list(Block &into, const Function &f);
     UnreadBody unread(UnreadBody made) const;
     /* parse-delegation.cpp */
