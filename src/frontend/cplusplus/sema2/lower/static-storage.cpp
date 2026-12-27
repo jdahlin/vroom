@@ -540,18 +540,22 @@ bool Lowering::runs_by_itself(const DynamicInitializer &d)
            (d.guarded || (unordered(d.of) && !asked_of(d.of).init_priority));
 }
 
-/* the initializers that run by themselves, in front of the others: in the
-   order they were lowered in, which is that of the definitions but for the
-   implicit instantiations' ([basic.start.dynamic]/3).  A template's are
-   unordered; [impl.clang]: one runs after those that its initializer uses,
-   itself or by the functions it calls, and programs rely on it.  (What is
-   reached by a virtual function alone is not seen.) */
+/* An ELF object's initializers that run by themselves, in front of the others:
+   in the order they were lowered in, which is that of the definitions but for
+   the implicit instantiations' ([basic.start.dynamic]/3).  Another's: all in
+   the order of the definitions.  A template's are unordered; [impl.clang]: one
+   runs after those that its initializer uses, itself or by the functions it
+   calls, and programs rely on it.  (What is reached by a virtual function
+   alone is not seen.) */
 void Lowering::order_of_initializers()
 {
     OwnedArray<DynamicInitializer> found;
     unordered_map<uint32_t, uint32_t> by_object;
     for (const DynamicInitializer &d : dynamic_initializers) {
-        if (runs_by_itself(d) && d.code && unordered(d.of))
+        /* (refused: no object is made) */
+        if (!d.code)
+            return;
+        if (runs_by_itself(d) && unordered(d.of))
             by_object[d.object.reference()] = found.size();
         found.append(d);
     }
@@ -566,7 +570,7 @@ void Lowering::order_of_initializers()
             return;
         placed[i] = 1;
         dynamic_initializers.append(found[i]);
-        if (runs_by_itself(found[i]) && found[i].code)
+        if (runs_by_itself(found[i]))
             order.append(*found[i].code);
     };
     /* a depth-first walk of what the code names; `initializer`: to be placed
@@ -607,14 +611,19 @@ void Lowering::order_of_initializers()
     };
     OwnedArray<uint32_t> roots;
     for (uint32_t i = 0; i < found.size(); i++)
-        if (runs_by_itself(found[i]) && found[i].code)
+        if (runs_by_itself(found[i]) || !back_end.elf())
             roots.append(i);
     /* (a symbol made later has a greater number) */
-    std::sort(roots.begin(), roots.end(), [&](uint32_t x, uint32_t y) {
-        return found[x].code->reference() < found[y].code->reference();
-    });
-    for (uint32_t root : roots)
-        walk(root);
+    if (back_end.elf())
+        std::sort(roots.begin(), roots.end(), [&](uint32_t x, uint32_t y) {
+            return found[x].code->reference() < found[y].code->reference();
+        });
+    for (uint32_t root : roots) {
+        if (found[root].thread)
+            place(root);
+        else
+            walk(root);
+    }
     for (uint32_t i = 0; i < found.size(); i++)
         place(i);
     if (back_end.elf())
