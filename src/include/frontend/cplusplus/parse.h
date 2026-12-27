@@ -367,8 +367,8 @@ enum class SyntaxFact : uint16_t {
        declarator-id is an identifier that names its class's constructors
        ([class.ctor]/1, [class.qual]/2) */
     Constructor = 4,
-    /* nested-name-specifier: its first name is one lookup finds in the
-       global namespace, a namespace's or an alias of one (std::), and no
+    /* nested-name-specifier: its first name is one the global namespace
+       itself declares, a namespace's or an alias of one (std::), and no
        scope around the specifier declares another */
     GlobalNamespace = 8,
     /* postfix-expression ( expression-list_opt ): the postfix-expression
@@ -688,6 +688,11 @@ class DeclaredNames
     bool declares_itself(uint32_t name) const
     {
         return latest_named(scopes[declaring_scope()], name) != 0;
+    }
+    /* the same of the global namespace */
+    bool global_itself_declares(uint32_t name) const
+    {
+        return latest_named(scopes[global_namespace], name) != 0;
     }
     /* [basic.scope.declarative]/1: the name is introduced into the current
        declarative region; a class-name with the region of its

@@ -347,7 +347,10 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
             if (!qualified && !found_dependent) {
                 ScopeIndex outermost = 0;
                 bool outermost_dependent = false;
+                /* (one a using-directive makes visible there may be a
+                   nearer scope's own too, or one of several) */
                 global_namespace =
+                    names.global_itself_declares(name) &&
                     names.lookup_qualified_nested(
                         DeclaredNames::global_namespace, name, outermost,
                         outermost_dependent) == NameKind::NamespaceName &&
