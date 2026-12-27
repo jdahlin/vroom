@@ -147,14 +147,24 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
     std::string_view spelling(text.data(), length);
     bool numeric =
         spelling[0] == '.' || (spelling[0] >= '0' && spelling[0] <= '9');
+    bool of_character =
+        !numeric && spelling[spelling.find_last_of("\"'")] == '\'';
     size_t at = context.literal_suffix_offset(token);
-    if (!numeric)
-        at = spelling.find_last_of("\"'") + 1;
-    if (!at || at >= length)
-        return context.not_yet(token, "lex.ext", "this user-defined-literal");
+    if (of_character)
+        at = spelling.find_last_of('\'') + 1;
+    OwnedBuffer of_string;
+    if (!numeric && !of_character)
+        context.string_literal_suffix(token, of_string.get());
+    std::string_view suffix(of_string.data(), of_string.size());
     /* (not substr, which can throw: the C++ library is not linked) */
-    std::string_view before(text.data(), at);
-    std::string_view suffix(text.data() + at, length - at);
+    std::string_view before(text.data(), length);
+    if (numeric || of_character) {
+        if (!at || at >= length)
+            return context.not_yet(token, "lex.ext",
+                                   "this user-defined-literal");
+        before = {text.data(), at};
+        suffix = {text.data() + at, length - at};
+    }
     Name name = context.literal_operator_name(suffix);
     auto found = NameLookup(context).unqualified(name, token);
     if (!found)
@@ -234,7 +244,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
                                       "no literal operator takes this "
                                       "literal");
         }
-    } else if (spelling[at - 1] == '\'') {
+    } else if (of_character) {
         auto value = integral_literal(token, LiteralCategory::Character);
         if (!value)
             return value;
