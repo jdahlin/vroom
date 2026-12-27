@@ -422,9 +422,44 @@ bool Context::may_convert(Class from) const
     return may;
 }
 
+bool Context::may_derive_from(Class derived, Template of) const
+{
+    if (!derived.is_defined())
+        return true;
+    if (auto made = derived.specialization();
+        made && Declaration(made->of()) == Declaration(of))
+        return true;
+    bool may = false;
+    for (BaseClass base : derived.bases())
+        may = may || may_derive_from(base.base, of);
+    return may;
+}
+
+/* [temp.deduct.call]/4: X<T> is deduced from an X or a class derived from
+   one; no conversion makes one of anything else.  (X<int>, or X of what is
+   not deduced, is converted to as any class: [temp.arg.explicit]/7) */
+bool Context::may_deduce(Specialization to, Type from) const
+{
+    if (to.of().parameter_position())
+        return true;
+    bool deduced = false;
+    for (TemplateArgument argument : to.arguments())
+        deduced =
+            deduced || (argument.kind == TemplateArgumentKind::Type &&
+                        !argument.expansion &&
+                        bound_type(argument.type).as_template_parameter());
+    if (!deduced || from.is_dependent())
+        return true;
+    if (from.as_array())
+        return false;
+    auto passed = from.as_class();
+    return passed && may_derive_from(*passed, to.of());
+}
+
 /* the operator function may be viable for the operands: not one of another
    number of parameters, nor of an enumeration that an operand neither is of
-   nor converts to ([over.best.ics]) */
+   nor converts to ([over.best.ics]), nor of a class template's
+   specializations when an operand is of none */
 bool Context::may_take(Function function, const Hiding &by) const
 {
     if (!by.operands[0])
@@ -440,6 +475,9 @@ bool Context::may_take(Function function, const Hiding &by) const
         if (!to.as_array())
             to = to.unqualified();
         const Type passed = bound_type(*by.operands[i++]);
+        if (auto of = to.as_dependent_specialization();
+            of && !may_deduce(specialization(*of), passed))
+            return false;
         if (!to.is_enumeration() || passed.is_dependent())
             continue;
         if (passed.as_array())

@@ -7,4 +7,10 @@ template <class T> int operator+(T, char)
 {
     return 1;
 }
+template <class T> struct Box {
+};
+template <class T> int operator*(const Box<T> &, int)
+{
+    return 2;
+}
 #endif

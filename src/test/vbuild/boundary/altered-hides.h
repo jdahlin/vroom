@@ -7,5 +7,6 @@ struct Other
 };
 int operator+(Other, Other);
 int operator-(Other, Other);
+int operator*(Other, Other);
 } // namespace around
 #endif

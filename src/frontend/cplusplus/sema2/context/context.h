@@ -1063,6 +1063,10 @@ class Context : public Diagnostics
     OwnedArray<Hiding> hidings;
     unordered_map<Hiding, uint32_t> hiding_numbers;
     bool may_take(Function function, const Hiding &by) const;
+    /* the specialization's arguments are deduced from a call's argument, and
+       one of type `from` may give them */
+    bool may_deduce(Specialization to, Type from) const;
+    bool may_derive_from(Class derived, Template of) const;
     /* a conversion function converts an object of it implicitly, or may */
     bool may_convert(Class from) const;
     void tell_end(uint32_t number) const;

@@ -9,5 +9,7 @@
 #include "altered-looks.h"
 #include "altered-beyond-neither.h"
 #include "altered-beyond-template.h"
+#include "altered-beyond-unboxed.h"
+#include "altered-beyond-boxed.h"
 #include "altered-beyond.h"
 #include "altered-others.h"
