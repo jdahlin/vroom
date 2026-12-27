@@ -34,6 +34,7 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
         kind = NameKind::TypeName;
         if (facts.first == Derivation::None)
             region = specifiers.type_region;
+        record_alias_arguments(facts.name, region, specifiers.node);
     }
     names.declare(facts.name, declared_kind(kind), region,
                   specifiers.typedef_ && specifiers.dependent);

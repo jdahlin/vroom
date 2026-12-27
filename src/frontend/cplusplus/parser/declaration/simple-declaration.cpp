@@ -626,6 +626,8 @@ NodeIndex Parser::alias_declaration()
        AB = UnionOf<A, B>, an alias template the parser cannot follow:
        AB::Without<B> names a template) */
     NameKind alias_kind = declared_kind(NameKind::TypeName);
+    if (alias_kind == NameKind::TypeName)
+        record_alias_arguments(name, region, specifiers.node);
     names.declare(name, alias_kind, region,
                   specifiers.dependent &&
                       !(alias_kind == NameKind::TemplateName && region) &&

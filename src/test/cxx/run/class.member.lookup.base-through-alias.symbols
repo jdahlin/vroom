@@ -1,0 +1,17 @@
+_ZN1A1fEv global
+_ZN1AC2Ev weak comdat
+_ZN1B1fEv global
+_ZN1BC2Ev weak comdat
+_ZN1C1fEv global
+_ZN1CC2Ev weak comdat
+_ZN1D1fEv global
+_ZN1DC2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN5GuardC2ER5Mutex weak comdat
+_ZN5TwiceI6HelperI4BaseJEEEC2Ev weak comdat
+_ZN6Direct1fEv global
+_ZN6DirectC2Ev weak comdat
+_ZN6HelperI4BaseJ9InterfaceEEC2Ev weak comdat
+_ZN6HelperI4BaseJEEC2Ev weak comdat
+_ZN6HelperIS_I4BaseJEEJEEC2Ev weak comdat
+main global

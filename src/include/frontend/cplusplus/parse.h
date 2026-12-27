@@ -1914,6 +1914,21 @@ class Parser
     NodeIndex base_specifier(ScopeIndex derived);
     void add_argument_bases(ScopeIndex derived, TokenIndex first,
                             bool concrete);
+    /* the classes among the template arguments of the type-id at
+       [first, end), appended to classes */
+    void collect_argument_classes(TokenIndex first, TokenIndex end,
+                                  OwnedArray<ScopeIndex> &classes);
+    /* a typedef-name of a specialization whose bases the parser does not
+       know (using X = Helper<Base>, Helper deriving from its parameter):
+       a class among its arguments, a base of what derives from X */
+    struct AliasArgument {
+        uint32_t name;
+        ScopeIndex primary;
+        ScopeIndex argument;
+    };
+    OwnedArray<AliasArgument> alias_arguments;
+    void record_alias_arguments(uint32_t name, ScopeIndex region,
+                                NodeIndex type);
     /* class-or-decltype; *region: the class it names, if the parser knows
        it (0 if not) */
     NodeIndex class_or_decltype(ScopeIndex *region);

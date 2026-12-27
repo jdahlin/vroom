@@ -114,7 +114,37 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
 void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
                                 bool concrete)
 {
-    TokenIndex end = position;
+    OwnedArray<ScopeIndex> classes;
+    collect_argument_classes(first, position, classes);
+    for (ScopeIndex each : classes)
+        names.add_base(derived, each, concrete);
+}
+
+/* (the declaration is read again where a class body is, [class.mem]/6) */
+void Parser::record_alias_arguments(uint32_t name, ScopeIndex region,
+                                    NodeIndex type)
+{
+    if (!region || !type || names.kind_of(region) != ScopeKind::Class ||
+        !names.has_unresolved_base(region))
+        return;
+    OwnedArray<ScopeIndex> classes;
+    collect_argument_classes(tree[type].first_token, tree[type].end_token,
+                             classes);
+    for (ScopeIndex each : classes) {
+        bool known = false;
+        for (const AliasArgument &a : alias_arguments)
+            known = known || (a.name == name && a.primary == region &&
+                              a.argument == each);
+        if (!known)
+            alias_arguments.append(
+                {.name = name, .primary = region, .argument = each});
+    }
+}
+
+void Parser::collect_argument_classes(TokenIndex first, TokenIndex end,
+                                      OwnedArray<ScopeIndex> &classes)
+{
+    const TokenIndex here = position;
     bool arguments = false;
     /* [basic.lookup.qual]: a qualified name (AA::PointerInfo::State) is
        followed through its nested-name-specifier, and what it names is
@@ -149,7 +179,7 @@ void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
                 searched = depth;
             continue;
         }
-        if (!arguments || depth < 1 || depth > searched)
+        if (depth > searched || (arguments && depth < 1))
             continue;
         if (at(PreprocessingOpOrPunc::ColonColon) && !qualified)
             qualifier = {};
@@ -177,14 +207,22 @@ void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
         qualified = false;
         if ((kind == NameKind::TypeName || kind == NameKind::TemplateName) &&
             found && names.kind_of(found) == ScopeKind::Class) {
-            names.add_base(derived, found, concrete);
+            if (kind == NameKind::TypeName && names.has_unresolved_base(found))
+                for (const AliasArgument &a : alias_arguments)
+                    if (a.name == tokens.identifier(position) &&
+                        a.primary == found)
+                        classes.append(a.argument);
+            /* (outside the arguments is the specialization itself) */
+            if (!depth)
+                continue;
+            classes.append(found);
             if (kind == NameKind::TemplateName && depth == searched &&
                 at(PreprocessingOpOrPunc::Less, 1) &&
                 names.has_unresolved_base(found))
                 searched = depth + 1;
         }
     }
-    position = end;
+    position = here;
 }
 
 /*
