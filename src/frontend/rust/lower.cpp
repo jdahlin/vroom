@@ -879,10 +879,12 @@ bool CrateLowering::run()
             (i->is_unsaid || !(i->trait && i->trait->is_incoherent))) {
             checker.check_header(*i);
             checker.check_all_given(i);
-            checker.check_impl(*i);
+            if (!i->trait || i->is_wrong || checker.check_endless(*i))
+                checker.check_impl(*i);
         } else if (!i->module->in_core && !i->is_wrong) {
             checker.check_parameters_used(*i);
         }
+    unit.is_over = unit.is_over || checker.is_ending;
     for (const Alias *a : unit.aliases)
         if (!a->module->in_core && a->type) {
             const uint32_t errors = unit.errors;

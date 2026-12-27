@@ -1,0 +1,6 @@
+endless-calls.rs:13:13: error: the trait bound `(i32,): Several` is not satisfied [E0277]
+   13 |     several((1,));
+      |             ^
+endless-calls.rs:14:10: error: overflow evaluating the requirement `i32: Only` [E0275]
+   14 |     only(1);
+      |          ^

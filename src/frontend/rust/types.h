@@ -433,6 +433,8 @@ class TypeTable
     /* the one type that is as given */
     Type *make(const Type &given);
     [[nodiscard]] bool unify(Type *a, Type *b);
+    bool unify_revealed(Type *a, Type *b);
+    uint32_t revealed_in_a_row = 0;
     bool contains(Type *t, const Type *variable);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be

@@ -184,6 +184,8 @@ class Checker
     /* what an impl of a trait declares against the trait */
     void check_parameters_used(Impl &i);
     void check_impl(Impl &i);
+    bool check_endless(Impl &i);
+    bool is_ending = false; /* check_endless() found one */
     void check_coherence(Impl &i);
     void check_replaced(Impl &i);
     void check_duplicates(Impl &i);

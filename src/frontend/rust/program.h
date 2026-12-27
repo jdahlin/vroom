@@ -498,6 +498,10 @@ class Program
     /* asking whether a type has a trait took more steps than are allowed:
        reported, and what is found from then on is not to be used */
     bool has_overflowed = false;
+    bool is_endless(const TraitRef &wanted);
+    bool grows(const TraitRef &wanted);
+    bool is_bound(const TraitRef &wanted);
+    void refuse_endless(Location at, std::string_view what);
     /* what a bound asks that several impls may answer; no trait: nothing */
     OpenQuestion undecided(const Generics &generics, uint32_t first,
                            const Environment &in, uint32_t nested = 0);
@@ -899,6 +903,23 @@ class Program
     List<MatchedImpl> more_general(const OwnedArray<MatchedImpl> &found,
                                    const Impl &only);
     Match search_impls(const TraitRef &wanted, bool commits, FoundImpl &out);
+    Match search_among(const TraitRef &wanted, bool commits, FoundImpl &out);
+    /* overflow.cpp: a question that is asked again, to see whether it ends */
+    struct Retrace {
+        struct Step {
+            TraitRef wanted;
+            /* one impl alone may be meant, here and in all before it */
+            bool is_only = false;
+        };
+        OwnedArray<Step> steps;
+        bool is_endless = false;
+        bool asks_growth = false; /* a circle does not count */
+        uint32_t asked = 0;       /* all the steps there were */
+    };
+    Retrace *retraced = nullptr;
+    uint32_t count_headers(const TraitRef &wanted);
+    bool begin_step(const TraitRef &wanted);
+    void end_step();
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0, tail_depth = 0, drop_depth = 0;

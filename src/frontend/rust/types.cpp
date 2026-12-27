@@ -488,6 +488,19 @@ bool TypeTable::found_older(size_t since, uint32_t serial) const
     return is_found;
 }
 
+/* one of them is what an opaque type stands for, which may be another one: in a
+   function that calls itself they may stand for each other */
+bool TypeTable::unify_revealed(Type *a, Type *b)
+{
+    constexpr uint32_t most = 64;
+    if (revealed_in_a_row >= most)
+        return false;
+    revealed_in_a_row++;
+    const bool is_same = unify(a, b);
+    revealed_in_a_row--;
+    return is_same;
+}
+
 bool TypeTable::unify(Type *a, Type *b)
 {
     a = known(a);
@@ -502,6 +515,15 @@ bool TypeTable::unify(Type *a, Type *b)
         b = swapped;
     }
     if (a->is(Type::Kind::Unknown)) {
+        /* (a function that calls itself: its `impl A` is what is found for it,
+           and that the type to be found is that `impl A` says nothing) */
+        if (b->is(Type::Kind::Opaque)) {
+            Type *own = program.opened_type(b);
+            if (own && known(own) == a)
+                return true;
+            if (own && !known(own)->is_open())
+                b = known(own);
+        }
         bool fits = !contains(b, a);
         if (a->unknown == Type::Unknown::Integer)
             fits = b->is_integral();
@@ -509,7 +531,7 @@ bool TypeTable::unify(Type *a, Type *b)
             fits = b->is_number() && !b->is_integral();
         if (!fits && b->is(Type::Kind::Opaque))
             if (Type *found = program.revealed_type(b))
-                return unify(a, found);
+                return unify_revealed(a, found);
         if (fits)
             bind(a, b);
         return fits;
@@ -518,9 +540,9 @@ bool TypeTable::unify(Type *a, Type *b)
         (a->is(Type::Kind::Opaque) &&
          (a->function != b->function || a->length != b->length))) {
         if (Type *found = program.revealed_type(a))
-            return unify(found, b);
+            return unify_revealed(found, b);
         if (Type *found = program.revealed_type(b))
-            return unify(a, found);
+            return unify_revealed(a, found);
     }
     /* (an alias's opaque type may be in them) */
     if (!a->has_unknown && !b->has_unknown &&

@@ -1,0 +1,9 @@
+endless-bounds.rs:7:17: error: overflow evaluating the type `Next` of `One: Next` [E0275]
+    7 |     type Next = <One as Next>::Next;
+      |                 ^
+endless-bounds.rs:15:14: error: overflow evaluating the type `A` of `One: Pair` [E0275]
+   15 |     type A = Option<Self::B>;
+      |              ^
+endless-bounds.rs:21:27: error: overflow evaluating the requirement `Larger<T>: Grows` [E0275]
+   21 | impl<T> Grows for T where Larger<T>: Grows {}
+      |                           ^

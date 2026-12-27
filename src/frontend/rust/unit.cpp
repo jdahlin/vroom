@@ -322,7 +322,7 @@ void Unit::report(Location at, const char *code, const char *format,
         }
         return;
     }
-    if (errors++ >= most_errors)
+    if (errors++ >= most_errors || is_over)
         return;
     /* (what a macro of the library writes is not the user's to read) */
     while (at.expansion && expansions[at.expansion].macro->scope->in_core)

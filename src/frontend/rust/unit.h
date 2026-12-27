@@ -264,6 +264,8 @@ class Unit
     bool is_cut = false;
     bool has_conflict = false;               /* Parser::refuse_conflict() */
     const Token *without_conflict = nullptr; /* the text it looked at last */
+    /* nothing more is said: Program::refuse_endless() */
+    bool is_over = false;
 
     OwnedArray<Function *> functions;
     OwnedArray<Adt *> adts;

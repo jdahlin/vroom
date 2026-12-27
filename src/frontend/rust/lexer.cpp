@@ -680,8 +680,7 @@ void Lexer::quote(Token &made)
                                unit.is_named(made.name, "self") ||
                                unit.is_named(made.name, "super") ||
                                unit.is_named(made.name, "crate") ||
-                               unit.is_named(made.name, "Self") ||
-                               unit.is_named(made.name, "static"))) {
+                               unit.is_named(made.name, "Self"))) {
         unit.error(start, nullptr, "`%.*s` cannot be a raw lifetime",
                    unit.length_of(made.name), unit.text_of(made.name));
     }

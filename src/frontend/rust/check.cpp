@@ -1296,6 +1296,12 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         if (keeps_wrong(at))
             return;
     }
+    if (program.is_endless(missing.trait)) {
+        const Spelled of(types, missing.trait);
+        program.refuse_endless(
+            at, unit.joined("the requirement `", of.c_str(), "`"));
+        return;
+    }
     if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
         self->is(Type::Kind::Closure)) {
         const ClosureType &c = *self->closure;

@@ -1287,9 +1287,7 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     if (!matching)
         matches_made = 0;
     if (++matches_made > most) {
-        has_overflowed = true;
-        unit.error(i.at, "E0275",
-                   "overflow evaluating whether this impl is meant");
+        refuse_endless(i.at, "whether this impl is meant");
         return false;
     }
     matching++;
@@ -1550,7 +1548,9 @@ Program::Answer *Program::answer_for(const TraitRef &wanted)
 
 Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
 {
-    Answer *kept = answer_for(wanted);
+    Answer *kept = nullptr;
+    if (!retraced)
+        kept = answer_for(wanted);
     if (!kept)
         return search_impls(wanted, commits, out);
     bool is_known = kept->serial == answers_serial && kept->scope == scope &&
@@ -1604,6 +1604,18 @@ List<MatchedImpl> Program::more_general(const OwnedArray<MatchedImpl> &found,
 }
 
 Match Program::search_impls(const TraitRef &wanted, bool commits,
+                            FoundImpl &out)
+{
+    if (!retraced)
+        return search_among(wanted, commits, out);
+    if (!begin_step(wanted))
+        return Match::None;
+    const Match found = search_among(wanted, commits, out);
+    end_step();
+    return found;
+}
+
+Match Program::search_among(const TraitRef &wanted, bool commits,
                             FoundImpl &out)
 {
     const Type *self = TypeTable::known(wanted.self());
