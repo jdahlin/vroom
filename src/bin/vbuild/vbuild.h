@@ -238,16 +238,24 @@ struct Finished {
     int64_t cpu_ms;
     // a compile of a group: how it went as a child of the group's server
     SharedResult shared;
+    std::string why; // missed: the reason, for the report
 };
 
 struct SharedJob {
     std::string main_file, output, depfile, depfile_target;
+    // the group's -include file is `prefix`, which the command does not name
+    bool added = false;
 };
 
+// prefix: a file whose analysis the edge's compile may share though its
+// command names no -include file (the edge's `vbuild_prefix`), or empty
 bool shared_compile_key(const std::vector<std::string> &argv,
                         const std::string &cwd,
                         const std::vector<std::string> &sources,
-                        std::string *key, SharedJob *job);
+                        const std::string &prefix, std::string *key,
+                        SharedJob *job);
+// an edge's vbuild_prefix, as a path that names it from anywhere
+std::string added_prefix(const Edge *edge);
 
 struct SharedGroup {
     std::mutex mu;
@@ -263,6 +271,10 @@ struct SharedGroup {
     // the group's compiles that are dirty and not started (the builder's)
     int waiting = 0;
     bool begun = false;
+    // the -include file the server is given beyond the command's own, or
+    // empty: a child's result is the compile's only if the unit has of the
+    // file just what it includes itself (boundary-server.cpp, "added")
+    std::string added;
 
     ~SharedGroup();
     SharedResult compile(const std::vector<std::string> &argv,

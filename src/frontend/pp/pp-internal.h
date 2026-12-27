@@ -247,6 +247,8 @@ struct FileEntry {
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
     uint8_t hidden; /* a shared prefix's, not yet included by the unit */
+    uint32_t
+        prefix_file; /* its index + 1 among a hidden prefix's files, 0: none */
 };
 
 inline constexpr auto PP_CONTEXT_MAX = 1u << 15;
@@ -372,15 +374,31 @@ struct UnusedMacro {
     uint32_t id, loc;
 };
 /* pp::prefix_track's records: what the prefix includes and defines where.
-   The lists are linked through index + 1, 0 their end. */
+   The lists are linked through index + 1, 0 their end.  A file has a record
+   for each time it was entered (one without a guard is entered again, and
+   includes and defines other things each time); the first is the one
+   prefix_file_find gives. */
 struct PrefixLink {
     uint32_t item, next; /* an edge's included file, or a macro's name */
+    const char *path;    /* an edge's: the file as that #include spelled it */
 };
 struct PrefixFile {
     const lex::File *file;
     const char *path;
     uint32_t includes, macros; /* PrefixLink lists */
     uint8_t system, hidden;
+    uint8_t entered; /* the first record: the file was entered */
+    uint32_t order;  /* shown as the unit's order-th, 0: not shown */
+    /* shown because the unit reads the file itself: what this record
+       defined, the unit's reading defines where it is */
+    uint8_t read_again;
+};
+/* a record read a macro: one another record had defined, or one not defined
+   then */
+struct PrefixMacroRead {
+    uint32_t reader;  /* the record, its index */
+    uint32_t definer; /* the record that had defined it, + 1; 0: undefined */
+    uint32_t id;
 };
 /* in the context's permanent region */
 template <typename T>
@@ -389,10 +407,32 @@ struct PrefixState {
     pp::PermanentVector<pp::PrefixFile> files;
     pp::PermanentVector<pp::PrefixLink> links;
     uint32_t last_file; /* the one found last */
+    uint32_t last_link; /* the #include being run: its link, 0 none */
+    /* by identifier: the record whose definition the macro now has, + 1 */
+    pp::PermanentVector<uint32_t> definer;
+    /* by identifier: a file undefined the macro (one defined for the files
+       a file includes, as __need_size_t: where it is defined says nothing
+       of a later file that reads it) */
+    pp::PermanentVector<uint8_t> undefined;
+    pp::PermanentVector<pp::PrefixMacroRead> reads;
+    /* the reads noted last, by a hash: most are of the same few again */
+    pp::PrefixMacroRead recent[256];
+    uint32_t shown_count;
     bool hiding;
-    uint64_t *hidden_macros; /* a bit per identifier below hidden_ids */
+    /* a bit per identifier below hidden_ids: a hidden file's include guard,
+       which stays defined (the file is not read again) */
+    uint64_t *hidden_macros;
+    /* by identifier: a hidden file's other macro, taken out of the table
+       until a file that defines it is shown */
+    pp::MacroEntry *hidden_entries;
+    uint8_t *guards; /* by identifier: a file's include guard */
     uint32_t hidden_ids;
     uint32_t first_macro; /* the first hidden macro used, 0: none */
+    /* the unit has defined or undefined a macro of a name the prefix's text
+       has */
+    bool unit_macros;
+    pp::PrefixShown shown; /* pp::prefix_shown_set's */
+    void *shown_context;
 };
 struct Context {
     pp::PrefixState *prefix;  /* null: no shared prefix */
@@ -677,10 +717,14 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id);
 static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
 VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
 /* translation-unit.cpp: a shared prefix's records, while p->prefix is set */
-VPRIV void prefix_included(pp::Context *p, const lex::File *from,
+VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c);
+VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
+                          bool skipped);
+VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
                            const lex::File *to, const char *path, uint8_t sys);
-VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id);
+VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id, bool defined);
 VPRIV void prefix_macro_used(pp::Context *p, uint32_t id);
+VPRIV void prefix_macro_read(pp::Context *p, uint32_t id, bool defined);
 /* header-cache-statistics.c */
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
@@ -953,6 +997,8 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
         pp::header_cache_read_record(p, id, e, 1);
     if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_used(p, id);
+    if (p->prefix) [[unlikely]]
+        pp::prefix_macro_read(p, id, static_cast<bool>(e));
     return static_cast<bool>(e);
 }
 

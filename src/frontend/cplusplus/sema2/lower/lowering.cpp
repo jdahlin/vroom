@@ -164,8 +164,15 @@ void Lowering::translation_unit(const char *main_path)
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
         if (auto f = context.explicit_instantiation(i).as_function();
             f && f->constexpr_kind() != ConstexprKind::Consteval &&
-            !f->is_templated())
+            !f->is_templated()) {
+            /* ([temp.expl.spec]/14, [dcl.inline]/6: an explicit
+               specialization declared inline is defined where it is used,
+               as any inline function) */
+            if (f->explicitly() == Explicitly::Specialized &&
+                defined_where_used(*f))
+                continue;
             explicit_instantiation(*f);
+        }
     if (context.has_alias)
         aliases(context.global_scope());
     /* [dcl.asm] */
@@ -241,11 +248,21 @@ void Lowering::translation_unit(const char *main_path)
    [ext:gnu_attributes] the functions with the attribute used, and ... */
 void Lowering::kept_instantiations()
 {
-    for (const Context::UsedInstantiation &one : context.used_instantiations) {
-        auto f = context.declaration(one.function).as_function();
-        if (f && f->body() && asked_of(*f).used &&
-            f->explicitly() == Explicitly::No && !f->is_templated())
-            function_symbol(*f);
+    for (uint32_t i = 0; i < context.used_instantiations.size(); i++) {
+        auto f = context.declaration(context.used_instantiations[i].function)
+                     .as_function();
+        if (!f || !f->body() || !asked_of(*f).used ||
+            f->explicitly() != Explicitly::No || f->is_templated())
+            continue;
+        /* (whether a header the unit includes made it is not known: its
+           place may be in the template that a header it does not include
+           instantiated) */
+        if (i < context.leading_used && context.watch()) {
+            (*context.watch()).order_unknown(f->where().token_number());
+            if (context.is_beyond_unit(f->where()))
+                continue;
+        }
+        function_symbol(*f);
     }
     /* [impl.clang]: a template's variable that is used and whose
        initialization or destruction does something, though only code that is
@@ -552,7 +569,7 @@ void Lowering::scope(Scope region)
    function's names a symbol of another unit */
 void Lowering::aliases(Scope region)
 {
-    for (Declaration d : region) {
+    for (Declaration d : context.in_unit_order(region)) {
         if (auto n = d.as_namespace()) {
             aliases(n->members());
         } else if (auto c = d.as_class()) {
@@ -625,7 +642,7 @@ Optional<Symbol> Lowering::symbol_of(Declaration entity)
 Optional<Declaration> Lowering::definition_named(Scope region,
                                                  std::string_view symbol)
 {
-    for (Declaration d : region) {
+    for (Declaration d : context.in_unit_order(region)) {
         Optional<Scope> inside;
         if (auto n = d.as_namespace())
             inside = n->members();
@@ -716,6 +733,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
+    context.uses(f);
+    context.uses_definition(body->where());
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
        first.  The parameters are passed as the signature says when each is

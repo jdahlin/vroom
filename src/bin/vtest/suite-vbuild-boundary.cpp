@@ -19,6 +19,12 @@
  *   warn        src/test/vbuild/boundary/warn-*.cpp with warn.h: warnings of the header and of a file, an error,
  *               a miss (each file's first comment word is its result)
  *   dated       dated-*.cpp with dated.h, which expands __DATE__: no child
+ *   added       added-*.cpp, whose commands name no -include file: the build gives them added.h
+ *               (vbuild_prefix), and the compile to agree with is the command's, without it (HS4).  A unit that
+ *               has of added.h just what it includes is shared; one that depends on a file of it that it does
+ *               not include, includes one otherwise than at file scope with the macros the file was read
+ *               with, or prints, is missed
+ *   emitted     emitted-*.cpp with emitted.h, a part of which has every unit that includes it emit an object
  *   changed     changed-*.cpp with changed.h, which includes a file that the build writes again between the
  *               `before` compiles and the `after` ones: the server ends, the after compiles run alone or with
  *               another server
@@ -73,6 +79,7 @@ struct Build {
     const char *tag = nullptr;
     common::vector<Unit> units;
     bool quiet = false;   /* -w */
+    bool added = false;   /* the -include file is vbuild's, not the command's */
     bool changed = false; /* the build rewrites changed-generated.h */
     char *directory = nullptr;
 };
@@ -95,6 +102,8 @@ void flags_of(const Build &build, const Unit &unit,
     flags->push_back(text_dup(build.directory));
     if (build.quiet)
         flags->push_back(text_dup("-w"));
+    if (build.added)
+        return;
     flags->push_back(text_dup("-include"));
     flags->push_back(text_dup(unit.prefix));
 }
@@ -207,6 +216,8 @@ char *build_and_compare(Build &build, int jobs)
     if (!f)
         return text_format("cannot write %s", manifest);
     char *before = text_dup("");
+    if (build.added)
+        fprintf(f, "vbuild_prefix = %s\n", build.units[0].prefix);
     for (size_t i = 0; i < build.units.size(); i++) {
         const Unit &unit = build.units[i];
         common::vector<char *> flags;
@@ -485,6 +496,7 @@ char *judge_build(void *, const Instance &instance)
         fixture_units(&build, build.tag);
     }
     build.changed = !strcmp(build.tag, "changed");
+    build.added = !strcmp(build.tag, "added") || !strcmp(build.tag, "emitted");
     if (build.units.size() < 2)
         return text_format("%s: no compiles to share", build.tag);
     /* the compiles alone; of `changed`, those after the header's second
@@ -544,7 +556,8 @@ int run_vbuild_boundary(const Host &h, const Options &o)
         return 1;
     }
     Collector collector;
-    for (const char *build : {"cxx-run", "warn", "dated", "changed"})
+    for (const char *build :
+         {"cxx-run", "warn", "dated", "changed", "added", "emitted"})
         collector.test(build);
     return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
 }

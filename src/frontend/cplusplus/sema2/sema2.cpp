@@ -102,6 +102,13 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
     s.early_errors = context.errors() != errors;
 }
 
+void Analysis::tell_leading_uses(void (*told)(void *context, const char *path,
+                                              uint32_t position),
+                                 void *context)
+{
+    (*state).context.tell_prefix_uses(told, context);
+}
+
 bool Analysis::leading_missed() const
 {
     const State &s = *state;

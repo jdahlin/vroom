@@ -438,6 +438,17 @@ SourceLocation SourceFiles::c_location(SourceLocation location) const
     return e->c_origin + (location - e->base);
 }
 
+Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
+{
+    if (!c_preprocessor)
+        return none_value;
+    const char *path =
+        pp::prefix_file_at(&*c_preprocessor, c_location(location));
+    if (!path)
+        return none_value;
+    return path;
+}
+
 bool SourceFiles::in_system_header(SourceLocation location) const
 {
     if (c_preprocessor)

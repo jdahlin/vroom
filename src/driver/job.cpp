@@ -365,6 +365,10 @@ static void cxx_boundary_reached(void *context, const char **path)
     files.read_count = read.size();
     if (b->env->cxx_boundary_missed && pp::names_time_or_main(b->p))
         *b->env->cxx_boundary_missed = true;
+    /* (files the unit may not include: its own __COUNTER__ begins at 0) */
+    if (b->env->cxx_boundary_missed && b->env->cxx_prefix_fact &&
+        pp::counter_value(b->p))
+        *b->env->cxx_boundary_missed = true;
     b->env->cxx_boundary(b->env->cxx_boundary_context, &files);
     if (strcmp(files.main_file, job->main_file)) {
         pp::dependency_main_set(b->p, files.main_file);
@@ -417,6 +421,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
         o.boundary_missed = env->cxx_boundary_missed;
+        o.prefix_fact = env->cxx_prefix_fact;
+        o.prefix_fact_context = env->cxx_prefix_fact_context;
     }
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);

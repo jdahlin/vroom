@@ -8,6 +8,15 @@
 // into the compile.  The process has one thread, and vbuild, which has many,
 // never forks: it starts the server as it starts any command.
 //
+// "Added" (HS4): the group's -include file is one vbuild gives the compile
+// (an edge's vbuild_prefix), not the command's.  The compile to equal is
+// then the command's, without the file, and a unit has of the file only
+// what it includes itself.  The compiler tells what a child's unit reaches
+// of the file's includes and what it depends on (frontend/cplusplus/prefix-fact.h);
+// here the two are held together: a dependence on a file not reached by
+// then, a file reached otherwise than a unit alone reaches it, or anything
+// printed, and the child's result is not the compile's.
+//
 // The other half is what vbuild does with a group (SharedCompiles): which
 // compiles are one, starting and ending its server, a job sent and its
 // result read.  A job whose child did not end as the compile alone would
@@ -30,6 +39,7 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "driver/driver.h"
@@ -48,7 +58,26 @@ struct ChildRecord {
     int32_t missed;
     int64_t cpu_ms;
     int64_t peak_rss_kb;
+    // missed: the fact that says so, and its file or macro (the end of it)
+    char why[96];
 };
+
+const char *fact_name(cplusplus::PrefixFact fact)
+{
+    switch (fact) {
+    case cplusplus::PrefixFact::Reached:
+        return "reached";
+    case cplusplus::PrefixFact::ReachedAfterMacros:
+        return "included-after-macros";
+    case cplusplus::PrefixFact::ReachedNested:
+        return "included-nested";
+    case cplusplus::PrefixFact::Depends:
+        return "depends-on";
+    case cplusplus::PrefixFact::MacroUsed:
+        return "macro";
+    }
+    return "";
+}
 
 // A file the server read, as it was at the boundary
 struct FileState {
@@ -70,9 +99,79 @@ struct Server {
     // in a child: where its record goes, and its job's names
     int record = -1;
     std::vector<std::string> names;
+    // added: the -include file is not the command's
+    bool added = false;
+    // ... in a child: the files of it the unit has reached (by the
+    // compiler's string for each), and the token of the unit each was
+    // reached before
+    std::unordered_map<const char *, uint32_t> files_reached;
 };
 
 Server server;
+
+// A child's record written, as the last thing it does
+void tell_record(int status, const char *why = "", const char *what = "")
+{
+    struct rusage used;
+    std::memset(&used, 0, sizeof used);
+    getrusage(RUSAGE_SELF, &used);
+    ChildRecord record = {
+        .status = status,
+        .missed = server.missed,
+        .cpu_ms =
+            (int64_t(used.ru_utime.tv_sec) + used.ru_stime.tv_sec) * 1000 +
+            (used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1000,
+        .peak_rss_kb = used.ru_maxrss,
+        .why = {},
+    };
+    size_t length = std::strlen(what);
+    if (length > 60)
+        what += length - 60;
+    std::snprintf(record.why, sizeof record.why, "%s %s", why, what);
+    std::fflush(nullptr);
+    const char *at = reinterpret_cast<const char *>(&record);
+    size_t size = sizeof record;
+    while (size) {
+        ssize_t n = write(server.record, at, size);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return;
+        at += n;
+        size -= size_t(n);
+    }
+}
+
+// driver::Environment::cxx_prefix_fact, in a child: the set of files
+// reached, and each dependence held against it.  The first that is not in
+// it ends the child, whose result is then not the compile's (what it wrote
+// is removed by vbuild)
+void prefix_fact(void *, cplusplus::PrefixFact fact, const char *path,
+                 uint32_t position)
+{
+    bool missed = false;
+    switch (fact) {
+    case cplusplus::PrefixFact::Reached:
+        server.files_reached.emplace(path, position);
+        break;
+    case cplusplus::PrefixFact::ReachedAfterMacros:
+    case cplusplus::PrefixFact::ReachedNested:
+    case cplusplus::PrefixFact::MacroUsed:
+        missed = true;
+        break;
+    case cplusplus::PrefixFact::Depends: {
+        auto found = server.files_reached.find(path);
+        missed =
+            found == server.files_reached.end() || found->second > position;
+        break;
+    }
+    }
+    if (!missed)
+        return;
+    server.missed = true;
+    tell_record(1, fact_name(fact), path);
+    _exit(1);
+}
 
 bool state_of(const std::string &path, FileState *state)
 {
@@ -234,6 +333,10 @@ void at_boundary(void *, driver::BoundaryFiles *files)
     // this keeps it so)
     if (server.missed || thread_count() != 1)
         _exit(3);
+    // (what an added file's compile printed, a compile without it does not
+    // print: a warning in a file the unit may not include)
+    if (server.added && lseek(server.printed, 0, SEEK_END) != 0)
+        _exit(3);
     for (size_t i = 0; i < files->read_count; i++) {
         FileState state;
         // written since the compile began: which of its texts was read is
@@ -274,10 +377,23 @@ int compile_server(int argc, char **argv)
     env.errfd = 2;
     env.cxx_boundary = at_boundary;
     env.cxx_boundary_missed = &server.missed;
+    // --compile-server-added FILE COMPILER ARGS
+    int first = 2;
+    std::string added;
+    if (std::strcmp(argv[1], "--compile-server-added") == 0 && argc > 3) {
+        added = argv[2];
+        first = 3;
+        server.added = true;
+        env.cxx_prefix_fact = prefix_fact;
+    }
     std::vector<std::string> args;
-    if (!expand_response_files(std::vector<std::string>(argv + 2, argv + argc),
-                               &args))
+    if (!expand_response_files(
+            std::vector<std::string>(argv + first, argv + argc), &args))
         return 1;
+    if (server.added) {
+        args.push_back("-include");
+        args.push_back(added);
+    }
     std::vector<char *> a;
     for (std::string &s : args)
         a.push_back(s.data());
@@ -294,19 +410,7 @@ int compile_server(int argc, char **argv)
     // one: nothing to share)
     if (server.record < 0)
         return 1;
-    struct rusage used;
-    std::memset(&used, 0, sizeof used);
-    getrusage(RUSAGE_SELF, &used);
-    ChildRecord record = {
-        .status = status,
-        .missed = server.missed,
-        .cpu_ms =
-            (int64_t(used.ru_utime.tv_sec) + used.ru_stime.tv_sec) * 1000 +
-            (used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1000,
-        .peak_rss_kb = used.ru_maxrss,
-    };
-    std::fflush(nullptr);
-    write_all(server.record, &record, sizeof record);
+    tell_record(status);
     return status;
 }
 
@@ -319,10 +423,11 @@ int compile_server(int argc, char **argv)
 bool shared_compile_key(const std::vector<std::string> &argv,
                         const std::string &cwd,
                         const std::vector<std::string> &sources,
-                        std::string *key, SharedJob *job)
+                        const std::string &prefix, std::string *key,
+                        SharedJob *job)
 {
     *key = cwd;
-    bool includes = false, depends = false;
+    bool includes = false, depends = false, debug = false;
     size_t mains = 0;
     for (size_t i = 0; i < argv.size(); i++) {
         const std::string &word = argv[i];
@@ -343,6 +448,7 @@ bool shared_compile_key(const std::vector<std::string> &argv,
             continue;
         }
         includes = includes || word == "-include";
+        debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
         depends = depends || word == "-MD" || word == "-MMD";
         bool main = false;
         for (const std::string &source : sources)
@@ -355,7 +461,11 @@ bool shared_compile_key(const std::vector<std::string> &argv,
         }
         *key += '\0' + word;
     }
-    if (!includes || mains != 1 || job->output.empty())
+    // (-g: the files an added one reads are in the line table's list)
+    job->added = !includes && !prefix.empty() && !debug;
+    if (job->added)
+        *key += std::string(1, '\0') + "<added>" + prefix;
+    if ((!includes && !job->added) || mains != 1 || job->output.empty())
         return false;
     // (the driver names a depfile after the output, before the boundary)
     if (depends && job->depfile.empty())
@@ -364,6 +474,19 @@ bool shared_compile_key(const std::vector<std::string> &argv,
     if (job->depfile_target.empty())
         job->depfile_target = job->output;
     return true;
+}
+
+std::string added_prefix(const Edge *edge)
+{
+    std::string named = edge->get("vbuild_prefix");
+    if (named.empty())
+        return named;
+    char *real = realpath(named.c_str(), nullptr);
+    if (!real)
+        return std::string();
+    std::string path = real;
+    std::free(real);
+    return path;
 }
 
 SharedGroup::~SharedGroup()
@@ -407,7 +530,11 @@ bool SharedGroup::start(const std::vector<std::string> &argv,
     if (!cwd.empty())
         posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
     std::vector<std::string> words = argv;
-    words.insert(words.begin(), {"vbuild", "--compile-server"});
+    if (added.empty())
+        words.insert(words.begin(), {"vbuild", "--compile-server"});
+    else
+        words.insert(words.begin(),
+                     {"vbuild", "--compile-server-added", added});
     std::vector<char *> a;
     for (std::string &w : words)
         a.push_back(w.data());
@@ -523,6 +650,14 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
     ChildRecord child = {.status = 1};
     if (have == sizeof answer)
         std::memcpy(&child, answer + 1, sizeof child);
+    // (added: a compile without the file prints its warnings with the
+    // includes that lead to them, which a child does not know)
+    if (!added.empty() && child.status == 0 && !r->output.empty()) {
+        child.missed = 1;
+        std::snprintf(child.why, sizeof child.why, "printed");
+    }
+    child.why[sizeof child.why - 1] = 0;
+    r->why = child.why;
     if (child.missed || child.status != 0) {
         // nothing of the child's is the compile's: what it printed, and
         // what it may have written

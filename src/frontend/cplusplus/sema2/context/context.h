@@ -907,6 +907,44 @@ class Context : public Diagnostics
         ScopeIndex region;
         Name name;
     };
+    /* [impl.sema2] the declarations before `end` are those of files read
+       before the unit's own text, some of which it may not include
+       (doc/PLAN-header-sharing.md, I2).  What the unit's declarations are
+       made of is told, the first time for each of those: the file it was
+       declared in and the number of the token the unit's declaration in
+       analysis begins at (UINT32_MAX: none is, the end of the unit) */
+    struct PrefixUses {
+        using Told = void (*)(void *context, const char *path,
+                              uint32_t position);
+        Optional<DeclarationIndex> end;
+        /* a bit for each declaration before `end`: told, or not to tell */
+        OwnedArray<uint64_t> met;
+        Optional<Location> within;
+        Told told{};
+        void *context{};
+        /* asked aside (by the lowering, of what it then leaves out):
+           nothing is told meanwhile */
+        uint32_t asides{};
+    };
+    mutable PrefixUses prefix_uses;
+    void tell_prefix_uses(PrefixUses::Told told, void *context);
+    /* the unit's own declarations depend on `used` */
+    void uses(Declaration used) const
+    {
+        if (prefix_uses.end && used.index().precedes(*prefix_uses.end))
+            [[unlikely]]
+            uses_prefix(used);
+    }
+    void uses(const LookupResult &found) const;
+    void uses_prefix(Declaration used) const;
+    /* ... on what is written at `at`: a definition, which may be in
+       another file than the entity's first declaration */
+    void uses_definition(Location at) const
+    {
+        if (prefix_uses.end) [[unlikely]]
+            uses_prefix(at);
+    }
+    void uses_prefix(Location at) const;
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
     Optional<DeclarationIndex> early_end;
@@ -1811,7 +1849,10 @@ class Context : public Diagnostics
     }
     LookupResult lookup_in(Scope region, Name name) const
     {
-        return LookupResult(region.introduction(name));
+        LookupResult found(region.introduction(name));
+        if (prefix_uses.end) [[unlikely]]
+            uses(found);
+        return found;
     }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const

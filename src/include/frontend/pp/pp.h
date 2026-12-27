@@ -177,6 +177,20 @@ bool prefix_hides(const Context *p);
 bool location_is_hidden(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
+/* a macro that a shown file read otherwise than a unit reading the shown
+   files itself reads it, "" if none: defined then by a file that is not
+   shown, or not defined then and defined by a file shown before it */
+const char *prefix_macro_read_otherwise(Context *p);
+/* a hidden file is shown, the unit having included it or a file that
+   includes it: told once for each, in the order the unit reaches them.
+   macros_changed: the unit has by now defined or undefined a macro of a name
+   that the hidden files' text has, which the file was read without */
+using PrefixShown = void (*)(void *context, const char *path,
+                             bool macros_changed);
+void prefix_shown_set(Context *p, PrefixShown shown, void *context);
+/* the path of the file `loc` is in when prefix_hide hid it (shown since or
+   not), NULL when it did not */
+const char *prefix_file_at(const Context *p, uint32_t loc);
 unsigned counter_value(const Context *p);
 /* the text so far expanded __DATE__, __TIME__, __TIMESTAMP__ or
    __BASE_FILE__: it is that of this compile, at this time, of this main

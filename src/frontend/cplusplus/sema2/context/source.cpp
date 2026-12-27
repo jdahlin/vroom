@@ -58,6 +58,14 @@ bool SourceReader::in_system_header(Location at) const
                                                severities->location_base);
 }
 
+Optional<const char *> SourceReader::prefix_file(Location at) const
+{
+    if (!severities || !severities->files)
+        return none_value;
+    return severities->files->prefix_file(tokens.location(at.token) +
+                                          severities->location_base);
+}
+
 bool SourceReader::in_system_macro(Location at) const
 {
     return tokens.spelled_in_system_header(at.token);

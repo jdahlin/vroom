@@ -96,6 +96,8 @@ void LinkageRules::declared(Function function)
 Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
 {
     Declaration before(earlier);
+    /* (what the earlier declaration gave the function is this one's too) */
+    context.uses(before);
     /* (/5: "A C language linkage is ignored in determining the language
        linkage of the names of class members", in or outside the class) */
     if (before.has_internal_linkage() ||

@@ -198,7 +198,8 @@ int main(int argc, char **argv)
     // vbuild again, as the compiler and linker of one edge (build.cpp)
     if (argc > 2 && std::strcmp(argv[1], "--compile") == 0)
         return compile_driver(argc, argv);
-    if (argc > 2 && std::strcmp(argv[1], "--compile-server") == 0)
+    if (argc > 2 && (std::strcmp(argv[1], "--compile-server") == 0 ||
+                     std::strcmp(argv[1], "--compile-server-added") == 0))
         return compile_server(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--link") == 0)
         return link_driver(argc, argv);

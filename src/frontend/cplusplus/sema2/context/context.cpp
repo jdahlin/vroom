@@ -271,8 +271,59 @@ void *Context::node_slot()
     return slot;
 }
 
+void Context::tell_prefix_uses(PrefixUses::Told told, void *context)
+{
+    prefix_uses.end = next_declaration();
+    prefix_uses.met.resize_zeroed((*prefix_uses.end).hashed() / 64 + 1);
+    prefix_uses.told = told;
+    prefix_uses.context = context;
+}
+
+void Context::uses_prefix(Declaration used) const
+{
+    if (prefix_uses.asides)
+        return;
+    uint64_t &word = prefix_uses.met[used.index().hashed() / 64];
+    uint64_t bit = uint64_t{1} << (used.index().hashed() % 64);
+    if (word & bit)
+        return;
+    word |= bit;
+    uses_prefix(used.where());
+}
+
+void Context::uses_prefix(Location at) const
+{
+    auto path = prefix_file(at);
+    if (!path || prefix_uses.asides)
+        return;
+    uint32_t position = UINT32_MAX;
+    if (prefix_uses.within)
+        position = SourceReader::token_number(*prefix_uses.within);
+    prefix_uses.told(prefix_uses.context, *path, position);
+}
+
+/* [basic.lookup]: what a lookup finds the unit's declarations depend on,
+   but for functions, of which the one called is told (append), and a
+   namespace, which each file that has it declares again */
+void Context::uses(const LookupResult &found) const
+{
+    if (instantiation_depth)
+        return;
+    for (Declaration d : found) {
+        if (d.as_function() || d.as_namespace())
+            return;
+        if (auto t = d.as_template();
+            t && t->templated() == DeclarationKind::Function)
+            return;
+        uses(d);
+    }
+}
+
 Expression Context::append(const Storage::ExpressionRecord &record)
 {
+    if (prefix_uses.end) [[unlikely]]
+        if (auto named = expression_shape(record).declaration)
+            uses(declaration(*named));
     /* how many operators were applied (binary_count) */
     if (record.kind == ExpressionKind::Binary ||
         record.kind == ExpressionKind::Unary ||

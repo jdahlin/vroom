@@ -594,7 +594,8 @@ struct Runner {
             std::string cwd, key;
             SharedJob job;
             if (compile_argv(edge, &words, &cwd) &&
-                shared_compile_key(words, cwd, sources_of(edge), &key, &job))
+                shared_compile_key(words, cwd, sources_of(edge),
+                                   added_prefix(edge), &key, &job))
                 r.shared = group->compile(words, cwd, job, &r);
             if (r.shared == SharedResult::Shared) {
                 r.duration_ms = now_ms() - t0;
@@ -716,13 +717,18 @@ struct Builder {
     void find_groups()
     {
         std::unordered_map<std::string, std::vector<Edge *>> by_key;
+        std::unordered_map<std::string, std::string> added;
         for (Edge *e : wanted) {
             std::vector<std::string> words;
             std::string cwd, key;
             SharedJob job;
             if (compile_argv(e, &words, &cwd) &&
-                shared_compile_key(words, cwd, sources_of(e), &key, &job))
+                shared_compile_key(words, cwd, sources_of(e), added_prefix(e),
+                                   &key, &job)) {
                 by_key[key].push_back(e);
+                if (job.added)
+                    added[key] = added_prefix(e);
+            }
         }
         for (auto &[key, edges] : by_key) {
             if (edges.size() < 2)
@@ -730,6 +736,7 @@ struct Builder {
             SharedGroup *group =
                 groups.emplace(key, std::make_unique<SharedGroup>())
                     .first->second.get();
+            group->added = added[key];
             for (Edge *e : edges)
                 group_of[e] = group;
         }
@@ -930,10 +937,10 @@ struct Builder {
             log.entries[o->path] = entry;
         }
         if (report)
-            std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\t%s\n",
+            std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\t%s\t%s\n",
                          edge_kind_name(e->kind()), e->outputs[0]->path.c_str(),
                          (long long)f.duration_ms, (long long)f.cpu_ms,
-                         (long long)f.peak_rss_kb,
+                         (long long)f.peak_rss_kb, f.why.c_str(),
                          shared_result_name(f.shared));
     }
 
@@ -968,7 +975,7 @@ struct Builder {
             report = std::fopen(opts.report.c_str(), "w");
             if (report)
                 std::fputs(
-                    "kind\toutput\twall_ms\tcpu_ms\tpeak_rss_kb\tshared\n",
+                    "kind\toutput\twall_ms\tcpu_ms\tpeak_rss_kb\twhy\tshared\n",
                     report);
         }
         int jobs = opts.jobs;

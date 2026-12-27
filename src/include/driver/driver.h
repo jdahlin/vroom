@@ -14,6 +14,7 @@
 #define VCC_PPDRIVER_H
 
 #include <stdbool.h>
+#include "frontend/cplusplus/prefix-fact.h"
 #include <array>
 #include <atomic>
 namespace driver
@@ -59,6 +60,14 @@ struct Environment {
        output (the main file declares a function one of those definitions
        would have called).  Null: the job fails with an error instead */
     bool *cxx_boundary_missed;
+    /* with cxx_boundary, or null: the job's -include files are not the
+       command's own, and the unit may not include them all.  What it
+       reaches and depends on of them is told (prefix-fact.h), from the
+       boundary to the job's end; the files it does not reach are left out
+       of its depfile.  Whether the job's result is that of the command is
+       the caller's to tell from the facts */
+    cplusplus::PrefixFactTold cxx_prefix_fact;
+    void *cxx_prefix_fact_context;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */

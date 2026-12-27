@@ -335,6 +335,67 @@ struct LeadingPart {
     bool missed = false;
 };
 
+/* compile.h, prefix_fact: the files the unit reaches, each with the number
+   of tokens the unit had when it did, told as Reached now and, once the
+   tokens are all made, as what they were reached within */
+struct PrefixReached {
+    const CplusplusCompileOptions *options;
+    TokenStream &tokens;
+    struct File {
+        const char *path;
+        uint32_t position;
+    };
+    OwnedArray<File> files;
+    /* the unit's first token */
+    uint32_t first = 0;
+
+    static void shown(void *context, const char *path, bool macros_changed)
+    {
+        auto &reached = *static_cast<PrefixReached *>(context);
+        auto position = static_cast<uint32_t>(reached.tokens.made());
+        reached.files.append({.path = path, .position = position});
+        reached.tell(cplusplus::PrefixFact::Reached, path, position);
+        if (macros_changed)
+            reached.tell(cplusplus::PrefixFact::ReachedAfterMacros, path,
+                         position);
+    }
+    static void depends(void *context, const char *path, uint32_t position)
+    {
+        static_cast<PrefixReached *>(context)->tell(
+            cplusplus::PrefixFact::Depends, path, position);
+    }
+    void tell(cplusplus::PrefixFact fact, const char *path, uint32_t position)
+    {
+        options->prefix_fact(options->prefix_fact_context, fact, path,
+                             position);
+    }
+    /* [dcl.link], [namespace.def], #pragma pack: a file reached with a
+       brace open or a layout or visibility pragma in effect has its
+       declarations inside them */
+    void nested()
+    {
+        int32_t depth = 0;
+        uint32_t at = first;
+        LayoutPragmas outside = tokens.layout_pragma_at(TokenIndex(first));
+        for (const File &file : files) {
+            for (; at < file.position; at++) {
+                PreprocessingOpOrPunc punctuator =
+                    tokens[TokenIndex(at)].op_or_punc;
+                if (punctuator == PreprocessingOpOrPunc::LeftBrace)
+                    depth++;
+                else if (punctuator == PreprocessingOpOrPunc::RightBrace)
+                    depth--;
+            }
+            if (depth ||
+                tokens.layout_pragma_at(TokenIndex(file.position)) != outside ||
+                tokens.visibility_pragma_at(TokenIndex(file.position)) !=
+                    PragmaVisibility::None)
+                tell(cplusplus::PrefixFact::ReachedNested, file.path,
+                     file.position);
+        }
+    }
+};
+
 /* compile.h, boundary_missed */
 static void boundary_missed(const CplusplusCompileOptions *o, const char *why)
 {
@@ -356,8 +417,11 @@ static void boundary_missed(const CplusplusCompileOptions *o, const char *why)
 static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          Parse &parse, Reporter &reporter,
-                         sema2::Analysis &analysis, LeadingPart &part)
+                         sema2::Analysis &analysis, LeadingPart &part,
+                         PrefixReached &reached)
 {
+    if (o->prefix_fact)
+        pp::prefix_track(p);
     OwnedArray<NodeIndex> leading;
     (*parse.parser).prefix_declarations(&leading);
     if (!diagnostics.error_count && !diagnostics.fatal_count &&
@@ -378,6 +442,14 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         }
     }
     o->boundary(o->boundary_context, &part.path);
+    /* (only what was analysed is told of: else the unit's analysis does
+       all of it, and the caller is told that it missed) */
+    if (o->prefix_fact && part.analysed) {
+        pp::prefix_hide(p);
+        pp::prefix_shown_set(p, PrefixReached::shown, &reached);
+        reached.first = static_cast<uint32_t>(tokens.made());
+        analysis.tell_leading_uses(PrefixReached::depends, &reached);
+    }
     /* (no text: read from its path; no definitions or search path of its
        own) */
     pp::LaterMain main = {};
@@ -420,11 +492,20 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         {.statistics = tokens.files.behavior.analysis_statistics,
          .errfd = o->errfd});
     LeadingPart leading = {.path = o->path};
+    PrefixReached reached = {.options = o, .tokens = tokens};
     if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,
-                                     analysis, leading))
+                                     analysis, leading, reached))
         return 1;
     /* 1: the parse */
     (*parse.parser).translation_unit();
+    if (o->prefix_fact) {
+        reached.nested();
+        const char *macro = pp::prefix_hidden_macro(p);
+        if (!*macro && leading.analysed)
+            macro = pp::prefix_macro_read_otherwise(p);
+        if (*macro)
+            reached.tell(cplusplus::PrefixFact::MacroUsed, macro, 0);
+    }
     if (request.phase() == DumpPhase::Parsing) {
         dump_parsing(request, *parse.tree, tokens, *parse.parser, out);
         return 0;

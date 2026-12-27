@@ -91,6 +91,13 @@ class SourceReader
         return severities->severity_at_token(d, 0);
     }
     bool in_system_header(Location at) const;
+    /* SourceFiles::prefix_file of `at` */
+    Optional<const char *> prefix_file(Location at) const;
+    /* the number of `at`'s token among the translation unit's */
+    static uint32_t token_number(Location at)
+    {
+        return at.token.index();
+    }
     /* in the order of the translation unit's tokens */
     static bool is_before(Location a, Location b)
     {

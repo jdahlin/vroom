@@ -6,6 +6,7 @@
  * frontend/cplusplus, lowered to VIR (sema2/lower/) and compiled by the
  * code generator.
  */
+#include "frontend/cplusplus/prefix-fact.h"
 #include "frontend/cplusplus/c-front-end.h"
 
 #ifdef __cplusplus
@@ -57,6 +58,12 @@ struct CplusplusCompileOptions {
        declares what such a definition would have found).  NULL: that is
        an error on errfd */
     bool *boundary_missed;
+    /* with boundary, or NULL: the unit may not include the -include files
+       itself, and what it reaches and depends on of them is told
+       (frontend/cplusplus/prefix-fact.h).  The files it does not reach are no
+       dependencies of the compile */
+    cplusplus::PrefixFactTold prefix_fact;
+    void *prefix_fact_context;
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front
