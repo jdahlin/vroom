@@ -30,9 +30,9 @@ bool target_meets(const char *source)
     char *needs = directive_text(source, "cxx-run-requires");
     if (!needs)
         return true;
-    if (!strncmp(needs, "cpu=", 4))
-        return !strcmp(needs + 4, "x86_64");
-    return strcmp(needs, "os!=windows") != 0;
+    if (strstr(needs, "os!=windows"))
+        return false;
+    return strncmp(needs, "cpu=", 4) != 0 || strstr(needs, "cpu=x86_64");
 }
 
 struct Program {

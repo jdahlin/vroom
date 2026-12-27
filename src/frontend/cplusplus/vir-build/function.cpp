@@ -2134,18 +2134,63 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     OwnedArray<Field> fields;
     if (!fields_of(t, 0, fields))
         return false;
+    bool x87 = false;
     for (const Field &x : fields)
-        if (x.x87) {
-            /* (a class of the long double alone is a result in st(0): not
-               built) */
-            if (result && size <= 16)
-                return false;
-            Passing::Kind where = Passing::Kind::Memory;
+        x87 |= x.x87;
+    if (x87) {
+        Passing::Kind memory = Passing::Kind::Memory;
+        if (result)
+            memory = Passing::Kind::Result;
+        out.passing = {.kind = memory, .size = size, .align = align};
+        if (size > 16)
+            return true;
+        /* SysV 3.2.3, the classes of the two eightbytes merged member by
+           member: a long double's X87 and X87UP with INTEGER are INTEGER,
+           with SSE they are MEMORY */
+        enum class Eightbyte : uint8_t { None, X87, Integer, Sse, Memory };
+        std::array<Eightbyte, 2> classes = {Eightbyte::None, Eightbyte::None};
+        auto merge = [&](uint64_t i, Eightbyte with) {
+            Eightbyte &into = classes[i];
+            if (into == with || into == Eightbyte::Memory)
+                return;
+            if (into == Eightbyte::None)
+                into = with;
+            else if (into == Eightbyte::Integer || with == Eightbyte::Integer)
+                into = Eightbyte::Integer;
+            else
+                into = Eightbyte::Memory;
+        };
+        for (const Field &x : fields) {
+            if (x.x87) {
+                merge(0, Eightbyte::X87);
+                merge(1, Eightbyte::X87);
+                continue;
+            }
+            Eightbyte c = Eightbyte::Integer;
+            if (x.vector || x.half || ::codegen::gen::scalar_is_float(x.scalar))
+                c = Eightbyte::Sse;
+            merge(x.offset / 8, c);
+            if (x.vector == 16)
+                merge(1, c);
+        }
+        if (classes[0] == Eightbyte::X87 && classes[1] == Eightbyte::X87) {
+            /* an argument in memory, a result in st(0) */
             if (result)
-                where = Passing::Kind::Result;
-            out.passing = {.kind = where, .size = size, .align = align};
+                out.passing = passing_of(Wide::X87, true, true);
             return true;
         }
+        /* (an integer in the second eightbyte alone: not built as a
+           result, which clang returns in st(0)) */
+        if (classes[0] == Eightbyte::X87 && result)
+            return false;
+        /* /5(b): an X87UP not preceded by X87 is MEMORY */
+        if (classes[0] != Eightbyte::Integer ||
+            classes[1] != Eightbyte::Integer)
+            return true;
+        fields.clear();
+        fields.append({.offset = 0, .scalar = Scalar::I64});
+        fields.append({.offset = 8, .scalar = Scalar::I64});
+    }
     /* (quads and 16-byte vectors together: not homogeneous, not built) */
     bool quads = false, vectors = false;
     for (const Field &x : fields)

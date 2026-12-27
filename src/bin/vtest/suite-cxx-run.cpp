@@ -5,7 +5,8 @@
  *   cxx-run-flags: F...    flags for the compile (-std=c++17 replaces the default -std=c++20)
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
  *   cxx-run-units: FILE... other sources of the program, in units/
- *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
+ *                     both, with a comma between
  *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
@@ -190,12 +191,22 @@ void add_program(const Host &h, const Options &o, Collected *out,
         /* cpu=NAME: a program of one CPU's assembly, or layout */
         bool met = true;
         const char *why = "another CPU";
-        if (!strncmp(needs, "cpu=", 4))
-            met = !strcmp(needs + 4, h.cpu);
-        /* os!=NAME: a feature that target has no form of */
-        if (!strncmp(needs, "os!=", 4)) {
-            met = strcmp(needs + 4, h.os) != 0;
-            why = "a feature this OS's target lacks";
+        /* (a comma between two: both) */
+        for (char *need = needs; met && need;) {
+            char *next = strchr(need, ',');
+            if (next) {
+                *next++ = 0;
+                while (*next == ' ')
+                    next++;
+            }
+            if (!strncmp(need, "cpu=", 4))
+                met = !strcmp(need + 4, h.cpu);
+            /* os!=NAME: a feature that target has no form of */
+            if (!strncmp(need, "os!=", 4)) {
+                met = strcmp(need + 4, h.os) != 0;
+                why = "a feature this OS's target lacks";
+            }
+            need = next;
         }
         if (!met) {
             case_drop(out, name, why);
