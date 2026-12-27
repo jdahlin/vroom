@@ -6,6 +6,7 @@
 #include <array>
 #include <errno.h>
 #include <stdlib.h>
+#include "common/digest.h"
 #include "common/itanium-demangle.h"
 #include "ld/ld.h"
 #include "wasm-linker-internal.h"
@@ -21,6 +22,8 @@ static void report(Link *l, const char *kind, const char *format, va_list ap)
 {
     /* lld's: a message of several lines stands apart from its neighbours */
     bool multiline = strchr(format, '\n') != nullptr;
+    if (l->fatal)
+        return;
     if (l->reported && (multiline || l->last_multiline))
         fputc('\n', l->err);
     l->reported = true;
@@ -281,6 +284,11 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         inputs->push_back({.kind = InputKind::Library, .text = arg + 2});
         return true;
     }
+    if (arg[1] == 'u' && arg[2] && strncmp(arg, "-undefined", 10) != 0 &&
+        strncmp(arg, "-unresolved-symbols", 19) != 0) {
+        o->undefined.push_back(text_of(arg + 2));
+        return true;
+    }
     if (arg[1] == 'O' && arg[2] && !arg[3]) {
         o->optimize = static_cast<uint32_t>(arg[2] - '0');
         return true;
@@ -319,7 +327,7 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
     else if ((v = value_of(l, a, "u")) || (v = value_of(l, a, "undefined")))
         o->undefined.push_back(text_of(v));
     else if ((v = value_of(l, a, "export-if-defined")))
-        o->exports.push_back(text_of(v));
+        o->optional_exports.push_back(text_of(v));
     else if (flag_is(arg, "import-memory")) {
         o->import_memory = true;
     } else if (flag_is(arg, "export-memory")) {
@@ -336,7 +344,6 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         o->has_export_memory = true;
         o->memory_export_name = text_of(v);
     } else if ((v = value_of(l, a, "export"))) {
-        o->exports.push_back(text_of(v));
         o->required_exports.push_back(text_of(v));
     } else if ((v = value_of(l, a, "import-memory"))) {
         o->import_memory = true;
@@ -681,6 +688,66 @@ void inputs_add(Link *l, const common::vector<Loaded> &loaded)
     }
 }
 
+/* wasm-ld keeps the exported names in an llvm::StringSet and walks that: the
+   order its archive members are taken in, and so the order of the module's
+   functions, is the set's.  The same set is made here: 16 buckets at first,
+   doubled when three quarters full, the bucket from the low bits of XXH3-64,
+   quadratic probing. */
+void exports_order(Link *l)
+{
+    Options *o = &l->options;
+    common::vector<Text> names = {};
+    common::vector<uint32_t> hashes = {};
+    common::vector<uint32_t> table = {};
+    table.resize(16, none);
+    uint32_t optional = o->optional_exports.size();
+    uint32_t total = optional + o->required_exports.size();
+    for (uint32_t i = 0; i < total; i++) {
+        Text name = {};
+        if (i < optional)
+            name = o->optional_exports[i];
+        else
+            name = o->required_exports[i - optional];
+        auto hash = static_cast<uint32_t>(common::digest_xxh3(name.p, name.n));
+        uint32_t size = table.size();
+        uint32_t bucket = hash & (size - 1);
+        bool present = false;
+        for (uint32_t probe = 1; table[bucket] != none; probe++) {
+            if (hashes[table[bucket]] == hash &&
+                text_equal(names[table[bucket]], name)) {
+                present = true;
+                break;
+            }
+            bucket = (bucket + probe) & (size - 1);
+        }
+        if (present)
+            continue;
+        table[bucket] = names.size();
+        names.push_back(name);
+        hashes.push_back(hash);
+        if (names.size() * 4 <= size * 3)
+            continue;
+        common::vector<uint32_t> grown = {};
+        grown.resize(size * 2, none);
+        for (uint32_t k = 0; k < size; k++) {
+            if (table[k] == none)
+                continue;
+            uint32_t to = hashes[table[k]] & (size * 2 - 1);
+            for (uint32_t probe = 1; grown[to] != none; probe++)
+                to = (to + probe) & (size * 2 - 1);
+            grown[to] = table[k];
+        }
+        table.release();
+        table = grown;
+    }
+    for (uint32_t entry : table)
+        if (entry != none)
+            o->exports.push_back(names[entry]);
+    names.release();
+    hashes.release();
+    table.release();
+}
+
 /* wasm-ld's handleUndefined: a name the command line gives is used, and
    takes its archive member */
 uint32_t undefined_handle(Link *l, Text name)
@@ -723,6 +790,7 @@ void link_release(Link *l)
     Options *o = &l->options;
     o->exports.release();
     o->required_exports.release();
+    o->optional_exports.release();
     o->undefined.release();
     o->allow_undefined.release();
     o->features.release();
@@ -776,6 +844,7 @@ void known_reset(Known *k)
     k->init_memory = none;
     k->init_tls = none;
     k->apply_tls_relocs = none;
+    k->apply_global_tls_relocs = none;
     k->start_function = none;
     k->stack_pointer = none;
     k->tls_base = none;
@@ -800,6 +869,7 @@ void known_reset(Known *k)
 void link_steps(Link *l, const common::vector<Loaded> &loaded)
 {
     Options *o = &l->options;
+    exports_order(l);
     synthetic_symbols_create(l);
     inputs_add(l, loaded);
     if (l->errors)

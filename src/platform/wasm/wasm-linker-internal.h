@@ -307,6 +307,7 @@ struct Options {
     uint64_t initial_heap;
     uint64_t max_memory;
     common::vector<Text> exports; /* --export and --export-if-defined */
+    common::vector<Text> optional_exports; /* --export-if-defined */
     common::vector<Text> required_exports; /* --export */
     common::vector<Text> undefined;        /* -u */
     common::vector<Text> allow_undefined;  /* --allow-undefined-file */
@@ -323,6 +324,7 @@ struct Known {
     uint32_t init_memory;
     uint32_t init_tls;
     uint32_t apply_tls_relocs;
+    uint32_t apply_global_tls_relocs;
     uint32_t start_function;
     uint32_t stack_pointer;
     uint32_t tls_base;
@@ -350,6 +352,7 @@ struct Link {
     port::Dir directory;
     const char *program;
     uint32_t errors;
+    bool fatal; /* a fatal error was reported: the rest is silent */
     bool reported;
     bool last_multiline;
     uint32_t warnings;

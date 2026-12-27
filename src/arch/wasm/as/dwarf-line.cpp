@@ -53,7 +53,8 @@ struct Table {
 
 bool same(Name a, Name b)
 {
-    return a.length == b.length && !memcmp(a.text, b.text, a.length);
+    return a.length == b.length &&
+           (!a.length || !memcmp(a.text, b.text, a.length));
 }
 
 void put(Table *t, uint8_t byte)

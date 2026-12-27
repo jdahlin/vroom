@@ -398,12 +398,17 @@ void global_section_write(Link *l)
     }
     for (uint32_t id : l->got_symbols) {
         const Symbol &s = l->symbols[id];
+        bool tls = (s.flags & wasm::symbol_tls) != 0;
         put(&b, pointer);
-        put(&b, 0);
+        /* (a thread sets its own in __wasm_apply_global_tls_relocs) */
+        put(&b, static_cast<uint8_t>(tls && l->options.shared_memory &&
+                                     !s.is_stub));
         uint64_t value = 0;
         if (s.kind == wasm::SymbolKind::Function) {
             if (table_index_of(l, s) != none)
                 value = table_index_of(l, s);
+        } else if (symbol_is_defined(s) && tls && l->options.shared_memory) {
+            value = data_symbol_address(l, s);
         } else if (symbol_is_defined(s) && s.chunk != none) {
             /* (also of a TLS symbol: without threads there is one copy) */
             value = chunk_address(l, s.chunk, s.value);

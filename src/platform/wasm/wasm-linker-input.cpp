@@ -335,12 +335,20 @@ bool imports_read(Parse *p, const SectionRef &s)
             read_limits(&r, &flags, &minimum, &maximum);
             if (!r.ok)
                 break;
-            if ((flags & wasm::limits_is_64) && !p->l->options.is_64)
-                return fail(p, "must specify -mwasm64 to process wasm64 "
-                               "object files");
-            if (!(flags & wasm::limits_is_64) && p->l->options.is_64)
-                return fail(p, "wasm32 object file can't be linked in "
-                               "wasm64 mode");
+            /* (fatal in wasm-ld: nothing is reported after it) */
+            const bool is_64 = (flags & wasm::limits_is_64) != 0;
+            if (is_64 && !p->l->options.has_width) {
+                fail(p, "must specify -mwasm64 to process wasm64 "
+                        "object files");
+                p->l->fatal = true;
+                return false;
+            }
+            if (is_64 != p->l->options.is_64) {
+                fail(p, "wasm32 object file can't be linked in "
+                        "wasm64 mode");
+                p->l->fatal = true;
+                return false;
+            }
             break;
         }
         case wasm::external_global:

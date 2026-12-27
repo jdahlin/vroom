@@ -219,9 +219,10 @@ void weak_undefined_handle(Link *l)
     for (uint32_t i = 0; i < count; i++) {
         uint32_t id = l->symbol_order[i];
         Symbol s = l->symbols[id];
-        if (!symbol_is_undefined(s) || !symbol_is_weak(s) ||
-            !s.used_in_object || s.kind != wasm::SymbolKind::Function ||
-            s.signature == none)
+        /* (also one an archive could define: a weak reference takes no
+           member) */
+        if (symbol_is_defined(s) || !symbol_is_weak(s) || !s.used_in_object ||
+            s.kind != wasm::SymbolKind::Function || s.signature == none)
             continue;
         Text shown = symbol_display(l, s.name);
         Text debug_name =
@@ -236,6 +237,7 @@ void weak_undefined_handle(Link *l)
         to->is_stub = true;
         to->has_import_name = false;
         to->has_import_module = false;
+        to->lazy_file = none;
     }
 }
 
@@ -511,14 +513,15 @@ Text output_segment_name(Link *l, const Chunk &c)
     return c.name;
 }
 
+/* wasm-ld 24's order (23 had thread-local data after .data) */
 int segment_rank(Text name)
 {
     if (text_starts_with(name, ".tdata"))
-        return 2;
-    if (text_starts_with(name, ".rodata"))
         return 0;
-    if (text_starts_with(name, ".data"))
+    if (text_starts_with(name, ".rodata"))
         return 1;
+    if (text_starts_with(name, ".data"))
+        return 2;
     if (text_starts_with(name, ".bss"))
         return 4;
     return 3;
@@ -708,7 +711,8 @@ void output_segments_create(Link *l)
             s->chunks.push_back(chunk);
         }
     }
-    /* read-only data, data, the rest, then what needs no bytes */
+    /* thread-local data, read-only data, data, the rest, then what needs
+       no bytes */
     std::sort(l->segments.begin(), l->segments.end(),
               [](const OutputSegment &a, const OutputSegment &b) {
                   int ra = segment_rank(a.name);
@@ -1158,12 +1162,6 @@ void chunk_scan(Link *l, uint32_t chunk)
         case wasm::Reloc::GlobalIndexLeb:
         case wasm::Reloc::GlobalIndexI32:
             /* the address of data or of a function, held in a global */
-            if (s->kind == wasm::SymbolKind::Data &&
-                (s->flags & wasm::symbol_tls) && l->options.shared_memory)
-                error(l,
-                      "%s: the address of a thread-local symbol through "
-                      "the GOT is not supported: %.*s",
-                      file_name(l, c.file), text_length(s->name), s->name.p);
             if (s->kind != wasm::SymbolKind::Global && s->got_index == none) {
                 s->got_index = 0;
                 l->got_symbols.push_back(id);
@@ -1279,13 +1277,37 @@ void synthetic_init_functions_create(Link *l)
     }
     if (!l->options.shared_memory)
         return;
+    /* a thread's copies of the addresses of its thread-local data */
+    bool tls_globals = false;
+    for (uint32_t id : l->got_symbols)
+        tls_globals = tls_globals || (l->symbols[id].flags & wasm::symbol_tls);
+    if (tls_globals) {
+        k->apply_global_tls_relocs =
+            synthetic_function_add(l, "__wasm_apply_global_tls_relocs",
+                                   wasm::symbol_hidden, null_signature(l));
+        symbol_mark_live(l, k->apply_global_tls_relocs);
+        symbol_mark_live(l, k->tls_base);
+    }
     bool tls_relocations = false;
     for (const OutputSegment &s : l->segments) {
         if (!s.tls)
             continue;
-        for (uint32_t chunk : s.chunks)
-            tls_relocations =
-                tls_relocations || l->chunks[chunk].relocation_count;
+        for (uint32_t chunk : s.chunks) {
+            Chunk c = l->chunks[chunk];
+            tls_relocations = tls_relocations || c.relocation_count;
+            /* (wasm-ld stores such an address when the thread starts) */
+            for (uint32_t i = 0; c.file != none && i < c.relocation_count;
+                 i++) {
+                const Relocation &reloc = l->relocations[c.relocations + i];
+                if (reloc.type != wasm::Reloc::TypeIndexLeb &&
+                    l->symbols[l->files[c.file].symbols[reloc.index]]
+                            .got_index != none)
+                    error(l,
+                          "%s: thread-local data that holds the address of "
+                          "a symbol reached through the GOT is not supported",
+                          file_name(l, c.file));
+            }
+        }
     }
     if (tls_relocations) {
         k->apply_tls_relocs =
@@ -1662,8 +1684,41 @@ void init_tls_function_write(Link *l)
         put(b, wasm::op_call);
         put_uleb(b, function_index_of(l, l->symbols[k->apply_tls_relocs]));
     }
+    if (k->apply_global_tls_relocs != none) {
+        put(b, wasm::op_call);
+        put_uleb(b,
+                 function_index_of(l, l->symbols[k->apply_global_tls_relocs]));
+    }
     put(b, wasm::op_end);
     function_body_set(l, l->symbols[k->init_tls].chunk, body);
+    common::buffer_release(&body);
+}
+
+/* each GOT global of a thread-local symbol: __tls_base + its offset */
+void apply_global_tls_relocs_function_write(Link *l)
+{
+    Known *k = &l->known;
+    if (k->apply_global_tls_relocs == none)
+        return;
+    common::Buffer body = {};
+    common::Buffer *b = &body;
+    put_uleb(b, 0);
+    for (uint32_t id : l->got_symbols) {
+        const Symbol &s = l->symbols[id];
+        if (!(s.flags & wasm::symbol_tls) || !symbol_is_defined(s))
+            continue;
+        put(b, wasm::op_global_get);
+        put_uleb(b, global_index_of(l, k->tls_base));
+        put_pointer_const(l, b, data_symbol_address(l, s));
+        if (l->options.is_64)
+            put(b, 0x7c); /* i64.add */
+        else
+            put(b, 0x6a); /* i32.add */
+        put(b, wasm::op_global_set);
+        put_uleb(b, s.got_index);
+    }
+    put(b, wasm::op_end);
+    function_body_set(l, l->symbols[k->apply_global_tls_relocs].chunk, body);
     common::buffer_release(&body);
 }
 
@@ -1930,6 +1985,7 @@ void layout_run(Link *l)
     init_memory_function_write(l);
     call_ctors_function_write(l);
     command_export_wrappers_create(l);
+    apply_global_tls_relocs_function_write(l);
     apply_tls_relocs_function_write(l);
     init_tls_function_write(l);
     types_calculate(l);
