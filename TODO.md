@@ -30,6 +30,11 @@ The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
   spilled round the eight-digit steps, the parsed-number struct passed through memory, `from_chars` left a call.
   *Validate:* the port `fast-float`'s benchmark, instructions a float.
 
+- [ ] **Run time left against GCC in these libraries**: simdjson's on-demand parsing 1.9 to 2.1 times, its DOM parsing 1.4
+  to 1.6, ada's `url` 1.5, CRoaring 1.23 (geometric mean; `cardinality64` and `and_cardinality` over 2), EWAHBoolArray
+  1.24, FastPFOR 1.3 over its whole program.  Not profiled yet.
+  *Validate:* the libraries' own benchmarks, GCC and v++ side by side.
+
 ## Left by Blink's unit tests (2026-12-27)
 
 From the review of that change (#1734); clang 23 accepts or prints what is said here.
