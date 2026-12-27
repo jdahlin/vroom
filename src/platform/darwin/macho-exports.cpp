@@ -31,14 +31,13 @@ struct Node {
 void uleb_append(common::Buffer *out, uint64_t value)
 {
     std::array<uint8_t, 10> bytes{};
-    size_t n =
-        static_cast<size_t>(common::leb128_unsigned_store(bytes.data(), value));
+    size_t n = common::leb128_unsigned_store(bytes.data(), value);
     common::buffer_append(out, bytes.data(), n);
 }
 
 size_t uleb_length(uint64_t value)
 {
-    return static_cast<size_t>(common::leb128_unsigned_length(value));
+    return common::leb128_unsigned_length(value);
 }
 
 class Trie

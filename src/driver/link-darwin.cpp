@@ -268,6 +268,9 @@ int DarwinLink::inputs_add()
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         bool has_next = i + 1 < argc;
+        bool is_option = a[0] == '-' && a[1];
+        /* an object, an archive or a dynamic library */
+        bool is_linked = !is_option && !language && !driver::link_is_source(a);
 
         if (!strncmp(a, "-x", 2)) {
             language = a + 2;
@@ -291,17 +294,15 @@ int DarwinLink::inputs_add()
         } else if (!strcmp(a, "-bundle") || !strcmp(a, "-r") ||
                    !strcmp(a, "-dead_strip") ||
                    !strcmp(a, "-headerpad_max_install_names") ||
-                   names_library(a)) {
+                   names_library(a) || is_linked) {
             append(line, a);
         } else if (is_linker_option(a)) {
             append(line, a);
             if (has_next)
                 append(line, argv[++i]);
-        } else if (a[0] == '-' && a[1]) {
+        } else if (is_option) {
             if (driver::option_takes_value(a))
                 i++;
-        } else if (!language && !driver::link_is_source(a)) {
-            append(line, a); /* an object, an archive or a dynamic library */
         } else if (int status = source_compile(a, language)) {
             return status;
         }

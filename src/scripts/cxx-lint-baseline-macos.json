@@ -1,6 +1,5 @@
 {
  "bugprone-branch-clone": {
-  "src/driver/link-darwin.cpp": 1,
   "src/vir/edit.cpp": 1
  },
  "cppcoreguidelines-init-variables": {

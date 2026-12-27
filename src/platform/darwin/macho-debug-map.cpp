@@ -35,8 +35,8 @@ struct Reader {
     }
     uint64_t uleb()
     {
-        const auto *from =
-            reinterpret_cast<const uint8_t *>(bytes.data()); // bytes of a file
+        const auto *from = static_cast<const uint8_t *>(
+            static_cast<const void *>(bytes.data()));
         const uint8_t *p = from + at;
         uint64_t value = 0;
         ok = ok && at <= bytes.size() &&
