@@ -215,6 +215,8 @@ struct Pass {
             switch (op) {
             case vir::Op::Add:
             case vir::Op::Sub:
+            case vir::Op::Neg:
+            case vir::Op::Not:
             case vir::Op::And:
             case vir::Op::Or:
             case vir::Op::Xor:
@@ -361,6 +363,7 @@ struct Pass {
         switch (in->op) {
         case vir::Op::Add:
         case vir::Op::Sub:
+        case vir::Op::Neg:
         case vir::Op::Shl:
             in->flags &= static_cast<uint16_t>(
                 ~(vir::VirInsnFlagNsw | vir::VirInsnFlagNuw));

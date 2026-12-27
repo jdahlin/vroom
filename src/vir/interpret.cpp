@@ -1092,6 +1092,16 @@ F math_value(vir::MathFunction::Operation operation, F x, F y)
 }
 Value math_result(const vir::MathFunction &m, Value x, Value y)
 {
+    if (m.type == vir::Type::I64) {
+        uint64_t number = x.lo, sign = x.lo >> 63;
+        if (m.operation == vir::MathFunction::Operation::MagnitudeOfInt)
+            number = static_cast<uint32_t>(x.lo), sign = number >> 31;
+        if (sign)
+            number = 0 - number;
+        if (m.operation == vir::MathFunction::Operation::MagnitudeOfInt)
+            number = static_cast<uint32_t>(number);
+        return {.lo = number};
+    }
     if (m.type == vir::Type::F32)
         return {.lo = from_f32(
                     math_value(m.operation, as_f32(x.lo), as_f32(y.lo)))};

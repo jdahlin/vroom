@@ -1,5 +1,5 @@
 /*
- * math-calls: calls of the C library's sqrt, fmin, fmax and fabs are computed in place.
+ * math-calls: calls of the C library's sqrt, fmin, fmax, fabs and abs are computed in place.
  *
  *     v1:f32 = call @sqrtf(v0)           v2:i32 = fcmp.oge v0, 0
  *                                =>      brif v2, b1, b2 likely
@@ -13,6 +13,11 @@
  * A negative argument of sqrt sets errno (C11 7.12.7.5), so the call stays for it (and a NaN), on a cold path;
  * with -fno-math-errno there is only the instruction, and at -O0 only the call, as clang.  A NaN
  * argument of fmin and fmax gives the other one (C11 F.10.9.2).
+ *
+ *     v1:i64 = call @labs(v0)      =>  v2:i64 = sub 0, v0;  v3:i32 = icmp.slt v0, 0
+ *                                      v1:i64 = select v3, v2, v0
+ *
+ * (The C front end makes that itself; the C++ one leaves __builtin_abs and std::abs calls.)
  *
  * The callee is the library's by the compiler's answer (SimplifyHost: a sqrt not defined here, not
  * -fno-builtin), in virtest by its name.  An invoke is left alone: these throw nothing, and a call
@@ -73,10 +78,26 @@ constexpr auto math_functions =
                                        .function = vir::LibraryFunction::Fabsf,
                                        .operation = Operation::Magnitude,
                                        .type = vir::Type::F32,
+                                       .arguments = 1},
+                                      {.name = "abs",
+                                       .function = vir::LibraryFunction::Abs,
+                                       .operation = Operation::MagnitudeOfInt,
+                                       .type = vir::Type::I64,
+                                       .arguments = 1},
+                                      {.name = "labs",
+                                       .function = vir::LibraryFunction::Labs,
+                                       .operation = Operation::MagnitudeOfLong,
+                                       .type = vir::Type::I64,
+                                       .arguments = 1},
+                                      {.name = "llabs",
+                                       .function = vir::LibraryFunction::Llabs,
+                                       .operation = Operation::MagnitudeOfLong,
+                                       .type = vir::Type::I64,
                                        .arguments = 1}});
 
 /* fcmp's conditions */
 constexpr uint16_t UNE = 1, OLT = 2, OGT = 4, OGE = 5;
+constexpr uint16_t SLT = 2; /* icmp's */
 
 struct Rewriter {
     vir::Editor *ed = nullptr;
@@ -95,6 +116,7 @@ struct Rewriter {
              vir::extra_add(ed->f, &value, 1), at);
     }
     void square_root(uint32_t call, uint32_t x) const;
+    void integer_magnitude(uint32_t call, uint32_t x, vir::Type type) const;
     void rewrite(uint32_t call, Operation operation) const;
 };
 
@@ -120,6 +142,23 @@ void Rewriter::square_root(uint32_t call, uint32_t x) const
     ed->replace(call, insn(vir::Op::Bparam, type, 0, 0, 0, 0, call));
 }
 
+/* the smallest number wraps, whose magnitude is undefined */
+void Rewriter::integer_magnitude(uint32_t call, uint32_t x,
+                                 vir::Type type) const
+{
+    if (type == vir::Type::I32)
+        x = insn(vir::Op::Trunc, type, 0, x, 0, 0, call);
+    const uint32_t zero = insn(vir::Op::Iconst, type, 0, 0, 0, 0, call);
+    const uint32_t negated = insn(vir::Op::Sub, type, 0, zero, x, 0, call);
+    const uint32_t is_negative =
+        insn(vir::Op::Icmp, vir::Type::I32, SLT, x, zero, 0, call);
+    uint32_t result =
+        insn(vir::Op::Select, type, 0, is_negative, negated, x, call);
+    if (type == vir::Type::I32)
+        result = insn(vir::Op::Ext, vir::Type::I64, 2, result, 0, 0, call);
+    ed->replace(call, result);
+}
+
 void Rewriter::rewrite(uint32_t call, Operation operation) const
 {
     const vir::Insn in = ed->f->insns[call];
@@ -130,6 +169,14 @@ void Rewriter::rewrite(uint32_t call, Operation operation) const
     }
     if (operation == Operation::Magnitude) {
         ed->replace(call, insn(vir::Op::Fabs, in.type, 0, x, 0, 0, call));
+        return;
+    }
+    if (operation == Operation::MagnitudeOfInt ||
+        operation == Operation::MagnitudeOfLong) {
+        vir::Type type = vir::Type::I64;
+        if (operation == Operation::MagnitudeOfInt)
+            type = vir::Type::I32;
+        integer_magnitude(call, x, type);
         return;
     }
     const uint32_t y = ed->resolve(ed->f->extra[in.c + 2]);
@@ -194,7 +241,17 @@ bool math_call_fits(const vir::Function *f, const vir::Insn &call,
     for (uint32_t i = 1; i <= m.arguments; i++)
         if (f->insns[f->extra[call.c + i]].type != m.type)
             return false;
-    return true;
+    if (m.type != vir::Type::I64)
+        return true;
+    /* an int's magnitude is an int, a long's of 8 bytes (4 on Windows, where labs stays a call);
+       the signature gives a size of at most 4 bytes */
+    const bool is_int =
+        m.operation == vir::MathFunction::Operation::MagnitudeOfInt;
+    const uint32_t result = VIR_GROUP_SIZE(f->extra[call.b + 2]),
+                   argument = VIR_GROUP_SIZE(f->extra[call.b + 4]);
+    if (is_int)
+        return result == 4 && argument == 4;
+    return (!result || result > 4) && (!argument || argument > 4);
 }
 
 bool math_calls_run(vir::Function *f, vir::PassContext *ctx)

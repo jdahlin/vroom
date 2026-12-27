@@ -87,10 +87,11 @@ every round and stay scalar; v++ uses the `restrict` of the local pointer.
 
 Most of it is for every x86-64 CPU, and the first four are the vectorizer's.
 
-1. **Reductions other than a sum**: smallest and largest, and, or, xor (`max_red`, `or_red`, `xor_red`): scalar today,
-   4 to 7 times behind at `-march=x86-64`.
-2. **Sums wider than their elements**: 64-bit sums, `long += int`, `int += byte`, `psadbw` for the absolute
-   differences of bytes (`sum_i64`, `sum_widen`, `sum_u8`, `sad_u8`): 2 to 16 times.
+1. ~~Reductions other than a sum~~ and
+2. ~~sums wider than their elements~~: done, see below.  Left of them: the largest of 8-byte integers (no
+   8-byte lane compare before SSE4.2), sums of signed bytes and of products of bytes (`pmaddwd`), and on arm64
+   the largest and smallest (if-conversion keeps their branch there, so the vectorizer sees no select) and
+   byte sums into 64 bits.
 3. **256-bit vectors** with AVX2, and 512-bit where the CPU has whole 512-bit units (a property of the tuning
    table): the vectorizer makes 128-bit ones only.  2 to 4 times on what is vectorized already.
 4. **Lane forms** of `(double)i`, of a division by a constant, of shifts by a variable (AVX2) and of popcount,
@@ -103,6 +104,33 @@ Most of it is for every x86-64 CPU, and the first four are the vectorizer's.
 10. **Idioms**: the loop that counts ones as `popcnt` (`popcnt_loop`), a sum of a line as its formula (`tri`).
 11. **A sum kept in memory**: one into a member of the returned struct is a store each round, and the loop
     stays scalar.
+
+### Reductions on lanes, before and after
+
+Cycles an element, the least of three runs on the Ryzen 7 9700X.  The table above has the numbers before.
+
+| Kernel | before | x86-64 | clang | gcc | x86-64-v2 | znver5 | clang, znver5 |
+|---|---|---|---|---|---|---|---|
+| `max_red` | 5.02 | 0.84 | 0.76 | 3.02 | 0.17 | 0.26 | 0.06 |
+| `or_red` | 1.02 | 0.25 | 0.24 | 1.02 | 0.23 | 0.16 | 0.06 |
+| `xor_red` | 1.02 | 0.25 | 0.25 | 1.02 | 0.24 | 0.17 | 0.06 |
+| `sum_i64` | 1.02 | 0.50 | 0.50 | 1.08 | 0.29 | 0.30 | 0.09 |
+| `sum_widen` | 1.02 | 0.52 | 0.54 | 1.06 | 0.52 | 0.42 | 0.11 |
+| `sum_u8` | 1.02 | 0.08 | 0.27 | 0.26 | 0.08 | 0.08 | 0.07 |
+| `sad_u8` | 2.02 | 0.09 | 0.28 | 0.13 | 0.09 | 0.09 | 0.09 |
+
+At `-march=x86-64` they are level with clang or ahead; what is left at znver5 is the width of the vectors (item 3).
+
+Four other things kept such loops scalar or slow, and are fixed with them:
+
+- The lanes took their width from the loop's first load.  Where that is the bound, an `int` read again
+  each round from an object, a sum of 8-byte elements stayed scalar.  A load whose address does not vary no
+  longer counts.
+- `abs`, `labs` and `llabs` were calls in C++ (`std::abs` of an integer too), and a call keeps a loop
+  scalar.  `math-calls` computes them.
+- `x < 0 ? -x : x` stayed a branch in C, whose front end writes `neg`: if-conversion knew `sub` only.
+- The largest of 8-byte integers was taken as an ordered reduction, each lane taken out and compared:
+  3.4 cycles an element for the scalar loop's 2.0.  It is left scalar.
 
 LLVM's x86 back end also has passes for what these kernels do not reach: a load that would wait for a wider
 store (`X86AvoidStoreForwardingBlocks`), the domain of a vector instruction (`ExecutionDomainFix`),
