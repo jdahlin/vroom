@@ -224,10 +224,19 @@ const char *SemanticAnalysis::unknown_scope_subclause(EntityIndex s) const
     return "namespace.udir";
 }
 
-/* the functions of e's overload chain are declared after the template
-   being instantiated */
+/* e is declared after the template being instantiated: every function of its
+   overload chain, or the namespace, class, variable, ... it is
+   ([temp.res]/10: the definition's lookup finds no such name; a class first
+   named by an elaborated-type-specifier is declared there) */
 bool SemanticAnalysis::all_past_horizon(EntityIndex e) const
 {
+    if (entity_table[e].kind != Entity::Kind::Function) {
+        if (!lookup_horizon || declaring_token(e) <= lookup_horizon)
+            return false;
+        return entity_table[e].kind != Entity::Kind::ClassType ||
+               !named_by_elaborated_specifier(entity_table[e].name,
+                                              lookup_horizon);
+    }
     for (EntityIndex o : overloads_of(e)) {
         uint32_t d = entity_table[o].first_declaration;
         if (entity_table[o].kind != Entity::Kind::Function || !d ||
@@ -237,14 +246,17 @@ bool SemanticAnalysis::all_past_horizon(EntityIndex e) const
     return true;
 }
 
-/* the first token of e's first declaration (an alias template's name is
-   held by an entity that has its template's alone); 0 if neither */
+/* the first token of e's first declaration (a class, alias or variable
+   template's name is held by an entity that has its template's alone); 0 if
+   neither */
 TokenIndex SemanticAnalysis::declaring_token(EntityIndex e) const
 {
     if (uint32_t d = entity_table[e].first_declaration)
         return entity_table.declaration(d).node.first_token();
-    if (TemplateRef a = alias_template_of(e))
-        return function_templates[a].declaration.first_token();
+    for (TemplateRef t :
+         {alias_template_of(e), class_template_of(e), variable_template_of(e)})
+        if (t)
+            return function_templates[t].declaration.first_token();
     return 0;
 }
 

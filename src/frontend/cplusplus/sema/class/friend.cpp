@@ -760,10 +760,11 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
             return not_supported_because(
                 n, "class.friend",
                 "a friend function definition of an unhandled form");
-        if (!body.defaulted() && !body.plain())
+        if (!body.defaulted() && !body.plain() && !body.deleted())
             return not_supported_because(
                 n, "dcl.fct.def.general",
-                "a friend function body that is neither plain nor defaulted");
+                "a friend function body that is neither plain, defaulted nor "
+                "deleted");
         /* /6: "if and only if the class is a non-local class" */
         if (local)
             return ill_formed(n,
@@ -1233,7 +1234,19 @@ AnalysisResult SemanticAnalysis::befriend_function(
     EntityIndex c, SyntaxRef n, EntityIndex f, const Specified &s,
     const DeclaratorMeaning &m, bool defines, OwnedArray<SyntaxRef> &bodies)
 {
-    if (defines) {
+    /* [dcl.fct.def.delete]/1: "= delete ;" is a definition without a body to
+       analyse */
+    bool deleted = defines && n.function_definition().function_body().deleted();
+    if (deleted) {
+        /* [dcl.fct.def.delete]/4: the first declaration of the function */
+        if (entity_table[f].first_declaration)
+            return ill_formed(n,
+                              "a deleted definition of a function shall be the "
+                              "first declaration of the function",
+                              "dcl.fct.def.delete");
+        entity_table[f].deleted = true;
+        entity_table[f].inline_ = true;
+    } else if (defines) {
         /* [basic.def.odr]/1: one definition */
         /* [temp.inst]/1 with [basic.def.odr]/1: the same definition
            instantiated in another specialization of its class template
