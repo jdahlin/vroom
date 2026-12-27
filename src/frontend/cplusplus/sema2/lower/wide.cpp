@@ -508,6 +508,10 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     case ExpressionKind::SizeOf:
         store_wide_constant(at, e.value(), e.type(), b);
         return true;
+    /* [expr.const]/13: an immediate invocation's value */
+    case ExpressionKind::Constant:
+        store_wide_constant(at, e.constant(), e.type(), b);
+        return true;
     case ExpressionKind::VectorOperation:
         if (kind == WideKind::X87)
             return VectorLowering(*this, b).x87_scalar(e, at);
