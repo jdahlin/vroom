@@ -58,6 +58,19 @@ class AssociatedScopes
     IndexSet<ScopeIndex> known;
 };
 
+/* ... those of them that no base class is needed for */
+class DirectScopes
+{
+  public:
+    bool add(Scope scope)
+    {
+        return known.insert(scope.index());
+    }
+
+  private:
+    IndexSet<ScopeIndex> known;
+};
+
 class NameLookup
 {
   public:
@@ -120,7 +133,8 @@ class NameLookup
        associated namespaces `set`, with the inline namespaces around and
        in it, transitively (each one added is an associated namespace the
        rule applies to in turn) */
-    static void associated_namespace(Scope region, AssociatedScopes &set);
+    template <typename Scopes>
+    static void associated_namespace(Scope region, Scopes &set);
     /* two declarations of one entity: a C language linkage function's or
        variable's in two namespaces ([dcl.link]/6), two typedef-names of
        one type */
@@ -193,5 +207,19 @@ class NameLookup
     Optional<DeclarationIndex> horizon;
     bool members_ignored = false;
 };
+
+template <typename Scopes>
+void NameLookup::associated_namespace(Scope region, Scopes &set)
+{
+    if (!set.add(region))
+        return;
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        associated_namespace(inner->members(), set);
+    if (auto owner = region.owner())
+        if (auto namespace_ = owner->as_namespace();
+            namespace_ && namespace_->is_inline())
+            associated_namespace(*region.enclosing(), set);
+}
 
 } // namespace cplusplus::sema2

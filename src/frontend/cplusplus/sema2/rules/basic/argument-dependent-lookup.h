@@ -47,11 +47,16 @@ class ArgumentDependentLookup
        several associated classes, one brought by a using-declaration */
     bool found_before(Declaration d);
     bool met_before(Declaration d);
+    void found_in(Scope region);
 
     Context &context;
     Name name;
     LookupResult unqualified;
     AssociatedScopes namespaces;
+    /* when the compile is watched: those of `namespaces` that no base class
+       is needed for, and the classes whose bases gave the others */
+    DirectScopes direct;
+    OwnedArray<Class> derived;
     /* the classes associated with their bases, the specializations with
        their template arguments, and the function types with theirs */
     IndexSet<DeclarationIndex> with_bases;

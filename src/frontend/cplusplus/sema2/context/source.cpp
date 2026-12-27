@@ -73,10 +73,17 @@ Optional<const char *> SourceReader::prefix_file(TokenIndex at) const
                                           severities->location_base);
 }
 
-uint64_t SourceReader::prefix_order(TokenIndex at) const
+uint64_t SourceReader::prefix_section(TokenIndex at) const
 {
-    return severities->files->prefix_order(tokens.location(at) +
-                                           severities->location_base);
+    if (!severities || !severities->files)
+        return UINT64_MAX;
+    return severities->files->prefix_section(tokens.location(at) +
+                                             severities->location_base);
+}
+
+uint64_t SourceReader::prefix_order(uint64_t section) const
+{
+    return severities->files->prefix_order(section);
 }
 
 bool SourceReader::in_system_macro(Location at) const

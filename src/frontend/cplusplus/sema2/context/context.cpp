@@ -280,9 +280,14 @@ const char *Context::WatchedText::file(uint32_t token) const
     return {};
 }
 
-uint64_t Context::WatchedText::reached(uint32_t token) const
+uint64_t Context::WatchedText::section(uint32_t token) const
 {
-    return context.prefix_order(TokenIndex(token));
+    return context.prefix_section(TokenIndex(token));
+}
+
+uint64_t Context::WatchedText::reached(uint64_t section) const
+{
+    return context.prefix_order(section);
 }
 
 /* the declaration in the text that `d` is made of */

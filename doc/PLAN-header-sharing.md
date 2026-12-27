@@ -562,10 +562,22 @@ Stockfish shares more since; how much of it each of the two gives was not measur
 |---|---|---|
 | Stockfish, chosen, 23 compiles | 73.0 G, 5 shared | **65.0 G**, 10 shared |
 | Stockfish, a file given by hand | 61.4 G, 11 shared | **52.5 G**, 16 shared |
-| Skia, chosen, 551 compiles | **440.8 G**, 470 shared | 491.9 G, 458 shared |
+| Skia, chosen, 551 compiles | 440.8 G, 470 shared | **437.7 G**, 474 shared |
 
-Objects and depfiles are still those of the build without a file, all of them.  Skia pays
-12 % more: 12 compiles fewer share, and the questions are kept and checked (not split).
+Objects and depfiles are still those of the build without a file, all of them.  At first
+Skia paid 12 % for the check (491.9 G, 458 shared), about half in each of two things:
+
+- *Compiles that no longer shared.*  12 of the 14 missed on one line of a header, `*e` of a
+  `unique_ptr<Expression>`: argument-dependent lookup asked for the bases of a class the
+  unit only declares.  It is asked now when something is found through a base
+  (`ArgumentDependentLookup::found_in`; tests `leaning-through-base`, `leaning-no-base`).
+- *Finding the file of a token*, three times per question in each child.  The server finds
+  the stretch of a file each token is in once (`PrefixText::section`); a child asks only
+  when the unit reached it.
+
+Page faults showed two more, now gone: a child that ended by `exit` freed the server's
+tables, and what the server freed before the fork was where each child allocated, a page
+copied for each.  Skia's CPU time is 44.6-44.9 s, 42.4-44.1 s before the check.
 
 Not covered: two files with the same declare-once group, one inside a namespace.
 

@@ -42,8 +42,11 @@ struct PrefixText {
     /* the -include file, or file it includes, that has the token; null: the
        unit's own text, or no file */
     virtual const char *file(uint32_t token) const = 0;
-    /* of such a token: where the unit reaches it (pp::prefix_order_at) */
-    virtual uint64_t reached(uint32_t token) const = 0;
+    /* which stretch of such a file the token is in (pp::prefix_section_at),
+       the same throughout the compile; UINT64_MAX: in none */
+    virtual uint64_t section(uint32_t token) const = 0;
+    /* where the unit reaches a section (pp::prefix_order) */
+    virtual uint64_t reached(uint64_t section) const = 0;
 };
 
 /* told of a compile whose unit may not include its -include files itself.

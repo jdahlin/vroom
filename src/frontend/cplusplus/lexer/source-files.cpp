@@ -455,9 +455,16 @@ Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
     return path;
 }
 
-uint64_t SourceFiles::prefix_order(SourceLocation location) const
+uint64_t SourceFiles::prefix_section(SourceLocation location) const
 {
-    return pp::prefix_order_at(&*c_preprocessor, c_location(location));
+    if (!c_preprocessor)
+        return UINT64_MAX;
+    return pp::prefix_section_at(&*c_preprocessor, c_location(location));
+}
+
+uint64_t SourceFiles::prefix_order(uint64_t section) const
+{
+    return pp::prefix_order(&*c_preprocessor, section);
 }
 
 bool SourceFiles::in_system_header(SourceLocation location) const

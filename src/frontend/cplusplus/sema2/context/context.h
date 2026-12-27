@@ -913,7 +913,8 @@ class Context : public Diagnostics
         {
         }
         const char *file(uint32_t token) const override;
-        uint64_t reached(uint32_t token) const override;
+        uint64_t section(uint32_t token) const override;
+        uint64_t reached(uint64_t section) const override;
         const Context &context;
     };
     const WatchedText watched_text{*this};

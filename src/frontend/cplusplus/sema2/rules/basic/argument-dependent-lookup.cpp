@@ -161,7 +161,16 @@ void ArgumentDependentLookup::associate_class(Class c, bool base)
         return;
     }
     namespaces.add(c.members());
-    for (BaseClass of : c.bases())
+    if (context.watch() && !base)
+        direct.add(c.members());
+    /* (a unit that does not define the class has it without bases: that
+       tells only when something is found through one, see next) */
+    context.aside(true);
+    BaseList bases = c.bases();
+    context.aside(false);
+    if (context.watch() && bases.begin() != bases.end())
+        derived.append(c);
+    for (BaseClass of : bases)
         associate_class(of.base, true);
     associate_namespace_of(c, base);
 }
@@ -174,11 +183,16 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity,
 {
     Scope region = entity.scope();
     if (auto owner = region.owner(); owner && !base)
-        if (auto member_of = owner->as_class())
+        if (auto member_of = owner->as_class()) {
             namespaces.add(member_of->members());
+            if (context.watch())
+                direct.add(member_of->members());
+        }
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
+    if (context.watch() && !base)
+        NameLookup::associated_namespace(region, direct);
 }
 
 /* [basic.lookup.argdep]/2: a class template specialization's associated
@@ -207,6 +221,8 @@ void ArgumentDependentLookup::associate_arguments(Specialization list)
             while (region.kind() != ScopeKind::Namespace)
                 region = *region.enclosing();
             NameLookup::associated_namespace(region, namespaces);
+            if (context.watch())
+                NameLookup::associated_namespace(region, direct);
         }
     }
 }
@@ -237,6 +253,16 @@ bool ArgumentDependentLookup::found_before(Declaration d)
     return met_before(d);
 }
 
+/* the next declaration is found in `region`: perhaps only because these
+   classes are defined */
+void ArgumentDependentLookup::found_in(Scope region)
+{
+    if (derived.empty() || !direct.add(region))
+        return;
+    for (Class c : derived)
+        (void)c.bases();
+}
+
 Optional<Declaration> ArgumentDependentLookup::next()
 {
     for (;;) {
@@ -249,6 +275,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
             if (auto hidden = context.next_hidden_friend(name, friend_at)) {
                 if (found_before(Declaration(*hidden)))
                     continue;
+                found_in(befriending->members());
                 return Declaration(*hidden);
             }
             befriending = none_value;
@@ -280,8 +307,10 @@ Optional<Declaration> ArgumentDependentLookup::next()
         if (auto limit = context.namespace_limit(none_value);
             limit && !d.index().precedes(*limit))
             continue;
-        if ((d.as_function() || d.as_template()) && !found_before(d))
+        if ((d.as_function() || d.as_template()) && !found_before(d)) {
+            found_in(namespaces[searched - 1]);
             return d;
+        }
     }
 }
 

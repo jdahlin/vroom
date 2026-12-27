@@ -1328,8 +1328,10 @@ bool location_is_hidden(const pp::Context *p, uint32_t loc)
     return e && e->hidden;
 }
 
-uint64_t prefix_order_at(const pp::Context *p, uint32_t loc)
+uint64_t prefix_section_at(const pp::Context *p, uint32_t loc)
 {
+    if (!pp::prefix_hides(p))
+        return UINT64_MAX;
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
     if (!e || !e->prefix_file)
@@ -1340,7 +1342,14 @@ uint64_t prefix_order_at(const pp::Context *p, uint32_t loc)
     for (uint32_t k = file.includes; k && s->links[k - 1].at > loc;
          k = s->links[k - 1].next)
         step--;
-    uint32_t order = s->orders[file.orders + step];
+    return uint64_t{e->prefix_file - 1} << 32 | step;
+}
+
+uint64_t prefix_order(const pp::Context *p, uint64_t section)
+{
+    const pp::PrefixState *s = p->prefix;
+    const pp::PrefixFile &file = s->files[section >> 32];
+    uint32_t order = s->orders[file.orders + static_cast<uint32_t>(section)];
     if (!order)
         return UINT64_MAX;
     return uint64_t{file.position} << 32 | order;

@@ -73,6 +73,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
             declared.back().end = std::max(declared.back().end, first - 2);
         text = &of;
         leading = count;
+        unit_first = first;
         within = no_token;
         // (of what a file asks again, the first time is the one to hold)
         std::unordered_map<const char *, Questions> known;
@@ -83,7 +84,18 @@ class UnitWatch final : public cplusplus::PrefixWatch
                     known[path].insert(q.key()).second)
                     leaning[path].push_back({d.end, q});
         }
-        declared.clear();
+        // (`declared` is left: a child's allocations would go where it was,
+        // and copy a page of the server's for each)
+        // once, before the unit: the server's children have them all
+        for (const auto &[path, asked] : leaning)
+            for (const auto &[at, question] : asked) {
+                (void)section(at);
+                find_sections(question);
+            }
+        for (const auto &[kept, asked] : answers)
+            for (const Question &q : asked)
+                find_sections(q);
+        first_sections.swap(sections);
     }
 
     void analyses(uint32_t token) override
@@ -335,15 +347,23 @@ class UnitWatch final : public cplusplus::PrefixWatch
             return true;
         if (auto named = again.find(entity.number); named != again.end())
             for (const Named &n : named->second)
-                if (!text->file(n.token) ||
+                if (section(n.token) == UINT64_MAX ||
                     (n.how != Again::Defines && is_before(n.token, limit)))
                     return true;
         return false;
     }
 
+    void find_sections(const Question &q) const
+    {
+        (void)section(q.of.token);
+        if (q.kind == Question::Defined)
+            (void)section(defined_at(q.from));
+        (void)section(q.candidate.token);
+    }
+
     bool is_before(uint32_t token, Place limit) const
     {
-        if (!text->file(token))
+        if (section(token) == UINT64_MAX)
             return true;
         Place at = place(token);
         return at.first != UINT64_MAX && at < limit;
@@ -374,12 +394,26 @@ class UnitWatch final : public cplusplus::PrefixWatch
         return !in || in == path;
     }
 
+    // The token's section, found once
+    uint64_t section(uint32_t token) const
+    {
+        if (!text || token >= unit_first)
+            return UINT64_MAX;
+        if (auto known = first_sections.find(token);
+            known != first_sections.end())
+            return known->second;
+        auto [known, first] = sections.try_emplace(token, UINT64_MAX);
+        if (first)
+            known->second = text->section(token);
+        return known->second;
+    }
+
     Place place(uint32_t token) const
     {
         if (token == no_token)
             return {UINT64_MAX, token};
-        if (text && text->file(token))
-            return {text->reached(token), token};
+        if (uint64_t of = section(token); of != UINT64_MAX)
+            return {text->reached(of), token};
         return {uint64_t{token} << 32 | UINT32_MAX, token};
     }
 
@@ -406,6 +440,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
     void (*missed)(const char *why, const char *what);
     const cplusplus::PrefixText *text = nullptr;
     uint64_t leading = 0;
+    uint32_t unit_first = 0; // its first token
+    // of the server's questions; and of the unit's, apart, so that a child
+    // does not write among the server's
+    std::unordered_map<uint32_t, uint64_t> first_sections;
+    mutable std::unordered_map<uint32_t, uint64_t> sections;
     uint32_t within = no_token;
     uint32_t asides = 0;
     bool lowering = false;

@@ -451,17 +451,4 @@ NameLookup::together(const ScratchFrame<Declaration> &found, Name name,
    namespace ([namespace.def]), its enclosing namespace is also included in
    the set.  If an associated namespace directly contains inline
    namespaces, those inline namespaces are also included in the set." */
-void NameLookup::associated_namespace(Scope region, AssociatedScopes &set)
-{
-    if (!set.add(region))
-        return;
-    for (auto inner = region.first_inline_namespace(); inner;
-         inner = inner->next_inline())
-        associated_namespace(inner->members(), set);
-    if (auto owner = region.owner())
-        if (auto namespace_ = owner->as_namespace();
-            namespace_ && namespace_->is_inline())
-            associated_namespace(*region.enclosing(), set);
-}
-
 } // namespace cplusplus::sema2

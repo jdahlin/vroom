@@ -190,10 +190,13 @@ const char *prefix_macro_read_otherwise(Context *p);
 using PrefixShown = uint32_t (*)(void *context, const char *path,
                                  bool macros_changed, bool path_differs);
 void prefix_shown_set(Context *p, PrefixShown shown, void *context);
-/* where the unit reaches what is at `loc` of a file that prefix_hide hid:
-   greater for what it reaches later, the tokens it has made by then in the
-   upper half; UINT64_MAX when it has not */
-uint64_t prefix_order_at(const Context *p, uint32_t loc);
+/* which stretch between two #include lines `loc` is in, of a file that
+   prefix_hide hid; UINT64_MAX: in none */
+uint64_t prefix_section_at(const Context *p, uint32_t loc);
+/* where the unit reaches a prefix_section_at: greater for what it reaches
+   later, the tokens it has made by then in the upper half; UINT64_MAX when
+   it has not */
+uint64_t prefix_order(const Context *p, uint64_t section);
 /* the path of the file `loc` is in when prefix_hide hid it (shown since or
    not), NULL when it did not */
 const char *prefix_file_at(const Context *p, uint32_t loc);

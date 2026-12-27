@@ -397,7 +397,8 @@ int compile_server(int argc, char **argv)
     if (server.record < 0)
         return 1;
     tell_record(status);
-    return status;
+    // (not exit: freeing what the server made would first copy its pages)
+    _exit(status);
 }
 
 // ---- vbuild's side ---------------------------------------------------------
