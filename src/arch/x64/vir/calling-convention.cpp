@@ -225,7 +225,8 @@ VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
 /* in is arithmetic on a scalar float and a constant, or a compare with one, that can read the
    constant from memory: its second operand, and of a compare the one that ucomiss reads there.
    Not 0.0, which is made with one instruction and no load */
-VPRIV bool x64_vir_reads_float_constant(const vir::Function *f,
+VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
+                                        const vir::Function *f,
                                         const vir::Insn &in)
 {
     constexpr uint32_t GREATER = 4, GREATER_EQUAL = 5; /* (fcmp's conditions) */
@@ -243,6 +244,9 @@ VPRIV bool x64_vir_reads_float_constant(const vir::Function *f,
     default:
         return false;
     }
+    /* (Windows' functions have no pool: x64_vir_constant_materialize) */
+    if (target && CODEGEN_IS_WIN64(target->context->compile_context))
+        return false;
     const vir::Insn &constant = f->insns[in.b];
     return f->target == vir::Target::X8664linux &&
            constant.op == vir::Op::Fconst &&
@@ -470,7 +474,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->operand_count = 2;
         x->mem |= 1;
     }
-    if (x64_vir_reads_float_constant(f, *i)) { /* (from the function's pool) */
+    if (x64_vir_reads_float_constant(target, f,
+                                     *i)) { /* (from the function's pool) */
         x->operand_count = 2;
         x->mem |= 2;
     }

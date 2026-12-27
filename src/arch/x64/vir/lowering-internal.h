@@ -202,7 +202,8 @@ VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
 /* a vsplat of a constant, which needs no register for it: zero, all ones, or
    a broadcast from the function's constant pool */
 VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in);
-VPRIV bool x64_vir_reads_float_constant(const vir::Function *f,
+VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
+                                        const vir::Function *f,
                                         const vir::Insn &in);
 VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
                                      const vir::Insn *i);

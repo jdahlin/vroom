@@ -891,7 +891,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
        then no register) */
     uint32_t pool_entry = 0;
     if (n > 1 && p[1] == vir::VirRegisterNone &&
-        x64_vir_reads_float_constant(context->function, *i)) {
+        x64_vir_reads_float_constant(context, context->function, *i)) {
         /* (a load that is this instruction's memory operand already, or a full pool: from a
            register after all) */
         X64LoweringContext *x64 = e->x64_context;
