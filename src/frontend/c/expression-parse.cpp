@@ -334,7 +334,10 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
     }
     case cc::KW___extension__:
         cc::next(c);
-        return cc::cast_expression_parse(c);
+        c->in_extension++;
+        n = cc::cast_expression_parse(c);
+        c->in_extension--;
+        return n;
     case cc::KW___real__:
     case cc::KW___real:
     case cc::KW___imag__:

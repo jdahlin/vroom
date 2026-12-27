@@ -529,13 +529,16 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         }
         if (cc::token_is_keyword(c, cc::KW___extension__)) {
             cc::next(c);
+            c->in_extension = 1; /* until the declaration ends */
             continue;
         }
         if (cc::token_at_asm(c)) {
             c->tlasm[c->ntlasm++] = cc::asm_statement_parse(c, true);
+            c->in_extension = 0;
             continue;
         }
         cc::declaration_parse(c, nullptr, true);
+        c->in_extension = 0;
         c->ndops = 0;
     }
     CC_RECOVERY_POP(c, &r);

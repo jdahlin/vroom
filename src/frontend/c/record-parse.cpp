@@ -84,9 +84,17 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             cc::CcRecoveryBlock); /* after a parse error: on with the next member */
         nf = x->n - base;
     }
-    while (!cc::token_is(c, lex::LexTokenRightBrace)) {
+    const int enclosing_extension = c->in_extension;
+    for (;;) {
         cc::DeclarationSpecifiers ds;
 
+        c->in_extension = enclosing_extension; /* (the last member's ended) */
+        if (cc::token_is(c, lex::LexTokenRightBrace))
+            break;
+        while (cc::token_is_keyword(c, cc::KW___extension__)) {
+            cc::next(c);
+            c->in_extension++;
+        }
         if (cc::token_is(c, lex::LexTokenEof)) {
             cc::report_error(c, pp::token_end_find(c->p, c->prevloc),
                              "expected '}'");

@@ -229,6 +229,7 @@ struct Context {
     uint32_t *
         switch_cases; /* AST_NODE_CASE/AST_NODE_DEFAULT nodes of the innermost switch */
     int in_loop, in_switch, in_stmtexpr;
+    int in_extension;      /* under __extension__: no extension is reported */
     int in_body;           /* parsing a builtin's C body (builtin-body.cpp) */
     bool sw_default;       /* the innermost switch has a default label */
     cc::SwitchCase *cases; /* the open switches' case labels */

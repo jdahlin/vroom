@@ -335,6 +335,8 @@ CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
 {
     uint32_t i = 0;
 
+    if (c->in_extension) /* (clang's ExtensionRAIIObject) */
+        return false;
     if (c->ext_off <
         0) { /* off unless an option names one of them ("-Wx", "-Werror=x") */
         int nw = 0;

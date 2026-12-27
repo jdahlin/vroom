@@ -527,7 +527,8 @@ struct RecoveryPoint {
     jmp_buf jb;
     cc::RecoveryPoint *prev;
     uint32_t depth, ndops, ncase, case_base, dead, fn, constexpr_init;
-    int in_loop, in_switch, in_stmtexpr, unevaluated, in_struct, ibr, in_tyname;
+    int in_loop, in_switch, in_stmtexpr, in_extension, unevaluated, in_struct,
+        ibr, in_tyname;
     uint32_t *switch_cases;
     cc::AstQualifiedType switch_ty;
     bool sw_default, has_pend, for_head;
