@@ -330,7 +330,8 @@ void FriendRules::qualified_friend_template(
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
     Name name = rules.declared_name(meaning);
-    /* (one a specialization's arguments make another: not told apart) */
+    /* (a member that a specialization's arguments make another: not told
+       apart) */
     if (of_template &&
         signature_names_enclosing(context, meaning, constraints,
                                   parameters[0].position.depth)) {
@@ -404,7 +405,15 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
     }
     (void)defaults_to_the_end(context,
                               context.parameter_list(meaning.parameters));
-    if (region) {
+    /* (of a namespace, with the class template's parameters in its signature:
+       which of the namespace's it is, each specialization's arguments say) */
+    bool of_instance = region && of_template && !definition &&
+                       region->kind() == ScopeKind::Namespace &&
+                       signature_names_enclosing(context, meaning, constraints,
+                                                 parameters[0].position.depth);
+    if (of_instance)
+        target = *region;
+    else if (region) {
         qualified_friend_template(meaning, *region, parameters, constraints,
                                   definition, of_template);
         return none_value;
