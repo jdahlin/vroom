@@ -186,6 +186,11 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                .expectation = "",
                .checks = check_silent,
                .link = true});
+#ifdef _WIN32
+    /* (port::process_start_connected) */
+    collector.drop("no-macros, broken-list: a program of macros is not started "
+                   "on Windows");
+#else
     /* what --extern names is no program of macros: one that says what it is
        told, and one whose list is broken */
     collector.test("no-macros")
@@ -207,6 +212,7 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                   "m=@OBJECT@"},
          .format = ProbeFormat::Refusal,
          .expectation = text_format("%s/macros/broken-list.stderr", dir)});
+#endif
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
 }
