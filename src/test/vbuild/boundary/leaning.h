@@ -1,0 +1,6 @@
+// The file vbuild gives the compiles of the `leaning` build: two of its
+// files are read behind one that they do not include, and another asks early.
+#include "leaning-base.h"
+#include "leaning-on.h"
+#include "leaning-asks.h"
+#include "leaning-keeps.h"

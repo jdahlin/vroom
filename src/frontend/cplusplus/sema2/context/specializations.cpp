@@ -152,12 +152,15 @@ Specializations::satisfied(Template of,
     auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
     if (!s)
         return none_value;
+    if (storage.watch && storage.specializations[*s].satisfied)
+        (*storage.watch).uses_answer(KeptAnswer::satisfaction(*s));
     return storage.specializations[*s].satisfied;
 }
 
-void Specializations::satisfied(Template of,
-                                CheckedSpan<const TemplateArgument> arguments,
-                                Satisfaction result)
+SpecializationIndex
+Specializations::satisfied(Template of,
+                           CheckedSpan<const TemplateArgument> arguments,
+                           Satisfaction result)
 {
     Storage &storage = context.storage;
     auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
@@ -165,6 +168,7 @@ void Specializations::satisfied(Template of,
         s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
                                     true);
     storage.specializations[*s].satisfied = result;
+    return *s;
 }
 
 void Specializations::instantiation(Function f, Instantiation state)

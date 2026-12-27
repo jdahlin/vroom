@@ -107,11 +107,12 @@ void Analysis::watched_by(PrefixWatch &watch)
     (*state).context.watched_by(watch);
 }
 
-void Analysis::unit_begins()
+void Analysis::unit_begins(uint32_t token)
 {
     Context &context = (*state).context;
     (*context.watch())
-        .unit_begins(context.watched_text, context.next_declaration().hashed());
+        .unit_begins(context.watched_text, context.next_declaration().hashed(),
+                     token);
 }
 
 bool Analysis::leading_missed() const

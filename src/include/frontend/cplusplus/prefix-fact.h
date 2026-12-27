@@ -44,9 +44,6 @@ struct PrefixText {
     virtual const char *file(uint32_t token) const = 0;
     /* of such a token: where the unit reaches it (pp::prefix_order_at) */
     virtual uint64_t reached(uint32_t token) const = 0;
-    /* the analysis is in an instantiation, or in a substitution that may
-       fail */
-    virtual bool tentative() const = 0;
 };
 
 /* told of a compile whose unit may not include its -include files itself.
@@ -55,8 +52,10 @@ struct PrefixText {
 struct PrefixWatch {
     virtual void tell(PrefixFact fact, const char *path, uint32_t position) = 0;
     /* the -include files are analysed; the declarations numbered below
-       `leading` are theirs.  `text` lasts as long as the compile */
-    virtual void unit_begins(const PrefixText &text, uint64_t leading) = 0;
+       `leading` are theirs, the tokens below `first` too.  `text` lasts as
+       long as the compile */
+    virtual void unit_begins(const PrefixText &text, uint64_t leading,
+                             uint32_t first) = 0;
     /* the top-level declaration in analysis begins at `token`; UINT32_MAX:
        none is */
     virtual void analyses(uint32_t token) = 0;
@@ -83,6 +82,19 @@ struct PrefixWatch {
        else itself.  asks_defined: it was asked, by whatever is in progress */
     virtual void uses_defined(PrefixEntity class_, PrefixEntity from) = 0;
     virtual void asks_defined(PrefixEntity class_, PrefixEntity from) = 0;
+
+    /* what is asked until the matching end is behind an answer the analysis
+       keeps, and does not ask for again: a class's or function's
+       instantiation, whether constraints are satisfied.  `kept`: its number
+       (a declaration's, or above any such), UINT64_MAX when nothing is */
+    virtual void answer_begins() = 0;
+    virtual void answer_ends(uint64_t kept) = 0;
+    /* ... and is used */
+    virtual void uses_answer(uint64_t kept) = 0;
+    /* until the matching end, what is asked is asked for this candidate of an
+       overload resolution alone (its template, when it is made of one) */
+    virtual void candidate_begins(PrefixEntity candidate) = 0;
+    virtual void candidate_ends() = 0;
 
     /* the order a compile without the -include files has these in, as
        indices into them */

@@ -285,10 +285,42 @@ uint64_t Context::WatchedText::reached(uint32_t token) const
     return context.prefix_order(TokenIndex(token));
 }
 
-/* [temp.point]/7, [temp.deduct]/8 */
-bool Context::WatchedText::tentative() const
+/* the declaration in the text that `d` is made of */
+static Declaration written_origin(Declaration d)
 {
-    return context.instantiation_depth != 0 || context.errors_trapped();
+    d = d.made_from();
+    if (auto f = d.as_function())
+        if (auto made = f->specialization())
+            return Declaration(made->of()).made_from();
+    if (auto v = d.as_variable())
+        if (auto made = v->specialization())
+            return Declaration(made->of()).made_from();
+    return d;
+}
+
+KeptAnswer::KeptAnswer(const Context &context) : watch(context.watch())
+{
+    if (watch)
+        (*watch).answer_begins();
+}
+
+KeptAnswer::~KeptAnswer()
+{
+    if (watch)
+        (*watch).answer_ends(kept);
+}
+
+JudgedCandidate::JudgedCandidate(const Context &context, Declaration candidate)
+    : watch(context.watch())
+{
+    if (watch)
+        (*watch).candidate_begins(written_origin(candidate).watched());
+}
+
+JudgedCandidate::~JudgedCandidate()
+{
+    if (watch)
+        (*watch).candidate_ends();
 }
 
 void Context::tell_use(Declaration used) const
@@ -296,10 +328,14 @@ void Context::tell_use(Declaration used) const
     /* [basic.stc.dynamic]/2: these "are implicitly declared in global
        scope in each translation unit of a program": the unit has them
        whatever file declares them */
+    /* (and a compiler's builtin, made where it is first called) */
     if (auto f = used.as_function();
-        f && f->is_implicitly_declared_allocation())
+        f &&
+        (f->is_implicitly_declared_allocation() || f->builtin_descriptor()))
         return;
     (*storage.watch).uses(used.watched());
+    if (Declaration origin = written_origin(used); origin != used)
+        (*storage.watch).uses(origin.watched());
 }
 
 OwnedArray<Declaration> Context::in_unit_order(Scope region) const

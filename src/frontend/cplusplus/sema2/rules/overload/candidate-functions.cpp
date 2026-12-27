@@ -37,6 +37,7 @@ Analysed<Optional<Function>>
 CandidateFunctions::of(Template t,
                        CheckedSpan<const TemplateArgument> specified)
 {
+    JudgedCandidate judged(context, t);
     ScratchFrame<Expression> all(context.scratch);
     Diagnostics::Question deduction(context);
     return deduction.settled(
@@ -46,6 +47,7 @@ CandidateFunctions::of(Template t,
 Analysed<Optional<Function>> CandidateFunctions::of_written(
     Template t, CheckedSpan<const TemplateArgument> written, Location at)
 {
+    JudgedCandidate judged(context, t);
     ScratchFrame<Expression> all(context.scratch);
     Diagnostics::Question deduction(context);
     return deduction.settled(

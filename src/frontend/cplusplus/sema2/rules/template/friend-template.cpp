@@ -109,7 +109,11 @@ void FriendRules::friend_class_template(
     Scope region = of_class;
     for (Optional<Scope> s = of_class; s; s = s->enclosing()) {
         region = *s;
-        for (Declaration d : context.lookup_in(region, name))
+        /* (the same template whether it is found or declared here) */
+        context.aside(true);
+        LookupResult declared = context.lookup_in(region, name);
+        context.aside(false);
+        for (Declaration d : declared)
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Class)
                 found = t;

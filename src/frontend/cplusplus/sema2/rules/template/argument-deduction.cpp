@@ -2003,8 +2003,13 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         copied.append(argument);
     CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
     Specializations published(context);
-    if (auto made = published.find(of, kept))
+    if (auto made = published.find(of, kept)) {
+        if (context.watch())
+            (*context.watch())
+                .uses_answer(made->declaration().index().hashed());
         return made->declaration().as_function();
+    }
+    KeptAnswer answer(context);
     Function pattern = *of.pattern()->as_function();
     /* (its types may call the template itself) */
     if (Checked room = may_nest(pattern.where()); !room)
@@ -2095,6 +2100,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
     context.specialization_made(made);
+    answer.is(made);
     /* [class.access]/1: a member template's specialization has its access */
     if (of.scope().kind() == ScopeKind::Class)
         context.member_accessed(made, Declaration(of).member_access(),

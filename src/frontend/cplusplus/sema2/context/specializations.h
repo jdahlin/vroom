@@ -59,8 +59,9 @@ class Specializations
        required." */
     Optional<Satisfaction>
     satisfied(Template of, CheckedSpan<const TemplateArgument> arguments);
-    void satisfied(Template of, CheckedSpan<const TemplateArgument> arguments,
-                   Satisfaction result);
+    SpecializationIndex satisfied(Template of,
+                                  CheckedSpan<const TemplateArgument> arguments,
+                                  Satisfaction result);
     /* [temp.inst]: the definition of `f` (a specialization or a member of
        one) or of the class specialization `c` moved to `state` */
     void instantiation(Function f, Instantiation state);

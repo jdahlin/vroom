@@ -96,6 +96,7 @@ Checked TemplateRules::defaulted_validly(Function used)
 
 Checked TemplateRules::define(Function used)
 {
+    KeptAnswer answer(context, used);
     if (Checked known = exception_needed(used); !known)
         return known;
     if (used.body() || used.is_deleted())
@@ -963,6 +964,7 @@ Checked TemplateRules::define(Variable used)
 
 Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
 {
+    KeptAnswer answer(context, used);
     ImmediateAccess immediate(context);
     Location at = pattern.where();
     Optional<Declaration> owner = used.scope().owner();
@@ -2061,7 +2063,12 @@ Checked TemplateRules::complete(Class c)
     if ((!specialization && !member_pattern) ||
         c.explicitly() == Explicitly::Specialized)
         return done;
-    switch (c.instantiation()) {
+    Instantiation before = c.instantiation();
+    /* (one that found no definition is kept by nothing: asked again) */
+    if (context.watch() && before != Instantiation::NotBegun &&
+        before != Instantiation::Used)
+        (*context.watch()).uses_answer(Declaration(c).index().hashed());
+    switch (before) {
     case Instantiation::Defining:
     case Instantiation::Defined:
         return done;
@@ -2073,6 +2080,7 @@ Checked TemplateRules::complete(Class c)
     case Instantiation::Used:
         break;
     }
+    KeptAnswer answer(context);
     Optional<Class> pattern = member_pattern;
     Optional<Specialization> with;
     if (specialization) {
@@ -2091,6 +2099,7 @@ Checked TemplateRules::complete(Class c)
         matching.instantiation(c, Instantiation::NotBegun);
         if (!partial && partial.failure().why == Failure::Diagnosed) {
             matching.instantiation(c, Instantiation::Diagnosed);
+            answer.is(c);
             context.note(needed_at.value_or(c.where()),
                          "in instantiation of template class '{}' requested "
                          "here",
@@ -2137,6 +2146,7 @@ Checked TemplateRules::complete(Class c)
     DefinitionApart apart(context);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
+    answer.is(c);
     Class(c).instantiate_from(context, *pattern, with);
     Substitution substitution(context, pattern->where());
     (void)enclose(c, substitution);

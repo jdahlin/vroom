@@ -435,8 +435,7 @@ with no prefix in each row):
   so that it is not forgotten: an entity first declared in a reached file and *defined* in
   an unreached one (the dependence is on the first declaration's file); partial and
   explicit specializations, using-directives, default arguments and attributes that an
-  unreached file adds; lookups inside an instantiation (only the functions it calls are
-  told); the order of two reached files against each other.  Until these are closed, D3
+  unreached file adds; the order of two reached files against each other.  Until these are closed, D3
   stands: a prefix vbuild adds holds system headers only.
 - A position is the unit's top-level declaration, so a whole namespace is one position.
 - Not run: ASan, CI.
@@ -532,15 +531,43 @@ instructions within 0.1 %).
 | Skia, 545 compiles | 1,190 G | 527 G, 468 shared | **441 G**, 470 shared |
 
 Stockfish's own headers all have several paths or include one that has, so none is chosen.
-That it shares 5 and not 9 as before is not explained yet: the misses are `__need_wchar_t` 3,
+That it shared 5 and not 9 as before was not explained then (it shares 10 since the check below); its misses were `__need_wchar_t` 3,
 `popcntintrin.h` 3, `__off64_t_defined` 2, `_WCHAR_H` 2 and a macro before an include 6.
 With the rule for `defined` in an operand left out reverted, a file given by hand shared 13
 and not 11, so that rule is where to look first (Skia needs it: 59 shared without).
 
-Not covered: that a class is not defined, asked inside an instantiation
-([temp.point]/7 makes a different answer ill-formed) or a substitution (SFINAE on
-completeness: a wrong result is possible, none was seen); two files with the same
-declare-once group, one inside a namespace.
+**What an answer leans on (2026-12-27).**  Two gaps gave an object that was not the
+compile's own, with nothing said; each was shown by a test first (`ordered-incomplete-*.cpp`,
+`leaning-*.cpp`):
+
+- *A header that leans on another it does not include.*  Its own analysis was not checked,
+  only the unit's code.  Now vbuild keeps, per top-level declaration of the file it gives,
+  what that declaration asked, and checks the files the unit reaches: each must have its
+  answers from what the unit has reached by the end of that declaration.
+- *An answer the analysis keeps* (an instantiated class, function or variable, whether a
+  constraint is satisfied).  It is asked once, perhaps by a header the unit does not have,
+  with a class defined that the unit only declares.  The front end says when such an answer
+  begins, ends and is used again (`KeptAnswer`); vbuild keeps the questions behind it and
+  checks them, and those behind them, at each use.
+
+What is asked only to judge a candidate for a call counts only if the unit has the
+candidate (`JudgedCandidate`): choosing it otherwise is a miss already.  What the
+lowering asks of every class there is counts only inside an answer that the unit uses.
+
+Redeclared templates are told of now, builtins are nobody's declaration.  Without the first a
+template forward declared in one header and defined in another belonged to one of them only.
+Stockfish shares more since; how much of it each of the two gives was not measured apart.
+
+| Cold build, `-j 6`, instructions:u | Before | With the check |
+|---|---|---|
+| Stockfish, chosen, 23 compiles | 73.0 G, 5 shared | **65.0 G**, 10 shared |
+| Stockfish, a file given by hand | 61.4 G, 11 shared | **52.5 G**, 16 shared |
+| Skia, chosen, 551 compiles | **440.8 G**, 470 shared | 491.9 G, 458 shared |
+
+Objects and depfiles are still those of the build without a file, all of them.  Skia pays
+12 % more: 12 compiles fewer share, and the questions are kept and checked (not split).
+
+Not covered: two files with the same declare-once group, one inside a namespace.
 
 ## HS6. Clean up, and what is not decided.  Status: not started.
 

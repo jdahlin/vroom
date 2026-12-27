@@ -914,7 +914,6 @@ class Context : public Diagnostics
         }
         const char *file(uint32_t token) const override;
         uint64_t reached(uint32_t token) const override;
-        bool tentative() const override;
         const Context &context;
     };
     const WatchedText watched_text{*this};
@@ -926,14 +925,19 @@ class Context : public Diagnostics
     {
         return storage.watch;
     }
-    /* ... and is told, when there is one */
+    /* ... and is told, when there is one.  In a class, of what a namespace
+       has: by a friend declaration */
     void declared_again(
         Declaration earlier, Location at,
         PrefixWatch::Again how = PrefixWatch::Again::Redeclares) const
     {
-        if (storage.watch) [[unlikely]]
-            (*storage.watch)
-                .named_again(earlier.index().hashed(), at.token_number(), how);
+        if (!storage.watch) [[likely]]
+            return;
+        if (scope().kind() == ScopeKind::Class &&
+            earlier.scope().kind() != ScopeKind::Class)
+            how = PrefixWatch::Again::Befriends;
+        (*storage.watch)
+            .named_again(earlier.index().hashed(), at.token_number(), how);
     }
     void uses(Declaration used) const
     {
@@ -3033,6 +3037,56 @@ class BlockScope
     Restore<uint32_t> number;
     Context &context;
     uint32_t hidden;
+};
+
+/* prefix-fact.h, answer_begins: while it lives, what the analysis asks is
+   behind the answer it keeps as `kept` */
+class KeptAnswer
+{
+  public:
+    explicit KeptAnswer(const Context &context);
+    KeptAnswer(const Context &context, Declaration made) : KeptAnswer(context)
+    {
+        is(made);
+    }
+    ~KeptAnswer();
+    KeptAnswer(const KeptAnswer &) = delete;
+    KeptAnswer &operator=(const KeptAnswer &) = delete;
+    void is(Declaration made)
+    {
+        kept = made.index().hashed();
+    }
+    /* whether constraints are satisfied, of the arguments' record */
+    static uint64_t satisfaction(SpecializationIndex of)
+    {
+        return uint64_t{1} << 32 | of.hashed();
+    }
+    /* ... of a function's own requires-clause */
+    static uint64_t satisfaction(Declaration of)
+    {
+        return uint64_t{2} << 32 | of.index().hashed();
+    }
+    template <typename Of> void is_satisfaction(Of of)
+    {
+        kept = satisfaction(of);
+    }
+
+  private:
+    Optional<PrefixWatch &> watch;
+    uint64_t kept = UINT64_MAX;
+};
+
+/* prefix-fact.h, candidate_begins */
+class JudgedCandidate
+{
+  public:
+    JudgedCandidate(const Context &context, Declaration candidate);
+    ~JudgedCandidate();
+    JudgedCandidate(const JudgedCandidate &) = delete;
+    JudgedCandidate &operator=(const JudgedCandidate &) = delete;
+
+  private:
+    Optional<PrefixWatch &> watch;
 };
 
 } // namespace cplusplus::sema2

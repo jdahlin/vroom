@@ -4,10 +4,16 @@
 // kept of it and concluded from it is here:
 //
 //  - what the unit depends on is in a file it has reached itself by then
+//  - so is what a file it reaches depends on, which may lean on another file
+//    of the added one that it does not include
+//  - an answer the analysis keeps (an instantiation) is behind what was asked
+//    for it, whoever asked first: the questions are kept with it
 //  - a file is reached as a unit alone reaches it
 //  - what is emitted in the order of its declaration has the unit's order,
 //    not that of the added file
 #include "unit-watch.h"
+
+#include "common/hash.h"
 
 #include <algorithm>
 #include <tuple>
@@ -59,20 +65,45 @@ class UnitWatch final : public cplusplus::PrefixWatch
             missed(fact_name(fact), path);
     }
 
-    void unit_begins(const cplusplus::PrefixText &of, uint64_t count) override
+    void unit_begins(const cplusplus::PrefixText &of, uint64_t count,
+                     uint32_t first) override
     {
+        if (!declared.empty())
+            // (the last token of all is the end of the added file)
+            declared.back().end = std::max(declared.back().end, first - 2);
         text = &of;
         leading = count;
+        within = no_token;
+        // (of what a file asks again, the first time is the one to hold)
+        std::unordered_map<const char *, Questions> known;
+        for (const Declared &d : declared) {
+            const char *path = text->file(d.end);
+            for (const Question &q : d.asked)
+                if (path && !is_beside(q, path) &&
+                    known[path].insert(q.key()).second)
+                    leaning[path].push_back({d.end, q});
+        }
+        declared.clear();
     }
 
     void analyses(uint32_t token) override
     {
         within = token;
+        if (text || token == no_token)
+            return;
+        if (!declared.empty())
+            declared.back().end = token - 1;
+        declared.push_back({.end = token, .asked = {}, .known = {}});
     }
 
     void lowers(uint32_t count, uint32_t *order) override
     {
         lowering = true;
+        for (const auto &[path, position] : reached)
+            if (auto found = leaning.find(path); found != leaning.end())
+                for (const auto &[at, question] : found->second)
+                    if (Place limit = place(at); limit.first != UINT64_MAX)
+                        check(question, limit);
         std::vector<Placed> placed;
         for (uint32_t i = 0; i < count; i++)
             placed.push_back({place(explicit_at[i]), i});
@@ -102,59 +133,67 @@ class UnitWatch final : public cplusplus::PrefixWatch
         explicit_at.push_back(within);
     }
 
-    // An entity several files declare (a typedef of <stdarg.h> and of
-    // glibc's <wchar.h>) the unit has from any of them, and one it declares
-    // itself is its own
     void uses(PrefixEntity entity) override
     {
-        if (!text || asides || entity.number >= leading ||
-            !used.insert(entity.number).second)
-            return;
-        const char *first = text->file(entity.token);
-        bool held = !first || has(first);
-        if (auto named = again.find(entity.number); named != again.end()) {
-            for (const Named &n : named->second) {
-                const char *path = text->file(n.token);
-                if (!path || (n.how != Again::Defines && has(path)))
-                    held = true;
-            }
-        }
-        if (!held)
-            missed("depends-on", first);
+        ask({.kind = Question::Uses, .of = entity, .from = entity});
     }
 
     void uses_text(uint32_t token) override
     {
-        if (!text || asides)
-            return;
-        const char *path = text->file(token);
-        if (path && !has(path))
-            missed("depends-on", path);
+        ask({.kind = Question::Text, .of = {UINT64_MAX, token}, .from = {}});
     }
 
-    // A class the unit has only a forward declaration of is not complete in
-    // it: the file that defines it is the one to have
     void uses_defined(PrefixEntity class_, PrefixEntity from) override
     {
-        if (!text || asides || class_.number >= leading ||
-            !defined.insert(class_.number).second)
-            return;
-        uint32_t at = from.token;
-        if (auto named = again.find(from.number); named != again.end())
-            for (const Named &n : named->second)
-                if (n.how == Again::Defines)
-                    at = n.token;
-        uses_text(at);
+        ask({.kind = Question::Defined, .of = class_, .from = from});
     }
 
-    // Not what an instantiation or a candidate asks: a specialization that
-    // means different things at different points is ill-formed
-    // ([temp.point]/7), and one the unit does not have may ask.  Nor what
-    // the lowering asks, of every class there is
     void asks_defined(PrefixEntity class_, PrefixEntity from) override
     {
-        if (text && !lowering && !text->tentative())
-            uses_defined(class_, from);
+        ask({.kind = Question::Defined,
+             .of = class_,
+             .from = from,
+             .is_sweeping = lowering});
+    }
+
+    void answer_begins() override
+    {
+        open.push_back({});
+    }
+
+    void answer_ends(uint64_t kept) override
+    {
+        Asker ended = std::move(open.back());
+        open.pop_back();
+        if (kept == UINT64_MAX || ended.asked.empty())
+            return;
+        std::vector<Question> &behind = answers[kept];
+        Questions known;
+        for (const Question &q : ended.asked)
+            if (known.insert(q.key()).second)
+                behind.push_back(q);
+        // (used before it was made)
+        if (auto used = checked.find(kept); used != checked.end())
+            for (const Question &q : ended.asked)
+                check(q, used->second);
+    }
+
+    void uses_answer(uint64_t kept) override
+    {
+        ask({.kind = Question::Answer,
+             .of = {kept, no_token},
+             .from = {},
+             .is_sweeping = lowering});
+    }
+
+    void candidate_begins(PrefixEntity candidate) override
+    {
+        open.push_back({.candidate = candidate, .is_candidate = true});
+    }
+
+    void candidate_ends() override
+    {
+        open.pop_back();
     }
 
     void unit_order(const PrefixEntity *entities, uint32_t count,
@@ -180,10 +219,159 @@ class UnitWatch final : public cplusplus::PrefixWatch
     using Place = std::pair<uint64_t, uint32_t>;
     using Placed = std::pair<Place, uint32_t>;
 
-    bool has(const char *path) const
+    // What the analysis asked, to be answered as in the unit alone
+    struct Question {
+        enum Kind : uint8_t { Uses, Defined, Text, Answer } kind;
+        PrefixEntity of;
+        PrefixEntity from; // Defined: what the class is an instantiation of
+        // asked for this candidate alone: one the unit does not have asks
+        // nothing
+        PrefixEntity candidate = {.number = UINT64_MAX, .token = no_token};
+        // the lowering asks it of every class there is: it is the unit's only
+        // in an answer that the unit uses
+        bool is_sweeping = false;
+
+        // which question it is, whole: one taken for another is not checked
+        struct Key {
+            uint64_t what;
+            uint64_t candidate;
+            bool operator==(const Key &) const = default;
+        };
+        struct KeyHash {
+            size_t operator()(const Key &key) const
+            {
+                return common::hash_combine(common::hash_u64(key.what),
+                                            key.candidate);
+            }
+        };
+        Key key() const
+        {
+            uint64_t what = of.number;
+            if (kind == Text)
+                what = of.token;
+            return {what << 2 | kind, candidate.number};
+        }
+    };
+    using Questions = std::unordered_set<Question::Key, Question::KeyHash>;
+    // An answer in the making, or a candidate being judged
+    struct Asker {
+        std::vector<Question> asked = {};
+        PrefixEntity candidate = {.number = UINT64_MAX, .token = no_token};
+        bool is_candidate = false;
+    };
+    // A top-level declaration of the added files
+    struct Declared {
+        uint32_t end; // its last token
+        std::vector<Question> asked;
+        Questions known;
+    };
+
+    void ask(Question q)
     {
-        auto found = reached.find(path);
-        return found != reached.end() && found->second <= within;
+        if (asides)
+            return;
+        // (what the unit itself made has nothing behind it but an answer)
+        if (text && q.kind != Question::Text && q.of.number >= leading &&
+            (q.kind != Question::Defined || q.from.number >= leading) &&
+            !answers.contains(q.of.number))
+            return;
+        for (size_t i = open.size(); i-- > 0;) {
+            Asker &asker = open[i];
+            if (asker.is_candidate)
+                q.candidate = asker.candidate;
+            else
+                asker.asked.push_back(q);
+        }
+        if (q.is_sweeping)
+            return;
+        if (text) {
+            Place now = {UINT64_MAX, no_token};
+            if (within != no_token)
+                now = {uint64_t{within} << 32 | UINT32_MAX, no_token};
+            // (what the unit has by now it has from here on)
+            if (settled.insert(q.key()).second)
+                check(q, now);
+        } else if (within != no_token && !declared.empty() &&
+                   declared.back().known.insert(q.key()).second) {
+            declared.back().asked.push_back(q);
+        }
+    }
+
+    // The unit, at `limit`, gives the question the answer it had
+    void check(const Question &q, Place limit)
+    {
+        if (q.candidate.number != UINT64_MAX && !holds(q.candidate, limit))
+            return;
+        if (q.kind == Question::Uses && !holds(q.of, limit))
+            missed("depends-on", text->file(q.of.token));
+        uint32_t written = q.of.token;
+        if (q.kind == Question::Defined)
+            written = defined_at(q.from);
+        if (q.kind == Question::Text || q.kind == Question::Defined)
+            if (!is_before(written, limit))
+                missed("depends-on", text->file(written));
+        if (q.kind == Question::Text)
+            return;
+        auto [at, first] = checked.try_emplace(q.of.number, limit);
+        if (!first) {
+            if (at->second <= limit)
+                return;
+            at->second = limit;
+        }
+        auto behind = answers.find(q.of.number);
+        if (behind == answers.end())
+            return;
+        // (by index: checking makes no answer, but reads this one's)
+        for (size_t i = 0; i < behind->second.size(); i++)
+            check(behind->second[i], limit);
+    }
+
+    // An entity several files declare (a typedef of <stdarg.h> and of
+    // glibc's <wchar.h>) the unit has from any of them, and one it declares
+    // itself is its own
+    bool holds(PrefixEntity entity, Place limit) const
+    {
+        if (entity.number >= leading || is_before(entity.token, limit))
+            return true;
+        if (auto named = again.find(entity.number); named != again.end())
+            for (const Named &n : named->second)
+                if (!text->file(n.token) ||
+                    (n.how != Again::Defines && is_before(n.token, limit)))
+                    return true;
+        return false;
+    }
+
+    bool is_before(uint32_t token, Place limit) const
+    {
+        if (!text->file(token))
+            return true;
+        Place at = place(token);
+        return at.first != UINT64_MAX && at < limit;
+    }
+
+    // A class the unit has only a forward declaration of is not complete in
+    // it: the file that defines it is the one to have
+    uint32_t defined_at(PrefixEntity class_) const
+    {
+        uint32_t at = class_.token;
+        if (auto named = again.find(class_.number); named != again.end())
+            for (const Named &n : named->second)
+                if (n.how == Again::Defines)
+                    at = n.token;
+        return at;
+    }
+
+    // Whether a declaration of the file at `path` that asked has the answer
+    // wherever it is: from the same file, with nothing behind it
+    bool is_beside(const Question &q, const char *path) const
+    {
+        if (answers.contains(q.of.number))
+            return false;
+        uint32_t at = q.of.token;
+        if (q.kind == Question::Defined)
+            at = defined_at(q.from);
+        const char *in = text->file(at);
+        return !in || in == path;
     }
 
     Place place(uint32_t token) const
@@ -226,8 +414,17 @@ class UnitWatch final : public cplusplus::PrefixWatch
     std::unordered_map<const char *, uint32_t> reached;
     std::unordered_map<uint64_t, std::vector<Named>> again;
     std::unordered_set<uint64_t> made_visible;
-    std::unordered_set<uint64_t> used;
-    std::unordered_set<uint64_t> defined;
+    std::vector<Asker> open;
+    std::vector<Declared> declared;
+    // by the file that leans on others: its questions, each with the token
+    // it was asked before
+    std::unordered_map<const char *, std::vector<std::pair<uint32_t, Question>>>
+        leaning;
+    // by what the analysis keeps, what is behind it; and where the unit has
+    // used it
+    std::unordered_map<uint64_t, std::vector<Question>> answers;
+    std::unordered_map<uint64_t, Place> checked;
+    Questions settled; // the unit's questions, by key
     std::vector<uint32_t> explicit_at;
 };
 

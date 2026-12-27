@@ -442,17 +442,17 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                                "ill-formed");
         }
     }
-    /* (the text styles keep the last message back until the next) */
-    diag::pending_text_flush(pp::diagnostics(p));
-    o->boundary(o->boundary_context, &part.path);
     /* (only what was analysed is told of: else the unit's analysis does
        all of it, and the caller is told that it missed) */
     if (o->prefix_watch && part.analysed) {
         pp::prefix_hide(p);
         pp::prefix_shown_set(p, PrefixReached::shown, &reached);
         reached.first = static_cast<uint32_t>(tokens.made());
-        analysis.unit_begins();
+        analysis.unit_begins(reached.first);
     }
+    /* (the text styles keep the last message back until the next) */
+    diag::pending_text_flush(pp::diagnostics(p));
+    o->boundary(o->boundary_context, &part.path);
     /* (no text: read from its path; no definitions or search path of its
        own) */
     pp::LaterMain main = {};

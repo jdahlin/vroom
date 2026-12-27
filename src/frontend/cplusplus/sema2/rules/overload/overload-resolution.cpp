@@ -986,6 +986,7 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
 Checked OverloadResolution::append_sequences(
     const Candidate &c, ScratchFrame<ConversionSequence> &sequences)
 {
+    JudgedCandidate judged(context, c.function);
     Function f = c.function;
     uint32_t before = explicit_object(f);
     uint32_t end = sequences.size() + width();

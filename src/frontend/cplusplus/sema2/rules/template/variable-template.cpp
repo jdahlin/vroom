@@ -671,6 +671,7 @@ Checked TemplateRules::initialized_late(Variable used, Location at)
 Analysed<Variable> TemplateRules::instantiate_variable(
     Template of, CheckedSpan<const TemplateArgument> written, Location at)
 {
+    KeptAnswer answer(context);
     Specializations published(context);
     CheckedSpan<const TemplateArgument> kept = written;
     OwnedArray<TemplateArgument> deduced;
@@ -746,6 +747,7 @@ Analysed<Variable> TemplateRules::instantiate_variable(
          .constinit_ = pattern.is_constinit(),
          .thread_ = pattern.thread_storage()});
     published.add(of, written, made);
+    answer.is(made);
     context.instantiated_from(made, pattern);
     /* (a placeholder's type is deduced from the initializer above) */
     context.closures_written_in(closures, made, 0);

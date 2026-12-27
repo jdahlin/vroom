@@ -77,9 +77,10 @@ class Analysis
     bool leading_missed() const;
     /* the leading declarations are those of files the translation unit may
        not include itself: `watch` is told of the analysis and the lowering
-       (prefix-fact.h).  unit_begins: after leading_declarations */
+       (prefix-fact.h).  unit_begins: after leading_declarations;
+       `token` is the number of its first */
     void watched_by(PrefixWatch &watch);
-    void unit_begins();
+    void unit_begins(uint32_t token);
     /* [basic.link]/1: the parsed translation unit's declarations in order
        (those after the leading ones), then what waits for its end
        ([temp.point]/7's definitions, the uses checked against it).

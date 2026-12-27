@@ -98,11 +98,7 @@ Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
     Declaration before(earlier);
     /* (what the earlier declaration gave the function is this one's too) */
     context.uses(before);
-    auto how = PrefixWatch::Again::Redeclares;
-    if (context.scope().kind() == ScopeKind::Class &&
-        before.scope().kind() != ScopeKind::Class)
-        how = PrefixWatch::Again::Befriends;
-    context.declared_again(before, context.location(id), how);
+    context.declared_again(before, context.location(id));
     /* (/5: "A C language linkage is ignored in determining the language
        linkage of the names of class members", in or outside the class) */
     if (before.has_internal_linkage() ||

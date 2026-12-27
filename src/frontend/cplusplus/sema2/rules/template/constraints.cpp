@@ -113,8 +113,11 @@ TemplateRules::concept_satisfied(Template concept_,
 Analysed<bool> TemplateRules::satisfies(Function f, Location at)
 {
     if (auto known = f.satisfied();
-        known && *known != Satisfaction::UnsatisfiedByAssignment)
+        known && *known != Satisfaction::UnsatisfiedByAssignment) {
+        if (context.watch())
+            (*context.watch()).uses_answer(KeptAnswer::satisfaction(f));
         return holds(*known);
+    }
     Optional<Expression> constraint = f.trailing_requires_clause();
     if (!constraint)
         return true;
@@ -130,6 +133,7 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
     Deeper deeper(context.constraint_depth);
+    KeptAnswer answer(context);
     /* [class.access]/1: a member's requires-clause names what the class's
        members may, wherever its satisfaction is asked; [expr.prim.this]/2:
        `*this` in it has the function's cv-qualifiers */
@@ -148,8 +152,10 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
                      f.name());
     if (!result)
         return result.failure();
-    if (context.constraint_failures.on_diagnosed == diagnosed)
+    if (context.constraint_failures.on_diagnosed == diagnosed) {
         f.set_satisfied(context, *result);
+        answer.is_satisfaction(Declaration(f));
+    }
     return holds(*result);
 }
 
@@ -416,11 +422,12 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
                                  "itself",
                                  written.text());
         /* (asked once more by the same check, the answer is known) */
-        published.satisfied(of, {asked.data(), asked.size()},
-                            Satisfaction::Unsatisfied);
+        (void)published.satisfied(of, {asked.data(), asked.size()},
+                                  Satisfaction::Unsatisfied);
         return Satisfaction::Unsatisfied;
     }
     Deeper deeper(context.constraint_depth);
+    KeptAnswer answer(context);
     context.active_constraints.append(
         {.of = of, .arguments = {asked.data(), asked.size()}});
     Substitution substitution(context, at, of.depth(), arguments);
@@ -435,7 +442,8 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     /* (nor an answer an error before gave) */
     if (result && !member &&
         context.constraint_failures.on_diagnosed == diagnosed)
-        published.satisfied(of, {asked.data(), asked.size()}, *result);
+        answer.is_satisfaction(
+            published.satisfied(of, {asked.data(), asked.size()}, *result));
     return result;
 }
 
