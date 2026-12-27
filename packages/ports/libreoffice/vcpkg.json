@@ -7,10 +7,12 @@
   "supports": "linux & (x64 | arm64)",
   "dependencies": [
     "boost-asio",
+    "boost-assign",
     "boost-beast",
     "boost-circular-buffer",
     "boost-date-time",
     "boost-filesystem",
+    "boost-format",
     "boost-interprocess",
     "boost-iostreams",
     "boost-locale",
