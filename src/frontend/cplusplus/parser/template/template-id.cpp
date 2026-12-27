@@ -54,7 +54,10 @@ NameKind Parser::lookup_qualified_or_specialization(
     ScopeIndex scope, uint32_t name, Optional<ScopeIndex &> found,
     Optional<bool &> dependent, bool nested) const
 {
+    const bool qualifier_depends = dependent && dependent.value();
     auto lookup = [&](ScopeIndex in) {
+        if (dependent)
+            dependent.value() = qualifier_depends;
         if (nested)
             return names.lookup_qualified_nested(in, name, found, dependent);
         return names.lookup_qualified(in, name, found, dependent);

@@ -750,6 +750,9 @@ class DeclaredNames
     /* whether a region encloses the current one (the current instantiation
        of a class template is named inside it, [temp.dep.type]/1) */
     bool encloses_current(ScopeIndex region) const;
+    /* whether a template around region is around the current one too: the
+       parameters its members depend on are then in scope here */
+    bool shares_template(ScopeIndex region) const;
     /* the template-parameter scopes of an out-of-class member definition
        ([temp.mem]/1, [temp.local]/8): searched after the member's class
        when the declarator-id put the names in its region */
@@ -910,8 +913,9 @@ class DeclaredNames
     NameKind lookup_qualified_nested(ScopeIndex in, uint32_t name,
                                      Optional<ScopeIndex &> scope = {},
                                      Optional<bool &> dependent = {});
-    /* [basic.lookup.qual]: the name in the namespace a
-       nested-name-specifier named */
+    /* [basic.lookup.qual]: the name in the namespace or class a
+       nested-name-specifier named; *dependent says whether that depends on a
+       template parameter, and then whether the name does (not given: it may) */
     NameKind lookup_qualified(ScopeIndex in, uint32_t name,
                               Optional<ScopeIndex &> scope = {},
                               Optional<bool &> dependent = {});

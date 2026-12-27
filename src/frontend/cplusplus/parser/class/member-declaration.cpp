@@ -860,7 +860,14 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                         PreprocessingOpOrPunc::RightBracket))
             return violates("a non-static data member's array bound",
                             "dcl.array", facts.id_last + 1);
-        if (collecting_members) {
+        if (specifiers.static_ && (deferring || !collecting_members)) {
+            /* [class.mem.general]: a default member initializer is a
+               complete-class context, a static data member's initializer is
+               none: what the class declares after it is not found */
+            FlagSet reading(collecting_members, false);
+            FlagSet again(deferring, false);
+            initializer();
+        } else if (collecting_members) {
             skipped_initializer();
         } else {
             CompleteClassContext context(names);

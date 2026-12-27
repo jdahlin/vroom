@@ -545,6 +545,15 @@ bool DeclaredNames::encloses_current(ScopeIndex region) const
     }
 }
 
+bool DeclaredNames::shares_template(ScopeIndex region) const
+{
+    for (ScopeIndex s = region; s != global_namespace; s = scopes[s].enclosing)
+        if (scopes[s].kind == ScopeKind::TemplateParameter &&
+            encloses_current(s))
+            return true;
+    return false;
+}
+
 ScopeIndex DeclaredNames::nearest_namespace_or_block() const
 {
     ScopeIndex s = current_scope;
@@ -862,6 +871,11 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
     NameKind found = NameKind::NotDeclared;
     Optional<const Declaration &> d;
     bool concrete = false;
+    bool qualifier_depends = true;
+    if (dependent) {
+        qualifier_depends = dependent.value();
+        dependent.value() = false;
+    }
     if (complete_contexts && scopes[in].complete) {
         d = find(scopes[in].complete, name, 0, concrete);
         /* a declaration made in the region after the snapshot was taken
@@ -897,6 +911,11 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
            parameter: a template's member named through a specialization
            (A<int>::alias::Item) is that specialization's */
         bool is_dep = d->dependent && !concrete && within_template();
+        /* (nor in another template, of a class that is none of the current
+           instantiation's: Base<int>::string_type is what Base's says it is
+           for int, unless the qualifier depends) */
+        if (is_dep && !qualifier_depends && scopes[in].kind == ScopeKind::Class)
+            is_dep = shares_template(in);
         if (scope)
             scope.value() = d->scope;
         if (dependent)
