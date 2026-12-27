@@ -1344,27 +1344,6 @@ inline bool parameter_declarations(SyntaxRef clause, Out *out)
     return variadic;
 }
 
-/* [dcl.fct]/22: the ellipsis of a clause that follows the last
-   parameter-declaration without a comma ({}: none) */
-inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
-{
-    SyntaxElement last;
-    for (SyntaxElement e : clause.elements()) {
-        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
-            break;
-        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
-            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
-              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
-            return e;
-        last = e;
-    }
-    if (last && !last.is_token() &&
-        ParameterDeclarationClause::accepts(last.kind()) &&
-        !ParameterDeclaration::accepts(last.kind()))
-        return adjoining_ellipsis(SyntaxRef(last));
-    return {};
-}
-
 /*
  * [dcl.fct]/3, [temp.param]/1: a parameter-declaration's parts after its
  * decl-specifier-seq: the declarator when it is an identifier, another
@@ -1420,6 +1399,32 @@ inline bool declares_pack(ParameterDeclaration d)
         return true;
     return parts.declarator && !parts.declarator.is_token() &&
            declarator_with_ellipsis(SyntaxRef(parts.declarator));
+}
+
+/* [dcl.fct]/22: the ellipsis of a clause that follows the last
+   parameter-declaration without a comma ({}: none; the second of
+   R(A......) is the function's, the parameter having its own) */
+inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
+{
+    SyntaxElement last;
+    for (SyntaxElement e : clause.elements()) {
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
+            break;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
+            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
+              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
+            return !last.is_token() &&
+                           ParameterDeclaration::accepts(last.kind()) &&
+                           declares_pack(ParameterDeclaration(last))
+                       ? SyntaxElement()
+                       : e;
+        last = e;
+    }
+    if (last && !last.is_token() &&
+        ParameterDeclarationClause::accepts(last.kind()) &&
+        !ParameterDeclaration::accepts(last.kind()))
+        return adjoining_ellipsis(SyntaxRef(last));
+    return {};
 }
 
 /* the `this` of an explicit object parameter, before the
