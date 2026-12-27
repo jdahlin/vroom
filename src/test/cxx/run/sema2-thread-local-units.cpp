@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=calls __cxa_thread_atexit_impl, glibc's
 /* cxx-run-requires: os!=windows */
 /* cxx-run-units: sema2-thread-local-units-other.cpp */
 // std: c++20

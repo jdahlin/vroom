@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=its hand-written constructors return nothing (a WebAssembly constructor returns its object)
 /* cxx-run-flags: -std=c++20  -w */
 /* cxx-run-requires: os!=windows */
 /* (the Itanium ABI's functions and names) */

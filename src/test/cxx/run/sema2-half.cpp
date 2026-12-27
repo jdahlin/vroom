@@ -1,4 +1,4 @@
-//% skip when=os:darwin why=libc++abi has no type_info of _Float16
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 // std: c++20
 /* cxx-run-flags: -fexceptions */
 /* cxx-run-requires: os!=windows */

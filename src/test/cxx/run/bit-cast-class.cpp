@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [bit.cast]: trivially copyable classes and __bf16, both ways (Highway's
    float16_t and bfloat16_t) */
 struct Half {

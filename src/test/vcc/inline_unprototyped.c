@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=shifts a long by 32 bits */
 /* vcc-flags: -std=gnu89 -Wno-deprecated-non-prototype */
 /* Calls to K&R definitions (no prototype) inlined, as clang does: the call
    passes each argument only promoted (char and short as int, float as

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=its assembly is x86-64's or arm64's
 // [dcl.ref]: an asm operand that names a reference reads the object bound,
 // not a value of the reference.
 //% flags -fvir-cxx=only

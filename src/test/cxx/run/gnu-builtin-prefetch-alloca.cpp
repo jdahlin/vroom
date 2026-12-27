@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no return address (__builtin_return_address is 0)
 /* [ext:gnu_library_builtins] void __builtin_prefetch(const void *, ...),
    void *__builtin_alloca(size_t), __builtin_alloca_with_align,
    __builtin_return_address(unsigned), __builtin_frame_address(unsigned)

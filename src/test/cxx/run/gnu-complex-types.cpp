@@ -1,4 +1,5 @@
-//% skip when=os:darwin why=long double is a double
+//% skip when=os:emscripten why=asserts that a long double is aligned to 16 bytes (Emscripten: 8)
+//% xfail when=os:darwin bug=T-darwin-vtest
 
 /* [ext:gnu_complex]: _Complex T and the mode attribute as glibc's
    <bits/floatn.h> and <sys/types.h> use them (typedef _Complex float

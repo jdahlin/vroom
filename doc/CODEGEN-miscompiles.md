@@ -2586,3 +2586,25 @@ Template:
   passed before it.
 - **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
 - **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.
+
+### 2026-12-27 C on wasm32: a negative integer cast to a pointer is no address
+- **Symptom**: `*p == (void *)-1` was false for a `p` that holds all ones, and so was a comparison with `(void *)i` for a negative
+  `i`.  wasm32, all levels.
+- **Reduced**: `test/vcc/integer_to_pointer.c`; found by GCC's `pr43987.c`.
+- **Root cause**: VIR holds a pointer in 64 bits, zero-extended where it has four bytes.  The walker converted the integer to
+  the 64-bit word type, which extends its sign.
+- **Why nothing caught it**: every other target's pointer is as wide as VIR's; a load and a store of the wrong value are right.
+- **Fix and test**: `walk_cast_emit_t` converts to an unsigned int first.  The test prints zeros without it.
+- **Class**: a value wider than its type, whose upper half two makers fill differently.
+- **Structure**: VIR would have a pointer type of the target's width, or the verifier a rule for the upper half.
+
+### 2026-12-27 wasm32: a jump to a function that reads the caller's frame
+- **Symptom**: with `-mtail-call`, a function that stored a local's address through a copy of a pointer (`memcpy`, a class of one
+  pointer) jumped to a callee that reads the local.  wasm32, `-O1` and `-O3`.
+- **Reduced**: `test/cxx/run/sibling-calls-references.cpp` (`neg_bytes`, `neg_object`).
+- **Root cause**: `virbuild_tail_call_scan` follows an address stored in the frame through loads of 64 bits and more only.  A
+  pointer of four bytes is loaded as an `i32`.
+- **Why nothing caught it**: no target had pointers of four bytes.
+- **Fix and test**: an `i32` load counts on wasm32.  The test prints -2 for the two cases without it.
+- **Class**: a pass that knows a pointer by its width.
+- **Structure**: the same as the entry before.

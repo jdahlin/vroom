@@ -1,3 +1,5 @@
+/*% skip when=arch:wasm64 why=declares write with an int for its size_t */
+/*% xfail when=os:darwin bug=T-darwin-vtest */
 extern int write (int fd, void *buf, int len);
 
 static void __attribute__ ((constructor))

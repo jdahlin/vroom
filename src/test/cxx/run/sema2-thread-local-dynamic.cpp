@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=calls __cxa_thread_atexit_impl, glibc's
 /* cxx-run-requires: os!=windows */
 // std: c++20
 /* [basic.stc.thread], [basic.start.dynamic]/7, [basic.start.term]/2: the

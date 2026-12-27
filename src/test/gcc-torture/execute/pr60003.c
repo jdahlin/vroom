@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no __builtin_setjmp and __builtin_longjmp (clang refuses them) */
 /* PR tree-optimization/60003 */
 /* { dg-require-effective-target indirect_jumps } */
 

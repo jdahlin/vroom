@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no __builtin_setjmp and __builtin_longjmp (clang refuses them) */
 /* vcc-noref: clang rejects __builtin_setjmp on arm64 */
 /* vcc-skip-vflags: -fno-vir (arm64's direct emitter has no __builtin_setjmp) */
 /* __builtin_setjmp/__builtin_longjmp on arm64 (VIR's setjmp and longjmp): the

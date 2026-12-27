@@ -1,4 +1,5 @@
-//% skip when=os:darwin why=long double is a double
+//% skip when=os:emscripten why=asserts that a long double is aligned to 16 bytes (Emscripten: 8)
+//% xfail when=os:darwin bug=T-darwin-vtest
 /* [expr.sizeof]/1 and [basic.fundamental]: the size of a type-id's object,
    [expr.sizeof]/2: a reference's is its referenced type's; [expr.alignof]/1,
    /3 (reference), /4 (array: the element's).  The sizes are the Itanium

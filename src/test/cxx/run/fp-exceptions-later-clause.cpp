@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no floating-point environment
 // [impl.clang] `clang fp exceptions(strict)`, whichever of the pragma's clauses it is, says that
 // the code reads the floating-point environment.  The only such pragma of the file.
 #pragma clang fp contract(off) reassociate(off) exceptions(strict)

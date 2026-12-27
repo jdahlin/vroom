@@ -139,6 +139,8 @@ void wasm_link_libraries(const Host &h, bool threads, bool cxx,
     if (cxx)
         out->push_back(
             text_format("%s/libc++abi%s-legacyexcept.a", h.wasm_lib, mt));
+    /* (std::nothrow) */
+    out->push_back(text_format("%s/libc++%s-legacyexcept.a", h.wasm_lib, mt));
     out->push_back(
         text_format("%s/libunwind%s-legacyexcept.a", h.wasm_lib, mt));
     out->push_back(

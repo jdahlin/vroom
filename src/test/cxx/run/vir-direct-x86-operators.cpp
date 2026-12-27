@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=prints what only x86-64 has
 // the direct VIR builder: vectors as whole values and x86's operators on them
 // (shuffles, shifts, min and max, saturation, compares, zero extension,
 // 256-bit arithmetic), and a static helper of intrinsics inlined

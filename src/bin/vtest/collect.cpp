@@ -262,8 +262,11 @@ void c_native_flags(const Host &h, const Options &o,
    for them; emscripten's other scheme calls into JavaScript, which a standalone module has none of) */
 void wasm_target_flags(const Host &h, common::vector<char *> *flags)
 {
-    if (h.wasm_bits)
-        flags->push_back(text_dup("-fwasm-exceptions"));
+    if (!h.wasm_bits)
+        return;
+    flags->push_back(text_dup("-fwasm-exceptions"));
+    /* (musttail, a coroutine's transfer and the sibling calls are jumps) */
+    flags->push_back(text_dup("-mtail-call"));
 }
 
 /* every case also compiles the test runtime's assert.c (__rt_assert) into its image */

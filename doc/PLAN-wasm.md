@@ -167,11 +167,12 @@ files as the other lowerings where the topic exists.
   reason until the scalar expansion exists.
 - **Atomics and TLS.** Without `-pthread` there is one thread: atomic
   operations are plain ones and `thread_local` is a plain object, as clang
-  does.  `-pthread` (shared memory, `-matomics`) is refused in this plan.
+  does.  `-pthread` (shared memory, `-matomics`) is W14.
 - **Target passes.** Rows of the pass table for wasm alone
   (`VirbuildPassFlagTargetWasm`), as x86-64 has; the first is turning
   `select`-shaped diamonds into `select`.
-- **Inline asm.** Refused with the reason (rare in code for wasm).
+- **Inline asm.** An operand is the number of a local, as clang's
+  (`inline-assembly.cpp`).
 
 ### C++ (W9)
 
@@ -256,7 +257,11 @@ unchanged (the C and C++ suites at `-O0`..`-O3`, `ctest --preset vcc`).
 | W9 | **C++.** Predefines, the ABI differences, static initialization, RTTI, exceptions and `setjmp` | `cxx-run`, `cxx-abi`, `eh` at both widths, `-O0`..`-O3`; `cxx-mangle-unit` for the targets |
 | W10 | **CI.** A `wasm` job (`wasm.yml` reused by `premerge.yml`), the image with node and the sysroot, `src/ci-tests.cmake` entries with label `wasm`, preset `wasm` | The job is green and required; the draft PR becomes ready for review |
 | W11 | **Direct objects and debug info.** Binary items instead of text for `-c`; DWARF in custom sections (`PLAN-debuginfo.md`) | Objects byte-identical to the text path's; `dwarf` suite cases for wasm |
-| W12 | **Later, not in this PR.** `-msimd128` vectors, `-pthread`, inline asm, WASI triples as test targets, vcc built for wasm and the explorer (`src/port/wasm`, `contrib/wasm` from history) | Each gets its own plan entry when it starts |
+| W12 | **SIMD** (the owner's goal): `-msimd128`, 128-bit vectors as `v128`, `<wasm_simd128.h>`, the vectorizer | The vector tests of `vcc` and `cxx-run` with and without `-msimd128`, same output; intrinsics against clang's |
+| W13 | **Control flow and size.** Loops as `loop`, values on the operand stack, `br_table` | Module size and run time measured against clang's on the suites and SQLite |
+| W14 | **Threads** (the owner's goal): `-pthread`, atomic instructions, thread-local storage | `atomic`, `cxx/thread` and a pthreads program under node |
+| W15 | **Large projects** (the owner's goal): SQLite, FFmpeg, Python and Skia built through vcpkg for wasm32 | Their ports' own tests under node |
+| W16 | **Later, not in this PR.** WASI triples as test targets, vcc built for wasm and the explorer (`src/port/wasm`, `contrib/wasm` from history) | Each gets its own plan entry when it starts |
 
 W1 and W2 depend on nothing in W0 beyond the enum values and can go first or
 in parallel; W3 needs W2; W4 needs W0 and W1.  W7 is independent of W8 and
@@ -411,3 +416,19 @@ one pointer, and has the scope placement instead.
     and thread-count options are accepted and ignored.  Features in error
     messages come in a different order than wasm-ld's hash table gives.
   - **Tests**: `vtest vlink-wasm`, 55 links and 22 corrupt inputs, < 0.05 s.
+- 2026-12-27, **W4, W5, W6, W7, W9: every suite green, both widths.**  The
+  lowering is `arch/wasm/vir/`; pointers are 64 bits in VIR with a load and
+  store width of 4 on wasm32 (B above, with the widths of A).
+  - **Measured** (`vtest NAME --target wasm32|wasm64`, linked by `vlink`,
+    wasm32 / wasm64, failures 0 unless named): `cxx-run` 4268 / 4323, `gcc`
+    1626 / 1626, `tcc` 106 / 105, `vcc` 534 / 550, `alias` 45 / 45, `abi`
+    36 / 38, `cxx-mangle-unit` 103 / 103, at `-O0` to `-O3`.  What does not
+    run is marked in the test with its reason.
+  - Beyond the steps: tail calls (`-mtail-call`: `musttail`, a coroutine's
+    transfer, sibling calls), `-fstack-protector*`, inline assembly, DWARF
+    (`-g`: line table, types, globals and, at `-O0`, locals).
+  - **Left here**: `eh` (cleanups in C under forced unwinding, 6-8 cases),
+    `cxx-abi` (8), `atomic` (2), `inline` (2), `bitint` (clang has 128 bits
+    at most); control flow is one dispatch loop around a function that has
+    any backward branch, and every value is a local: W6's scopes and
+    stackification.  V8 spends minutes optimizing the largest test function.
