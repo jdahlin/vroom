@@ -28,6 +28,11 @@ struct WrittenSignature {
    whose injected-class-name clang prints with the template's parameters */
 bool written_signature(Context &context, Function function,
                        Optional<Class> injected, WrittenSignature &out);
+/* ... the parameter types of a function something is declared in: of a
+   template's specialization those that depend on its parameters are the ones
+   they denote ("f(int, ns::I)" of f(T, ns::I)) */
+bool written_parameters_around(Context &context, Function function,
+                               Optional<Class> injected, DiagnosticText &out);
 /* `function`, a template's, is declared by syntax that written_signature
    reads again for each specialization: it stays (Context::keeps_syntax) */
 void keep_written_signature(Context &context, Function function);
