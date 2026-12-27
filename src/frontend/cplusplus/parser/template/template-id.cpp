@@ -73,6 +73,21 @@ NameKind Parser::lookup_qualified_or_specialization(
         if (kind != NameKind::NotDeclared)
             return kind;
     }
+    /* [class.pre]/2: before a ::, the injected-class-name of a base class the
+       parser does not know, an argument of the specialization (Helper<Base>
+       and an alias of it, Helper deriving from its parameter):
+       Alias::Base::member() */
+    if (nested && names.kind_of(scope) == ScopeKind::Class &&
+        names.has_unresolved_base(scope) && !names.within_template()) {
+        ScopeIndex region = 0;
+        kind = names.lookup_unqualified_nested(name, region);
+        if (kind == NameKind::TypeName && region &&
+            names.kind_of(region) == ScopeKind::Class) {
+            if (found)
+                found.value() = region;
+            return kind;
+        }
+    }
     return NameKind::NotDeclared;
 }
 
