@@ -1,0 +1,45 @@
+; PASSES: canon,sink-loop-stores
+; CHANGES: no
+; no round may run: a store behind the loop would be one the program does not make
+vir 1
+target x86_64-linux
+extern @g
+sig %f = (int, int) -> int
+func @f %f{
+b0:
+  v0:i64 = param 0.0
+  br b1(0:i64)
+b1(v1:i64):
+  v5:i32 = icmp.slt v1, v0
+  brif v5, b2, b3
+b2:
+  v2:i64 = load.8u @g align 8
+  v3:i64 = add v2, v1
+  store.8 @g, v3 align 8
+  v4:i64 = add v1, 1:i64
+  br b1(v4)
+b3:
+  ret v0
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0)
+b1(v1:i64):
+  v2:i32 = icmp.slt v1, v0
+  brif v2, b2, b3
+b2:
+  v3:i64 = load.8u @g align 8
+  v4:i64 = add v3, v1
+  store.8 @g, v4 align 8
+  v5:i64 = add v1, 1
+  br b1(v5)
+b3:
+  ret v0
+}

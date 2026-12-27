@@ -31,6 +31,7 @@
 #include "../template/template-arguments.h"
 #include "../template/template-declaration.h"
 #include "../template/templates.h"
+#include "../basic/function-name.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../initialization/initialization.h"
@@ -709,6 +710,7 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
     members_named_as_class(context, defined);
     SpecialMemberRules(context).inherit_constructors(defined);
     ClassCompletion(context).complete(defined);
+    keep_names_around(context, defined);
     AllocationRules(context).completed_class_deallocation(defined);
     VirtualFunctionRules(context).completed(defined);
     /* (a static data member of the class itself, declared before the class

@@ -1093,10 +1093,13 @@ SpecializationRules::named_specialization(
                               .name = rules.declared_name(meaning, id)};
     ParameterList declared = context.parameter_list(meaning.parameters);
     /* [temp.expl.spec]/21: "Default function arguments shall not be
-       specified" for an explicit specialization; [temp.friend]/8, and
-       [temp.explicit]/4: nor where a declaration otherwise names one */
+       specified" for an explicit specialization, and [temp.friend]/8: nor
+       where a friend declaration names one.  [temp.explicit] has no such rule:
+       an explicit instantiation's is accepted and means nothing, as in clang
+       and GCC */
+    bool instantiated = !own && !granting;
     for (Parameter parameter : declared)
-        if (parameter.has_default)
+        if (parameter.has_default && !instantiated)
             return context.ill_formed(parameter.where, "temp.expl.spec",
                                       "a default argument where a "
                                       "specialization of '{}' is named",

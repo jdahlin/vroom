@@ -20,7 +20,8 @@
  *    leaves: a count a call wrote through a pointer, read as a loop's bound);
  *  - its block dominates every block of the loop that has a back edge, an edge out of the loop or
  *    no successor (a `ret`), so it runs whenever the loop is entered (the load cannot trap where
- *    the original did not run it);
+ *    the original did not run it); the edge out of a header whose test is known to hold the first time
+ *    does not count (loop_first_round_runs);
  *  - the loop has no call, atomic, barrier, asm, memcpy or memset, and no store that may write its
  *    bytes.  A store is taken to write the bytes unless it is a store to the same base value at a
  *    disjoint constant offset or its alias tag is another nonzero one than the load's
@@ -57,6 +58,16 @@ struct Hoist : LoopMotion {
     uint32_t *order; /* per block */
 };
 
+/* b is where the header's test goes on in the loop, and nothing else goes there */
+bool is_body(const Hoist *hoist, uint32_t header, uint32_t b)
+{
+    const vir::Function *f = hoist->f;
+    const vir::Insn &branch = f->insns[vir::block_terminator(f, header)];
+
+    return (branch.b == b || branch.c == b) &&
+           f->blocks[b].predecessor_count == 1;
+}
+
 /* the loads of the loop (H->queue[0..count)) that move, into pre */
 bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
                      uint32_t count)
@@ -64,7 +75,10 @@ bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
     vir::Function *f = hoist->f;
     bool any = false, inner_cycle = false;
 
-    if (!hoist_runs_mark(hoist, header, count, VIR_BLOCK_NONE, &inner_cycle))
+    uint32_t without = VIR_BLOCK_NONE;
+    if (loop_first_round_runs(hoist, header, pre))
+        without = header;
+    if (!hoist_runs_mark(hoist, header, count, without, &inner_cycle))
         return false;
     std::copy(hoist->queue, hoist->queue + count, hoist->order);
     std::sort(hoist->order, hoist->order + count,
@@ -77,7 +91,8 @@ bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
             continue;
         /* an inner cycle may never end (`while (k != 7) k = k * 3 + 1;`): a load behind it is
            not one the program certainly reaches, so only the header's loads move */
-        if (inner_cycle && b != header)
+        if (inner_cycle && b != header &&
+            !(without == header && is_body(hoist, header, b)))
             continue;
         for (uint32_t v = k->first + k->parameter_count;
              v < k->first + k->insn_count; v++) {
@@ -113,7 +128,7 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
 
     if (!vir::dominators_build(f))
         return false;
-    hoist_values_home(&hoist, f);
+    hoist_values_home(&hoist, f, ctx);
     hoist.order = x->bs[8];
     motion_begin(&hoist, x->bs[10]);
     /* a later header is the inner one */

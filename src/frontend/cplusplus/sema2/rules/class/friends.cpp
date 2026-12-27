@@ -27,6 +27,22 @@
 namespace cplusplus::sema2
 {
 
+/* [dcl.constexpr]/1: "all its declarations shall contain the same
+   specifier"; [impl.clang] the friend declaration of a function template's
+   specialization that nothing declared explicitly gives it its own, as an
+   explicit specialization does; one of a consteval template stays an
+   immediate function */
+static Checked declared_constexpr(Context &context, Location at,
+                                  Function befriended, ConstexprKind written)
+{
+    if (!befriended.specialization() ||
+        befriended.explicitly() != Explicitly::No)
+        return same_constexpr(context, at, befriended, written);
+    if (befriended.constexpr_kind() != ConstexprKind::Consteval)
+        befriended.declare_constexpr(context, written);
+    return done;
+}
+
 /* [namespace.memdef]/3: "the innermost enclosing namespace" of the class
    being defined; [class.friend]/11: of a local class, "the innermost
    enclosing non-class scope" */
@@ -464,8 +480,8 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
         return;
     }
     Function befriended = **chosen;
-    if (Checked same =
-            same_constexpr(context, id, befriended, flags.constexpr_.kind);
+    if (Checked same = declared_constexpr(context, context.location(id),
+                                          befriended, flags.constexpr_.kind);
         !same)
         return;
     if (!AccessRules(context).befriended(context.location(meaning->id),
@@ -851,6 +867,10 @@ Checked FriendRules::instantiated_friend(Substitution &substitution, Class made,
         return unmatched(id, meaning, region);
     }
     Function befriended = **chosen;
+    if (Checked same = declared_constexpr(context, at, befriended,
+                                          pattern.constexpr_kind());
+        !same)
+        return same;
     if (kept.inline_)
         befriended.mark_inline(context);
     befriended.add_symbol_attributes(context, pattern.symbol_attributes());

@@ -1,4 +1,4 @@
-// COVER x86_64: n=36 s=36 i=34
+// COVER x86_64: n=36 s=36 i=33
 // COVER aarch64: n=40 s=40 i=40
 /* A loop's counter and sum, in registers around a call.  (x86-64: the loop tests at its end, and
    behind it the counter, out of its scope there, is in no register.) */

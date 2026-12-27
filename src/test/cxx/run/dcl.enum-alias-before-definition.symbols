@@ -1,0 +1,10 @@
+_GLOBAL__sub_I_dcl.enum_alias_before_definition.cpp local
+_ZN5TakenC2EN6Holder4KindE weak comdat
+_ZN5TakenC2EN6Holder7OutsideE weak comdat
+_ZN6IntentC2EN5outer5PlainENS0_7CommandE weak comdat
+_ZN6IntentC2EN5outer7CommandE weak comdat
+_ZN7GenericIiE3sumEv weak comdat
+_ZN7GenericIiE4ItemC2ENS0_4KindE weak comdat
+__cxx_global_var_init local
+global global
+main global

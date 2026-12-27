@@ -321,9 +321,11 @@ Checked TemplateRules::dependent_value_converts(Type type, Expression value,
                                                 Location at)
 {
     Type to = context.unqualified(type);
-    /* (an integer's narrowing depends on its value) */
+    /* (an integer's narrowing depends on its value, and so does an unscoped enumeration's) */
+    const bool integral =
+        value.type().is_integral() || value.type().is_unscoped_enumeration();
     if (context.unqualified(value.type()) == to ||
-        (value.type().is_integral() && to.is_integral()) ||
+        (integral && to.is_integral()) ||
         OverloadedAddress::to_resolve(value, type))
         return done;
     if (auto c = to.as_class())

@@ -70,7 +70,8 @@ class FriendRules
     qualified_friend_template(const DeclaratorMeaning &meaning, Scope region,
                               const ScratchFrame<TemplateParameter> &parameters,
                               const TemplateConstraints &constraints,
-                              bool definition, bool of_template);
+                              ConstexprKind constexpr_, bool definition,
+                              bool of_template);
     void befriend_type(SyntaxElement written, Type type);
     Failed unmatched_friend(SyntaxElement id, Name name);
     void friend_member(SyntaxElement written, SyntaxElement id, Type type,

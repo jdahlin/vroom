@@ -141,6 +141,10 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
+    /* (LLVM's inliner stops at as many rounds of calls that became direct) */
+    constexpr uint32_t RESTART_MAX = 4;
+    uint32_t restarts = 0;
+
     for (uint32_t i = first_row; i < n; i++) {
         const VirbuildPass *p = &t[i];
         bool changed = false;
@@ -174,6 +178,13 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i);
+        if (changed && (p->flags & VirbuildPassFlagRestart) &&
+            restarts < RESTART_MAX) {
+            restarts++;
+            last = false;
+            i = virbuild_pass_row("canon") - 1;
+            continue;
+        }
         if (!(p->flags &
               (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast |
                VirbuildPassFlagTargetX64)) ||

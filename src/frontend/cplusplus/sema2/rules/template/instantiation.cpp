@@ -261,6 +261,41 @@ Checked TemplateRules::use(Function used, Location at)
     return done;
 }
 
+Checked TemplateRules::use_called(Function used, Location at)
+{
+    uint32_t next = context.used_instantiations.size();
+    bool waits = context.within.used_later && !context.comparing &&
+                 used.instantiation() == Instantiation::NotBegun;
+    if (Checked checked = use(used, at); !checked || !waits)
+        return checked;
+    /* (use's last step, taken back: it made nothing else of the call) */
+    if (used.instantiation() != Instantiation::Used)
+        return done;
+    if (context.used_instantiations.size() != next + 1)
+        return done;
+    context.default_uses.append(context.used_instantiations[next]);
+    context.used_instantiations.truncate(next);
+    Specializations(context).instantiation(used, Instantiation::NotBegun);
+    return done;
+}
+
+void TemplateRules::use_default(Expression value)
+{
+    auto found = context.uses_of_default.find(value.index().hashed());
+    if (found == context.uses_of_default.end())
+        return;
+    Context::DefaultUses uses = found->second;
+    for (uint32_t i = uses.first; i < uses.first + uses.count; i++) {
+        Context::UsedInstantiation one = context.default_uses[i];
+        /* (one default in another: used when that is) */
+        if (context.within.used_later)
+            context.default_uses.append(one);
+        else
+            define_later(*context.declaration(one.function).as_function(),
+                         one.at);
+    }
+}
+
 void TemplateRules::define_later(Function used, Location at)
 {
     if (used.body() || used.instantiation() != Instantiation::NotBegun ||

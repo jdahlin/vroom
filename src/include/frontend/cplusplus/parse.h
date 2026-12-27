@@ -887,8 +887,9 @@ class DeclaredNames
        declaration in the scope `in` may have declared (class X; ...
        class X { ... };): that declaration's region, which a typedef-name
        or alias made in between holds, finds the members of the
-       definition's region too */
-    void define_class(ScopeIndex in, uint32_t name, ScopeIndex region);
+       definition's region too; an enum-specifier, an enumeration an
+       opaque-enum-declaration declared */
+    void define_type(ScopeIndex in, uint32_t name, ScopeIndex region);
     /* [namespace.alias]/2: the identifier is a synonym of the namespace */
     void declare_namespace_alias(uint32_t name, ScopeIndex nominated);
     /* [namespace.udir]/2: "the names in the nominated namespace can be

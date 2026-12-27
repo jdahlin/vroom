@@ -209,7 +209,8 @@ static uint32_t insn_push(vir::Function *f, vir::Op op, vir::Type ty,
     p->c = c;
     if (vir::block_is_open(f))
         f->blocks[f->block_count - 1].insn_count++;
-    vir::analyses_invalidate(f);
+    if (!vir::opcode_is_constant(op)) /* (a constant is no block's edge) */
+        vir::analyses_invalidate(f);
     return f->insn_count++;
 }
 
@@ -545,7 +546,21 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
             !k->insn_count)
             continue;
         t = vir::block_terminator(f, b);
-        if (t && vir::opcode_is_terminator(f->insns[t].op)) {
+        const vir::Insn &branch = f->insns[t];
+        if (branch.op == vir::Op::Br || branch.op == vir::Op::Brif) {
+            /* (nearly every block; the iterator is for the lists of the others) */
+            if (e + 2 > VIR_MAX_EXTRA)
+                return false;
+            succ[e++] = branch.a;
+            if (branch.op == vir::Op::Brif) {
+                succ[e - 1] = branch.b;
+                succ[e++] = branch.c;
+                if (branch.b >= f->block_count)
+                    return false;
+            }
+            if (succ[e - 1] >= f->block_count)
+                return false;
+        } else if (t && vir::opcode_is_terminator(branch.op)) {
             vir::Insn x = f->insns[t];
             vir::OperandIterator it;
             uint32_t *p = nullptr;
@@ -798,6 +813,78 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
     }
 }
 
+/* The analyses of `which` marked valid in f are computed again and compared.  Debug runs only: it
+ * copies what it compares (malloc), puts f back as it found it, and returns the name of the first
+ * stale analysis or NULL. */
+VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
+{
+    vir::Context *x = vir::context_get();
+    uint32_t was = f->valid, checked = was & which, nextra = f->extra_count,
+             mark = x->cfg_mark, end = x->cfg_end, nb = f->block_count;
+    vir::Block *snap = nullptr;
+    uint32_t *lists = nullptr, nl = 0;
+    const char *stale = nullptr;
+
+    if (!checked || !nb)
+        return nullptr;
+    snap = static_cast<vir::Block *>(
+        malloc(static_cast<size_t>(nb) * sizeof *snap));
+    if (!snap)
+        return nullptr;
+    memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
+    if ((checked & vir::VirValidCfg) && end >= mark && end <= f->extra_count) {
+        nl = end - mark;
+        size_t selected = 0;
+        if (nl) {
+            selected = nl;
+        } else {
+            selected = 1;
+        }
+        lists = static_cast<uint32_t *>(malloc(selected * 4));
+        if (!lists) {
+            free(snap);
+            return nullptr;
+        }
+        memcpy(lists, f->extra + mark, static_cast<size_t>(nl) * 4);
+    }
+    f->valid = 0;
+    if (!vir::cfg_build(f)) {
+        stale = "cfg";
+    } else {
+        if (checked & vir::VirValidCfg) {
+            for (uint32_t b = 0; b < nb && !stale; b++) {
+                if (f->blocks[b].predecessor_count != snap[b].predecessor_count)
+                    stale = "cfg";
+                else
+                    for (uint32_t j = 0; j < snap[b].predecessor_count; j++)
+                        if (f->extra[f->blocks[b].predecessor_first + j] !=
+                            lists[snap[b].predecessor_first + j - mark])
+                            stale = "cfg";
+            }
+        }
+        if (!stale && (checked & vir::VirValidDom)) {
+            if (!vir::dominators_build(f))
+                stale = "dom";
+            for (uint32_t b = 0; b < nb && !stale; b++)
+                if (f->blocks[b].immediate_dominator !=
+                        snap[b].immediate_dominator ||
+                    f->blocks[b].preorder != snap[b].preorder ||
+                    f->blocks[b].preorder_last != snap[b].preorder_last)
+                    stale = "dom";
+        }
+    }
+    memcpy(f->blocks, snap, static_cast<size_t>(nb) * sizeof *snap);
+    if (lists)
+        memcpy(f->extra + mark, lists, static_cast<size_t>(nl) * 4);
+    f->extra_count = nextra;
+    x->cfg_mark = mark;
+    x->cfg_end = end;
+    f->valid = was;
+    free(lists);
+    free(snap);
+    return stale;
+}
+
 /* ---------------- the canonical form (2.4, 22.5) ---------------- */
 
 bool canon(vir::Function *f, bool reverse_postorder)
@@ -855,6 +942,37 @@ static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
     if (*count < VIR_MAX_DEBUG_VALUE)
         out[(*count)++] = d;
 }
+
+/* canon's two questions about an operand, asked of every one in a function: what they read is in
+   members, so that the sweep holds it in registers, and their calls are inline by force */
+template <bool HasMap> struct OperandNumbers {
+    const vir::Insn *insns;
+    const uint32_t *replaced, *numbers;
+    uint32_t insn_count;
+
+    /* what operand v reads as, a constant without a number yet: then true */
+    VALWAYS_INLINE bool is_new_constant(uint32_t *v) const
+    {
+        if (*v >= insn_count)
+            return false;
+        if (HasMap)
+            *v = replaced[*v];
+        return *v < insn_count && numbers[*v] == 0xffffffffu &&
+               vir::opcode_is_constant(insns[*v].op);
+    }
+
+    /* operand v's number; 0: it has none */
+    VALWAYS_INLINE uint32_t number(uint32_t v) const
+    {
+        if (v >= insn_count)
+            return 0;
+        if (HasMap)
+            v = replaced[v];
+        if (v >= insn_count || numbers[v] == 0xffffffffu)
+            return 0;
+        return numbers[v];
+    }
+};
 
 /* canon_dominated with the question whether there is a replacement map answered at compile
    time: Editor::finish always has one, vir::canon never (its two sweeps then read and write
@@ -919,55 +1037,56 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     memset(tmp, 0xff, static_cast<size_t>(f->insn_count) * 4);
     tmp[0] = 0;
     x->constants.clear();
+    vir::Insn *const insns = f->insns;
+    const OperandNumbers<HasMap> operands = {.insns = insns,
+                                             .replaced = replaced,
+                                             .numbers = tmp,
+                                             .insn_count = f->insn_count};
     {
         vir::Function g = *f; /* the table is searched in dst's numbering */
 
         g.insns = dst;
+        bool fits = true;
+        const auto constant_enter = [&](uint32_t v) {
+            vir::Insn cc = f->insns[v];
+            uint32_t h = 0;
+
+            if (cc.op == vir::Op::Labeladdr) {
+                if (cc.a >= n || nb[cc.a] == VIR_BLOCK_NONE)
+                    return false;
+                cc.a = nb[cc.a];
+            }
+            h = vir::constant_find(x, &g, cc.op, cc.type, cc.a, cc.b, cc.c);
+            if (!h) {
+                if (nc >= VIR_MAX_CONST)
+                    return false;
+                h = nc++;
+                dst[h] = cc;
+                dst[h].flags = 0;
+                vir::constant_enter(x, cc, h);
+            }
+            tmp[v] = h;
+            return true;
+        };
         for (auto entry : common::vspan(order, nord)) {
             const vir::Block *kb = &f->blocks[entry];
 
             if (static_cast<uint64_t>(kb->first) + kb->insn_count >
                 f->insn_count)
                 return false;
-            for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
-                vir::Insn *y = &f->insns[q]; /* only read */
-                vir::OperandIterator it;
-                uint32_t *p = nullptr;
+            const uint32_t end = kb->first + kb->insn_count;
+            for (uint32_t q = kb->first; q < end; q++) {
+                vir::Insn *y = &insns[q]; /* only read */
 
                 if (y->op == vir::Op::Nop || vir::opcode_is_constant(y->op))
                     continue;
-                vir::operand_iterator_init(&it, f, y, false);
-                while ((p = vir::operand_iterator_next(&it))) {
-                    uint32_t v = *p;
-
-                    if (HasMap && v < f->insn_count)
-                        v = replaced[v];
-                    if (v >= f->insn_count || tmp[v] != 0xffffffffu ||
-                        !vir::opcode_is_constant(f->insns[v].op))
-                        continue;
-                    {
-                        vir::Insn cc = f->insns[v];
-                        uint32_t h = 0;
-
-                        if (cc.op == vir::Op::Labeladdr) {
-                            if (cc.a >= n || nb[cc.a] == VIR_BLOCK_NONE)
-                                return false;
-                            cc.a = nb[cc.a];
-                        }
-                        h = vir::constant_find(x, &g, cc.op, cc.type, cc.a,
-                                               cc.b, cc.c);
-                        if (!h) {
-                            if (nc >= VIR_MAX_CONST)
-                                return false;
-                            h = nc++;
-                            dst[h] = cc;
-                            dst[h].flags = 0;
-                            vir::constant_enter(x, cc, h);
-                        }
-                        tmp[v] = h;
-                    }
-                }
+                vir::value_operands_each(f, y, [&](uint32_t v, uint32_t) {
+                    if (operands.is_new_constant(&v))
+                        fits = fits && constant_enter(v);
+                });
             }
+            if (!fits)
+                return false;
         }
     }
     /* pass 2: the block instructions, renumbered; lists are rewritten in place */
@@ -1017,7 +1136,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
 
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir::Op op = f->insns[q].op;
-                vir::OperandIterator iv, ib;
+                vir::OperandIterator ib;
                 uint32_t *p = nullptr;
 
                 if (op == vir::Op::Nop || vir::opcode_is_constant(op))
@@ -1028,25 +1147,20 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                                                   replaced, tmp, nd, &ndv);
                 if (k >= VIR_MAX_INS)
                     return false;
-                /* renumbered in place in its new slot (both iterators read the fields first) */
+                /* renumbered in place in its new slot (no field is both a value and a block) */
                 vir::Insn &z = dst[k];
 
                 z = f->insns[q];
-                vir::operand_iterator_init(&iv, f, &z, false);
-                vir::operand_iterator_init(&ib, f, &z, true);
-                while ((p = vir::operand_iterator_next(&iv))) {
-                    uint32_t v = *p;
+                /* (only a terminator names blocks) */
+                const bool is_terminator = vir::opcode_is_terminator(op);
 
-                    if (HasMap && v < f->insn_count)
-                        v = replaced[v];
-
-                    if (v < f->insn_count && tmp[v] != 0xffffffffu) {
-                        *p = tmp[v];
-                    } else {
-                        *p = 0;
-                    }
-                }
-                while ((p = vir::operand_iterator_next(&ib))) {
+                if (is_terminator)
+                    vir::operand_iterator_init(&ib, f, &z, true);
+                vir::value_operands_each(f, &z,
+                                         [operands](uint32_t &word, uint32_t) {
+                                             word = operands.number(word);
+                                         });
+                while (is_terminator && (p = vir::operand_iterator_next(&ib))) {
                     if (*p < n && nb[*p] != VIR_BLOCK_NONE) {
                         *p = nb[*p];
                     } else {
@@ -1096,8 +1210,10 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     f->constant_count = nc;
     f->block_count = nord;
     vir::constant_table_rebuild(f);
-    f->extra_count = x->cfg_mark; /* the old predecessor lists */
-    x->cfg_end = x->cfg_mark;
+    /* the old predecessor lists go, unless the edit appended lists behind them */
+    if (x->cfg_end == f->extra_count)
+        f->extra_count = x->cfg_mark;
+    x->cfg_mark = x->cfg_end = f->extra_count;
     f->valid = vir::
         VirValidDom; /* renumbered above; the predecessor lists are built when asked for */
     return true;

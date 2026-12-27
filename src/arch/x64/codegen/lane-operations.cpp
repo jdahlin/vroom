@@ -662,6 +662,11 @@ bool LaneOperations::resize(Steps &steps, uint32_t lanes, uint32_t from,
                                              ""};
     static constexpr ByWidth truncates = {"", "pmovwb", "pmovdw", "pmovqd"};
     static constexpr ByWidth packs = {"", "packuswb", "packusdw", ""};
+    if (lanes == 16 && from == 1 && to == 4 && integer_bytes == 64) {
+        if (is_signed)
+            return add_step(steps, "pmovsxbd", 64);
+        return add_step(steps, "pmovzxbd", 64);
+    }
     for (; from < to; from *= 2) {
         auto width = static_cast<size_t>(std::countr_zero(from));
         const char *mnemonic = zero_extends[width];

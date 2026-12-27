@@ -1,10 +1,10 @@
-// The VIR simplifier's load forwarding (SPEC-vir.md 7.2): promote-again removes the slot of
+// The VIR simplifier's load forwarding (SPEC-vir.md 7.2): promotion removes the slot of
 // `b`, which puts the second load of p[1] in view of the first; the store of a short between
 // them has another alias tag than the int loads, so it does not write their bytes and the
 // second load is the first.  With -fno-strict-aliasing the store has tag 0 and may write
 // them: both loads stay.
-// ROW: simplify-again
-// STAGE: simplify-again
+// ROW: simplify
+// STAGE: simplify
 // WITHOUT: -fno-strict-aliasing
 // COUNT: f: load\.4u: 1
 struct box {

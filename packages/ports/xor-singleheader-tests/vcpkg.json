@@ -1,0 +1,14 @@
+{
+  "name": "xor-singleheader-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of xor_singleheader, xor and binary fuse filters in C headers: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/FastFilter/xor_singleheader",
+  "license": "Apache-2.0",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

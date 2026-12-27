@@ -1440,10 +1440,10 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         ScopeIndex region = names.enter(ScopeKind::Class);
         names.reenter(outer);
         if (name && !qualifier && !template_id) {
-            names.define_class(names.declaring_scope(), name, region);
+            names.define_type(names.declaring_scope(), name, region);
             names.declare(name, declared_kind(NameKind::TypeName), region);
         } else if (name && known && !template_id) {
-            names.define_class(scope, name, region);
+            names.define_type(scope, name, region);
             /* a member class declared in its class before (class
                const_iterator;) keeps its kind: a template-head before
                C<T>::X is the enclosing class template's ([temp.mem]/1:
@@ -1554,7 +1554,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         ((found != NameKind::TypeName && found != NameKind::TemplateName) ||
          hides)) {
         /* the class's region, empty until a class-specifier defines it
-           (names.define_class): a typedef-name of the class made before
+           (names.define_type): a typedef-name of the class made before
            the definition finds its members */
         ScopeIndex outer = names.current();
         ScopeIndex region = names.enter(ScopeKind::Class);

@@ -885,6 +885,7 @@ inline constexpr uint32_t x86_builtin_count = {len(x86_rows)};
 SEMA2_X86_MORE = {
     'crc32qi': 'uuC', 'crc32hi': 'uuh', 'crc32si': 'uuu', 'crc32di': 'WWW',
     'addcarryx_u64': 'CCWW*W', 'xbegin': 'i', 'prefetchi': 'vPu',
+    'clflush': 'vP',
 }
 SEMA2_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
                     '__builtin_ia32_sfence')
@@ -893,7 +894,7 @@ SEMA2_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
 # the builtins the lowering makes itself, or by an instruction's template: the
 # X86Operation of each (the others': the back end's code for the spelling)
 SEMA2_X86_OPERATIONS = {
-    'pause': 'Pause', 'rdtsc': 'Rdtsc', 'rdtscp': 'Rdtscp', 'emms': 'Emms',
+    'pause': 'Pause', 'clflush': 'Clflush', 'rdtsc': 'Rdtsc', 'rdtscp': 'Rdtscp', 'emms': 'Emms',
     'addcarryx_u64': 'AddCarry', 'pblendvb128': 'BlendBytes',
     'pshufd': 'ShuffleWords', 'pshuflw': 'ShuffleLowHalves',
     'pshufhw': 'ShuffleHighHalves', 'shufps': 'ShuffleFloats',

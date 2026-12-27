@@ -562,6 +562,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
       1) /* VIR: an invariant address addition of a loop is made before it */   \
     X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
       1) /* VIR: a pointer that was accessed is not null */                     \
+    X(sorted_tables, "sorted-tables",                                           \
+      2) /* VIR: a loop over a sorted constant table is a binary search */      \
     X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */
@@ -712,6 +714,7 @@ struct
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
     int default_visibility, inlines_hidden;
+    int merge_constants; /* C++: -fmerge-all-constants */
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8
 	   -mindirect-branch-cs-prefix; -fpatchable-function-entry=N,M; -fstack-protector (1),

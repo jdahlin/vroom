@@ -10,6 +10,7 @@
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
+#include <string_view>
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
 #include "common/span.h"
@@ -807,43 +808,60 @@ VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n)
 
 /* the lane-wise operators' single instructions */
 static constexpr const char *const x64_x86_operators[] = {
-    "paddb",       "paddw",       "paddd",        "paddq",      "psubb",
-    "psubw",       "psubd",       "psubq",        "pmullw",     "pand",
-    "por",         "pxor",        "pcmpeqb",      "pcmpeqw",    "pcmpeqd",
-    "pcmpgtb",     "pcmpgtw",     "pcmpgtd",      "addps",      "addpd",
-    "subps",       "subpd",       "mulps",        "mulpd",      "divps",
-    "divpd",       "cmpeqps",     "cmpeqpd",      "cmpneqps",   "cmpneqpd",
-    "cmpltps",     "cmpltpd",     "cmpleps",      "cmplepd",    "psllw",
-    "pslld",       "psllq",       "psraw",        "psrad",      "psrlw",
-    "psrld",       "psrlq",       "punpcklbw",    "punpcklwd",  "punpckldq",
-    "punpcklqdq",  "punpckhbw",   "punpckhwd",    "punpckhdq",  "punpckhqdq",
-    "pshufd",      "shufps",      "pshuflw",      "pshufhw",    "psrldq",
-    "pslldq",      "packuswb",    "packssdw",     "packsswb",   "packusdw",
-    "pmaddubsw",   "pmaddwd",     "pmulhw",       "pmulhuw",    "pmulhrsw",
-    "pshufb",      "pminsw",      "pmaxsw",       "movmskps",   "pext",
-    "movq",        "broadcastss", "broadcastsd",  "pdep",       "pbroadcastb",
-    "pbroadcastw", "pbroadcastd", "permd",        "permps",     "pblendd",
-    "maxps",       "minps",       "sqrtps",       "rndscaleps", "roundps",
-    "pmuludq",     "cvtps2dq",    "rcpps",        "rcp14ps",    "cvtdq2ps",
-    "cvttps2dq",   "extractf128", "extracti64x4", "permq",      "perm2i128",
-    "perm2f128",   "pgatherdd",   "gatherdps",    "pgatherdq",  "gatherdpd",
-    "cvtph2ps",    "cvtps2ph",    "extracti32x8", "insertf128", "insertf32x4",
-    "insertf64x4", "inserti64x4", "pmovdw",       "permpd",     "pmulld",
-    "pmovzxdq",    "pmovsxdq",    "cvtuqq2ps",    "cvtqq2ps",   "cvtuqq2pd",
-    "cvtqq2pd",    "pmovqd",      "pmovwb",       "pmovqw",     "pmovdb",
-    "cmpps",       "cmppd",       "rsqrtps",      "rsqrt14ps",  "cvttpd2dq",
-    "ptestz",      "ptestc",      "popcntb",      "psubusw",    "pminub",
-    "pmaxub",      "paddsb",      "paddsw",       "paddusb",    "paddusw",
-    "psubsb",      "psubsw",      "psubusb",      "psllvw",     "psllvd",
-    "psllvq",      "psrlvw",      "psrlvd",       "psrlvq",     "psravw",
-    "psravd",      "psravq",      "pminuw",       "pminud",     "pminsb",
-    "pminsd",      "pmaxuw",      "pmaxud",       "pmaxsb",     "pmaxsd",
-    "pabsb",       "pabsw",       "pabsd",        "pmovzxbw",   "pmovzxwd",
-    "pmovsxbw",    "pmovsxwd",    "pcmpeqq",      "pcmpgtq",    "pcmpb",
-    "pcmpub",      "pcmpw",       "pcmpuw",       "pcmpd",      "pcmpud",
-    "pcmpq",       "pcmpuq",      "cvtps2pd",     "cvtpd2ps",   "cvtdq2pd",
-    "cvtudq2ps",   "cvttps2udq",  "unpcklps",     "cvtudq2pd",  "cvttpd2udq",
-    "minpd",       "maxpd"};
+    "paddb",        "paddw",       "paddd",         "paddq",
+    "psubb",        "psubw",       "psubd",         "psubq",
+    "pmullw",       "pand",        "por",           "pxor",
+    "pcmpeqb",      "pcmpeqw",     "pcmpeqd",       "pcmpgtb",
+    "pcmpgtw",      "pcmpgtd",     "addps",         "addpd",
+    "subps",        "subpd",       "mulps",         "mulpd",
+    "divps",        "divpd",       "cmpeqps",       "cmpeqpd",
+    "cmpneqps",     "cmpneqpd",    "cmpltps",       "cmpltpd",
+    "cmpleps",      "cmplepd",     "psllw",         "pslld",
+    "psllq",        "psraw",       "psrad",         "psrlw",
+    "psrld",        "psrlq",       "punpcklbw",     "punpcklwd",
+    "punpckldq",    "punpcklqdq",  "punpckhbw",     "punpckhwd",
+    "punpckhdq",    "punpckhqdq",  "pshufd",        "shufps",
+    "pshuflw",      "pshufhw",     "psrldq",        "pslldq",
+    "packuswb",     "packssdw",    "packsswb",      "packusdw",
+    "pmaddubsw",    "pmaddwd",     "pmulhw",        "pmulhuw",
+    "pmulhrsw",     "pshufb",      "pminsw",        "pmaxsw",
+    "movmskps",     "pext",        "movq",          "broadcastss",
+    "broadcastsd",  "pdep",        "pbroadcastb",   "pbroadcastw",
+    "pbroadcastd",  "permd",       "permps",        "pblendd",
+    "maxps",        "minps",       "sqrtps",        "rndscaleps",
+    "roundps",      "pmuludq",     "cvtps2dq",      "rcpps",
+    "rcp14ps",      "cvtdq2ps",    "cvttps2dq",     "extractf128",
+    "extracti64x4", "permq",       "perm2i128",     "perm2f128",
+    "pgatherdd",    "gatherdps",   "pgatherdq",     "gatherdpd",
+    "cvtph2ps",     "cvtps2ph",    "extracti32x8",  "insertf128",
+    "insertf32x4",  "insertf64x4", "inserti64x4",   "pmovdw",
+    "permpd",       "pmulld",      "pmovzxdq",      "pmovsxdq",
+    "cvtuqq2ps",    "cvtqq2ps",    "cvtuqq2pd",     "cvtqq2pd",
+    "pmovqd",       "pmovwb",      "pmovqw",        "pmovdb",
+    "cmpps",        "cmppd",       "rsqrtps",       "rsqrt14ps",
+    "cvttpd2dq",    "ptestz",      "ptestc",        "popcntb",
+    "psubusw",      "pminub",      "pmaxub",        "paddsb",
+    "paddsw",       "paddusb",     "paddusw",       "psubsb",
+    "psubsw",       "psubusb",     "psllvw",        "psllvd",
+    "psllvq",       "psrlvw",      "psrlvd",        "psrlvq",
+    "psravw",       "psravd",      "psravq",        "pminuw",
+    "pminud",       "pminsb",      "pminsd",        "pmaxuw",
+    "pmaxud",       "pmaxsb",      "pmaxsd",        "pabsb",
+    "pabsw",        "pabsd",       "pmovzxbw",      "pmovzxwd",
+    "pmovsxbw",     "pmovsxwd",    "pcmpeqq",       "pcmpgtq",
+    "pcmpb",        "pcmpub",      "pcmpw",         "pcmpuw",
+    "pcmpd",        "pcmpud",      "pcmpq",         "pcmpuq",
+    "cvtps2pd",     "cvtpd2ps",    "cvtdq2pd",      "cvtudq2ps",
+    "cvttps2udq",   "unpcklps",    "cvtudq2pd",     "cvttpd2udq",
+    "minpd",        "maxpd",       "pmovb2m",       "pmovw2m",
+    "pmovd2m",      "pmovq2m",     "extracti32x4",  "alignd",
+    "alignq",       "palignr",     "shufi32x4",     "shufi64x2",
+    "pshldw",       "pshldd",      "pshldq",        "pshrdw",
+    "pshrdd",       "pshrdq",      "pmultishiftqb", "permb",
+    "permw",        "bzhi",        "psadbw",        "pmovmskb",
+    "movmskpd",     "pminsq",      "pminuq",        "pmaxsq",
+    "pmaxuq",       "pmovzxbd",    "pmovsxbd",      "pblendw",
+    "prold",        "prolq",       "prord",         "prorq"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1215,6 +1233,7 @@ static const struct X64HalvedBuiltin {
     {.name = "ia32_pmulhuw", .mnemonic = "pmulhuw", .count = false},
     {.name = "ia32_pmulhrsw", .mnemonic = "pmulhrsw", .count = false},
     {.name = "ia32_pshufb", .mnemonic = "pshufb", .count = false},
+    {.name = "ia32_psadbw", .mnemonic = "psadbw", .count = false},
 };
 
 /* the code of the half's instruction of such a builtin, node n; the target
@@ -1264,6 +1283,8 @@ struct X64MixedBuiltin {
     uint8_t operands;
     int8_t immediate = -1, mask = -1, rounding = -1;
     uint8_t immediate_bits = 1;
+    /* the instruction names its second operand first */
+    bool swapped = false;
 };
 static constexpr auto x64_mixed_builtins = std::to_array<X64MixedBuiltin>({
     {.name = "ia32_extract128i256",
@@ -1371,6 +1392,212 @@ static constexpr auto x64_mixed_builtins = std::to_array<X64MixedBuiltin>({
      .mask = 3,
      .rounding = 4,
      .immediate_bits = 31},
+    {.name = "ia32_cmpb512_mask",
+     .mnemonic = "pcmpb",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_ucmpb512_mask",
+     .mnemonic = "pcmpub",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_cmpw512_mask",
+     .mnemonic = "pcmpw",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_ucmpw512_mask",
+     .mnemonic = "pcmpuw",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_cmpq512_mask",
+     .mnemonic = "pcmpq",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_ucmpq512_mask",
+     .mnemonic = "pcmpuq",
+     .operands = 2,
+     .immediate = 2,
+     .mask = 3,
+     .immediate_bits = 7},
+    {.name = "ia32_pmovmskb256", .mnemonic = "pmovmskb", .operands = 1},
+    {.name = "ia32_movmskpd256", .mnemonic = "movmskpd", .operands = 1},
+    {.name = "ia32_ptestz256", .mnemonic = "ptestz", .operands = 2},
+    {.name = "ia32_ptestc256", .mnemonic = "ptestc", .operands = 2},
+    {.name = "ia32_pshufd256",
+     .mnemonic = "pshufd",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshufhw256",
+     .mnemonic = "pshufhw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshuflw256",
+     .mnemonic = "pshuflw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pslldqi256_byteshift",
+     .mnemonic = "pslldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_psrldqi256_byteshift",
+     .mnemonic = "psrldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshufd512",
+     .mnemonic = "pshufd",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshufhw512",
+     .mnemonic = "pshufhw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshuflw512",
+     .mnemonic = "pshuflw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pslldqi512_byteshift",
+     .mnemonic = "pslldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_psrldqi512_byteshift",
+     .mnemonic = "psrldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pblendw256",
+     .mnemonic = "pblendw",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_prold512",
+     .mnemonic = "prold",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_prolq512",
+     .mnemonic = "prolq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_prord512",
+     .mnemonic = "prord",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_prorq512",
+     .mnemonic = "prorq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_psllv16si", .mnemonic = "psllvd", .operands = 2},
+    {.name = "ia32_psrlv16si", .mnemonic = "psrlvd", .operands = 2},
+    {.name = "ia32_psllv8di", .mnemonic = "psllvq", .operands = 2},
+    {.name = "ia32_psrlv8di", .mnemonic = "psrlvq", .operands = 2},
+    {.name = "ia32_psllv32hi", .mnemonic = "psllvw", .operands = 2},
+    {.name = "ia32_psrlv32hi", .mnemonic = "psrlvw", .operands = 2},
+    {.name = "ia32_psrav16si", .mnemonic = "psravd", .operands = 2},
+    {.name = "ia32_psrav8di", .mnemonic = "psravq", .operands = 2},
+    {.name = "ia32_psrav32hi", .mnemonic = "psravw", .operands = 2},
+    {.name = "ia32_cvtb2mask512", .mnemonic = "pmovb2m", .operands = 1},
+    {.name = "ia32_cvtw2mask512", .mnemonic = "pmovw2m", .operands = 1},
+    {.name = "ia32_cvtd2mask512", .mnemonic = "pmovd2m", .operands = 1},
+    {.name = "ia32_cvtq2mask512", .mnemonic = "pmovq2m", .operands = 1},
+    {.name = "ia32_extracti32x4_mask",
+     .mnemonic = "extracti32x4",
+     .operands = 1,
+     .immediate = 1,
+     .mask = 3,
+     .immediate_bits = 3},
+    {.name = "ia32_extractf32x4_mask",
+     .mnemonic = "extracti32x4",
+     .operands = 1,
+     .immediate = 1,
+     .mask = 3,
+     .immediate_bits = 3},
+    {.name = "ia32_alignd512",
+     .mnemonic = "alignd",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_alignq512",
+     .mnemonic = "alignq",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_palignr512",
+     .mnemonic = "palignr",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_shuf_i32x4",
+     .mnemonic = "shufi32x4",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_shuf_i64x2",
+     .mnemonic = "shufi64x2",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpshldw512",
+     .mnemonic = "pshldw",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpshldd512",
+     .mnemonic = "pshldd",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpshldq512",
+     .mnemonic = "pshldq",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpshrdw512",
+     .mnemonic = "pshrdw",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpshrdd512",
+     .mnemonic = "pshrdd",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpshrdq512",
+     .mnemonic = "pshrdq",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_vpmultishiftqb512",
+     .mnemonic = "pmultishiftqb",
+     .operands = 2},
+    {.name = "ia32_permvarqi512",
+     .mnemonic = "permb",
+     .operands = 2,
+     .swapped = true},
+    {.name = "ia32_permvarhi512",
+     .mnemonic = "permw",
+     .operands = 2,
+     .swapped = true},
 });
 
 /* argument n's integer constant: e as in x64_float_code */
@@ -1385,6 +1612,44 @@ static bool x64_known_argument(cc::Unit *c, CodegenContext *e, uint32_t n,
         return false;
     }
     *known = static_cast<int64_t>(value.i);
+    return true;
+}
+
+/* the bits of a mask that say something to the instruction: one a lane */
+static int64_t x64_mask_lanes(const char *mnemonic)
+{
+    struct Lanes {
+        const char *mnemonic;
+        int64_t bits;
+    };
+    static constexpr auto known = std::to_array<Lanes>({
+        {.mnemonic = "extracti64x4", .bits = 0xf},
+        {.mnemonic = "extracti32x4", .bits = 0xf},
+        {.mnemonic = "cvttpd2udq", .bits = 0xf},
+        {.mnemonic = "extracti32x8", .bits = 0xff},
+        {.mnemonic = "pcmpq", .bits = 0xff},
+        {.mnemonic = "pcmpuq", .bits = 0xff},
+        {.mnemonic = "pcmpw", .bits = 0xffffffff},
+        {.mnemonic = "pcmpuw", .bits = 0xffffffff},
+        {.mnemonic = "pcmpb", .bits = -1},
+        {.mnemonic = "pcmpub", .bits = -1},
+    });
+    for (const Lanes &row : known)
+        if (!strcmp(row.mnemonic, mnemonic))
+            return row.bits;
+    return 0xffff;
+}
+
+/* the instructions of x64_mixed_builtins no AVX-512BW implies */
+static bool x64_has_extension(X86Features features, const char *mnemonic)
+{
+    if (!strcmp(mnemonic, "permb") || !strcmp(mnemonic, "pmultishiftqb"))
+        return x86_feature_has(features, X86_FEATURE_AVX512VBMI);
+    if (!strncmp(mnemonic, "pshld", 5) || !strncmp(mnemonic, "pshrd", 5))
+        return x86_feature_has(features, X86_FEATURE_AVX512VBMI2);
+    if (!strcmp(mnemonic, "pmovd2m") || !strcmp(mnemonic, "pmovq2m") ||
+        !strcmp(mnemonic, "shufi64x2"))
+        return x86_feature_has(features, X86_FEATURE_AVX512DQ);
     return true;
 }
 
@@ -1413,7 +1678,8 @@ static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     for (const X64MixedBuiltin &m : x64_mixed_builtins) {
         if (strcmp(name, m.name) != 0)
             continue;
-        if (!held(x->ty) || !x64_x86_operator_find(m.mnemonic, &out->code))
+        if (!held(x->ty) || !x64_has_extension(features, m.mnemonic) ||
+            !x64_x86_operator_find(m.mnemonic, &out->code))
             return false;
         uint64_t widest = codegen_type_size(c, x->ty);
         for (unsigned i = 0; i < m.operands; i++) {
@@ -1429,16 +1695,14 @@ static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                          static_cast<uint32_t>(known & m.immediate_bits) << 16;
         }
         if (m.mask >= 0) {
-            /* (a bit for each lane of the instruction's own) */
-            int64_t lanes = 0xffff;
-            if (!strcmp(m.mnemonic, "extracti64x4") ||
-                !strcmp(m.mnemonic, "cvttpd2udq"))
-                lanes = 0xf;
-            else if (!strcmp(m.mnemonic, "extracti32x8"))
-                lanes = 0xff;
-            if (!x64_known_argument(c, e, arg[m.mask], &known) ||
-                (known & lanes) != lanes)
+            const int64_t lanes = x64_mask_lanes(m.mnemonic);
+            const bool all = x64_known_argument(c, e, arg[m.mask], &known) &&
+                             (known & lanes) == lanes;
+            /* (a compare's bits are cleared by another mask) */
+            if (!all && strncmp(m.mnemonic, "pcmp", 4) != 0)
                 return false;
+            if (!all)
+                out->among = static_cast<uint8_t>(m.mask);
         }
         if (m.rounding >= 0 &&
             (!x64_known_argument(c, e, arg[m.rounding], &known) || known != 4))
@@ -1447,6 +1711,8 @@ static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
             out->code |= X64X86Unary;
         out->kind = X86Operator::Kind::Mixed;
         out->operands = m.operands;
+        if (m.swapped)
+            out->order = {1, 0, 2};
         return widest > 16;
     }
     return false;
@@ -1517,6 +1783,125 @@ VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
     return codegen::x64_gather_code(e->compile_context, e, n, fn, out);
 }
 
+/* lddqu: a load of 16 or 32 bytes from any address */
+VPRIV bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn)
+{
+    const cc::Node *x = N(n);
+    if (x->c != 2)
+        return false;
+    const auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a]);
+    const X86Features features = cc::x86_features_get(c, fn);
+    if (x->aux == cc::CcBuiltinX86Instruction)
+        return !strcmp(frontend::x86_instructions[row].mnemonic, "lddqu") &&
+               x86_feature_has(features, X86_FEATURE_SSE3);
+    return x->aux == cc::CcBuiltinX86Stencil &&
+           !strcmp(x64_x86_stencil_name(row), "ia32_lddqu256") &&
+           x86_feature_has(features, X86_FEATURE_AVX2);
+}
+
+/* AVX-512's loads and stores of the lanes that a mask names, with those lanes
+   next to each other in memory (expandload, compressstore) or not */
+struct X64MaskMemoryBuiltin {
+    std::string_view name; /* without its width and _mask */
+    uint32_t flags;
+    X86Operator::Kind kind;
+};
+
+VPRIV bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
+                                X86Operator *out)
+{
+    using Kind = X86Operator::Kind;
+    constexpr uint32_t bytes = vir::VirInsnFlagDotBytes;
+    constexpr uint32_t words = vir::VirInsnFlagDotWords;
+    constexpr uint32_t qwords = vir::VirInsnFlagDotQwords;
+    constexpr uint32_t expand = vir::VirInsnFlagDotExpand;
+    constexpr uint32_t compress = vir::VirInsnFlagDotCompress;
+    static constexpr auto builtins = std::to_array<X64MaskMemoryBuiltin>({
+        {.name = "loaddquqi", .flags = bytes, .kind = Kind::MaskLoad},
+        {.name = "loaddquhi", .flags = words, .kind = Kind::MaskLoad},
+        {.name = "loaddqusi", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "loaddqudi", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "storedquqi", .flags = bytes, .kind = Kind::MaskStore},
+        {.name = "storedquhi", .flags = words, .kind = Kind::MaskStore},
+        {.name = "storedqusi", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "storedqudi", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "loadups", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "loadupd", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "loadaps", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "loadapd", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "storeups", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "storeupd", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "storeaps", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "storeapd", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "movdqa32load", .flags = 0, .kind = Kind::MaskLoad},
+        {.name = "movdqa64load", .flags = qwords, .kind = Kind::MaskLoad},
+        {.name = "movdqa32store", .flags = 0, .kind = Kind::MaskStore},
+        {.name = "movdqa64store", .flags = qwords, .kind = Kind::MaskStore},
+        {.name = "expandloadqi",
+         .flags = expand | bytes,
+         .kind = Kind::MaskLoad},
+        {.name = "expandloadhi",
+         .flags = expand | words,
+         .kind = Kind::MaskLoad},
+        {.name = "expandloadsi", .flags = expand, .kind = Kind::MaskLoad},
+        {.name = "expandloaddi",
+         .flags = expand | qwords,
+         .kind = Kind::MaskLoad},
+        {.name = "expandloadsf", .flags = expand, .kind = Kind::MaskLoad},
+        {.name = "expandloaddf",
+         .flags = expand | qwords,
+         .kind = Kind::MaskLoad},
+        {.name = "compressstoreqi",
+         .flags = compress | bytes,
+         .kind = Kind::MaskStore},
+        {.name = "compressstorehi",
+         .flags = compress | words,
+         .kind = Kind::MaskStore},
+        {.name = "compressstoresi", .flags = compress, .kind = Kind::MaskStore},
+        {.name = "compressstoredi",
+         .flags = compress | qwords,
+         .kind = Kind::MaskStore},
+        {.name = "compressstoresf", .flags = compress, .kind = Kind::MaskStore},
+        {.name = "compressstoredf",
+         .flags = compress | qwords,
+         .kind = Kind::MaskStore},
+    });
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || x->c != 4)
+        return false;
+    std::string_view name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[N(c->lists[x->b + 3])->a]));
+    constexpr std::string_view prefix = "ia32_";
+    constexpr std::string_view suffix = "_mask";
+    if (!name.starts_with(prefix) || !name.ends_with(suffix) ||
+        name.size() < prefix.size() + 3 + suffix.size())
+        return false;
+    name.remove_prefix(prefix.size());
+    name.remove_suffix(suffix.size());
+    const bool is_whole = name.ends_with("512");
+    name.remove_suffix(3);
+    for (const X64MaskMemoryBuiltin &known : builtins) {
+        if (known.name != name)
+            continue;
+        const X86Features features = cc::x86_features_get(c, fn);
+        const uint32_t lanes = known.flags & vir::VirInsnFlagDotLanes;
+        unsigned feature = X86_FEATURE_AVX512F;
+        if (lanes == bytes || lanes == words) {
+            feature = X86_FEATURE_AVX512BW;
+            if (known.flags & (expand | compress))
+                feature = X86_FEATURE_AVX512VBMI2;
+        }
+        if (!x86_feature_has(features, feature) ||
+            (!is_whole && !x86_feature_has(features, X86_FEATURE_AVX512VL)))
+            return false; /* (the stencil reports it) */
+        out->kind = known.kind;
+        out->code = known.flags;
+        out->operands = 3;
+        return true;
+    }
+    return false;
+}
+
 VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
                                   X86Operator *out)
 {
@@ -1524,13 +1909,117 @@ VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
     return codegen::x64_mixed_code(e->compile_context, e, n, fn, out);
 }
 
+/* the AVX-512 builtins of three operands on whole zmm registers: a table of
+   three bits, a mask's choice between two vectors, a permutation of two, and
+   the lanes a mask names moved together or apart */
+struct X64TernaryBuiltin {
+    const char *name;
+    uint32_t flags;
+    unsigned feature = X86_FEATURE_AVX512BW;
+};
+static constexpr auto x64_ternary_builtins = std::to_array<X64TernaryBuiltin>({
+    {.name = "ia32_pternlogd512_mask", .flags = vir::VirInsnFlagDotTernary},
+    {.name = "ia32_pternlogq512_mask", .flags = vir::VirInsnFlagDotTernary},
+    {.name = "ia32_selectb_512",
+     .flags = vir::VirInsnFlagDotMaskBlendD | vir::VirInsnFlagDotBytes},
+    {.name = "ia32_selectw_512",
+     .flags = vir::VirInsnFlagDotMaskBlendD | vir::VirInsnFlagDotWords},
+    {.name = "ia32_selectq_512",
+     .flags = vir::VirInsnFlagDotMaskBlendD | vir::VirInsnFlagDotQwords},
+    {.name = "ia32_vpermi2vard512", .flags = vir::VirInsnFlagDotPermi2d},
+    {.name = "ia32_vpermi2varqi512",
+     .flags = vir::VirInsnFlagDotPermi2d | vir::VirInsnFlagDotBytes,
+     .feature = X86_FEATURE_AVX512VBMI},
+    {.name = "ia32_vpermi2varhi512",
+     .flags = vir::VirInsnFlagDotPermi2d | vir::VirInsnFlagDotWords},
+    {.name = "ia32_vpermi2varq512",
+     .flags = vir::VirInsnFlagDotPermi2d | vir::VirInsnFlagDotQwords},
+    {.name = "ia32_compressqi512_mask",
+     .flags = vir::VirInsnFlagDotCompress | vir::VirInsnFlagDotBytes,
+     .feature = X86_FEATURE_AVX512VBMI2},
+    {.name = "ia32_compresshi512_mask",
+     .flags = vir::VirInsnFlagDotCompress | vir::VirInsnFlagDotWords,
+     .feature = X86_FEATURE_AVX512VBMI2},
+    {.name = "ia32_compresssi512_mask", .flags = vir::VirInsnFlagDotCompress},
+    {.name = "ia32_compressdi512_mask",
+     .flags = vir::VirInsnFlagDotCompress | vir::VirInsnFlagDotQwords},
+    {.name = "ia32_expandqi512_mask",
+     .flags = vir::VirInsnFlagDotExpand | vir::VirInsnFlagDotBytes,
+     .feature = X86_FEATURE_AVX512VBMI2},
+    {.name = "ia32_expandhi512_mask",
+     .flags = vir::VirInsnFlagDotExpand | vir::VirInsnFlagDotWords,
+     .feature = X86_FEATURE_AVX512VBMI2},
+    {.name = "ia32_expandsi512_mask", .flags = vir::VirInsnFlagDotExpand},
+    {.name = "ia32_expanddi512_mask",
+     .flags = vir::VirInsnFlagDotExpand | vir::VirInsnFlagDotQwords},
+});
+
+static bool x64_ternary_code(cc::Unit *c, CodegenContext *e, uint32_t n,
+                             uint32_t fn, X86Operator *out)
+{
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || x->c < 4 ||
+        !codegen_type_is_vector(c, x->ty) || codegen_type_size(c, x->ty) != 64)
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    const char *name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[N(arg[x->c - 1])->a]));
+    const X86Features features = cc::x86_features_get(c, fn);
+    if (!x86_feature_has(features, X86_FEATURE_AVX512BW))
+        return false;
+    for (const X64TernaryBuiltin &row : x64_ternary_builtins) {
+        if (strcmp(name, row.name) != 0)
+            continue;
+        if (!x86_feature_has(features, row.feature))
+            return false;
+        *out = {};
+        out->kind = X86Operator::Kind::Dot;
+        out->code = row.flags;
+        out->operands = 3;
+        if (row.flags & vir::VirInsnFlagDotTernary) {
+            int64_t table = 0, mask = 0, lanes = 0xffff;
+            if (!strcmp(name, "ia32_pternlogq512_mask"))
+                lanes = 0xff;
+            if (!x64_known_argument(c, e, arg[3], &table) ||
+                !x64_known_argument(c, e, arg[4], &mask) ||
+                (mask & lanes) != lanes)
+                return false;
+            out->code |= static_cast<uint32_t>(table & 0xff) << 8;
+        } else if (row.flags & vir::VirInsnFlagDotMaskBlendD) {
+            /* mask, the lanes where it is set, the others */
+            out->order = {2, 1, 0};
+            out->mask_first = true;
+        } else {
+            /* (the instruction writes over the indices, and over what the
+               mask leaves) */
+            out->order = {1, 0, 2};
+            out->mask_last = !(row.flags & vir::VirInsnFlagDotPermi2d);
+        }
+        return true;
+    }
+    return false;
+}
+
+/* vpdpbusd of 32 or 64 bytes: AVX-512 VNNI's, or AVX-VNNI's of 32 */
+static bool x64_has_byte_dot(X86Features features, uint64_t bytes)
+{
+    const bool vnni = x86_feature_has(features, X86_FEATURE_AVX512VNNI);
+    if (bytes == 64)
+        return vnni && x86_feature_has(features, X86_FEATURE_AVX512BW);
+    return bytes == 32 &&
+           (x86_feature_has(features, X86_FEATURE_AVXVNNI) ||
+            (vnni && x86_feature_has(features, X86_FEATURE_AVX512VL)));
+}
+
 /* the stencils on whole vectors that are one instruction of a register: max,
    min, sqrt, round, the permutes, and as vir::Op::X86Dot the fused
-   multiply-add and the blends (all lanes, the current rounding), node n in
+   multiply-add, the dot product of bytes and the blends (all lanes, the current rounding), node n in
    function fn; e: the walker's state, for the constants it holds, or null */
 static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, X86Operator *out)
 {
+    if (x64_ternary_code(c, e, n, fn, out))
+        return true;
     const cc::Node *x = N(n);
     if (x->aux != cc::CcBuiltinX86Stencil || !x->c ||
         !codegen_type_is_vector(c, x->ty))
@@ -1575,7 +2064,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     unsigned operands = 2;
     uint32_t bits = 0;
     int64_t rounding = 0, mask = 0, control = 0;
-    bool fused = false, blend = false, swap_operands = false;
+    bool fused = false, blend = false, swap_operands = false,
+         accumulate = false;
     uint32_t select = 0;
     /* (the AVX-512 forms take the rounding mode; 4 is the current one) */
     if ((is("ia32_maxps%s") && bytes == 32 && count == 2) ||
@@ -1704,6 +2194,11 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         operands = 3;
         fused = true;
         select = vir::VirInsnFlagDotPermi2pd;
+    } else if (is("ia32_vpdpbusd%s") && count == 3 &&
+               x64_has_byte_dot(features, bytes)) {
+        operands = 3;
+        fused = true;
+        accumulate = true;
     } else if (is("elementwise_fma/%.0s%sf4/3") && count == 3 &&
                (bytes == 64 || x86_feature_has(features, X86_FEATURE_FMA))) {
         operands = 3;
@@ -1737,6 +2232,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     } else if (select) {
         out->order = {2, 1, 0};
         out->mask_first = true;
+    } else if (accumulate) { /* the sums, the unsigned bytes, the signed */
+        out->code = 0;
     } else if (blend) { /* a, b, mask: b where the mask's sign bit is set */
         out->code = vir::VirInsnFlagDotBlend;
     } else { /* a * b + c: c accumulates */
@@ -1758,6 +2255,13 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
     X86Operator out;
     const cc::Node *x = N(n);
     if (x->op != cc::AstNodeBuiltin || !x->c)
+        return out;
+    if (codegen::x64_load_code(c, n, fn)) {
+        out.kind = X86Operator::Kind::Load;
+        out.operands = 1;
+        return out;
+    }
+    if (codegen::x64_mask_memory_code(c, n, fn, &out))
         return out;
     bool count = false;
     if (codegen_type_is_vector(c, x->ty) && codegen_type_size(c, x->ty) >= 32 &&
@@ -1887,17 +2391,6 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
             if (!strcmp(name, bits[static_cast<size_t>(i)]))
                 return 4 + i;
     }
-    /* (the width is the built function's; an intrinsic's own target names
-       only what its instruction needs) */
-    bool zmm =
-        x86_feature_has(cc::x86_features_get(c, e->walk_state->function_symbol),
-                        X86_FEATURE_AVX512BW);
-
-    if (zmm &&
-        x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX512VNNI) &&
-        (!strcmp(name, "ia32_vpdpbusd512") ||
-         !strcmp(name, "ia32_vpdpbusd256")))
-        return 8;
     if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))

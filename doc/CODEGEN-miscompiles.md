@@ -58,6 +58,7 @@ Template:
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| A register move is asked for with the value it moves, so that its width is the value's | 2026-12-27 (result of an invoke) | allocator moves and invoke results; the lowerings' own `x64_mov` open |
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
@@ -210,6 +211,30 @@ Template:
 - **Fix and test**: `comma_values` resolves both operands without a target.  The test fails before.
 - **Class**: a rule applied where the syntax is read and not where the instantiation is built.
 - **Structure**: one builder per operator, which both use.
+
+### 2026-12-27 x86-64: a 32- or 64-byte vector returned by a call that may throw loses its bytes above 16
+- **Symptom**: simdjson's AVX-512 scanner missed every `]` behind the first 16 bytes of a 64-byte block ("parse error" on valid
+  JSON).  C++, all levels, AVX and AVX-512.
+- **Reduced**: `cxx/run/wide-vector-result-of-throwing-call.cpp`: `D d; return f(*p, g(0x20));` with `g` returning `__m256i`.
+- **Root cause**: an invoke's result was moved out of `xmm0` with `x64_mov`, which copies 16 bytes of any vector register.  A
+  call's result goes through the allocator's moves, which know the width.
+- **Why nothing caught it**: the wide-vector tests' calls stood where nothing had to be cleaned up, so none was an invoke whose
+  result needed another register; `-fvir-check` checks which register holds a value, not how much of it a copy takes.
+- **Fix and test**: `x64_vir_value_move`, which was made for the allocator's moves, for this one too.  The test fails without it
+  at `-O0` to `-O3`.
+- **Class**: a value wider than what carries it, cut without a message.
+- **Structure**: a register move takes the value, not two registers: `x64_mov` of vector registers has no width to get right.
+
+### 2026-12-27 C++: the name of what is declared in a function template has the template's parameter types
+- **Symptom**: `__PRETTY_FUNCTION__` in a lambda or a local class of `ft<char>` was `ft(T)::...`, of a local class with `[T = char]` after
+  it; clang's is `ft(char)::...` and nothing.  A closure's implicit constructor had no name, `f()::(lambda)::(const (lambda) &)`
+  for `auto f()::(lambda)::(lambda at FILE:LINE:COLUMN)(...)`.  All levels and targets.
+- **Reduced**: `cxx/run/source-location-implicit-constructor.cpp`; found with a refusal in Blink's `module_script_loader.cc`.
+- **Root cause**: a function around another was spelled as the function itself is, by its declaration.
+- **Why nothing caught it**: the tests' enclosing functions had no parameters of a dependent type.
+- **Fix and test**: `written_parameters_around` takes the types a specialization's parameters have where the template's differ.
+- **Class**: a string that differs from clang's, without a message.
+- **Structure**: the two spellings clang has of a function are two functions.
 
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of

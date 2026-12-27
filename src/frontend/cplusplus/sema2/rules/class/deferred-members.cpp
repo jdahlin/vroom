@@ -199,6 +199,8 @@ static Checked default_member_initializer(Context &context,
                   .written = deferred.initializer,
                   .default_member = true});
     InitializerChecks checks(context);
+    Restore<bool> later(context.within.used_later, true);
+    uint32_t uses = context.default_uses.size();
     auto value =
         initialization.initialize(deferred.member.type(), deferred.initializer);
     if (!value) {
@@ -216,6 +218,7 @@ static Checked default_member_initializer(Context &context,
         LocalClassRules(context).initializer(*value, deferred.member.type());
     checks.keep(*value);
     context.default_member_initializer(deferred.member, *value);
+    context.uses_of(*value, uses);
     context.closures_written_in(closures, deferred.member, 0);
     return SourceLocationRules(context).bind_initializer(deferred.member);
 }

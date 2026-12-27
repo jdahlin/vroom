@@ -79,7 +79,7 @@ struct Member {
 
 struct Two {
     Member a, b;
-    Two(int k)
+    __attribute__((noinline)) Two(int k)
     try : a(0), b(k) {
         may_throw(k == 2);
     } catch (...) {

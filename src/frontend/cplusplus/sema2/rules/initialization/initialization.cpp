@@ -1902,9 +1902,12 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */
+    const bool unscoped = from.is_unscoped_enumeration();
     if (context.has(LanguageFeature::ListInitialization) &&
-        from.is_integral() && to.is_integral()) {
+        (from.is_integral() || unscoped) && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
+        if (unscoped)
+            f = from.as_enumeration()->underlying_type();
         FundamentalType t = to.fundamental_type();
         auto own = copy_initialize(from, value);
         if (!own)

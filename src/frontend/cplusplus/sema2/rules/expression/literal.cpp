@@ -63,13 +63,23 @@ static bool takes(Context &context, const LookupResult &found, Type type)
     return false;
 }
 
-static bool has_template(const LookupResult &found)
+/* [over.literal]/5: "A numeric literal operator template is a literal operator
+   template whose template-parameter-list has a single template-parameter that
+   is a non-type template parameter pack" of characters */
+static bool is_numeric(Template t)
+{
+    return t.parameter_count() == 1 && t.parameter(0).pack;
+}
+
+/* the literal operator templates of `found` that take numbers; the others may
+   take a string literal */
+static uint32_t template_count(const LookupResult &found, bool numeric)
 {
     uint32_t templates = 0;
     for (Declaration d : found)
-        if (d.as_template())
+        if (auto t = d.as_template(); t && is_numeric(*t) == numeric)
             templates++;
-    return templates != 0;
+    return templates;
 }
 
 /* [lex.icon]: the value of an integer-literal spelled `digits`, without
@@ -230,7 +240,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
             }
             arguments.append(new (context) LiteralExpression(token, cooked,
                                                              value, category));
-        } else if (raw && has_template(*found)) {
+        } else if (raw && template_count(*found, true)) {
             return context.ill_formed(token, "lex.ext",
                                       "both a raw literal operator and a "
                                       "literal operator template take this "
@@ -241,7 +251,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
             arguments.append(made_string_literal(context,
                                                  context.location(token),
                                                  before.data(), before.size()));
-        } else if (has_template(*found)) {
+        } else if (template_count(*found, true)) {
             /* operator "" X<'c1', 'c2', ..., 'ck'>(), digit separators
                too ([impl.clang]) */
             Type character = Type::fundamental(FundamentalType::Char);
@@ -271,7 +281,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         if (!value)
             return value;
         Optional<TemplateArgument> of_template;
-        if (has_template(*found)) {
+        if (template_count(*found, false)) {
             auto argument = string_argument(token, *found, *value);
             if (!argument)
                 return argument.failure();

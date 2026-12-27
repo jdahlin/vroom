@@ -14,6 +14,10 @@ namespace cplusplus::sema2
    specializations spells its name from the syntax of `in` and of what it
    is declared in, which stays for them (Context::keeps_syntax) */
 void keep_pretty_function_name(Context &context, Declaration in);
+/* ... a class or closure: where a template copies one later, a source
+   location of its implicit constructor names the functions it is in
+   ([ext:clang_source_location]) */
+void keep_names_around(Context &context, Class local);
 /* [temp.inst], [dcl.fct.def.default]: `function`, which `definition`
    defines, is a template's, or `defaulted`: a specialization, or the
    definition made where the function is first needed, spells its name from

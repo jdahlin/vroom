@@ -456,6 +456,14 @@ void Context::invocations_of_argument(uint32_t first, Expression value)
             pending_invocations[i].argument = value.index();
 }
 
+void Context::uses_of(Expression value, uint32_t first)
+{
+    if (first < default_uses.size())
+        uses_of_default.try_emplace(
+            value.index().hashed(),
+            DefaultUses{.first = first, .count = default_uses.size() - first});
+}
+
 bool Context::invocations_in_progress() const
 {
     if (pending_invocations.empty())

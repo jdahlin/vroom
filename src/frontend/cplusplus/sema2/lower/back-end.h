@@ -217,6 +217,9 @@ class BackEnd final : public codegen::gen::LaneTables
     bool exceptions() const;
     /* -fno-exceptions: nothing throws into a try block of this unit */
     bool no_exceptions() const;
+    /* -fmerge-all-constants: a constant object of automatic storage duration
+       need not have an address of its own */
+    bool merges_constants() const;
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
@@ -326,6 +329,8 @@ class BackEnd final : public codegen::gen::LaneTables
        though the code does not refer to it */
     void named(Symbol object);
     bool is_unoptimized() const;
+    /* [intro.progress]/1 is made use of: not with -fno-finite-loops */
+    bool finite_loops() const;
     /* -fvisibility=, -fvisibility-inlines-hidden */
     SymbolVisibility default_visibility() const;
     bool hides_inlines() const;

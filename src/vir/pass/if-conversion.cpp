@@ -21,6 +21,10 @@
  * arguments are one value (or itself) is that value, to a fixed point; the parameter and its
  * arguments go (one whose arguments are all itself, in an unreachable cycle, stays).
  *
+ * A choice stays a branch when the next round's condition loads from where it leads (the larger
+ * child of a heap, half of a sorted array): a select makes each load wait for the one before, a
+ * predicted branch does not (LLVM's X86CmovConversion; Shootout/heapsort).
+ *
  * Two rounds on the editing layer (vir/edit.h): the conversions, then the trivial parameters
  * (vir::parameters_trivial_remove, pass/trivial-parameters.cpp).
  */
@@ -358,9 +362,73 @@ struct Pass {
         }
     }
 
+    /* condition cond reads memory at an address that depends on parameter p, which a round of the
+       loop before chose */
+    bool loads_from_choice(uint32_t cond, uint32_t p) const;
+
     /* the conversion at b, if it qualifies */
     bool convert(uint32_t b);
 };
+
+/* the values that a condition is computed from, in the order they are found */
+struct Origins {
+    struct Reached {
+        uint32_t value = 0;
+        bool by_load =
+            false; /* a load is on the way from it to the condition */
+    };
+    std::array<Reached, 32> seen = {};
+    uint32_t count = 0;
+
+    void add(uint32_t v, bool by_load)
+    {
+        if (count == seen.size())
+            return;
+        for (uint32_t i = 0; i < count; i++)
+            if (seen[i].value == v && (seen[i].by_load || !by_load))
+                return;
+        seen[count++] = {.value = v, .by_load = by_load};
+    }
+};
+
+bool Pass::loads_from_choice(uint32_t cond, uint32_t p) const
+{
+    Origins origins;
+
+    origins.add(resolve(cond), false);
+    for (uint32_t i = 0; i < origins.count; i++) {
+        const Origins::Reached at = origins.seen[i];
+
+        if (at.value < f->constant_count || at.value >= value_count)
+            continue; /* (block_of knows the pass's first values) */
+        vir::Insn in = f->insns[at.value];
+        if (at.value == p && at.by_load)
+            return true;
+        if (in.op == vir::Op::Bparam) {
+            const uint32_t home = block_of[at.value];
+
+            if (home == NONE)
+                continue;
+            for (uint32_t j = 0; j < blocks[home].predecessor_count; j++) {
+                const uint32_t t = terminator(f, predecessor(f, home, j));
+
+                if (t && f->insns[t].op == vir::Op::Br)
+                    origins.add(resolve(br_argument(
+                                    f, t, at.value - blocks[home].first)),
+                                at.by_load);
+            }
+            continue;
+        }
+        if (vir::op_is_call(in.op))
+            continue;
+        vir::OperandIterator it = {};
+        vir::operand_iterator_init(&it, f, &in, false);
+        for (const uint32_t *o = nullptr;
+             (o = vir::operand_iterator_next(&it));)
+            origins.add(resolve(*o), at.by_load || in.op == vir::Op::Load);
+    }
+    return false;
+}
 
 bool Pass::convert(uint32_t b)
 {
@@ -431,6 +499,9 @@ bool Pass::convert(uint32_t b)
         if (all)
             return false;
     }
+    for (uint32_t k = 0; k < nsel; k++)
+        if (loads_from_choice(cond, jb->first + sel[k]))
+            return false;
     uint32_t work = 0;
     if (et)
         work += nt;

@@ -314,6 +314,12 @@ class TemplateRules
     /* ... or at the end of the translation unit (define_used); used
        `at`, which an ill-formed definition's note names */
     Checked use(Function used, Location at);
+    /* ... called by an expression: of a default member initializer or a
+       default argument, when that is used */
+    Checked use_called(Function used, Location at);
+    /* [class.mem]/10, [dcl.fct.default]/9: `value`, a default member
+       initializer or a default argument, is used: so is what it calls */
+    void use_default(Expression value);
     Checked define_at(Function used, Location at);
     /* whether one more instantiation may nest in those being made, asked
        at `at` before `instantiation_depth` is counted up.  [temp.inst]/16:

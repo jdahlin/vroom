@@ -15,6 +15,8 @@
 #include "common/indexed-table.h"
 #include "common/int128.h"
 #include <algorithm>
+#include <array>
+#include <string_view>
 #include "common/keep-extremum.h"
 #include <bit>
 
@@ -1275,13 +1277,17 @@ class WalkAliasAccess
   public:
     WalkAliasAccess(CodegenContext *e, const CodegenLvalue *l,
                     cc::AstQualifiedType t)
-        : context(e), saved(e->access_alias_class)
+        : context(e), saved(e->access_alias_class),
+          saved_pointer(e->access_is_pointer)
     {
         e->access_alias_class = walk_alias_class(e, l, t);
+        e->access_is_pointer =
+            KIND(e->compile_context, t) == cc::AstTypePointer;
     }
     ~WalkAliasAccess()
     {
         context->access_alias_class = saved;
+        context->access_is_pointer = saved_pointer;
     }
     WalkAliasAccess(const WalkAliasAccess &) = delete;
     WalkAliasAccess &operator=(const WalkAliasAccess &) = delete;
@@ -1289,6 +1295,7 @@ class WalkAliasAccess
   private:
     CodegenContext *context;
     uint32_t saved;
+    bool saved_pointer;
 };
 
 template <class Target>
@@ -2450,6 +2457,84 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
     return walk_value_from_register_t<Target>(Target::op_laddr(e, &d));
 }
 
+/* n without the casts that keep a vector's bits */
+static uint32_t walk_without_casts(cc::Unit *c, uint32_t n)
+{
+    while (N(n)->op == cc::AstNodeCast && N(n)->a &&
+           codegen_type_is_vector(c, N(n)->ty) &&
+           codegen_type_is_vector(c, N(N(n)->a)->ty))
+        n = N(n)->a;
+    return n;
+}
+
+/* the variable that vector node n reads, else 0 */
+static uint32_t walk_vector_variable(cc::Unit *c, uint32_t n)
+{
+    n = walk_without_casts(c, n);
+    if (N(n)->op != cc::AstNodeVariable)
+        return 0;
+    return n;
+}
+
+/* the front end's minimum or maximum of two integer vectors held in variables,
+   y ^ ((x ^ y) & (x < y)) with < or > (cc::vector_minmax), as the target's one
+   instruction.  False: x is not one, or the target has none */
+template <class Target>
+static bool walk_vector_choice_emit_t(CodegenContext *e, const cc::Node *x,
+                                      CodegenValue *result)
+{
+    cc::Unit *c = e->compile_context;
+    if (x->op != cc::AstNodeBinary || x->aux != lex::LexTokenCaret ||
+        !codegen_type_is_vector(c, x->ty))
+        return false;
+    const cc::Node *masked = N(x->b);
+    if (masked->op != cc::AstNodeBinary ||
+        masked->aux != lex::LexTokenAmpersand)
+        return false;
+    const cc::Node *difference = N(masked->a);
+    const cc::Node *compare = N(walk_without_casts(c, masked->b));
+    if (difference->op != cc::AstNodeBinary ||
+        difference->aux != lex::LexTokenCaret ||
+        compare->op != cc::AstNodeBinary ||
+        (compare->aux != lex::LexTokenLess &&
+         compare->aux != lex::LexTokenGreater))
+        return false;
+    const uint32_t left = walk_vector_variable(c, compare->a);
+    const uint32_t right = walk_vector_variable(c, compare->b);
+    if (!left || !right)
+        return false;
+    const std::array<uint32_t, 3> read = {
+        walk_vector_variable(c, difference->a),
+        walk_vector_variable(c, difference->b), walk_vector_variable(c, x->a)};
+    if (!read[0] || !read[1] || !read[2] || N(read[0])->a != N(left)->a ||
+        N(read[1])->a != N(right)->a || N(read[2])->a != N(right)->a ||
+        ((N(left)->ty | N(right)->ty) & cc::AstQualifierVolatile))
+        return false;
+    /* (the comparison's signedness, whatever the variables') */
+    const cc::AstQualifiedType type = N(compare->a)->ty;
+    if (!codegen_type_is_vector(c, type) ||
+        codegen_type_is_float(c, T(c, type)->base) ||
+        codegen_type_is_bool_vector(c, type))
+        return false;
+    CodegenValue a = walk_value_emit_t<Target>(e, compare->a);
+    CodegenValue b =
+        walk_right_operand_emit_t<Target>(e, &a, compare->b, c->t_size);
+    const int ra = walk_value_to_register_t<Target>(e, &a);
+    const int rb = walk_value_to_register_t<Target>(e, &b);
+    CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                       .align = 16,
+                       .offset = walk_slot_temporary_t<Target>(
+                           e, codegen_type_size(c, type), 16)};
+    const bool made = Target::op_vector_choice(
+        e, compare->aux == lex::LexTokenGreater, type, ra, rb, &d);
+    Target::op_tfree(e, ra);
+    Target::op_tfree(e, rb);
+    if (!made)
+        return false;
+    *result = walk_value_from_register_t<Target>(Target::op_laddr(e, &d));
+    return true;
+}
+
 template <class Target>
 static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
 {
@@ -2487,6 +2572,8 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
     }
     if (codegen_type_is_vector(c, x->ty) || codegen_type_is_vector(c, lt) ||
         codegen_type_is_vector(c, rt)) [[unlikely]] {
+        if (walk_vector_choice_emit_t<Target>(e, x, &a))
+            return a;
         a = walk_value_emit_t<Target>(e, x->a);
         b = walk_right_operand_emit_t<Target>(
             e, &a, x->b,
@@ -3538,14 +3625,15 @@ static int walk_library_call_shrink_t(CodegenContext *e, uint32_t n, uint32_t s)
     if (a->op != cc::AstNodeCast || KIND(c, a->ty) != cc::AstTypeDouble ||
         KIND(c, N(a->a)->ty) != cc::AstTypeFloat)
         return 0;
-    return CODEGEN_IDENTIFIER_IS(id, "floor")       ? CodegenLibraryFloorf + 1
-           : CODEGEN_IDENTIFIER_IS(id, "ceil")      ? CodegenLibraryFloorf + 2
-           : CODEGEN_IDENTIFIER_IS(id, "trunc")     ? CodegenLibraryFloorf + 3
-           : CODEGEN_IDENTIFIER_IS(id, "round")     ? CodegenLibraryFloorf + 4
-           : CODEGEN_IDENTIFIER_IS(id, "rint")      ? CodegenLibraryFloorf + 5
-           : CODEGEN_IDENTIFIER_IS(id, "nearbyint") ? CodegenLibraryFloorf + 6
-           : CODEGEN_IDENTIFIER_IS(id, "fabs")      ? CodegenLibraryFloorf + 7
-                                                    : 0;
+    /* (CodegenLibraryFloorf and those behind it) */
+    constexpr std::array<std::string_view, 7> names = {
+        "floor", "ceil", "trunc", "round", "rint", "nearbyint", "fabs"};
+    static_assert(CodegenLibraryFabsf - CodegenLibraryFloorf + 1 ==
+                  names.size());
+    for (uint32_t i = 0; i < names.size(); i++)
+        if (codegen_identifier_is_equal(id, names[i].data(), names[i].size()))
+            return CodegenLibraryFloorf + 1 + static_cast<int>(i);
+    return 0;
 }
 
 /* memcpy/memmove/memset (kind) of a constant size up to 64 bytes: inline, as clang (a freestanding vDSO
@@ -3891,9 +3979,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 
                 walk_value_free_t<Target>(e, &v);
             }
-            return KIND(c, f->base) == cc::AstTypeVoid
-                       ? codegen_value_constant(0)
-                       : codegen_value_constant(0);
+            return codegen_value_constant(0);
         } else if (walk_fabs_call_t<Target>(e, n, s, &mv)) {
             if (args != argbuf.data())
                 free(args);
@@ -4670,11 +4756,12 @@ static CodegenValue walk_float_class_test_t(CodegenContext *e, int bi,
     if (bi == 0) /* zero */
         return Target::op_cmp(e, lex::LexTokenEqualEqual, 8, false, p,
                               codegen_value_constant(0));
-    return Target::op_cmp(e,
-                          bi == cc::CcBuiltinIsnan   ? lex::LexTokenGreater
-                          : bi == cc::CcBuiltinIsinf ? lex::LexTokenEqualEqual
-                                                     : lex::LexTokenLess,
-                          8, false, p,
+    auto order = lex::LexTokenLess;
+    if (bi == cc::CcBuiltinIsnan)
+        order = lex::LexTokenGreater;
+    else if (bi == cc::CcBuiltinIsinf)
+        order = lex::LexTokenEqualEqual;
+    return Target::op_cmp(e, order, 8, false, p,
                           codegen_value_constant(static_cast<I128>(top)));
 }
 
@@ -4833,18 +4920,15 @@ static CodegenValue walk_float_constant_t(CodegenContext *e,
         uint64_t bits = 0;
         if (common::softfloat_is_nan(q)) {
             int sz = walk_type_size_t<Target>(c, t);
-            return Target::op_fconst(e,
-                                     common::softfloat_nan_storage(
-                                         q,
-                                         KIND(c, t) == cc::AstTypeBfloat16 ? 7
-                                         : sz == 2                         ? 10
-                                         : sz == 4                         ? 23
-                                                                           : 52,
-                                         KIND(c, t) == cc::AstTypeBfloat16 ? 8
-                                         : sz == 2                         ? 5
-                                         : sz == 4 ? 8
-                                                   : 11),
-                                     sz);
+            int fraction = 52, exponent = 11;
+            if (KIND(c, t) == cc::AstTypeBfloat16)
+                fraction = 7, exponent = 8;
+            else if (sz == 2)
+                fraction = 10, exponent = 5;
+            else if (sz == 4)
+                fraction = 23, exponent = 8;
+            return Target::op_fconst(
+                e, common::softfloat_nan_storage(q, fraction, exponent), sz);
         }
 
         if (KIND(c, t) == cc::AstTypeBfloat16)

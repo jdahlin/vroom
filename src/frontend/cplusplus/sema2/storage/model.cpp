@@ -899,6 +899,12 @@ bool Expression::is_qualified_call() const
     return home->expressions[slot].qualified_call;
 }
 
+bool Expression::is_omissible_allocation() const
+{
+    return kind() == ExpressionKind::Call &&
+           home->expressions[slot].implicit_construction;
+}
+
 bool Expression::has_dependent_exception() const
 {
     if ((kind() == ExpressionKind::Call ||

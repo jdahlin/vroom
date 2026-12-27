@@ -582,9 +582,19 @@ bool BackEnd::hides_inlines() const
     return cc::ast_builder_options(&unit)->inlines_hidden != 0;
 }
 
+bool BackEnd::merges_constants() const
+{
+    return cc::ast_builder_options(&unit)->merge_constants != 0;
+}
+
 bool BackEnd::is_unoptimized() const
 {
     return !cc::ast_builder_options(&unit)->opt;
+}
+
+bool BackEnd::finite_loops() const
+{
+    return cc::ast_builder_options(&unit)->finite_loops != 0;
 }
 
 void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
