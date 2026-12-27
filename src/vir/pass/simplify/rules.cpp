@@ -9,6 +9,7 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "../../float-constants.h"
+#include "../nonnegative.h"
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -806,59 +807,6 @@ bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
     }
     *out = x;
     return true;
-}
-
-/* whether v is never negative (as a signed value): a constant of no sign bit, a zero extension,
-   a sum or product of such values that promises not to wrap, and a block parameter whose every
-   incoming value is such a value, assuming itself (a counter that starts at zero and adds a
-   non-negative constant without wrapping stays non-negative) */
-static bool value_nonnegative(State *state, uint32_t v, uint32_t depth,
-                              uint32_t assumed)
-{
-    vir::Function *f = state->f;
-    int64_t k = 0;
-
-    v = state->resolve(v);
-    if (v == assumed)
-        return true;
-    if (value_integer_constant(state, v, &k))
-        return k >= 0;
-    if (!depth)
-        return false;
-    vir::Insn in = f->insns[v];
-
-    switch (in.op) {
-    case vir::Op::Ext:
-        if (!(in.flags & vir::VirInsnFlagMs))
-            return true;
-        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
-        return (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) >=
-                   vir::type_size(f->insns[in.a].type) &&
-               value_nonnegative(state, in.a, depth - 1, assumed);
-    case vir::Op::Add:
-    case vir::Op::Mul:
-        return (in.flags & vir::VirInsnFlagNsw) &&
-               value_nonnegative(state, in.a, depth - 1, assumed) &&
-               value_nonnegative(state, in.b, depth - 1, assumed);
-    case vir::Op::Bparam: {
-        uint32_t b = state->block_of[v], index = v - f->blocks[b].first;
-
-        if (assumed != NONE || !f->blocks[b].predecessor_count)
-            return false;
-        for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
-            uint32_t p = f->extra[f->blocks[b].predecessor_first + j],
-                     t = vir::block_terminator(f, p);
-
-            if (!t || f->insns[t].op != vir::Op::Br ||
-                !value_nonnegative(state, f->extra[f->insns[t].c + index],
-                                   depth - 1, v))
-                return false;
-        }
-        return true;
-    }
-    default:
-        return false;
-    }
 }
 
 /* the conditions eq ne slt sle sgt sge ult ule ugt uge: when false, and of the operands exchanged */
@@ -1690,8 +1638,8 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
 
     if (in.type == vir::Type::I32)
         sign_shift = 31;
-    if (in.op == vir::Op::Lshr && k == sign_shift &&
-        value_nonnegative(state, in.a, 6, NONE)) {
+    if (in.op != vir::Op::Shl && k == sign_shift &&
+        vir::is_nonnegative(f, in.a, state->forward)) {
         *r = constant_integer(state, in.type, 0);
         return false;
     }
