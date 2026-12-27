@@ -113,5 +113,7 @@ struct PrefixWatch {
     virtual void order_unknown(uint32_t token) = 0;
     /* the unit has `a` before `b` */
     virtual bool precedes(uint32_t a, uint32_t b) = 0;
+    /* the unit includes the file of the token, or is it */
+    virtual bool is_reached(uint32_t token) = 0;
 };
 } // namespace cplusplus

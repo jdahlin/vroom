@@ -699,6 +699,8 @@ bool Lowering::has_symbol(Declaration entity, std::string_view symbol)
 /* the closures named early in `f` or before it (Context::named_early) */
 void Lowering::number_closures(Function f)
 {
+    if (context.is_beyond_unit(f.where()))
+        return;
     auto count = static_cast<uint32_t>(context.named_early.end() -
                                        context.named_early.begin());
     /* (Context::lowering_begins saw to those) */

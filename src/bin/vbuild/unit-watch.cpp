@@ -248,6 +248,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
         return place(a) < place(b);
     }
 
+    bool is_reached(uint32_t token) override
+    {
+        return place(token).first != UINT64_MAX;
+    }
+
   private:
     struct Named {
         uint32_t token;

@@ -983,6 +983,12 @@ class Context : public Diagnostics
                 .precedes(a.token_number(), b.token_number());
         return SourceReader::precedes(a, b);
     }
+    /* (storage.watch) `at` is in a file read before the unit that the unit
+       does not include: it has no place in the unit's order */
+    bool is_beyond_unit(Location at) const
+    {
+        return storage.watch && !(*storage.watch).is_reached(at.token_number());
+    }
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
     Optional<DeclarationIndex> early_end;
