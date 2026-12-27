@@ -130,12 +130,20 @@ struct UseTree {
     Location at, end, word; /* its `use` */
     uint32_t statement = 0; /* which `use` it is of */
     const Import *import = nullptr;
+    /* the path before `*` or `{}`, if no import has it as it is written */
+    const Path *path = nullptr;
 };
 
 /* the first name of a path to what is built in: #[derive(fmt::Debug)] */
 struct NamedInPassing {
     const Module *scope = nullptr;
     Name name;
+};
+
+/* extern crate name; */
+struct ExternCrate {
+    const Import *import = nullptr;
+    bool has_macros = false; /* #[macro_use] */
 };
 
 struct Resolved {
@@ -335,11 +343,13 @@ class Unit
     LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
     bool has_levels = false; /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
+    OwnedArray<ExternCrate> extern_crates;
     OwnedArray<UnstableLint> unstable_lints;
     VFORMAT(4, 5)
     void lint(Lint lint, Location at, const char *format, ...);
     /* what a procedural macro says */
     void warn(Location at, std::string_view message);
+    bool may_deny(Lint lint) const;
     LintLevel level_of(Lint lint, Location at) const;
     bool is_of_library(Location at) const;
     /* what is from here on the compiler wrote; 0: nothing */
@@ -482,6 +492,7 @@ class Unit
     /* the `use`s by which d or t is known are not for nothing
        (unused-imports.cpp) */
     void use_imports(const Definitions &d, Namespace n) const;
+    void check_rooted(const Path &p); /* editions.cpp */
     void use_trait(const Module *scope, const Trait &t);
     bool stands_for(const Trait *t, const Trait &wanted);
     /* i32, bool, str, ... */

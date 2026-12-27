@@ -2306,3 +2306,14 @@ Template:
 - **Fix and test**: the order is rustc's, and a guard's values are scheduled behind the arm's.  The test failed without it.
 - **Class**: an order taken for granted, where the reference does not specify it.
 - **Structure**: none asked for.
+
+### 2026-12-27 A closure does not have a variable that it only names, before 2021 (Rust)
+- **Symptom**: `let c = move || { let _ = x; };` in edition 2018 left `x` outside, so that it was dropped at the end of its block
+  and not with `c`.
+- **Reduced**: `test/rust/run/named-in-closures.rs`; found by rustc's own `tests/ui/closures/2229_closure_analysis/issue-90465.rs`.
+- **Root cause**: the rule of 2021 (a place that nothing looks at is not captured) was used for every edition.  Until 2021 a
+  closure has each variable that it names, behind those that it uses.
+- **Why nothing caught it**: the tests of captures are of edition 2021, and those of 2018 have no variable that is only named.
+- **Fix and test**: `CaptureWalk::mention`.  The test is refused without it; its first closure alone prints another order.
+- **Class**: an edition's rule used for another.
+- **Structure**: none asked for.

@@ -87,6 +87,8 @@ struct GenericScope {
 void check_style(Unit &unit);
 void check_unused_macros(Unit &unit);       /* useless.cpp */
 void check_lifetime_uses(Program &program); /* lifetimes.cpp */
+void check_macro_variables(Unit &unit);     /* macro-variables.cpp */
+void check_keyword_names(Unit &unit);       /* editions.cpp */
 void check_unused_imports(Unit &unit);      /* unused-imports.cpp */
 /* the lint dead_code (dead-code.cpp) */
 class Program;

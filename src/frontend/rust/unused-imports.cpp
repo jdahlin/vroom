@@ -240,6 +240,19 @@ void UnusedImports::run()
     for (const UseTree &tree : unit.use_trees)
         if (tree.import)
             redundant(*tree.import);
+    for (const UseTree &tree : unit.use_trees)
+        if (tree.path)
+            unit.check_rooted(*tree.path);
+        else if (tree.import)
+            unit.check_rooted(*tree.import->path);
+    /* (`as _` is there to be linked, and std where there is #![no_std]) */
+    for (const ExternCrate &c : unit.extern_crates)
+        if (!c.has_macros &&
+            !unit.is_named(c.import->path->segments[0].name, "std") &&
+            c.import->name && !c.import->is_used &&
+            !c.import->visibility.is_public())
+            unit.lint(Lint::UnusedExternCrates, c.import->at,
+                      "unused extern crate");
 }
 
 } // namespace

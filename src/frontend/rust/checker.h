@@ -81,6 +81,12 @@ void find_moves(Program &program, Expression *e, const Block *block,
 Local *place_of(Program &program, const Expression &e, uint32_t peeled,
                 OwnedArray<PlaceStep> &steps);
 
+/* newer-captures.cpp: `now` is what a closure of an earlier edition has, and
+   `newer` what it would have from 2021 on */
+void check_newer_captures(Program &program, const Expression &made,
+                          const List<Capture> &now,
+                          const OwnedArray<Capture> &newer);
+
 /* how a method takes its receiver */
 /* (rustc's limit is its recursion_limit too) */
 static constexpr uint32_t most_dereferences = 128;

@@ -1,0 +1,19 @@
+vtest-expect exit=0
+not called
+dropped 1
+dropped 2
+dropped 0
+dropped 1
+dropped 2
+dropped 0
+dropped 3
+dropped 4
+parts
+dropped 5
+in the closure
+dropped 6
+dropped 9
+dropped 8
+in the closure
+dropped 7
+end

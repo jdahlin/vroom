@@ -43,6 +43,15 @@ struct Declared {
 struct Candidate {
     Name name;
     uint32_t number = 0;
+    /* `'a`, `&` or `'_`, and Foo for Foo<'_> */
+    enum class Written : uint8_t { Named, Elided, Hidden };
+    Written as = Written::Named;
+    Location at;
+
+    bool is_same(const Candidate &other) const
+    {
+        return name == other.name && number == other.number;
+    }
 };
 
 class LifetimeCheck
@@ -65,6 +74,9 @@ class LifetimeCheck
 
   private:
     void use(const LifetimeParameter &p);
+    void given_back(Location at, Candidate::Written as);
+    void report_mismatch(const OwnedArray<Candidate> &taken,
+                         const OwnedArray<Candidate> &given);
     void unused(const LifetimeParameter &p);
     void declare(const List<LifetimeParameter> &all, const Declared *outer);
     void declare_types(const List<Generic> &all, const List<Generic> &outer);
@@ -108,6 +120,9 @@ class LifetimeCheck
     /* a result's errors are one */
     bool is_result = false;
     bool is_bound = false; /* in the bounds of what is generic */
+    /* a function's result: what it has, and the one that it takes */
+    OwnedArray<Candidate> *returned = nullptr;
+    Candidate result_takes;
     Name result_is; /* the name of the one that it takes, if it leaves it out */
     uint32_t missing_count = 0;
     Location missing_at;
@@ -195,7 +210,9 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
 {
     if (unit.is_named(one.name, "static")) {
         if (candidates)
-            candidates->push_back({.name = one.name});
+            candidates->push_back({.name = one.name, .at = one.at});
+        else if (returned)
+            returned->push_back({.name = one.name, .at = one.at});
         return;
     }
     bool is_beyond = false, is_inside = candidates_in != nullptr;
@@ -211,12 +228,65 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
                            "`impl Trait` cannot capture higher-ranked "
                            "lifetime from outer `impl Trait`");
             if (candidates && !(is_inside && around->is_binder))
-                candidates->push_back({.name = one.name});
+                candidates->push_back({.name = one.name, .at = one.at});
+            if (!candidates && returned)
+                returned->push_back({.name = one.name, .at = one.at});
             return;
         }
     }
     unit.error(one.at, "E0261", "use of undeclared lifetime name `'%.*s`",
                unit.length_of(one.name), unit.text_of(one.name));
+}
+
+/* a result's, that is left out: it is the one that it takes */
+void LifetimeCheck::given_back(Location at, Candidate::Written as)
+{
+    if (candidates || !returned || !is_result)
+        return;
+    Candidate made = result_takes;
+    made.as = as;
+    made.at = at;
+    returned->push_back(made);
+}
+
+/* the lint mismatched_lifetime_syntaxes: one lifetime of a result, and those
+   of what it may be made of */
+void LifetimeCheck::report_mismatch(const OwnedArray<Candidate> &taken,
+                                    const OwnedArray<Candidate> &given)
+{
+    using Written = Candidate::Written;
+    for (uint32_t i = 0; i < given.size(); i++) {
+        bool is_first = true, is_taken = false;
+        bool is_named = false, is_elided = false, is_hidden = false;
+        for (uint32_t k = 0; k < i; k++)
+            is_first = is_first && !given[k].is_same(given[i]);
+        if (!is_first)
+            continue;
+        const Candidate *left_out = nullptr;
+        for (const OwnedArray<Candidate> *all : {&taken, &given})
+            for (const Candidate &c : *all) {
+                if (!c.is_same(given[i]))
+                    continue;
+                is_taken = is_taken || all == &taken;
+                is_named = is_named || c.as == Written::Named;
+                is_elided = is_elided || c.as == Written::Elided;
+                is_hidden = is_hidden || c.as == Written::Hidden;
+                if (!left_out && c.as != Written::Named)
+                    left_out = &c;
+            }
+        if (!is_taken || !left_out || is_named + is_elided + is_hidden < 2)
+            continue;
+        const char *how_written = "eliding", *elsewhere = "named";
+        if (is_hidden && is_elided && is_named)
+            how_written = "hiding or eliding";
+        else if (is_hidden)
+            how_written = "hiding";
+        if (!is_named)
+            elsewhere = "elided";
+        unit.lint(Lint::MismatchedLifetimes, left_out->at,
+                  "%s a lifetime that's %s elsewhere is confusing", how_written,
+                  elsewhere);
+    }
 }
 
 void LifetimeCheck::left_out(Location at, const char *how_written)
@@ -225,7 +295,10 @@ void LifetimeCheck::left_out(Location at, const char *how_written)
     case LeftOut::Any:
     case LeftOut::AnyButIn:
         if (candidates)
-            candidates->push_back({.number = ++own});
+            candidates->push_back(
+                {.number = ++own, .as = Candidate::Written::Elided, .at = at});
+        else
+            given_back(at, Candidate::Written::Elided);
         break;
     case LeftOut::Missing:
         if (is_result) {
@@ -270,7 +343,10 @@ void LifetimeCheck::in_path(const PathSegment &s, uint32_t missing)
     switch (how) {
     case LeftOut::Any:
         for (uint32_t i = 0; i < missing && candidates; i++)
-            candidates->push_back({.number = ++own});
+            candidates->push_back({.number = ++own,
+                                   .as = Candidate::Written::Hidden,
+                                   .at = s.at});
+        given_back(s.at, Candidate::Written::Hidden);
         break;
     case LeftOut::Implicit:
         implicit(s.at);
@@ -491,8 +567,7 @@ void LifetimeCheck::result_of(const TypeSyntax &t, const Declared *in,
 {
     bool is_one = !found.empty();
     for (const Candidate &c : found)
-        is_one =
-            is_one && c.name == found[0].name && c.number == found[0].number;
+        is_one = is_one && c.is_same(found[0]);
     const LeftOut outer = how;
     const bool was_result = is_result;
     const uint32_t outer_count = missing_count;
@@ -506,6 +581,7 @@ void LifetimeCheck::result_of(const TypeSyntax &t, const Declared *in,
     if (is_one) {
         how = LeftOut::Any;
         result_is = found[0].name;
+        result_takes = found[0];
     }
     type(t, in);
     result_is = outer_result;
@@ -528,6 +604,8 @@ void LifetimeCheck::signature(const List<TypeSyntax *> &parameters,
     OwnedArray<Candidate> found;
     how = LeftOut::Any;
     candidates = &found;
+    OwnedArray<Candidate> *const outer_returned =
+        std::exchange(returned, nullptr);
     const Declared *const outer_in = std::exchange(candidates_in, in);
     for (const TypeSyntax *parameter : parameters)
         type(*parameter, in);
@@ -535,6 +613,7 @@ void LifetimeCheck::signature(const List<TypeSyntax *> &parameters,
     candidates_in = outer_in;
     if (result)
         result_of(*result, in, found);
+    returned = outer_returned;
     how = outer;
     candidates = outer_candidates;
 }
@@ -595,6 +674,8 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
         const Declared inner{.names = {}, .outer = in, .is_opaque = true};
         outlived(t.outlives, &inner);
         for (const Lifetime &one : t.captures) {
+            if (unit.is_named(one.name, "_") && how == LeftOut::Any)
+                given_back(one.at, Candidate::Written::Elided);
             if (unit.is_named(one.name, "static"))
                 unit.error(one.at, nullptr,
                            "expected lifetime parameter in `use<...>` precise "
@@ -721,6 +802,7 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
     if (f.coroutine == Coroutine::Async)
         how = LeftOut::AnyButIn;
     OwnedArray<Lifetime> of_self;
+    OwnedArray<Candidate> taken, given;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
         type(*f.parameters[i].type, &in);
         /* (A::<'a>: patterns are not looked at) */
@@ -732,6 +814,8 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
                     p.uses = 2;
         if (i || !f.has_self)
             continue;
+        for (const Candidate &c : found)
+            taken.push_back(c);
         found.clear();
         references_in(*f.parameters[0].type, of_self);
     }
@@ -740,15 +824,27 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
     how = LeftOut::Any;
     if (!f.result)
         return;
+    /* (the first that it leaves out) */
+    uint32_t number_of_self = 0;
+    for (const Candidate &c : taken)
+        if (!number_of_self)
+            number_of_self = c.number;
+    for (const Candidate &c : found)
+        taken.push_back(c);
     if (!of_self.empty())
         found.clear();
     for (const Lifetime &one : of_self) {
         Candidate made{.name = one.name};
         if (!one.name || unit.is_named(one.name, "_"))
             made = {.number = ++own};
+        if (made.number && of_self.size() == 1 && number_of_self)
+            made.number = number_of_self;
         found.push_back(made);
     }
+    returned = &given;
     result_of(*f.result, &in, found);
+    returned = nullptr;
+    report_mismatch(taken, given);
 }
 
 void LifetimeCheck::alias(const Alias &a, const Declared *outer,

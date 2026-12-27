@@ -627,8 +627,9 @@ void Lexer::quote(Token &made)
         uint32_t saved = at;
         at++;
         /* 'r#a */
-        if (has_prefixes() && text[at] == 'r' && next() == '#' &&
-            is_name_start(next(2)))
+        const bool is_raw = has_prefixes() && text[at] == 'r' &&
+                            next() == '#' && is_name_start(next(2));
+        if (is_raw)
             at += 2;
         uint32_t name = at;
         character();
@@ -637,6 +638,7 @@ void Lexer::quote(Token &made)
             while (at_name_part())
                 at++;
             made.kind = TokenKind::Lifetime;
+            made.is_raw = is_raw;
             made.name = unit.intern(text + name, at - name);
             return;
         }

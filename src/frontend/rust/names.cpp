@@ -249,6 +249,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         if (!r.in)
             return r;
     } else if (path.is_global) {
+        check_rooted(path);
         /* reference.paths.qualifiers.global-root.edition2018: until then from
            the crate's root, and only what that does not have is a crate */
         const Definitions *crate = crate_named(path.scope, first);
@@ -262,6 +263,8 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         }
         if (!r.in)
             r = {.found = crate, .next = 1};
+        if (crate)
+            use_imports(*crate, Namespace::Type);
         if (crate)
             r.in = crate->submodule;
         else if (!r.in)

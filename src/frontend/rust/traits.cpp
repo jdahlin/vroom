@@ -131,7 +131,7 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
                           {.items = generics.data(), .count = generics.size()});
         return {};
     }
-    if (s.has_arguments && !path.is_made && path.scope)
+    if (s.has_arguments && !path.is_made && !path.is_qualifier && path.scope)
         gate_notation(*path.scope, *t, s);
     uint32_t required = 0;
     for (const Generic &g : t->generics)

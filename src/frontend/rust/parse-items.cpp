@@ -895,6 +895,8 @@ void Parser::attribute(Attributes &given)
         given.keeps_name = !scope->in_core;
     } else if (unit.is_named(name, "rustc_inherit_overflow_checks")) {
         given.inherits_overflow = true;
+    } else if (unit.is_named(name, "rustc_insignificant_dtor")) {
+        given.has_minor_destructor = true;
     } else if (unit.is_named(name, "rustc_nounwind")) {
         given.never_panics = true;
     } else if (unit.is_named(name, "rustc_do_not_const_check")) {
@@ -2789,6 +2791,7 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->is_fundamental = given.is_fundamental;
     a->must_use = given.must_use;
     a->must_not_suspend = given.must_not_suspend;
+    a->has_minor_destructor = given.has_minor_destructor;
     a->at = current.at;
     if (a->representation.packed && a->representation.align > 1)
         unit.error(a->at, "E0587",
@@ -2841,6 +2844,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->is_enum = true;
     a->must_use = given.must_use;
     a->must_not_suspend = given.must_not_suspend;
+    a->has_minor_destructor = given.has_minor_destructor;
     a->is_open = given.is_open;
     a->representation = given.representation;
     a->at = current.at;
@@ -3029,6 +3033,15 @@ Alias *Parser::associated_alias(bool declared_only)
 }
 
 /* reference.items.use: what follows `prefix` */
+Path *Parser::path_so_far(const OwnedArray<PathSegment> &prefix, Location where)
+{
+    auto *p = unit.pool.make<Path>();
+    p->at = where;
+    p->scope = scope;
+    p->segments = unit.pool.list(prefix);
+    return p;
+}
+
 void Parser::use_tree(Visibility visible, bool is_global,
                       OwnedArray<PathSegment> &prefix)
 {
@@ -3052,6 +3065,8 @@ void Parser::use_tree(Visibility visible, bool is_global,
     while (!is_done) {
         if (take(TokenKind::LeftBrace)) {
             if (at(TokenKind::RightBrace) && !scope->in_core) {
+                if (!prefix.empty())
+                    tree.path = path_so_far(prefix, made.at);
                 tree.end = current.at;
                 tree.end.at += current.length;
                 unit.use_trees.push_back(tree);
@@ -3071,6 +3086,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
         /* (in 2015 a path is from the crate's root on) */
         if (made.all && prefix.empty() &&
             unit.edition_at(made.at, *scope) < 2018) {
+            tree.path = path_so_far(prefix, made.at);
             prefix.push_back({.name = unit.intern("crate"), .at = made.at});
             is_global = false;
         }
@@ -3192,9 +3208,12 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
         named.name = unit.intern("self");
     else
         i->name = identifier();
+    bool is_on_demand = false;
     if (!scope->in_core && !unit.definitions(unit.externs, named.name))
-        if (Module *known = crate_on_demand(unit, named.name))
+        if (Module *known = crate_on_demand(unit, named.name)) {
             unit.define(unit.externs, named.name)->submodule = known;
+            is_on_demand = true;
+        }
     if (take(TokenKind::As)) {
         i->name = {};
         if (at_word("_"))
@@ -3214,6 +3233,14 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     expect(TokenKind::Semicolon);
     if (!scope->parent && i->name)
         name_crate(named.name, i->name);
+    if (!scope->in_core)
+        unit.extern_crates.push_back(
+            {.import = i, .has_macros = given.keeps_macros});
+    /* (a name that is in all of the crate only by this) */
+    if (!scope->in_core && !scope->parent && scope->crates &&
+        (is_on_demand || i->name != named.name))
+        if (Definitions *d = unit.definitions(scope->crates, i->name))
+            d->type.by = i;
     if (given.keeps_macros)
         macro_crate(given, named.name, named.at);
 }

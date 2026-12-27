@@ -33,7 +33,8 @@ struct AttributeRule;
 struct AttributeUse {
     const AttributeRule *rule = nullptr;
     Location at;
-    Name argument; /* the first */
+    Name argument;         /* the first, or linkage's text */
+    bool is_inner = false; /* #![...] */
 };
 
 /* what all of an expression is, for what is said of parentheses around it
@@ -147,7 +148,8 @@ struct Attributes {
     bool is_fundamental = false;
     bool must_use = false;
     bool must_not_suspend = false;
-    bool is_open = false; /* #[non_exhaustive] */
+    bool has_minor_destructor = false; /* #[rustc_insignificant_dtor] */
+    bool is_open = false;              /* #[non_exhaustive] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     bool is_reserved = false; /* #[rustc_reservation_impl] */
@@ -465,6 +467,7 @@ class Parser
     void name_in_passing(Name name);
     bool is_nested_use = false; /* within its {} */
     Location use_at;            /* the word `use` */
+    Path *path_so_far(const OwnedArray<PathSegment> &prefix, Location where);
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
     /* what is in a trait or an impl */

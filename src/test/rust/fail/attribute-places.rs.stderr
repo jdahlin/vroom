@@ -79,7 +79,7 @@ attribute-places.rs:17:3: error: `#[path]` attribute cannot be used on use state
 attribute-places.rs:18:3: error: `#[macro_export]` attribute cannot be used on constants
    18 | #[macro_export] const L: u8 = 1;
       |   ^
-attribute-places.rs:19:3: error: crate-level attribute should be an inner attribute
+attribute-places.rs:19:3: error: crate-level attribute should be an inner attribute: add an exclamation mark: `#![crate_name]`
    19 | #[crate_name = "x"] static M: u8 = 1;
       |   ^
 attribute-places.rs:21:25: error: `#[cold]` attribute cannot be used on const parameters

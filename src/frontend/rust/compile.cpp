@@ -628,6 +628,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     check_style(unit);
     check_unused_macros(unit);
     check_unused_imports(unit);
+    check_keyword_names(unit);
+    check_macro_variables(unit);
     check_lifetime_uses(program);
     check_dead_code(program);
     unit.report_lints();

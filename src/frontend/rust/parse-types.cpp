@@ -798,6 +798,8 @@ void Parser::begin_path(Path &into)
         if (take(TokenKind::As))
             p->as_trait = path(false);
         if (p->as_trait)
+            p->as_trait->is_qualifier = true;
+        if (p->as_trait)
             refuse_bindings(p->as_trait->last());
         no_impl_in = was_in;
         if (!take_greater())

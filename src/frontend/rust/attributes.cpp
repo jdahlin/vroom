@@ -139,7 +139,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
      .allowed = Crate,
      .warned = Everything & ~Crate,
      .repeats = Repeats::Warns},
-    {.name = "crate_type", .form = Form::Text},
+    {.name = "crate_type",
+     .form = Form::Text,
+     .allowed = Crate,
+     .warned = Everything & ~Crate},
     {.name = "custom_mir",
      .form = Form::Names,
      .choices = "dialect phase",
@@ -871,8 +874,15 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
     if (!is_wrapped && rule->is_unsafe &&
         (is_new || unit.edition_at(at, *scope) >= 2024))
         refuse(at, nullptr, "unsafe attribute used without unsafe");
-    given.uses = with_use(given.uses,
-                          {.rule = rule, .at = at, .argument = ahead(1).name});
+    Name argument = ahead(1).name;
+    if (text == "linkage" && first == TokenKind::String)
+        argument = unit.intern(Unit::string_of(ahead(1)));
+    given.uses = with_use(
+        given.uses, {.rule = rule,
+                     .at = at,
+                     .argument = argument,
+                     .is_inner = position >= 3 &&
+                                 tokens[position - 3].kind == TokenKind::Not});
     const char *code = ill_formed(*rule);
     if (!code && text == "link")
         check_link(at);
@@ -1109,11 +1119,12 @@ void Parser::check_places(const Attributes &given, uint64_t where)
         for (const AttributeUse &before : given.uses) {
             if (&before == &use)
                 break;
-            /* (used(compiler) and used(linker) are two) */
-            is_second =
-                is_second ||
-                (before.rule == &rule &&
-                 (before.argument == use.argument || rule.name != "used"));
+            /* (used(compiler) and used(linker) are two, and used is the
+               second) */
+            const bool is_other = rule.name == "used" &&
+                                  unit.is_named(before.argument, "compiler") !=
+                                      unit.is_named(use.argument, "compiler");
+            is_second = is_second || (before.rule == &rule && !is_other);
         }
         if (is_second && rule.repeats == Repeats::Error)
             refuse(use.at, nullptr,
@@ -1163,11 +1174,39 @@ void Parser::check_places(const Attributes &given, uint64_t where)
             unit.lint(Lint::UnusedAttributes, use.at,
                       "`#[macro_export]` has no effect on declarative macro "
                       "definitions");
+        if (rule.name == "inline" && (where & place::Bodies))
+            for (const AttributeUse &other : given.uses)
+                if (other.rule->name == "no_mangle" ||
+                    other.rule->name == "export_name" ||
+                    (other.rule->name == "linkage" &&
+                     !unit.is_named(other.argument, "internal")))
+                    unit.lint(Lint::UnusedAttributes, use.at,
+                              "`#[inline]` is ignored on externally exported "
+                              "functions");
+        const std::string_view argument = unit.written(use.argument);
+        if (where != place::Crate &&
+            is_choice("allow deny expect forbid warn", rule.name) &&
+            is_choice("uncommon_codepoints confusable_idents non_ascii_idents "
+                      "mixed_script_confusables unused_crate_dependencies "
+                      "text_direction_codepoint_in_comment",
+                      argument))
+            unit.lint(Lint::UnusedAttributes, use.at,
+                      "%.*s(%.*s) is ignored unless specified at crate level",
+                      length, rule.name.data(),
+                      static_cast<int>(argument.size()), argument.data());
         if (rule.allowed & where)
             continue;
-        if ((rule.warned & where) && rule.allowed == place::Crate)
+        if ((rule.warned & where) && rule.allowed == place::Crate &&
+            use.is_inner)
             unit.lint(Lint::UnusedAttributes, use.at,
-                      "crate-level attribute should be an inner attribute");
+                      "the `#![%.*s]` attribute can only be used at the crate "
+                      "root",
+                      length, rule.name.data());
+        else if ((rule.warned & where) && rule.allowed == place::Crate)
+            unit.lint(Lint::UnusedAttributes, use.at,
+                      "crate-level attribute should be an inner attribute: "
+                      "add an exclamation mark: `#![%.*s]`",
+                      length, rule.name.data());
         else if (rule.warned & where)
             unit.lint(Lint::UnusedAttributes, use.at,
                       "`#[%.*s]` attribute cannot be used on %s", length,

@@ -459,6 +459,7 @@ struct Path {
     bool is_crate = false;
     /* the compiler's own, to an item that may be private */
     bool is_made = false;
+    bool is_qualifier = false; /* the A of <T as A>::f */
     /* what a first segment `crate` is, if it was $crate: the macro's crate */
     Module *macro_crate = nullptr;
     /* <T>::f: the segments follow this type */
@@ -1134,6 +1135,7 @@ struct Adt {
     Visibility visibility;
     bool is_enum = false;
     bool is_union = false;
+    bool has_minor_destructor = false; /* #[rustc_insignificant_dtor] */
     /* #[fundamental]: of a type of this crate, it is this crate's too */
     bool is_fundamental = false;
     bool must_use = false; /* #[must_use] */

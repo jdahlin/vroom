@@ -20,6 +20,7 @@ struct LintRow {
     LintLevel level;
     /* the group that has it, beside `warnings`; null: none */
     const char *group;
+    const char *second_group = nullptr;
     const char *code = nullptr;
     /* it is looked for once all bodies are right */
     bool is_late = false;
@@ -266,6 +267,38 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::UnknownLints,
      .level = LintLevel::Warn,
      .group = nullptr},
+    {.name = "keyword_idents_2018",
+     .lint = Lint::KeywordIdents2018,
+     .level = LintLevel::Allow,
+     .group = "keyword_idents",
+     .second_group = "rust_2018_compatibility"},
+    {.name = "keyword_idents_2024",
+     .lint = Lint::KeywordIdents2024,
+     .level = LintLevel::Allow,
+     .group = "keyword_idents",
+     .second_group = "rust_2024_compatibility"},
+    {.name = "absolute_paths_not_starting_with_crate",
+     .lint = Lint::AbsolutePaths,
+     .level = LintLevel::Allow,
+     .group = "rust_2018_compatibility"},
+    {.name = "unused_extern_crates",
+     .lint = Lint::UnusedExternCrates,
+     .level = LintLevel::Allow,
+     .group = "rust_2018_idioms",
+     .is_late = true},
+    {.name = "mismatched_lifetime_syntaxes",
+     .lint = Lint::MismatchedLifetimes,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "meta_variable_misuse",
+     .lint = Lint::MetaVariableMisuse,
+     .level = LintLevel::Allow,
+     .group = nullptr},
+    {.name = "rust_2021_incompatible_closure_captures",
+     .lint = Lint::NewerCaptures,
+     .level = LintLevel::Allow,
+     .group = "rust_2021_compatibility"},
     {.name = "while_true",
      .lint = Lint::WhileTrue,
      .level = LintLevel::Warn,
@@ -295,7 +328,8 @@ void lints_named(std::string_view name, OwnedArray<Lint> &out)
     if (const std::string_view *now = lint_renamed(name))
         name = *now;
     for (const LintRow &row : lints)
-        if (name == row.name || (row.group && name == row.group))
+        if (name == row.name || (row.group && name == row.group) ||
+            (row.second_group && name == row.second_group))
             out.push_back(row.lint);
 }
 
@@ -319,6 +353,18 @@ bool Unit::written_level(Lint lint, Location at, LintLevel &level) const
             return false;
         at = expansions[at.expansion].call;
     }
+}
+
+/* whether something asks for an error of it, somewhere */
+bool Unit::may_deny(Lint lint) const
+{
+    for (const LintRange &r : lint_ranges)
+        if (r.lint == lint && r.level >= LintLevel::Deny)
+            return true;
+    for (const CommandLevel &given : command_levels)
+        if (given.lint == lint && given.level >= LintLevel::Deny)
+            return true;
+    return false;
 }
 
 LintLevel Unit::level_of(Lint lint, Location at) const
