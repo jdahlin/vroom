@@ -60,11 +60,13 @@ int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
 namespace cplusplus
 {
 
-/* -ftemplate-depth=N, or GCC's -ftemplate-depth-N */
-bool is_template_depth(const char *argument);
+/* -ftemplate-depth=N (or GCC's -ftemplate-depth-N), -fconstexpr-depth=N,
+   -fconstexpr-steps=N, the limits a program may ask for: how long the
+   option's name is, before the = (0: another option) */
+size_t limit_name_length(const char *argument);
 /* its N, as clang reads an unsigned value (decimal, or with a radix
    prefix: 0x, 0b, 0o, 0); false: `argument` names none */
-bool template_depth_value(const char *argument, uint32_t &depth);
+bool limit_value(const char *argument, uint32_t &limit);
 
 /* Run the C++ compilation pipeline (lex -> pp -> parse -> sema -> lower/mangle
    -> codegen/emit), stopping early when requested by -fsyntax-only or

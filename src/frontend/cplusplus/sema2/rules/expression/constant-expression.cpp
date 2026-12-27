@@ -324,7 +324,7 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
     case Violation::DepthExceeded:
         note_at(result,
                 "constexpr evaluation exceeded maximum depth of {} calls",
-                common::Int128{512});
+                common::Int128{context.constexpr_depth()});
         return;
     case Violation::StepsExceeded:
         note_at(result,

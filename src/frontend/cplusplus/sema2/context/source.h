@@ -114,6 +114,15 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
+    /* [implimits]: -fconstexpr-depth and -fconstexpr-steps (0: no limit) */
+    uint32_t constexpr_depth() const
+    {
+        return tokens.files.behavior.constexpr_depth;
+    }
+    uint32_t constexpr_steps() const
+    {
+        return tokens.files.behavior.constexpr_steps;
+    }
     /* what the edition of -std= has (language-features.h) */
     bool has(LanguageFeature feature) const
     {

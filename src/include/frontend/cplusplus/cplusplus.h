@@ -105,6 +105,11 @@ struct ImplementationDefinedBehavior {
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
+    /* [implimits]: -fconstexpr-depth=N, -fconstexpr-steps=N, how deep the
+       calls of a constant evaluation nest and how many statements,
+       iterations and calls it may take (0: any number) */
+    uint32_t constexpr_depth = 512;
+    uint32_t constexpr_steps = 1048576;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin
        (no -fno-builtin or -fno-builtin-memcpy) */
     bool builtin_memcpy = true;

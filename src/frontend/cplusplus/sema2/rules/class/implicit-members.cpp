@@ -12,6 +12,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/well-formed.h"
+#include "../expression/decltype-operand.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "access.h"
@@ -163,13 +164,18 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
         base_of = of;
     bool chose_none = false;
     auto tried = [&]() -> Analysed<Expression> {
-        if (!is_constructor(kind))
+        if (!is_constructor(kind)) {
+            /* (resolved, not called: what the operator returns is
+               completed when the implicit one is defined,
+               [temp.inst]/2) */
+            DecltypeOperand uncalled(context);
             return ExpressionRules(context).class_assignment(
                 at,
                 new (context)
                     DeclaredValue(at, Type::of_class(inner).qualified(cv),
                                   ValueCategory::Lvalue),
                 argument, false, base_of);
+        }
         InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
                                  .written = {},
                                  .place = at,
