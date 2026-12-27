@@ -753,7 +753,10 @@ static bool data_strings(Parser *parser, Cursor *c, bool terminated)
         ok = string_parse(m, c, &text);
         if (!ok)
             break;
-        bytes_emit(parser, text.p, text.n + static_cast<size_t>(terminated));
+        /* (an empty string has no storage: the terminator is its own) */
+        bytes_emit(parser, text.p, text.n);
+        if (terminated)
+            bytes_emit(parser, "", 1);
         /* (adjacent literals of one statement are one string) */
     } while (accept(c, ','));
     common::buffer_release(&text);

@@ -213,13 +213,23 @@ VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
         name = defsec + 10;
     end = name + strcspn(name, ",\n");
     bool tls = !strncmp(name, ".tdata", 6) || !strncmp(name, ".tbss", 5);
+    const bool quoted = !suffix && codegen_symbol_name_is_quoted(c, s);
     common::vtext_string_append(b, "\t.section\t");
+    if (quoted)
+        common::vtext_char_append(b, '"');
     common::vtext_append(b, name, static_cast<size_t>(end - name));
     common::vtext_char_append(b, '.');
     if (suffix)
         common::vtext_string_append(b, suffix);
-    else
+    else {
+        size_t at = b->n;
+
         codegen_symbol_name_append(c, b, s);
+        if (quoted) { /* "name" to name": the quotes are the section's */
+            memmove(b->p + at, b->p + at + 1, b->n - at - 1);
+            b->n--;
+        }
+    }
     common::vtext_string_append(b, tls ? ",\"T\",@\n" : ",\"\",@\n");
 }
 
@@ -489,9 +499,60 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
+/*
+ * WebAssembly has .init_array only (the linker calls its entries from
+ * __wasm_call_ctors).  A destructor, as clang's LowerGlobalDtors pass: a
+ * constructor that registers a call of it with __cxa_atexit.
+ */
+static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
+                                          uint32_t s, bool fini)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    const bool is_32 = c->o->target == pp::PpWasm32;
+    const char *type = is_32 ? "i32" : "i64";
+    const char *word = is_32 ? "\t.long\t" : "\t.quad\t";
+
+    if (fini) {
+        common::buffer_format_append(
+            b,
+            "\t.functype\t__cxa_atexit (%s, %s, %s) -> (i32)\n"
+            "\t.section\t.text..Lcall_dtors.%u,\"\",@\n"
+            "\t.type\t.Lcall_dtors.%u,@function\n.Lcall_dtors.%u:\n"
+            "\t.functype\t.Lcall_dtors.%u (%s) -> ()\n\tcall\t",
+            type, type, type, s, s, s, s, type);
+        codegen_symbol_name_append(c, b, s);
+        common::buffer_format_append(
+            b,
+            "\n\tend_function\n"
+            "\t.section\t.text..Lregister_call_dtors.%u,\"\",@\n"
+            "\t.type\t.Lregister_call_dtors.%u,@function\n"
+            ".Lregister_call_dtors.%u:\n"
+            "\t.functype\t.Lregister_call_dtors.%u () -> ()\n"
+            "\t%s.const\t.Lcall_dtors.%u\n\t%s.const\t0\n"
+            "\t%s.const\t__dso_handle\n\tcall\t__cxa_atexit\n\tdrop\n"
+            "\tend_function\n\t.hidden\t__dso_handle\n"
+            "\t.weak\t__dso_handle\n",
+            s, s, s, s, type, s, type, type);
+    }
+    common::vtext_string_append(b, "\t.section\t.init_array");
+    if (a && a->prio)
+        common::buffer_format_append(b, ".%d", a->prio);
+    common::buffer_format_append(b, ",\"\",@\n\t.p2align\t%d\n%s",
+                                 is_32 ? 2 : 3, word);
+    if (fini)
+        common::buffer_format_append(b, ".Lregister_call_dtors.%u", s);
+    else
+        codegen_symbol_name_append(c, b, s);
+    common::vtext_char_append(b, '\n');
+}
+
 VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini)
 {
+    if (CODEGEN_IS_WASM(c)) {
+        wasm_constructor_entry_append(c, b, s, fini);
+        return;
+    }
     const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (CODEGEN_IS_DARWIN(c))

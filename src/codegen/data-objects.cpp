@@ -505,12 +505,12 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
             if (e->relocations[ri].image_relative) {
                 selected = "\t.rva\t";
             } else if (sz == 4) {
-                if (CODEGEN_IS_X64(e->compile_context)) {
+                if (CODEGEN_HAS_GNU_DIRECTIVES(e->compile_context)) {
                     selected = "\t.long\t";
                 } else {
                     selected = "\t.word\t";
                 }
-            } else if (CODEGEN_IS_X64(e->compile_context)) {
+            } else if (CODEGEN_HAS_GNU_DIRECTIVES(e->compile_context)) {
                 selected = "\t.quad\t";
             } else {
                 selected = "\t.xword\t";
@@ -554,10 +554,10 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
                     selected_2 = e->data.n - o;
                 }
                 memcpy(&w, d + o, selected_2);
-                if (CODEGEN_IS_X64(e->compile_context))
-                    common::vtext_string_append(b, "\t.quad\t");
-                else
-                    common::vtext_string_append(b, "\t.xword\t");
+                common::vtext_string_append(
+                    b, CODEGEN_HAS_GNU_DIRECTIVES(e->compile_context)
+                           ? "\t.quad\t"
+                           : "\t.xword\t");
                 common::vtext_hex_prefixed_append(b, w);
                 common::vtext_char_append(b, '\n');
                 o += 8;
@@ -946,6 +946,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     } else {
         constant_section = "\t.section\t.rodata,\"a\",@progbits\n";
     }
+    /* (WebAssembly: the header reads the name alone) */
 
     if (codegen_context_is_direct(e)) {
         size_t h = 0;
@@ -1091,7 +1092,10 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
         start = b->n;
         th = codegen_item_open(e, CodegenItemText);
     }
-    if (CODEGEN_IS_WIN64(c))
+    if (CODEGEN_IS_WASM(c))
+        common::buffer_format_append(
+            b, "\t.section\t.rodata..L.str.%u,\"\",@\n", i);
+    else if (CODEGEN_IS_WIN64(c))
         common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
     else if (nul)
         common::vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
@@ -1135,7 +1139,7 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
                 selected = "\t.byte\t";
             } else if (s->esz == 2) {
                 selected = "\t.short\t";
-            } else if (CODEGEN_IS_X64(c)) {
+            } else if (CODEGEN_HAS_GNU_DIRECTIVES(c)) {
                 selected = "\t.long\t";
             } else {
                 selected = "\t.word\t";
@@ -1145,6 +1149,10 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
             common::vtext_char_append(b, '\n');
         }
     }
+    /* (WebAssembly's linker lays a data symbol out by its size) */
+    if (CODEGEN_IS_WASM(c))
+        common::buffer_format_append(b, "\t.size\t.L.str.%u, %llu\n", i,
+                                     static_cast<unsigned long long>(n));
     if (th != SIZE_MAX)
         codegen_item_close(e, th);
     codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);

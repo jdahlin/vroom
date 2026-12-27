@@ -448,8 +448,8 @@ static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
 
 /* Build the code generator and front-end options from the parsed job. */
 /* a wasm target's object, from the code generator (cc::Options::wasm_object) */
-static uint8_t *wasm_object;
-static size_t wasm_object_size;
+static thread_local uint8_t *wasm_object;
+static thread_local size_t wasm_object_size;
 
 static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
@@ -655,7 +655,11 @@ static void job_compile(driver::Job *job, pp::Context *p,
             driver::output_write(env->cwd, job->output_file, env->outfd,
                                  reinterpret_cast<const char *>(wasm_object),
                                  wasm_object_size, job->errfd);
+    }
+    if (job->target_wasm) {
         free(wasm_object);
+        wasm_object = nullptr;
+        wasm_object_size = 0;
     } else if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);

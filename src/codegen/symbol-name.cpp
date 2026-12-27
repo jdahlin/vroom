@@ -253,8 +253,26 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
     }
     if (CODEGEN_IS_DARWIN(c))
         common::vtext_char_append(b, '_');
+    /* WebAssembly, as clang: the C library's entry calls main by the name
+       its parameters give it (a wasm call checks the callee's type) */
+    if (CODEGEN_IS_WASM(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+        y.name_length == 4 && !memcmp(y.name, "main", 4) && !*prefix) {
+        common::vector<char> parameters;
+        char result = 0;
+
+        wasm_abi_function_signature(c, y.type, &parameters, &result);
+        if (parameters.empty()) {
+            common::vtext_string_append(b, "__main_void");
+            return;
+        }
+        if (parameters.size() == 2) {
+            common::vtext_string_append(b, "__main_argc_argv");
+            return;
+        }
+    }
     /* LLVM's x86 assembler requires quotes around non-ASCII names */
-    bool quoted = CODEGEN_IS_X64(c) && codegen_symbol_name_is_quoted(c, s);
+    bool quoted = (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c)) &&
+                  codegen_symbol_name_is_quoted(c, s);
     if (quoted)
         common::vtext_char_append(b, '"');
     /* (prefix: .refptr. or __imp_, one symbol with the name, so inside the
