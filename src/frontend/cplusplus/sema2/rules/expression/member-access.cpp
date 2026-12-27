@@ -300,6 +300,7 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     }
     MemberLookup looked_up = *found;
     looked_up.specified = specified;
+    looked_up.converts_to = converts_to;
     looked_up.qualified = naming.has_value();
     looked_up.naming = naming;
     looked_up.written_qualifier = levels;
@@ -349,6 +350,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             object = *pointed;
             type = object.type();
         }
+        /* [temp.dep.type]/6, /9: a class of a template's definition, defined
+           later or with a dependent base: a specialization's may have the
+           operator-> */
+        if (auto of = type.as_class();
+            of && of->is_pattern() &&
+            (!type.is_complete() || of->dependent_base_count()))
+            return dependent;
         if (type.as_class())
             return context.ill_formed(
                 op, "expr.ref",

@@ -58,6 +58,8 @@ struct MemberLookup {
     /* [temp.arg.explicit]: an instantiation's explicit arguments, a list
        of no template */
     Optional<SpecializationIndex> substituted;
+    /* [class.conv.fct]/1: the type a conversion-function-id names */
+    Optional<Type> converts_to;
 };
 
 /* [expr.new]: a new-expression's analysed parts, as written or as an

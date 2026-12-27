@@ -878,6 +878,9 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
         waits = waits || has_dependent_arguments(context, *written_name);
     }
     if (functions && waits) {
+        if (member.converts_to)
+            named = UsingRules(context).converting_qualifier(
+                qualifier, member.name, *member.converts_to);
         Type written_as =
             named.value_or(context.dependent_name_type(qualifier, member.name));
         /* (E1->f as it is written, for the symbol) */
