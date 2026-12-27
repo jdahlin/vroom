@@ -296,3 +296,59 @@ one pointer, and has the scope placement instead.
   widths installed on the development machine; the tree builds and nothing
   of wasm exists in it beyond the "unsupported target" errors
   (`driver/cmdline.cpp:524`, `bin/vasm/vasm.cpp:212`).  No step started.
+- 2026-12-27, **W3: done except for vlink** (it links with `--linker
+  wasm-ld` until W2's `-m wasm32|wasm64`).
+  - **Runtime decided: emscripten's standalone mode covers both widths**;
+    the fallback (emscripten's JavaScript runtime) is not needed.  Pins:
+    emscripten 6.0.5 and node v26.15.1 (`fetch-testsuites.sh emscripten
+    node`; 294 MB download, 1.5 GB unpacked, 73 MB after
+    `emscripten-prune`; node 233 MB).  6.0.5 is the last release whose
+    libunwind has `_Unwind_CallPersonality`, which clang 23 calls from a
+    landing pad; 6.0.6 and later (LLVM 24) call `__gxx_wasm_personality_v0`
+    directly, so the pin moves with the reference clang.  Node 22 has no
+    memory64; 26 does.
+  - **Compile**: `--target=wasmNN-unknown-emscripten -fwasm-exceptions`
+    (legacy `try`/`catch`, and `setjmp`/`longjmp` on the same mechanism;
+    clang needs `-mllvm -wasm-enable-sjlj` for the latter), `-pthread` for
+    threads.  **Link** (wasm-ld's line, `bin/vtest/wasm-target.cpp`):
+    `-m wasmNN --stack-first -z stack-size=8388608 --max-memory=2147483648
+    --initial-heap=16777216 crt1.o OBJECTS [libc++abi-legacyexcept]
+    libunwind-legacyexcept libstandalonewasm-memgrow-pure
+    libprintf_long_double libc libdlmalloc libstubs
+    libclang_rt.builtins-legacysjlj libc`; with threads the `-mt` variants,
+    `crtbegin-mt.o`, `--import-memory --shared-memory --export-table`, five
+    exports and `--allow-undefined-file=src/test/rt/wasm-thread-imports.txt`.
+  - **What generated code must name**: `__main_argc_argv` (or
+    `__main_void`), `__stack_pointer`, `__indirect_function_table`; for
+    `setjmp` `__wasm_setjmp`, `__wasm_setjmp_test`, `__wasm_longjmp` and the
+    tag `__c_longjmp`; for exceptions the tag `__cpp_exception`,
+    `_Unwind_CallPersonality`, the thread-local `__wasm_lpad_context` and
+    libc++abi's `__cxa_*`.  A function given to `__cxa_atexit` must have the
+    type `(pointer) -> void`: a destructor returns `this` on wasm, and clang
+    23 registers the destructor itself for a lifetime-extended static
+    temporary, which traps at exit (7 `cxx-run` tests).
+  - **vtest**: `--target wasm32|wasm64` and `--linker PROG`; a shard's
+    modules run in one node process (`src/test/rt/wasm-run.mjs`: WASI
+    imports, stdin, arguments, a time limit per case, threads as workers,
+    traps as signals).  `vtest wasm-runtime` (ctest label `wasm`) tests
+    sysroot, link line and launcher on objects clang compiled: 20 of 20.
+    There are no `skip-<arch>.tsv` tables in the tree any more: the tests
+    say it themselves (`skip when=os:emscripten`, `skip when=arch:wasm32`,
+    `NAME.wasm32.expect`), as the section above should now be read.
+  - **clang 23 + wasm-ld standing in for vcc** (`-O2`, before the markers
+    were added; passed of collected, wasm64 / wasm32): vcc 533/573, 486/569;
+    gcc 1607/1692, 1608/1692; tcc 101/111, 103/111; inline 83/107, 83/107;
+    alias 45/45, 45/45; abi 34/41, 32/40; cxx-abi 22/28, 19/28; eh 36/42,
+    34/42; atomic 4/4, 3/4; cxx-run 4260/4375, 4172/4373; bitint 12/73,
+    12/73.  No failure is the runtime's.  What is left is the reference
+    compiler's: GCC extensions clang lacks (already `xfail` in the tests),
+    no `_BitInt` above 128 bits, `_Float16`, `__bf16` or `__builtin_longjmp`
+    for wasm in clang, no tail calls without `-mtail-call`, clang crashes
+    on `cleanup` with `-fexceptions` in C (5 `eh` tests) and on three
+    floating-point tests, x86-64's expected output where a test has no
+    answer for another CPU.  These are decisions for W4-W9, not marked.
+  - Standalone mode has no file system, processes, signals or `mmap`; a
+    trap is reported as signal 4, a stack overflow or bad access as 11.
+    A cleanup between `setjmp` and `longjmp` in one frame runs at the
+    `longjmp` (wasm's `longjmp` is an exception): `setjmp-invoke-dtor`
+    prints 2 with clang.
