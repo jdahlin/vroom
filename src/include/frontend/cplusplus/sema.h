@@ -1227,6 +1227,9 @@ struct Entity {
     /* a variable: one of its declarations has an initializer
        ([dcl.constinit]/1's initializing declaration) */
     bool initializer_declared : 1 = false;
+    /* a static data member: ... its declaration in the class has one
+       ([class.static.data]/3), not only the definition outside it */
+    bool initialized_in_class : 1 = false;
     /* a constexpr variable whose initializer is not a constant expression
        ([dcl.constexpr]/10): not usable in constant expressions, a read of
        it is not constant ([expr.const]/5.8) */
@@ -3852,6 +3855,8 @@ class SemanticAnalysis
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, EntityIndex c);
+    void explicitly_instantiated_member_classes(EntityIndex c);
+    bool instantiated_with(EntityIndex k, EntityIndex c) const;
     void apply_instantiation_visibility(EntityIndex e, GnuFlags visibility);
     AnalysisResult explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
                                                 bool extern_, uint32_t prior,
@@ -10573,7 +10578,12 @@ class SemanticAnalysis
         bool free_function = false;
         /* its parameters (postponed_parameters), from its declarator */
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* the in-class initializer (body) of static data member function */
+        bool static_initializer = false;
     };
+    AnalysisResult instantiated_static_initializer(const PostponedBody &b);
+    /* in instantiated_static_initializer: the initializer waits no more */
+    bool postponed_initializer = false;
     OwnedArray<ParameterMeaning> postponed_parameters;
     /* emitted_functions_needed's functions and variables not yet needed,
        and the entities it has looked at */

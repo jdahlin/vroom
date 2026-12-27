@@ -1,0 +1,6 @@
+_ZN6HolderIL5Level0EE7enabledE global
+_ZN6HolderIL5Level1EE5countE global
+_ZNK6HolderIL5Level0EE3getEv weak comdat
+_ZNK6HolderIL5Level1EE3getEv weak comdat
+_ZNK6HolderIL5Level2EE3getEv weak comdat
+main global

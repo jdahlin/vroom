@@ -2290,6 +2290,26 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 progress = true;
                 continue;
             }
+            if (b.c && b.static_initializer) {
+                /* [temp.explicit]/10: the class's explicit instantiation
+                   definition names it too */
+                if (!entities[b.function].member_definition_needed &&
+                    explicitly_instantiated(b.function) !=
+                        EntityDetails::InstantiationKind::Definition &&
+                    class_explicitly_instantiated(entities[b.function]) !=
+                        EntityDetails::InstantiationKind::Definition)
+                    continue;
+                postponed_bodies[i].c = {};
+                InstantiationContext context;
+                enter_instantiation(context, b.scope, b.declaration);
+                AnalysisResult r = instantiated_static_initializer(b);
+                leave_instantiation(context);
+                if (r == AnalysisResult::IllFormed &&
+                    entities[b.function].member_needed_by)
+                    use_ill_formed(entities[b.function].member_needed_by);
+                progress = true;
+                continue;
+            }
             /* (a virtual function's body waits for no use of its own: its
                class's virtual table needs it, [temp.inst]/11) */
             if (!b.c || (b.function && !entity_table[b.function].virtual_ &&

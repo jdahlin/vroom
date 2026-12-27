@@ -718,7 +718,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         .specialization == ns.entity &&
                 entity_table[v].kind == Entity::Kind::Variable &&
                 entity_table[v].type.cv() &&
-                entity_table[v].initializer_declared)
+                entity_table[v].initialized_in_class)
                 return ill_formed(n,
                                   "the static data member already has an "
                                   "initializer",
@@ -734,7 +734,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                    specialization (V8's ParseResultHolder<T>::id) */
                 !entity_table[v].constexpr_ &&
                 !(entity_table[v].type.cv() &&
-                  entity_table[v].initializer_declared)) {
+                  entity_table[v].initialized_in_class)) {
                 /* [temp.expl.spec]/7: an explicit specialization is never
                    instantiated from the template; keep a prior explicit
                    specialization's own definition so a second one is
@@ -743,6 +743,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     EntityDetails::InstantiationKind::Specialization) {
                     entity_table[v].defined = false;
                     entity_table[v].definition = {};
+                    /* (nor the template's initializer, waiting for a use) */
+                    entity_table[v].member_body_deferred = false;
+                    for (PostponedBody &waiting : postponed_bodies)
+                        if (waiting.function == v)
+                            waiting.c = {};
                     /* [temp.static]/2: a member the class declares an array of
                        unknown bound has the specialization's bound, not the
                        one the template's definition gave it */
@@ -2598,6 +2603,39 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     return explicitly_instantiate_class(n, c, extern_, prior, visibility);
 }
 
+/* [temp.explicit]/10: whether class k is c or a member class that c's explicit
+   instantiation names with it: not a member template's specialization, an
+   explicitly specialized one or, [ext:gnu_attributes], one declared
+   exclude_from_explicit_instantiation */
+bool SemanticAnalysis::instantiated_with(EntityIndex k, EntityIndex c) const
+{
+    while (k && k != c && entity_table[k].kind == Entity::Kind::ClassType &&
+           !entity_table[k].instantiation &&
+           !entity_table[k].gnu_flags.has(
+               GnuFlag::ExcludeFromExplicitInstantiation) &&
+           entity_table[k].details().explicitly_instantiated !=
+               EntityDetails::InstantiationKind::Specialization)
+        k = entity_table[k].enclosing;
+    return k == c;
+}
+
+/* [temp.explicit]/10: an explicit instantiation definition of class c
+   instantiates its member classes, which wait for a use
+   (deferred_member_classes); each may declare more */
+void SemanticAnalysis::explicitly_instantiated_member_classes(EntityIndex c)
+{
+    for (size_t i = 0; i < deferred_member_classes.size();) {
+        EntityIndex member = deferred_member_classes[i].member;
+        if (!instantiated_with(member, c)) {
+            i++;
+            continue;
+        }
+        /* (it leaves the array: the search starts over) */
+        define_deferred_member_class(member, true);
+        i = 0;
+    }
+}
+
 /* [temp.explicit]/10: an explicit instantiation definition of class c
    defines its static data members too; emitted whether used or not
    (lowering walks `declared`, those that are defined) */
@@ -2605,9 +2643,10 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                                                             EntityIndex c)
 {
     for (EntityIndex e{1u}; e.index() < entity_table.size(); e++) {
-        if (entity_table[e].enclosing != c ||
-            entity_table[e].kind != Entity::Kind::Variable ||
+        if (entity_table[e].kind != Entity::Kind::Variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)
+            continue;
+        if (!instantiated_with(entity_table[e].enclosing, c))
             continue;
         /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
            an explicit instantiation of its class leaves implicit */
@@ -2796,6 +2835,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     apply_instantiation_visibility(c, visibility);
     if (!extern_) {
         explicit_instantiation_record(c, n);
+        explicitly_instantiated_member_classes(c);
         explicitly_instantiated_data_members(n, c);
     }
     return AnalysisResult::WellFormed;
@@ -3348,6 +3388,11 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
            specialization (R<G>::Add<V>'s constructor under extern
            template struct R<G>) is implicitly instantiated */
         if (entity_table[c].instantiation)
+            return EntityDetails::InstantiationKind::None;
+        /* [ext:gnu_attributes] nor one the outer class's instantiation
+           leaves implicit */
+        if (entity_table[c].gnu_flags.has(
+                GnuFlag::ExcludeFromExplicitInstantiation))
             return EntityDetails::InstantiationKind::None;
     }
     return EntityDetails::InstantiationKind::None;

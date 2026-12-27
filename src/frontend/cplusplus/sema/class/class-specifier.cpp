@@ -4352,6 +4352,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             entity_table[e].exceptions = m.exceptions;
         entity_table[e].defined = s.inline_;
         entity_table[e].initializer_declared = initialized;
+        entity_table[e].initialized_in_class = initialized;
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
         entity_table[e].c11_thread_local = s.c11_thread_local;
@@ -5107,6 +5108,28 @@ AnalysisResult SemanticAnalysis::defines_member(
     return AnalysisResult::WellFormed;
 }
 
+/* [temp.inst]/3: the initializer of static data member b.function, needed
+   now, analysed in its class as the declaration there would have had it */
+AnalysisResult
+SemanticAnalysis::instantiated_static_initializer(const PostponedBody &b)
+{
+    EntityIndex e = b.function;
+    entity_table[e].member_body_deferred = false;
+    size_t unsupported_before = unsupported.size();
+    ScopedValue<EntityIndex> in_class(defining_class, b.c);
+    ScopedValue<bool> now(postponed_initializer, true);
+    Specified s;
+    s.static_ = s.inline_ = true;
+    AnalysisResult r = static_member_initializer(b.body, e, b.body, s);
+    if (r == AnalysisResult::Unsupported &&
+        unsupported.size() > unsupported_before) {
+        body_failures.append(unsupported[unsupported_before]);
+        entity_table.set(entity_table[e], &EntityDetails::unsupported_body,
+                         body_failures.size());
+    }
+    return r;
+}
+
 /*
  * [class.static.data]/4: "If a non-volatile non-inline const static data
  * member is of integral or enumeration type, its declaration in the class
@@ -5209,6 +5232,27 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         s.inline_ && !s.constexpr_ &&
         !(cv.has(cv_const) && !cv.has(cv_volatile) && integral_or_enumeration);
     if (dynamic_inline) {
+        /* [temp.inst]/3: the class's implicit instantiation instantiates
+           the declaration of a static data member, not its definition: the
+           initializer waits for a use (alignof(T) with T completed later in
+           the unit; an array of unknown bound may get its bound from it) */
+        if (!deduced && !entity_table[e].constinit_ && init.is_node() &&
+            !postponed_initializer &&
+            templated_class(entity_table[e].enclosing) &&
+            (record.kind != Type::Kind::Array || record.bound_known)) {
+            Entity &waiting = entity_table[e];
+            waiting.inline_ = true;
+            waiting.defined = false;
+            waiting.member_body_deferred = true;
+            postponed_bodies.append(PostponedBody{
+                .c = waiting.enclosing,
+                .body = init,
+                .scope = entity_table[waiting.enclosing].enclosing,
+                .declaration = current_declaration,
+                .function = e,
+                .static_initializer = true});
+            return AnalysisResult::WellFormed;
+        }
         if (!deduced) {
             QualifiedType before = type;
             VTRY(r, initializer(init, type, value));
