@@ -44,6 +44,9 @@ endforeach()
 vcc_add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
 vcc_test_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "\\?\\?=define replaced 1\nlong big = 1'000'000\;\nconst char \\*raw = R\"x\\(\\?\\?=\\)x\"\;\nint attribute = 201907L;")
+vcc_add_test(NAME driver-input-second-letter-w COMMAND ${OUT}/v++ -fsyntax-only MWAWCell.cpp
+  WORKING_DIRECTORY ${SRC}/test/driver)
+vcc_test_properties(driver-input-second-letter-w PROPERTIES LABELS fast)
 # C++20's module and import directives in the C preprocessor
 vcc_add_test(NAME driver-preprocess-cxx-module COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
 vcc_test_properties(driver-preprocess-cxx-module PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION

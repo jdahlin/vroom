@@ -1864,7 +1864,8 @@ bool is_cxx_argument(const char *a)
 
 bool handle_warning_option(Job *job, const char *a, int argc)
 {
-    if (!((a[1] == 'W' && a[2] && a[3] != ',') || !strcmp(a, "-w") ||
+    if (a[0] != '-' || /* (MWAWCell.cxx is an input) */
+        !((a[1] == 'W' && a[2] && a[3] != ',') || !strcmp(a, "-w") ||
           strstr(a, "-pedantic") == a + (a[1] == '-')))
         return false;
 
