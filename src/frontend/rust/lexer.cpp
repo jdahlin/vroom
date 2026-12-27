@@ -12,6 +12,7 @@
 #include <array>
 #include <string_view>
 
+#include "escapes.h"
 #include "unit.h"
 
 namespace rust
@@ -243,10 +244,20 @@ class Lexer
     void number(Token &made);
     void quote(Token &made);
     void string(Token &made, TokenKind kind);
-    void end_c_string(Location start);
     void raw_string(Token &made, TokenKind kind);
-    uint32_t escape(bool bytes);
-    uint32_t character();
+    bool digits(bool of_sixteen);
+    bool exponent();
+    void whole_number(Token &made, uint32_t start, uint32_t radix);
+    void suffix(Token &made);
+    void refuse_prefix(uint32_t start);
+    uint32_t inside(Token &made, uint32_t start, uint32_t end,
+                    const LiteralForm &form);
+    bool one_character(Token &made, bool of_bytes);
+    void string_text(Token &made, uint32_t start, uint32_t end, bool is_raw);
+    bool skip_string();
+    bool is_reserved(Token &made);
+    void stop();
+    void refuse_rest(Location start, const char *code, const char *what);
     bool check_delimiters();
     void punctuation(Token &made);
     uint32_t wide_space(uint32_t from) const;
@@ -255,6 +266,8 @@ class Lexer
     const char *text;
     uint32_t length, base;
     uint32_t at = 0;
+    uint32_t errors_before = 0;
+    bool is_cut = false; /* refuse_rest() */
     /* the last documentation comment that no macro is given, if nothing is
        behind it yet */
     Location documented;
@@ -282,7 +295,7 @@ void Lexer::skip_block_comment()
             at++;
         }
     }
-    unit.error(start, "E0758", "unterminated block comment");
+    refuse_rest(start, "E0758", "block comment");
 }
 
 /* how many bytes at `from` are a blank outside ASCII, or a file's byte order
@@ -431,8 +444,16 @@ void Lexer::word(Token &made)
     made.kind = TokenKind::Identifier;
     made.name = unit.intern(text + start, n);
     made.is_raw = raw;
+    if (raw &&
+        (unit.is_named(made.name, "_") || unit.is_named(made.name, "self") ||
+         unit.is_named(made.name, "super") ||
+         unit.is_named(made.name, "crate") || unit.is_named(made.name, "Self")))
+        unit.error({.at = base + start - 2}, nullptr,
+                   "`%.*s` cannot be a raw identifier", static_cast<int>(n),
+                   text + start);
     if (raw)
         return;
+    refuse_prefix(start);
     /* (the keywords are the first names: tokenize) */
     uint32_t keyword = made.name.id - 1;
     if (keyword < keyword_count)
@@ -440,300 +461,344 @@ void Lexer::word(Token &made)
             static_cast<uint32_t>(TokenKind::As) + keyword);
 }
 
-void Lexer::number(Token &made)
+/* reference.tokens.literal: the digits at `at`, and the _ between them; whether
+   there is one */
+bool Lexer::digits(bool of_sixteen)
 {
-    uint32_t start = at;
-    uint32_t radix = 10;
-    if (text[at] == '0' && next() == 'x')
-        radix = 16;
-    else if (text[at] == '0' && next() == 'o')
-        radix = 8;
-    else if (text[at] == '0' && next() == 'b')
-        radix = 2;
-    if (radix != 10)
-        at += 2;
-    made.kind = TokenKind::Integer;
-    bool too_large = false;
-    bytes.clear();
+    const size_t before = bytes.size();
     for (; at < length; at++) {
         if (text[at] == '_')
             continue;
-        uint32_t digit = digit_value(text[at]);
-        if (digit >= radix)
+        if (!is_digit(text[at]) && (!of_sixteen || digit_value(text[at]) > 15))
             break;
-        if (made.value > (~Bits{0} - digit) / radix)
-            too_large = true;
-        made.value = made.value * radix + digit;
         bytes.push_back(static_cast<uint8_t>(text[at]));
     }
-    if (radix != 10 && bytes.empty())
-        unit.error({.at = base + start}, "E0768",
-                   "no valid digits in this number");
-    /* 1.5, 1. (not 1..2, 1.max(2)) */
-    if (radix == 10 && at < length && text[at] == '.' && next() != '.' &&
-        !is_name_start(next())) {
-        made.kind = TokenKind::Float;
-        for (; at < length &&
-               (text[at] == '.' || text[at] == '_' || is_digit(text[at]));
-             at++) {
-            if (text[at] == '.' && std::ranges::contains(bytes, '.'))
-                break;
-            if (text[at] != '_')
-                bytes.push_back(static_cast<uint8_t>(text[at]));
+    return bytes.size() != before;
+}
+
+/* what the digits are, those from `start` on being wrong ones where the base
+   has fewer */
+void Lexer::whole_number(Token &made, uint32_t start, uint32_t radix)
+{
+    for (uint32_t i = start; i < at; i++) {
+        const uint32_t digit = digit_value(text[i]);
+        if (text[i] == '_')
+            continue;
+        if (digit >= radix) {
+            unit.error({.at = base + i}, nullptr,
+                       "invalid digit for a base %u literal", radix);
+            made.is_wrong = true;
+            continue;
         }
+        if (made.value > (~Bits{0} - digit) / radix)
+            made.is_too_large = true;
+        made.value = made.value * radix + digit;
     }
-    bool exponent = at < length && (text[at] == 'e' || text[at] == 'E') &&
-                    (is_digit(next()) ||
-                     ((next() == '-' || next() == '+') && is_digit(next(2))));
-    if (radix == 10 && exponent) {
+}
+
+/* e10 at `at`: whether it has a digit */
+bool Lexer::exponent()
+{
+    bytes.push_back('e');
+    at++;
+    if (at < length && (text[at] == '-' || text[at] == '+'))
+        bytes.push_back(static_cast<uint8_t>(text[at++]));
+    return digits(false);
+}
+
+void Lexer::number(Token &made)
+{
+    const Location start = here();
+    uint32_t radix = 10;
+    const char *base_name = nullptr;
+    if (text[at] == '0' && next() == 'x') {
+        radix = 16;
+        base_name = "hexadecimal";
+    } else if (text[at] == '0' && next() == 'o') {
+        radix = 8;
+        base_name = "octal";
+    } else if (text[at] == '0' && next() == 'b') {
+        radix = 2;
+        base_name = "binary";
+    }
+    if (radix != 10)
+        at += 2;
+    made.kind = TokenKind::Integer;
+    bytes.clear();
+    const uint32_t first = at;
+    const bool has_digits = digits(radix == 16);
+    bool has_exponent = true;
+    if (!has_digits) {
+        unit.error(start, "E0768", "no valid digits found for number");
+        made.is_wrong = true;
+    } else if (at < length && text[at] == '.' && next() != '.' &&
+               !is_name_start(next())) {
+        /* 1.5, 1. (not 1..2, 1.max(2)) */
         made.kind = TokenKind::Float;
-        bytes.push_back('e');
+        bytes.push_back('.');
         at++;
-        for (; at < length && (is_digit(text[at]) || text[at] == '_' ||
-                               ((text[at] == '-' || text[at] == '+') &&
-                                bytes[bytes.size() - 1] == 'e'));
-             at++)
-            if (text[at] != '_')
-                bytes.push_back(static_cast<uint8_t>(text[at]));
+        if (at < length && is_digit(text[at])) {
+            digits(false);
+            if (at < length && (text[at] == 'e' || text[at] == 'E'))
+                has_exponent = exponent();
+        }
+    } else if (at < length && (text[at] == 'e' || text[at] == 'E')) {
+        made.kind = TokenKind::Float;
+        has_exponent = exponent();
+    } else {
+        whole_number(made, first, radix);
     }
-    uint32_t suffix = at;
-    while (at_name_part())
-        at++;
-    if (at > suffix)
-        made.suffix = unit.intern(text + suffix, at - suffix);
+    if (!has_exponent) {
+        unit.error(start, nullptr, "expected at least one digit in exponent");
+        made.is_wrong = true;
+    }
+    if (made.kind == TokenKind::Float && base_name) {
+        unit.error(start, nullptr, "%s float literal is not supported",
+                   base_name);
+        made.is_wrong = true;
+    }
+    suffix(made);
     bool float_suffix =
         unit.is_named(made.suffix, "f32") || unit.is_named(made.suffix, "f64");
     if (made.kind == TokenKind::Integer && float_suffix && radix == 10)
         made.kind = TokenKind::Float;
-    if (made.kind == TokenKind::Float) {
-        bytes.push_back(0);
-        const char *digits =
-            static_cast<const char *>(static_cast<void *>(bytes.data()));
-        made.floating = strtod(digits, nullptr);
-        made.single = strtof(digits, nullptr);
-    } else if (too_large) {
+    if (made.kind != TokenKind::Float)
+        return;
+    bytes.push_back(0);
+    const char *spelled =
+        static_cast<const char *>(static_cast<void *>(bytes.data()));
+    made.floating = strtod(spelled, nullptr);
+    made.single = strtof(spelled, nullptr);
+}
+
+/* the name right behind a literal */
+void Lexer::suffix(Token &made)
+{
+    const uint32_t start = at;
+    if (at >= length || !is_name_start(text[at]) || wide_space(at))
+        return;
+    while (at_name_part())
+        at++;
+    if (at - start == 1 && text[start] == '_') {
         unit.error({.at = base + start}, nullptr,
-                   "integer literal is too large");
-    }
-}
-
-/* one character of the text, decoded from UTF-8 */
-uint32_t Lexer::character()
-{
-    auto first = static_cast<uint8_t>(text[at]);
-    uint32_t more = 0;
-    uint32_t value = first;
-    if (first >= 0xf0) {
-        more = 3;
-        value = first & 7U;
-    } else if (first >= 0xe0) {
-        more = 2;
-        value = first & 15U;
-    } else if (first >= 0xc0) {
-        more = 1;
-        value = first & 31U;
-    }
-    at++;
-    for (; more && at < length; more--, at++)
-        value = value << 6 | (static_cast<uint8_t>(text[at]) & 63U);
-    return value;
-}
-
-/* reference.tokens.literal: the escape after a backslash at `at` */
-uint32_t Lexer::escape(bool of_bytes)
-{
-    Location start = here();
-    at++;
-    if (at >= length)
-        return 0;
-    char c = text[at++];
-    switch (c) {
-    case 'n':
-        return '\n';
-    case 'r':
-        return '\r';
-    case 't':
-        return '\t';
-    case '0':
-        return 0;
-    case '\\':
-    case '\'':
-    case '"':
-        return static_cast<uint8_t>(c);
-    case 'x': {
-        uint32_t high = 16;
-        uint32_t low = 16;
-        if (at + 1 < length) {
-            high = digit_value(text[at]);
-            low = digit_value(text[at + 1]);
-        }
-        if (high > 15 || low > 15 || (!of_bytes && high > 7)) {
-            unit.error(start, nullptr, "invalid \\x escape");
-            return 0;
-        }
-        at += 2;
-        return high * 16 + low;
-    }
-    case 'u': {
-        uint32_t value = 0;
-        bool good = !of_bytes && at < length && text[at] == '{';
-        if (good) {
-            at++;
-            for (; at < length && text[at] != '}' && good; at++) {
-                if (text[at] == '_')
-                    continue;
-                uint32_t digit = digit_value(text[at]);
-                good = digit < 16 && value <= 0xfffff;
-                value = value * 16 + digit;
-            }
-            at++;
-        }
-        if (!good || value > 0x10ffff || (value >= 0xd800 && value < 0xe000)) {
-            unit.error(start, nullptr, "invalid unicode character escape");
-            return 0;
-        }
-        return value;
-    }
-    default:
-        unit.error(start, nullptr, "unknown character escape");
-        return 0;
-    }
-}
-
-void append_utf8(OwnedArray<uint8_t> &bytes, uint32_t c)
-{
-    if (c < 0x80) {
-        bytes.push_back(static_cast<uint8_t>(c));
+                   "underscore literal suffix is not allowed");
         return;
     }
-    if (c >= 0x10000) {
-        bytes.push_back(static_cast<uint8_t>(0xf0 | c >> 18));
-        bytes.push_back(static_cast<uint8_t>(0x80 | (c >> 12 & 63)));
-        bytes.push_back(static_cast<uint8_t>(0x80 | (c >> 6 & 63)));
-    } else if (c >= 0x800) {
-        bytes.push_back(static_cast<uint8_t>(0xe0 | c >> 12));
-        bytes.push_back(static_cast<uint8_t>(0x80 | (c >> 6 & 63)));
+    made.suffix = unit.intern(text + start, at - start);
+}
+
+/* `name` before a quote or #, which no literal begins with */
+void Lexer::refuse_prefix(uint32_t start)
+{
+    if (!has_prefixes() || at >= length ||
+        (text[at] != '#' && text[at] != '"' && text[at] != '\''))
+        return;
+    unit.error({.at = base + start}, nullptr, "prefix `%.*s` is unknown",
+               static_cast<int>(at - start), text + start);
+}
+
+/* what is from `start` to `end` is a literal's inside */
+uint32_t Lexer::inside(Token &made, uint32_t start, uint32_t end,
+                       const LiteralForm &form)
+{
+    bytes.clear();
+    return unescaped(unit, {text + start, end - start}, {.at = base + start},
+                     form, bytes, made.is_wrong);
+}
+
+/* 'a' whose quote is at `at`, or what b'a' has behind its b: whether it ends */
+bool Lexer::one_character(Token &made, bool of_bytes)
+{
+    const uint32_t start = ++at;
+    size_t behind = at;
+    if (at < length)
+        next_character({text, length}, behind);
+    if (at < length && text[at] != '\\' && behind < length &&
+        text[behind] == '\'') {
+        at = static_cast<uint32_t>(behind);
     } else {
-        bytes.push_back(static_cast<uint8_t>(0xc0 | c >> 6));
+        while (at < length && text[at] != '\'' && text[at] != '/' &&
+               (text[at] != '\n' || next() == '\'')) {
+            if (text[at] == '\\')
+                at++;
+            at++;
+        }
     }
-    bytes.push_back(static_cast<uint8_t>(0x80 | (c & 63)));
+    if (at >= length || text[at] != '\'')
+        return false;
+    made.value =
+        inside(made, start, at, {.is_one = true, .of_bytes = of_bytes});
+    at++;
+    suffix(made);
+    return true;
 }
 
 /* 'a' or 'lifetime */
 void Lexer::quote(Token &made)
 {
-    Location start = here();
-    if (is_name_start(next())) {
-        uint32_t saved = at;
-        at++;
-        /* 'r#a */
-        const bool is_raw = has_prefixes() && text[at] == 'r' &&
-                            next() == '#' && is_name_start(next(2));
-        if (is_raw)
-            at += 2;
-        uint32_t name = at;
-        character();
-        bool one = at < length && text[at] == '\'';
-        if (!one) {
-            while (at_name_part())
-                at++;
-            made.kind = TokenKind::Lifetime;
-            made.is_raw = is_raw;
-            made.name = unit.intern(text + name, at - name);
-            return;
-        }
-        at = saved;
-    }
-    made.kind = TokenKind::Character;
-    at++;
-    if (at < length && text[at] == '\\')
-        made.value = escape(false);
-    else if (at < length)
-        made.value = character();
-    if (at >= length || text[at] != '\'') {
-        unit.error(start, "E0762", "unterminated character literal");
+    const Location start = here();
+    size_t behind = at + 1;
+    if (behind < length)
+        next_character({text, length}, behind);
+    const bool is_one = behind < length && text[behind] == '\'';
+    const bool is_number = is_digit(next());
+    if (is_one || (!is_name_start(next()) && !is_number)) {
+        made.kind = TokenKind::Character;
+        if (!one_character(made, false))
+            refuse_rest(start, "E0762", "character literal");
         return;
     }
     at++;
+    /* 'r#a */
+    made.is_raw = has_prefixes() && text[at] == 'r' && next() == '#' &&
+                  is_name_start(next(2));
+    if (made.is_raw)
+        at += 2;
+    const uint32_t name = at;
+    while (at_name_part())
+        at++;
+    made.kind = TokenKind::Lifetime;
+    made.name = unit.intern(text + name, at - name);
+    if (at < length && text[at] == '\'') {
+        /* (more than one between the quotes) */
+        const uint32_t end = at++;
+        made.kind = TokenKind::Character;
+        made.is_raw = false;
+        made.value = inside(made, start.at - base + 1, end, {.is_one = true});
+    } else if (is_number) {
+        unit.error(start, nullptr, "lifetimes cannot start with a number");
+    } else if (at < length && text[at] == '#' && !made.is_raw) {
+        refuse_prefix(start.at - base);
+    } else if (made.is_raw && (unit.is_named(made.name, "_") ||
+                               unit.is_named(made.name, "self") ||
+                               unit.is_named(made.name, "super") ||
+                               unit.is_named(made.name, "crate") ||
+                               unit.is_named(made.name, "Self") ||
+                               unit.is_named(made.name, "static"))) {
+        unit.error(start, nullptr, "`%.*s` cannot be a raw lifetime",
+                   unit.length_of(made.name), unit.text_of(made.name));
+    }
 }
 
-void Lexer::end_c_string(Location start)
+/* the text of a string of its kind, its inside from `start` to `end` */
+void Lexer::string_text(Token &made, uint32_t start, uint32_t end, bool is_raw)
 {
-    for (const uint8_t byte : bytes)
-        if (!byte) {
-            unit.error(start, nullptr,
-                       "null characters in C string literals are not "
-                       "supported");
-            break;
-        }
-    bytes.push_back(0);
+    static_cast<void>(inside(made, start, end,
+                             {.of_bytes = made.kind == TokenKind::ByteString,
+                              .is_raw = is_raw,
+                              .is_c = made.kind == TokenKind::CString}));
+    if (made.kind == TokenKind::CString)
+        bytes.push_back(0);
+    made.text = unit.pool.list(bytes);
+    suffix(made);
+}
+
+/* behind the first quote, to behind the last; whether there is one */
+bool Lexer::skip_string()
+{
+    for (; at < length && text[at] != '"'; at++)
+        if (text[at] == '\\' && (next() == '\\' || next() == '"'))
+            at++;
+    if (at >= length)
+        return false;
+    at++;
+    return true;
 }
 
 void Lexer::string(Token &made, TokenKind kind)
 {
-    Location start = here();
-    bool of_bytes = kind == TokenKind::ByteString;
+    const Location start = here();
     made.kind = kind;
-    bytes.clear();
-    at++;
-    while (at < length && text[at] != '"') {
-        if (text[at] != '\\') {
-            bytes.push_back(static_cast<uint8_t>(text[at++]));
-            continue;
-        }
-        /* a line's end after a backslash: the blanks after it too */
-        if (next() == '\n') {
-            at++;
-            while (at < length && (text[at] == ' ' || text[at] == '\n' ||
-                                   text[at] == '\t' || text[at] == '\r'))
-                at++;
-            continue;
-        }
-        bool one_byte =
-            of_bytes || (kind == TokenKind::CString && next() == 'x');
-        uint32_t c = escape(one_byte);
-        if (one_byte)
-            bytes.push_back(static_cast<uint8_t>(c));
-        else
-            append_utf8(bytes, c);
+    const uint32_t first = ++at;
+    if (skip_string()) {
+        string_text(made, first, at - 1, false);
+        return;
     }
-    if (at >= length)
-        unit.error(start, "E0765", "unterminated double quote string");
-    at++;
-    if (kind == TokenKind::CString)
-        end_c_string(start);
-    made.text = unit.pool.list(bytes);
+    const char *code = "E0765", *what = "double quote string";
+    if (kind == TokenKind::ByteString) {
+        code = "E0766";
+        what = "double quote byte string";
+    } else if (kind == TokenKind::CString) {
+        code = "E0767";
+        what = "C string";
+    }
+    refuse_rest(start, code, what);
 }
 
 /* r"...", r#"..."# */
 void Lexer::raw_string(Token &made, TokenKind kind)
 {
-    Location start = here();
+    const Location start = here();
     made.kind = kind;
-    bytes.clear();
     uint32_t hashes = 0;
     for (; at < length && text[at] == '#'; at++)
         hashes++;
     if (at >= length || text[at] != '"') {
-        unit.error(start, nullptr, "a raw string starts with a quote");
+        size_t behind = at;
+        uint32_t c = 0;
+        if (at < length)
+            c = next_character({text, length}, behind);
+        unit.error(start, nullptr,
+                   "found invalid character; only `#` is allowed in raw string "
+                   "delimitation: %.*s",
+                   static_cast<int>(behind - at), text + at);
+        static_cast<void>(c);
+        stop();
         return;
     }
-    at++;
+    const uint32_t first = ++at;
     for (; at < length; at++) {
+        if (text[at] != '"')
+            continue;
         uint32_t closing = 0;
-        if (text[at] == '"')
-            while (closing < hashes && next(closing + 1) == '#')
-                closing++;
-        if (text[at] == '"' && closing == hashes) {
-            at += 1 + hashes;
-            if (kind == TokenKind::CString)
-                end_c_string(start);
-            made.text = unit.pool.list(bytes);
+        while (closing < hashes && next(closing + 1) == '#')
+            closing++;
+        if (closing != hashes)
+            continue;
+        const uint32_t end = at;
+        at += 1 + hashes;
+        if (hashes > 255) {
+            unit.error(start, nullptr,
+                       "too many `#` symbols: raw strings may be delimited by "
+                       "up to 255 `#` symbols, but found %u",
+                       hashes);
+            stop();
             return;
         }
-        bytes.push_back(static_cast<uint8_t>(text[at]));
+        string_text(made, first, end, true);
+        return;
     }
-    unit.error(start, "E0748", "unterminated raw string");
+    refuse_rest(start, "E0748", "raw string");
+}
+
+/* `#"a"#` and `##`: whether it is one, which 2024 has kept for later */
+bool Lexer::is_reserved(Token &made)
+{
+    if (how.edition < 2024 || (next() != '"' && next() != '#'))
+        return false;
+    const Location start = here();
+    uint32_t hashes = 0;
+    while (next(hashes) == '#')
+        hashes++;
+    made.kind = TokenKind::Integer;
+    made.is_wrong = true;
+    if (next(hashes) != '"') {
+        unit.error(start, nullptr, "reserved multi-hash token is forbidden");
+        at += 2;
+        return true;
+    }
+    at += hashes;
+    const Location quoted = here();
+    at++;
+    if (!skip_string()) {
+        refuse_rest(quoted, "E0765", "double quote string");
+        return true;
+    }
+    for (uint32_t i = 0; i < hashes && at < length && text[at] == '#'; i++)
+        at++;
+    suffix(made);
+    unit.error(start, nullptr, "invalid string literal");
+    return true;
 }
 
 /* the longest punctuation at `at` */
@@ -752,8 +817,14 @@ void Lexer::punctuation(Token &made)
             return;
         }
     }
-    unit.error(here(), nullptr, "unknown start of token");
-    character();
+    size_t behind = at;
+    const uint32_t c = next_character({text, length}, behind);
+    if (c < ' ' || c >= 0x7f)
+        unit.error(here(), nullptr, "unknown start of token: \\u{%x}", c);
+    else
+        unit.error(here(), nullptr, "unknown start of token: %c",
+                   static_cast<int>(c));
+    at = static_cast<uint32_t>(behind);
     made.kind = TokenKind::Count;
 }
 
@@ -783,67 +854,94 @@ void Lexer::token(Token &made)
             kind = TokenKind::CString;
         raw_string(made, kind);
     } else if (c == 'b' && next() == '\'') {
-        Location start = here();
-        at += 2;
-        made.kind = TokenKind::Byte;
-        if (at < length && text[at] == '\\')
-            made.value = escape(true);
-        else if (at < length)
-            made.value = character();
-        if (at >= length || text[at] != '\'')
-            unit.error(start, "E0763", "unterminated byte constant");
         at++;
+        const Location start = here();
+        made.kind = TokenKind::Byte;
+        if (!one_character(made, true))
+            refuse_rest(start, "E0763", "byte constant");
     } else if (c == '\'') {
         quote(made);
     } else if (is_name_start(c)) {
         word(made);
-    } else {
+    } else if (c != '#' || !is_reserved(made)) {
         punctuation(made);
     }
 }
 
-/* whether each ( [ { has its own ) ] }: what is not is reported */
+/* what has no end: nothing is known of what is behind its start */
+void Lexer::refuse_rest(Location start, const char *code, const char *what)
+{
+    unit.error(start, code, "unterminated %s", what);
+    stop();
+}
+
+void Lexer::stop()
+{
+    is_cut = true;
+    at = length;
+}
+
+/* what a closing delimiter closes; End: it is none */
+static TokenKind opening_of(TokenKind kind)
+{
+    switch (kind) {
+    case TokenKind::RightParenthesis:
+        return TokenKind::LeftParenthesis;
+    case TokenKind::RightBrace:
+        return TokenKind::LeftBrace;
+    case TokenKind::RightBracket:
+        return TokenKind::LeftBracket;
+    default:
+        return TokenKind::End;
+    }
+}
+
+/* whether each ( [ { has its own ) ] }: what is not is reported.  A closing one
+   that is not the innermost's closes one around it, if there is such a one; of
+   a `}` too many, a `)` or `]` that did not fit is the reason. */
 bool Lexer::check_delimiters()
 {
-    OwnedArray<Token> open;
+    OwnedArray<TokenKind> open;
+    OwnedArray<Token> wrong;
+    const Token *unexpected = nullptr;
     for (const Token &t : out) {
-        TokenKind closed = TokenKind::End;
-        switch (t.kind) {
-        case TokenKind::LeftParenthesis:
-        case TokenKind::LeftBrace:
-        case TokenKind::LeftBracket:
-            open.push_back(t);
+        if (t.kind == TokenKind::LeftParenthesis ||
+            t.kind == TokenKind::LeftBrace || t.kind == TokenKind::LeftBracket)
+            open.push_back(t.kind);
+        const TokenKind closed = opening_of(t.kind);
+        if (closed == TokenKind::End)
             continue;
-        case TokenKind::RightParenthesis:
-            closed = TokenKind::LeftParenthesis;
-            break;
-        case TokenKind::RightBrace:
-            closed = TokenKind::LeftBrace;
-            break;
-        case TokenKind::RightBracket:
-            closed = TokenKind::LeftBracket;
-            break;
-        default:
-            continue;
-        }
-        const char *spelled = token_spelling(t.kind);
         if (open.empty()) {
-            unit.error(t.at, nullptr, "unexpected closing delimiter: `%s`",
-                       spelled);
-            return false;
+            unexpected = &t;
+            break;
         }
-        if (open[open.size() - 1].kind != closed) {
-            unit.error(t.at, nullptr, "mismatched closing delimiter: `%s`",
-                       spelled);
-            return false;
+        if (open.back() != closed)
+            wrong.push_back(t);
+        bool is_around = true;
+        while (is_around && open.back() != closed) {
+            open.pop_back();
+            is_around = false;
+            for (const TokenKind one : open)
+                is_around = is_around || one == closed;
         }
-        open.pop_back();
+        if (is_around)
+            open.pop_back();
     }
-    if (open.empty())
-        return true;
-    unit.error(open[open.size() - 1].at, nullptr,
-               "this file contains an unclosed delimiter");
-    return false;
+    for (const Token &t : wrong)
+        if (!unexpected || t.kind == TokenKind::RightBrace)
+            unit.error(t.at, nullptr, "mismatched closing delimiter: `%s`",
+                       token_spelling(t.kind));
+    if (unexpected)
+        unit.error(unexpected->at, nullptr,
+                   "unexpected closing delimiter: `%s`",
+                   token_spelling(unexpected->kind));
+    uint32_t end = length;
+    if (end && text[end - 1] == '\n')
+        end--;
+    if (!unexpected && !open.empty())
+        unit.error({.at = base + end}, nullptr,
+                   "this file contains an unclosed delimiter");
+    return !unexpected && wrong.empty() && open.empty();
 }
 
 /* reference.input.shebang-removal: `#!` begins one, unless a [ is behind it
@@ -922,6 +1020,7 @@ void Lexer::check_documented(TokenKind behind)
 
 void Lexer::run()
 {
+    errors_before = unit.errors;
     if (at_shebang())
         while (at < length && text[at] != '\n')
             at++;
@@ -935,8 +1034,11 @@ void Lexer::run()
             made.at = {.at = base + length};
             if (documented.at)
                 check_documented(TokenKind::End);
-            if (!check_delimiters())
+            unit.recovered += unit.errors - errors_before;
+            if (is_cut || !check_delimiters()) {
+                unit.recovered = 0;
                 out.clear();
+            }
             out.push_back(made);
             return;
         }

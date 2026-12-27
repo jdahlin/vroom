@@ -244,6 +244,13 @@ static void show_line(int fd, const Place &place)
     dprintf(fd, "^\n");
 }
 
+void Unit::slight_error(Location at, const char *text)
+{
+    const uint32_t before = errors;
+    error(at, nullptr, "%s", text);
+    recovered += errors - before;
+}
+
 bool Unit::is_first(Location at, const char *code)
 {
     for (const Reported &r : reported)
@@ -257,7 +264,7 @@ bool Unit::is_first(Location at, const char *code)
 void Unit::report(Location at, const char *code, const char *format,
                   va_list arguments)
 {
-    constexpr uint32_t most_errors = 50;
+    constexpr uint32_t most_errors = 1000;
     std::array<char, 1024> message{};
     if (quiet) {
         hushed++;

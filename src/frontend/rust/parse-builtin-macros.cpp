@@ -108,6 +108,9 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
         parts.push_back(part);
         goes_on = false;
         if (at(TokenKind::Integer)) {
+            if (current.suffix)
+                unit.slight_error(current.at,
+                                  "suffixes on a tuple index are invalid");
             part->value = current.value;
             advance();
         } else if (at(TokenKind::Float)) {

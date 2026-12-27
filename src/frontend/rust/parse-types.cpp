@@ -33,8 +33,16 @@ bool Parser::take(TokenKind kind)
     return true;
 }
 
+void Parser::refuse_string_suffix()
+{
+    if (at(TokenKind::String) && current.suffix)
+        unit.slight_error(current.at,
+                          "suffixes on string literals are invalid");
+}
+
 void Parser::expect(TokenKind kind)
 {
+    refuse_string_suffix();
     if (!take(kind))
         fail(token_spelling(kind));
 }
@@ -101,7 +109,12 @@ Name Parser::field_name()
 {
     if (!at(TokenKind::Integer))
         return identifier();
-    const Name name = unit.intern(unit.text_at(current));
+    std::string_view text = unit.text_at(current);
+    if (current.suffix) {
+        unit.slight_error(current.at, "suffixes on a tuple index are invalid");
+        text.remove_suffix(unit.written(current.suffix).size());
+    }
+    const Name name = unit.intern(text);
     advance();
     return name;
 }

@@ -303,6 +303,7 @@ class Parser
     const Token &ahead(uint32_t n) const;
     void advance();
     bool take(TokenKind kind);
+    void refuse_string_suffix();
     void expect(TokenKind kind);
     /* the first half of `>>`, `&&`, `||`, `>=` taken as one token */
     void split(TokenKind rest);

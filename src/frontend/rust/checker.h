@@ -342,6 +342,11 @@ class Checker
     bool coerce_struct(Expression *e, Type *from, Type *to);
     void adjust(Expression *e, Adjustment how, Type *to);
     Type *check_kind(Expression *e, Type *expected);
+    void refuse_suffix(const Expression &e, const char *kind, const char *of,
+                       std::string_view letters);
+    void refuse_base(const Expression &e);
+    void check_literal(const Expression &e);
+    Type *wrong_literal(const Expression &e);
     Type *check_integer(Expression *e, Type *expected);
     Type *check_binary(Expression *e);
     Type *check_assignment(Expression *e);

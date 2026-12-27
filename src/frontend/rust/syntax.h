@@ -231,9 +231,12 @@ struct Token {
     Spacing spacing = Spacing::OfPlace;
     Location at;
     uint32_t length = 0;
-    Name name;      /* an identifier's or lifetime's */
-    Name suffix;    /* a number's: u8, f32 */
-    Bits value = 0; /* an integer's or character's */
+    Name name;   /* an identifier's or lifetime's */
+    Name suffix; /* a literal's: u8, f32 */
+    /* a literal that is one no more: that is said already */
+    bool is_wrong = false;
+    bool is_too_large = false; /* an integer that has too many bits */
+    Bits value = 0;            /* an integer's or character's */
     double floating = 0;
     float single = 0;   /* the same as an f32: rounded once */
     List<uint8_t> text; /* a string's bytes */
@@ -794,8 +797,10 @@ struct Expression {
     Location at, name_at; /* (an Index's bracket) */
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
-    Name name;   /* a field or method, a loop's label */
-    Name suffix; /* a literal's */
+    Name name;                 /* a field or method, a loop's label */
+    Name suffix;               /* a literal's */
+    bool is_wrong = false;     /* Token::is_wrong */
+    bool is_too_large = false; /* Token::is_too_large */
     Bits value = 0;
     double floating = 0;
     float single = 0; /* the same as an f32: rounded once */

@@ -1396,14 +1396,75 @@ void Checker::convert_error(Expression *e, Type *error, Type *to)
 
 /* ---- all of them ---- */
 
+/* a number's suffix that is no type: 1u7 has the letter of one, of `letters` */
+void Checker::refuse_suffix(const Expression &e, const char *kind,
+                            const char *of, std::string_view letters)
+{
+    const std::string_view text = unit.written(e.suffix);
+    bool is_width = text.size() > 1 && letters.contains(text[0]);
+    for (size_t i = 1; i < text.size(); i++)
+        is_width = is_width && text[i] >= '0' && text[i] <= '9';
+    if (is_width)
+        unit.error(e.at, nullptr, "invalid width `%.*s` for %s literal",
+                   static_cast<int>(text.size() - 1), text.data() + 1, kind);
+    else if (text[0] == 'B' || text[0] == 'O' || text[0] == 'X')
+        unit.error(e.at, nullptr, "invalid base prefix for number literal");
+    else
+        unit.error(e.at, nullptr, "invalid suffix `%.*s` for %s literal",
+                   static_cast<int>(text.size()), text.data(), of);
+}
+
+/* 0b1f32 */
+void Checker::refuse_base(const Expression &e)
+{
+    const char *base = "hexadecimal";
+    const std::string_view text = unit.text_at({.at = e.at, .length = 2});
+    if (text == "0o")
+        base = "octal";
+    else if (text == "0b")
+        base = "binary";
+    unit.error(e.at, nullptr, "%s float literal is not supported", base);
+}
+
+/* what is wrong with a literal, which one that a macro drops may have */
+void Checker::check_literal(const Expression &e)
+{
+    const char *kind = nullptr;
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+        if (e.is_too_large)
+            unit.error(e.at, nullptr, "integer literal is too large");
+        return;
+    case Expression::Kind::Character:
+        kind = "char";
+        break;
+    case Expression::Kind::String:
+        kind = "string";
+        break;
+    case Expression::Kind::ByteString:
+        kind = "byte string";
+        break;
+    case Expression::Kind::CString:
+        kind = "C string";
+        break;
+    default:
+        return;
+    }
+    if (e.suffix)
+        unit.error(e.at, nullptr, "suffixes on %s literals are invalid", kind);
+}
+
 Type *Checker::check_integer(Expression *e, Type *expected)
 {
     if (e->suffix) {
         Type *t = types.named(e->suffix);
-        if (t && t->is_number())
+        if (t && t->is_integral())
             return t;
-        unit.error(e->at, nullptr, "invalid suffix `%.*s` for number literal",
-                   unit.length_of(e->suffix), unit.text_of(e->suffix));
+        if (t && t->is_number())
+            refuse_base(*e);
+        else
+            refuse_suffix(*e, "integer", "number", "iu");
+        return types.unknown(Type::Unknown::Integer);
     }
     if (expected && TypeTable::known(expected)->is_integral())
         return TypeTable::known(expected);
@@ -1441,8 +1502,27 @@ Type *Checker::check(Expression *e, Type *expected)
     return e->type;
 }
 
+/* what is no literal has the type that it would have as one */
+Type *Checker::wrong_literal(const Expression &e)
+{
+    unit.hushed++; /* (what it makes unknown is no other error) */
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+        return types.unknown(Type::Unknown::Integer);
+    case Expression::Kind::Float:
+        return types.unknown(Type::Unknown::Float);
+    case Expression::Kind::String:
+        return types.reference(types.str, false);
+    default:
+        return types.unknown();
+    }
+}
+
 Type *Checker::check_kind(Expression *e, Type *expected)
 {
+    if (e->is_wrong)
+        return wrong_literal(*e);
+    check_literal(*e);
     switch (e->kind) {
     case Expression::Kind::Integer:
         if (e->offset) {
@@ -1469,8 +1549,7 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             t = TypeTable::known(expected);
         if (t && t->is_number() && !t->is_integral())
             return t;
-        unit.error(e->at, nullptr, "invalid suffix `%.*s` for float literal",
-                   unit.length_of(e->suffix), unit.text_of(e->suffix));
+        refuse_suffix(*e, "float", "float", "f");
         return types.f64;
     }
     case Expression::Kind::Bool:

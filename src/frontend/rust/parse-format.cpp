@@ -664,6 +664,7 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
     Expression *failure = make(Expression::Kind::Tuple, call);
     Token string = current;
     if (at(TokenKind::String)) {
+        refuse_string_suffix();
         advance();
     } else {
         const Expression *format = expression(); /* concat!(...), $f:expr */

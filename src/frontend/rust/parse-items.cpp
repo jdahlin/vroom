@@ -518,6 +518,7 @@ List<uint8_t> Parser::test_text(const char *name)
 std::string_view Parser::attribute_text()
 {
     if (at(TokenKind::String)) {
+        refuse_string_suffix();
         const std::string_view text = Unit::string_of(current);
         advance();
         return text;
@@ -2432,6 +2433,11 @@ Convention Parser::calling_convention()
     convention_name = unit.intern("C");
     if (!at(TokenKind::String))
         return {.is_c = true};
+    refuse_string_suffix();
+    if (current.suffix || current.is_wrong) {
+        advance();
+        return {.is_c = true};
+    }
     std::string_view name = unit.string_of(current);
     convention_name =
         unit.intern(unit.pool.text(name.data(), name.size(), "", 0, ""));
@@ -4666,7 +4672,7 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
     file.file();
-    if (unit.errors)
+    if (unit.is_cut())
         return;
     read_late_items(unit, bodies);
     read_bodies(unit, bodies);

@@ -422,6 +422,10 @@ Expression *Parser::postfix(Expression *e)
         } else if (take(TokenKind::Dot)) {
             Expression *made = make(Expression::Kind::Field, current.at);
             made->left = e;
+            if (current.suffix &&
+                (at(TokenKind::Integer) || at(TokenKind::Float)))
+                unit.slight_error(current.at,
+                                  "suffixes on a tuple index are invalid");
             if (at(TokenKind::Integer)) {
                 made->value = current.value;
                 advance();
@@ -1168,8 +1172,12 @@ Expression *Parser::primary()
     e->single = current.single;
     e->text = current.text;
     e->suffix = current.suffix;
+    e->is_wrong = current.is_wrong;
+    e->is_too_large = current.is_too_large;
     switch (current.kind) {
     case TokenKind::Byte:
+        if (e->suffix)
+            unit.slight_error(e->at, "suffixes on byte literals are invalid");
         e->suffix = unit.intern("u8");
         break;
     case TokenKind::Character:
