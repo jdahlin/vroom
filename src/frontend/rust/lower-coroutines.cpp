@@ -120,6 +120,10 @@ Layout *Program::coroutine_layout(Type *t)
 void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
 {
     ClosureType &c = *coroutine->closure;
+    /* (there is no object after an error, and what it awaits may be of a type
+       that is not known then) */
+    if (program.unit.errors)
+        return;
     const vir::ContextScope inner;
     const Type *outer = instance;
     if (c.in) {
@@ -136,9 +140,6 @@ void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
                 return;
             called_symbol(c.in);
         }
-        /* (it was found wrong before what waits for it was made) */
-        if (f.is_refused)
-            return;
         instance = c.in;
     }
     /* (the function around it may be in the middle of being made: its
