@@ -427,8 +427,11 @@ Substitution::dependent(Expression pattern,
                 {.kind = InitializedEntity::Kind::Variable, .place = at});
             ScratchFrame<Expression> given(context.scratch);
             given.append(operands[0]);
-            return initialization.of_type(
+            auto made = initialization.of_type(
                 initialization.direct_initialize(*to, at, given), *to);
+            if (made)
+                context.constructed(*made, written, given.span());
+            return made;
         }
         return expressions.explicit_conversion(at, *to, operands[0], written);
     }
@@ -472,6 +475,9 @@ Substitution::dependent(Expression pattern,
                                        *destination);
             if (!made)
                 return made.failure();
+            if (written == DependentConstruct::Braced &&
+                operands[0].kind() == ExpressionKind::BracedList)
+                context.braced(*made, operands[0].operand_count());
             if (pattern.is_written_object())
                 InitializationRules(context).written_object(*made);
             return ExpressionRules(context).braced_as_written(
@@ -480,9 +486,12 @@ Substitution::dependent(Expression pattern,
         ScratchFrame<Expression> given(context.scratch);
         for (Expression operand : operands)
             given.append(operand);
-        return initialization.of_type(
+        auto made = initialization.of_type(
             initialization.direct_initialize(*destination, at, given),
             *destination);
+        if (made && kind != InitializedEntity::Kind::Base)
+            context.constructed(*made, WrittenCast::Functional, given.span());
+        return made;
     }
     case DependentForm::Initialize: {
         auto destination_substituted = type(pattern.type());

@@ -215,6 +215,9 @@ class TemplateRules
     static uint32_t heads_around(Scope members);
     /* where the call is, for a note */
     Optional<Location> called_at;
+    /* [over.best.ics]/4: the arguments of the call deduced for may convert by
+       a user-defined conversion */
+    bool converts_by_user = true;
     /* [temp.deduct.call]: the specialization of the function template
        `of` a call of `arguments` names, its arguments deduced and
        substituted into its declaration (none: deduction or substitution
@@ -765,16 +768,19 @@ class TemplateRules
     obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
                      CheckedSpan<const TemplateArgument> arguments);
     /* [temp.deduct.call]/10: each argument of a parameter of a
-       non-dependent type converts to it */
+       non-dependent type converts to it: those whose conversion may be
+       `user_defined`, or the others */
     Analysed<bool>
-    non_dependent_convert(Template of,
-                          const ScratchFrame<Expression> &arguments);
-    Analysed<bool> converts_by_user(Type from, Type to);
+    non_dependent_convert(Template of, CheckedSpan<const Expression> arguments,
+                          bool user_defined);
+    Analysed<bool> may_convert_by_user(Type from, Type to);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
-       substituted into `of`'s declaration */
+       substituted into `of`'s declaration (`called_with`: a call's
+       arguments) */
     Analysed<Optional<Function>>
     deduced_specialization(Template of, const ScratchFrame<Deduced> &deduced,
-                           Optional<SpecializationDeclared> own = {});
+                           Optional<SpecializationDeclared> own = {},
+                           CheckedSpan<const Expression> called_with = {});
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Substitution &substitution, Class pattern,
                               Class made);

@@ -332,8 +332,14 @@ bool encodable(const Context &context, Expression e)
     /* (an implicit one and a list whose clauses are not the elements one for
        one: the model does not say how it is written) */
     case ExpressionKind::Construct:
-        return e.written_construction() != WrittenCast::Implicit &&
-               encodable(context, e.type()) && encodable_operands(context, e);
+        if (e.written_construction() == WrittenCast::Implicit ||
+            !encodable(context, e.type()))
+            return false;
+        /* (a cast's default arguments are not written, a list's are) */
+        if (e.written_construction() != WrittenCast::Braced &&
+            e.written_of_one())
+            return encodable(context, e.argument(0));
+        return encodable_operands(context, e);
     case ExpressionKind::Aggregate: {
         auto clauses = e.written_clauses();
         if (!clauses || *clauses > e.argument_count() ||

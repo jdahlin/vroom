@@ -37,6 +37,12 @@ class CandidateFunctions
     {
         converting_only = only;
     }
+    /* [over.best.ics]/4: no user-defined conversion of an argument is
+       considered */
+    void no_user_conversions()
+    {
+        templates.converts_by_user = false;
+    }
     /* the function `d`, or of a function template the specialization of
        the arguments (none: deduction fails, [temp.over]/1) */
     Analysed<Optional<Function>> of(Declaration d);
