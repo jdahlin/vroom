@@ -2691,8 +2691,6 @@ static void virbuild_with_builder(CodegenContext *e, auto build)
     block.insn_count = f->insn_count - block.first;
 }
 
-/* one of clang's __builtin_wasm_ functions (WasmLaneOperations::builtin): a
-   vector operand is the address of one, and so is a vector result */
 /* __builtin_wasm_test_function_pointer_signature: an asm whose code is the call
    n's, which the lowering writes (arch/wasm/vir/inline-assembly.cpp) */
 VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
@@ -2716,6 +2714,8 @@ VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
                        .register_number = (uint8_t)result);
 }
 
+/* one of clang's __builtin_wasm_ functions (WasmLaneOperations::builtin): a
+   vector operand is the address of one, and so is a vector result */
 VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
@@ -2739,7 +2739,7 @@ VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
                              row.name);
     for (uint32_t k = 0; k < count; k++) {
         const cc::AstQualifiedType type = N(arg[k])->ty;
-        cc::Value constant;
+        cc::Value constant{};
 
         if (frontend::wasm_builtin_takes_constant(row, k)) {
             if (!cc::eval(c, arg[k], &constant) ||

@@ -99,7 +99,7 @@ namespace codegen
 /* WebAssembly, either width (doc/PLAN-wasm.md): arch/wasm/vir/ lowers VIR to
  * the assembler's text; where the walker asks "not x86-64" it gets arm64's
  * answers unless this is asked first */
-#define CODEGEN_IS_WASM(c) PP_IS_WASM((c)->o->target)
+#define CODEGEN_IS_WASM(c) pp::target_is_wasm((c)->o->target)
 /* data as .long and .quad (arm64's assemblers read .word and .xword) */
 #define CODEGEN_HAS_GNU_DIRECTIVES(c) (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c))
 /* -g's DWARF version: -gdwarf-N, else clang's default (MinGW 4, else 5); below 5 the main file is .file 1 */

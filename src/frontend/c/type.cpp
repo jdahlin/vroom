@@ -212,7 +212,7 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
     }
     unsigned int selected_2 = 0;
     /* (WebAssembly, as clang: a wide one is aligned as long long) */
-    if (size > 8 && (CC_X86_64(c) || PP_IS_WASM(c->o->target))) {
+    if (size > 8 && (CC_X86_64(c) || pp::target_is_wasm(c->o->target))) {
         selected_2 = 8;
     } else {
         selected_2 = size;
@@ -424,7 +424,7 @@ CC_PRIVATE cc::AstQualifiedType type_externref(cc::Context *c)
 
 CC_PRIVATE bool type_is_externref(cc::Context *c, cc::AstQualifiedType t)
 {
-    return PP_IS_WASM(c->o->target) &&
+    return pp::target_is_wasm(c->o->target) &&
            AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin;
 }
 
@@ -434,7 +434,7 @@ type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size)
     const cc::Ctype *e = AST_TYPE(c, elem);
     cc::Ctype t = {.kind = cc::AstTypeVector,
                    .align = vector_alignment(
-                       size, CC_X86_64(c) || PP_IS_WASM(c->o->target)),
+                       size, CC_X86_64(c) || pp::target_is_wasm(c->o->target)),
                    .size = size,
                    .base = AST_QUALIFIED_TYPE_UNQUALIFIED(elem)};
 

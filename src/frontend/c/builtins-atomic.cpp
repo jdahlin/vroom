@@ -445,7 +445,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
     cc::id_list_append(&args, size);
     cc::id_list_append(&args, pointer);
     if (c->o->target == pp::PpLinuxAarch64 || CC_X86_64(c) ||
-        PP_IS_WASM(c->o->target))
+        pp::target_is_wasm(c->o->target))
         return cc::atomic_wide_lock_free_runtime_build(c, &args, loc);
     return cc::builtin_node_new(c, cc::CcBuiltinAtomicLockFree,
                                 cc::type_basic(cc::AstTypeBool), loc, &args);

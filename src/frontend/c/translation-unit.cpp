@@ -154,7 +154,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         if (k == cc::AstTypeLongDouble &&
             (o->target == pp::PpDarwin || o->microsoft_abi))
             t.size = 8, t.align = 8;
-        if (k == cc::AstTypeLongDouble && PP_IS_WASM(o->target) &&
+        if (k == cc::AstTypeLongDouble && pp::target_is_wasm(o->target) &&
             o->emscripten)
             t.align = 8; /* emscripten: binary128, 8-byte aligned */
         if ((k == cc::AstTypeLong || k == cc::AstTypeUnsignedLong) &&
@@ -217,7 +217,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                 c,
                 cc::type_basic(
                     cc::AstTypeChar)); /* Windows x64: the Microsoft va_list */
-        } else if (PP_IS_WASM(o->target)) {
+        } else if (pp::target_is_wasm(o->target)) {
             vl = cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
         } else if (o->target == pp::PpLinuxX8664) {
             /* System V: struct __va_list_tag { unsigned gp_offset, fp_offset; void *overflow_arg_area,
@@ -291,7 +291,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             cc::type_basic(cc::AstTypeUint128), 0);
         cc::symbol_bind(c, s);
         /* WebAssembly's reference to a value of the host's: sizeless too */
-        if (PP_IS_WASM(o->target)) {
+        if (pp::target_is_wasm(o->target)) {
             cc::symbol_bind(c,
                             cc::symbol_new(c, cc::AstSymbolTypedef,
                                            port::intern_cstr("__externref_t"),

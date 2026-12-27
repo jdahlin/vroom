@@ -906,7 +906,7 @@ static inline bool attribute_is_empty(const Attrs *a);
 #define CC_LONG32(c) (CC_ILP32(c) || CC_LLP64(c)) /* long is 4 bytes */
 #define CC_PTRSIZE(c) (CC_ILP32(c) ? 4u : 8u)
 /* WebAssembly, either width */
-#define CC_WASM(c) PP_IS_WASM((c)->o->target)
+#define CC_WASM(c) pp::target_is_wasm((c)->o->target)
 /* the 64-bit integer type: long, or long long where long is 32 bits */
 #define CC_I64(c, uns)                                                         \
     (CC_LONG32(c)                                                              \

@@ -267,7 +267,8 @@ static bool convention_not_had(const pp::Context *p, const char *name)
         return true;
     if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
         return false;
-    return p->options->target == pp::PpWin64 || PP_IS_WASM(p->options->target);
+    return p->options->target == pp::PpWin64 ||
+           pp::target_is_wasm(p->options->target);
 }
 
 static int feature_query_answer(pp::Context *p, int b, const char *name,
@@ -318,7 +319,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
             return answer;
     }
     if (PP_IS_X86_64(p->options->target) ||
-        PP_IS_WASM(
+        pp::target_is_wasm(
             p->options
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh, gen-wasmdata.sh) */
         const pp::HasTargetAnswer *table = pp::has_table_x86.data();
@@ -326,7 +327,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (p->options->target == pp::PpWin64) {
             table = pp::has_table_win64.data();
             xh = pp::has_table_win64.size();
-        } else if (PP_IS_WASM(p->options->target)) {
+        } else if (pp::target_is_wasm(p->options->target)) {
             table = pp::has_table_wasm.data();
             xh = pp::has_table_wasm.size();
         }
@@ -374,7 +375,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if ((!strncmp(name, "__builtin_ia32_", 15) && !PP_IS_X86_64(target)) ||
             (!strncmp(name, "__builtin_arm_", 14) &&
              target != pp::PpLinuxAarch64 && target != pp::PpDarwin) ||
-            (!strncmp(name, "__builtin_wasm_", 15) && !PP_IS_WASM(target)))
+            (!strncmp(name, "__builtin_wasm_", 15) &&
+             !pp::target_is_wasm(target)))
             return 0;
         if (pp::builtin_known(name))
             return 1;

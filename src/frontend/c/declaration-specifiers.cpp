@@ -1171,7 +1171,7 @@ done:
             bitwidth = 2;
         }
         /* (clang: WebAssembly's __BITINT_MAXWIDTH__ is 128) */
-        if (bitwidth > 128 && PP_IS_WASM(c->o->target)) {
+        if (bitwidth > 128 && pp::target_is_wasm(c->o->target)) {
             const char *sign = "signed";
             if (sgn < 0)
                 sign = "unsigned";
@@ -1190,12 +1190,12 @@ done:
     } else if (base == cc::KW___bf16) {
         /* (clang: WebAssembly has neither __bf16 nor _Float16; __fp16, which
            is only stored, it has) */
-        if (PP_IS_WASM(c->o->target))
+        if (pp::target_is_wasm(c->o->target))
             cc::report_error(c, ds->loc,
                              "__bf16 is not supported on this target");
         ds->ty = cc::type_basic(cc::AstTypeBfloat16);
     } else if (base == cc::KW__Float16 || base == cc::KW___fp16) {
-        if (base == cc::KW__Float16 && PP_IS_WASM(c->o->target))
+        if (base == cc::KW__Float16 && pp::target_is_wasm(c->o->target))
             cc::report_error(c, ds->loc,
                              "_Float16 is not supported on this target");
         ds->ty = cc::type_basic(cc::AstTypeFloat16);

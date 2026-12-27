@@ -113,7 +113,7 @@ CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
 {
     const frontend::WasmBuiltin *row = frontend::wasm_builtin_named(b->name);
 
-    if (!PP_IS_WASM(c->o->target)) {
+    if (!pp::target_is_wasm(c->o->target)) {
         cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -130,7 +130,7 @@ CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
                                                      cc::AstQualifiedType rt,
                                                      uint32_t loc)
 {
-    if (!PP_IS_WASM(c->o->target)) {
+    if (!pp::target_is_wasm(c->o->target)) {
         cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
                          "__builtin_wasm_test_function_pointer_signature");
         return cc::node_error_new(c, loc);

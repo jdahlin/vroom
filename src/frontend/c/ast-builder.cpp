@@ -1382,7 +1382,7 @@ bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)
 
 bool ast_builder_has_wasm_feature(const cc::Unit *unit, uint32_t feature)
 {
-    return PP_IS_WASM(unit->o->target) &&
+    return pp::target_is_wasm(unit->o->target) &&
            (unit->o->wasm_features & feature) != 0;
 }
 

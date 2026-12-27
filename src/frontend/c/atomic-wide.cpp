@@ -11,7 +11,7 @@ CC_PRIVATE bool atomic_wide_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
 {
     uint64_t n = cc::type_size(c, t);
     return (c->o->target == pp::PpLinuxAarch64 || CC_X86_64(c) ||
-            PP_IS_WASM(c->o->target)) &&
+            pp::target_is_wasm(c->o->target)) &&
            n && (n != 1 && n != 2 && n != 4 && n != 8);
 }
 

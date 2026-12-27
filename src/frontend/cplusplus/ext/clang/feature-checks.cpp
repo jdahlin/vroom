@@ -405,7 +405,9 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
     b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
-    b.wasm = PP_IS_WASM(o->target);
+    b.wasm = pp::target_is_wasm(o->target);
+    if (b.x86_64 && o->x86_features)
+        b.x86_features = *o->x86_features;
     b.claims_musttail = o->target == pp::PpLinuxX8664;
     b.claims_preserve_most = o->target != pp::PpWin64;
 
