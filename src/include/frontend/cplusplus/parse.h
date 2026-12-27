@@ -2248,10 +2248,13 @@ class Parser
     OwnedArray<SpecializationRegion> specialization_regions;
     bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
                                 TokenIndex b);
-    bool same_template_id(const SpecializationRegion &r, TokenIndex b);
-    ScopeIndex specialization_region(ScopeIndex primary, TokenIndex id_first);
+    bool same_template_id(const SpecializationRegion &r, TokenIndex b,
+                          TokenIndex end);
+    ScopeIndex specialization_region(ScopeIndex primary, TokenIndex id_first,
+                                     TokenIndex end);
     bool same_unqualified_template_id(const SpecializationRegion &r,
-                                      TokenIndex b, uint32_t length_b);
+                                      TokenIndex b, uint32_t length_b,
+                                      TokenIndex end);
     /* a name in a class template, else in one of its explicit or partial
        specializations: what C<args>::name may name before the parser knows
        which of them the arguments select; nested: before a ::, only

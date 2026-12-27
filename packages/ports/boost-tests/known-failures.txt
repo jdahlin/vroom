@@ -8,21 +8,22 @@ libs/numeric/conversion/test/converter_test
 libs/numeric/conversion/test/traits_test
 libs/type_traits/test/make_signed_test
 libs/type_traits/test/make_unsigned_test
-# clang refuses them too: a constructor template's call is ambiguous
+# clang refuses them too: term<T>{x} is ambiguous among the constructors of yap's expression at C++20
 libs/yap/test/call_expr
 libs/yap/test/if_else
 libs/yap/test/reference_returns
 libs/yap/test/user_expression_transform_1
 libs/yap/test/user_expression_transform_2
-# clang refuses them too: an inline explicit instantiation and a deprecated header that is an #error
+# clang refuses it too: tensor.hpp writes inline before template<...>
 libs/numeric/ublas/test/tensor/test_tensor
+# clang stops too: includes boost/timer.hpp, deprecated with an #error
 libs/numeric/ublas/test/test_assignment
 # clang refuses it too: an assignment to an rvalue
 libs/parameter_python/test/python_test
 # C sources that include a C++ header
 libs/regex/test/posix_api_check
 libs/regex/test/wide_posix_api_check_c
-# clang refuses them too
+# clang refuses them too: libstdc++'s __normal_iterator over an offset_ptr returns it as a plain pointer
 libs/geometry/index/test/rtree/interprocess/rtree_interprocess_linear_dyn
 libs/geometry/index/test/rtree/interprocess/rtree_interprocess_quadratic_dyn
 libs/geometry/index/test/rtree/interprocess/rtree_interprocess_rstar_dyn
