@@ -3818,8 +3818,12 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
     std::array<WalkArgument, 64> argbuf;
     WalkArgument *args = argbuf.data(), r = {.eightbyte_count = 0};
     bool musttail = x->aux == cc::AstCallMusttail;
-    bool var = (f->flags &
-                (cc::AstTypeFlagVariadic | cc::AstTypeFlagNoPrototype)) != 0,
+    /* (WebAssembly: a call without a prototype passes its arguments as a
+       prototype of their promoted types would, as clang: a variadic call's
+       are in a buffer, which no K&R definition reads) */
+    bool var = (f->flags & cc::AstTypeFlagVariadic) != 0 ||
+               ((f->flags & cc::AstTypeFlagNoPrototype) != 0 &&
+                !CODEGEN_IS_WASM(c)),
          rec_ = walk_type_is_in_memory_t<Target>(e, f->base);
     CodegenValue mv{};
     uint32_t na =
