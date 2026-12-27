@@ -107,8 +107,9 @@ struct Options {
     const char *comment;  /* .comment linker string */
     const char *build_id; /* NULL, "sha1", "md5", "fast" */
     const char *map;
-    bool relocatable, shared, bsymbolic, notext, no_apply_dynamic_relocations,
-        no_undefined;
+    bool relocatable, shared, bsymbolic, bsymbolic_functions, notext,
+        no_apply_dynamic_relocations, no_undefined;
+    bool noinhibit_exec; /* --noinhibit-exec: an undefined symbol only warns */
     bool discard_locals, discard_all, strip_debug, pic_veneers, nmagic;
     bool stubs; /* define unresolved symbols as -O0 stubs */
     bool relax;

@@ -190,7 +190,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 &b, "\n>>> did you mean: %s\n>>> defined in: %s", alt, where);
     }
     common::buffer_append(&b, "", 1);
-    ld::error_report(ctx, "%s", static_cast<const char *>(b.p));
+    if (ctx->options.noinhibit_exec)
+        ld::warning_report(ctx, "%s", static_cast<const char *>(b.p));
+    else
+        ld::error_report(ctx, "%s", static_cast<const char *>(b.p));
     free(b.p);
 }
 

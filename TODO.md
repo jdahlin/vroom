@@ -1355,7 +1355,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
   `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
-- [ ] **Missing**: `-save-temps`.  (`-print-*`, `-v`, `-###`, `-shared`,
+- [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
+  `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
+  asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,
   `-l`/`-L` and `-Wl,` are in `src/driver/link-linux.cpp` and `cmdline.cpp`.)
   *Validate:* T11 rows.
 

@@ -282,6 +282,31 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # what the last of -Bsymbolic, -Bsymbolic-functions and -Bno-symbolic binds within the library
+  set(symbolic_flags_functions -Wl,-Bsymbolic,-Bsymbolic-functions)
+  set(symbolic_result_functions 1112)
+  set(symbolic_flags_all -Wl,-Bsymbolic-functions,-Bsymbolic)
+  set(symbolic_result_all 1111)
+  set(symbolic_flags_none -Wl,-Bsymbolic-functions,-Bno-symbolic)
+  set(symbolic_result_none 2222)
+  foreach(bound functions all none)
+    set(name vlink-symbolic-${bound})
+    vcc_test(${name}-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/symbolic-lib.c
+      -o ${OUT}/lib${name}.so -Wl,-soname,lib${name}.so ${symbolic_flags_${bound}})
+    vcc_test_properties(${name}-library PROPERTIES FIXTURES_SETUP ${name}-library)
+    vcc_test(${name}-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/symbolic-app.c ${OUT}/lib${name}.so
+      -Wl,-rpath,${OUT} -o ${OUT}/${name}-program)
+    vcc_test_properties(${name}-program PROPERTIES FIXTURES_REQUIRED ${name}-library
+      FIXTURES_SETUP ${name}-program)
+    vcc_test(${name}-run "x86;fast" ${OUT}/${name}-program)
+    vcc_test_properties(${name}-run PROPERTIES FIXTURES_REQUIRED ${name}-program PASS_REGULAR_EXPRESSION
+      "^${symbolic_result_${bound}}\n$")
+  endforeach()
+  vcc_test(vlink-noinhibit-exec-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/noinhibit-exec.c
+    -Wl,--noinhibit-exec -o ${OUT}/vlink-noinhibit-exec-program)
+  vcc_test_properties(vlink-noinhibit-exec-program PROPERTIES FIXTURES_SETUP vlink-noinhibit-exec-program)
+  vcc_test(vlink-noinhibit-exec-run "x86;fast" ${OUT}/vlink-noinhibit-exec-program)
+  vcc_test_properties(vlink-noinhibit-exec-run PROPERTIES FIXTURES_REQUIRED vlink-noinhibit-exec-program)
   # an output section's place is by the flags of all its inputs
   vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
     ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)

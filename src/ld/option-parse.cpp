@@ -87,6 +87,24 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         }
         if (LD_ARGUMENT_IS("-Bsymbolic") || LD_ARGUMENT_IS("--Bsymbolic")) {
             ctx->options.bsymbolic = true;
+            ctx->options.bsymbolic_functions = false;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("-Bsymbolic-functions") ||
+            LD_ARGUMENT_IS("--Bsymbolic-functions")) {
+            ctx->options.bsymbolic = false;
+            ctx->options.bsymbolic_functions = true;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("-Bno-symbolic") ||
+            LD_ARGUMENT_IS("--Bno-symbolic")) {
+            ctx->options.bsymbolic = false;
+            ctx->options.bsymbolic_functions = false;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("--noinhibit-exec") ||
+            LD_ARGUMENT_IS("-noinhibit-exec")) {
+            ctx->options.noinhibit_exec = true;
             continue;
         }
         if (LD_ARGUMENT_IS("--whole-archive") ||
