@@ -18,6 +18,14 @@
 namespace vtest_suite
 {
 
+char *own_executable()
+{
+    std::array<char, 4096> path{};
+    if (port::process_executable(path.data(), path.size()) <= 0)
+        return nullptr;
+    return text_dup(path.data());
+}
+
 bool file_exists(const char *path)
 {
     struct stat st = {};
@@ -132,7 +140,7 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
     if (!h->source_root) {
         /* this vtest's own place wins over the path compiled into it: a build moved to another checkout (an archive
            unpacked elsewhere) must read that checkout's tests, not the one it was built in */
-        char *self = realpath("/proc/self/exe", nullptr);
+        char *self = own_executable();
         char *build = nullptr;
         for (char *p = self; p && (p = strstr(p, "/build/")) != nullptr; p++)
             build =

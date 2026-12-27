@@ -363,6 +363,8 @@ inline const char *choose_text(bool condition, const char *when_true,
 }
 
 VFORMAT(1, 2) char *text_format(const char *format, ...);
+/* this program's file (malloc'ed), or null */
+char *own_executable();
 char *file_text(
     const char *path,
     size_t *length); /* malloc'ed, NUL after the end; null if unreadable */
