@@ -102,7 +102,7 @@ enum {
     X64OpCmp,   /* flags: r1 ? r2 */
     X64OpCmpi,  /* flags: r1 ? imm */
     X64OpTest,  /* flags: r1 & r1 */
-    X64OpSetcc, /* r0 = cond ? 1 : 0 (32 bits) */
+    X64OpSetcc, /* r0 = cond ? 1 : 0 (32 bits; X64SetccZeroed) */
     X64OpJmp,   /* label */
     X64OpJcc,   /* cond, label */
     X64OpCall,  /* ref; cond 1: variadic (al already set) */
@@ -327,6 +327,9 @@ VPRIV const uint8_t *x64_flow_table();
 VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
                                                const Record *i);
 VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s);
+/* an X64OpSetcc's shift field: its register is zero already, so nothing extends the byte
+   (x64_two_address_convert) */
+enum { X64SetccZeroed = 1 };
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64RawUser = 1 };
 /* a loop's head at 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
