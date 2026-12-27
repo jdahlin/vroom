@@ -198,6 +198,26 @@ class UnitWatch final : public cplusplus::PrefixWatch
              .is_sweeping = lowering});
     }
 
+    void looks_up(uint32_t lookup) override
+    {
+        bool is_behind = false;
+        for (const Asker &asker : open)
+            is_behind = is_behind || !asker.is_candidate;
+        if (is_behind)
+            ask({.kind = Question::Found,
+                 .of = {lookup, no_token},
+                 .from = {}});
+        else
+            found_by_unit.insert(lookup);
+    }
+
+    void finds_since(uint32_t lookup) override
+    {
+        if (found_by_unit.contains(lookup))
+            missed("found-since", "");
+        found_since.insert(lookup);
+    }
+
     void candidate_begins(PrefixEntity candidate) override
     {
         open.push_back({.candidate = candidate, .is_candidate = true});
@@ -239,7 +259,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
 
     // What the analysis asked, to be answered as in the unit alone
     struct Question {
-        enum Kind : uint8_t { Uses, Defined, Text, Answer } kind;
+        // Found: a lookup finds what it did (`of` has its number)
+        enum Kind : uint8_t { Uses, Defined, Text, Answer, Found } kind;
         PrefixEntity of;
         PrefixEntity from; // Defined: what the class is an instantiation of
         // asked for this candidate alone: one the unit does not have asks
@@ -267,7 +288,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
             uint64_t what = of.number;
             if (kind == Text)
                 what = of.token;
-            return {what << 2 | kind, candidate.number};
+            return {what << 3 | kind, candidate.number};
         }
     };
     using Questions = std::unordered_set<Question::Key, Question::KeyHash>;
@@ -320,6 +341,12 @@ class UnitWatch final : public cplusplus::PrefixWatch
     {
         if (q.candidate.number != UINT64_MAX && !holds(q.candidate, limit))
             return;
+        if (q.kind == Question::Found) {
+            if (found_since.contains(uint32_t(q.of.number)))
+                missed("found-since", "");
+            found_by_unit.insert(uint32_t(q.of.number));
+            return;
+        }
         if (q.kind == Question::Uses && !holds(q.of, limit))
             missed("depends-on", text->file(q.of.token));
         uint32_t written = q.of.token;
@@ -470,6 +497,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
     std::unordered_map<uint64_t, std::vector<Question>> answers;
     std::unordered_map<uint64_t, Place> checked;
     Questions settled; // the unit's questions, by key
+    // the lookups whose answer the unit has; and those it adds to
+    std::unordered_set<uint32_t> found_by_unit, found_since;
     std::vector<uint32_t> explicit_at;
 };
 

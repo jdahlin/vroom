@@ -664,11 +664,19 @@ bool Context::early_lookups_stale() const
 {
     if (!early_end)
         return false;
-    for (const EarlyLookup &searched : early_lookups)
+    uint32_t number = 0;
+    for (const EarlyLookup &searched : early_lookups) {
+        bool is_stale = false;
         for (Declaration d :
              lookup_in(Scope(storage, searched.region), searched.name))
-            if (!d.index().precedes(*early_end))
-                return true;
+            is_stale = is_stale || !d.index().precedes(*early_end);
+        if (is_stale && !storage.watch)
+            return true;
+        /* (the unit may not have what looked it up) */
+        if (is_stale)
+            (*storage.watch).finds_since(number);
+        number++;
+    }
     return false;
 }
 

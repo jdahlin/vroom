@@ -297,6 +297,8 @@ Optional<Declaration> ArgumentDependentLookup::next()
                  context.early_lookups.back().name != name))
                 context.early_lookups.append(
                     {.region = region.index(), .name = name});
+            if (context.early_definitions && context.watch())
+                (*context.watch()).looks_up(context.early_lookups.size() - 1);
             at = context.lookup_in(region, name).begin();
         }
         if (befriending)

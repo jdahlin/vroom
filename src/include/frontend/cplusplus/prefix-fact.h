@@ -94,6 +94,11 @@ struct PrefixWatch {
     virtual void answer_ends(uint64_t kept) = 0;
     /* ... and is used */
     virtual void uses_answer(uint64_t kept) = 0;
+    /* the definition of a template's specialization, made for the -include
+       files, looks a name up at the call; `lookup`: its number */
+    virtual void looks_up(uint32_t lookup) = 0;
+    /* ... and the unit declares what that lookup would have found */
+    virtual void finds_since(uint32_t lookup) = 0;
     /* until the matching end, what is asked is asked for this candidate of an
        overload resolution alone (its template, when it is made of one) */
     virtual void candidate_begins(PrefixEntity candidate) = 0;
