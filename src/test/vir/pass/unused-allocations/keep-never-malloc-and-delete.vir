@@ -1,0 +1,35 @@
+; PASSES: canon,unused-allocations
+; CHANGES: no
+; the program's operator new was inlined, its operator delete still counts on this call
+vir 1
+target x86_64-linux
+extern @malloc
+extern @_ZdlPv
+sig %m = (int) -> int
+sig %d = (int) -> none
+sig %f = (int, int) -> int
+func @f %f{
+b0:
+  v0:i64 = call @malloc %m (16:i64)
+  v1:ptr = i2p v0
+  store.8 v1, 5:i64 align 8
+  call @_ZdlPv %d (v1) allocation
+  ret 0:i64
+}
+; ---
+vir 1
+target x86_64-linux
+extern @malloc
+extern @_ZdlPv
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = (int, int) -> int
+
+func @f %s2 {
+b0:
+  v0:i64 = call @malloc %s0 (16:i64)
+  v1:ptr = i2p v0
+  store.8 v1, 5:i64 align 8
+  call @_ZdlPv %s1 (v1) allocation
+  ret 0:i64
+}

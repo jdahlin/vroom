@@ -130,8 +130,9 @@ struct X64VirContext {
     bool may_fall_through, scratch_register10;
     bool has_returns_twice;
     bool tail, ret32; /* sibling calls: virbuild_call_is_sibling's */
-    bool avx;  /* 32-byte moves (vmovups ymm) in block copies and fills */
-    bool bmi2; /* shlx, shrx, sarx: a count in any register */
+    bool avx;      /* 32-byte moves (vmovups ymm) in block copies and fills */
+    bool avx_vnni; /* vpdpbusd on ymm has a VEX encoding */
+    bool bmi2;     /* shlx, shrx, sarx: a count in any register */
     bool
         uses_ymm; /* 256- or 512-bit values: vzeroupper before calls and returns */
     int vector_size; /* the widest value's bytes, at least 16 */
@@ -149,6 +150,7 @@ struct X64VirContext {
     uint8_t memory_shift, scaled_shift;
     bool memory_is_indexed;
     int64_t memory_offset;
+    uint32_t memory_reference; /* the symbol, with memory_base Rip */
     /* the lshr by 8 made a movzbl of a high byte register (%ah, ...): its and moves it */
     uint32_t high_byte_value;
     uint32_t big_endian_value;
@@ -200,8 +202,14 @@ VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
                                     const vir::Insn *i);
 /* a vsplat of a constant, which needs no register for it: zero, all ones, or
    a broadcast from the function's constant pool */
+VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in);
+VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
+                                        const vir::Function *f,
+                                        const vir::Insn &in);
 VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
                                      const vir::Insn *i);
+VPRIV bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int a);
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d);
 /* a vshuffle: the one or two instructions of its form (vir/byte-shuffle.h) */

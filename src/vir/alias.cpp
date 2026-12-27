@@ -1,7 +1,9 @@
 /* Which accesses touch which bytes: include/vir/alias.h. */
 #include "vir-internal.h"
 #include "port/reserve.h"
+#include "pass/library-calls.h"
 #include "vir/alias.h"
+#include "vir/pass.h"
 
 namespace vir::alias
 {
@@ -101,19 +103,13 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped,
                             vir::alias::memset_zero_length(f, in, &length);
         const bool copy =
             copies_followed && vir::alias::memcpy_length(f, in, &length);
-        vir::OperandIterator it;
-        uint32_t slot = 0;
-        int64_t offset = 0;
 
-        vir::operand_iterator_init(&it, g, in, false);
-        for (const uint32_t *p = nullptr;
-             (p = vir::operand_iterator_next(&it));) {
-            if ((address_only && it.pos == 0) || (copy && it.pos <= 1))
-                continue;
-            if (vir::alias::slot_address(f, *p, &slot, &offset) &&
-                slot < f->slot_count)
-                escaped[slot] = 1;
-        }
+        vir::value_operands_each(g, in, [&](uint32_t v, uint32_t position) {
+            if (v < f->insn_count && f->insns[v].op == vir::Op::Slotaddr &&
+                f->insns[v].a < f->slot_count &&
+                !(address_only && position == 0) && !(copy && position <= 1))
+                escaped[f->insns[v].a] = 1;
+        });
     }
 }
 
@@ -157,33 +153,81 @@ static bool address_is_kept(const vir::Insn &in, uint32_t position)
             in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
 }
 
-Pointers pointers_describe(const vir::Function *f)
+/* in is the call `memcpy(a, b, n)` or memset that a pass made, whose result nothing has */
+static bool is_library_fill(const vir::Function *f,
+                            const vir::PassContext *context,
+                            const vir::Insn &in)
 {
-    Pointers pointers{.f = f};
+    if (!context || in.op != vir::Op::Call || in.type != vir::Type::Void)
+        return false;
+    const vir::LibraryFunction called =
+        vir::library_function_called(f, context, in);
+    return called == vir::LibraryFunction::Memcpy ||
+           called == vir::LibraryFunction::Memset;
+}
+
+Pointers pointers_describe(const vir::Function *f,
+                           const vir::PassContext *context)
+{
+    thread_local uint8_t *exposed;
+    Pointers pointers{.f = f, .context = context};
     const vir::Block &entry = f->blocks[0];
     uint32_t result = 0;
 
+    if (!exposed)
+        exposed = static_cast<uint8_t *>(
+            port::vreserve(VIR_MAX_SLOT, "vir: exposed slots"));
+    memset(exposed, 0, f->slot_count);
+    pointers.exposed = exposed;
     for (uint32_t v = entry.first; v < entry.first + entry.insn_count; v++)
-        if (f->insns[v].op == vir::Op::Param && f->insns[v].a == 0xffff)
+        if (f->insns[v].op == vir::Op::Param && f->insns[v].a == 0xffff &&
+            f->insns[v].type == vir::Type::Ptr)
             result = v;
-    if (!result || f->insns[result].type != vir::Type::Ptr)
+    if (!result && !f->slot_count)
         return pointers;
     auto *g = const_cast<vir::Function *>(
         f); /* const_cast: the iterator only reads */
+    bool result_escapes = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it = {};
+        bool asked = false, fills = false;
 
         vir::operand_iterator_init(&it, g, &g->insns[i], false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
+            if (f->insns[*p].type != vir::Type::Ptr ||
+                address_is_kept(f->insns[i], it.pos))
+                continue;
             const uint32_t base = pointer_base(f, *p);
-            if ((base == result || !base) &&
-                !address_is_kept(f->insns[i], it.pos))
-                return pointers;
+            const bool is_slot = f->insns[base].op == vir::Op::Slotaddr;
+            if (base && base != result && !is_slot)
+                continue;
+            if (!asked)
+                fills = is_library_fill(f, context, f->insns[i]);
+            asked = true;
+            if (fills)
+                continue;
+            if (!base)
+                memset(exposed, 1, f->slot_count);
+            else if (is_slot)
+                exposed[f->insns[base].a] = 1;
+            result_escapes = result_escapes || !is_slot || !base;
         }
     }
-    pointers.result = result;
+    if (!result_escapes)
+        pointers.result = result;
     return pointers;
+}
+
+/* x and y, two symaddrs, are addresses in two variables */
+static bool symbols_distinct(const Pointers &pointers, const vir::Insn &x,
+                             const vir::Insn &y)
+{
+    const vir::PassContext *context = pointers.context;
+
+    return x.a != y.a && context && context->symbol_owns_storage &&
+           context->symbol_owns_storage(context->symbol_data, x.a) &&
+           context->symbol_owns_storage(context->symbol_data, y.a);
 }
 
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
@@ -196,6 +240,9 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return false;
     if (a == pointers.result || b == pointers.result)
         return true;
+    if (f->insns[a].op == vir::Op::Symaddr &&
+        f->insns[b].op == vir::Op::Symaddr)
+        return symbols_distinct(pointers, f->insns[a], f->insns[b]);
     if (f->insns[a].op != vir::Op::Slotaddr)
         std::swap(a, b);
     if (f->insns[a].op != vir::Op::Slotaddr)
@@ -203,7 +250,52 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
     const vir::Insn &other = f->insns[b];
     if (other.op == vir::Op::Slotaddr)
         return other.a != f->insns[a].a;
-    return other.op == vir::Op::Param || other.op == vir::Op::Symaddr;
+    return other.op == vir::Op::Param || other.op == vir::Op::Symaddr ||
+           !pointers.exposed[f->insns[a].a];
+}
+
+/* access `other` does not fit into the variable of `variable`, a scalar's */
+static bool is_outside_variable(const Pointers &pointers, Access variable,
+                                Access other)
+{
+    const vir::Function *f = pointers.f;
+    const vir::PassContext *context = pointers.context;
+    const uint32_t from = pointer_base(f, variable.address);
+    auto sum = static_cast<uint64_t>(other.offset);
+    const uint32_t p = without_constants(f, other.address, &sum);
+
+    if (f->insns[from].op != vir::Op::Symaddr ||
+        f->insns[pointer_base(f, p)].op == vir::Op::Symaddr || !other.bytes ||
+        !context || !context->symbol_size || !context->symbol_owns_storage ||
+        !context->symbol_owns_storage(context->symbol_data, f->insns[from].a))
+        return false;
+    const auto size = static_cast<int64_t>(
+        context->symbol_size(context->symbol_data, f->insns[from].a));
+    const auto offset = static_cast<int64_t>(sum);
+    if (!size)
+        return false;
+    if (other.bytes > size)
+        return true;
+    /* (the address of a sum may be one that a pass has made: outside of any object) */
+    return !context->pointers_wrap &&
+           (f->insns[p].op == vir::Op::Load ||
+            f->insns[p].op == vir::Op::Param) &&
+           (offset > size - other.bytes || offset < -size);
+}
+
+bool accesses_distinct(const Pointers &pointers, Access a, Access b)
+{
+    return pointers_distinct(pointers, a.address, b.address) ||
+           is_outside_variable(pointers, a, b) ||
+           is_outside_variable(pointers, b, a);
+}
+
+bool accesses_distinct(const Pointers &pointers, const vir::Insn &a,
+                       const vir::Insn &b)
+{
+    return accesses_distinct(
+        pointers, {.address = a.a, .bytes = access_bytes(pointers.f, &a)},
+        {.address = b.a, .bytes = access_bytes(pointers.f, &b)});
 }
 
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,

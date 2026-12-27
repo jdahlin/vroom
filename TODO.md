@@ -12,6 +12,32 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by Blink's unit tests (2026-12-27)
+
+From the review of that change (#1734); clang 23 accepts or prints what is said here.
+
+- [ ] **C++: a lambda's default argument that names a local type of the function template around it.**  Valid code is refused:
+  `template <class T> int f() { struct L { int q = 6; }; auto g = [](L l = L()) { return l.q; }; return g(); }` says "no
+  matching function for call", and `enum L { a = 3 }; auto g = [](int l = a) { return l; };` "redefinition of enumerator 'a'".
+  The argument is instantiated at the call, without the block's declarations, and makes the type again; clang instantiates it
+  with the lambda-expression, so an ill-formed one that nothing uses is an error there and none here.  Also of a generic
+  lambda and of one in another.
+- [ ] **C++: a constructor a default member initializer calls is instantiated though nothing uses the default.**  With
+  `template <class T> struct Q { int v; Q() : v(sizeof(T)) {} Q(int) : v(sizeof(T)) {} };` and an incomplete `Never`, an unused
+  `Q<Never> a = 1;` is refused, and so is `R r = R();` with such a member in `R`.
+- [ ] **C++: `const N u = (N)&u; int a[u ? 1 : 2];` is refused** (`N` an integer as wide as a pointer).
+- [ ] **C++: `__PRETTY_FUNCTION__` and `source_location` names**: around a lambda `typename Tr<T>::t` and `decltype(T())` are
+  written `int *` and `int`, clang's `typename Tr<int>::t` and `decltype(int())`; `template <> void f(int)` is `f(T)`; an
+  unnamed struct's constructor; the location of the copy a `[=]` makes.
+- [ ] **`-fmerge-all-constants` merges less than clang does**, which no valid program can tell: not a volatile const, a const
+  union, an array of vectors, a class object a reference binds to made from a list (`const P &r = {1, 2};`), a constexpr
+  variable with a constexpr destructor, nor a list of a class whose constexpr constructor makes the elements.  C ignores the
+  option.
+- [ ] **C++: `template <class T> int f(int = no<T>()); sizeof(f<int>())` is accepted** with an ill-formed body of `no<int>`; clang
+  instantiates it, as both do where `f` is no template (`diag/sema2-default-used-unevaluated`).
+- [ ] **C++: `constexpr int f(int); template <class U> class C { friend int f(U); }; C<int> a;` is accepted**; clang refuses the
+  friend without `constexpr` once it is instantiated.
+
 ## Left by Chromium's unit tests (2026-12-26)
 
 From building and running them, and from the review of that change; each was tried against clang 23.
@@ -1642,6 +1668,15 @@ of the two is not weak.  `-c` of a small inline constexpr variable is weak
 external as it should be, so the cause is in how that table is reached.
 Needs a macOS machine.  *Validate:* re-enable the two steps in
 src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
+
+## cold-blocks reads predecessor lists that may not be there (2026-12-27)
+
+- [ ] **[P] `vir/pass/cold-blocks.cpp`: a block that only cold blocks reach is mostly not marked `cold`.**  `reached_from_cold`
+  reads `predecessor_count` and the dominators, and the pass calls neither `cfg_build` nor `dominators_build`: after a pass
+  that changed the function the lists are gone and the count is 0, so the rule does nothing.  With the lists there,
+  `cxx/run/virtual-dataless-bases` at `-O1` for arm64 marks nine blocks cold, not four.  The fix changes the
+  layout of 51 of the 4,541 programs of `cxx/run` and `test/vcc` that compile there.  Validate: a `vir-shape` test of a landing pad's
+  successor marked `cold`; then canon can keep the lists (PLAN-vir-incremental-canon.md, IC1).
 
 ## Volatile copies (review of #1701, 2026-12-26)
 

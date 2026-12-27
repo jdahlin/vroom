@@ -485,6 +485,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " const");
         if (op == vir::Op::Call && (fl & vir::VirInsnFlagCallMusttail))
             vir::print_append(p, " musttail");
+        if (fl & vir::VirInsnFlagCallAllocation)
+            vir::print_append(p, " allocation");
         break;
     case vir::Op::Barrier:
         if (fl < sizeof vir::barrier_kind_names /
@@ -1183,6 +1185,13 @@ void print_function_unit(common::Buffer *b, vir::Target target,
                         .item_first = 0,
                         .line = 0,
                         .column = 0};
+    }
+    if (name->is_constant) {
+        common::buffer_string_append(b, "; constants");
+        for (uint32_t i = 0; i < y.references.size(); i++)
+            if (name->is_constant(name->context, y.references[i]))
+                common::buffer_format_append(b, " %s", u.symbols[i].name);
+        common::buffer_string_append(b, "\n");
     }
     vir::print_unit(b, &u);
     p.buffer = b;

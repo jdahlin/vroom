@@ -586,5 +586,7 @@ void using_attribute_extension(Context &context, SyntaxElement written);
    contain the same specifier." (clang's words) */
 Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
                        ConstexprKind written);
+Checked same_constexpr(Context &context, Location at, Function earlier,
+                       ConstexprKind written);
 
 } // namespace cplusplus::sema2

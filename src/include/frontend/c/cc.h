@@ -714,6 +714,7 @@ struct
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
     int default_visibility, inlines_hidden;
+    int merge_constants; /* C++: -fmerge-all-constants */
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8
 	   -mindirect-branch-cs-prefix; -fpatchable-function-entry=N,M; -fstack-protector (1),

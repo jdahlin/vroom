@@ -155,4 +155,4 @@ in eq,ne,lt,le,gt,ge cmpps
 in mul pmuludq
 in cvt cvtdq2ps
 in cvt64 unpcklpd
-in negate psllq
+in negate xorps

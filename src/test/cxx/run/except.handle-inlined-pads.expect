@@ -1,0 +1,15 @@
+vtest-expect exit=0
+0: cleans 100 145, catches 200 845, handles 100 1345, rethrows 200 845
+1: cleans 11 145, catches 11 845, handles 11 1345, rethrows 11 8945
+2: cleans 22 145, catches 22 845, handles 22 1345, rethrows 22 845
+3: cleans -33 145, catches -33 845, handles 33 1345, rethrows -33 845
+4: cleans -1 145, catches -1 845, handles -1 1345, rethrows -1 845
+shared 0 0: 200 1136
+shared 0 3: 133 1136
+shared 0 1: 11 1136
+shared 1 3: 11 16
+shared 0 2: 23 1136
+shared 2 3: 23 16
+shared 0 3: 133 1136
+shared 0 4: 9 1136
+shared 4 3: 9 16

@@ -34,6 +34,8 @@
  *
  * Four floats that are no bytes of a vector, inserted one after the other, are joined two by two
  * and then as halves (unpcklps twice, movlhps): the SSE2 insert of one float is four instructions.
+ *
+ * One scalar inserted in every lane (_mm_set1_epi32 is a list of four) is its vsplat.
  */
 #include <algorithm>
 #include <array>
@@ -656,6 +658,23 @@ bool floats_gathered(const Follower &follower, uint32_t i,
     return variables && set >= 2;
 }
 
+/* the one scalar that the inserts up to i put in every lane, 0 for none */
+uint32_t inserted_everywhere(const vir::Function *f, uint32_t i)
+{
+    const vir::Insn &last = f->insns[i];
+    if (last.op != vir::Op::Vinsert || vir::type_size(last.type) != 16)
+        return 0;
+    const uint32_t all = (1u << (16 / vir::type_lane_size(last.type))) - 1;
+    uint32_t known = 0;
+    while (f->insns[i].op == vir::Op::Vinsert && f->insns[i].b == last.b) {
+        known |= 1u << f->insns[i].c;
+        if (known == all)
+            return last.b;
+        i = f->insns[i].a;
+    }
+    return 0;
+}
+
 uint32_t floats_join(vir::Editor *ed, const std::array<uint32_t, 4> &lanes,
                      uint32_t at)
 {
@@ -721,7 +740,15 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
         if (!followed && !copy && vir::alias::may_write(in.op))
             follower->base_count = 0;
         bool made = false;
-        if (gathers(*follower, i, followed)) {
+        if (const uint32_t scalar = inserted_everywhere(f, i)) {
+            made = true;
+            if (ed)
+                ed->replace(i, ed->insert(vir::Insn{.op = vir::Op::Vsplat,
+                                                    .type = in.type,
+                                                    .a = ed->resolve(scalar)},
+                                          i));
+            bytes = Follower::itself(i);
+        } else if (gathers(*follower, i, followed)) {
             Shuffle shuffle;
             /* (one with a byte that is not known is its own source) */
             if (is_memory(bytes[0].value))

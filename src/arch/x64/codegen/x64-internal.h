@@ -149,7 +149,7 @@ enum {
     X64OpFxor,   /* r0 = r1 ^ r2 (xorps) */
     X64OpFequal, /* r0 = all ones where r1 == r2 (cond 1: !=, true of a NaN), else 0: cmpss, cmpsd */
     X64OpFsqrt,  /* scalar square root r0 = sqrt(r1) */
-    X64OpFcmp,   /* flags: ucomis r1 ? r2 */
+    X64OpFcmp, /* flags: ucomis r1 ? r2, without r2 the pooled constant `label` */
     X64OpFsetcc, /* r0 = (cond 0: ==, 1: !=) after X64_OP_FCMP/x87 compare, NaN-aware (r11 scratch) */
     X64OpCvti2f, /* xmm r0 = gpr r1: sz float size, sh int size (4, 8) */
     X64OpCvtf2i, /* gpr r0 = xmm r1 truncated: sz int size, sh float size */
@@ -171,7 +171,8 @@ enum {
     X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
     X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
                   X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
-                  a mov r0, r2 in front, then r2 is r0) */
+                  a mov r0, r2 in front, then r2 is r0).  Also X64OpFadd to X64OpFdiv; r1 rip
+                  without a ref: the pooled constant `label` */
     X64OpRmw, /* [r1 + (r3 << sh) + off] = [...] op r2 (X64_REGISTER_NONE: the immediate ref); op by
                  cond: X64OpAdd, X64OpSub, X64OpAnd, X64OpOr or X64OpXor; r3 optional; a read-modify-write of memory */
     X64OpSti, /* [r1 + off (+ ref)] = imm32 (sz 1, 2, 4, or 8 sign-extended): the immediate
@@ -313,6 +314,10 @@ VPRIV bool x64_copy_forward_at(CodegenContext *e, uint32_t k);
 VPRIV bool x64_last_u32(const CodegenContext *e, int r);
 VPRIV void x64_dead(CodegenContext *e);
 VPRIV void x64_zero_idioms(CodegenContext *e);
+VPRIV void x64_loops_align(CodegenContext *e);
+/* the record is x64_loop_alignment: text, but no instruction */
+VPRIV bool x64_record_is_loop_alignment(const CodegenContext *e,
+                                        const Record *i);
 VPRIV void
 x64_dead_budget(CodegenContext *e,
                 uint32_t budget); /* internal bounded-fallback contracts */
@@ -541,6 +546,25 @@ inline int64_t x64_indexed_store_immediate(const Record *r)
     if (u & 0x800000)
         u |= 0xff000000;
     return static_cast<int32_t>(u);
+}
+/* The immediate of X64OpTestm, X64OpCmpm and X64OpRmw: in `reference`; next to a symbol
+   (sym(%rip)), which is there, a signed byte in `shift`, as such an operand has no index */
+constexpr bool x64_memory_immediate_fits(bool symbol, int64_t v)
+{
+    return !symbol || v == static_cast<int8_t>(v);
+}
+inline void x64_memory_immediate_set(Record *r, int32_t v)
+{
+    if (r->registers[1] == Rip)
+        r->shift = static_cast<uint8_t>(v);
+    else
+        r->reference = static_cast<uint32_t>(v);
+}
+inline uint32_t x64_memory_immediate(const Record *r)
+{
+    if (r->registers[1] == Rip)
+        return static_cast<uint32_t>(int32_t{static_cast<int8_t>(r->shift)});
+    return r->reference;
 }
 inline int32_t x64_store_immediate(const Record *r)
 {

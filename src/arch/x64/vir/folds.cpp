@@ -458,8 +458,10 @@ VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
     if (next.op == vir::Op::X86Dot) {
         if (next.flags & vir::VirInsnFlagDotFma)
             return lane != 8;
-        /* (a 256-bit vpdpbusd is the zmm instruction, which would read 64) */
-        return size == 64 && !lane && next.c == v &&
+        /* (vpdpbusd reads its own width; the others of 256 bits are the zmm
+           instruction, which would read 64) */
+        return (size == 64 || (size == 32 && !next.flags)) && !lane &&
+               next.c == v &&
                !(next.flags & (vir::VirInsnFlagDotMaskBlendPs |
                                vir::VirInsnFlagDotMaskBlendD));
     }
@@ -943,9 +945,11 @@ bool reads_low_part(const vir::Function *f, const vir::Insn &in)
     case vir::Op::Lshr:
     case vir::Op::Ashr:
         return in.type == vir::Type::I32;
-    case vir::Op::Store: /* (of a float) */
+    case vir::Op::
+        Store: /* (of a float, or of a number of 32 bits: its flags have the width) */
         return !vir::type_is_vector(f->insns[in.b].type) &&
-               vir::register_class(f->insns[in.b].type);
+               (vir::register_class(f->insns[in.b].type) ||
+                f->insns[in.b].type == vir::Type::I32);
     case vir::Op::Icmp:
         return f->insns[in.a].type == vir::Type::I32;
     default:

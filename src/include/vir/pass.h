@@ -33,6 +33,12 @@ enum class LibraryFunction : uint8_t {
     Strcmp,
     Malloc,
     Memcpy,
+    Memset,
+    Calloc,
+    Free,
+    /* called by a new- or delete-expression (no call of the program's own: C++ [expr.new]/13) */
+    OperatorNew,
+    OperatorDelete,
     Sqrt,
     Sqrtf,
     Fmin,
@@ -40,7 +46,13 @@ enum class LibraryFunction : uint8_t {
     Fmax,
     Fmaxf,
     Fabs,
-    Fabsf
+    Fabsf,
+    Floor,
+    Floorf,
+    Ceil,
+    Ceilf,
+    Trunc,
+    Truncf
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {
@@ -55,6 +67,27 @@ struct MathFunction {
 const vir::MathFunction *math_function_find(const char *name, size_t length);
 bool math_call_fits(const vir::Function *f, const vir::Insn &call,
                     const vir::MathFunction &m);
+/* a function of the C library that rounds a number to an integer (const-calls) */
+struct RoundingFunction {
+    enum class Direction : uint8_t { Down, Up, Zero };
+    const char *name;
+    vir::LibraryFunction function;
+    Direction direction;
+    vir::Type type;
+};
+/* the one named name[0..length), nullptr if none */
+const vir::RoundingFunction *rounding_function_find(const char *name,
+                                                    size_t length);
+/* x rounded to an integer in the direction; every float is a double, and so is its result */
+double number_round(double x, vir::RoundingFunction::Direction direction);
+/* SimplifyHost::library_symbol: there is none */
+inline constexpr uint32_t NO_LIBRARY_SYMBOL = UINT32_MAX;
+/* SimplifyHost::constant_data's answer */
+struct ConstantData {
+    bool is_address;
+    uint32_t reference;
+    int64_t value; /* the number, or what is added to the address */
+};
 struct SimplifyHost {
     const void *host;
     /* the C library function a symaddr callee is (memcmp only when its declaration has the
@@ -82,6 +115,15 @@ struct SimplifyHost {
     bool (*constant_integers)(const void *host, uint32_t reference,
                               uint64_t first, uint64_t count,
                               uint64_t element_size, uint64_t *out);
+    /* what `width` bytes at `offset` of read-only data defined here hold: another symbol's
+       address (*is_address: *reference and the addend in *value) or a number; false: unknown
+       (nullptr: no host) */
+    bool (*constant_data)(const void *host, uint32_t reference, int64_t offset,
+                          uint32_t width, vir::ConstantData *data);
+    /* the symbol to call the C library's memset or memcpy by; NO_LIBRARY_SYMBOL where the
+       compiler may make no such call (-ffreestanding, -fno-builtin, or the function is itself
+       one of them) */
+    uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function);
 };
 
 struct PassContext {
@@ -93,7 +135,7 @@ struct PassContext {
     bool
         checked; /* -fvir-passes=verify or virtest: the pass may check its own invariants */
     bool
-        check_analyses; /* -fvir-passes=analyses: vir_pass_run checks the pass's `keeps` (checked asks for it too) */
+        check_analyses; /* -fvir-passes=analyses: vir::pass_run compares the analyses that an edit or the pass leaves with fresh ones (checked asks for it too) */
     /* vectorize's options (on unless turned off: virtest runs both) */
     bool no_vectorize;            /* -fno-vectorize */
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
@@ -113,7 +155,10 @@ struct PassContext {
     /* whether the symbol of a symaddr (its emitter ref) is storage of its own: defined in this
        unit, not weak, not an alias, so no other symbol names its bytes; NULL: no symbol is */
     bool (*symbol_owns_storage)(const void *data, uint32_t ref);
+    /* its bytes when it is a scalar variable, else 0; NULL: not known */
+    uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
+    bool pointers_wrap; /* -fwrapv: a pointer plus a constant may be anywhere */
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
     /* -fvir-bisect-limit=N (clang's -opt-bisect-limit): a pass that offers items asks bisect_item for each;
@@ -152,7 +197,7 @@ struct PassInfo {
     uint8_t
         needs; /* VIR_VALID_*: the analyses it asks for (it calls the getters itself) */
     uint8_t
-        keeps; /* VIR_VALID_*: still valid after it if they were valid before */
+        keeps; /* VIR_VALID_*: still valid after it if they were valid before (what is checked is what f->valid says) */
     uint8_t flags; /* VIR_PASS_* */
 };
 
@@ -161,8 +206,8 @@ const vir::PassInfo *pass_find(const char *name,
 const vir::PassInfo *pass_list(uint32_t *n);
 
 /* Runs p on f.  Returns whether it changed f.  When ctx->checked or ctx->check_analyses, then
- * after the run every analysis in p->keeps that is still valid in f->valid is computed again and
- * compared with the one the pass left; on a mismatch *err names it (err has n bytes) and f is left as
+ * after the run every analysis still valid in f->valid is computed again and compared with the one
+ * the pass left, and so is what each vir::Editor::finish in it keeps; on a mismatch *err names it (err has n bytes) and f is left as
  * the pass made it.  *err is the empty string otherwise. */
 bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
               char *err, size_t n);
@@ -182,9 +227,12 @@ bool value_removable(const vir::Function *f, uint32_t v);
  * rewrites operands in place.  Uses f->scratch and the context's auxiliary array.  Returns the
  * number of instructions dropped (0 also when canon failed). */
 uint32_t dead_values_remove(vir::Function *f);
-/* in is a division or a remainder by a constant that is not 0: it cannot fail, and may be reused
-   or left out as a pure instruction */
-bool division_is_pure(const vir::Function *f, const vir::Insn &in);
+/* ... as a pass: what those that change operands or parameters left */
+bool dead_values_run(vir::Function *f, vir::PassContext *ctx);
+/* in makes a value and has no effect but to be undefined for some operands (a division, a
+   conversion of a floating-point value to an integer): one whose value a dominating one has, or
+   that nothing uses, may go as a pure instruction may.  It is not one to execute earlier. */
+bool pure_where_defined(const vir::Function *f, const vir::Insn &in);
 
 /* Known bits (known-bits.cpp): out[v] = z | s << 8 for every value of f,
  * where an i32 or i64 value v of width w is below 2^z and the sign extension of its low s bits
@@ -220,7 +268,13 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
+/* the function that rounds which the call is of, nullptr: none of them */
+const vir::RoundingFunction *rounding_call(const vir::Function *f,
+                                           const vir::PassContext *ctx,
+                                           const vir::Insn &call);
+bool const_calls_run(vir::Function *f, vir::PassContext *ctx);
 bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
+bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_bases_run(vir::Function *f, vir::PassContext *ctx);
 bool thread_branches_run(vir::Function *f, vir::PassContext *ctx);
@@ -233,6 +287,16 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
    round before stored takes that value */
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* loops nested in one header get one each (separate-loops.cpp) */
+bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* the first test of a loop in front of it, where a load leaves the loop then (rotate-loops.cpp) */
+bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* block parameters that carry a float's bits carry the float (float-parameters.cpp) */
+bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
+/* shifts and ors that reverse a value's bytes: bswap (byte-swap.cpp) */
+bool byte_swap_run(vir::Function *f, vir::PassContext *ctx);
+/* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */
+bool sink_loop_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
@@ -244,6 +308,10 @@ bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool count_down_run(vir::Function *f, vir::PassContext *ctx);
 /* a value that only one way out of a branch reads, made on that way */
 bool branch_sink_run(vir::Function *f, vir::PassContext *ctx);
+/* an int counter that its loop extends to index with counts in 64 bits (vir/pass/widen-counters.cpp) */
+bool widen_counters_run(vir::Function *f, vir::PassContext *ctx);
+/* what a dominating instruction computed is not computed again (vir/pass/common-values.cpp) */
+bool common_values_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
@@ -274,6 +342,8 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* sqrt, fmin, fmax and fabs of the C library computed in place (vir/pass/math-calls.cpp) */
 bool math_calls_run(vir::Function *f, vir::PassContext *ctx);
+/* memory that is only written and freed is not allocated (vir/pass/unused-allocations.cpp) */
+bool unused_allocations_run(vir::Function *f, vir::PassContext *ctx);
 /* stores side by side of constants or of one value are one store; the second: of private slots
    alone (vir/pass/merge-stores.cpp) */
 bool merge_stores_run(vir::Function *f, vir::PassContext *ctx);
@@ -284,6 +354,12 @@ bool pair_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool wide_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a branch whose two ways do nothing and meet again is a jump (vir/pass/dead-branches.cpp) */
+bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that fills or copies memory is a call of memset or memcpy (vir/pass/fill-loops.cpp) */
+bool joined_loads_run(vir::Function *f, vir::PassContext *ctx);
+bool falling_indexes_run(vir::Function *f, vir::PassContext *ctx);
+bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 /* an extension of which nobody reads the extended bytes is its operand

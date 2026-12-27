@@ -326,7 +326,8 @@ static bool signature_names_enclosing(const Context &context,
 void FriendRules::qualified_friend_template(
     const DeclaratorMeaning &meaning, Scope region,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints, bool definition, bool of_template)
+    const TemplateConstraints &constraints, ConstexprKind constexpr_,
+    bool definition, bool of_template)
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
     Name name = rules.declared_name(meaning);
@@ -374,10 +375,17 @@ void FriendRules::qualified_friend_template(
                        context.location(meaning.id), *matched))
         return;
     EnteredScope in(context, region);
-    if (matched)
-        context.befriend(befriending, *matched);
-    else
+    if (!matched) {
         (void)unmatched_friend(meaning.id, name);
+        return;
+    }
+    /* [dcl.constexpr]/1 */
+    if (auto pattern = matched->pattern())
+        if (Checked same = same_constexpr(context, meaning.id,
+                                          *pattern->as_function(), constexpr_);
+            !same)
+            return;
+    context.befriend(befriending, *matched);
 }
 
 /* [temp.friend]/1: a friend function template: the template of the
@@ -406,7 +414,8 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
                               context.parameter_list(meaning.parameters));
     if (region) {
         qualified_friend_template(meaning, *region, parameters, constraints,
-                                  definition, of_template);
+                                  specifiers.constexpr_.kind, definition,
+                                  of_template);
         return none_value;
     }
     /* [temp.friend]/9: "A friend function template with a constraint that
@@ -477,6 +486,10 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
                               definition);
     if (first)
         pattern.mark_befriended_pattern(context);
+    /* [dcl.constexpr]/1 (a recovery point: a friend all the same) */
+    else
+        (void)same_constexpr(context, meaning.id, pattern,
+                             specifiers.constexpr_.kind);
     /* [ext:gnu_attributes]: what the friend declaration asks of the
        function's symbol, its abi_tag every declaration's */
     if (Checked same = same_abi_tag(context, pattern, meaning.effects.symbol,
@@ -585,6 +598,13 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
         return done;
     }
     context.befriend(made, *earlier);
+    /* [dcl.constexpr]/1 */
+    if (auto before = earlier->pattern())
+        if (Checked same =
+                same_constexpr(context, friend_.where(), *before->as_function(),
+                               pattern.constexpr_kind());
+            !same)
+            return same;
     if (!friend_.is_defined())
         return done;
     /* [basic.def.odr]/1 */

@@ -1,0 +1,37 @@
+; PASSES: canon,unused-allocations
+; CHANGES: no
+; ... memory that is read stays
+vir 1
+target x86_64-linux
+extern @malloc
+extern @free
+sig %m = (int) -> int
+sig %d = (int) -> none
+sig %f = () -> int
+func @f %f {
+b0:
+  v0:i64 = call @malloc %m (16:i64)
+  v1:ptr = i2p v0
+  store.8 v1, 5:i64 align 8
+  v2:i64 = load.8u v1 align 8
+  call @free %d (v1)
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+extern @malloc
+extern @free
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> int
+
+func @f %s2 {
+b0:
+  v0:i64 = call @malloc %s0 (16:i64)
+  v1:ptr = i2p v0
+  store.8 v1, 5:i64 align 8
+  v2:i64 = load.8u v1 align 8
+  call @free %s1 (v1)
+  ret v2
+}

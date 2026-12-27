@@ -1,6 +1,7 @@
 # Incremental canon on VIR
 
-Status: **a proposal** (2026-12-18), steps IC0-IC4.  Nothing is built.
+Status: step IC1 is done (2026-12-27); IC0 and IC2-IC4 are a proposal
+(2026-12-18).
 
 `vir::Editor::finish` ends every structural edit with `canon_dominated`, which
 copies the whole function again.  On V8's `maglev-graph-builder.o` that sweep
@@ -53,19 +54,36 @@ immediate dominator are inputs to the sweep.
 Three changes, in the order they pay.  Each keeps "canonical out" as the
 contract between passes; the change is how `finish` gets there.
 
-### IC1: skip the dominators when no edge changed
+### IC1: skip the dominators when no edge changed (done)
 
-The editor knows whether an edit changed an edge: a block was added or dropped,
-or a terminator's block operands differ.  Most edits (28k of them per TU) are
-instruction rewrites inside blocks.  `Editor` records `cfg_changed` (set by
-`block_add`, by a copy or insert of a terminator whose targets differ from the
-block's old ones, and by `block_restart` of a block whose terminator it does not
-copy back unchanged).  When clear, `finish` keeps `f->valid`'s `Cfg` and `Dom`
-bits, keeps the block order (`keep` in canon is already true when every block
-follows its immediate dominator), and does not call `dominators_build`.
+`Editor` compares the terminator each rebuilt block gets with the one it had
+(`edges_changed`, set by `block_add` too).  When none differs and the dominators
+were valid, `finish` does not call `dominators_build`.  A new constant no longer
+invalidates the analyses.
 
-Expected: part of the 4% (the repeated half is cheap, the rest is real).  Risk
-is a missed edge change; the differential check below finds it.
+An edge changed in place, not through the editor, is the pass's to report
+(`vir::analyses_invalidate`, what `vir.h` always asked for); `finish` used to
+hide a pass that did not.  Two did not: the simplifier's exchange of a branch's
+targets and `thread-branches`' decided branch.  With `-fvir-passes=verify` or
+`=analyses`, and in `virtest`, every `finish` that keeps the dominators compares
+them with fresh ones, and `pass_run` does after every pass.  No separate
+`-fvir-canon-check` was needed.
+
+User-mode instructions (callgrind), `-O2`, x86-64, one thread:
+
+| | before | after | |
+|---|---|---|---|
+| SQLite's amalgamation (3.54.1) | 21,073 M | 20,674 M | -1.9% |
+| `src/vir/pass/vectorize.cpp` (C++) | 6,145 M | 6,067 M | -1.3% |
+
+`finish`'s calls of `dominators_build` were 3.9% and 3.8%, which bounded it.
+
+**Left: the predecessor lists.**  Canon drops them although they still hold when
+every block keeps its number, and the next `cfg_build` makes them again.  Keeping
+them was tried and took the totals to 20,396 M (-3.2%) and 5,991 M (-2.5%).  It
+changed 51 of 4,541 programs at `-O1` on arm64, all through `cold-blocks`, which
+reads the lists without calling `cfg_build` and so depends on what the pass before
+it left (TODO.md).  Do it once that pass asks for them.
 
 ### IC2: canon only from the first dirty block
 
@@ -158,7 +176,7 @@ one byte for byte:
 | Step | Does | Gate |
 |---|---|---|
 | IC0 | Counters in `Editor::finish` kept behind the check option: calls, suffix size, constants inserted, edge changes; the table above becomes a command, not a one-off | numbers reproduce this table |
-| IC1 | `cfg_changed`; skip `dominators_build` and keep the block order when clear | `-fvir-canon-check` clean on vcc, gcc, cxx-run at `-O1..-O3`; instructions on `maglev-graph-builder.o` fall by the share of `dominators_build` that was not a repeat |
+| IC1 | **Done**: skip `dominators_build` when no edge changed; the predecessor lists are left | `-fvir-passes=verify` clean on vcc, gcc, cxx-run; output byte-identical |
 | IC2 | Suffix sweep from `first_dirty`, full sweep when constants are added | the same check; target 4% or more of cycles on `maglev-graph-builder.o`, else stop here |
 | IC3 | Relaxed constant region, if IC2's remaining cost is the constant-inserting calls | SPEC-vir.md 2.3 and 2.4, verifier S1 updated; every `constant_count` user audited |
 | IC4 | Batching, as its own plan | not started |

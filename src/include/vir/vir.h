@@ -223,6 +223,8 @@ enum class Op : uint8_t {
     /* exceptions (SPEC-vir.md 8.8) */
     Invoke = 90, /* a call with two successors: normal, unwind (a terminator) */
     Resume = 91, /* continue unwinding with the exception (a terminator) */
+    Unwind =
+        122, /* a resume that has the selector too, for a function that may be inlined */
     Landingpad =
         92, /* a landing pad's first instruction: multi (exception ptr, selector i32) */
     Ehtypeid = 93, /* the selector of a catch clause's type (i32) */
@@ -356,6 +358,10 @@ enum {
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
     VirInsnFlagCallMusttail = 8, /* lowered as a jump out of the function */
+    /* a new-expression's allocation, whose result is not null, or (with no result) a
+       delete-expression's deallocation: with nothing else between them that needs the memory
+       both may be left out (C++ [expr.new]/13) */
+    VirInsnFlagCallAllocation = 16,
     VirInsnFlagLikely = 1,
     VirInsnFlagUnlikely = 2, /* brif */
     /* br: the back edge of a source loop whose condition is not constant, in a language that
@@ -939,7 +945,14 @@ constexpr bool opcode_is_constant(vir::Op op)
 {
     return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
 }
-bool opcode_is_terminator(vir::Op op);
+inline bool opcode_is_terminator(vir::Op op)
+{
+    return (op >= vir::Op::Br && op <= vir::Op::Trap &&
+            vir::opcode_info(op).name) ||
+           op == vir::Op::Invoke || op == vir::Op::Resume ||
+           op == vir::Op::Unwind || op == vir::Op::Longjmp ||
+           op == vir::Op::Suspend;
+}
 /* call and invoke (8.8): an invoke is a call that ends its block */
 static inline bool op_is_call(vir::Op op)
 {
@@ -1172,6 +1185,32 @@ inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
     return nullptr;
 }
 
+/* fn(word, pos) for each value operand of in, pos as OperandIterator::pos, in the iterator's order: the same walk without its state,
+   for what reads every instruction of a function */
+template <typename Fn>
+inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
+{
+    if (in->op < vir::Op::TargetFirst) {
+        const uint8_t mask =
+            vir::operand_field_masks[std::to_underlying(in->op)];
+
+        if (mask & vir::OperandFieldsOnly) {
+            if (mask & 1u)
+                fn(in->a, 0u);
+            if (mask & 2u)
+                fn(in->b, 1u);
+            if (mask & 4u)
+                fn(in->c, 2u);
+            return;
+        }
+    }
+    vir::OperandIterator it = {};
+
+    vir::operand_iterator_init_lists(&it, f, in, false);
+    while (uint32_t *word = vir::operand_iterator_next(&it))
+        fn(*word, it.pos);
+}
+
 /* ---- units: the text form's world (2.5) ---- */
 enum class SymbolKind : uint8_t {
     Extern,
@@ -1246,11 +1285,15 @@ bool parse(vir::Unit *u, const char *src, size_t n,
 /* f as a unit of its own that virtest parses: the symbol references it uses become `extern`s (f's
    own its `func`) named by `name` (writes at most n bytes to buffer), its signatures `sig`s */
 struct UnitNamer {
-    void *context;
-    void (*symbol)(void *context, uint32_t reference, char *buffer, size_t n);
+    void *context = nullptr;
+    void (*symbol)(void *context, uint32_t reference, char *buffer,
+                   size_t n) = nullptr;
     /* the asm template of id (strings that live while printing; arrays from Unit::memory) */
     void (*asm_template)(void *context, uint32_t id, vir::Unit *u,
-                         vir::UnitAsm *out);
+                         vir::UnitAsm *out) = nullptr;
+    /* a `; constants NAME...` line in front of the unit names the references this accepts, objects whose
+       data never change and which the unit does not hold (null: no line) */
+    bool (*is_constant)(void *context, uint32_t reference) = nullptr;
 };
 void print_function_unit(common::Buffer *b, vir::Target target,
                          const vir::Function *f, const vir::UnitNamer *name);

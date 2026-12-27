@@ -97,6 +97,12 @@ static const char *constexpr_spelling(ConstexprKind kind)
 Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
                        ConstexprKind written)
 {
+    return same_constexpr(context, context.location(id), earlier, written);
+}
+
+Checked same_constexpr(Context &context, Location at, Function earlier,
+                       ConstexprKind written)
+{
     ConstexprKind before = earlier.constexpr_kind();
     /* (a defaulted default constructor, by what it calls:
        [dcl.fct.def.default]/3) */
@@ -108,7 +114,7 @@ Checked same_constexpr(Context &context, SyntaxElement id, Function earlier,
     if (before == written)
         return done;
     Failed failed = context.ill_formed(
-        id, "dcl.constexpr", "{} declaration of '{}' follows {} declaration",
+        at, "dcl.constexpr", "{} declaration of '{}' follows {} declaration",
         constexpr_spelling(written), Declaration(earlier),
         constexpr_spelling(before));
     context.note(earlier.where(), "previous declaration is here");

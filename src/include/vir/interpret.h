@@ -56,6 +56,9 @@ struct RunOptions {
        slots otherwise run in the same memory with the same numbers.  Distinct numbers. */
     const uint32_t *symbol_numbers = nullptr;
     const uint32_t *slot_numbers = nullptr;
+    /* by a symbol's index in the unit: its data never change and the compiler knows them (null: none
+       does), which the unit does not hold (RunReport::literal) */
+    const bool *constant_symbols = nullptr;
     /* an access through a pointer the function visibly makes from a slot's address, landing outside every
        slot, is UB.  Off: it is an access to outside memory, as through a pointer whose origin does not
        show (one kept in a slot), so that a pass that makes the origin visible changes nothing */
@@ -82,8 +85,8 @@ struct RunReport {
     /* the run read or wrote where the interpreter puts slots, but in none of f's: a slot's address and
        an offset read from memory, say, which is undefined (6.2) */
     bool past_slots;
-    /* the run read bytes of a string literal (a symbol `.L.str...`), which the unit does not hold: the
-       compiler knows them and may fold the load */
+    /* the run read bytes of a string literal (a symbol `.L.str...`) or of a constant symbol, which the
+       unit does not hold: the compiler knows them and may fold the load */
     bool literal;
     /* the run read bytes of a symbol: the unit does not hold a constant's, which the compiler
        knows and a pass may have asked it for (vir::SimplifyHost::constant_integers) */

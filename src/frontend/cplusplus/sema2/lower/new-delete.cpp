@@ -139,6 +139,8 @@ void Lowering::deallocate(const Deallocation &d, FunctionBuilder &b)
         given.append(*d.size);
     if (d.usual.aligned)
         given.append(word(d.alignment, b));
+    if (d.function.is_replaceable_allocation())
+        b.allocation_next();
     (void)call_with(d.function, given, b);
 }
 
@@ -188,6 +190,8 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
             deallocation_arguments.append(value);
     }
     hand_over(mark);
+    if (e.new_form().replaceable && !e.new_form().may_be_null)
+        b.allocation_next();
     return call_with(f, given, b);
 }
 

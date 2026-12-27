@@ -210,7 +210,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "{BOTTOM_END}",
      .pools = {"1|2|3", "mul $a, $b|sdiv $a, 3|udiv $a, $b|add $a, $b nsw|"
                         "shl $a, $b|sub $b, $a"},
-     .rewritten = {12},
+     .rewritten = {18},
      .pass = "hoist-loop-values"},
     {.name = "hoist-value-top",
      .body = "{TOP}"
@@ -218,7 +218,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "{TOP_END}",
      .pools = {"0|1|3", "mul $a, $b|sdiv $a, 3|udiv $a, $b|"
                         "mul $a, $b nsw|add $a, $b nsw"},
-     .rewritten = {9},
+     .rewritten = {13},
      .pass = "hoist-loop-values"},
     {.name = "hoist-constant",
      .body = "{TOP}"

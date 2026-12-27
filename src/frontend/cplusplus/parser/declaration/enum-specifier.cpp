@@ -36,6 +36,13 @@ void enum_key(Parser &p, bool *scoped)
         p.finish_node(SyntaxKind::EnumKey, mark, first);
 }
 
+/* what a nested-name-specifier in an enum-head-name says is defined: the
+   member `name` of the class or namespace `of` (name 0: not known) */
+struct EnumMember {
+    ScopeIndex of;
+    uint32_t name = 0;
+};
+
 /*
  *     enum-head-name:
  *         nested-name-specifier_opt identifier
@@ -43,7 +50,8 @@ void enum_key(Parser &p, bool *scoped)
  * An identifier alone passes through.  *name is the identifier when there
  * is no nested-name-specifier.  Nothing when there is no identifier.
  */
-NodeIndex enum_head_name(Parser &p, uint32_t *name, bool *qualified)
+NodeIndex enum_head_name(Parser &p, uint32_t *name, bool *qualified,
+                         EnumMember &member)
 {
     size_t mark = p.begin_node();
     TokenIndex first = p.position;
@@ -75,6 +83,8 @@ NodeIndex enum_head_name(Parser &p, uint32_t *name, bool *qualified)
         return {};
     }
     *qualified = true;
+    if (known)
+        member = {.of = scope, .name = identifier};
     return p.finish_node(SyntaxKind::EnumHeadName, mark, first);
 }
 
@@ -182,7 +192,8 @@ NodeIndex Parser::opaque_enum_declaration()
     TokenIndex name_first = position;
     uint32_t name = 0;
     bool qualified = false;
-    enum_head_name(*this, &name, &qualified);
+    EnumMember member;
+    enum_head_name(*this, &name, &qualified, member);
     if (failed())
         return {};
     if (qualified && !explicit_declaration)
@@ -209,8 +220,15 @@ NodeIndex Parser::opaque_enum_declaration()
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the opaque-enum-declaration", "dcl.enum");
     /* [dcl.enum]/3: a redeclaration; the definition's enumerators stay */
-    if (name && !names.declares_here(name))
-        names.declare(name, NameKind::TypeName);
+    if (name && !names.declares_here(name)) {
+        /* (its region, empty until an enum-specifier defines it: an alias
+           made before that finds the enumerators; [temp.dep.type]: a class
+           template's is dependent, its enumerators not known yet) */
+        ScopeIndex region = names.enter(ScopeKind::Enumeration);
+        names.leave();
+        names.declare(name, NameKind::TypeName, region,
+                      names.within_class_template_member());
+    }
     return finish_node(SyntaxKind::OpaqueEnumDeclaration, mark, first);
 }
 
@@ -250,8 +268,9 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return {};
     uint32_t name = 0;
     bool qualified = false;
+    EnumMember member;
     TokenIndex name_first = position;
-    enum_head_name(*this, &name, &qualified);
+    enum_head_name(*this, &name, &qualified, member);
     if (failed())
         return {};
     bool has_name = position > name_first;
@@ -297,8 +316,12 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
     /* [basic.scope.enum]/1: the enumerators' region */
     ScopeIndex region = names.enter(ScopeKind::Enumeration);
     names.leave();
-    if (name)
+    if (name) {
+        names.define_type(names.declaring_scope(), name, region);
         names.declare(name, NameKind::TypeName, region);
+    } else if (member.name) {
+        names.define_type(member.of, member.name, region);
+    }
     add_token(); /* { */
     enumerator_list(scoped, region);
     if (failed())

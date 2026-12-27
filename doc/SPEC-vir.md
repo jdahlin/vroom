@@ -522,7 +522,7 @@ the lowering spreads back to the lanes).  `x86` with a scalar `i32` result
 and two `i64x8` operands is a dword compare's mask bits.  `x86` may also
 have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
-(`i64x8`, AVX-512 VNNI) is `vpdpbusd`: each dword of `a` plus the four
+(`i64x8`, AVX-512 VNNI; `i64x4`, that with VL or AVX-VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
 Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
 `c`, one after the other, that the low 5 bits of `a`'s name.
@@ -709,6 +709,7 @@ personality routine in `personality` and may use:
 |---|---|---|---|---|---|
 | 90 | `invoke` | v:ptr callee | sig | @x | A terminator: a `call` (section 9's values and flags) with two successors.  `extra[c]` = n, the n values, then the normal block and the unwind block.  Text: `invoke CALLEE %sig (VALUES) -> bN unwind bM [FLAGS]` |
 | 91 | `resume` | v:ptr | - | - | A terminator: continue unwinding with the exception (`_Unwind_Resume`) |
+| 122 | `unwind` | v:ptr | v:i32 | - | A terminator: `resume` with the landing pad's selector as `b`, in a function that may be inlined: its copy at an `invoke` branches to what is behind the caller's landing pad with the two.  No lowering has it: a function that is compiled itself has `resume` in its place (`vir::unwinds_resume`) |
 | 92 | `landingpad` | @x clauses | - | - | `multi`: `proj 0` the exception's address (`ptr`), `proj 1` the selector (`i32`).  `extra[a]` = flags (bit 0: cleanup), the clause count, then per clause the caught type's symbol + 1, or 0 for catch-all, or a filter: `LANDINGPAD_FILTER` (bit 31) with its type count, then each type's symbol + 1 (the clause count counts words; selector negative when the filter matched no type).  Text: `landingpad [cleanup] [catch @T \| catchall \| filter(@T...)]...` |
 | 93 | `ehtypeid` | @sym | - | - | `i32`: the selector a landing pad has when the clause catching `@sym` matched |
 
@@ -889,11 +890,15 @@ instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
 operand   = VALUE | const [ ":" TYPE ] .
 const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
-          | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
+          | "noreturn" | "pure" | "const" | "musttail" | "allocation" | "likely" | "unlikely" | "finite" .
 ```
 
 `short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
 rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
+
+A `call` or `invoke` marked `allocation` is a new-expression's (with a result, which is not null) or a
+delete-expression's (without one). Unlike a call the program writes itself, the pair may be left out
+when nothing else needs the memory (C++ [expr.new]/13).
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing
 after it in its block runs. Its arguments are in registers and none points into the frame; a lowering

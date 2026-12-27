@@ -466,6 +466,34 @@ static uint32_t splat_place(X64LoweringContext *x64, uint64_t pattern,
     return vector_pool_index(x64, splat_constant(pattern));
 }
 
+/* d = a with the sign of each lane turned (or cleared), by a mask in the constant pool; false: it
+   has no room, or -O0, whose constants are made where they are read */
+VPRIV bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int a)
+{
+    const bool negates = i->op == vir::Op::Fneg;
+    uint64_t signs = 0x8000000080000000;
+    const char *name = "andps";
+
+    if (vir::type_element(i->type) == vir::Type::F64)
+        signs = 0x8000000000000000;
+    if (!context->context->unit->options->opt || vir::type_size(i->type) > 16)
+        return false;
+    if (negates)
+        name = "xorps";
+    else
+        signs = ~signs;
+    X64LoweringContext *x64 = context->context->x64_context;
+    const uint32_t place = splat_place(x64, signs, 16);
+    if (place >= x64->vector_pool.size())
+        return false;
+    std::array<char, 48> memory = {};
+    snprintf(memory.data(), memory.size(), ".LCPV%u_%u(%%rip)",
+             context->context->walk_state->function_symbol, place);
+    x64_vir_simd_memory_emit(context, name, d, a, memory.data());
+    return true;
+}
+
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d)
 {

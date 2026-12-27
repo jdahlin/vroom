@@ -1,0 +1,52 @@
+_Z12instantiatedILi13EEPKiv weak comdat
+_Z3owniPKii global
+_Z4keptI11ConstructedEPKT_S3_ weak comdat
+_Z4keptI4PairEPKT_S3_ weak comdat
+_Z4keptI5EmptyEPKT_S3_ weak comdat
+_Z4keptI7EmptiesEPKT_S3_ weak comdat
+_Z4keptI9DestroyedEPKT_S3_ weak comdat
+_Z4keptIiEPKT_S2_ weak comdat
+_Z4pairv global
+_Z5emptyv global
+_Z6resultb global
+_Z7emptiediPK7Empties global
+_Z7numbersv global
+_Z7writteniPK4Pair global
+_Z8capturedv global
+_Z8constantv global
+_Z8destroysv global
+_Z9make_casev global
+_Z9overwritev global
+_Z9suspendedi global
+_Z9suspendedi.destroy local
+_Z9suspendedi.resume local
+_Z9temporaryv global
+_ZN4Task12promise_type12return_valueEi weak comdat
+_ZN4Task12promise_type13final_suspendEv weak comdat
+_ZN4Task12promise_type15initial_suspendEv weak comdat
+_ZN4Task12promise_type17get_return_objectEv weak comdat
+_ZN4Task12promise_typeC2Ev weak comdat
+_ZN5TwiceC2Ev weak comdat
+_ZN7DerivedC1Ev weak comdat
+_ZN9DestroyedD2Ev weak comdat
+_ZNKSt13suspend_never11await_readyEv weak comdat
+_ZNKSt13suspend_never12await_resumeEv weak comdat
+_ZNKSt13suspend_never13await_suspendESt16coroutine_handleIvE weak comdat
+_ZNKSt14suspend_always11await_readyEv weak comdat
+_ZNKSt14suspend_always12await_resumeEv weak comdat
+_ZNKSt14suspend_always13await_suspendESt16coroutine_handleIvE weak comdat
+_ZNKSt16coroutine_handleIN4Task12promise_typeEE7promiseEv weak comdat
+_ZNKSt16coroutine_handleIvE6resumeEv weak comdat
+_ZNKSt16coroutine_handleIvE7destroyEv weak comdat
+_ZNKSt16initializer_listIPKcE4sizeEv weak comdat
+_ZNKSt16initializer_listIPKcE5beginEv weak comdat
+_ZNSt16coroutine_handleIN4Task12promise_typeEE12from_addressEPv weak comdat
+_ZNSt16coroutine_handleIN4Task12promise_typeEE12from_promiseERS1_ weak comdat
+_ZNSt16coroutine_handleIN4Task12promise_typeEEC2Ev weak comdat
+_ZNSt16coroutine_handleIvEC2Ev weak comdat
+_ZTT7Derived weak comdat
+_ZTV7Derived weak comdat
+_ZZ8capturedvENK3$_0clEi local
+_ZZ8capturedvENK3$_1clEi local
+destroyed global
+main global

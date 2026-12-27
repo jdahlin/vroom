@@ -42,13 +42,15 @@ static void codegen_data_store(CodegenContext *e, uint64_t off, uint64_t v,
         static_cast<uint8_t *>(static_cast<void *>(e->data.p)) + off, v, n);
     if (n && off < e->relocation_end) [[unlikely]]
         for (uint32_t j = 0; j < e->relocation_count;
-             j++) /* overwritten: the relocation goes */
+             j++) { /* overwritten: the relocation goes */
+            uint64_t end = e->relocations[j].offset + 8;
+
+            if (e->relocations[j].size_bytes)
+                end = e->relocations[j].offset + e->relocations[j].size_bytes;
             if (e->relocations[j].offset < off + static_cast<uint64_t>(n) &&
-                off < e->relocations[j].offset +
-                          (e->relocations[j].size_bytes
-                               ? e->relocations[j].size_bytes
-                               : 8))
+                off < end)
                 e->relocations[j].sequence = UINT32_MAX;
+        }
 }
 
 static void codegen_data_bits_or(CodegenContext *e, uint64_t off, uint8_t bits)
@@ -146,9 +148,11 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                         uint64_t at = off + k / 8;
                         unsigned m = 1u << (k % 8);
                         codegen_data_bits_or(e, at, 0);
-                        e->data.p[at] = static_cast<char>(
-                            (static_cast<unsigned>(e->data.p[at]) & ~m) |
-                            (cv.i ? m : 0));
+                        unsigned bits =
+                            static_cast<unsigned>(e->data.p[at]) & ~m;
+                        if (cv.i)
+                            bits |= m;
+                        e->data.p[at] = static_cast<char>(bits);
                     }
                 }
                 return;
@@ -463,7 +467,7 @@ static void codegen_data_item_append(CodegenContext *e, uint64_t size,
         while (nrel < e->relocation_count && e->relocations[nrel].offset < size)
             nrel++;
         *dh = VCC_LITERAL(CodegenDataHeader, .size = size,
-                          .count = e->data.n < size ? e->data.n : size,
+                          .count = std::min(uint64_t{e->data.n}, size),
                           .relocation_count = nrel);
         memcpy(codegen_item_room_need(e, nrel * sizeof(CodegenItemRelocation)),
                e->relocations, nrel * sizeof(CodegenItemRelocation));
@@ -550,9 +554,10 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
                     selected_2 = e->data.n - o;
                 }
                 memcpy(&w, d + o, selected_2);
-                common::vtext_string_append(
-                    b, CODEGEN_IS_X64(e->compile_context) ? "\t.quad\t"
-                                                          : "\t.xword\t");
+                if (CODEGEN_IS_X64(e->compile_context))
+                    common::vtext_string_append(b, "\t.quad\t");
+                else
+                    common::vtext_string_append(b, "\t.xword\t");
                 common::vtext_hex_prefixed_append(b, w);
                 common::vtext_char_append(b, '\n');
                 o += 8;
@@ -572,7 +577,7 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
     }
 }
 
-static bool codegen_type_is_all_const(cc::Unit *c, cc::AstQualifiedType t)
+VPRIV bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t)
 {
     if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst)
         return true;

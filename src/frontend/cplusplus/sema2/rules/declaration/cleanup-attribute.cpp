@@ -21,14 +21,14 @@ namespace
 
 /* [impl.clang]: what clang passes `pointer` to: the conversions of C's
    assignment, qualifiers dropped silently */
-bool takes(Type parameter, Type variable)
+bool takes(Context &context, Type parameter, Type variable)
 {
     auto pointer = parameter.as_pointer();
     if (!pointer)
         return false;
     Type pointee = pointer->pointee();
     return pointee.is_void() || variable.is_void() ||
-           pointee.unqualified() == variable.unqualified();
+           context.unqualified(pointee) == context.unqualified(variable);
 }
 
 } // namespace
@@ -126,7 +126,7 @@ Checked CleanupRules::cleanup_compatible(Variable variable, Function f,
     if (parameter == Type::fundamental(FundamentalType::Bool))
         return context.not_yet(at, "ext:gnu_attributes",
                                "a cleanup function taking a bool");
-    if (takes(parameter, type))
+    if (takes(context, parameter, type))
         return done;
     return context.ill_formed(at, "ext:gnu_attributes",
                               "'cleanup' function '{}' parameter has type '{}' "

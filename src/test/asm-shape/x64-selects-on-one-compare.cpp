@@ -14,17 +14,15 @@
  * WITHOUT: kept: test\w*
  */
 extern "C" {
-unsigned search(const float *a, unsigned n, float key)
+/* (one step: in the loop of a search each load waits for the choice before, and it is a branch) */
+unsigned search(const float *a, unsigned low, unsigned high, float key)
 {
-    unsigned low = 0, high = n;
-    while (low < high) {
-        const unsigned middle = (low + high) >> 1;
-        if (a[middle] < key)
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    return low;
+    const unsigned middle = (low + high) >> 1;
+    if (a[middle] < key)
+        low = middle + 1;
+    else
+        high = middle;
+    return low ^ high;
 }
 long kept(long x, long y, long *o, long p, long q, long r)
 {
