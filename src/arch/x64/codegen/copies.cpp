@@ -318,10 +318,10 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     } else if ((load->shift != X64LoadDiesAtReader &&
                 load->shift != X64LoadReloads &&
                 load->shift != X64LoadReloadDies) ||
-               (r >= Xmm0 && !xmm) || r == R11 || load->reference ||
-               load->condition ||
+               (r >= Xmm0 && !xmm) || r == R11 || load->condition ||
                (load->registers[1] != X64RegisterFrame &&
-                load->registers[1] >= 16) ||
+                load->registers[1] != Rip && load->registers[1] >= 16) ||
+               (load->reference && load->registers[1] != Rip) ||
                (load->size != 4 && load->size != 8)) {
         return false;
     }
@@ -443,15 +443,18 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                     return false;
                 constant = static_cast<uint32_t>(reader->immediate);
             }
+            if (!x64_memory_immediate_fits(load->registers[1] == Rip,
+                                           static_cast<int32_t>(constant)))
+                return false;
             if (!load_operand_dead_after(e, j, bit, false, dies))
                 return false;
             *reader = *load;
             reader->opcode = X64OpCmpm;
             reader->registers[0] = reader->registers[2] = reader->registers[3] =
                 X64RegisterNone;
-            reader->reference = constant;
             reader->condition = 0;
             reader->shift = 0;
+            x64_memory_immediate_set(reader, static_cast<int32_t>(constant));
             return true;
         }
         if (!load_operand_reader(reader, r, load->size, &other))

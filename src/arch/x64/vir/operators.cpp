@@ -1011,14 +1011,27 @@ bool operand_is_carried(const Operators &operators, uint32_t q, uint32_t t)
     return true;
 }
 
+/* what q computes is stored where load came from: a sum in memory, which hoist-loop-loads may make
+   one that the loop carries */
+bool goes_back_to(const vir::Function *f, uint32_t q, uint32_t load)
+{
+    const vir::Block &here = f->blocks[block_of(f, q)];
+
+    for (uint32_t v = q + 1; v < here.first + here.insn_count; v++)
+        if (f->insns[v].op == vir::Op::Store && f->insns[v].b == q)
+            return f->insns[v].a == f->insns[load].a;
+    return false;
+}
+
 } // namespace
 
 /* a scalar floating-point add or multiply whose second operand dies here and whose first lives
    on (a hoisted constant): the operands trade places, so the tied first operand is the one that
    dies and no copy is needed (x86's two-address form overwrites it).  A load stays second: it
-   folds into the instruction as its memory operand.  A sum that a loop carries is first,
-   also when the loop's exit reads it too: the new one is then in the register the next round
-   reads. */
+   folds into the instruction as its memory operand, and one that is first goes second: the
+   result would else have the load's register, and the other operand a copy there.  A sum that a
+   loop carries is first, also when the loop's exit reads it too: the new one is then in the
+   register the next round reads. */
 bool commutative_swap(Operators &operators, uint32_t q)
 {
     vir::Insn &in = operators.f->insns[q];
@@ -1029,6 +1042,13 @@ bool commutative_swap(Operators &operators, uint32_t q)
     if (operand_is_carried(operators, q, in.a))
         return false;
     if (operand_is_carried(operators, q, in.b)) {
+        std::swap(in.a, in.b);
+        return true;
+    }
+    const vir::Function *f = operators.f;
+    if (f->insns[in.a].op == vir::Op::Load && operators.uses[in.a] == 1 &&
+        f->insns[in.b].op != vir::Op::Load &&
+        block_of(f, in.a) == block_of(f, q) && !goes_back_to(f, q, in.a)) {
         std::swap(in.a, in.b);
         return true;
     }

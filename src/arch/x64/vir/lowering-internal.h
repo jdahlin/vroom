@@ -149,6 +149,7 @@ struct X64VirContext {
     uint8_t memory_shift, scaled_shift;
     bool memory_is_indexed;
     int64_t memory_offset;
+    uint32_t memory_reference; /* the symbol, with memory_base Rip */
     /* the lshr by 8 made a movzbl of a high byte register (%ah, ...): its and moves it */
     uint32_t high_byte_value;
     uint32_t big_endian_value;
@@ -202,6 +203,8 @@ VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
    a broadcast from the function's constant pool */
 VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
                                      const vir::Insn *i);
+VPRIV bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
+                              int a);
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
                                         const vir::Insn *i, int d);
 /* a vshuffle: the one or two instructions of its form (vir/byte-shuffle.h) */

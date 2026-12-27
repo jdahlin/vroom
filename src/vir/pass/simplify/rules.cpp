@@ -1934,6 +1934,37 @@ static void zero_lanes_simplify(State *state, const vir::Insn &in, uint32_t *r)
     }
 }
 
+/* a floating-point value whose sign bit is masked off as an integer is its magnitude, as
+   __builtin_fabs is built: the target then keeps it in its register */
+static bool magnitude_simplify(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    int64_t mask = 0;
+
+    if (in.op != vir::Op::Bitcast ||
+        (in.type != vir::Type::F64 && in.type != vir::Type::F32))
+        return false;
+    const vir::Insn &masked = f->insns[in.a];
+    if (masked.op != vir::Op::And || state->use_counts[in.a] != 1 ||
+        !value_integer_constant(state, masked.b, &mask))
+        return false;
+    const vir::Insn &bits = f->insns[masked.a];
+    if (bits.op != vir::Op::Bitcast || f->insns[bits.a].type != in.type)
+        return false;
+    if (in.type == vir::Type::F64) {
+        if (mask != INT64_MAX)
+            return false;
+    } else if (static_cast<uint32_t>(mask) != INT32_MAX) {
+        return false;
+    }
+    const uint32_t x = bits.a;
+    use_count_decrement(state, in.a);
+    use_count_increment(state, x);
+    f->insns[q] = vir::Insn{.op = vir::Op::Fabs, .type = in.type, .a = x};
+    return true;
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *state, uint32_t q, uint32_t *r)
 {
@@ -2002,7 +2033,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Bitcast:
     case vir::Op::Vextract:
     case vir::Op::Vinsert:
-        rewritten = lanes_simplify(state, q, r);
+        rewritten = magnitude_simplify(state, q) || lanes_simplify(state, q, r);
         break;
     case vir::Op::X86:
         rewritten = mask_choice_simplify(state, q, r);

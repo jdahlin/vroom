@@ -1416,9 +1416,11 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             } else {
                 if (i->registers[2] == X64RegisterNone)
                     x64_immediate_append(
-                        b, sz == 1   ? static_cast<uint8_t>(i->reference)
-                           : sz == 2 ? static_cast<uint16_t>(i->reference)
-                                     : static_cast<int32_t>(i->reference));
+                        b, sz == 1
+                               ? static_cast<uint8_t>(x64_memory_immediate(i))
+                           : sz == 2
+                               ? static_cast<uint16_t>(x64_memory_immediate(i))
+                               : static_cast<int32_t>(x64_memory_immediate(i)));
                 else
                     x64_register_name_append(b, i->registers[2], sz);
                 common::vtext_string_append(b, ", ");
@@ -1472,11 +1474,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_mnemonic_append(b, name, sz);
             if (i->registers[2] == X64RegisterNone) {
                 if (sz == 1)
-                    x64_immediate_append(b, static_cast<int8_t>(i->reference));
+                    x64_immediate_append(
+                        b, static_cast<int8_t>(x64_memory_immediate(i)));
                 else if (sz == 2)
-                    x64_immediate_append(b, static_cast<int16_t>(i->reference));
+                    x64_immediate_append(
+                        b, static_cast<int16_t>(x64_memory_immediate(i)));
                 else
-                    x64_immediate_append(b, static_cast<int32_t>(i->reference));
+                    x64_immediate_append(
+                        b, static_cast<int32_t>(x64_memory_immediate(i)));
             } else {
                 x64_register_name_append(b, i->registers[2], sz);
             }
@@ -1489,12 +1494,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 int64_t selected_8 = 0;
                 if (sz == 1) {
                     selected_8 = static_cast<int64_t>(
-                        static_cast<uint8_t>(i->reference));
+                        static_cast<uint8_t>(x64_memory_immediate(i)));
                 } else if (sz == 2) {
                     selected_8 = static_cast<int64_t>(
-                        static_cast<uint16_t>(i->reference));
+                        static_cast<uint16_t>(x64_memory_immediate(i)));
                 } else {
-                    selected_8 = static_cast<int32_t>(i->reference);
+                    selected_8 = static_cast<int32_t>(x64_memory_immediate(i));
                 }
                 x64_immediate_append(b, selected_8);
                 common::vtext_string_append(b, ", ");

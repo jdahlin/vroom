@@ -542,6 +542,25 @@ inline int64_t x64_indexed_store_immediate(const Record *r)
         u |= 0xff000000;
     return static_cast<int32_t>(u);
 }
+/* The immediate of X64OpTestm, X64OpCmpm and X64OpRmw: in `reference`; next to a symbol
+   (sym(%rip)), which is there, a signed byte in `shift`, as such an operand has no index */
+constexpr bool x64_memory_immediate_fits(bool symbol, int64_t v)
+{
+    return !symbol || v == static_cast<int8_t>(v);
+}
+inline void x64_memory_immediate_set(Record *r, int32_t v)
+{
+    if (r->registers[1] == Rip)
+        r->shift = static_cast<uint8_t>(v);
+    else
+        r->reference = static_cast<uint32_t>(v);
+}
+inline uint32_t x64_memory_immediate(const Record *r)
+{
+    if (r->registers[1] == Rip)
+        return static_cast<uint32_t>(int32_t{static_cast<int8_t>(r->shift)});
+    return r->reference;
+}
 inline int32_t x64_store_immediate(const Record *r)
 {
     uint32_t u = r->registers[2] | static_cast<uint32_t>(r->registers[3]) << 8 |
