@@ -392,6 +392,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("tail-recursion", 14)},
+    /* the way out that is left passes the constant that joined the call's result (Shootout/fib2) */
+    {.name = "trivial-recursion",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)},
     /* a slot whose address was kept in one of the slots that are values now has got free: what a
        lambda captures by reference is known through the closure alone, and that was a slot */
     {.name = "merge-slot-stores-freed",
@@ -733,6 +738,36 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)},
+    /* branches on the variable that only wait for a value now (`if (j == 1) j = 2; else j = 3;`
+       of a global: Misc/whetstone) */
+    {.name = "if-conversion-sunk",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("if-conversion", 13)},
+    {.name = "simplify-sunk",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
+    /* variables that keep their first value (vir/pass/steady-parameters.cpp), and what is then
+       constant */
+    {.name = "steady-parameters",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("steady-parameters", 17)},
+    {.name = "simplify-steady",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
+    /* a loop whose work was hoisted in front of it or put behind it whole */
+    {.name = "delete-loops-hoisted",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("delete-loops", 12)},
+    {.name = "simplify-hoisted",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* one vector from in front of a loop stored twice side by side is a store of 32 bytes, with
        AVX (vir/pass/wide-stores.cpp) */
     {.name = "wide-stores",

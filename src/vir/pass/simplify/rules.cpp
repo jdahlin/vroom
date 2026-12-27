@@ -9,6 +9,8 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "../../float-constants.h"
+#include "../integer-fold.h"
+#include "../nonnegative.h"
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -409,6 +411,54 @@ static bool float_sign_narrow(State *state, uint32_t q)
     return true;
 }
 
+/* -x + y and y + -x are y - x, y - -x is y + x: the same number, rounded alike, without the sign's
+   exclusive or, whose mask x86-64 has in memory (Misc/whetstone) */
+static bool float_negated_operand(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    vir::Insn in = f->insns[q];
+    vir::Op without = vir::Op::Fsub;
+
+    if (in.op == vir::Op::Fsub)
+        without = vir::Op::Fadd;
+    else if (in.op != vir::Op::Fadd)
+        return false;
+    uint32_t negated = state->resolve(in.b);
+    if (in.op == vir::Op::Fadd && f->insns[negated].op != vir::Op::Fneg) {
+        std::swap(in.a, in.b);
+        negated = state->resolve(in.b);
+    }
+    if (f->insns[negated].op != vir::Op::Fneg)
+        return false;
+    const uint32_t plain = state->resolve(f->insns[negated].a);
+    use_count_decrement(state, in.b);
+    use_count_increment(state, plain);
+    in.op = without;
+    in.b = plain;
+    f->insns[q] = in;
+    return true;
+}
+
+/* x * 1, 1 * x, x / 1 and x - 0 are x, whatever x is, as clang has it (x + 0 is not: -0) */
+static void float_identity_find(State *state, const vir::Insn &in, uint32_t *r)
+{
+    double k = 0;
+
+    if (in.op == vir::Op::Fmul && vir::float_constant(state->f, in.a, &k) &&
+        k == 1) {
+        *r = in.b;
+        return;
+    }
+    if (!vir::float_constant(state->f, in.b, &k))
+        return;
+    double identity = 1;
+    if (in.op == vir::Op::Fsub)
+        identity = 0;
+    if (in.op != vir::Op::Fadd &&
+        std::bit_cast<uint64_t>(k) == std::bit_cast<uint64_t>(identity))
+        *r = in.a;
+}
+
 /* q, a division by a power of two, is the product by its reciprocal, which is exact: the same
    number, rounded and flagged alike, for a fraction of the time.  Not where either is subnormal */
 static bool float_reciprocal_make(State *state, uint32_t q)
@@ -786,59 +836,6 @@ bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
     }
     *out = x;
     return true;
-}
-
-/* whether v is never negative (as a signed value): a constant of no sign bit, a zero extension,
-   a sum or product of such values that promises not to wrap, and a block parameter whose every
-   incoming value is such a value, assuming itself (a counter that starts at zero and adds a
-   non-negative constant without wrapping stays non-negative) */
-static bool value_nonnegative(State *state, uint32_t v, uint32_t depth,
-                              uint32_t assumed)
-{
-    vir::Function *f = state->f;
-    int64_t k = 0;
-
-    v = state->resolve(v);
-    if (v == assumed)
-        return true;
-    if (value_integer_constant(state, v, &k))
-        return k >= 0;
-    if (!depth)
-        return false;
-    vir::Insn in = f->insns[v];
-
-    switch (in.op) {
-    case vir::Op::Ext:
-        if (!(in.flags & vir::VirInsnFlagMs))
-            return true;
-        /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
-        return (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) >=
-                   vir::type_size(f->insns[in.a].type) &&
-               value_nonnegative(state, in.a, depth - 1, assumed);
-    case vir::Op::Add:
-    case vir::Op::Mul:
-        return (in.flags & vir::VirInsnFlagNsw) &&
-               value_nonnegative(state, in.a, depth - 1, assumed) &&
-               value_nonnegative(state, in.b, depth - 1, assumed);
-    case vir::Op::Bparam: {
-        uint32_t b = state->block_of[v], index = v - f->blocks[b].first;
-
-        if (assumed != NONE || !f->blocks[b].predecessor_count)
-            return false;
-        for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
-            uint32_t p = f->extra[f->blocks[b].predecessor_first + j],
-                     t = vir::block_terminator(f, p);
-
-            if (!t || f->insns[t].op != vir::Op::Br ||
-                !value_nonnegative(state, f->extra[f->insns[t].c + index],
-                                   depth - 1, v))
-                return false;
-        }
-        return true;
-    }
-    default:
-        return false;
-    }
 }
 
 /* the conditions eq ne slt sle sgt sge ult ule ugt uge: when false, and of the operands exchanged */
@@ -1304,6 +1301,51 @@ bool addresses_compare(State *state, uint32_t q)
     return true;
 }
 
+/* q, a value with two outcomes compared with the constant k, is a constant or the choice itself
+   compared with 0: a choice between two constants (`c ? 3 : 2`, then `<= 2`: Misc/whetstone's
+   conditional jumps), or a value of 0 or 1 (`b < 1`) */
+static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
+                             uint32_t cc, int64_t k, uint32_t *r)
+{
+    vir::Function *f = state->f;
+    const uint32_t value = state->resolve(in.a);
+    const vir::Insn choice = f->insns[value];
+    const vir::Type type = choice.type;
+    uint32_t condition = value;
+    int64_t yes = 1, no = 0;
+
+    if (in.flags & ~15u || cc > 9 ||
+        (type != vir::Type::I32 && type != vir::Type::I64))
+        return false;
+    if (choice.op == vir::Op::Select &&
+        value_integer_constant(state, choice.b, &yes) &&
+        value_integer_constant(state, choice.c, &no)) {
+        condition = state->resolve(choice.a);
+        if (f->insns[condition].type != vir::Type::I32)
+            return false;
+    } else if (type != vir::Type::I32 || cc <= 1 ||
+               !value_is_boolean(state, value, 4)) {
+        return false; /* (eq and ne of a boolean: its own comparison already) */
+    }
+    const bool holds_yes = compare_constants(cc, type, yes, k),
+               holds_no = compare_constants(cc, type, no, k);
+    if (holds_yes == holds_no) {
+        *r = constant_integer(state, vir::Type::I32, holds_yes);
+        return false;
+    }
+    const uint32_t zero = constant_integer(state, vir::Type::I32, 0);
+    if (!zero)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, condition), use_count_increment(state, zero);
+    f->insns[q] = vir::Insn{.op = vir::Op::Icmp,
+                            .type = vir::Type::I32,
+                            .flags = static_cast<uint16_t>(holds_yes),
+                            .a = condition,
+                            .b = zero};
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1372,6 +1414,10 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     }
     const uint32_t undecided = *r;
+    if (outcomes_compare(state, q, in, cc, k, r))
+        return true;
+    if (*r != undecided)
+        return false;
     if (widened_product_compare(state, q, in, cc, k, r))
         return true;
     if (*r != undecided)
@@ -1621,8 +1667,8 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
 
     if (in.type == vir::Type::I32)
         sign_shift = 31;
-    if (in.op == vir::Op::Lshr && k == sign_shift &&
-        value_nonnegative(state, in.a, 6, NONE)) {
+    if (in.op != vir::Op::Shl && k == sign_shift &&
+        vir::is_nonnegative(f, in.a, state->forward)) {
         *r = constant_integer(state, in.type, 0);
         return false;
     }
@@ -1757,41 +1803,63 @@ bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
                                 static_cast<uint64_t>(c2), &r);
 }
 
-/* q = (x + c1) + c2 with the inner sum of one use: x + (c1 + c2), one addition.  A no-overflow
-   promise survives only when both additions had it and c1 + c2 does not overflow itself
-   (x + c1 and then + c2 not overflowing says nothing about x + (c1 + c2) then) */
+/* `in` adds a constant to its first operand or takes one from it: the constant added, and the
+   no-overflow promises that hold for the addition */
+static bool constant_added(const State *state, const vir::Insn &in, int64_t *k,
+                           uint16_t *promises)
+{
+    if ((in.op != vir::Op::Add && in.op != vir::Op::Sub) ||
+        !value_integer_constant(state, in.b, k))
+        return false;
+    *promises = in.flags;
+    if (in.op == vir::Op::Add)
+        return true;
+    /* (x - k does not overflow when x + -k does not, but for the k that has no negation) */
+    int64_t least = INT64_MIN;
+    if (in.type == vir::Type::I32)
+        least = INT32_MIN;
+    *promises &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
+    if (*k == least)
+        *promises &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
+    *k = static_cast<int64_t>(0 - static_cast<uint64_t>(*k));
+    return true;
+}
+
+/* q = (x + c1) + c2: x + (c1 + c2), an addition less, or where the inner sum has another reader in
+   this block, one that does not wait for it.  `a[i++] = x; a[i++] = x; ...` is a chain of such
+   sums, each extended for its address (Shootout-C++/ary2): with every index i and a constant, one
+   extension and displacements do.  A no-overflow promise survives only when both additions had it
+   and c1 + c2 does not overflow itself (x + c1 and then + c2 not overflowing says nothing about
+   x + (c1 + c2) then) */
 bool add_chain_simplify(State *state, uint32_t q, const vir::Insn &in)
 {
     vir::Function *f = state->f;
     int64_t k = 0, j = 0;
+    uint16_t keep = 0, inner_keeps = 0;
 
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
-        !value_integer_constant(state, in.b, &k) || state->is_constant(in.a))
+        !constant_added(state, in, &k, &keep) || state->is_constant(in.a))
         return false;
-    vir::Insn inner = f->insns[in.a];
+    const vir::Insn inner = f->insns[in.a];
 
-    if ((inner.op != vir::Op::Add && inner.op != vir::Op::Sub) ||
-        inner.type != in.type || state->use_counts[in.a] != 1 ||
-        !value_integer_constant(state, inner.b, &j))
+    if (inner.type != in.type ||
+        !constant_added(state, inner, &j, &inner_keeps))
         return false;
-    /* (a subtraction of a constant is the addition of its negation: the promises go) */
-    bool negated = in.op == vir::Op::Sub || inner.op == vir::Op::Sub;
-
-    if (in.op == vir::Op::Sub)
-        k = static_cast<int64_t>(0 - static_cast<uint64_t>(k));
-    if (inner.op == vir::Op::Sub)
-        j = static_cast<int64_t>(0 - static_cast<uint64_t>(j));
+    keep &= inner_keeps;
+    if (constant_sum_overflows(in.type, j, k, true))
+        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
+    if (constant_sum_overflows(in.type, j, k, false))
+        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
+    if (state->use_counts[in.a] != 1 &&
+        (!(keep & vir::VirInsnFlagNsw) ||
+         state->block_of[in.a] != state->block_of[q]))
+        return false;
     uint32_t sum =
         constant_integer(state, in.type,
                          static_cast<int64_t>(static_cast<uint64_t>(j) +
                                               static_cast<uint64_t>(k)));
     if (!sum)
         return false;
-    auto keep = static_cast<uint16_t>(in.flags & inner.flags);
-    if (negated || constant_sum_overflows(in.type, j, k, true))
-        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
-    if (negated || constant_sum_overflows(in.type, j, k, false))
-        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
     use_count_decrement(state, in.a), use_count_decrement(state, in.b);
     use_count_increment(state, inner.a), use_count_increment(state, sum);
     f->insns[q].op = vir::Op::Add;
@@ -1949,103 +2017,19 @@ bool mul_add_distribute(State *state, uint32_t q, const vir::Insn &in)
     return true;
 }
 
-/* two integer constants of add sub mul, the divisions, and or xor and the
-   shifts: what became constant only here (an inlined argument, a directly
-   built function's constant expression; the walker folded the rest).  A
-   division that would trap stays */
+/* two integer constants of an operation (pass/integer-fold.h): what became constant only here (an
+   inlined argument, a directly built function's constant expression; the walker folded the rest) */
 bool integer_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
-    int64_t k = 0, k2 = 0;
+    int64_t k = 0, k2 = 0, result = 0;
 
-    if (in.type != vir::Type::I32 && in.type != vir::Type::I64)
+    if (!vir::integer_operands(in) ||
+        !value_integer_constant(state, in.a, &k) ||
+        (vir::integer_operands(in) == 2 &&
+         !value_integer_constant(state, in.b, &k2)) ||
+        !vir::integer_fold(in, k, k2, &result))
         return false;
-    common::IntegerOperation operation{};
-    bool is_signed = false, shift = false, unary = false;
-
-    switch (in.op) {
-    case vir::Op::Add:
-        operation = common::IntegerOperation::Add;
-        break;
-    case vir::Op::Sub:
-        operation = common::IntegerOperation::Subtract;
-        break;
-    case vir::Op::And:
-        operation = common::IntegerOperation::And;
-        break;
-    case vir::Op::Or:
-        operation = common::IntegerOperation::Or;
-        break;
-    case vir::Op::Xor:
-        operation = common::IntegerOperation::Xor;
-        break;
-    case vir::Op::Mul:
-        operation = common::IntegerOperation::Multiply;
-        break;
-    case vir::Op::Sdiv:
-        operation = common::IntegerOperation::Divide;
-        is_signed = true;
-        break;
-    case vir::Op::Udiv:
-        operation = common::IntegerOperation::Divide;
-        break;
-    case vir::Op::Srem:
-        operation = common::IntegerOperation::Remainder;
-        is_signed = true;
-        break;
-    case vir::Op::Urem:
-        operation = common::IntegerOperation::Remainder;
-        break;
-    case vir::Op::Shl:
-        operation = common::IntegerOperation::ShiftLeft;
-        shift = true;
-        break;
-    case vir::Op::Lshr:
-        operation = common::IntegerOperation::ShiftRight;
-        shift = true;
-        break;
-    case vir::Op::Ashr:
-        operation = common::IntegerOperation::ShiftRight;
-        is_signed = true;
-        shift = true;
-        break;
-    case vir::Op::Neg:
-        operation = common::IntegerOperation::Negate;
-        unary = true;
-        break;
-    case vir::Op::Not:
-        operation = common::IntegerOperation::Complement;
-        unary = true;
-        break;
-    default:
-        return false;
-    }
-    k2 = 0;
-    if (!value_integer_constant(state, in.a, &k) ||
-        (!unary && !value_integer_constant(state, in.b, &k2)))
-        return false;
-    common::IntegerType type{.bits = 8 * vir::type_size(in.type),
-                             .is_signed = is_signed};
-    /* (VIR's shifts read their count modulo the width) */
-    if (shift)
-        k2 &= type.bits - 1;
-    common::Int128 left = k, right = k2;
-    left = common::integer_extend(type, static_cast<common::UInt128>(left));
-    if (!shift)
-        right =
-            common::integer_extend(type, static_cast<common::UInt128>(right));
-    common::IntegerResult result =
-        common::integer_operate(operation, type, left, right);
-    bool division = operation == common::IntegerOperation::Divide ||
-                    operation == common::IntegerOperation::Remainder;
-    /* (sdiv and srem of the least value by -1 trap on x86) */
-    common::Int128 least = -(static_cast<common::Int128>(1) << (type.bits - 1));
-    if (division && (!right || (is_signed && right == -1 && left == least)))
-        return false;
-    if (result.trapped)
-        return false;
-    *r = constant_integer(
-        state, in.type,
-        static_cast<int64_t>(static_cast<uint64_t>(result.value)));
+    *r = constant_integer(state, in.type, result);
     return true;
 }
 
@@ -2309,8 +2293,12 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Fdiv:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_arithmetic_fold(state, in, r);
+        if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))
+            float_identity_find(state, in, r);
         if (*r == q && in.op == vir::Op::Fdiv)
             rewritten = float_reciprocal_make(state, q);
+        else if (*r == q)
+            rewritten = float_negated_operand(state, q);
         break;
     case vir::Op::Fcmp:
         if (!(f->flags & vir::VirFunctionFlagFenv))

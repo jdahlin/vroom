@@ -1,11 +1,15 @@
-/* Zero and compare-with-zero idioms, after the two-address pass (the records are what the
+/* Zero, compare-with-zero and step idioms, after the two-address pass (the records are what the
  * printer and the direct encoder see): `cmp $0, r` is `test r, r` (same flags but AF, and
- * three bytes shorter) and `mov $0, r` is `xor r, r` where the flags are dead (a 32-bit
- * xor zero-extends and is a dependency-breaking idiom).  What clang and gcc always do, so
- * there is no option to turn it off.
+ * three bytes shorter), `mov $0, r` is `xor r, r` where the flags are dead (a 32-bit
+ * xor zero-extends and is a dependency-breaking idiom), and `lea k(r), r` and `lea (r,s), r`
+ * are `add` there: more of a processor's units add than compute addresses, and on Zen 5 a loop
+ * whose counter a lea steps ran at 2.0 cycles a round for 1.36, by where it lay (Stanford/IntMM).
+ * What clang and gcc always do, so there is no option to turn it off.
  */
 #include "common/literal.h"
 #include "x64-internal.h"
+
+#include <utility>
 namespace codegen
 {
 
@@ -42,6 +46,30 @@ static bool x64_zero_flags_dead(const CodegenContext *e, uint32_t k)
     return false;
 }
 
+/* the lea of record i writes one of the registers it adds: the add of the other, or of the
+ * constant */
+static void step_in_place(Record *i)
+{
+    const uint8_t to = i->registers[0];
+
+    if ((i->size != 4 && i->size != 8) || to == Rsp || to >= Xmm0)
+        return;
+    if (i->opcode == X64OpLea && !i->reference && i->registers[1] == to &&
+        i->offset) {
+        const int64_t step = i->offset;
+
+        *i = Record{.opcode = X64OpAddi,
+                    .size = i->size,
+                    .registers = {to, to, X64RegisterNone, X64RegisterNone}};
+        i->immediate = step;
+    } else if (i->opcode == X64OpLeascale && !i->shift &&
+               (i->registers[1] == to || i->registers[2] == to)) {
+        if (i->registers[2] == to)
+            std::swap(i->registers[1], i->registers[2]);
+        i->opcode = X64OpAdd;
+    }
+}
+
 VPRIV void x64_zero_idioms(CodegenContext *e)
 {
     X64LoweringContext *x = e->x64_context;
@@ -59,6 +87,9 @@ VPRIV void x64_zero_idioms(CodegenContext *e)
             i->size = 4;
             i->registers[1] = i->registers[0];
             i->registers[2] = i->registers[0];
+        } else if ((i->opcode == X64OpLea || i->opcode == X64OpLeascale) &&
+                   x64_zero_flags_dead(e, k)) {
+            step_in_place(i);
         }
     }
 }
