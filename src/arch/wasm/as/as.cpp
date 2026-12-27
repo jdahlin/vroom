@@ -17,6 +17,8 @@
 #include <string.h>
 #include "common/bytes.h"
 #include "common/leb128.h"
+#include "port/fd.h"
+#include "port/file.h"
 #include "was.h"
 
 namespace wasm
@@ -782,6 +784,43 @@ static bool data_strings(Parser *parser, Cursor *c, bool terminated)
     return ok && statement_end(m, c);
 }
 
+/* .incbin "FILE"[, SKIP[, COUNT]] */
+static bool data_file(Parser *parser, Cursor *c)
+{
+    Module *m = parser->m;
+    common::Buffer path = {};
+    int64_t skip = 0;
+    int64_t count = -1;
+    bool ok = string_parse(m, c, &path);
+    common::buffer_append(&path, "", 1);
+    if (ok && accept(c, ','))
+        ok = integer_parse(m, c, &skip) &&
+             (!accept(c, ',') || integer_parse(m, c, &count));
+    if (ok) {
+        port::Directory directory;
+        port::Dir from = port::CURRENT_DIR;
+        if (m->options.directory) {
+            directory = port::Directory(m->options.directory);
+            from = directory.dir();
+        }
+        port::FileMapping file = {};
+        if (skip < 0) {
+            ok = error(m, "skip is negative");
+        } else if (!port::file_map_at(from, path.p, &file)) {
+            ok = error(m, "Could not find incbin file '%s'", path.p);
+        } else {
+            const size_t start = std::min(static_cast<size_t>(skip), file.n);
+            size_t size = file.n - start;
+            if (count >= 0)
+                size = std::min(static_cast<size_t>(count), size);
+            bytes_emit(parser, file.p + start, size);
+            port::file_unmap(&file);
+        }
+    }
+    common::buffer_release(&path);
+    return ok && statement_end(m, c);
+}
+
 static bool data_leb(Parser *parser, Cursor *c, bool is_signed)
 {
     Module *m = parser->m;
@@ -1381,7 +1420,7 @@ static bool directive(Parser *parser, Name d, Cursor *c)
         const char *name;
         uint32_t size;
     };
-    static const std::array<Sized, 14> sized = {{
+    static const std::array<Sized, 18> sized = {{
         {.name = ".int8", .size = 1},
         {.name = ".byte", .size = 1},
         {.name = ".int16", .size = 2},
@@ -1396,10 +1435,18 @@ static bool directive(Parser *parser, Name d, Cursor *c)
         {.name = ".int64", .size = 8},
         {.name = ".quad", .size = 8},
         {.name = ".8byte", .size = 8},
+        {.name = ".dc", .size = 2},
+        {.name = ".dc.b", .size = 1},
+        {.name = ".dc.w", .size = 2},
+        {.name = ".dc.l", .size = 4},
     }};
     for (const Sized &row : sized)
         if (name_is(d, row.name))
             return data_values(parser, c, row.size);
+    if (name_is(d, ".dc.a") && parser->m->options.wasm32)
+        return data_values(parser, c, 4);
+    if (name_is(d, ".dc.a"))
+        return data_values(parser, c, 8);
     if (name_is(d, ".section"))
         return directive_section(parser, c);
     if (name_is(d, ".functype"))
@@ -1425,6 +1472,8 @@ static bool directive(Parser *parser, Name d, Cursor *c)
         return data_strings(parser, c, false);
     if (name_is(d, ".asciz") || name_is(d, ".string"))
         return data_strings(parser, c, true);
+    if (name_is(d, ".incbin"))
+        return data_file(parser, c);
     if (name_is(d, ".p2align"))
         return data_align(parser, c, true);
     if (name_is(d, ".balign") || name_is(d, ".align"))

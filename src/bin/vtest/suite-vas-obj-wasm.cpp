@@ -38,6 +38,8 @@ char *judge(void *, const Instance &instance)
     wasm::AssembleOptions options = {};
     options.wasm32 = !strncmp(name, "wasm32-", 7);
     options.emscripten = !strstr(name, "-unknown-");
+    options.directory = /* of .incbin files */
+        text_format("%s/src/test/vas-obj", suite_host.source_root);
     uint8_t *object = nullptr;
     size_t size = 0;
     std::array<char, 512> message = {};

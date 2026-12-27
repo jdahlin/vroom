@@ -25,6 +25,8 @@ struct AssembleOptions {
     bool mvp_call_indirect = false;
     /* -g on an assembly file is not supported: .file/.loc of the text are */
     const char *file_name = "";
+    /* of a relative .incbin path; null: the process's */
+    const char *directory = nullptr;
 };
 
 /* Assemble LLVM wasm `.s` text into a relocatable wasm object in *out
