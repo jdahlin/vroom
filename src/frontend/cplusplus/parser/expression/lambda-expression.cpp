@@ -78,8 +78,11 @@ NodeIndex Parser::lambda_expression()
         return 0;
     /* lambda-introducer < template-parameter-list > requires-clause_opt
        lambda-declarator compound-statement (P0428R2, C++20) */
-    DeclarativeRegion template_parameters(names, ScopeKind::TemplateParameter);
+    /* (what is declared in a lambda of no template-parameter-list and no
+       placeholder parameter is no template's: lambda_declarator) */
+    DeclarativeRegion template_parameters(names, ScopeKind::Block);
     if (at(PreprocessingOpOrPunc::Less)) {
+        names.make_template(names.current());
         /* [ext:clang_lambda_template_parameters] */
         if (!b.has(LanguageFeature::LambdaTemplateParameters) &&
             !b.has(Extension::ClangLambdaTemplateParameters))
@@ -338,7 +341,12 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
             FlagSet implicit(parameters_implicit_typename, true);
             /* C++23's explicit object parameter, this auto self */
             explicit_object_clause = true;
-            parameter_declaration_clause();
+            bool placeholder = false;
+            parameter_declaration_clause(placeholder);
+            /* [expr.prim.lambda.closure]/3: a generic lambda's function call
+               operator is a template */
+            if (placeholder)
+                names.make_template(enclosing);
         }
         if (failed())
             return 0;

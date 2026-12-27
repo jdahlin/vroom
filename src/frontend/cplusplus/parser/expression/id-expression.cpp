@@ -77,6 +77,7 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
     if (!p.at(PreprocessingOpOrPunc::Less, i + 1))
         return 0;
     bool names = *template_keyword;
+    bool found = false;
     if (!names && known) {
         uint32_t name = p.tokens.identifier(p.position + i);
         NameKind kind{};
@@ -89,14 +90,17 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
             kind = p.names.lookup_unqualified(name);
         names = p.names_template(kind, qualified, false) &&
                 kind != NameKind::Function && kind != NameKind::NotDeclared;
+        found = kind != NameKind::NotDeclared;
     }
     /* [temp.names]/2: a name is a template-name when lookup finds a
        template.  The parser cannot look into this type (an alias of a
        specialization), which is not dependent, so no template is written
        before the name: it may be a template's when some class declares a
        member template of it, as member_name_may_be_template says, and the
-       '::' after the '>' says it is a component */
-    if (!names && qualified && !known && !p.qualifier_dependent)
+       '::' after the '>' says it is a component.  So may one be that the
+       parser finds in no class it knows: a member of a base it cannot look
+       into */
+    if (!names && qualified && !found && !p.qualifier_dependent)
         names = p.names.declared_as_member_template(
             p.tokens.identifier(p.position + i));
     if (!names)

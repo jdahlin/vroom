@@ -1941,6 +1941,21 @@ class Context : public Diagnostics
         uint32_t later = 0;
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
+    /* [class.access]/4: a dependent name `type` that a member alias
+       template's type has, whose access is that of `in`, the alias
+       template's class, in whatever context it is substituted */
+    void named_in_alias(Type type, Scope in)
+    {
+        alias_namings.insert_or_assign(type.stored(), in);
+    }
+    Optional<Scope> alias_naming(Type type) const
+    {
+        auto known = alias_namings.find(type.stored());
+        if (known == alias_namings.end())
+            return none_value;
+        return known->second;
+    }
+    unordered_map<StoredType, Scope> alias_namings;
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;

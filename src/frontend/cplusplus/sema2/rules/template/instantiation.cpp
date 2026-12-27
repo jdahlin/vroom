@@ -1591,8 +1591,11 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             if (Checked known = exception_needed(*function); !known)
                 return known;
     }
+    /* (one that an earlier member's body used, too: here, not later, where
+       the names of the function around are not known) */
     if (!function || !from || function->is_deleted() || function->body() ||
-        function->instantiation() != Instantiation::NotBegun)
+        (function->instantiation() != Instantiation::NotBegun &&
+         function->instantiation() != Instantiation::Used))
         return done;
     Function pattern = *from->as_function();
     if (!pattern.body())
@@ -3383,7 +3386,8 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
     if (auto pack = written.as_pack_expansion())
         pattern = *pack;
     Optional<Type> converts_to;
-    if (auto to = pattern.dependent_name_arguments()) {
+    if (auto to = pattern.dependent_name_arguments();
+        to && pattern.as_dependent_name()->name.is_conversion()) {
         auto converted = substitution.type(to->argument_type(0));
         if (!converted)
             return converted.failure();

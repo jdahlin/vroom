@@ -1033,8 +1033,10 @@ Substituted<Type> TemplateRules::aliased_type(
     /* [impl.clang]: a closure type written in a member's is of the class, one
        in a namespace's of the function that names the alias */
     Scope in = context.scope();
-    if (of.scope().kind() == ScopeKind::Class)
+    if (of.scope().kind() == ScopeKind::Class) {
         in = of.scope();
+        substitution.alias_class = in;
+    }
     EnteredScope around(context, in);
     /* [temp.alias]/2: "equivalent to the associated type obtained by
        substitution": of a member alias template whose expansion has a pack

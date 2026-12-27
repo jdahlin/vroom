@@ -97,6 +97,12 @@ void Parser::report_fallback(TokenIndex first, const FailureState &failed_with)
  */
 NodeIndex Parser::declaration()
 {
+    /* [impl.clang]: inline or static before template, which GCC gives an
+       explicit instantiation a meaning with, is ignored, with a warning,
+       whichever of the declarations with template follows */
+    if ((at(StandardKeyword::Inline) || at(StandardKeyword::Static)) &&
+        at(StandardKeyword::Template, 1))
+        return recover_declaration(&Parser::ignored_specifier_prefixed);
     return recover_declaration(&Parser::declaration_alternative);
 }
 

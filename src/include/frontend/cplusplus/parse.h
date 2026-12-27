@@ -794,6 +794,11 @@ class DeclaredNames
     {
         return scopes[region].kind;
     }
+    /* a lambda's region, found to be a template's */
+    void make_template(ScopeIndex region)
+    {
+        scopes[region].kind = ScopeKind::TemplateParameter;
+    }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
     void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false,
@@ -1742,6 +1747,8 @@ class Parser
     /* ---- ext/gnu/extension-keyword.cpp: __extension__ before a
        declaration (alternative parses what follows) or an expression */
     NodeIndex gnu_extension_prefixed(NodeIndex (Parser::*alternative)());
+    /* inline or static, ignored before a declaration with template */
+    NodeIndex ignored_specifier_prefixed();
     NodeIndex gnu_extension_expression();
     /* ---- ext/gnu/asm-statement.cpp: asm volatile ("..." : out : in : clobbers); */
     NodeIndex gnu_asm_statement();

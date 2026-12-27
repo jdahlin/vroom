@@ -2502,6 +2502,11 @@ inline SyntaxElement extended(SyntaxElement written)
 {
     return written[1];
 }
+/* ... and what is before it: __extension__, or an ignored inline or static */
+inline SyntaxElement extension_prefix(SyntaxElement written)
+{
+    return written[0];
+}
 
 /* [ext:gnu_va_arg]: __builtin_va_arg ( assignment-expression , type-id ) */
 struct GnuVaArgParts {

@@ -35,8 +35,11 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
         if (facts.first == Derivation::None)
             region = specifiers.type_region;
     }
+    /* (outside every template nothing is dependent: typedef A<X> w; with A an
+       alias template the parser cannot follow is as using w = A<X>) */
     names.declare(facts.name, declared_kind(kind), region,
-                  specifiers.typedef_ && specifiers.dependent);
+                  specifiers.typedef_ && specifiers.dependent &&
+                      names.in_template());
 }
 
 /*

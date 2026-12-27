@@ -171,7 +171,20 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         },
         [&](GnuExtensionDeclaration d) {
             /* [ext:gnu_extension_keyword]: it silences warnings of
-               extensions, else the declaration alone */
+               extensions, else the declaration alone.  [impl.clang]: inline
+               or static before template is ignored (Parser::declaration) */
+            SyntaxElement prefix = syntax::extension_prefix(d);
+            const char *ignored = nullptr;
+            if (prefix.is(StandardKeyword::Inline))
+                ignored = "inline";
+            else if (prefix.is(StandardKeyword::Static))
+                ignored = "static";
+            if (ignored)
+                context.warning(context.location(prefix),
+                                "static-inline-explicit-instantiation",
+                                "ignoring '{}' keyword on explicit template "
+                                "instantiation",
+                                ignored);
             declaration(syntax::Declaration(syntax::extended(d)));
         },
     });

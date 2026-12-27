@@ -984,6 +984,16 @@ Checked AccessRules::accessible_found(Location at, const LookupResult &found,
     return accessible(at, entry->introduction());
 }
 
+bool AccessRules::found_allowed(Location at, const LookupResult &found) const
+{
+    auto entry = found.first_entry();
+    auto naming = found.naming();
+    return entry && naming &&
+           use_allowed(
+               here(),
+               {.at = at, .member = entry->target(), .naming = *naming});
+}
+
 Checked AccessRules::injected_unambiguous(SyntaxElement at,
                                           const LookupResult &found)
 {
