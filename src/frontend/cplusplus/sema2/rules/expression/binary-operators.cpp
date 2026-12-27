@@ -494,6 +494,16 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
         if (left.type().as_class() && !has_conversions(left) &&
             !has_conversions(right))
             return object_subscript(at, left, right);
+        /* [temp.dep]/1: an operand of the current instantiation: as in
+           waits_for_instantiation */
+        if (associates_current_instantiation(left.type()) ||
+            associates_current_instantiation(right.type())) {
+            ScratchFrame<Expression> operands(context.scratch);
+            operands.append(left);
+            operands.append(right);
+            return made_dependent(at, DependentForm::Subscript, 0,
+                                  operands.span(), none_value);
+        }
         if (left.type().as_class()) {
             auto called = overloaded_operator(
                 at, PreprocessingOpOrPunc::LeftBracket, left, right);
