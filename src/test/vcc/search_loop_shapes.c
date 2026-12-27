@@ -274,7 +274,7 @@ int main(void)
                                       (const signed char *)a + n,
                                       (signed char)k) !=
                        (const signed char *)a + want;
-                bad += f_byte_int((const char *)a, (int)n, (signed char)k) != want;
+                bad += f_byte_int((const char *)a, (int)n, (char)k) != want;
                 bad += f_byte_int((const char *)a, (int)n, k + 256) != -1;
                 bad += f_byte_pointer((const signed char *)a,
                                       (const signed char *)a + n, k + 512) !=
