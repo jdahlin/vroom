@@ -863,12 +863,6 @@ bool virbuild_result_in_registers(const WalkArgument *r)
    moves to and from the x87 stack: VIR_GROUP_X87) */
 void virbuild_register_result(WalkArgument *r)
 {
-    /* (WebAssembly: see WalkArgument) */
-    if (r->is_two_words) {
-        r->is_in_memory = true;
-        r->eightbyte_count = 0;
-        return;
-    }
     /* (a vector over 16 bytes split into xmm registers: as many v128 pieces) */
     if (r->is_in_memory && r->split_register_bytes && !r->is_x87) {
         r->is_in_memory = false;

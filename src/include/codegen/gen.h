@@ -747,6 +747,7 @@ class FunctionBuilder
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
     Value next_argument_darwin(Value list, const Passing &p);
+    Value next_argument_wasm(Value list, const Passing &p);
     Value next_argument_a64(Value list, const Passing &p);
     Value next_argument_x64(Value list, const Passing &p);
     /* a va_list's field of 4 or 8 bytes */

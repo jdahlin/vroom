@@ -55,6 +55,13 @@ struct Lowering {
     uint64_t outgoing_bytes, frame_bytes;
     uint32_t frame_alignment;
     bool has_frame, has_dispatch;
+    /* per value: where a wide one (wide.cpp) is in the frame, from its
+       lowest address; UINT64_MAX for the others */
+    common::vector<uint64_t> wide_offsets;
+    uint32_t scratch_local; /* an i64 */
+    /* the result is written through parameter 0 (no sret of VIR's: a
+       result of several words, or of a vector) */
+    bool result_by_address;
     uint32_t block;   /* the one being lowered */
     uint32_t nesting; /* the ifs open around the instruction */
     /* the functions named, for their .functype lines: a reference and where
@@ -72,7 +79,8 @@ VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
                             Signature *signature);
 VPRIV void signature_append(common::Buffer *out, const Signature &signature);
 VPRIV bool signatures_equal(const Signature &a, const Signature &b);
-/* a parameter or result piece of a register group: its letter */
+/* a parameter or result piece of a register group: its letter; W for a
+   wide piece, two i64 */
 VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
                               uint32_t piece);
 
@@ -94,6 +102,20 @@ VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference);
 VPRIV void condition_push(Lowering *lowering, uint32_t value);
 VPRIV void function_declare(Lowering *lowering, uint32_t reference,
                             const Signature &signature);
+
+/* wide.cpp */
+VPRIV bool type_is_wide(vir::Type type);
+VPRIV uint32_t type_wide_bytes(vir::Type type);
+VPRIV void wide_address_push(Lowering *lowering, uint32_t value);
+VPRIV void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word);
+VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word);
+VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
+                         uint32_t address_local, uint64_t offset);
+VPRIV void wide_copy(Lowering *lowering, uint32_t to, uint32_t from);
+VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value);
+/* whether a signature's result, a register group, comes back in memory the
+   caller names in a first parameter */
+VPRIV bool result_is_by_address(const uint32_t *words);
 
 /* function.cpp */
 VPRIV void terminator_lower(Lowering *lowering, uint32_t value);

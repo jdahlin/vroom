@@ -84,10 +84,28 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
 
     if (!target->parameter_count)
         return;
-    for (uint32_t k = 0; k < target->parameter_count; k++)
-        value_push(lowering, f->extra[in->c + k]);
-    for (uint32_t k = target->parameter_count; k-- > 0;)
-        value_pop(lowering, target->first + k);
+    for (uint32_t k = 0; k < target->parameter_count; k++) {
+        uint32_t argument = f->extra[in->c + k];
+
+        if (!vir::type_is_vector(f->insns[argument].type)) {
+            value_push(lowering, argument);
+            continue;
+        }
+        for (uint32_t word = 0;
+             word < type_wide_bytes(f->insns[argument].type) / 8; word++)
+            wide_word_push(lowering, argument, word);
+    }
+    for (uint32_t k = target->parameter_count; k-- > 0;) {
+        uint32_t parameter = target->first + k;
+
+        if (!vir::type_is_vector(f->insns[parameter].type)) {
+            value_pop(lowering, parameter);
+            continue;
+        }
+        for (uint32_t word = type_wide_bytes(f->insns[parameter].type) / 8;
+             word-- > 0;)
+            wide_word_pop(lowering, parameter, word);
+    }
 }
 
 static void switch_lower(Lowering *lowering, const vir::Insn *in)
@@ -111,7 +129,8 @@ static void switch_lower(Lowering *lowering, const vir::Insn *in)
         } else {
             uint64_t span = one.hi - one.lo;
             common::buffer_format_append(
-                out, "\t%s.const\t%lld\n\t%s.sub\n\t%s.const\t%lld\n\t%s.le_u\n",
+                out,
+                "\t%s.const\t%lld\n\t%s.sub\n\t%s.const\t%lld\n\t%s.le_u\n",
                 type,
                 wide ? static_cast<long long>(one.lo)
                      : static_cast<long long>(static_cast<int32_t>(one.lo)),
@@ -138,7 +157,28 @@ static void return_lower(Lowering *lowering, const vir::Insn *in)
     const vir::Function *f = lowering->function;
     const uint32_t count = in->c ? f->extra[in->c] : 0;
 
-    if (lowering->signature.result) {
+    if (lowering->result_by_address) {
+        /* each value at its place in the caller's memory */
+        uint64_t at = 0;
+
+        for (uint32_t k = 0; k < count; k++) {
+            uint32_t value = f->extra[in->c + 1 + k];
+
+            if (vir::type_is_vector(f->insns[value].type)) {
+                wide_store_to(lowering, value, 0, at);
+                at += type_wide_bytes(f->insns[value].type);
+                continue;
+            }
+            if (type_letter(lowering, f->insns[value].type) != 'l')
+                fail(lowering, "a word of a result that is no i64");
+            line_unsigned(lowering, "local.get", 0);
+            value_push(lowering, value);
+            common::buffer_format_append(lowering->out,
+                                         "\ti64.store\t%llu:p2align=0\n",
+                                         static_cast<unsigned long long>(at));
+            at += 8;
+        }
+    } else if (lowering->signature.result) {
         if (count != 1)
             fail(lowering, "a return of several values");
         uint32_t value = f->extra[in->c + 1];
@@ -288,11 +328,27 @@ static void frame_lay_out(Lowering *lowering)
             in->op == vir::Op::Frameaddr)
             dynamic = true;
     }
+    /* the wide values, above the outgoing area */
+    uint64_t wide = common::align_up_power(lowering->outgoing_bytes, 16);
+    lowering->wide_offsets.resize(f->insn_count);
+    for (uint32_t v = 0; v < f->insn_count; v++) {
+        const vir::Insn *in = &f->insns[v];
+
+        lowering->wide_offsets[v] = UINT64_MAX;
+        if (!type_is_wide(in->type))
+            continue;
+        if (in->type == vir::Type::Multi && in->op != vir::Op::Call &&
+            in->op != vir::Op::Invoke)
+            continue;
+        lowering->wide_offsets[v] = wide;
+        wide += in->type == vir::Type::Multi ? 32 : type_wide_bytes(in->type);
+    }
+    lowering->outgoing_bytes = wide;
     lowering->frame_alignment = e->frame_alignment;
     /* the slots at the top, aligned as the most aligned of them */
-    uint64_t slots = common::align_up_power(
-        static_cast<uint64_t>(e->frame_maximum),
-        uint64_t{lowering->frame_alignment});
+    uint64_t slots =
+        common::align_up_power(static_cast<uint64_t>(e->frame_maximum),
+                               uint64_t{lowering->frame_alignment});
     lowering->frame_bytes =
         common::align_up_power(lowering->outgoing_bytes,
                                uint64_t{lowering->frame_alignment}) +
@@ -346,7 +402,11 @@ static void parameters_assign(Lowering *lowering)
     const uint32_t *words = &f->extra[f->signature];
     const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
     const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
-    uint32_t next = VIR_GROUP_KIND(words[1]) == vir::VirGroupSret ? 1 : 0;
+    lowering->result_by_address = result_is_by_address(words);
+    uint32_t next = VIR_GROUP_KIND(words[1]) == vir::VirGroupSret ||
+                            lowering->result_by_address
+                        ? 1
+                        : 0;
 
     signature_of_vir(lowering, words, &lowering->signature);
     lowering->parameter_count = lowering->signature.parameters.size();
@@ -355,10 +415,13 @@ static void parameters_assign(Lowering *lowering)
         const uint32_t *group = words + 3 + 2 * g;
 
         lowering->group_parameters[g] = next;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
+        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
             next++;
-        else
-            next += VIR_GROUP_PIECE_COUNT(group[0]);
+            continue;
+        }
+        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+             piece++)
+            next += group_piece_letter(lowering, group, piece) == 'W' ? 2 : 1;
     }
     lowering->variadic_parameter =
         variadic ? lowering->parameter_count - 1 : UINT32_MAX;
@@ -370,6 +433,10 @@ static void body_lower(Lowering *lowering)
     const uint32_t count = f->block_count;
 
     prologue(lowering);
+    for (uint32_t v = 0; v < f->constant_count; v++)
+        if (vir::type_is_vector(f->insns[v].type) &&
+            !wide_instruction_lower(lowering, v))
+            fail(lowering, "a constant vector");
     if (lowering->has_dispatch)
         line(lowering, "loop");
     for (uint32_t b = lowering->has_dispatch ? 0 : 1; b < count; b++)
@@ -394,7 +461,8 @@ static void body_lower(Lowering *lowering)
             line(lowering, "end_block");
         lowering->block = b;
         lowering->nesting = 0;
-        for (uint32_t v = block->first; v < block->first + block->insn_count; v++) {
+        for (uint32_t v = block->first; v < block->first + block->insn_count;
+             v++) {
             if (is_terminator(f->insns[v].op))
                 terminator_lower(lowering, v);
             else
@@ -439,10 +507,12 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         wasm::fail(&lowering, "exceptions");
     e->top_symbol = s;
     wasm::parameters_assign(&lowering);
-    lowering.frame_local = wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+    lowering.frame_local =
+        wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
     lowering.entry_stack_local =
         wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
     lowering.block_local = wasm::local_new(&lowering, 'i');
+    lowering.scratch_local = wasm::local_new(&lowering, 'l');
     wasm::locals_assign(&lowering);
     wasm::frame_lay_out(&lowering);
     lowering.has_dispatch = wasm::has_backward_branch(lowering.function);

@@ -125,12 +125,16 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         a->classes[0] = a->classes[1] = WalkArgumentSse;
         return;
     }
+    if (k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128) {
+        /* (binary128's value is a vector of 16 bytes, SPEC-vir.md 7.6) */
+        a->align = 16;
+        a->is_vector = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = a->classes[1] = WalkArgumentSse;
+        return;
+    }
     if (size > 8) {
         a->align = 16;
-        a->is_two_words = true;
-        /* (binary128's value is an object of 16 bytes, SPEC-vir.md 7.6) */
-        a->is_record = a->is_record || k == cc::AstTypeLongDouble ||
-                       k == cc::AstTypeFloat128;
         a->eightbyte_count = 2;
         a->classes[0] = a->classes[1] = WalkArgumentInteger;
         return;
@@ -149,8 +153,6 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
     const char address = is_32 ? 'i' : 'l';
     WalkArgument a;
     auto letter = [](const WalkArgument &piece) {
-        if (piece.is_vector)
-            return 'v';
         if (piece.classes[0] == WalkArgumentSse)
             return piece.size == 4 ? 'f' : 'd';
         return piece.eightbyte_count == 1 && piece.size <= 4 ? 'i' : 'l';
@@ -160,18 +162,22 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
     *result = 0;
     if (KIND(c, function->base) != cc::AstTypeVoid) {
         wasm_abi_classify(c, function->base, &a, false);
-        if (a.is_in_memory || a.is_two_words)
+        if (a.is_in_memory || a.is_vector || a.eightbyte_count > 1)
             parameters->push_back(address);
         else if (a.eightbyte_count)
             *result = letter(a);
     }
     for (uint32_t i = 0; i < function->n; i++) {
         wasm_abi_classify(c, c->types.params[function->aux + i], &a, false);
-        if (a.is_in_memory)
+        if (a.is_in_memory) {
             parameters->push_back(address);
-        else
+        } else if (a.is_vector) {
+            parameters->push_back('l');
+            parameters->push_back('l');
+        } else {
             for (int piece = 0; piece < a.eightbyte_count; piece++)
                 parameters->push_back(letter(a));
+        }
     }
     if (function->flags & cc::AstTypeFlagVariadic)
         parameters->push_back(address);

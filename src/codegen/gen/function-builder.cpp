@@ -252,7 +252,34 @@ Value FunctionBuilder::next_argument(Value list, const Passing &p)
         return next_argument_darwin(list, p);
     if (aapcs_list)
         return next_argument_a64(list, p);
+    if (vir::target_is_wasm(f->target))
+        return next_argument_wasm(list, p);
     return {};
+}
+
+/* WebAssembly, as clang's WebAssemblyABIInfo::EmitVAArg: the list points at
+   the next argument in the caller's buffer, each in slots of 4 bytes at its
+   own alignment when that is more; an aggregate that is not a single
+   element is there as the address of a copy */
+Value FunctionBuilder::next_argument_wasm(Value list, const Passing &p)
+{
+    bool reference = p.kind != Passing::Kind::Registers;
+    if (!reference && !p.pieces)
+        return slot(8, 8);
+    uint64_t size = p.size;
+    uint32_t align = p.align;
+    if (reference) {
+        size = 8;
+        align = 8;
+    }
+    Place next = {.address = list, .scalar = Scalar::Ptr, .align = 8};
+    Value here = load(next);
+    if (align > 4)
+        here = align_up(here, align);
+    store(next, offset(here, static_cast<int64_t>((size + 3) / 4 * 4)));
+    if (reference)
+        return load({.address = here, .scalar = Scalar::Ptr, .align = 8});
+    return here;
 }
 
 /* the bytes of piece i of p */

@@ -386,6 +386,20 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         }
         return p;
     }
+    if (CODEGEN_IS_WASM(c)) {
+        WalkArgument a;
+
+        virbuild_classify(e, t, &a, true);
+        p.size = a.size;
+        p.align = std::max(a.align, 1U);
+        if (a.is_in_memory) {
+            p.kind = gen::Passing::Kind::Memory;
+        } else if (a.size) {
+            p.pieces = 1;
+            p.classes[0] = vir::VirClassInt;
+        }
+        return p;
+    }
     bool apple = CODEGEN_IS_DARWIN(c);
 
     if (!apple && codegen_type_is_bool_vector(c, t) &&

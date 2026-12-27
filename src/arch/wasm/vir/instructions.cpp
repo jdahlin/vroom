@@ -81,8 +81,8 @@ VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference)
 {
     switch (CODEGEN_REFERENCE_KIND(reference)) {
     case CodegenReferenceSymbol:
-        return SymbolInfo::of(lowering->unit, CODEGEN_REFERENCE_INDEX(reference),
-                              false)
+        return SymbolInfo::of(lowering->unit,
+                              CODEGEN_REFERENCE_INDEX(reference), false)
                    .kind == cc::AstSymbolFunction;
     case CodegenReferenceName:
         return reference !=
@@ -134,10 +134,9 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
 
     switch (in->op) {
     case vir::Op::Iconst:
-        integer_constant(lowering, type_letter(lowering, in->type),
-                         static_cast<int64_t>(in->b |
-                                              static_cast<uint64_t>(in->c)
-                                                  << 32));
+        integer_constant(
+            lowering, type_letter(lowering, in->type),
+            static_cast<int64_t>(in->b | static_cast<uint64_t>(in->c) << 32));
         return;
     case vir::Op::Fconst:
         float_constant(lowering, in->type == vir::Type::F64,
@@ -195,11 +194,11 @@ VPRIV void value_pop(Lowering *lowering, uint32_t value)
 
 static char letter_of(const Lowering *lowering, uint32_t value)
 {
-    char letter =
-        type_letter(lowering, lowering->function->insns[value].type);
+    char letter = type_letter(lowering, lowering->function->insns[value].type);
 
     if (!letter)
-        fail(const_cast<Lowering *>(lowering), "a value of no WebAssembly type");
+        fail(const_cast<Lowering *>(lowering),
+             "a value of no WebAssembly type");
     return letter;
 }
 
@@ -224,7 +223,8 @@ static void binary(Lowering *lowering, const vir::Insn *in,
 static void shift(Lowering *lowering, const vir::Insn *in,
                   const char *operation)
 {
-    char letter = letter_of(lowering, in->a), count = letter_of(lowering, in->b);
+    char letter = letter_of(lowering, in->a),
+         count = letter_of(lowering, in->b);
 
     value_push(lowering, in->a);
     value_push(lowering, in->b);
@@ -251,7 +251,9 @@ static void extend(Lowering *lowering, char letter, uint32_t bytes,
     }
     if (lowering->features & ::wasm::FeatureSignExt) {
         typed(lowering, letter,
-              bytes == 1 ? "extend8_s" : bytes == 2 ? "extend16_s" : "extend32_s");
+              bytes == 1   ? "extend8_s"
+              : bytes == 2 ? "extend16_s"
+                           : "extend32_s");
         return;
     }
     integer_constant(lowering, letter, 8 * (width - bytes));
@@ -262,7 +264,8 @@ static void extend(Lowering *lowering, char letter, uint32_t bytes,
 
 static void extension_lower(Lowering *lowering, const vir::Insn *in)
 {
-    char from = letter_of(lowering, in->a), to = type_letter(lowering, in->type);
+    char from = letter_of(lowering, in->a),
+         to = type_letter(lowering, in->type);
     const uint32_t bytes = 1u << (in->flags & 3);
     const bool is_signed = (in->flags & vir::VirInsnFlagMs) != 0;
 
@@ -282,9 +285,8 @@ static void memory_operand(Lowering *lowering, const char *type,
                            const char *operation, uint32_t width_log2,
                            uint32_t align_log2)
 {
-    common::buffer_format_append(lowering->out, "\t%s.%s\t0:p2align=%u\n",
-                                 type, operation,
-                                 std::min(width_log2, align_log2));
+    common::buffer_format_append(lowering->out, "\t%s.%s\t0:p2align=%u\n", type,
+                                 operation, std::min(width_log2, align_log2));
 }
 
 static void load_lower(Lowering *lowering, const vir::Insn *in)
@@ -302,10 +304,6 @@ static void load_lower(Lowering *lowering, const vir::Insn *in)
     if (!letter)
         fail(lowering, "a load of no WebAssembly type");
     value_push(lowering, in->a);
-    if (letter == 'v') {
-        memory_operand(lowering, "v128", "load", 4, align);
-        return;
-    }
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter == 'i' ? 2 : 3;
 
@@ -332,10 +330,6 @@ static void store_lower(Lowering *lowering, const vir::Insn *in)
 
     value_push(lowering, in->a);
     value_push(lowering, in->b);
-    if (letter == 'v') {
-        memory_operand(lowering, "v128", "store", 4, align);
-        return;
-    }
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter == 'i' ? 2 : 3;
 
@@ -354,8 +348,8 @@ static void store_lower(Lowering *lowering, const vir::Insn *in)
 static void integer_compare(Lowering *lowering, const vir::Insn *in)
 {
     static constexpr std::array<const char *, 10> names = {
-        "eq", "ne", "lt_s", "le_s", "gt_s", "ge_s", "lt_u", "le_u", "gt_u",
-        "ge_u"};
+        "eq",   "ne",   "lt_s", "le_s", "gt_s",
+        "ge_s", "lt_u", "le_u", "gt_u", "ge_u"};
 
     binary(lowering, in, names[in->flags & 15]);
 }
@@ -386,7 +380,8 @@ static void float_compare(Lowering *lowering, const vir::Insn *in)
 
 static void bitcast_lower(Lowering *lowering, const vir::Insn *in)
 {
-    char from = letter_of(lowering, in->a), to = type_letter(lowering, in->type);
+    char from = letter_of(lowering, in->a),
+         to = type_letter(lowering, in->type);
 
     value_push(lowering, in->a);
     if (from == to)
@@ -408,7 +403,8 @@ static void bitcast_lower(Lowering *lowering, const vir::Insn *in)
 static void float_to_integer(Lowering *lowering, const vir::Insn *in,
                              bool is_signed)
 {
-    char from = letter_of(lowering, in->a), to = type_letter(lowering, in->type);
+    char from = letter_of(lowering, in->a),
+         to = type_letter(lowering, in->type);
     const bool saturating =
         (lowering->features & ::wasm::FeatureNontrappingFptoint) != 0;
 
@@ -421,7 +417,8 @@ static void float_to_integer(Lowering *lowering, const vir::Insn *in,
 static void integer_to_float(Lowering *lowering, const vir::Insn *in,
                              bool is_signed)
 {
-    char from = letter_of(lowering, in->a), to = type_letter(lowering, in->type);
+    char from = letter_of(lowering, in->a),
+         to = type_letter(lowering, in->type);
 
     value_push(lowering, in->a);
     common::buffer_format_append(lowering->out, "\t%s.convert_%s_%s\n",
@@ -477,10 +474,9 @@ static void multiply_high(Lowering *lowering, const vir::Insn *in,
                    cross2 = local_new(lowering, 'l');
     auto half = [&](uint32_t value, bool high) {
         value_push(lowering, value);
-        common::vtext_string_append(out, high
-                                             ? "\ti64.const\t32\n\ti64.shr_u\n"
-                                             : "\ti64.const\t4294967295\n"
-                                               "\ti64.and\n");
+        common::vtext_string_append(out, high ? "\ti64.const\t32\n\ti64.shr_u\n"
+                                              : "\ti64.const\t4294967295\n"
+                                                "\ti64.and\n");
     };
 
     half(in->a, true);
@@ -659,6 +655,13 @@ static void parameter_lower(Lowering *lowering, uint32_t value)
             fail(lowering, "a parameter of an unnamed group");
         parameter = lowering->group_parameters[in->a] + in->b;
     }
+    if (vir::type_is_vector(in->type)) { /* two i64, low word first */
+        for (uint32_t word = 0; word < 2; word++) {
+            line_unsigned(lowering, "local.get", parameter + word);
+            wide_word_pop(lowering, value, word);
+        }
+        return;
+    }
     have = lowering->signature.parameters[parameter];
     char want = letter_of(lowering, value);
     line_unsigned(lowering, "local.get", parameter);
@@ -678,6 +681,9 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
     char letter = type_letter(lowering, in->type);
     common::Buffer *out = lowering->out;
 
+    if (in->op != vir::Op::Param && in->op != vir::Op::Call &&
+        wide_instruction_lower(lowering, value))
+        return;
     switch (in->op) {
     case vir::Op::Nop:
     case vir::Op::Bparam:
