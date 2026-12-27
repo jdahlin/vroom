@@ -54,6 +54,20 @@ and the dominators and runs a whole canonicalization.  The proposal is
 stay byte-identical: canon numbers constants in order of first use, so a
 cheaper renumbering has to give the same order.
 
+Its step IC1 (2026-12-27) keeps the dominators when an edit changes no edge:
+1.9% fewer instructions on SQLite, 1.3% on a C++ file.
+
+**Skipping rows that cannot apply was measured and not built** (2026-12-27).
+A prototype skipped a row when a fact of the function, computed again after each
+change, decides it: the 18 loop passes without a back edge, `float-pairs` and
+`vector-scalars` without a float or vector value, `merge-slot-stores` without a
+slot.  The output was the same; user-mode instructions at `-O2`, on top of an IC1 that
+kept the predecessor lists too: SQLite 20,396 M to 20,203 M (-0.95%), `src/vir/pass/vectorize.cpp` 5,991 M to
+5,989 M (-0.03%).  Most rows already return early, and the control flow graph
+that a skipped row does not build the next one does.  What rows that change
+nothing cost is in functions that have loops, slots and floats, where no such
+fact decides.
+
 The 2026-12-24 review found the same cost as a real slowdown:
 `delete-loops` canonicalizes after each loop it deletes, so 1000 empty loops
 take 0.6 s and 2000 take 3.4 s (TODO.md).

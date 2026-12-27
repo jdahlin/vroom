@@ -33,6 +33,11 @@ if(VCPKG AND NOT MSVC)
   foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
+  # Daniel Lemire's libraries (SIMD kernels chosen at run time), each built with its tests, which run in the install
+  foreach(library ada croaring ewahboolarray fast-float fastbase64 fastmod fastpfor simdcomp
+      simdcompressionandintersection simdjson simdutf streamvbyte xor-singleheader)
+    package_install(${library} ${library}-tests ${pkg_arch}-linux-vcc)
+  endforeach()
   # (2,900 files, 20 minutes on six processors, and its libraries)
   vcc_test_properties(packages.webkit-wpe.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 7200)
   # (39,000 steps, 4.3 hours on six processors)

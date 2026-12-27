@@ -597,6 +597,11 @@ bool BackEnd::is_unoptimized() const
     return !cc::ast_builder_options(&unit)->opt;
 }
 
+bool BackEnd::finite_loops() const
+{
+    return cc::ast_builder_options(&unit)->finite_loops != 0;
+}
+
 void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
 {
     struct Row {

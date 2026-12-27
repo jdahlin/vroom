@@ -5,7 +5,7 @@
 // LEVEL: -O1
 // STAGE: simplify
 // COUNT: link: load.*: 0
-// COUNT: append: load.*: 2
+// COUNT: append: load.*: 1
 // COUNT: join: load.*: 1
 void *malloc(unsigned long);
 struct n {

@@ -13,13 +13,25 @@
  * And what two pointers are based on (Pointers): a pointer the function was given cannot point into
  * its own frame, which was made after it.  The memory of the function's result (`param 0xffff.0`)
  * is reached through that parameter alone while its address does not escape: a caller passes
- * storage nothing else names yet (SPEC-vir.md 6.3; clang's `noalias sret`).
+ * storage nothing else names yet (SPEC-vir.md 6.3; clang's `noalias sret`).  Nor does a pointer
+ * from anywhere else (loaded, returned by a call) point into a slot that is only accessed through
+ * its address and offsets from it.
+ *
+ * And what an access leaves room for (Access): one of more bytes than a scalar variable has is not
+ * in it.  Nor is one at p + 16 in an int, for a pointer p of the program itself (loaded or a
+ * parameter): p points into its object or right behind it ([expr.add]/4), and 16 bytes on are
+ * outside the variable.  -fwrapv takes that second rule away.
  */
 #ifndef VCC_VIR_ALIAS_H
 #define VCC_VIR_ALIAS_H
 
 #include "common/int128.h"
 #include "vir/vir.h"
+
+namespace vir
+{
+struct PassContext;
+} // namespace vir
 
 namespace vir::alias
 {
@@ -72,10 +84,28 @@ struct Pointers {
     const vir::Function *f = nullptr;
     /* the parameter that points at the result, 0: there is none, or its address escapes */
     uint32_t result = 0;
+    /* which symbols are storage of their own; nullptr: not asked */
+    const vir::PassContext *context = nullptr;
+    /* per slot: something else than an access may have its address; in the thread's own bytes,
+       until its next pointers_describe */
+    const uint8_t *exposed = nullptr;
 };
-Pointers pointers_describe(const vir::Function *f);
+Pointers pointers_describe(const vir::Function *f,
+                           const vir::PassContext *context = nullptr);
 /* no byte reached from address a is one reached from address b */
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
+
+/* so many bytes at an address and an offset, 0: not known how many */
+struct Access {
+    uint32_t address = 0, bytes = 0;
+    int64_t offset = 0;
+};
+
+/* the two have no byte in common, whatever is reached from the addresses otherwise */
+bool accesses_distinct(const Pointers &pointers, Access a, Access b);
+/* ... of a load or store each */
+bool accesses_distinct(const Pointers &pointers, const vir::Insn &a,
+                       const vir::Insn &b);
 
 static inline bool overlap(const vir::alias::SlotRange &x,
                            const vir::alias::SlotRange &y)

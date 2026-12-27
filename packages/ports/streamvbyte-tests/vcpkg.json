@@ -1,0 +1,14 @@
+{
+  "name": "streamvbyte-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of streamvbyte, byte-oriented integer compression in C: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/fast-pack/streamvbyte",
+  "license": "Apache-2.0",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

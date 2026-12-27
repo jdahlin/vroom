@@ -24,6 +24,8 @@ struct InlineHost {
     bool (*always)(void *context, uint32_t symbol);
     /* a caller stops growing at this many instructions */
     uint32_t caller_max;
+    /* ... and those it is to inline whatever its size */
+    uint32_t caller_always_max;
     /* calls inside an inlined copy are inlined too, to this depth */
     uint32_t rounds;
 };
@@ -39,6 +41,10 @@ uint32_t inline_cost(const vir::Function *g);
    more than half its instructions do, +75% for more than a tenth).  A call costs its arguments
    too, and what the copy saves, the call of g and its arguments, is taken off */
 uint32_t inline_optimized_cost(const vir::Function *g);
+
+/* f's `unwind`s are `resume`s: f is compiled now, and copied nowhere any more.  The selector's
+   load goes with it */
+void unwinds_resume(vir::Function *f);
 
 /* f canonical, canonical again afterwards; the number of calls replaced.
    A failure (vir::is_failed) leaves f unusable */

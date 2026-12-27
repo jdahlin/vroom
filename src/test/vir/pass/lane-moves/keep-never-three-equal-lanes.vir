@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: no
+-; the scalar is inserted four times, but lane 3 stays zero
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v1
+  v3:i32x4 = vsplat 0
+  v4:i32x4 = vinsert v3, v2, 0
+  v5:i32x4 = vinsert v4, v2, 1
+  v6:i32x4 = vinsert v5, v2, 2
+  v7:i32x4 = vinsert v6, v2, 1
+  store.4 v0, v7
+  ret
+}

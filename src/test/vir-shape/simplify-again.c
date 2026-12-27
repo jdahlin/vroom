@@ -1,16 +1,16 @@
-// simplify-again: the second promotion forwards the array's stores to its
-// loads; simplifying again folds the sum to a constant.
+// simplify-again: the second promotion (trivial-again.c) leaves a test nobody
+// reads and the extension of a constant; simplifying again removes the one and
+// folds the other.
 // ROW: simplify-again
 // AFTER: simplify-again
-// CHECK: foo: ret 3:i64
-int foo(void)
+// CHECK-NOT: bar: icmp.ne
+// CHECK: bar: ret 42:i64
+struct s { int a, t; };
+static int pick(struct s *p, int n, int x)
 {
-    int mat[2][1];
-    int (*a)[1] = mat;
-    int det = 0;
-    mat[0][0] = 1;
-    mat[1][0] = 2;
-    for (int i = 0; i < 2; ++i)
-        det += a[i][0];
-    return det;
+    for (int i = 0; i < n; i++)
+        if (x == (i & 0x25))
+            p->t = i;
+    return p->a;
 }
+int bar(int n, int x) { return pick(&(struct s){42, 0}, n, x); }

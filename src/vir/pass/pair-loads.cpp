@@ -289,12 +289,14 @@ bool loads_two_bytes(const vir::Insn &load)
 }
 
 /* follows block b's instructions; with ed, writes the block again with its pair loads made of
-   the pieces; how many there are */
+   the pieces; how many there are.  `pieces` is any block's: only its room is used */
 uint32_t block_pairs(const vir::Function *f, const vir::Block &b,
-                     const uint8_t *escaped, uint32_t *scans, vir::Editor *ed)
+                     const uint8_t *escaped, uint32_t *scans, Pieces &pieces,
+                     vir::Editor *ed)
 {
-    Pieces pieces;
     uint32_t pairs = 0;
+
+    pieces.count = pieces.next = 0;
 
     for (uint32_t i = b.first; i < b.first + b.insn_count; i++) {
         const vir::Insn in = f->insns[i];
@@ -361,18 +363,19 @@ bool pair_loads_run(vir::Function *f, vir::PassContext *ctx)
 
     const uint32_t block_count = f->block_count;
     uint32_t first = 0, scans = PADDING_SCANS;
+    Pieces pieces;
     while (first < block_count &&
-           !block_pairs(f, f->blocks[first], escaped, &scans, nullptr))
+           !block_pairs(f, f->blocks[first], escaped, &scans, pieces, nullptr))
         first++;
     if (first == block_count)
         return false;
     vir::Editor ed(f);
     for (uint32_t b = first; b < block_count; b++) {
         const vir::Block old = f->blocks[b];
-        if (!block_pairs(f, old, escaped, &scans, nullptr))
+        if (!block_pairs(f, old, escaped, &scans, pieces, nullptr))
             continue;
         ed.block_restart(b);
-        ctx->changes += block_pairs(f, old, escaped, &scans, &ed);
+        ctx->changes += block_pairs(f, old, escaped, &scans, pieces, &ed);
     }
     return ed.finish();
 }

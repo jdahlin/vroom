@@ -31,6 +31,29 @@ Validated by a run or diagnostic test each:
 - An error in a member's initializer is reported without "in instantiation of
   default member initializer ... requested here".
 
+## Left by Daniel Lemire's 13 libraries (2026-12-27)
+
+The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
+
+- [ ] **C++ has no -Wuninitialized**: C's is `frontend/c/uninitialized.cpp`, over C's tree; sema2 has no flow
+  analysis to put it on.  simdjson's `iterate_char_star_should_not_compile` is a program that only this warning
+  (`-Wall -Werror`) refuses, so its port fails with 179 of 180 tests passing.
+  *Validate:* `cxx/diag` cases against clang; `packages.simdjson` passes.
+- [ ] **AVX-512 masks**: what is still a stencil is in PLAN-x86-vir.md: masked arithmetic, the 128- and 256-bit forms, the `k` operations in C.
+  *Validate:* `vtest x86-intrinsics`; the libraries' speed against GCC's.
+- [ ] **-Wshift-count-overflow in the untaken arm of a constant `?:`**: `64 == 64 ? ~0ull : (1ull << 64) - 1` warns in
+  C++; clang does not evaluate that arm and says nothing.
+  *Validate:* a `cxx/diag` case.
+
+- [ ] **fast_float's from_chars takes 1.4 times GCC's time** (311 instructions a number, GCC 191): no hot spot; values
+  spilled round the eight-digit steps, the parsed-number struct passed through memory, `from_chars` left a call.
+  *Validate:* the port `fast-float`'s benchmark, instructions a float.
+
+- [ ] **Run time left against GCC in these libraries**: simdjson's on-demand parsing 1.9 to 2.1 times, its DOM parsing 1.4
+  to 1.6, ada's `url` 1.5, CRoaring 1.23 (geometric mean; `cardinality64` and `and_cardinality` over 2), EWAHBoolArray
+  1.24, FastPFOR 1.3 over its whole program.  Not profiled yet.
+  *Validate:* the libraries' own benchmarks, GCC and v++ side by side.
+
 ## Left by Blink's unit tests (2026-12-27)
 
 From the review of that change (#1734); clang 23 accepts or prints what is said here.
@@ -495,6 +518,9 @@ by its effect, whoever found it and however sure it is.
 **Tests** (the gates rest on them: G0)
 
 - [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
+- [ ] **vtest: `s1-acceptance` deletes `vcc`'s programs**: it runs `vtest vcc -k ...`, which empties
+  `vtest-out/vcc-O2` while the `vcc` suite of the same run works there; now and then all of `vcc` then fails to link.
+  *Validate:* `vtest vcc s1-acceptance`, ten times.
 - [ ] **R24-49 vtest: failures that count as passes**: with several suites in one run, a failing suite whose log says
   "fetch-testsuites" becomes SKIPPED and the exit status is 0 (`suite.cpp`; `vtest --tests` is not affected); nine suites
   return 0 instead of 77 on a host they cannot run on; tests with PASS_REGULAR_EXPRESSION ignore the exit status.
@@ -1687,6 +1713,15 @@ of the two is not weak.  `-c` of a small inline constexpr variable is weak
 external as it should be, so the cause is in how that table is reached.
 Needs a macOS machine.  *Validate:* re-enable the two steps in
 src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
+
+## cold-blocks reads predecessor lists that may not be there (2026-12-27)
+
+- [ ] **[P] `vir/pass/cold-blocks.cpp`: a block that only cold blocks reach is mostly not marked `cold`.**  `reached_from_cold`
+  reads `predecessor_count` and the dominators, and the pass calls neither `cfg_build` nor `dominators_build`: after a pass
+  that changed the function the lists are gone and the count is 0, so the rule does nothing.  With the lists there,
+  `cxx/run/virtual-dataless-bases` at `-O1` for arm64 marks nine blocks cold, not four.  The fix changes the
+  layout of 51 of the 4,541 programs of `cxx/run` and `test/vcc` that compile there.  Validate: a `vir-shape` test of a landing pad's
+  successor marked `cold`; then canon can keep the lists (PLAN-vir-incremental-canon.md, IC1).
 
 ## Volatile copies (review of #1701, 2026-12-26)
 

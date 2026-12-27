@@ -11,10 +11,18 @@
  * difference of two pointers, has no remainder to round away: a shift by the divisor's zeros and
  * the product with the inverse of the rest modulo 2^64.  The numbers are vir/integer-division.h's.
  *
+ * A signed dividend whose sign bit is known to be clear (vir::known_bits_compute) needs neither the
+ * correction by its sign nor, by a power of two, the rounding: `x % 16` of a masked x is an and.
+ *
+ * `x / d` and `x % d` in one place or one behind the other take one quotient, whatever d is: the
+ * remainder is x - x / d * d (clang's div-rem-pairs; Misc-C++/bigfib's digits).
+ *
  * Both C++ analyses and C end here.  It runs behind the simplifier, whose rules for a division
  * (the dividend is below the divisor; an exact quotient times its divisor) do not know the
  * products, and in front of the passes that hoist a loop's constants.
  */
+#include <algorithm>
+#include <array>
 #include <bit>
 
 #include "../vir-internal.h"
@@ -119,6 +127,17 @@ struct Quotient {
                        by.shift);
     }
 
+    /* by d; x, signed, is not negative */
+    uint32_t of_nonnegative(uint32_t x, uint64_t d) const
+    {
+        if (std::has_single_bit(d))
+            return of_unsigned(x, d);
+        const vir::SignedDivision by = vir::signed_division(d, bits);
+        if (by.added)
+            return of_unsigned(x, d);
+        return high_signed(x, by.multiplier, by.shift);
+    }
+
     /* by the magnitude d, rounded towards zero */
     uint32_t of_signed(uint32_t x, uint64_t d) const
     {
@@ -163,14 +182,65 @@ struct Quotient {
     }
 };
 
+bool is_division(const vir::Insn &in)
+{
+    return (in.op == vir::Op::Sdiv || in.op == vir::Op::Udiv ||
+            in.op == vir::Op::Srem || in.op == vir::Op::Urem) &&
+           (in.type == Word || in.type == Long);
+}
+
+bool is_remainder(const vir::Insn &in)
+{
+    return in.op == vir::Op::Srem || in.op == vir::Op::Urem;
+}
+
+bool is_signed_division(const vir::Insn &in)
+{
+    return in.op == vir::Op::Sdiv || in.op == vir::Op::Srem;
+}
+
+/* x and y divide the same two numbers in the same way (an exact division of a multiple is another
+   product) */
+bool divide_alike(const vir::Insn &x, const vir::Insn &y)
+{
+    return x.a == y.a && x.b == y.b && x.type == y.type &&
+           is_signed_division(x) == is_signed_division(y) &&
+           !((x.flags | y.flags) & vir::VirInsnFlagExact);
+}
+
+/* the last quotients made, in the order of the blocks */
+struct Quotients {
+    struct Made {
+        vir::Insn of;
+        uint32_t block, value;
+    };
+    std::array<Made, 16> made = {};
+    uint32_t count = 0;
+
+    void add(const vir::Insn &in, uint32_t block, uint32_t value)
+    {
+        made[count++ % made.size()] = {
+            .of = in, .block = block, .value = value};
+    }
+    /* the quotient of `in`'s numbers where block runs, 0 */
+    uint32_t find(const vir::Function *f, const vir::Insn &in,
+                  uint32_t block) const
+    {
+        for (uint32_t i = 0; i < std::min<size_t>(count, made.size()); i++)
+            if (divide_alike(made[i].of, in) &&
+                (made[i].block == block ||
+                 vir::block_dominates(f, made[i].block, block)))
+                return made[i].value;
+        return 0;
+    }
+};
+
 /* the constant that v, an integer division or remainder, divides by; false: something else */
 bool divides_by_constant(const vir::Function *f, uint32_t v, uint64_t *d)
 {
     const vir::Insn &in = f->insns[v];
 
-    if ((in.op != vir::Op::Sdiv && in.op != vir::Op::Udiv &&
-         in.op != vir::Op::Srem && in.op != vir::Op::Urem) ||
-        (in.type != Word && in.type != Long))
+    if (!is_division(in))
         return false;
     const vir::Insn &by = f->insns[in.b];
     if (by.op != vir::Op::Iconst)
@@ -183,27 +253,78 @@ bool divides_by_constant(const vir::Function *f, uint32_t v, uint64_t *d)
     return *d != 0;
 }
 
+/* a division behind v in its block, which ends at `end`, of the numbers v takes the remainder of */
+bool is_divided_later(const vir::Function *f, uint32_t v, uint32_t end)
+{
+    constexpr uint32_t reach = 32;
+
+    for (uint32_t w = v + 1; w < std::min(end, v + reach); w++)
+        if (is_division(f->insns[w]) && !is_remainder(f->insns[w]) &&
+            divide_alike(f->insns[v], f->insns[w]))
+            return true;
+    return false;
+}
+
+/* the quotient of `in` by constant d; nonnegative: in.a is */
+uint32_t quotient_by(const Quotient &by, const vir::Insn &in, uint64_t d,
+                     bool nonnegative)
+{
+    if (in.flags & vir::VirInsnFlagExact && !is_remainder(in))
+        return by.of_multiple(in.a, d, is_signed_division(in));
+    if (!is_signed_division(in))
+        return by.of_unsigned(in.a, d);
+    const bool negative = static_cast<int64_t>(d) < 0;
+    if (negative)
+        d = -d;
+    uint32_t made = 0;
+    if (nonnegative)
+        made = by.of_nonnegative(in.a, d);
+    else
+        made = by.of_signed(in.a, d);
+    if (negative)
+        made = by.add(vir::Op::Neg, in.type, made);
+    return made;
+}
+
 } // namespace
 
 bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
 {
+    uint32_t *known = f->scratch;
+    bool any_signed = false;
+    uint32_t constants = 0, divisions = 0;
+    uint64_t d = 0;
+
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        divisions += is_division(f->insns[v]);
+        if (!divides_by_constant(f, v, &d))
+            continue;
+        constants++;
+        any_signed = any_signed || is_signed_division(f->insns[v]);
+    }
+    if (!constants && divisions < 2)
+        return false;
+    if (!vir::cfg_build(f) || !vir::dominators_build(f))
+        return false;
+    if (any_signed && !vir::known_bits_compute(f, ctx, known))
+        any_signed = false;
     vir::Editor ed(f);
+    Quotients quotients;
     uint32_t done = 0;
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block old = f->blocks[b];
         const uint32_t end = old.first + old.insn_count;
-        uint64_t d = 0;
         bool any = false;
 
         for (uint32_t v = old.first; v < end; v++)
-            any = any || divides_by_constant(f, v, &d);
+            any = any || is_division(f->insns[v]);
         if (!any)
             continue;
         ed.block_restart(b);
         for (uint32_t v = old.first; v < end; v++) {
-            const vir::Insn in = f->insns[v];
-            if (!divides_by_constant(f, v, &d)) {
+            vir::Insn in = f->insns[v];
+            if (!is_division(in)) {
                 ed.copy(v);
                 continue;
             }
@@ -211,37 +332,49 @@ bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
                                  .at = v,
                                  .type = in.type,
                                  .bits = 8 * vir::type_size(in.type)};
-            const bool is_signed =
-                in.op == vir::Op::Sdiv || in.op == vir::Op::Srem;
-            const bool remainder =
-                in.op == vir::Op::Srem || in.op == vir::Op::Urem;
-            uint32_t made = 0;
-            if (!remainder && (in.flags & vir::VirInsnFlagExact)) {
-                made = by.of_multiple(in.a, d, is_signed);
-            } else if (is_signed) {
-                const bool negative = static_cast<int64_t>(d) < 0;
-                if (negative)
-                    d = -d;
-                made = by.of_signed(in.a, d);
-                if (negative && !remainder)
-                    made = by.add(vir::Op::Neg, in.type, made);
-            } else {
-                made = by.of_unsigned(in.a, d);
+            const bool by_constant = divides_by_constant(f, v, &d);
+            uint32_t made = quotients.find(f, in, b);
+            if (!made && by_constant && is_remainder(in) &&
+                is_signed_division(in) && static_cast<int64_t>(d) < 0) {
+                /* (x % -d is x % d) */
+                d = -d;
+                in.b = by.number(in.type, d);
             }
-            if (remainder) {
+            if (!made) {
+                if (by_constant) {
+                    /* (z of the value's z | s << 8: it is below 2^z) */
+                    made = quotient_by(by, in, d,
+                                       any_signed &&
+                                           (known[in.a] & 0xff) < by.bits);
+                } else if (!is_remainder(in)) {
+                    quotients.add(in, b, ed.copy(v));
+                    continue;
+                } else if (is_divided_later(f, v, end)) {
+                    auto op = vir::Op::Udiv;
+                    if (is_signed_division(in))
+                        op = vir::Op::Sdiv;
+                    made = by.add(op, in.type, in.a, in.b);
+                } else {
+                    ed.copy(v);
+                    continue;
+                }
+                quotients.add(in, b, made);
+            }
+            if (is_remainder(in)) {
                 const uint32_t whole =
-                    by.add(vir::Op::Mul, in.type, made, by.number(in.type, d));
+                    by.add(vir::Op::Mul, in.type, made, in.b);
                 made = by.add(vir::Op::Sub, in.type, in.a, whole);
             }
             ed.replace(v, made);
             done++;
         }
     }
+    if (!ed.finish())
+        return done != 0;
     if (!done)
         return false;
     ctx->changes += done;
-    if (ed.finish())
-        vir::dead_values_remove(f);
+    vir::dead_values_remove(f);
     return true;
 }
 

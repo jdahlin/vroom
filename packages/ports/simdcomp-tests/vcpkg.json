@@ -1,0 +1,14 @@
+{
+  "name": "simdcomp-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of simdcomp, SIMD bit packing in C: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/fast-pack/simdcomp",
+  "license": "BSD-3-Clause",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

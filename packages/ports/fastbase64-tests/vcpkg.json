@@ -1,0 +1,14 @@
+{
+  "name": "fastbase64-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of fastbase64, SIMD base64 codecs in C: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/lemire/fastbase64",
+  "license": "BSD-2-Clause",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

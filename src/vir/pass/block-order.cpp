@@ -270,6 +270,11 @@ bool blocks_reverse_postorder(vir::Function *f)
     if (m != n)
         return true; /* (a block it did not place: left in canon's order) */
     loops_group(f, order, n);
+    bool moves = false;
+    for (uint32_t b = 0; b < n; b++)
+        moves = moves || order[b] != b;
+    if (!moves)
+        return true;
     vir::blocks_reorder(f, order);
     return vir::canon(f);
 }
