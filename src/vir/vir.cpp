@@ -1033,7 +1033,11 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
 
                 z = f->insns[q];
                 vir::operand_iterator_init(&iv, f, &z, false);
-                vir::operand_iterator_init(&ib, f, &z, true);
+                /* (only a terminator names blocks) */
+                const bool is_terminator = vir::opcode_is_terminator(op);
+
+                if (is_terminator)
+                    vir::operand_iterator_init(&ib, f, &z, true);
                 while ((p = vir::operand_iterator_next(&iv))) {
                     uint32_t v = *p;
 
@@ -1046,7 +1050,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                         *p = 0;
                     }
                 }
-                while ((p = vir::operand_iterator_next(&ib))) {
+                while (is_terminator && (p = vir::operand_iterator_next(&ib))) {
                     if (*p < n && nb[*p] != VIR_BLOCK_NONE) {
                         *p = nb[*p];
                     } else {

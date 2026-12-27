@@ -93,6 +93,8 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped,
         f); /* const_cast: the iterator only reads */
     int64_t length = 0;
 
+    if (!f->slot_count)
+        return;
     memset(escaped, 0, f->slot_count);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &g->insns[i];
