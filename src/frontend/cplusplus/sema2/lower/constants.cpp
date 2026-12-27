@@ -322,11 +322,9 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             /* [impl.clang]: data, too, when it folds */
             if (!type.as_reference() &&
                 conditions.static_data(*initializer, type, folded)) {
-                OwnedArray<StoredAddress> addresses;
-                if (!relocate(folded, addresses))
-                    return StaticInitialization::Refused;
-                objects_named(*initializer);
-                if (scalar && *scalar != Scalar::Ptr && addresses.empty()) {
+                if (scalar && *scalar != Scalar::Ptr &&
+                    folded.addresses.empty()) {
+                    objects_named(*initializer);
                     uint64_t bits = 0;
                     memcpy(&bits, folded.bytes.data(), folded.bytes.size());
                     int64_t known = held_value(type, bits);
@@ -337,9 +335,15 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
                         late_constants.append({.of = v, .value = known});
                     return StaticInitialization::Constant;
                 }
+                /* (the symbol first: an integer, too, may hold its own
+                   address, or that of an object that holds this one's) */
                 symbols[v.index()] =
                     back_end.object(name.data(), name.size(), layout.size,
                                     layout.alignment, false, linkage);
+                OwnedArray<StoredAddress> addresses;
+                if (!relocate(folded, addresses))
+                    return StaticInitialization::Refused;
+                objects_named(*initializer);
                 back_end.contents(*symbols[v.index()],
                                   {folded.bytes.data(), folded.bytes.size()},
                                   {addresses.data(), addresses.size()});
