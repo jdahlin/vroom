@@ -176,6 +176,7 @@ enum {
     CcBuiltinX86Instruction,
     CcBuiltinX86Stencil,
     CcBuiltinWasm, /* of frontend/wasm-builtins.h; its row is added likewise */
+    CcBuiltinWasmFunctionTest,
     CcBuiltinLaneGeneric,
     CcBuiltinNondeterministic,
     CcBuiltinNontemporalStore,

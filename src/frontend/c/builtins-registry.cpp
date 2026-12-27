@@ -797,6 +797,12 @@ static constexpr auto builtin_rows_after_integer = std::to_array<cc::Builtin>(
       .id = cc::CcBuiltinReadCycleCounter,
       .flags = 0,
       .sig = "W"},
+     /* whether a function pointer's function has the type it points to: its
+        argument is checked in builtin_wasm_function_test_build */
+     {.name = "__builtin_wasm_test_function_pointer_signature",
+      .id = cc::CcBuiltinWasmFunctionTest,
+      .flags = 0,
+      .sig = "i."},
      {.name = "__builtin_flt_rounds",
       .id = cc::CcBuiltinFltRounds,
       .flags = 0,

@@ -463,4 +463,14 @@ one pointer, and has the scope placement instead.
   under node, and the port `sqlite3-tests` runs SQLite's `fuzzcheck` (46,391
   cases, 0 errors, both widths).  `vtest --tests --preset packages -R
   emscripten` runs all 28 tests; they need `work/emscripten` and vcpkg, so CI
-  does not.  Left: FFmpeg, Python, Skia.
+  does not.
+- 2026-12-27, **W15: CPython 3.14 and FFmpeg 9.1, by hand; no port yet.**
+  CPython for wasm32 runs under node with sqlite3, zlib and lzma, and the 16
+  of its test files tried pass but `test_call`, which wants a module of the
+  test build.  `Python/emscripten_syscalls.c` was compiled by clang: it needs
+  `__externref_t`, which `v++` has not.  FFmpeg with threads and `-msimd128`:
+  2,320 of FATE's 3,059 tests started and none failed, then stopped.  `v++`
+  links a module itself (`driver/link-wasm.cpp`), and has `-mgc`'s
+  `__builtin_wasm_test_function_pointer_signature` in C, not in C++.
+  Left: the two ports, `__externref_t`, `vlink -shared` (loadable modules),
+  Skia.

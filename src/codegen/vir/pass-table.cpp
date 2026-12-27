@@ -1451,9 +1451,9 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
     auto *e = static_cast<CodegenContext *>(context);
     const cc::Unit *c = e->compile_context;
     if (id &
-        VIR_ASM_STENCIL) { /* an x86 builtin's stencil, not an asm statement */
+        VIR_ASM_STENCIL) { /* a builtin's code, not an asm statement */
         static constexpr std::array<const char *, 1> none = {nullptr};
-        out->asm_template = "x86 stencil";
+        out->asm_template = "builtin stencil";
         out->output_count = out->input_count = out->clobber_count = 0;
         out->labels = 0;
         out->outputs = out->inputs = out->clobbers =

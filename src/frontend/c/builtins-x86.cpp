@@ -124,6 +124,46 @@ CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
     return cc::builtin_node_new(c, cc::CcBuiltinWasm, rt, loc, args);
 }
 
+/* __builtin_wasm_test_function_pointer_signature(F), with clang's checks */
+CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
+                                                     cc::IdList *args,
+                                                     cc::AstQualifiedType rt,
+                                                     uint32_t loc)
+{
+    if (!PP_IS_WASM(c->o->target)) {
+        cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
+                         "__builtin_wasm_test_function_pointer_signature");
+        return cc::node_error_new(c, loc);
+    }
+    if (!(c->o->wasm_features & ::wasm::FeatureGc)) {
+        cc::report_error(
+            c, loc,
+            "'__builtin_wasm_test_function_pointer_signature' needs target "
+            "feature gc");
+        return cc::node_error_new(c, loc);
+    }
+    if (args->size() != 1) {
+        const char *amount = "many";
+        if (args->empty())
+            amount = "few";
+        cc::report_error(c, loc,
+                         "too %s arguments to function call, expected 1, "
+                         "have %u",
+                         amount, static_cast<unsigned>(args->size()));
+        return cc::node_error_new(c, loc);
+    }
+    const cc::AstQualifiedType type = AST_NODE((*args)[0])->ty;
+    if (AST_TYPE_KIND(c, type) != cc::AstTypePointer ||
+        AST_TYPE_KIND(c, AST_TYPE(c, type)->base) != cc::AstTypeFunction) {
+        cc::report_error(c, loc,
+                         "used type '%s' where function pointer is required",
+                         cc::tyname(c, type));
+        return cc::node_error_new(c, loc);
+    }
+    return cc::builtin_node_new(c, cc::CcBuiltinWasmFunctionTest, rt, loc,
+                                args);
+}
+
 /* a builtin's node nothing after which is reached */
 CC_PRIVATE bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
 {

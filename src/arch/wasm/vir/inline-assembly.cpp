@@ -138,12 +138,41 @@ char result_letter(const Lowering *lowering, uint32_t value, uint32_t k)
     return 'i';
 }
 
+/* the call `node` of __builtin_wasm_test_function_pointer_signature, on the
+   pointer `from` */
+void function_test_lower(Lowering *lowering, uint32_t value, uint32_t node,
+                         uint32_t from)
+{
+    cc::Unit *c = lowering->unit;
+    const cc::Node *argument = &c->nodes[c->lists[c->nodes[node].b]];
+    Signature signature;
+
+    wasm_abi_function_signature(c, T(c, argument->ty)->base,
+                                &signature.parameters, &signature.result);
+    address_push(lowering, from);
+    /* (wasm64's table has 64-bit indexes.  clang 23 wraps the pointer to 32
+       bits there, which no engine accepts) */
+    line(lowering, "table.get\t__indirect_function_table");
+    common::vtext_string_append(lowering->out, "\tref.test\t");
+    signature_append(lowering->out, signature);
+    common::vtext_char_append(lowering->out, '\n');
+    value_pop(lowering, value);
+    signature.parameters.release();
+}
+
 } // namespace
 
 VPRIV void assembly_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
+
+    if (in->a & VIR_ASM_STENCIL) {
+        /* (one output and one input: descriptors and the value) */
+        function_test_lower(lowering, value, in->a & ~VIR_ASM_STENCIL,
+                            f->extra[in->b + 4]);
+        return;
+    }
     const AstAsmStatement *statement = &lowering->unit->asms[in->a];
     const uint32_t outputs = f->extra[in->b], inputs = f->extra[in->b + 1];
     common::vector<Operand> operands;

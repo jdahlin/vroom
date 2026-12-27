@@ -24,6 +24,7 @@ enum class Operands : uint8_t {
     BrTable,    /* {N, ..., DEFAULT} */
     Function,   /* a function symbol */
     CallIndirect, /* [TABLE,] SIGNATURE */
+    FunctionType, /* SIGNATURE */
     Global,       /* a global symbol */
     Tag,          /* a tag symbol */
     Table,        /* `parameter` table symbols */
@@ -212,6 +213,19 @@ static bool try_table(Parser *parser, Cursor *c)
     return ok;
 }
 
+/* a signature: the index of its type */
+static bool type_operand(Parser *parser, Cursor *c)
+{
+    uint32_t signature = 0;
+    if (!signature_parse(parser->m, c, &signature))
+        return false;
+    Expression type = {};
+    type.a = type_symbol_make(parser->m, signature);
+    type.modifier = static_cast<uint8_t>(Modifier::Typeindex);
+    fixup_emit(parser, FixupKind::Uleb32, type);
+    return true;
+}
+
 static bool call_indirect(Parser *parser, Cursor *c)
 {
     Module *m = parser->m;
@@ -227,13 +241,8 @@ static bool call_indirect(Parser *parser, Cursor *c)
             m->symbols[table].value_type = type_funcref;
         }
     }
-    uint32_t signature = 0;
-    if (!signature_parse(m, c, &signature))
+    if (!type_operand(parser, c))
         return false;
-    Expression type = {};
-    type.a = type_symbol_make(m, signature);
-    type.modifier = static_cast<uint8_t>(Modifier::Typeindex);
-    fixup_emit(parser, FixupKind::Uleb32, type);
     if (m->options.mvp_call_indirect) {
         /* no table operand to relocate: the table only has to be there */
         symbol_register(m, table);
@@ -479,6 +488,8 @@ bool instruction_assemble(Parser *parser, Name mnemonic, Cursor *c)
         return index_operand(parser, c, SymbolKind::Function);
     case Operands::CallIndirect:
         return call_indirect(parser, c);
+    case Operands::FunctionType:
+        return type_operand(parser, c);
     case Operands::Global:
         return index_operand(parser, c, SymbolKind::Global);
     case Operands::Tag:

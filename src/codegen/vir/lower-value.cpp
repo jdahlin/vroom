@@ -2693,6 +2693,29 @@ static void virbuild_with_builder(CodegenContext *e, auto build)
 
 /* one of clang's __builtin_wasm_ functions (WasmLaneOperations::builtin): a
    vector operand is the address of one, and so is a vector result */
+/* __builtin_wasm_test_function_pointer_signature: an asm whose code is the call
+   n's, which the lowering writes (arch/wasm/vir/inline-assembly.cpp) */
+VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
+{
+    cc::Unit *c = e->compile_context;
+    CodegenValue pointer = virbuild_walk_value_emit(e, c->lists[N(n)->b]);
+    const uint32_t descriptor =
+        vir_asm_descriptor(0, 0, codegen::A64AsmOperandRegister);
+    const std::array<uint32_t, 6> words = {1, 1, descriptor, descriptor, 0, 0};
+    const std::array<uint32_t, 2> values = {
+        1, virbuild_walker_value_get(e, &pointer, vir::Type::Ptr)};
+
+    if (pointer.kind == CodegenValueRegister)
+        virbuild_tfree(e, pointer.register_number);
+    const uint32_t made = virbuild_insn_append(
+        e, vir::Op::Asm, vir::Type::I32, 0, VIR_ASM_STENCIL | n,
+        virbuild_asm_operands_append(e, words.data(), values.data()), 0);
+    const int result = virbuild_treg(e);
+    virbuild_register_write(e, result, made);
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)result);
+}
+
 VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
