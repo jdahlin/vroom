@@ -72,6 +72,28 @@ inline SyntaxElement id_expression_in(SyntaxElement written)
     return at;
 }
 
+/* the id-expression E of `written`, a postfix-expression E ( ), which is a
+   function type's type-id too where E names a type (none: another form) */
+inline SyntaxElement called_without_arguments(SyntaxElement written)
+{
+    if (written.is_token() || !written.is(SyntaxKind::PostfixExpression))
+        return {};
+    SyntaxElement called, last;
+    uint32_t count = 0;
+    for (SyntaxElement e : SyntaxRef(written).elements()) {
+        if (count++ == 0)
+            called = e;
+        else if (!e.is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                 !e.is(PreprocessingOpOrPunc::RightParenthesis))
+            return {};
+        last = e;
+    }
+    if (count != 3 || !last.is(PreprocessingOpOrPunc::RightParenthesis) ||
+        called.is_token() || !QualifiedId::accepts(called.kind()))
+        return {};
+    return called;
+}
+
 /* the nested-name-specifier and identifier, or simple-template-id, of `id`, a
    qualified-id or a simple-type-specifier (empty: another form) */
 struct QualifiedName {
