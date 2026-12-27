@@ -267,7 +267,8 @@ class Unit
     uint32_t errors = 0;
     /* there is no syntax tree of all that is written */
     bool is_cut = false;
-    bool has_conflict = false; /* Parser::refuse_conflict() */
+    bool has_conflict = false;               /* Parser::refuse_conflict() */
+    const Token *without_conflict = nullptr; /* the text it looked at last */
 
     OwnedArray<Function *> functions;
     OwnedArray<Adt *> adts;

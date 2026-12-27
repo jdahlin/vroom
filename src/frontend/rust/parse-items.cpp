@@ -3821,6 +3821,7 @@ void Parser::trait_members(Trait *t, Members &out)
         is_of_trait = true;
         allows_conditional = qualified.is_constant || are_constant;
         Function *f = function(true);
+        const bool has_header = !failed;
         allows_conditional = are_constant;
         is_of_trait = false;
         f->is_final = is_final;
@@ -3847,7 +3848,7 @@ void Parser::trait_members(Trait *t, Members &out)
         if (given.lang && unit.is_named(given.lang, "fn_ptr_addr"))
             f->intrinsic = Intrinsic::FunctionAddress;
         defined_by(given, f, nullptr);
-        if (!end_item(start))
+        if (!end_item(start) && has_header)
             out.functions.push_back(f);
     }
 }
@@ -4075,6 +4076,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             refuse_async("async functions are not allowed in `const` impls");
         allows_conditional = qualified.is_constant || are_constant;
         Function *f = function(false);
+        const bool has_header = !failed;
         allows_conditional = are_constant;
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
@@ -4098,6 +4100,9 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->starts = starts;
         f->impl = i;
         if (end_item(start))
+            continue;
+        /* (`fn new new()`: it is not there) */
+        if (!has_header)
             continue;
         require_new(unit, *i, out.functions, *f);
         defined_by(given, f, nullptr);

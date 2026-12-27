@@ -740,6 +740,11 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
        which is as if it were not there.
      - An assignment that nothing reaches to a variable without `mut` is an
        error.
+  6. What `#[cfg]` or `#[test]` leaves out is skipped token by token
+     (`configure.cpp`), so a syntax error in it is not found; rustc parses it
+     first.  Open.
+  7. `--extern`, `--edition` and the lint options are accepted, and ignored,
+     where no input is a Rust file.  Open.
 
 ## Tests
 

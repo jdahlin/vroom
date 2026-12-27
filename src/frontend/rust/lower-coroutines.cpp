@@ -136,6 +136,9 @@ void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
                 return;
             called_symbol(c.in);
         }
+        /* (it was found wrong before what waits for it was made) */
+        if (f.is_refused)
+            return;
         instance = c.in;
     }
     /* (the function around it may be in the middle of being made: its

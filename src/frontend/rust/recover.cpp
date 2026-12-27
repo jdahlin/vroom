@@ -18,8 +18,10 @@ bool Parser::recovers() const
    said there, and is the last one */
 bool Parser::refuse_conflict()
 {
-    if (!recovers())
+    /* (once for each text: there may be an error on each line) */
+    if (!recovers() || unit.without_conflict == tokens.items)
         return false;
+    unit.without_conflict = tokens.items;
     for (uint32_t i = 0; i + 3 < tokens.count; i++) {
         const Token &first = tokens[i], &last = tokens[i + 3];
         if (first.kind != TokenKind::ShiftLeft || first.at.expansion ||

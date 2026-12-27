@@ -203,7 +203,8 @@ bool Checker::check_function(Type *of)
     Function &f = *of->function;
     for (uint32_t i = 0; i < most; i++) {
         f.checked_for = of;
-        if (!check_body(of))
+        f.is_refused = !check_body(of);
+        if (f.is_refused)
             return false;
         if (f.checked_for == of)
             return true;
@@ -3235,6 +3236,9 @@ bool Checker::finish(uint32_t errors_before)
     erase_closures();
     reveal();
     erase();
+    /* (a function called here, whose result's type its body does not say) */
+    if (unit.failures() != errors_before)
+        return false;
     /* (what is laid out may have asked for this check, or a body that is in
        the middle of its own: one of its coroutines cannot be made yet) */
     if (program.is_for_any || program.is_laying_out() ||
