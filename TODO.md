@@ -26,6 +26,10 @@ The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
   C++; clang does not evaluate that arm and says nothing.
   *Validate:* a `cxx/diag` case.
 
+- [ ] **fast_float's from_chars takes 1.4 times GCC's time** (311 instructions a number, GCC 191): no hot spot; values
+  spilled round the eight-digit steps, the parsed-number struct passed through memory, `from_chars` left a call.
+  *Validate:* the port `fast-float`'s benchmark, instructions a float.
+
 ## Left by Blink's unit tests (2026-12-27)
 
 From the review of that change (#1734); clang 23 accepts or prints what is said here.
