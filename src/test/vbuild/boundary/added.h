@@ -15,3 +15,5 @@ enum AddedListed {
 #include "added-first.h"
 #include "added-second.h"
 #include "added-proto.h"
+#include "added-wide.h"
+#include "added-narrow.h"

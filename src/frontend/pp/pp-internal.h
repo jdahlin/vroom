@@ -394,6 +394,12 @@ struct PrefixFile {
     /* shown because the unit reads the file itself: what this record
        defined, the unit's reading defines where it is */
     uint8_t read_again;
+    uint8_t unguarded; /* no guard and no #pragma once: read each time */
+    uint8_t showing;   /* what it did is being done (prefix_record_run) */
+    /* the records of one file are a list, by index + 1: its first, and in
+       that its last */
+    uint32_t first, next, last;
+    uint32_t visited;       /* prefix_record_runs: PrefixState::visit_serial */
     uint32_t include_count; /* its #include lines run so far (tracking) */
     /* shown: how many tokens the unit had made by then; and the first of
        PrefixState::orders that is its */
@@ -462,7 +468,7 @@ struct PrefixState {
     /* X while the condition of its #ifndef is evaluated, and until its
        group's #define; 0: none */
     uint32_t condition_declares, group_declares;
-    uint32_t shown_count;
+    uint32_t shown_count, visit_serial;
     /* by record and step (PrefixFile::orders + step): the unit reaches the
        text between two #include lines of the record as its n-th such, 0 not */
     pp::PermanentVector<uint32_t> orders;
