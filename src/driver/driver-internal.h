@@ -25,6 +25,7 @@
 #include "common/digest.h"
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
+#include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
 
 /* functions one file defines and another calls (external: each file compiles alone) */
@@ -155,6 +156,7 @@ struct Job {
     X86Features x64_features, x64_features_disabled, x64_features_raw,
         x64_features_forced_on, x64_features_forced_off;
     const char *x64_cpu;
+    x64::Tuning x64_tuning;
     int no_sse, no_sse2,
         no_mmx; /* x86-64: -mno-sse, -mno-sse2, -mno-mmx (last one wins) */
     uint64_t disabled_builtins[cc::CcDisabledBuiltinWords];

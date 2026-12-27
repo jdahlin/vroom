@@ -30,6 +30,7 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
     l->map_block = b;
     l->skip = 0;
     l->high_byte_value = 0;
+    l->lowest_one_value = 0;
     l->compare_condition = UINT32_MAX;
     l->fsetcc_value = 0;
     l->memory_value = l->memory_skip = l->scaled_value = l->scaled_skip =
@@ -466,6 +467,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVX);
     x64_vir_context.avx_vnni = x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVXVNNI);
+    x64_vir_context.bmi = x86_feature_has(
+        cc::x86_features_get(e->compile_context, sym), X86_FEATURE_BMI);
     x64_vir_context.bmi2 = x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {

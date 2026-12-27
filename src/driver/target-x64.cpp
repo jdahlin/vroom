@@ -158,6 +158,22 @@ static const char *target_features_parse(int argc, char **argv,
     return nullptr;
 }
 
+/* the CPU to tune for: the last -mtune= (`native`: this host's), else the -march= CPU, whose
+   names target_features_parse has checked */
+static x64::Tuning tuning_find(int argc, char **argv, const char *cpu)
+{
+    for (int i = 1; i < argc; i++)
+        if (!strncmp(argv[i], "-mtune=", 7))
+            cpu = argv[i] + 7;
+    if (!strcmp(cpu, "native")) {
+        X86Features features, disabled;
+
+        if (!port::x86_native_features(&features, &disabled, &cpu))
+            return x64::generic_tuning;
+    }
+    return x64::tuning_of(cpu);
+}
+
 /* 0 to go on; 1: the job ends (status and message set) */
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 {
@@ -220,6 +236,7 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
             job->status = 1;
             return 1;
         }
+        job->x64_tuning = driver::tuning_find(argc, argv, job->x64_cpu);
         job->no_sse = !x86_feature_has(job->x64_features, X86_FEATURE_SSE);
         job->no_sse2 = !x86_feature_has(job->x64_features, X86_FEATURE_SSE2);
         job->no_mmx = !x86_feature_has(job->x64_features, X86_FEATURE_MMX);

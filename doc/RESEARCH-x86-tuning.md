@@ -1,0 +1,110 @@
+# x86-64 tuning: what the CPUs reward and where v++ stands
+
+Measured 2026-12-27 on a Ryzen 7 9700X (Zen 5, Linux), core cycles from `perf_event_open`, the
+least of 60 runs over 2048 elements in the L1 cache.  clang 23.1.6, gcc 15.2.0, all at `-O2`.  Small kernels,
+not programs: they show which transformation is missing, not how much a program gains.
+
+## Choices per CPU
+
+`include/arch/x64/tuning.h` has a row of properties per CPU: `-mtune=CPU`, else `-march=CPU`, else
+`generic`.  A pass reads a property, never a CPU's name.  A CPU gets a row when somebody has timed
+it; until then it is `generic`, also when it is the next Zen.
+
+| Property | generic | znver5 | Measured on Zen 5 |
+|---|---|---|---|
+| `sum_accumulators` | 2 | 4 | a sum of 2048 ints: 0.50 cycles an int in one register, 0.26 in two, 0.17-0.19 in four |
+| `fence_by_lock` | yes | yes | `mfence` 82 cycles, `lock orl $0, -64(%rsp)` 20 |
+| `scan_waits_for_destination` | no | yes | `tzcnt`, `bsf`, `blsr` into one register: 1 cycle, 0.38 behind an `xor` |
+
+Looked at and left out: a `mov` fuses with the operation right behind it on Zen 5 (AMD's guide 58455,
+2.9.4), and the two-address pass already puts it there (GCC's torture tests at `-O2`: 5122 pairs,
+53 taken apart).  clang's fused multiply-add in a float dot product costs 4.02 cycles an element
+where the multiplication and the addition cost 2.02: the chain then waits for the whole operation.
+
+## The kernels
+
+Cycles an element, `-march=x86-64` in the first three columns, `-march=znver5` in the last three; the
+greatest distance to the better of clang and gcc first.
+
+| Kernel | v++ | clang | gcc | v++ | clang | gcc |
+|---|---|---|---|---|---|---|
+| `max_red` | 5.02 | 0.76 | 3.02 | 5.02 | 0.06 | 0.14 |
+| `popcnt_loop` | 4.01 | 4.16 | 4.04 | 5.01 | 0.12 | 2.08 |
+| `sad_u8` | 2.02 | 0.28 | 0.13 | 2.02 | 0.09 | 0.05 |
+| `xor_red` | 1.02 | 0.25 | 1.02 | 1.02 | 0.06 | 0.14 |
+| `or_red` | 1.02 | 0.24 | 1.02 | 1.02 | 0.06 | 0.13 |
+| `sum_u8` | 1.02 | 0.27 | 0.26 | 1.02 | 0.07 | 0.10 |
+| `clz_sum` | 1.52 | 1.09 | 1.36 | 1.52 | 0.12 | 0.26 |
+| `sum_i64` | 1.02 | 0.50 | 1.08 | 1.02 | 0.09 | 0.26 |
+| `sum_if` | 1.03 | 1.02 | 1.28 | 1.03 | 0.10 | 1.52 |
+| `popcnt_arr` | 4.38 | 1.89 | 7.03 | 1.03 | 0.10 | 0.26 |
+| `sum_widen` | 1.02 | 0.54 | 1.06 | 1.02 | 0.11 | 0.27 |
+| `dot_i32` | 0.70 | 0.54 | 1.32 | 0.70 | 0.09 | 0.14 |
+| `i2d` | 1.31 | 0.39 | 0.29 | 1.31 | 0.18 | 0.20 |
+| `stride2` | 0.53 | 0.27 | 1.02 | 0.53 | 0.07 | 0.09 |
+| `tri` | 1.02 | 0.70 | 1.06 | 1.02 | 0.16 | 0.22 |
+| `binsearch` | 61.37 | 20.70 | 36.64 | 67.03 | 10.59 | 36.62 |
+| `divc` | 1.15 | 0.58 | 0.57 | 1.14 | 0.18 | 0.18 |
+| `ctz_sum` | 1.19 | 0.83 | 1.38 | 1.13 | 0.18 | 1.15 |
+| `cmp_mem` | 8.96 | 2.02 | 2.13 | 7.96 | 1.39 | 1.54 |
+| `count_if` | 0.52 | 0.28 | 1.43 | 0.52 | 0.09 | 0.15 |
+| `i2f` | 0.29 | 0.28 | 0.31 | 0.29 | 0.09 | 0.08 |
+| `sum_i32` | 0.26 | 0.25 | 1.06 | 0.19 | 0.06 | 0.14 |
+| `axpy_f` | 0.52 | 0.41 | 1.06 | 0.29 | 0.12 | 1.04 |
+| `mulhi` | 1.28 | 1.40 | 1.51 | 1.27 | 0.58 | 1.52 |
+| `stencil` | 0.48 | 0.52 | 1.61 | 0.49 | 0.25 | 1.59 |
+| `struct_copy` | 0.26 | 0.26 | 0.19 | 0.24 | 0.24 | 0.14 |
+| `slen` | 3.25 | 2.03 | 3.03 | 3.24 | 2.02 | 3.02 |
+| `shift_var` | 1.65 | 1.19 | 1.10 | 1.65 | 1.21 | 1.10 |
+| `andn` | 3.02 | 3.02 | 3.02 | 3.02 | 2.02 | 2.03 |
+| `cond_store` | 1.51 | 1.05 | 1.28 | 1.29 | 1.04 | 1.51 |
+| `horner` | 4.02 | 3.02 | 3.02 | 4.02 | 3.02 | 3.02 |
+| `swap32` | 1.24 | 1.12 | 1.06 | 1.22 | 1.06 | 1.06 |
+| `gather` | 1.03 | 1.02 | 1.06 | 1.03 | 0.89 | 1.06 |
+| `prefix` | 1.20 | 2.03 | 1.06 | 1.21 | 2.03 | 1.07 |
+| `sqrt_f` | 4.53 | 4.52 | 4.52 | 4.57 | 4.52 | 4.52 |
+| `switch8` | 13.94 | 16.97 | 13.91 | 13.74 | 16.21 | 14.36 |
+| `modv` | 6.04 | 6.09 | 6.03 | 6.04 | 6.04 | 6.03 |
+| `dot_f` | 2.03 | 2.03 | 2.02 | 2.02 | 4.02 | 2.08 |
+| `dot_d` | 2.03 | 2.02 | 2.02 | 2.02 | 4.02 | 2.03 |
+| `hash_mul` | 4.02 | 4.02 | 4.02 | 4.02 | 4.02 | 4.02 |
+| `crc_tab` | 8.02 | 8.02 | 8.02 | 8.02 | 8.02 | 8.02 |
+| `rotl` | 2.02 | 2.02 | 2.02 | 2.02 | 2.02 | 2.02 |
+| `fib` | 1.01 | 1.01 | 1.06 | 1.01 | 1.01 | 1.06 |
+| `branchy` | 1.66 | 2.04 | 2.03 | 2.02 | 2.03 | 2.03 |
+| `div64small` | 9.46 | 9.72 | 9.55 | 9.47 | 9.61 | 9.58 |
+| `minmax_f` | 1.29 | 2.02 | 2.02 | 1.77 | 2.02 | 2.02 |
+| `mul_arr` | 0.69 | 1.36 | 1.30 | 0.69 | 1.36 | 1.31 |
+| `clamp_arr` | 0.74 | 2.27 | 1.95 | 0.66 | 2.04 | 1.55 |
+| `add_arr` | 0.29 | 1.18 | 1.13 | 0.29 | 1.19 | 1.13 |
+| `u8_avg` | 0.29 | 1.59 | 1.48 | 0.29 | 2.04 | 1.48 |
+| `reverse` | 0.20 | 1.48 | 1.28 | 0.22 | 1.50 | 1.28 |
+
+On `add_arr`, `mul_arr`, `clamp_arr`, `u8_avg` and `reverse` clang and gcc read the loop's bound again
+every round and stay scalar; v++ uses the `restrict` of the local pointer.
+
+## What is missing, by what it would give
+
+Most of it is for every x86-64 CPU, and the first four are the vectorizer's.
+
+1. **Reductions other than a sum**: smallest and largest, and, or, xor (`max_red`, `or_red`, `xor_red`): scalar today,
+   4 to 7 times behind at `-march=x86-64`.
+2. **Sums wider than their elements**: 64-bit sums, `long += int`, `int += byte`, `psadbw` for the absolute
+   differences of bytes (`sum_i64`, `sum_widen`, `sum_u8`, `sad_u8`): 2 to 16 times.
+3. **256-bit vectors** with AVX2, and 512-bit where the CPU has whole 512-bit units (a property of the tuning
+   table): the vectorizer makes 128-bit ones only.  2 to 4 times on what is vectorized already.
+4. **Lane forms** of `(double)i`, of a division by a constant, of shifts by a variable (AVX2) and of popcount,
+   leading and trailing zeros (`i2d`, `divc`, `popcnt_arr`, `clz_sum`, `ctz_sum`): 2 to 10 times.
+5. **`memcmp(p, q, 16) == 0`** (`cmp_mem`): 9.0 cycles, clang 2.0.
+6. **A binary search over a constant length** (`binsearch`): 61 cycles, clang 21, gcc 37.  Not looked into.
+7. **A multiplication by 2^n - 1 as a shift and a subtraction** (`horner`): 4 cycles a round, 3 with it.
+8. **`andn`** with BMI (`andn`): 3 cycles a round, 2 with it.
+9. **Conditional sums and stores through masks** (`sum_if`, `cond_store`), with AVX2 or AVX-512.
+10. **Idioms**: the loop that counts ones as `popcnt` (`popcnt_loop`), a sum of a line as its formula (`tri`).
+11. **A sum kept in memory**: one into a member of the returned struct is a store each round, and the loop
+    stays scalar.
+
+LLVM's x86 back end also has passes for what these kernels do not reach: a load that would wait for a wider
+store (`X86AvoidStoreForwardingBlocks`), the domain of a vector instruction (`ExecutionDomainFix`),
+`cmov` back to a branch in a loop (`X86CmovConversion`), the order of long chains of additions (`MachineCombiner`)
+and shorter forms of vector constants (`X86FixupVectorConstants`).  Whether v++ loses anything there is not measured.
