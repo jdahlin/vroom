@@ -1038,12 +1038,19 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
        has been previously declared shall not consider any scopes outside
        the innermost enclosing namespace" */
     Scope target = befriended_scope(context.scope());
+    /* (the same class whether it was declared before or is by this: the unit
+       depends on neither) */
+    context.aside(true);
     auto looked_up =
         NameLookup(context, LookupFor::Type)
             .unqualified_within(target, name, written.identifier());
+    Optional<Declaration> found;
+    if (looked_up)
+        found = looked_up->first();
+    bool defined = found && found->is_defined();
+    context.aside(false);
     if (!looked_up)
         return looked_up.failure();
-    auto found = looked_up->first();
     if (found) {
         if (auto named = found->as_class()) {
             /* [dcl.type.elab]/3: the class-key agrees with the class's */
@@ -1051,7 +1058,7 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
                  StandardKeyword::Union) != (named->key() == ClassKey::Union))
                 return tag_mismatch(context, written, *named);
             /* (an instantiation's names what its pattern declared) */
-            if (!named->is_defined() &&
+            if (!defined &&
                 named->where() != context.location(written.identifier()))
                 ClassRules(rules).note_displacement(written.identifier(),
                                                     *named);

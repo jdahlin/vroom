@@ -12,7 +12,7 @@ static void add_types(Context &context, Namespace std_, AllocationTypes &types)
 {
     /* (asked to tell one allocation function from another: the unit depends
        on the function it then calls, not on these) */
-    context.prefix_uses.asides++;
+    context.aside(true);
     for (Declaration d :
          context.lookup_in(std_.members(), context.name_of("align_val_t")))
         if (auto e = d.as_enumeration())
@@ -26,7 +26,7 @@ static void add_types(Context &context, Namespace std_, AllocationTypes &types)
         if (auto c = d.as_class())
             types.nothrow = context.reference_to(
                 context.qualified(Type::of_class(*c), {.const_ = true}), true);
-    context.prefix_uses.asides--;
+    context.aside(false);
 }
 
 AllocationTypes allocation_types(Context &context)

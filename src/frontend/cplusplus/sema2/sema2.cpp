@@ -102,11 +102,16 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
     s.early_errors = context.errors() != errors;
 }
 
-void Analysis::tell_leading_uses(void (*told)(void *context, const char *path,
-                                              uint32_t position, bool or_next),
-                                 void *context)
+void Analysis::watched_by(PrefixWatch &watch)
 {
-    (*state).context.tell_prefix_uses(told, context);
+    (*state).context.watched_by(watch);
+}
+
+void Analysis::unit_begins()
+{
+    Context &context = (*state).context;
+    (*context.watch())
+        .unit_begins(context.watched_text, context.next_declaration().hashed());
 }
 
 bool Analysis::leading_missed() const
@@ -155,6 +160,7 @@ void Analysis::lower(cc::Unit &unit, const char *main_path)
                         "the code of a module unit");
         return;
     }
+    context.lowering_begins();
     settle_class_passing(context);
     BackEnd back_end(unit);
     Lowering lowering(context, back_end);

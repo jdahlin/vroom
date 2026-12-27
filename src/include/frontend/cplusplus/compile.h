@@ -62,8 +62,7 @@ struct CplusplusCompileOptions {
        itself, and what it reaches and depends on of them is told
        (frontend/cplusplus/prefix-fact.h).  The files it does not reach are no
        dependencies of the compile */
-    cplusplus::PrefixFactTold prefix_fact;
-    void *prefix_fact_context;
+    cplusplus::PrefixWatch *prefix_watch;
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front

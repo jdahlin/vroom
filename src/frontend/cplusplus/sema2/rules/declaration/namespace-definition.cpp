@@ -114,6 +114,7 @@ namespace_named(Context &context, SyntaxElement identifier, bool inline_)
             return context.ill_formed(at, "namespace.def",
                                       "a namespace that is not inline "
                                       "extended as inline");
+        context.declared_again(*extended, at);
         return *extended;
     }
     /* "Otherwise, the identifier is introduced as a namespace-name into

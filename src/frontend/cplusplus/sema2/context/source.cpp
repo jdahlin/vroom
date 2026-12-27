@@ -65,12 +65,18 @@ bool SourceReader::prefix_hidden(Location at) const
                                             severities->location_base);
 }
 
-Optional<const char *> SourceReader::prefix_file(Location at) const
+Optional<const char *> SourceReader::prefix_file(TokenIndex at) const
 {
     if (!severities || !severities->files)
         return none_value;
-    return severities->files->prefix_file(tokens.location(at.token) +
+    return severities->files->prefix_file(tokens.location(at) +
                                           severities->location_base);
+}
+
+uint64_t SourceReader::prefix_order(TokenIndex at) const
+{
+    return severities->files->prefix_order(tokens.location(at) +
+                                           severities->location_base);
 }
 
 bool SourceReader::in_system_macro(Location at) const

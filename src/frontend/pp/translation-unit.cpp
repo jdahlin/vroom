@@ -573,7 +573,7 @@ static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item,
     pp::PrefixState *s = p->prefix;
 
     s->links.push_back(
-        {.item = item, .next = *head, .path = path, .entered = 0});
+        {.item = item, .next = *head, .path = path, .entered = 0, .at = 0});
     *head = s->links.size();
 }
 
@@ -665,6 +665,10 @@ static bool prefix_read_same(const pp::Context *p,
         }
         return defined;
     }
+    /* (what they expand to is where the prefix was read) */
+    if (read.macro && (read.macro->builtin == pp::PpBuiltinIncludeLevel ||
+                       read.macro->builtin == pp::PpBuiltinBaseFile))
+        return false;
     if (!now || !read.macro || now == read.macro)
         return now == read.macro;
     return !now->builtin && !read.macro->builtin &&
@@ -689,6 +693,8 @@ static void prefix_effects_apply(pp::Context *p, uint32_t i, uint32_t step)
 {
     pp::PrefixState *s = p->prefix;
     uint32_t serial = ++s->apply_serial;
+
+    s->orders[s->files[i].orders + step] = ++s->order_count;
 
     for (uint32_t k = s->files[i].macros; k; k = s->effects[k - 1].next) {
         const pp::PrefixMacroEffect &effect = s->effects[k - 1];
@@ -778,6 +784,8 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
     uint32_t record = pp::prefix_record_for(p, link.item, link.entered);
     if (record != pp::prefix_no_record)
         pp::prefix_show(p, record, link.path);
+    else if (p->options->deps)
+        pp::dependency_add(p, link.path, p->prefix->files[link.item].system);
     return step + 1;
 }
 
@@ -816,8 +824,12 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
     pp::PrefixState *s = p->prefix;
     pp::PrefixFile *file = &s->files[i];
 
-    if (!file->hidden)
+    if (!file->hidden) {
+        /* (a depfile names a file by each path that reaches it) */
+        if (skipped && p->options->deps)
+            pp::dependency_add(p, path, file->system);
         return;
+    }
     /* (read where it was skipped, its guard is defined where the record
        defined it: prefix_effects_apply) */
     if (skipped)
@@ -835,8 +847,9 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
        file is what its own reading declares, and a dependence on what the
        record declared is one on a file it has not reached) */
     if (s->shown && skipped)
-        s->shown(s->shown_context, file->path,
-                 pp::prefix_text_has_unit_macro(p, i));
+        file->position = s->shown(s->shown_context, file->path,
+                                  pp::prefix_text_has_unit_macro(p, i),
+                                  strcmp(path, file->path) != 0);
     /* (one the unit reads itself reads and defines its macros there) */
     if (skipped) {
         uint32_t step = pp::prefix_show_included(p, i, file->includes);
@@ -894,6 +907,8 @@ VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
         pp::prefix_link(p, &s->files[includer - 1].includes, found - 1,
                         pp::string_copy(p, path, strlen(path)));
         s->last_link = s->links.size();
+        s->links[s->last_link - 1].at =
+            from->location + from->lexed_tokens[from->index - 1].off;
     }
 }
 
@@ -914,7 +929,8 @@ VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c)
         again.includes = 0;
         again.macros = 0;
         again.include_count = 0;
-        again.path = pp::string_copy(p, again.path, strlen(again.path));
+        again.path =
+            pp::string_copy(p, c->spelled_path, strlen(c->spelled_path));
         s->files.push_back(again);
         found = s->files.size();
         if (s->last_link)
@@ -923,6 +939,9 @@ VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c)
     if (s->last_link)
         s->links[s->last_link - 1].entered = 1;
     s->files[found - 1].entered = 1;
+    if (strcmp(s->files[found - 1].path, c->spelled_path) != 0)
+        s->files[found - 1].path =
+            pp::string_copy(p, c->spelled_path, strlen(c->spelled_path));
     s->last_link = 0;
     p->files[c->file_index].prefix_file = found;
 }
@@ -1170,6 +1189,7 @@ void prefix_track(pp::Context *p)
     p->prefix->before = decltype(p->prefix->before)(permanent);
     p->prefix->touched = decltype(p->prefix->touched)(permanent);
     p->prefix->reads = decltype(p->prefix->reads)(permanent);
+    p->prefix->orders = decltype(p->prefix->orders)(permanent);
     p->prefix->declared_once = decltype(p->prefix->declared_once)(permanent);
     p->prefix->read_start = decltype(p->prefix->read_start)(permanent);
 }
@@ -1261,6 +1281,10 @@ void prefix_hide(pp::Context *p)
     }
     for (uint32_t i = 0; i < s->files.size(); i++)
         pp::prefix_file_mark(p, i, true);
+    for (pp::PrefixFile &file : s->files) {
+        file.orders = s->orders.size();
+        s->orders.resize(s->orders.size() + file.include_count + 1, 0);
+    }
     /* the reads by reader */
     std::sort(s->reads.begin(), s->reads.end(), pp::prefix_read_before);
     s->read_start.resize(s->files.size() + 1, 0);
@@ -1302,6 +1326,24 @@ bool location_is_hidden(const pp::Context *p, uint32_t loc)
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
 
     return e && e->hidden;
+}
+
+uint64_t prefix_order_at(const pp::Context *p, uint32_t loc)
+{
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    if (!e || !e->prefix_file)
+        return UINT64_MAX;
+    const pp::PrefixState *s = p->prefix;
+    const pp::PrefixFile &file = s->files[e->prefix_file - 1];
+    uint32_t step = file.include_count;
+    for (uint32_t k = file.includes; k && s->links[k - 1].at > loc;
+         k = s->links[k - 1].next)
+        step--;
+    uint32_t order = s->orders[file.orders + step];
+    if (!order)
+        return UINT64_MAX;
+    return uint64_t{file.position} << 32 | order;
 }
 
 const char *prefix_macro_read_otherwise(pp::Context *p)

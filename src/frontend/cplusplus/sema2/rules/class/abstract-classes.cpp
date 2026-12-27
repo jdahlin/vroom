@@ -11,7 +11,7 @@ Optional<Class> abstract_class(Type type)
 {
     type = type.element_type();
     auto c = type.as_class();
-    if (!c || type.is_dependent() || !type.is_complete() || !c->is_abstract())
+    if (!c || type.is_dependent() || !c->is_abstract() || !type.is_complete())
         return none_value;
     return c;
 }

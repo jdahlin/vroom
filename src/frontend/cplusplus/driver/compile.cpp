@@ -335,7 +335,7 @@ struct LeadingPart {
     bool missed = false;
 };
 
-/* compile.h, prefix_fact: the files the unit reaches, each with the number
+/* compile.h, prefix_watch: the files the unit reaches, each with the number
    of tokens the unit had when it did, told as Reached now and, once the
    tokens are all made, as what they were reached within */
 struct PrefixReached {
@@ -349,7 +349,8 @@ struct PrefixReached {
     /* the unit's first token */
     uint32_t first = 0;
 
-    static void shown(void *context, const char *path, bool macros_changed)
+    static uint32_t shown(void *context, const char *path, bool macros_changed,
+                          bool path_differs)
     {
         auto &reached = *static_cast<PrefixReached *>(context);
         auto position = static_cast<uint32_t>(reached.tokens.made());
@@ -358,19 +359,14 @@ struct PrefixReached {
         if (macros_changed)
             reached.tell(cplusplus::PrefixFact::ReachedAfterMacros, path,
                          position);
-    }
-    static void depends(void *context, const char *path, uint32_t position,
-                        bool or_next)
-    {
-        cplusplus::PrefixFact fact = cplusplus::PrefixFact::Depends;
-        if (or_next)
-            fact = cplusplus::PrefixFact::DependsOrNext;
-        static_cast<PrefixReached *>(context)->tell(fact, path, position);
+        if (path_differs)
+            reached.tell(cplusplus::PrefixFact::ReachedByOtherPath, path,
+                         position);
+        return position;
     }
     void tell(cplusplus::PrefixFact fact, const char *path, uint32_t position)
     {
-        options->prefix_fact(options->prefix_fact_context, fact, path,
-                             position);
+        options->prefix_watch->tell(fact, path, position);
     }
     /* [dcl.link], [namespace.def], #pragma pack: a file reached with a
        brace open or a layout or visibility pragma in effect has its
@@ -423,8 +419,10 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                          sema2::Analysis &analysis, LeadingPart &part,
                          PrefixReached &reached)
 {
-    if (o->prefix_fact)
+    if (o->prefix_watch) {
         pp::prefix_track(p);
+        analysis.watched_by(*o->prefix_watch);
+    }
     OwnedArray<NodeIndex> leading;
     (*parse.parser).prefix_declarations(&leading);
     if (!diagnostics.error_count && !diagnostics.fatal_count &&
@@ -444,14 +442,16 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                                "ill-formed");
         }
     }
+    /* (the text styles keep the last message back until the next) */
+    diag::pending_text_flush(pp::diagnostics(p));
     o->boundary(o->boundary_context, &part.path);
     /* (only what was analysed is told of: else the unit's analysis does
        all of it, and the caller is told that it missed) */
-    if (o->prefix_fact && part.analysed) {
+    if (o->prefix_watch && part.analysed) {
         pp::prefix_hide(p);
         pp::prefix_shown_set(p, PrefixReached::shown, &reached);
         reached.first = static_cast<uint32_t>(tokens.made());
-        analysis.tell_leading_uses(PrefixReached::depends, &reached);
+        analysis.unit_begins();
     }
     /* (no text: read from its path; no definitions or search path of its
        own) */
@@ -501,7 +501,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         return 1;
     /* 1: the parse */
     (*parse.parser).translation_unit();
-    if (o->prefix_fact) {
+    if (o->prefix_watch) {
         reached.nested();
         const char *macro = pp::prefix_hidden_macro(p);
         if (!*macro && leading.analysed)

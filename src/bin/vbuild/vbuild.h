@@ -279,6 +279,8 @@ struct SharedGroup {
     std::string added;
     // `added` is vbuild's to choose, when the group's first compile starts
     bool choose = false;
+    bool chosen = false; // ... and it was
+    int dropped = 0;     // lines of it that did not compile
 
     ~SharedGroup();
     SharedResult compile(const std::vector<std::string> &argv,
@@ -288,6 +290,8 @@ struct SharedGroup {
 
   private:
     bool start(const std::vector<std::string> &argv, const std::string &cwd);
+    SharedResult ask(const std::vector<std::string> &argv,
+                     const std::string &cwd, const SharedJob &job, Finished *r);
     void gone(pid_t served);
 };
 
@@ -303,6 +307,8 @@ struct PrefixScan {
 // sources without `known` are asked with -M, `jobs` at a time
 std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
                           const std::string &under);
+// Line `line` (from 1) of a chosen file is made empty; false when it is
+bool drop_prefix_line(const std::string &path, int line);
 // what stands for a group's prefix until it is chosen
 inline const char *const prefix_to_choose = "<chosen>";
 

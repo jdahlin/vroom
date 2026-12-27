@@ -92,14 +92,11 @@ class SourceReader
     }
     bool in_system_header(Location at) const;
     /* SourceFiles::prefix_file of `at` */
-    Optional<const char *> prefix_file(Location at) const;
+    Optional<const char *> prefix_file(TokenIndex at) const;
     /* SourceFiles::prefix_hidden of `at` */
     bool prefix_hidden(Location at) const;
-    /* the number of `at`'s token among the translation unit's */
-    static uint32_t token_number(Location at)
-    {
-        return at.token.index();
-    }
+    /* SourceFiles::prefix_order of `at`, which has a prefix_file */
+    uint64_t prefix_order(TokenIndex at) const;
     /* in the order of the translation unit's tokens */
     static bool is_before(Location a, Location b)
     {

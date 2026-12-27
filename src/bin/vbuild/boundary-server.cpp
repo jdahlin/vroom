@@ -12,8 +12,8 @@
 // (an edge's vbuild_prefix), not the command's.  The compile to equal is
 // then the command's, without the file, and a unit has of the file only
 // what it includes itself.  The compiler tells what a child's unit reaches
-// of the file's includes and what it depends on (frontend/cplusplus/prefix-fact.h);
-// here the two are held together: a dependence on a file not reached by
+// of the file's includes and what it depends on, and unit-watch.cpp holds
+// the two together: a dependence on a file not reached by
 // then, a file reached otherwise than a unit alone reaches it, or anything
 // printed, and the child's result is not the compile's.
 //
@@ -21,6 +21,7 @@
 // compiles are one, starting and ending its server, a job sent and its
 // result read.  A job whose child did not end as the compile alone would
 // have ended is compiled alone, by the caller.
+#include "unit-watch.h"
 #include "vbuild.h"
 
 #include <fcntl.h>
@@ -39,7 +40,6 @@
 #include <cstring>
 #include <fstream>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "driver/driver.h"
@@ -62,24 +62,6 @@ struct ChildRecord {
     char why[96];
 };
 
-const char *fact_name(cplusplus::PrefixFact fact)
-{
-    switch (fact) {
-    case cplusplus::PrefixFact::Reached:
-        return "reached";
-    case cplusplus::PrefixFact::ReachedAfterMacros:
-        return "included-after-macros";
-    case cplusplus::PrefixFact::ReachedNested:
-        return "included-nested";
-    case cplusplus::PrefixFact::Depends:
-    case cplusplus::PrefixFact::DependsOrNext:
-        return "depends-on";
-    case cplusplus::PrefixFact::MacroUsed:
-        return "macro";
-    }
-    return "";
-}
-
 // A file the server read, as it was at the boundary
 struct FileState {
     std::string path;
@@ -101,12 +83,8 @@ struct Server {
     int record = -1;
     std::vector<std::string> names;
     // added: the -include file is not the command's
+    std::string added_file; // its path
     bool added = false;
-    // ... in a child: the files of it the unit has reached (by the
-    // compiler's string for each), and the token of the unit each was
-    // reached before
-    std::unordered_map<const char *, uint32_t> files_reached;
-    bool alternative_held = false; // a DependsOrNext before this fact held
 };
 
 Server server;
@@ -144,41 +122,12 @@ void tell_record(int status, const char *why = "", const char *what = "")
     }
 }
 
-// driver::Environment::cxx_prefix_fact, in a child: the set of files
-// reached, and each dependence held against it.  The first that is not in
-// it ends the child, whose result is then not the compile's (what it wrote
-// is removed by vbuild)
-void prefix_fact(void *, cplusplus::PrefixFact fact, const char *path,
-                 uint32_t position)
+// In a child: the unit is not what it is alone (unit-watch.h).  The child
+// ends: what it wrote is removed by vbuild
+void unit_missed(const char *why, const char *what)
 {
-    bool missed = false;
-    switch (fact) {
-    case cplusplus::PrefixFact::Reached:
-        server.files_reached.emplace(path, position);
-        break;
-    case cplusplus::PrefixFact::ReachedAfterMacros:
-    case cplusplus::PrefixFact::ReachedNested:
-    case cplusplus::PrefixFact::MacroUsed:
-        missed = true;
-        break;
-    case cplusplus::PrefixFact::Depends:
-    case cplusplus::PrefixFact::DependsOrNext: {
-        // (one of several files that declare the entity is enough)
-        auto found = server.files_reached.find(path);
-        bool held =
-            found != server.files_reached.end() && found->second <= position;
-        missed = !held && !server.alternative_held &&
-                 fact == cplusplus::PrefixFact::Depends;
-        server.alternative_held =
-            fact == cplusplus::PrefixFact::DependsOrNext &&
-            (held || server.alternative_held);
-        break;
-    }
-    }
-    if (!missed)
-        return;
     server.missed = true;
-    tell_record(1, fact_name(fact), path);
+    tell_record(1, why, what);
     _exit(1);
 }
 
@@ -333,6 +282,32 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     files->depfile_target = name_or_none(server.names[3]);
 }
 
+// argv: vbuild --compile-server COMPILER ARGS; the requests come on
+// descriptor 0
+// The added file does not compile: vbuild is told the line of it that the
+// first error comes from (choose-prefix.cpp, drop_prefix_line)
+// The driver ends the process after a fatal error, so this is run at exit.
+static void tell_line_in_error()
+{
+    const std::string &added = server.added_file;
+    if (server.record >= 0 || added.empty())
+        return;
+    std::string printed(
+        size_t(std::max<off_t>(lseek(server.printed, 0, SEEK_END), 0)), '\0');
+    ssize_t n = pread(server.printed, printed.data(), printed.size(), 0);
+    if (n < 0)
+        return;
+    // (a warning too: a compile without the file may not print it)
+    size_t report = std::min(printed.find("error:"), printed.find("warning:"));
+    size_t at = std::string::npos;
+    if (report != std::string::npos)
+        at = printed.rfind(added + ":", report);
+    if (at == std::string::npos)
+        return;
+    int line = std::atoi(printed.c_str() + at + added.size() + 1);
+    (void)!send(0, &line, sizeof line, MSG_NOSIGNAL);
+}
+
 // driver::Environment::cxx_boundary.  In the server it returns never; in a
 // child, once, with the job's names
 void at_boundary(void *, driver::BoundaryFiles *files)
@@ -344,8 +319,10 @@ void at_boundary(void *, driver::BoundaryFiles *files)
         _exit(3);
     // (what an added file's compile printed, a compile without it does not
     // print: a warning in a file the unit may not include)
-    if (server.added && lseek(server.printed, 0, SEEK_END) != 0)
+    if (server.added && lseek(server.printed, 0, SEEK_END) != 0) {
+        tell_line_in_error();
         _exit(3);
+    }
     for (size_t i = 0; i < files->read_count; i++) {
         FileState state;
         // written since the compile began: which of its texts was read is
@@ -377,8 +354,6 @@ void at_boundary(void *, driver::BoundaryFiles *files)
 
 } // namespace
 
-// argv: vbuild --compile-server COMPILER ARGS; the requests come on
-// descriptor 0
 int compile_server(int argc, char **argv)
 {
     driver::Environment env{};
@@ -391,9 +366,11 @@ int compile_server(int argc, char **argv)
     std::string added;
     if (std::strcmp(argv[1], "--compile-server-added") == 0 && argc > 3) {
         added = argv[2];
+        server.added_file = added;
+        std::atexit(tell_line_in_error);
         first = 3;
         server.added = true;
-        env.cxx_prefix_fact = prefix_fact;
+        env.cxx_prefix_watch = unit_watch(unit_missed);
     }
     std::vector<std::string> args;
     if (!expand_response_files(
@@ -569,6 +546,25 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
                                   const std::string &cwd, const SharedJob &job,
                                   Finished *r)
 {
+    // (as often as a header is dropped: each has a line of the file)
+    for (;;) {
+        int before;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            before = dropped;
+        }
+        SharedResult result = ask(argv, cwd, job, r);
+        std::lock_guard<std::mutex> lock(mu);
+        if (result != SharedResult::NoServer || dropped == before)
+            return result;
+    }
+}
+
+// compile, by the server there is or one started
+SharedResult SharedGroup::ask(const std::vector<std::string> &argv,
+                              const std::string &cwd, const SharedJob &job,
+                              Finished *r)
+{
     int output[2] = {-1, -1}, record[2] = {-1, -1};
     pid_t served = 0;
     {
@@ -698,14 +694,25 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
 }
 
 // (mu held) The server ended by itself.  One that never forked has nothing
-// to share, and no other is started for the group; after one that did, the
-// next job starts another
+// to share, and no other is started for the group, unless the file is one
+// vbuild chose, which is tried without the header that does not compile
+// there; after one that did, the next job starts another
 void SharedGroup::gone(pid_t served)
 {
     if (process != served)
         return;
+    int line = 0;
+    ssize_t got = recv(requests, &line, sizeof line, MSG_DONTWAIT);
+    // (told once, before what is queued: it left a request unread)
+    if (got < 0 && errno == ECONNRESET)
+        got = recv(requests, &line, sizeof line, MSG_DONTWAIT);
+    if (chosen && forked == 0 && got == sizeof line &&
+        drop_prefix_line(added, line))
+        dropped++;
+    else
+        line = 0;
     end();
-    if (forked == 0)
+    if (forked == 0 && !line)
         disabled = true;
     forked = 0;
 }

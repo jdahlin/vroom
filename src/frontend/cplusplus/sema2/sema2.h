@@ -15,6 +15,11 @@ namespace cc
 struct Unit;
 } // namespace cc
 
+namespace cplusplus
+{
+struct PrefixWatch;
+} // namespace cplusplus
+
 namespace cplusplus::sema2
 {
 
@@ -70,16 +75,11 @@ class Analysis
        in one would have found by argument-dependent lookup (known after
        translation_unit) */
     bool leading_missed() const;
-    /* after leading_declarations: the leading declarations are those of
-       files the translation unit may not include itself, and `told` is
-       called for the file of each one that a declaration analysed from now
-       on, or the lowering, depends on, the first time: its path as
-       pp::prefix_file_at gives it and the number of the token the
-       translation unit's declaration in analysis begins at (UINT32_MAX:
-       none is; what waits for the unit's end, and the lowering) */
-    void tell_leading_uses(void (*told)(void *context, const char *path,
-                                        uint32_t position, bool or_next),
-                           void *context);
+    /* the leading declarations are those of files the translation unit may
+       not include itself: `watch` is told of the analysis and the lowering
+       (prefix-fact.h).  unit_begins: after leading_declarations */
+    void watched_by(PrefixWatch &watch);
+    void unit_begins();
     /* [basic.link]/1: the parsed translation unit's declarations in order
        (those after the leading ones), then what waits for its end
        ([temp.point]/7's definitions, the uses checked against it).

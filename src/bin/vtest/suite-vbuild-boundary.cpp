@@ -25,8 +25,12 @@
  *               not include, includes one otherwise than at file scope with the macros the file was read
  *               with, or prints, is missed
  *   emitted     emitted-*.cpp with emitted.h, a part of which has every unit that includes it emit an object
- *   chosen      chosen-*.cpp, with no file named anywhere: vbuild chooses the group's, the library headers
- *               (src/test/vbuild/boundary-library, found by -I) that two of the sources include (HS5)
+ *   ordered     ordered-*.cpp with ordered.h, whose files are in another order than the units have them, and
+ *               declare what another defines
+ *   started     started-*.cpp with started.h: the same of objects with an initialization
+ *   chosen      chosen-*.cpp, with no file named anywhere: vbuild chooses the group's, the headers, the library's
+ *               (src/test/vbuild/boundary-library, found by -I) and the sources' own, that two of the sources
+ *               include, without one that does not compile by itself (HS5)
  *   changed     changed-*.cpp with changed.h, which includes a file that the build writes again between the
  *               `before` compiles and the `after` ones: the server ends, the after compiles run alone or with
  *               another server
@@ -505,7 +509,9 @@ char *judge_build(void *, const Instance &instance)
     build.changed = !strcmp(build.tag, "changed");
     build.chosen = !strcmp(build.tag, "chosen");
     build.added = !strcmp(build.tag, "added") ||
-                  !strcmp(build.tag, "emitted") || build.chosen;
+                  !strcmp(build.tag, "emitted") ||
+                  !strcmp(build.tag, "ordered") ||
+                  !strcmp(build.tag, "started") || build.chosen;
     if (build.units.size() < 2)
         return text_format("%s: no compiles to share", build.tag);
     /* the compiles alone; of `changed`, those after the header's second
@@ -565,8 +571,8 @@ int run_vbuild_boundary(const Host &h, const Options &o)
         return 1;
     }
     Collector collector;
-    for (const char *build :
-         {"cxx-run", "warn", "dated", "changed", "added", "emitted", "chosen"})
+    for (const char *build : {"cxx-run", "warn", "dated", "changed", "added",
+                              "emitted", "ordered", "started", "chosen"})
         collector.test(build);
     return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
 }

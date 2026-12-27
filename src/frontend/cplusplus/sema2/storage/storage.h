@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "frontend/cplusplus/prefix-fact.h"
 #include "../model/source-location.h"
 
 #include "../model/class.h"
@@ -329,6 +330,9 @@ struct UsingDirectiveRecord {
 };
 
 struct Storage {
+    /* [impl.sema2] prefix-fact.h: told of the analysis, when it goes on
+       from files the unit may not include */
+    Optional<PrefixWatch &> watch;
     /* what every expression has, and what its kind has beyond that: one
        payload struct per kind, in a union whose member is the one `kind`
        names.  A payload is written when the record is made and read only

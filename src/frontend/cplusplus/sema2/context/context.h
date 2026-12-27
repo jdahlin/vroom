@@ -907,62 +907,74 @@ class Context : public Diagnostics
         ScopeIndex region;
         Name name;
     };
-    /* [impl.sema2] the declarations before `end` are those of files read
-       before the unit's own text, some of which it may not include
-       (doc/PLAN-header-sharing.md, I2).  What the unit's declarations are
-       made of is told, the first time for each of those: the file it was
-       declared in and the number of the token the unit's declaration in
-       analysis begins at (UINT32_MAX: none is, the end of the unit) */
-    struct PrefixUses {
-        /* or_next: of this file or of the one told next */
-        using Told = void (*)(void *context, const char *path,
-                              uint32_t position, bool or_next);
-        Optional<DeclarationIndex> end;
-        /* a bit for each declaration before `end`: told, or not to tell */
-        OwnedArray<uint64_t> met;
-        Optional<Location> within;
-        /* declared_again's */
-        struct Again {
-            uint64_t declaration;
-            Location at;
-        };
-        OwnedArray<Again> again;
-        Told told{};
-        void *context{};
-        /* asked aside (by the lowering, of what it then leaves out):
-           nothing is told meanwhile */
-        uint32_t asides{};
+    /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */
+    struct WatchedText final : PrefixText {
+        explicit WatchedText(const Context &context) : context(context)
+        {
+        }
+        const char *file(uint32_t token) const override;
+        uint64_t reached(uint32_t token) const override;
+        bool tentative() const override;
+        const Context &context;
     };
-    mutable PrefixUses prefix_uses;
-    void tell_prefix_uses(PrefixUses::Told told, void *context);
-    /* `earlier` is declared again at `at`.  Before the unit: a unit that
-       has that file has the entity, whichever file declared it first
-       (`va_list`, a typedef of <stdarg.h> and of glibc's <wchar.h>).  By
-       the unit, of what was declared before it: the entity is the unit's
-       own */
-    void declared_again(Declaration earlier, Location at)
+    const WatchedText watched_text{*this};
+    void watched_by(PrefixWatch &watch)
     {
-        if (!prefix_uses.end || earlier.index().precedes(*prefix_uses.end))
-            prefix_uses.again.append(
-                {.declaration = earlier.index().hashed(), .at = at});
+        storage.watch = watch;
     }
-    /* the unit's own declarations depend on `used` */
+    Optional<PrefixWatch &> watch() const
+    {
+        return storage.watch;
+    }
+    /* ... and is told, when there is one */
+    void declared_again(
+        Declaration earlier, Location at,
+        PrefixWatch::Again how = PrefixWatch::Again::Redeclares) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch)
+                .named_again(earlier.index().hashed(), at.token_number(), how);
+    }
     void uses(Declaration used) const
     {
-        if (prefix_uses.end && used.index().precedes(*prefix_uses.end))
-            [[unlikely]]
-            uses_prefix(used);
+        if (storage.watch) [[unlikely]]
+            tell_use(used);
     }
+    void tell_use(Declaration used) const;
     void uses(const LookupResult &found) const;
-    void uses_prefix(Declaration used) const;
-    /* ... on what is written at `at`: a definition, which may be in
-       another file than the entity's first declaration */
+    /* a definition, which may be in another file than the entity's first
+       declaration */
     void uses_definition(Location at) const
     {
-        if (prefix_uses.end) [[unlikely]]
-            uses_prefix(at);
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).uses_text(at.token_number());
     }
-    void uses_prefix(Location at, bool or_next = false) const;
+    void aside(bool begins) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).aside(begins);
+    }
+    /* the unit depends on the class being defined (what the lowering asks of
+       every class there is, it does not) */
+    void uses_defined(Class c) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).uses_defined(c.watched(), c.made_from().watched());
+    }
+    /* [basic.scope]: a region's members, and explicit_instantiation's, in
+       the order the unit declares them: the order they are made in but for
+       those of files read before the unit */
+    OwnedArray<Declaration> in_unit_order(Scope region) const;
+    void lowering_begins();
+    OwnedArray<uint32_t> explicit_order;
+    /* `a` is before `b` in the translation unit */
+    bool precedes(Location a, Location b) const
+    {
+        if (storage.watch) [[unlikely]]
+            return (*storage.watch)
+                .precedes(a.token_number(), b.token_number());
+        return SourceReader::precedes(a, b);
+    }
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
     Optional<DeclarationIndex> early_end;
@@ -1513,6 +1525,7 @@ class Context : public Diagnostics
        theirs: Function::explicitly, Class::explicitly) */
     uint32_t explicit_instantiation_count() const;
     Declaration explicit_instantiation(uint32_t i) const;
+    void made_explicitly(Declaration made);
     /* [temp.inst]/11: "it is unspecified whether or not an implementation
        implicitly instantiates a virtual member function of a class
        template if the virtual member function would not otherwise be
@@ -1868,7 +1881,7 @@ class Context : public Diagnostics
     LookupResult lookup_in(Scope region, Name name) const
     {
         LookupResult found(region.introduction(name));
-        if (prefix_uses.end) [[unlikely]]
+        if (storage.watch) [[unlikely]]
             uses(found);
         return found;
     }

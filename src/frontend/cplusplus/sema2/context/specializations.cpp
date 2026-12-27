@@ -255,7 +255,7 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
         kind == Explicitly::Instantiated || kind == Explicitly::Specialized;
     kind = declared;
     if (defined_here && !was)
-        context.explicit_instantiations.append(of.index());
+        context.made_explicitly(of);
 }
 
 void Specializations::explicitly(Class c, Explicitly declared)

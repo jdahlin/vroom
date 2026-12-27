@@ -432,7 +432,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 e->failed = true;
                 return r;
             }
-            r.v = pp::macro_is_defined(p, n.id);
+            /* (one that `||`, `&&` or `?:` leaves out decides nothing: no
+               read a unit has to have too) */
+            if (live || !p->prefix)
+                r.v = pp::macro_is_defined(p, n.id);
             if (paren) {
                 pp::token_raw_next(p, &n);
                 if (n.kind != lex::LexTokenRightParen) {

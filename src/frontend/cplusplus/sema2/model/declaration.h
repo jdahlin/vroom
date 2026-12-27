@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "frontend/cplusplus/prefix-fact.h"
 #include "handle.h"
 #include "name.h"
 #include "location.h"
@@ -488,6 +489,11 @@ class Declaration : public Handle<DeclarationIndex>
        function, variable or member template), the template's member it is
        instantiated from */
     Optional<Declaration> instantiated_from() const;
+    /* ... at the end of that: what is no instantiation, itself too */
+    Declaration made_from() const;
+    /* prefix-fact.h */
+    PrefixEntity watched() const;
+    void tell_defined_asked() const;
     /* [temp.dep.type]/1: declared in a template's definition: what it is
        is known in an instantiation alone (not of the declarations an
        instantiated body makes) */

@@ -33,6 +33,8 @@ static void sequence_declaration(Context &context,
                                  syntax::Declaration d)
 {
     context.analysed_declaration = d;
+    if (context.watch())
+        (*context.watch()).analyses(context.location(d).token_number());
     declarations.declaration(d);
     context.declaration_analysed();
 }
@@ -72,12 +74,8 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
     /* (the leading ones are analysed: the sequence's first) */
     uint32_t met = 0;
     for (syntax::Declaration d : written.declaration_seq().declarations())
-        if (met++ >= leading) {
-            if (context.prefix_uses.end)
-                context.prefix_uses.within = context.location(d);
+        if (met++ >= leading)
             sequence_declaration(context, declarations, d);
-        }
-    context.prefix_uses.within = none_value;
     if (PrivateModuleFragment fragment = written.private_module_fragment()) {
         ModuleRules(context).private_fragment(fragment);
         for (syntax::Declaration d : fragment.declaration_seq().declarations())

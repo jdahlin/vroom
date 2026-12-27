@@ -382,6 +382,7 @@ struct PrefixLink {
     uint32_t item, next; /* an edge's included file, or a macro's name */
     const char *path;    /* an edge's: the file as that #include spelled it */
     uint8_t entered;     /* an edge's: the file was read there, not skipped */
+    uint32_t at;         /* an edge's: the location behind that #include */
 };
 struct PrefixFile {
     const lex::File *file;
@@ -395,6 +396,9 @@ struct PrefixFile {
        defined, the unit's reading defines where it is */
     uint8_t read_again;
     uint32_t include_count; /* its #include lines run so far (tracking) */
+    /* shown: how many tokens the unit had made by then; and the first of
+       PrefixState::orders that is its */
+    uint32_t position, orders;
 };
 /* a record read a macro: what it was then (null: not defined), and how many
    #include lines the record had run by then */
@@ -459,6 +463,10 @@ struct PrefixState {
        group's #define; 0: none */
     uint32_t condition_declares, group_declares;
     uint32_t shown_count;
+    /* by record and step (PrefixFile::orders + step): the unit reaches the
+       text between two #include lines of the record as its n-th such, 0 not */
+    pp::PermanentVector<uint32_t> orders;
+    uint32_t order_count;
     /* from prefix_hide on: `reads` by reader, record i's from read_start[i]
        to read_start[i + 1] */
     pp::PermanentVector<uint32_t> read_start;

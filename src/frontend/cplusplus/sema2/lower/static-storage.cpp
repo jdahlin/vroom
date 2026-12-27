@@ -189,9 +189,9 @@ void Lowering::variable(Variable v)
         v.constant_state() == ConstantState::Unknown) {
         /* (a question of the lowering's: what answering it reads, the
            unit does not depend on) */
-        context.prefix_uses.asides++;
+        context.aside(true);
         constant = constant_object(v);
-        context.prefix_uses.asides--;
+        context.aside(false);
     }
     /* ([impl.clang]: an inline static data member declared at namespace
        scope, too ([depr.static.constexpr]), is an object of every unit

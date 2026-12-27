@@ -1,7 +1,9 @@
-// The project's own header: not in the file, and read for the library's
-// headers it includes.
+// The project's own header, which two sources include.
+#ifndef CHOSEN_OWN_H
+#define CHOSEN_OWN_H
 #include <chosen-second.h>
 inline Second<long> own()
 {
     return {};
 }
+#endif

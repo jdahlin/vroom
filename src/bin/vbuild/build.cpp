@@ -771,6 +771,7 @@ struct Builder {
             scans.push_back(std::move(scan));
         }
         group->choose = false;
+        group->chosen = true;
         group->added =
             choose_prefix(scans, jobs, log.path.substr(0, log.path.rfind('/')));
         for (Edge *e : edges) {

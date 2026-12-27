@@ -320,9 +320,11 @@ never taken for a header the unit would read differently (the objection raised a
 "each header is read once" compilers: `<assert.h>` after `NDEBUG`, a list expanded with the
 includer's macro, a header compiled once per target; each is a test below).
 
-**As built.**  The front end tells facts and decides nothing
-(`include/frontend/cplusplus/prefix-fact.h`, `driver::Environment::cxx_prefix_fact`); the
-verdict is vbuild's (`prefix_fact` in `bin/vbuild/boundary-server.cpp`):
+**As built.**  The front end tells what happens and decides nothing
+(`PrefixWatch` in `include/frontend/cplusplus/prefix-fact.h`,
+`driver::Environment::cxx_prefix_watch`); what is kept of it, the rules and the verdict are
+vbuild's (`bin/vbuild/unit-watch.cpp`, since HS5's project headers; "Depends" below are
+the calls `uses`, `uses_text` and `uses_defined`):
 
 | Fact | From | vbuild's verdict |
 |---|---|---|
@@ -502,6 +504,44 @@ against 27.1, 30.7 and 31.2 s without a file.  The plan's 6.5 s is not reached.
   text rule 6, `popcntintrin.h` 3, `__off64_t_defined` 3, `_WCHAR_H` 2.
 - Whether choosing is the default for a small group (D8).
 
+**Project headers (2026-12-27).**  The sources' own headers are chosen too, by the same
+rule.  D3's reason to leave them out was the list of what HS4 did not cover; what a header of
+the project's showed, each now checked and with a test (`ordered-*.cpp`, `chosen-*.cpp`):
+
+- *Order.*  The lowering emits a namespace's members as they were declared, which is the
+  file's order, not the unit's.  vbuild gives the unit's order (`unit_order`): by the first
+  declaration that the unit has, a friend declaration being none, and an explicit
+  specialization by the declaration that made it.
+  Dynamic initialization follows the same order (`Context::precedes`, test `started`).
+- *A class the unit only declares.*  Whether it is defined is asked in one place
+  (`Declaration::is_defined`, and `Class::bases`), which tells; a unit that depends on it
+  needs the file with the definition.
+- *Paths.*  A file first reached by another path than the chosen file's misses: `__FILE__`
+  and the depfile name it otherwise.  So a header that the sources reach by several paths
+  (`"../types.h"`), or that includes one, is not chosen (`has_one_path`).  Included again by another path, it has both in the depfile.
+- *A header that does not compile in the file* is left out: the server says which line,
+  and the file is written again without it.
+
+Objects and depfiles are byte for byte those of the build without a file: Stockfish 23/23,
+Skia 551/551.  A compile without a watch is unchanged (three Skia files: the same objects,
+instructions within 0.1 %).
+
+| Cold build, `-j 6`, instructions:u | No file | Library headers | With project headers |
+|---|---|---|---|
+| Stockfish, 23 compiles | 75.4 G | **65.4 G**, 9 shared | 73.0 G, 5 shared |
+| Skia, 545 compiles | 1,190 G | 527 G, 468 shared | **441 G**, 470 shared |
+
+Stockfish's own headers all have several paths or include one that has, so none is chosen.
+That it shares 5 and not 9 as before is not explained yet: the misses are `__need_wchar_t` 3,
+`popcntintrin.h` 3, `__off64_t_defined` 2, `_WCHAR_H` 2 and a macro before an include 6.
+With the rule for `defined` in an operand left out reverted, a file given by hand shared 13
+and not 11, so that rule is where to look first (Skia needs it: 59 shared without).
+
+Not covered: that a class is not defined, asked inside an instantiation
+([temp.point]/7 makes a different answer ill-formed) or a substitution (SFINAE on
+completeness: a wrong result is possible, none was seen); two files with the same
+declare-once group, one inside a namespace.
+
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
 - The leftovers of the first design go (TODO.md, R24-168): `prefix_share`, `prefix_hide`
@@ -532,7 +572,9 @@ within twice HS2's bound plus the file's own work.
   and misses whenever a file includes a library header that P lacks.  Recommended: keep it,
   and have HS5 put every header of a library in P; refine only if real projects still miss.
 
-- **D6. Where HS4's code is**: open.  The facts need the preprocessor and sema2; the
+- **D6. Where HS4's code is**: the owner's direction (2026-12-27) is as much as possible in
+  vbuild.  The rules of the analysis' side are there now (`unit-watch.cpp`); the front end
+  has the calls that tell and, in the preprocessor, the replay of macros.  Before: the facts need the preprocessor and sema2; the
   alternative that keeps the front end smaller is to drop the `Depends` hooks of sema2 and
   have vbuild miss whenever a unit does not include every file of P, which shares far less.
 - **D7. Depfile order** (HS4): decided 2026-12-27, the child has the entries in the unit's

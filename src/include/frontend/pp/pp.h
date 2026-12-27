@@ -184,10 +184,16 @@ const char *prefix_macro_read_otherwise(Context *p);
 /* a hidden file is shown, the unit having included it or a file that
    includes it: told once for each, in the order the unit reaches them.
    macros_changed: the unit has by now defined or undefined a macro of a name
-   that the hidden files' text has, which the file was read without */
-using PrefixShown = void (*)(void *context, const char *path,
-                             bool macros_changed);
+   that the hidden files' text has, which the file was read without.  path_differs: the
+   unit reaches it by another path than it was read by.  It
+   gives how many tokens the unit has made by then */
+using PrefixShown = uint32_t (*)(void *context, const char *path,
+                                 bool macros_changed, bool path_differs);
 void prefix_shown_set(Context *p, PrefixShown shown, void *context);
+/* where the unit reaches what is at `loc` of a file that prefix_hide hid:
+   greater for what it reaches later, the tokens it has made by then in the
+   upper half; UINT64_MAX when it has not */
+uint64_t prefix_order_at(const Context *p, uint32_t loc);
 /* the path of the file `loc` is in when prefix_hide hid it (shown since or
    not), NULL when it did not */
 const char *prefix_file_at(const Context *p, uint32_t loc);

@@ -60,8 +60,10 @@ Symbol Lowering::type_info(Type type)
             symbols_of(*c).typeinfo = type_descriptor(type);
         return *symbols_of(*c).typeinfo;
     }
-    if (c && type.is_complete())
+    if (c && type.is_complete()) {
+        context.uses_defined(*c);
         return typeinfo_symbol(*c);
+    }
     for (const TypeInfoSymbol &made : type_infos)
         if (made.type == type)
             return made.symbol;

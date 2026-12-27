@@ -178,6 +178,8 @@ void Context::declaration_analysed()
     if (syntax_release && analysed_declaration.is_node())
         (*syntax_release).release_through(analysed_declaration.index());
     analysed_declaration = SyntaxElement();
+    if (storage.watch)
+        (*storage.watch).analyses(UINT32_MAX);
 }
 
 SyntaxElement Context::kept_syntax(SyntaxElement written, bool declaration)
@@ -271,50 +273,60 @@ void *Context::node_slot()
     return slot;
 }
 
-void Context::tell_prefix_uses(PrefixUses::Told told, void *context)
+const char *Context::WatchedText::file(uint32_t token) const
 {
-    prefix_uses.end = next_declaration();
-    prefix_uses.met.resize_zeroed((*prefix_uses.end).hashed() / 64 + 1);
-    prefix_uses.told = told;
-    prefix_uses.context = context;
+    if (auto path = context.prefix_file(TokenIndex(token)))
+        return *path;
+    return {};
 }
 
-void Context::uses_prefix(Declaration used) const
+uint64_t Context::WatchedText::reached(uint32_t token) const
 {
-    if (prefix_uses.asides)
-        return;
-    uint64_t &word = prefix_uses.met[used.index().hashed() / 64];
-    uint64_t bit = uint64_t{1} << (used.index().hashed() % 64);
-    if (word & bit)
-        return;
-    word |= bit;
+    return context.prefix_order(TokenIndex(token));
+}
+
+/* [temp.point]/7, [temp.deduct]/8 */
+bool Context::WatchedText::tentative() const
+{
+    return context.instantiation_depth != 0 || context.errors_trapped();
+}
+
+void Context::tell_use(Declaration used) const
+{
     /* [basic.stc.dynamic]/2: these "are implicitly declared in global
        scope in each translation unit of a program": the unit has them
        whatever file declares them */
     if (auto f = used.as_function();
         f && f->is_implicitly_declared_allocation())
         return;
-    /* the file of its first declaration, or one that declares it again;
-       none when the unit declares it itself */
-    uint64_t declared = used.index().hashed();
-    for (const PrefixUses::Again &again : prefix_uses.again)
-        if (again.declaration == declared && !prefix_file(again.at))
-            return;
-    for (const PrefixUses::Again &again : prefix_uses.again)
-        if (again.declaration == declared)
-            uses_prefix(again.at, true);
-    uses_prefix(used.where());
+    (*storage.watch).uses(used.watched());
 }
 
-void Context::uses_prefix(Location at, bool or_next) const
+OwnedArray<Declaration> Context::in_unit_order(Scope region) const
 {
-    auto path = prefix_file(at);
-    if (!path || prefix_uses.asides)
+    OwnedArray<Declaration> made;
+    for (Declaration d : region)
+        made.append(d);
+    if (!storage.watch || region.kind() != ScopeKind::Namespace)
+        return made;
+    OwnedArray<PrefixEntity> entities;
+    for (Declaration d : made)
+        entities.append(d.watched());
+    OwnedArray<uint32_t> order;
+    order.resize_zeroed(made.size());
+    (*storage.watch).unit_order(entities.data(), made.size(), order.data());
+    OwnedArray<Declaration> ordered;
+    for (uint32_t i : order)
+        ordered.append(made[i]);
+    return ordered;
+}
+
+void Context::lowering_begins()
+{
+    if (!storage.watch)
         return;
-    uint32_t position = UINT32_MAX;
-    if (prefix_uses.within)
-        position = SourceReader::token_number(*prefix_uses.within);
-    prefix_uses.told(prefix_uses.context, *path, position, or_next);
+    explicit_order.resize_zeroed(explicit_instantiation_count());
+    (*storage.watch).lowers(explicit_order.size(), explicit_order.data());
 }
 
 /* [basic.lookup]: what a lookup finds the unit's declarations depend on,
@@ -336,7 +348,7 @@ void Context::uses(const LookupResult &found) const
 
 Expression Context::append(const Storage::ExpressionRecord &record)
 {
-    if (prefix_uses.end) [[unlikely]]
+    if (storage.watch) [[unlikely]]
         if (auto named = expression_shape(record).declaration)
             uses(declaration(*named));
     /* how many operators were applied (binary_count) */
@@ -1357,6 +1369,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
 void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
+    if (storage.watch)
+        (*storage.watch).revealed(made.hashed());
     Storage::DeclarationRecord &record = storage.declarations[made];
     /* off its key's chain */
     Storage::HiddenKey key = storage.hidden_key(hidden);
@@ -2082,9 +2096,18 @@ uint32_t Context::explicit_instantiation_count() const
                                  explicit_instantiations.begin());
 }
 
+void Context::made_explicitly(Declaration made)
+{
+    explicit_instantiations.append(made.index());
+    if (storage.watch)
+        (*storage.watch).made_explicitly();
+}
+
 Declaration Context::explicit_instantiation(uint32_t i) const
 {
     check_element(i < explicit_instantiation_count());
+    if (i < explicit_order.size())
+        i = explicit_order[i];
     return {storage, explicit_instantiations.begin()[i]};
 }
 

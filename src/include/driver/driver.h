@@ -66,8 +66,7 @@ struct Environment {
        boundary to the job's end; the files it does not reach are left out
        of its depfile.  Whether the job's result is that of the command is
        the caller's to tell from the facts */
-    cplusplus::PrefixFactTold cxx_prefix_fact;
-    void *cxx_prefix_fact_context;
+    cplusplus::PrefixWatch *cxx_prefix_watch;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */

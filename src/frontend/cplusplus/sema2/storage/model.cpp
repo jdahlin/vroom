@@ -1254,7 +1254,29 @@ Location Declaration::where() const
 
 bool Declaration::is_defined() const
 {
-    return home->declarations[slot].defined;
+    const Storage::DeclarationRecord &record = home->declarations[slot];
+    if (home->watch && record.defined &&
+        record.detail.kind() == DeclarationKind::Class) [[unlikely]]
+        tell_defined_asked();
+    return record.defined;
+}
+
+void Declaration::tell_defined_asked() const
+{
+    (*home->watch).asks_defined(watched(), made_from().watched());
+}
+
+PrefixEntity Declaration::watched() const
+{
+    return {.number = slot.hashed(), .token = where().token_number()};
+}
+
+Declaration Declaration::made_from() const
+{
+    Declaration from = *this;
+    while (auto pattern = from.instantiated_from())
+        from = *pattern;
+    return from;
 }
 
 Optional<Namespace> Declaration::as_namespace() const
@@ -3115,12 +3137,17 @@ Class::DependentBase Class::dependent_base(uint32_t i) const
 BaseList Class::bases() const
 {
     const Storage::ClassRecord &c = record();
+    /* (one that is not complete has none either) */
+    if (home->watch && c.base_count) [[unlikely]]
+        tell_defined_asked();
     return {*home, c.first_base, c.base_count};
 }
 
 BaseList Class::virtual_bases() const
 {
     const Storage::ClassRecord &c = record();
+    if (home->watch && c.virtual_base_count) [[unlikely]]
+        tell_defined_asked();
     return {*home, c.first_virtual_base, c.virtual_base_count};
 }
 

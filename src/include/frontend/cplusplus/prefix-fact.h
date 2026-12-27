@@ -1,8 +1,8 @@
 /*
  * prefix-fact.h: what a C++ compile tells of its -include files when the
- * unit may not include them itself (driver::Environment::cxx_prefix_fact;
- * doc/PLAN-header-sharing.md, I2 and I3).  Facts alone: what they mean for
- * the compile's result is the caller's to decide.
+ * unit may not include them itself (driver::Environment::cxx_prefix_watch;
+ * doc/PLAN-header-sharing.md, I2 and I3).  What it means
+ * for the compile's result is the caller's to decide.
  */
 #pragma once
 #include <cstdint>
@@ -16,17 +16,12 @@ enum class PrefixFact : uint8_t {
        text has, and which the file did not read as a macro (a read is
        MacroUsed's): the file was read without the unit's directive */
     ReachedAfterMacros,
+    /* ... by another path than the -include files did: __FILE__, and what the
+       file includes from beside it, are named otherwise */
+    ReachedByOtherPath,
     /* ... inside braces, or with a #pragma pack or visibility in effect:
        the file was read outside them */
     ReachedNested,
-    /* the unit's declaration that begins at token `position` (UINT32_MAX:
-       what is made at the unit's end, and the code) is what it is because
-       of a declaration or definition in the file `path` */
-    Depends,
-    /* ... of a declaration in the file `path` or of the one the next
-       Depends or DependsOrNext names: an entity that several files declare
-       (a typedef of two headers), which the unit has from any of them */
-    DependsOrNext,
     /* the macro `path` (its name) is read otherwise than without the
        -include files: by the unit, defined by a file it had not included by
        then; or by a file the unit reaches, which was read with the macro as
@@ -34,6 +29,66 @@ enum class PrefixFact : uint8_t {
        unit reaches first defined it */
     MacroUsed,
 };
-using PrefixFactTold = void (*)(void *context, PrefixFact fact,
-                                const char *path, uint32_t position);
+
+/* a declaration of the analysis: its number (the leading ones, of the
+   -include files, have the lowest), and the token it is first named at */
+struct PrefixEntity {
+    uint64_t number;
+    uint32_t token;
+};
+
+/* what a watch may ask of the compile */
+struct PrefixText {
+    /* the -include file, or file it includes, that has the token; null: the
+       unit's own text, or no file */
+    virtual const char *file(uint32_t token) const = 0;
+    /* of such a token: where the unit reaches it (pp::prefix_order_at) */
+    virtual uint64_t reached(uint32_t token) const = 0;
+    /* the analysis is in an instantiation, or in a substitution that may
+       fail */
+    virtual bool tentative() const = 0;
+};
+
+/* told of a compile whose unit may not include its -include files itself.
+   The compile tells what happens, keeps nothing of it and draws no
+   conclusion */
+struct PrefixWatch {
+    virtual void tell(PrefixFact fact, const char *path, uint32_t position) = 0;
+    /* the -include files are analysed; the declarations numbered below
+       `leading` are theirs.  `text` lasts as long as the compile */
+    virtual void unit_begins(const PrefixText &text, uint64_t leading) = 0;
+    /* the top-level declaration in analysis begins at `token`; UINT32_MAX:
+       none is */
+    virtual void analyses(uint32_t token) = 0;
+    /* the lowering begins, which asks of every class whether it is defined.
+       `order`: that of the `count` made_explicitly, as unit_order's */
+    virtual void lowers(uint32_t count, uint32_t *order) = 0;
+    /* until the matching end, questions the unit does not depend on */
+    virtual void aside(bool begins) = 0;
+
+    /* how `number` is named again at `token`.  Befriends: by a friend
+       declaration, which makes the name visible nowhere
+       ([namespace.memdef]/3).  Defines: the class is complete from there */
+    enum class Again : uint8_t { Redeclares, Befriends, Defines };
+    virtual void named_again(uint64_t number, uint32_t token, Again how) = 0;
+    /* what a friend declaration first declared is made visible */
+    virtual void revealed(uint64_t number) = 0;
+    /* the next explicit instantiation or specialization is made */
+    virtual void made_explicitly() = 0;
+
+    /* the unit depends on the entity; on what is written at `token` */
+    virtual void uses(PrefixEntity entity) = 0;
+    virtual void uses_text(uint32_t token) = 0;
+    /* ... on a class being defined; `from`: what it is an instantiation of,
+       else itself.  asks_defined: it was asked, by whatever is in progress */
+    virtual void uses_defined(PrefixEntity class_, PrefixEntity from) = 0;
+    virtual void asks_defined(PrefixEntity class_, PrefixEntity from) = 0;
+
+    /* the order a compile without the -include files has these in, as
+       indices into them */
+    virtual void unit_order(const PrefixEntity *entities, uint32_t count,
+                            uint32_t *order) = 0;
+    /* the unit has `a` before `b` */
+    virtual bool precedes(uint32_t a, uint32_t b) = 0;
+};
 } // namespace cplusplus

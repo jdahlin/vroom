@@ -41,7 +41,7 @@ void Lowering::variable_named(Variable v)
 {
     if (defined_after &&
         (!v.is_defined() ||
-         !SourceReader::precedes(*defined_after, v.definition_where())))
+         !context.precedes(*defined_after, v.definition_where())))
         return;
     if (auto symbol = variable_symbol(v))
         back_end.named(*symbol);

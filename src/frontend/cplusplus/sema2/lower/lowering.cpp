@@ -528,7 +528,7 @@ bool Lowering::finish_body(Location at, vir::Function &built,
    names it has its object at that use (variable_symbol()) */
 void Lowering::scope(Scope region)
 {
-    for (Declaration d : region) {
+    for (Declaration d : context.in_unit_order(region)) {
         if (auto f = d.as_function()) {
             /* (a specialization or a class template specialization's
                member: emitted where used, or as its explicit declaration
@@ -715,7 +715,7 @@ void Lowering::number_closures(Function f)
                 if (auto of = within->object_class())
                     c = of->closure();
         }
-        if (within != f && !SourceReader::precedes(early.at, f.where()))
+        if (within != f && !context.precedes(early.at, f.where()))
             return;
         if (!Context::closure_numbered(closure))
             (void)context.unit_number(closure.type());

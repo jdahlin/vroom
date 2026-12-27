@@ -1112,6 +1112,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
     if (defining && earlier->is_defined())
         return context.ill_formed(head.name, "basic.def.odr",
                                   "redefinition of '{}'", name);
+    context.declared_again(*earlier, context.location(head.name));
     if (Checked same = AccessRules(context).redeclared(head.name, *earlier);
         !same)
         return same.failure();
