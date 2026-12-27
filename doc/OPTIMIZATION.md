@@ -291,6 +291,15 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 
+### The CPU to tune for (x86-64)
+
+`-mtune=CPU`, else `-march=CPU`, picks a row of `include/arch/x64/tuning.h`; `native` is the host's
+CPU, and one without a row is `generic`.  It changes how fast the code is, never which instructions it may
+use.  A property there is one that differs between CPUs and was timed on the ones that have it: the
+registers a vector loop spreads an integer sum over (2, on Zen 5 4), the locked `or` in place of `mfence`, the
+`xor` in front of `bsf` and `blsr` (Zen 5).  `x & (x - 1)` is `blsr` wherever `-mbmi` allows it.
+Measurements and what is missing: `RESEARCH-x86-tuning.md`.
+
 ## Options for one optimization
 
 Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
