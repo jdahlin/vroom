@@ -77,6 +77,11 @@ class TypeNaming
     virtual void append(DiagnosticText &out, Declaration named) const = 0;
     /* ... before a :: */
     virtual void append_scope(DiagnosticText &out, Declaration scope) const = 0;
+    /* the value of pointer or reference type `type` that names `named`, or a
+       subobject of it: a template argument or, `nested`, in one */
+    virtual void append_referent(DiagnosticText &out, Type type,
+                                 ConstantValue value, Declaration named,
+                                 bool nested) const = 0;
 
   protected:
     ~TypeNaming() = default;
@@ -113,6 +118,9 @@ class Diagnostics : public SourceReader
        type needs it to tell arguments apart */
     void append_integral_argument(DiagnosticText &out, ConstantValue value,
                                   Type type, bool typed) const;
+    /* [impl.clang] the i-th argument of `s`, a value of no integral type */
+    void append_other_argument(DiagnosticText &out, Specialization s,
+                               uint32_t i) const;
     /* sema2 has no rule yet for `what`, of [subclause] */
     Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
     Failed not_yet(SyntaxElement at, const char *subclause, const char *what);

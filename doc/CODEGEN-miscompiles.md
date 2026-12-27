@@ -65,6 +65,27 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: the type of a constexpr auto variable of a template is not const
+- **Symptom**: in a template, `constexpr auto v = T(1);` gave `decltype(v)` as `T`, so `f(v)` chose `f(T &)` over `f(const T &)`;
+  variable templates, static data members and `if constexpr (constexpr auto v = ...)` too.  All levels and targets.
+- **Reduced**: `cxx/run/dcl.constexpr.deduced-type-is-const-in-template.cpp`; found by Boost.PFR's destructuring_tie test.
+- **Root cause**: the written declaration adds the const after deducing; the instantiation deduces again (`Substitution::deduced`)
+  and did not add it.
+- **Why nothing caught it**: tests read such variables' values; `const auto` and `constexpr T` were right.
+- **Fix and test**: `Substitution::deduced` adds it.  The test fails before.
+- **Class**: a rule applied where the syntax is read and not where the instantiation is built.
+- **Structure**: one function that makes a variable's type from its deduced type and specifiers, which both use.
+
+### 2026-12-27 C++: `__PRETTY_FUNCTION__` leaves out template arguments
+- **Symptom**: an argument of class type was written as nothing (`[p = ]`), the address of a member as the whole object's
+  (`&n::fake` for `&fake.a`), a floating-point one as `<expr>`; a program that reads names out of the string got wrong ones.
+- **Reduced**: `cxx/run/ext.pretty-function-structural-argument.cpp`; found by Boost.PFR's field name tests.
+- **Root cause**: the printer had its own list of argument kinds, older than class-type arguments, and wrote nothing for the others.
+- **Why nothing caught it**: no test had such an argument; the mangled names, which are written elsewhere, were right.
+- **Fix and test**: it prints values as the diagnostics do, with the way to a subobject.  The expectation is clang's output.
+- **Class**: a case not known, without a message.
+- **Structure**: one printer of template arguments, for messages, debug information and names.
+
 ### 2026-12-27 C++: a class only a reference has named is not assignable
 - **Symptom**: `std::is_assignable<X<int> &, X<int>>`, `is_nothrow_assignable` and `is_trivially_assignable` were false when
   nothing had made `X<int>` complete, true after something had; a program chose the wrong overload.  All levels and targets.

@@ -1524,6 +1524,7 @@ class Substitution
         Expression initializer;
     };
     Analysed<Deduced> deduced(Variable pattern);
+    Type declared_const(Variable pattern, Type type) const;
 
   private:
     Analysed<LookupResult> unfound_member(Expression callee, Location at);

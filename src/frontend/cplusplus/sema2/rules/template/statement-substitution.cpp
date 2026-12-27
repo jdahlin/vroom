@@ -200,6 +200,15 @@ Analysed<Expression> Substitution::deducing(Expression pattern, Location at,
                               name);
 }
 
+/* [dcl.constexpr]/6: "A constexpr specifier used in an object declaration
+   declares the object as const": the type deduced for `pattern` too */
+Type Substitution::declared_const(Variable pattern, Type type) const
+{
+    if (!pattern.is_constexpr() || type.as_reference())
+        return type;
+    return context.qualified(type, {.const_ = true});
+}
+
 /* [dcl.spec.auto]/1: a variable whose placeholder type this instantiation
    deduces: its type, and its initializer converted to it */
 Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
@@ -221,9 +230,9 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
             return context.not_yet(at, "temp.inst",
                                    "a placeholder type still dependent once "
                                    "instantiated");
-        return Deduced{.type =
-                           context.qualified(context.unqualified(made->type()),
-                                             (*written)->qualifiers()),
+        Type of = context.qualified(context.unqualified(made->type()),
+                                    (*written)->qualifiers());
+        return Deduced{.type = declared_const(pattern, of),
                        .initializer = *made};
     }
     auto value = deducing(*pattern.initializer(), at, pattern.name(), false);
@@ -245,7 +254,8 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
     auto converted = initialization.copy_initialize(found->completed, *value);
     if (!converted)
         return converted.failure();
-    return Deduced{.type = found->completed, .initializer = *converted};
+    return Deduced{.type = declared_const(pattern, found->completed),
+                   .initializer = *converted};
 }
 
 Analysed<Statement> Substitution::statement(Statement pattern)

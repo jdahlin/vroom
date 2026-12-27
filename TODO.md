@@ -30,6 +30,9 @@ From building and running them, and from the review of that change; each was tri
 - [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
 - [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.
+- [ ] **C++ mangling: `A::template v<T>` in the signature of a member template, `A` its class's parameter**, is
+  `sr1n2RPIlEE2v...` with the class `A` is, clang's `srS2_2v...` (the substitution of the parameter's argument).
+  *Validate:* `src/test/cxx/mangle`.
 - [ ] **C++: `[=] { return s.m; }` of a constexpr class object in a template captures `s`** (4 bytes, clang 1).
 - [ ] **`&&label` in a function without a computed goto is the address of a trap after the function**: base's
   `StackTraceTest.TraceStackFramePointers` compares it with a return address.  VIR has no marker for the place.
