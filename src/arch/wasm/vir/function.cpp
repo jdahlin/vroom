@@ -199,9 +199,7 @@ static uint32_t pad_number(Lowering *lowering, uint32_t block)
 
 static void context_address_push(Lowering *lowering)
 {
-    common::buffer_format_append(lowering->out,
-                                 "\t%s.const\t__wasm_lpad_context\n",
-                                 address_type(lowering));
+    library_thread_local_push(lowering, "__wasm_lpad_context");
 }
 
 static void invoke_lower(Lowering *lowering, uint32_t value)

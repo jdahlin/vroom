@@ -150,6 +150,51 @@ VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference)
     }
 }
 
+/* a thread-local's address: with threads (-pthread) its place in the
+   thread's copy, at __tls_base; without, plain data's */
+static bool has_threads(const Lowering *lowering)
+{
+    return (lowering->features & ::wasm::FeatureAtomics) != 0;
+}
+
+/* before the symbol's constant, and after it */
+static void thread_local_begin(Lowering *lowering)
+{
+    if (has_threads(lowering)) {
+        const char *global = ", i64";
+        if (lowering->is_32)
+            global = ", i32";
+        declaration_add(lowering, "\t.globaltype\t", "__tls_base", global);
+        line(lowering, "global.get\t__tls_base");
+    }
+    common::buffer_format_append(lowering->out, "\t%s.const\t",
+                                 address_type(lowering));
+}
+
+static void thread_local_end(Lowering *lowering)
+{
+    if (!has_threads(lowering)) {
+        common::vtext_char_append(lowering->out, '\n');
+        return;
+    }
+    common::vtext_string_append(lowering->out, "@TLSREL\n");
+    address_add(lowering);
+}
+
+VPRIV void thread_local_push(Lowering *lowering, uint32_t reference)
+{
+    thread_local_begin(lowering);
+    codegen_reference_name_append(lowering->unit, lowering->out, reference);
+    thread_local_end(lowering);
+}
+
+VPRIV void library_thread_local_push(Lowering *lowering, const char *name)
+{
+    thread_local_begin(lowering);
+    common::vtext_string_append(lowering->out, name);
+    thread_local_end(lowering);
+}
+
 /* a float constant: a hexadecimal literal, which the assembler reads back
    exactly; a NaN from its bits */
 static void float_constant(Lowering *lowering, bool is_double, uint64_t bits)
@@ -1101,12 +1146,7 @@ static void computation_lower(Lowering *lowering, uint32_t value)
         variadic_argument_lower(lowering, value);
         return;
     case vir::Op::Tlsaddr:
-        if (lowering->features & ::wasm::FeatureAtomics)
-            fail(lowering, "a thread-local with threads");
-        common::buffer_format_append(out, "\t%s.const\t",
-                                     address_type(lowering));
-        codegen_reference_name_append(lowering->unit, out, in->a);
-        common::vtext_char_append(out, '\n');
+        thread_local_push(lowering, in->a);
         address_widen(lowering);
         break;
     case vir::Op::Frameaddr:

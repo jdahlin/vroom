@@ -620,22 +620,29 @@ static void longjmp_lower(Lowering *lowering, uint32_t value)
     line(lowering, "unreachable");
 }
 
+/* a line in front of the function, once: the directive, the name and the
+   rest of the line */
+VPRIV void declaration_add(Lowering *lowering, const char *directive,
+                           const char *name, std::string_view rest)
+{
+    for (const char *have : lowering->library_declared)
+        if (!strcmp(have, name))
+            return;
+    lowering->library_declared.push_back(name);
+    for (std::string_view part :
+         {std::string_view(directive), std::string_view(name), rest,
+          std::string_view("\n")})
+        for (char c : part)
+            lowering->declarations.push_back(c);
+}
+
 /* an exception's tag, whose value is an address */
 VPRIV void tag_declare(Lowering *lowering, const char *tag)
 {
-    static thread_local common::Buffer text;
-
-    for (const char *have : lowering->library_declared)
-        if (!strcmp(have, tag))
-            return;
-    lowering->library_declared.push_back(tag);
-    if (!text.p)
-        port::vtext_init(&text, static_cast<size_t>(1) << 12);
-    text.n = 0;
-    common::buffer_format_append(&text, "\t.tagtype\t%s %s\n", tag,
-                                 address_type(lowering));
-    for (size_t i = 0; i < text.n; i++)
-        lowering->declarations.push_back(text.p[i]);
+    const char *type = " i64";
+    if (lowering->is_32)
+        type = " i32";
+    declaration_add(lowering, "\t.tagtype\t", tag, type);
 }
 
 /* what follows the body's try: a longjmp to one of this activation's

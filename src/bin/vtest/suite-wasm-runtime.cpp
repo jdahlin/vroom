@@ -8,6 +8,9 @@
  * standard input, a growing heap, setjmp and longjmp, C++ exceptions, threads, exit() below main and from a
  * thread, and that a trap, a stack overflow and a program that never ends are each reported for that case alone.
  *
+ * The programs with threads are also compiled by v++, at -O0 and -O2: thread-local storage, atomics and
+ * libc++'s <thread>, which no other suite runs with shared memory.
+ *
  * The linker is vlink (`-m wasm32|wasm64`), or the one `--linker PROG` names (wasm-ld).  Without the sysroot or
  * node (src/scripts/fetch-testsuites.sh emscripten node), or without the linker, every case is dropped with
  * that reason.
@@ -31,15 +34,19 @@ namespace
 {
 
 struct Program {
-    const char *name;
-    bool threads;
-    const char *status; /* the launcher's: ok, signal, timeout */
-    int code; /* the exit code or the signal; -1: the width of a pointer in bytes */
-    const char *output;
+    const char *name = nullptr;
+    bool threads = false;
+    const char *status = nullptr; /* the launcher's: ok, signal, timeout */
+    int code =
+        0; /* the exit code or the signal; -1: the width of a pointer in bytes */
+    const char *output = nullptr;
+    /* the source v++ compiles, and at which level; else clang's object */
+    const char *source = nullptr;
+    const char *level = nullptr;
 };
 
 /* (in this order in the launcher's manifest: the cases after the hang, the traps and the threads still run) */
-const std::array<Program, 10> programs = {{
+const std::array<Program, 16> programs = {{
     {.name = "basics",
      .threads = false,
      .status = "ok",
@@ -95,6 +102,49 @@ const std::array<Program, 10> programs = {{
      .code = -1,
      .output = "argument 1: one\nargument 2: two words\ninput: a line of "
                "input\n0.33333333333333333333\nsum 820\n"},
+    /* v++'s code with threads: atomics, thread-local storage, exceptions */
+    {.name = "threads-O0",
+     .threads = true,
+     .status = "ok",
+     .code = 0,
+     .output = "200000 400000 500000\n",
+     .source = "threads.c",
+     .level = "-O0"},
+    {.name = "threads-O2",
+     .threads = true,
+     .status = "ok",
+     .code = 0,
+     .output = "200000 400000 500000\n",
+     .source = "threads.c",
+     .level = "-O2"},
+    {.name = "thread-exceptions-O0",
+     .threads = true,
+     .status = "ok",
+     .code = 7,
+     .output = "42\n",
+     .source = "thread-exceptions.cpp",
+     .level = "-O0"},
+    {.name = "thread-exceptions-O2",
+     .threads = true,
+     .status = "ok",
+     .code = 7,
+     .output = "42\n",
+     .source = "thread-exceptions.cpp",
+     .level = "-O2"},
+    {.name = "std-thread-O0",
+     .threads = true,
+     .status = "ok",
+     .code = 0,
+     .output = "84000 1008 16 7\n",
+     .source = "std-thread.cpp",
+     .level = "-O0"},
+    {.name = "std-thread-O2",
+     .threads = true,
+     .status = "ok",
+     .code = 0,
+     .output = "84000 1008 16 7\n",
+     .source = "std-thread.cpp",
+     .level = "-O2"},
 }};
 
 /* what one width's run left: the launcher's line per program, or why there is none */
@@ -107,11 +157,11 @@ struct Width {
 };
 
 struct Context {
-    std::array<Width, 2> widths;
+    std::array<Width, 2> widths{};
 };
 
 Host suite_host;
-char *suite_linker;
+char *suite_linker, *suite_compiler;
 FixtureRef<Context> runs;
 
 const char *object_name(const Program &p)
@@ -119,6 +169,44 @@ const char *object_name(const Program &p)
     if (!strcmp(p.name, "basics-again"))
         return "basics";
     return p.name;
+}
+
+/* a command run in the width's directory, its output in LOG; what it said when it failed */
+char *tool_run(const Width &w, const char *what, const char *log,
+               common::vector<char *> *a)
+{
+    a->push_back(nullptr);
+    int log_fd = port::file_create(log);
+    int status = port::process_run_in((*a)[0], a->data(), w.work, log_fd);
+    port::file_close(log_fd);
+    if (!status)
+        return nullptr;
+    size_t n = 0;
+    return text_format("%s failed: %.400s", what,
+                       text_or_empty(file_text(log, &n)));
+}
+
+/* v++'s object of the program's source */
+char *program_compile(const Width &w, const Program &p, const char *target,
+                      const char *object)
+{
+    const Host &h = w.host;
+    common::vector<char *> a;
+    a.push_back(suite_compiler);
+    a.push_back(text_format("--target=%s-unknown-emscripten", target));
+    for (const char *flag :
+         {"-c", "-w", "-pthread", "-fwasm-exceptions", p.level})
+        a.push_back(text_dup(flag));
+    for (const char *directory :
+         {"include/compat", "include/c++/v1", "include"}) {
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_format("%s/%s", h.wasm_sysroot, directory));
+    }
+    a.push_back(
+        text_format("%s/src/test/wasm-runtime/%s", h.source_root, p.source));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(object));
+    return tool_run(w, "compile", text_format("%s/%s.log", w.work, p.name), &a);
 }
 
 /* link every program of the width, run them in one node process, read the results */
@@ -146,6 +234,14 @@ void width_run(Width &w, const char *target)
     for (size_t i = 0; i < programs.size(); i++) {
         const Program &p = programs[i];
         char *image = text_format("%s/%s.wasm", w.work, p.name);
+        char *object = text_format("%s/src/test/wasm-runtime/%s.%s.o",
+                                   h.source_root, object_name(p), target);
+        if (p.source) {
+            object = text_format("%s/%s.o", w.work, p.name);
+            w.link_error[i] = program_compile(w, p, target, object);
+            if (w.link_error[i])
+                continue;
+        }
         common::vector<char *> a;
         a.push_back(suite_linker);
         a.push_back(text_dup("-m"));
@@ -153,21 +249,12 @@ void width_run(Width &w, const char *target)
         a.push_back(text_dup("-o"));
         a.push_back(image);
         wasm_link_prefix(h, p.threads, &a);
-        a.push_back(text_format("%s/src/test/wasm-runtime/%s.%s.o",
-                                h.source_root, object_name(p), target));
+        a.push_back(object);
         wasm_link_libraries(h, p.threads, true, &a);
-        a.push_back(nullptr);
-        char *log = text_format("%s/%s.link", w.work, p.name);
-        int log_fd = port::file_create(log);
-        int status = port::process_run_in(a[0], a.data(), w.work, log_fd);
-        port::file_close(log_fd);
-        if (status) {
-            size_t n = 0;
-            char *text = file_text(log, &n);
-            w.link_error[i] =
-                text_format("link failed: %.400s", text_or_empty(text));
+        w.link_error[i] =
+            tool_run(w, "link", text_format("%s/%s.link", w.work, p.name), &a);
+        if (w.link_error[i])
             continue;
-        }
         /* (a second of time: only the program that never ends uses it up) */
         fprintf(m,
                 "%s\x1f%s\x1f%s/%s.out\x1f%s/%s.err\x1f%s\x1f%d\x1f%s\x1f"
@@ -238,6 +325,18 @@ char *judge(void *, const Instance &instance)
     return nullptr;
 }
 
+/* the toolchain's program beside this one */
+char *tool_beside(const char *name)
+{
+    std::array<char, 4096> self = {};
+    if (port::process_executable(self.data(), self.size()) > 0)
+        if (char *slash = port::path_last_separator(self.data())) {
+            *slash = 0;
+            return text_format("%s/%s", self.data(), name);
+        }
+    return nullptr;
+}
+
 int run_suite(const Host &h, const Options &o)
 {
     suite_host = h;
@@ -250,13 +349,9 @@ int run_suite(const Host &h, const Options &o)
         if (!suite_linker)
             why = "the linker of --linker is not on PATH";
     } else {
-        std::array<char, 4096> self = {};
-        if (port::process_executable(self.data(), self.size()) > 0)
-            if (char *slash = port::path_last_separator(self.data())) {
-                *slash = 0;
-                suite_linker = text_format("%s/vlink", self.data());
-            }
+        suite_linker = tool_beside("vlink");
     }
+    suite_compiler = tool_beside("v++");
     const char *host_arch =
         expect_arch; /* (the probe sets it; this suite runs for the host) */
     for (const char *target : {"wasm32", "wasm64"}) {

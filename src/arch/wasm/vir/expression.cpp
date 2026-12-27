@@ -72,6 +72,7 @@ static bool is_computation(const vir::Insn *in)
     case vir::Op::Psub:
     case vir::Op::P2i:
     case vir::Op::I2p:
+    case vir::Op::Tlsaddr:
         return true;
     case vir::Op::Fcmp: /* (the two that compare twice) */
         return (in->flags & 15) < 6;
@@ -267,6 +268,11 @@ VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in)
         return true;
     case vir::Op::Load:
         load_lower(lowering, in, 'i');
+        return true;
+    case vir::Op::Tlsaddr:
+        if (!lowering->is_32)
+            return false;
+        thread_local_push(lowering, in->a);
         return true;
     default:
         return false;

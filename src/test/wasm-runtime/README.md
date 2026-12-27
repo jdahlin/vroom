@@ -16,3 +16,6 @@ The objects were made in this directory, `W` 32 and 64, `SYSROOT` work/emscripte
     clang++ $F -pthread -fexceptions -isystem ../../headers/freestanding -isystem $SYSROOT/include thread-exceptions.cpp
 
 A changed source needs its two objects made again.
+
+The suite also compiles the programs with threads itself, with `v++` at `-O0` and `-O2`; `std-thread.cpp`
+(libc++'s `<thread>`) has no object of clang's.

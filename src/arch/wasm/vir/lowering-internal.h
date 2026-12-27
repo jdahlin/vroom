@@ -10,6 +10,7 @@
 #ifndef VCC_WASM_VIR_LOWERING_INTERNAL_H
 #define VCC_WASM_VIR_LOWERING_INTERNAL_H
 
+#include <string_view>
 #include <array>
 
 #include "arch/wasm/features.h"
@@ -191,6 +192,10 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
 VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call);
 VPRIV void setjmp_region_open(Lowering *lowering);
 VPRIV void setjmp_catch_lower(Lowering *lowering);
+VPRIV void library_thread_local_push(Lowering *lowering, const char *name);
+VPRIV void thread_local_push(Lowering *lowering, uint32_t reference);
+VPRIV void declaration_add(Lowering *lowering, const char *directive,
+                           const char *name, std::string_view rest);
 VPRIV void tag_declare(Lowering *lowering, const char *tag);
 VPRIV void library_call(Lowering *lowering, const char *name,
                         const char *parameters, char result);
