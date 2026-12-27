@@ -285,6 +285,8 @@ bool pair_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool wide_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a branch whose two ways do nothing and meet again is a jump (vir/pass/dead-branches.cpp) */
+bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 /* an extension of which nobody reads the extended bytes is its operand

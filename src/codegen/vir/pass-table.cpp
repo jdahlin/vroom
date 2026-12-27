@@ -232,8 +232,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
-    /* a loop whose result nothing reads once the calls are inlined and simplified, and the memory
-       that it alone read (Misc/lowercase) */
+    /* what nothing reads once the calls are inlined and simplified: a branch that only chose such
+       a value, then a loop, then the memory that it alone read (Misc/lowercase) */
+    {.name = "dead-branches",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("dead-branches", 13)},
     {.name = "delete-loops-again",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

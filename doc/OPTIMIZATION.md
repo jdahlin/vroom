@@ -137,6 +137,7 @@ last unmarked one changed the function.
 | `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands |
 | `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
 | `unused-allocations`, `unused-allocations-again` | `-O1` | memory from `malloc` or `calloc` that is only written, tested for null and freed is not allocated, and the loop that filled it in goes |
+| `dead-branches` | `-O1` | a branch whose two ways do nothing and meet again with the same values is a jump |
 | `delete-loops`, `delete-loops-again` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round is a product |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
