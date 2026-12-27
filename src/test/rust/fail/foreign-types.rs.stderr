@@ -1,3 +1,9 @@
 foreign-types.rs:3:18: error: unresolved import `PhantomData` [E0432]
     3 | use std::marker::PhantomData;
       |                  ^
+foreign-types.rs:40:37: error: cannot find type `Box` in this scope [E0425]
+   40 | extern "C" fn defined(p: &Plain, q: Box<Plain>, r: &str, s: Box<[u8]>) -> Three {
+      |                                     ^
+foreign-types.rs:40:61: error: cannot find type `Box` in this scope [E0425]
+   40 | extern "C" fn defined(p: &Plain, q: Box<Plain>, r: &str, s: Box<[u8]>) -> Three {
+      |                                                             ^

@@ -243,6 +243,30 @@ bool Unit::asks_size(const Generics &of, Name name)
     return found;
 }
 
+/* an import that failed, and was refused, was to give the name (as rustc has it, a
+   `*` any name anywhere): nothing is said
+   of it where it is used.  walks: from `in` or a block around it */
+void Unit::hush_unimported(const Path &path, const Module *in, Name name,
+                           bool walks)
+{
+    if (!has_refused_imports)
+        return;
+    bool is_one = false;
+    for (;;) {
+        for (const Import *i : imports)
+            is_one = is_one || (i->is_refused &&
+                                (i->all || (i->in == in && i->name == name)));
+        if (is_one || !walks || !in->is_block)
+            break;
+        in = in->parent;
+    }
+    if (!is_one)
+        return;
+    unimported.push_back(path.at);
+    for (const PathSegment &s : path.segments)
+        unimported.push_back(s.at);
+}
+
 Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
                        bool reports)
 {
@@ -289,8 +313,10 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         const Module *writer = written_in(*this, path);
         if (!r.found && writer)
             r.found = look_up(writer, first, namespace_at(0, segments, n));
-        if (!r.found)
+        if (!r.found) {
+            hush_unimported(path, path.scope, first, true);
             return r;
+        }
         if (reports)
             refuse_ambiguous(path.segments[0],
                              r.found->binding(namespace_at(0, segments, n)),
@@ -318,6 +344,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             /* (`use std::f32; f32::MAX` is the type's) */
             if (r.next == 1 && r.found && is_primitive(first))
                 return {};
+            hush_unimported(path, in, s.name, false);
             r.found = nullptr;
             return r;
         }
@@ -1016,13 +1043,16 @@ void Collector::report(Import &i)
     const uint32_t before = unit.errors;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
-    if (unit.errors != before)
+    if (unit.errors != before) {
+        i.is_refused = true;
         return;
+    }
     if (at >= segments)
         at = segments - 1;
     const PathSegment &s = path.segments[at];
     unit.error(s.at, "E0432", "unresolved import `%.*s`",
                unit.length_of(s.name), unit.text_of(s.name));
+    i.is_refused = true;
 }
 
 void Collector::resolve_imports()
@@ -1045,8 +1075,11 @@ void Collector::resolve_imports()
     for (Import *i : unit.imports)
         if (!i->all && !i->is_resolved)
             import(*i);
+    unit.has_refused_imports = false;
     for (Import *i : unit.imports)
         report(*i);
+    for (const Import *i : unit.imports)
+        unit.has_refused_imports = unit.has_refused_imports || i->is_refused;
 }
 
 /* the names of what was read since the last time */
@@ -1098,8 +1131,6 @@ void Collector::name_items()
 
 bool Collector::run()
 {
-    /* (those of the text that could be read behind them) */
-    uint32_t allowed = unit.errors;
     name_items();
     uint32_t kept = 0;
     for (Trait *t : unit.traits)
@@ -1111,16 +1142,12 @@ bool Collector::run()
         done.traits = unit.traits.size();
         const uint32_t imports = unit.imports.size();
         expand_delegations(unit);
-        allowed = unit.errors;
         name_items();
         if (unit.imports.size() != imports)
             resolve_imports();
     }
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
-    /* (every use of a name that is not known would be another error) */
-    if (unit.errors > allowed)
-        return false;
     resolve_delegations(unit);
     for (Impl *i : unit.impls)
         impl(i);

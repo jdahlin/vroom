@@ -111,7 +111,8 @@ struct Import {
     mutable bool is_used = false, is_exposed = false;
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
-    uint32_t inside = 0; /* Unit::nestings */
+    bool is_refused = false; /* it names nothing */
+    uint32_t inside = 0;     /* Unit::nestings */
     Definitions *made = nullptr;
     Import *next_in_module = nullptr;
 };
@@ -264,6 +265,9 @@ class Unit
     bool is_cut = false;
     bool has_conflict = false;               /* Parser::refuse_conflict() */
     const Token *without_conflict = nullptr; /* the text it looked at last */
+    /* where paths have names of imports that were refused: hush_unimported() */
+    OwnedArray<Location> unimported;
+    bool has_refused_imports = false;
     /* nothing more is said: Program::refuse_endless() */
     bool is_over = false;
 
@@ -476,6 +480,8 @@ class Unit
        reports: what it may not name */
     Resolved resolve(const Path &path, uint32_t segments, Namespace n,
                      bool reports);
+    void hush_unimported(const Path &path, const Module *in, Name name,
+                         bool walks);
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
     void refuse_trait(const Path &path, const List<Generic> &generics);

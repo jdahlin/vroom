@@ -322,6 +322,11 @@ void Unit::report(Location at, const char *code, const char *format,
         }
         return;
     }
+    for (const Location &one : unimported)
+        if (one.at == at.at && one.expansion == at.expansion) {
+            hushed++;
+            return;
+        }
     if (errors++ >= most_errors || is_over)
         return;
     /* (what a macro of the library writes is not the user's to read) */

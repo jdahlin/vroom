@@ -1,0 +1,6 @@
+after-glob-import.rs:2:5: error: unresolved import `missing` [E0432]
+    2 | use missing::*;
+      |     ^
+after-glob-import.rs:7:21: error: mismatched types: expected `u8`, found `&str` [E0308]
+    7 |     let wrong: u8 = "a";
+      |                     ^

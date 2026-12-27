@@ -1,0 +1,27 @@
+after-imports.rs:2:5: error: unresolved import `missing` [E0432]
+    2 | use missing::Thing;
+      |     ^
+after-imports.rs:3:13: error: unresolved import `gone` [E0432]
+    3 | use inner::{gone, private, there};
+      |             ^
+after-imports.rs:3:19: error: `private` is private [E0603]
+    3 | use inner::{gone, private, there};
+      |                   ^
+after-imports.rs:28:20: error: unresolved import `nothing` [E0432]
+   28 |         use inner::nothing;
+      |                    ^
+after-imports.rs:12:9: error: failed to resolve: use of undeclared type or module `Thing` [E0433]
+   12 |         Thing::new();
+      |         ^
+after-imports.rs:24:5: error: cannot find value `unknown` in this scope [E0425]
+   24 |     unknown();
+      |     ^
+after-imports.rs:25:21: error: mismatched types: expected `u8`, found `&str` [E0308]
+   25 |     let wrong: u8 = "a";
+      |                     ^
+after-imports.rs:26:12: error: cannot find value `absent` in this scope [E0425]
+   26 |     inner::absent();
+      |            ^
+after-imports.rs:31:5: error: cannot find value `nothing` in this scope [E0425]
+   31 |     nothing();
+      |     ^

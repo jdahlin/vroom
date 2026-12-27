@@ -588,6 +588,11 @@ Type *Program::generic_constant(const Path &path, const Environment &in)
     if (!r.found || r.next != segments || !r.found->constant ||
         !r.found->constant->function)
         return nullptr;
+    /* (`use Trait::N`: of which type is not said, only found in a body) */
+    if (r.found->constant->function->trait && !in.allows_unknown) {
+        unit.error(path.last().at, "E0223", "ambiguous associated constant");
+        return nullptr;
+    }
     return constant_definition(r.found->constant->function, {}, path.last(),
                                in);
 }
