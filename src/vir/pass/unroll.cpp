@@ -49,7 +49,7 @@ constexpr uint32_t UNROLL_SCALAR_TRIPS_VECTORIZING = 8;
 /* a local array of at most this many bytes, indexed by the counter, is unrolled whatever the
    vectorizer would do: its elements then have constant addresses, and promote-again makes them
    values */
-constexpr uint64_t UNROLL_SMALL_SLOT = 64;
+constexpr uint64_t UNROLL_SMALL_SLOT = 128;
 constexpr uint32_t UNROLL_SIZE = 640; /* instructions after unrolling */
 constexpr uint32_t UNROLL_BLOCKS = 32;
 constexpr uint32_t UNROLL_PARAMETERS = 24;
