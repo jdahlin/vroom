@@ -1,0 +1,1 @@
+error: `/bin/cat` is no program of procedural macros (--crate-type=proc-macro makes one)

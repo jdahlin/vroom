@@ -237,7 +237,7 @@ b0:
   br b1(5:i64)
 b1(v2:i64):
   store.8 v1, v2
-  suspend b2 []
+  suspend b2
 b2:
   v3:i64 = load.8u $0
   v4:i64 = add v2, v3

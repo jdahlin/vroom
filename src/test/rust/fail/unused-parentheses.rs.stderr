@@ -1,0 +1,72 @@
+unused-parentheses.rs:4:15: error: unnecessary parentheses around type
+    4 | type Number = (u8);
+      |               ^
+unused-parentheses.rs:7:12: error: unnecessary parentheses around type
+    7 |     first: (u8),
+      |            ^
+unused-parentheses.rs:8:20: error: unnecessary parentheses around type
+    8 |     second: Option<(u8)>,
+      |                    ^
+unused-parentheses.rs:11:13: error: unnecessary parentheses around type
+   11 | fn twice(n: (u8)) -> (u8) {
+      |             ^
+unused-parentheses.rs:11:22: error: unnecessary parentheses around type
+   11 | fn twice(n: (u8)) -> (u8) {
+      |                      ^
+unused-parentheses.rs:12:13: error: unnecessary parentheses around assigned value
+   12 |     let m = (n + n);
+      |             ^
+unused-parentheses.rs:13:12: error: unnecessary parentheses around `return` value
+   13 |     return (m);
+      |            ^
+unused-parentheses.rs:17:8: error: unnecessary parentheses around `if` condition
+   17 |     if (n > 1) {
+      |        ^
+unused-parentheses.rs:18:13: error: unnecessary parentheses around assigned value
+   18 |         n = (3);
+      |             ^
+unused-parentheses.rs:20:11: error: unnecessary parentheses around `while` condition
+   20 |     while (n < 9) {
+      |           ^
+unused-parentheses.rs:21:14: error: unnecessary parentheses around assigned value
+   21 |         n += (1);
+      |              ^
+unused-parentheses.rs:23:11: error: unnecessary parentheses around `match` scrutinee expression
+   23 |     match (p.second) {
+      |           ^
+unused-parentheses.rs:24:9: error: unnecessary parentheses around pattern
+   24 |         (Some(m)) => twice((m)),
+      |         ^
+unused-parentheses.rs:24:28: error: unnecessary parentheses around function argument
+   24 |         (Some(m)) => twice((m)),
+      |                            ^
+unused-parentheses.rs:25:17: error: unnecessary parentheses around match arm expression
+   25 |         None => (n),
+      |                 ^
+unused-parentheses.rs:27:9: error: unnecessary parentheses around pattern
+   27 |     for (i) in (0..3) {
+      |         ^
+unused-parentheses.rs:27:16: error: unnecessary parentheses around `for` iterator expression
+   27 |     for (i) in (0..3) {
+      |                ^
+unused-parentheses.rs:30:12: error: unnecessary parentheses around pattern
+   30 |     if let (Some(_)) = (p.second) {
+      |            ^
+unused-parentheses.rs:30:24: error: unnecessary parentheses around `let` scrutinee expression
+   30 |     if let (Some(_)) = (p.second) {
+      |                        ^
+unused-parentheses.rs:33:9: error: unnecessary parentheses around pattern
+   33 |     let (f) = |(m): u8| (m);
+      |         ^
+unused-parentheses.rs:33:16: error: unnecessary parentheses around pattern
+   33 |     let (f) = |(m): u8| (m);
+      |                ^
+unused-parentheses.rs:33:25: error: unnecessary parentheses around closure body
+   33 |     let (f) = |(m): u8| (m);
+      |                         ^
+unused-parentheses.rs:44:9: error: unnecessary parentheses around pattern
+   44 |         (1 | 2) => f(n),
+      |         ^
+unused-parentheses.rs:43:5: error: unnecessary parentheses around block return value
+   43 |     (match n {
+      |     ^

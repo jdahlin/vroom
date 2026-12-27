@@ -1,0 +1,48 @@
+value-kinds.rs:55:4: error: `main` function has wrong type [E0580]
+   55 | fn main(_: u32) {}
+      |    ^
+value-kinds.rs:21:13: error: expected value, found struct `Named` [E0423]
+   21 |     let _ = Named;
+      |             ^
+value-kinds.rs:22:13: error: expected value, found struct `Named` [E0423]
+   22 |     let _ = Named(1);
+      |             ^
+value-kinds.rs:23:13: error: expected value, found enum `Choice` [E0423]
+   23 |     let _ = Choice;
+      |             ^
+value-kinds.rs:24:13: error: expected value, found trait `Has` [E0423]
+   24 |     let _ = Has;
+      |             ^
+value-kinds.rs:25:13: error: expected value, found struct `Named` [E0423]
+   25 |     let _ = Alias;
+      |             ^
+value-kinds.rs:26:13: error: expected value, found module `inside` [E0423]
+   26 |     let _ = inside;
+      |             ^
+value-kinds.rs:27:13: error: expected value, found builtin type `u32` [E0423]
+   27 |     let _ = u32;
+      |             ^
+value-kinds.rs:31:15: error: attempted to take value of method `method` on type `Named` [E0615]
+   31 |     let _ = n.method;
+      |               ^
+value-kinds.rs:32:26: error: variant `Of` has no field named `b` [E0559]
+   32 |     let _ = Choice::Of { b: 1 };
+      |                          ^
+value-kinds.rs:33:21: error: struct `Named` has no field named `b` [E0560]
+   33 |     let _ = Named { b: 1 };
+      |                     ^
+value-kinds.rs:41:9: error: cannot find struct, variant or constant `Choice` [E0531]
+   41 |         inside::Choice => {}
+      |         ^
+value-kinds.rs:42:9: error: expected unit struct, unit variant or constant, found enum `Choice` [E0532]
+   42 |         self::Choice => {}
+      |         ^
+value-kinds.rs:48:13: error: cannot find value `missing` in this scope [E0425]
+   48 |     let a = missing;
+      |             ^
+value-kinds.rs:51:5: error: cannot find value `missing` in this scope [E0425]
+   51 |     missing = 1;
+      |     ^
+value-kinds.rs:52:5: error: cannot find value `missing` in this scope [E0425]
+   52 |     missing += 1;
+      |     ^

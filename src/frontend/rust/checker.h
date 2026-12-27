@@ -81,6 +81,20 @@ void find_moves(Program &program, Expression *e, const Block *block,
 Local *place_of(Program &program, const Expression &e, uint32_t peeled,
                 OwnedArray<PlaceStep> &steps);
 
+/* where a type that nothing says is best written (annotations.cpp).  type: of
+   the variable, parameter or result that it is written for */
+struct AnnotationSource {
+    bool is_found = false;
+    Location at;
+    Type *type = nullptr;
+};
+
+/* newer-captures.cpp: `now` is what a closure of an earlier edition has, and
+   `newer` what it would have from 2021 on */
+void check_newer_captures(Program &program, const Expression &made,
+                          const List<Capture> &now,
+                          const OwnedArray<Capture> &newer);
+
 /* how a method takes its receiver */
 /* (rustc's limit is its recursion_limit too) */
 static constexpr uint32_t most_dereferences = 128;
@@ -92,6 +106,9 @@ enum class SelfMode : uint8_t {
     MutableReference,
     Wrapped, /* Box<Self> */
 };
+
+/* "&self" and the like, of a function that has one */
+const char *self_text(const Program &program, const Function &f);
 
 /* p as *const _, whose _ something else may say */
 struct OpenCast {
@@ -105,6 +122,11 @@ struct WrittenType {
     Type *type = nullptr;
 };
 
+/* the innermost `unsafe { }` around what is checked */
+struct UnsafeBlock {
+    bool is_used = false; /* by what is in no other such block in it */
+};
+
 class Checker
 {
   public:
@@ -116,6 +138,7 @@ class Checker
     explicit Checker(Program &of) : program(of), unit(of.unit), types(of.types)
     {
     }
+    void check_kept(bool all);
     /* false: errors were reported */
     bool check_function(Type *of);
     /* a `where` of in's that names no parameter does not hold */
@@ -176,6 +199,10 @@ class Checker
     void check_constness(const Generics &of);
     void check_fields(Adt &a);
     void check_signature(Function &f);
+    /* ---- what C has no equivalent of (foreign-types.cpp) ---- */
+    void check_foreign_types(Function &f, const Environment &in);
+    void check_foreign_pointers(const TypeSyntax *t, const Environment &in);
+    void check_foreign_static(const Constant &c, Type *t);
     /* what a `self: A` may lead to Self by: what the library says does; an
        impl of Receiver; and `*const Self` */
     enum class Receivers : uint8_t { Library, Traits, Pointers };
@@ -186,8 +213,13 @@ class Checker
     bool is_cyclic(const Trait &t);
     void check_trait(Trait &t);
     Environment open_impl(Impl &i);
+    void check_alias(const Alias &a);
+    void check_inherent(const Impl &i, const Type &self);
     void check_header(Impl &i);
     void check_static(Constant &c);
+    void check_implementables();
+    void check_implementation(const Implementation &one);
+    void check_implementation_of_static(const Implementation &one);
     bool may_be_in_union(Type *t) const;
 
   private:
@@ -195,6 +227,10 @@ class Checker
     void enter(const Environment &in);
     bool check_body(Type *of);
     /* false: a bound of the function's `impl A` does not hold */
+    void drop_kept();
+    void forget_kept();
+    void place_kept(Location at);
+    bool keeps_wrong(Location at);
     bool settle_hidden(Unmet &missing, Location &at);
     void check_lifetimes();
     bool check_flow();
@@ -207,6 +243,7 @@ class Checker
     const Environment *environment_of(const Hidden &h) const;
     void reveal();
     void check_defining(const Function &f, const Type &t);
+    void check_defining_lifetimes(const Function &f);
     void check_definition(const Function &f, const Type &alias);
     void reveal_aliases();
     bool refuse_endless(Type *is, const Function &alias);
@@ -215,13 +252,21 @@ class Checker
     void finish_known();
     static bool is_known(const Expression &e);
     void finish_cast(Expression *e);
+    void check_become(Expression *e);
+    void finish_become(const Expression &e);
     void finish_operator(Expression *e);
     void refuse_operands(const Expression *e, Type *left, Type *right);
     void refuse_operator(const Expression *e, Type *of, const char *code,
                          const char *spelling);
     void refuse_comparison(Expression *e, Type *left);
+    void check_transmute(Location at, const Type &callee);
     void finish_call(Expression *e);
-    void check_bounds(Location at, Type *definition);
+    /* e: what names the function, or calls it as a method */
+    void check_bounds(const Expression &e, Type *definition);
+    bool is_said_by_others(const OwnedArray<Unmet> &missing, size_t i) const;
+    Location blamed(const Expression &e, const Function &f,
+                    const Unmet &missing) const;
+    bool refuse_arguments(Location at, Type *callee, Type *given);
     void unsatisfied(Location at, const Unmet &missing);
     void refuse_call(Location at, const char *what, const Function *f);
     void check_constant_call(const Expression &e, Type &callee,
@@ -242,7 +287,14 @@ class Checker
                      bool is_constant);
     uint32_t parameters_in(const TraitRef &wanted, const Environment &in);
     void check_defaults(const Generics &generics, const Environment &in);
+    /* first: which of in's arguments is the first generic's */
+    void check_conflicts(const Generics &generics, uint32_t first,
+                         const List<Path *> &supertraits,
+                         const Environment &in);
     bool check_object(Location at, Type *t);
+    void check_aliases(OwnedArray<Program::WrittenAlias> &all);
+    bool supertraits_hold(const Path &bound, Type *of, const Environment &in,
+                          Unmet &missing);
     void check_supertraits(const Impl &i, const Environment &in);
     void check_lifetimes_used(Impl &i);
     bool has_part(Type *t, Type *parameter);
@@ -282,15 +334,22 @@ class Checker
     void demand(Expression *e, Type *to);
     /* e, checked, coerced to `to`; false: there is no such coercion */
     bool coerce(Expression *e, Type *to);
-    bool only_in_tail(const Type &t, uint32_t i);
     bool unsizes(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
+    bool is_lent_whole(const Expression &e, Type *from) const;
+    bool coerce_shared(Expression *e, Type *from, Type *to);
     bool coerce_struct(Expression *e, Type *from, Type *to);
     void adjust(Expression *e, Adjustment how, Type *to);
     Type *check_kind(Expression *e, Type *expected);
+    void refuse_suffix(const Expression &e, const char *kind, const char *of,
+                       std::string_view letters);
+    void refuse_base(const Expression &e);
+    void check_literal(const Expression &e);
+    Type *wrong_literal(const Expression &e);
     Type *check_integer(Expression *e, Type *expected);
     Type *check_binary(Expression *e);
+    Type *check_assignment(Expression *e);
     Type *check_compound(Expression *e);
     Type *check_operator_trait(Expression *e, const Trait &t);
     Type *operator_result(Expression *e, const Trait &t);
@@ -309,6 +368,7 @@ class Checker
     bool check_automatic(const Impl &i, const Type &self);
     void check_overlaps(Impl &i, const Type &self, bool is_allowed);
     bool check_implementer(const Impl &i, Type *self);
+    bool check_coercion(const Impl &i, Type *self, const TraitRef &from);
     bool may_be_copy(Location at, Type *t);
     /* t is known at last: a place or a result of it has a size */
     bool is_undispatched(const Type &t);
@@ -346,8 +406,11 @@ class Checker
 
     /* ---- control flow (check-control.cpp) ---- */
     Type *check_block(Block *b, Type *expected, bool demanded);
+    Type *check_block_expression(const Expression &e, Type *expected,
+                                 bool demanded);
     void check_statement(Statement &s);
     void check_condition(Expression *e);
+    Type *check_without_else(Location at, Expression *value, Type *wanted);
     Type *check_if(Expression *e, Type *expected, bool demanded);
     Type *check_match(Expression *e, Type *expected, bool demanded);
     Type *check_loop(Expression *e, Type *expected, bool demanded);
@@ -361,6 +424,8 @@ class Checker
     /* what `&raw` takes the address of, which reads nothing */
     const Expression *raw_operand = nullptr;
     Type *joined(Join &j);
+    Type *matched_type(Expression *e);
+    Type *said_by_branches(Expression *e, Type *wanted, Join &j);
 
     /* ---- paths and calls (check-calls.cpp) ---- */
     Type *check_path(Expression *e, Type *expected);
@@ -376,6 +441,7 @@ class Checker
     Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
     Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
     bool was_borrowed(const Type *of) const;
+    void use_trait(const Trait &t);
     Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     void take_constant(Expression &call);
@@ -391,6 +457,12 @@ class Checker
     void no_method(const Expression *e, const char *type);
     Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
+    Type *refuse_value(const Path &path);
+    bool refuse_method_value(Expression &e);
+    Type *find_delegated(Expression *e, Type *receiver);
+    bool fits_delegated(Type *callee, Type *receiver);
+    /* the name of the function whose arguments are checked */
+    Location called_at;
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic, List<Type *> hints = {});
 
@@ -438,6 +510,7 @@ class Checker
     void require_visible(Location at, const char *code, const char *what,
                          Name name, Visibility visibility);
     void finish_pattern(Pattern *p);
+    void check_float_range(const Pattern &p);
     Bits pattern_value(Expression *e, Type *type);
 
     Local *find_local(Name name, uint32_t expansion) const;
@@ -461,12 +534,21 @@ class Checker
     Constness called_from = Constness::Never;
     /* how many of `scope` a `const { }` is inside, and may not use */
     size_t outside_constant = 0;
+    const Type *open_question(const Expression &e, TraitRef &about) const;
+    void refuse_open_question(const Expression &e);
+    uint32_t began = 0; /* the errors before what is checked now */
+    void needs_annotation(Location at, Type *unknown);
+    static Type *first_unknown(Type *t, bool &is_constant);
+    AnnotationSource annotation_source(Type *unknown) const;
+    void refuse_first_unknown(Location at, Type *of);
+    void refuse_unknown(Location at, const char *code, Type *unknown);
+    void needs_annotation(const Expression &e);
     /* the closure whose body is being checked, or null */
     Type *closure = nullptr;
     OwnedArray<Type *> closures;
     OwnedArray<Hidden> hidden;
     /* checked, with the parameters its body sees */
-    const Type *own_definition = nullptr;
+    Type *own_definition = nullptr;
     /* the structs and variants whose fields are being checked */
     OwnedArray<Type *> open_values;
     /* an associated type that is not what was taken for it */
@@ -488,8 +570,11 @@ class Checker
     OwnedArray<OpenCast> open_casts;
     OwnedArray<Pattern *> patterns;
     OwnedArray<WrittenType> written_types;
+    OwnedArray<Program::WrittenAlias> written_aliases;
+    uint32_t supertraits_depth = 0;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */
+    bool is_in_let = false; /* the pattern of a `let` without an `else` */
     struct Destructured {
         Pattern *pattern = nullptr;
         const Expression *value = nullptr;
@@ -519,6 +604,13 @@ class Checker
     OwnedArray<ImplicitPattern> implicit_patterns;
     bool in_alternative = false;
     bool in_unsafe = false;
+    UnsafeBlock *unsafe_block = nullptr;
+    /* the ones that are of use in those not yet at their end */
+    OwnedArray<Location> useful_unsafe;
+    /* of `a;`, for the lints (must-use.cpp) */
+    OwnedArray<const Expression *> discarded;
+    OwnedArray<const Statement *> lets; /* and loops */
+    OwnedArray<const Expression *> loops_over;
     Features features = 0; /* the function's */
     /* control does not come here */
     bool ended = false;

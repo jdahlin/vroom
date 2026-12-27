@@ -1,0 +1,9 @@
+coroutine-borrows.rs:16:17: error: borrow may still be in use when coroutine yields [E0626]
+   16 |         let b = &a;
+      |                 ^
+coroutine-borrows.rs:33:17: error: borrow may still be in use when coroutine yields [E0626]
+   33 |         let b = &outside;
+      |                 ^
+coroutine-borrows.rs:46:17: error: borrow may still be in use when `gen` block yields [E0626]
+   46 |         let b = &a;
+      |                 ^

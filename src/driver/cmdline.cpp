@@ -433,11 +433,20 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
 
 bool handle_crate_type(Job *job, const char *a, const char *val)
 {
+    job->rust_option = a;
     job->rust_library = !strcmp(val, "lib");
-    if (job->rust_library || !strcmp(val, "bin"))
+    job->rust_macros = !strcmp(val, "proc-macro");
+    if (job->rust_library || job->rust_macros || !strcmp(val, "bin"))
         return true;
     dprintf(job->errfd, "error: invalid value '%s' in '--crate-type'\n", val);
     return false;
+}
+
+bool handle_rust_test(Job *job, const char *a, const char *)
+{
+    job->rust_option = a;
+    job->rust_test = 1;
+    return true;
 }
 
 /* 1: on, 2: off, 0: neither */
@@ -466,6 +475,8 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
             into = &job->rust_debug_assertions;
         else if (std::string_view(a).starts_with("-Zcontract"))
             into = &job->rust_contract_checks;
+        else if (std::string_view(a).starts_with("-Zub"))
+            into = &job->rust_ub_checks;
         *into = on_or_off(value);
         is_known = *into != 0;
     }
@@ -477,6 +488,41 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
     common::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    return true;
+}
+
+/* -Zfmt-debug=: what {:?} writes */
+bool handle_debug_format(Job *job, const char *a, const char *val)
+{
+    static constexpr std::array<std::string_view, 3> names = {"full", "shallow",
+                                                              "none"};
+    job->rust_option = a;
+    for (uint32_t i = 0; i < names.size(); i++)
+        if (names[i] == val) {
+            job->rust_debug_format = static_cast<int>(i);
+            return true;
+        }
+    dprintf(job->errfd, "error: invalid value in '%s'\n", a);
+    return false;
+}
+
+/* -Zon-broken-pipe=: what std does with SIGPIPE before main */
+bool handle_broken_pipe(Job *job, const char *a, const char *val)
+{
+    const std::string_view value = val;
+    if (value != "inherit" && value != "error" && value != "kill") {
+        dprintf(job->errfd,
+                "error: '%s': -Zon-broken-pipe takes =kill, =error or "
+                "=inherit\n",
+                a);
+        return false;
+    }
+    job->rust_option = a;
+    constexpr std::string_view name = "__on_broken_pipe=";
+    common::buffer_append(&job->rust_configuration, name.data(), name.size());
+    common::buffer_append(&job->rust_configuration, "\"", 1);
+    common::buffer_append(&job->rust_configuration, val, value.size());
+    common::buffer_append(&job->rust_configuration, "\"", 2);
     return true;
 }
 
@@ -499,6 +545,28 @@ bool handle_extern(Job *job, const char *a, const char *val)
     const char first = static_cast<char>(kind);
     common::buffer_append(&job->rust_externals, &first, 1);
     common::buffer_append(&job->rust_externals, val, strlen(val) + 1);
+    return true;
+}
+
+/* --allow, --warn, --deny, --forbid and --cap-lints, kept in their order */
+bool handle_lint_level(Job *job, const char *a, const char *val)
+{
+    const std::string_view option = a;
+    auto level = rust::LevelOption::Highest;
+    if (option.starts_with("--allow"))
+        level = rust::LevelOption::Allow;
+    else if (option.starts_with("--warn"))
+        level = rust::LevelOption::Warn;
+    else if (option.starts_with("--deny"))
+        level = rust::LevelOption::Deny;
+    else if (option.starts_with("--forbid"))
+        level = rust::LevelOption::Forbid;
+    else if (option.starts_with("--force-warn"))
+        level = rust::LevelOption::Always;
+    job->rust_option = a;
+    const char first = static_cast<char>(level);
+    common::buffer_append(&job->rust_levels, &first, 1);
+    common::buffer_append(&job->rust_levels, val, strlen(val) + 1);
     return true;
 }
 
@@ -1124,11 +1192,12 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Edition of a Rust crate: 2015, 2018, 2021 or 2024 (default).",
            ArgKind::EqualsOrSeparate, handle_edition),
     opt_fn(OptionGroup::Language, "--crate-type", "TYPE",
-           "Compile a Rust crate as bin (default) or lib, which needs no main.",
+           "Compile a Rust crate as bin (default), as lib, which needs no "
+           "main, or as proc-macro: a program that --extern can name.",
            ArgKind::EqualsOrSeparate, handle_crate_type),
-    opt_flag(OptionGroup::Language, "--test",
-             "Make a program that runs a Rust crate's #[test] functions.",
-             &Job::rust_test, 1),
+    opt_fn(OptionGroup::Language, "--test", nullptr,
+           "Make a program that runs a Rust crate's #[test] functions.",
+           ArgKind::Flag, handle_rust_test),
     opt_fn(OptionGroup::Language, "-Cpanic", "=abort|=unwind",
            "What a Rust program's panic does: unwind (default) or abort.",
            ArgKind::Prefix, handle_rust_codegen),
@@ -1141,6 +1210,16 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Language, "-Zcontract-checks", "=yes|=no",
            "Whether a Rust program checks its functions' contracts.",
            ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zub-checks", "=yes|=no",
+           "Whether the Rust library checks what its unsafe functions ask for "
+           "(default: with -Cdebug-assertions).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zfmt-debug=", "full|shallow|none",
+           "What {:?} writes in a Rust program.", ArgKind::Prefix,
+           handle_debug_format),
+    opt_fn(OptionGroup::Language, "-Zon-broken-pipe=", "kill|error|inherit",
+           "What a Rust program does about SIGPIPE when it starts.",
+           ArgKind::Prefix, handle_broken_pipe),
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),
@@ -1151,6 +1230,23 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Compile the Rust crate whose root is FILE with this one, which "
            "knows it as NAME.  A crate comes after those it uses.",
            ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--allow", "LINT",
+           "Report nothing of a Rust lint, or of a group of them.",
+           ArgKind::EqualsOrSeparate, handle_lint_level),
+    opt_fn(OptionGroup::Language, "--warn", "LINT", "Set a Rust lint to warn.",
+           ArgKind::EqualsOrSeparate, handle_lint_level),
+    opt_fn(OptionGroup::Language, "--deny", "LINT",
+           "Make what a Rust lint finds an error.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--forbid", "LINT",
+           "As --deny, and no attribute changes it.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--force-warn", "LINT",
+           "As --warn, and nothing else changes it.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--cap-lints", "LEVEL",
+           "The highest level that a Rust lint has.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
     opt_fn(OptionGroup::Language, "--extern-edition", "NAME=EDITION",
            "Set the edition of the crate that --extern named.",
            ArgKind::EqualsOrSeparate, handle_extern),

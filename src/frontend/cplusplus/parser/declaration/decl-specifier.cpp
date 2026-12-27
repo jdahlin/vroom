@@ -1260,7 +1260,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
             if (failed())
                 return 0;
             if (kind == NameKind::TemplateName && region)
-                region = specialization_region(region, name_first);
+                region = specialization_region(region, name_first, position);
         }
     } else if (template_keyword) {
         return expected("a simple-template-id after template",

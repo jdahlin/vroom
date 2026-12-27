@@ -1,7 +1,7 @@
 types.rs:6:7: error: mismatched types: expected `bool`, found `i32` [E0308]
     6 |     x % 2
       |       ^
-types.rs:10:27: error: `Point` has no field named `y` [E0560]
+types.rs:10:27: error: struct `Point` has no field named `y` [E0560]
    10 |     let p = Point { x: 1, y: 2 };
       |                           ^
 types.rs:11:24: error: mismatched types: expected `i32`, found `&str` [E0308]

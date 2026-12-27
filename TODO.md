@@ -1054,6 +1054,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: 256-bit vectors, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
+  Validated by: that document's kernels timed again, and an `asm-shape` test for each.
+- [ ] **arm64: the largest and smallest of an array stay scalar**: if-conversion leaves a maximum kept in a
+  loop parameter a branch there (TSVC s314, s316), so the vectorizer never sees its select; `smax`,
+  `umin` and their kind, once a loop is known to go on lanes.  Validated by `largest` and `smallest` of
+  `src/test/cxx/run/vectorized-reductions.cpp` in `-fvir-vectorize-report`.
 - [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
   1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
   insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
@@ -1912,6 +1918,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
   refusing them (`src/test/vas-obj`).
 
+## Rust in CI (2026-12-27)
+
+- What needs the library of 1.97 does not run in CI, which does not fetch it: unwinding (`unwind`, `coroutine-unwinds`,
+  `clone-unwinds`), the coroutines of `coroutine-frames` and `rust-macros` (`src/tests.cmake` registers them where
+  `work/rust-src/rust-src-1.97.0` exists).  Frames without the library are `coroutine-jumps` and `src/test/vir/coroutine`.
+  *Validate:* the image of `.github/ci/Dockerfile` has the library, and `rust-run` takes it.
+- `become` with arguments in memory, or on the stack, is refused but for x86-64 System V (`src/test/rust/run/tail-calls.rs`).
+
+- On a Windows host no program of procedural macros is started (`port::process_start_connected` of
+  `src/include/host-windows/host/process.h` always fails), so `rust-depfile` drops `no-macros` and `broken-list` there.
+  *Validate:* the two cases in `src/bin/vtest/suite-rust.cpp` without their `#ifdef`.
+
 ## Left of sections on the first C++ analysis (2026-12-25)
 
 - `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
@@ -1924,3 +1942,12 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 `sizeof(I<&f<int>>)` with `template <void (*)()> struct I` and an `f` with the attribute `used` defines and emits `f<int>` in clang and GCC:
 the template-argument is a constant expression of its own ([expr.context]/1), not part of the unevaluated operand.  sema2 leaves it undefined,
 and `requires (&f<T> != nullptr)` defines one that clang does not.  Validated by: a `cxx-run` test whose `.symbols` are clang's.
+
+## vnm, vobjcopy, vlink -r: objects of more than 65279 sections (2026-12-27, Boost)
+`v++` writes them (SHN_XINDEX, SHT_SYMTAB_SHNDX) and `vlink` links them; these three refuse them with a message.  Validated by: `vnm` of
+`cxx/run/object-of-many-sections.cpp`'s object prints what `nm` does, and `vobjcopy`'s and `vlink -r`'s output links and runs.
+
+## C++: a member template only a partial specialization has (2026-12-27, review of #1749)
+With `template <class T> struct R { static constexpr int value = 3; }; template <class T> struct R<T *> { template <int I> static constexpr int
+value = I; };`, `K<R<int *>::value<7>>` is a syntax error: the parser finds an explicit specialization by its arguments, but matches none with a
+partial one's and takes the primary's `value`.  Validated by: that line in `cxx/run/temp.names-member-template-of-specialization.cpp`.

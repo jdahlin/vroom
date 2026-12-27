@@ -89,15 +89,28 @@ fn failures() {
 #[test]
 fn list() {
     check(&["--list"], &["\nfilters: test\nignored: test\nlist: test\n", "\n15 tests, 0 benchmarks\n"], 0);
+    check(&["list", "--list", "--format=terse"], &["list: test\n"], 0);
+    check(&["bad", "--list", "--format", "json", "-Zunstable-options"],
+        &["{ \"type\": \"suite\", \"event\": \"discovery\" }\n",
+        "\"event\": \"discovered\", \"name\": \"part::bad\", \"ignore\": true, \"ignore_message\": \"it fails\", \"source_path\": \"",
+        "\"tests\": 1, \"benchmarks\": 0, \"total\": 1, \"ignored\": 1 }\n"], 0);
 }
 #[test]
 fn output() {
     check(&["--show-output", "good"], &["\nsuccesses:\n\n---- part::good stdout ----\nprinted\n\n\nsuccesses:\n"], 0);
+    check(&["part", "--include-ignored", "--format=json", "-Z", "unstable-options"],
+        &["{ \"type\": \"suite\", \"event\": \"started\", \"test_count\": 5 }\n",
+        "{ \"type\": \"test\", \"event\": \"started\", \"name\": \"part::good\" }\n",
+        "{ \"type\": \"test\", \"name\": \"part::good\", \"event\": \"ok\" }\n",
+        "\"event\": \"failed\", \"stdout\": \"Error: \\\"no \\\\\\\"x",
+        "\"event\": \"failed\", \"passed\": 4, \"failed\": 1, \"ignored\": 0, \"measured\": 0, \"filtered_out\": 10, \"exec_time\": "], 101);
     check(&["-q", "good"], &["running 2 tests\n..\ntest result: ok."], 0);
 }
 #[test]
 fn refused() {
     check(&["--bad"], &["error: Unrecognized option: 'bad'\n"], 101);
     check(&["--test-threads=0"], &["error: argument for --test-threads must not be 0\n"], 101);
+    check(&["--format=json"], &["error: The \"json\" format is only accepted on the nightly compiler"], 101);
+    check(&["--format=x"], &["error: argument for --format must be pretty, terse, json or junit (was x)\n"], 101);
     check(&["--skip"], &["error: Argument to option 'skip' missing\n"], 101);
 }

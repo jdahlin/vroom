@@ -160,7 +160,11 @@ Optional<bool> Parser::specialization_member_is_template(unsigned close,
                                  depends) != NameKind::TemplateName ||
         !region || (dependent && !names.encloses_current(region)))
         return unknown;
-    NameKind kind = names.lookup_qualified(region, member);
+    /* [temp.expl.spec]/7: an explicit specialization has its own members */
+    const TokenIndex id_first = position + open - 1;
+    const TokenIndex end = position + close + 1;
+    const ScopeIndex named = specialization_region(region, id_first, end);
+    NameKind kind = names.lookup_qualified(named, member);
     if (kind == NameKind::NotDeclared)
         return unknown;
     return is_template_kind(kind);

@@ -909,7 +909,7 @@ enum { /* text forms, 11.4 */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol,     /* `ehtypeid @T` */
-       VirFormSuspend     /* `suspend bN [$S, ...]` */
+       VirFormSuspend     /* `suspend bN` */
 };
 struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */

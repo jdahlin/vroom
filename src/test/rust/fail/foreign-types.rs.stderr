@@ -1,0 +1,3 @@
+foreign-types.rs:3:18: error: unresolved import `PhantomData` [E0432]
+    3 | use std::marker::PhantomData;
+      |                  ^

@@ -37,7 +37,9 @@ hobby project in the spirit of gccrs, not part of any release gate.
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
   `474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e`.  It is
-  MIT or Apache-2.0; it is fetched, not copied into the tree.
+  MIT or Apache-2.0; it is fetched, not copied into the tree.  What follows it closely is the
+  protocol of `macro-server.cpp` (the order of the bridge's methods) and the wording of the errors:
+  both are the Rust project's work, under the same licences.
 - **Not rustc's compiled `libcore.rlib`**: generic functions are in its
   metadata as serialized MIR, in a format private to each rustc build.
 - **VIR is extended only when a complete feature is blocked on it.**  So far
@@ -174,7 +176,9 @@ call by path a macro defined further down.
   expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
   builds; `-Coverflow-checks=on|off`, `-Cdebug-assertions=on|off`, `-Zcontract-checks=yes|no` and
-  `-Cpanic=abort|unwind` are rustc's options.  1.97's library is compiled as its
+  `-Cpanic=abort|unwind` are rustc's options, and so are `-Zub-checks=yes|no` (on with
+  the assertions: what core's unsafe functions ask for, raw pointers that are null or not
+  aligned, enums transmuted from other bits), `-Zfmt-debug=` and `-Zon-broken-pipe=`.  1.97's library is compiled as its
   release build is.  `extern crate libc;`, `test` and the others that are beside
   the library are found there.  Bounds and division are always checked.  Without 1.97's std a
   panic writes its message to stderr and exits with 101, without unwinding.
@@ -251,9 +255,29 @@ What differs from rustc:
   (`$e:expr [`) is accepted;
 - a `vis`, `item`, `meta` or `stmt` fragment given on to another macro can be
   taken apart there;
-- a macro given on by `use` is visible wherever its module is;
-- `stringify!` breaks no long line, and next to a macro's variable may put a
-  blank where rustc puts none.
+- a macro given on by `use` is visible wherever its module is.
+
+**Procedural macros.**  A crate of them is a program:
+`v++ --crate-type=proc-macro m.rs -o m`, and `--extern m=m` names it where they are
+used (a value that does not end in `.rs` is a program).  `macro-program.cpp` adds the
+part that serves to the crate, as Rust text; the compiler starts the program once,
+asks it for the list of its macros and sends it each call.  `macro-server.cpp` answers
+what the macro asks meanwhile, by rustc's own bridge, whose methods go by number: the
+macro crate's `proc_macro` is the library's, unchanged.  A program and the compiler
+must therefore have the same `--sysroot`, and it is 1.97's.
+Bang macros, attributes (on items, on what is in traits, impls and `extern` blocks, on
+statements) and derives with their helper attributes; `Span::call_site`, `mixed_site`,
+`def_site`, `source_text`, `join`; `quote!` (`quote.cpp`).  What a derive is given has
+gone through `cfg` (`configure.cpp`).  Text is laid out in lines as by rustc's printer
+(`print-tokens.cpp`), for `stringify!` too.  Not there:
+
+- attributes on expressions; `#![cfg(false)]` inside a function that a derive is given;
+- `TokenStream::expand_expr` (it answers with an error) and `tracked` variables;
+- items that a macro names at its definition's site clash with the caller's (so do
+  those of a `macro` item);
+- an identifier that is not in Unicode's normal form C is not made so;
+- the signature of a macro's function is not checked; `--test` of a crate of macros;
+- Windows as the host.
 
 **Moves and loans.**  Each body, and each closure's, has a flow graph (`flow.cpp`).
 `moves.cpp` finds a use of what is moved, partly moved or not initialized, an
@@ -317,8 +341,7 @@ that it could be another one when all of it is there is E0659 (`ambiguous.cpp`).
 `default impl`, defaults of associated types, `type A = impl B`, the Fn traits
 implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
 `repr(simd)` with `core::intrinsics::simd` (each lane by itself,
-`lower-vectors.cpp`), `repr(i128)` enums.  `become` is a `return`: it
-takes stack.
+`lower-vectors.cpp`), `repr(i128)` enums.  `become` (`tail-calls.cpp`).
 
 **Constants.**  What a constant, a static or a `const fn` may call is asked where the
 body is checked (`constness.cpp`): a function that is not `const` is E0015, and a trait's
@@ -332,26 +355,76 @@ change (E0492, E0764).
 replaces only what the one for more says is `default` (E0520, `overlaps.cpp`).  A
 reserved impl (`From<!>`) only stands in the way of others.
 
+**Lints.**  Only what is an error is said: a lint at `deny` or `forbid`, by its default, an
+attribute (`#![deny(unused)]`) or an option (`--deny LINT`, `--forbid`, `--force-warn`,
+`--cap-lints`).  They are rows of `lints.cpp`; those with a file of their own are the
+names' style (`names-style.cpp`), `unused_must_use` (`must-use.cpp`), `dead_code`
+(`dead-code.cpp`), unused variables (`unused.cpp`), `unused_parens`
+(`unused-parentheses.cpp`), comparisons, drops and macros without effect or use
+(`useless.cpp`), `improper_ctypes` (`foreign-types.cpp`), imports that nothing uses
+(`unused-imports.cpp`), lifetimes that are named for nothing (`lifetimes.cpp`),
+`unconditional_recursion` (`recursion.cpp`), values that are dropped at once
+(`discarded.cpp`), a macro's variables (`macro-variables.cpp`), and what later editions
+take otherwise: names and paths (`editions.cpp`) and what a closure captures
+(`newer-captures.cpp`).  Of a name that rustc has and vroom has not nothing is said; those that
+rustc renamed, removed or never had are lints of their own (`lint-names.cpp`).
+
+A type that nothing says is an error where it is best written: `annotations.cpp` weighs the
+`let`s, parameters, results and generic arguments that have it, as rustc does.  A bound of a function
+that does not hold is said at the argument that it is about (`blamed.cpp`).
+
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3414 of 3781 pass; 52 need a procedural macro, and 106 are for
+with 1.97's library: 3616 of 3876 pass, and 106 are for
 other targets or for LLVM.
 
-Of the 11478 cases, a test for each of its revisions, that are to be refused, 5329 give
-exactly the errors that are marked, on the same lines with the same codes; 2141 are
-still accepted, most of them for a lint, a lifetime or a `const` trait.
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 6816 give
+exactly the errors that are marked, on the same lines with the same codes; 1425 are
+still accepted, most of them for a bound, a lifetime or two impls that overlap.
 
-Of the 4398 that are only to compile (`check-pass`, `build-pass`) and need
-nothing we lack by design, 3109 passed before the forms below; the gaps with
+Behind a syntax error the rest of its block, list or `match` is left out and all that
+is outside is read and checked, as rustc does it (`recover.cpp`; the test is
+`src/test/rust/fail/recovery.rs`).  Only an error between two items, and a mark of a merge,
+end it.  Not as rustc does it: a parameter that is declared twice is also said to be
+unused, and an `if` without `else` in a macro is E0317 where rustc has E0308.
+
+Of the 4034 that are only to compile (`check-pass`, `build-pass`), 3655 pass; the gaps with
 most tests are associated types with parameters, inherent associated types and
 `#![no_core]`.
 
 Macros have `$$`, `${count(x)}` and the other expressions of RFC 3086, rules
 that are attributes and derives (`parse-attribute-macros.cpp`), and comments
 that document as `#[doc]`.  Fragments are matched by their edition's rules.
+
+`reuse a::b as c { block }` (`fn_delegation`): a function with `a::b`'s signature that
+calls it, also `reuse a::{b, c}`, `reuse Trait::*` in an impl and `reuse impl Trait for
+S`.  Once names are bound `delegation.cpp` finds the function called, copies the syntax
+of its signature with the generics that nothing is given for, and makes the body; the
+block, the first argument, is borrowed as a method's receiver is.  Not refused: `reuse`
+that is left out by a `cfg` but could not be there, and an argument of the wrong count
+where a glob makes a function twice.
+
+`unsafe extern "C" fn f(mut ap: ...)` (`c_variadic`): `ap` is a `VaList` made first in
+the body, `next_arg` is the C front end's `va_arg`, and C gets a list's address.  In a
+constant VIR's interpreter has every unnamed argument in memory.  Not refused there:
+reading more arguments than were passed, or one of another type.
+
+A constant that allocates (`const_allocate`, on which `ThinBox` stands) has a heap in
+VIR's interpreter; what `const_make_global` was given becomes data.  An error in a
+constant is at the expression of its own body that failed, as rustc's is.
+
+`field_of!(T, a)` is core's `FieldRepresentingType` with the field's numbers, and the
+compiler says what its `Field` is (`field-types.cpp`).  A value of a `Reborrow` type is
+copied where one is wanted and lent while the copy is there; `CoerceShared` gives
+the shared form's bits (`Adjustment::Share`).
+
+`#[eii(name)]` on a function or static (`extern_item_impls`): an item marked with
+`#[name]`, of any crate, is its body or value (`parse-implementable.cpp`,
+`implementable.cpp`).  All crates are compiled together, so a call is of the
+implementation itself; in a library alone it is an undefined symbol.
 
 Refused with an error at the construct:
 `const { }` in a pattern, and in a
@@ -612,11 +685,15 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
-     `--include-ignored`, `--show-output`, `--test-threads` and `-q`.  With them
-     the output is rustc's but for the time, the thread's number in a panic, the
+     `--include-ignored`, `--show-output`, `--test-threads` (and
+     `RUST_TEST_THREADS`), `--format=pretty|terse|json` and `-q`.  With them
+     the output is rustc's but for the thread's number in a panic, the
      name of a thread that a test starts, and `-q`, which does not begin a new
-     line after so many tests; `--ignored` with `--include-ignored` is no error.
+     line after so many tests; with 1.49's library, or none, it does not say how
+     long it took.  `--ignored` with `--include-ignored` is no error.
      Each test runs in a process of its own.
+     `#[test_case]`, `#![test_runner]` and `#![reexport_test_harness_main]` are
+     there; `#[test]` beside a runner of the crate's own is not.
      Tests that return a value need the library.  Not there: `#[bench]` (left
      out), `--nocapture` as the test runs (it is printed when it ends), Windows.
      By hand, the crates' own tests with `-O0`, against rustc's results.  The same:
@@ -663,6 +740,11 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
        which is as if it were not there.
      - An assignment that nothing reaches to a variable without `mut` is an
        error.
+  6. What `#[cfg]` or `#[test]` leaves out is skipped token by token
+     (`configure.cpp`), so a syntax error in it is not found; rustc parses it
+     first.  Open.
+  7. `--extern`, `--edition` and the lint options are accepted, and ignored,
+     where no input is a Rust file.  Open.
 
 ## Tests
 
@@ -673,4 +755,6 @@ exit status, at every level with VIR's verifier on.  `vtest rust-fail`
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
 there (`newer std`: 1.97's; `newer`: 1.97's or none); CI does not fetch them.  The expected output of every
 program was compared once, by hand, with rustc 1.101 nightly's; the tests run
-no other compiler.
+no other compiler.  `vtest rust-macros --vflags --sysroot=DIR`
+(`src/test/rust/macros`): a crate of procedural macros and what uses it, with 1.97's
+library only.

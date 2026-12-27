@@ -34,7 +34,7 @@ struct Not;
 impl !Plain for Not {}
 fn plain<T: Plain>(_: T) -> &'static str { "plain" }
 
-extern "C" {
+unsafe extern "C" {
     type Opaque;
 }
 const trait Doubled { fn doubled(self) -> Self; }

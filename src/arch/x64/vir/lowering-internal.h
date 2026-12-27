@@ -133,6 +133,7 @@ struct X64VirContext {
     bool tail, ret32; /* sibling calls: virbuild_call_is_sibling's */
     bool avx;      /* 32-byte moves (vmovups ymm) in block copies and fills */
     bool avx_vnni; /* vpdpbusd on ymm has a VEX encoding */
+    bool bmi;      /* blsr */
     bool bmi2;     /* shlx, shrx, sarx: a count in any register */
     bool
         uses_ymm; /* 256- or 512-bit values: vzeroupper before calls and returns */
@@ -154,6 +155,8 @@ struct X64VirContext {
     uint32_t memory_reference; /* the symbol, with memory_base Rip */
     /* the lshr by 8 made a movzbl of a high byte register (%ah, ...): its and moves it */
     uint32_t high_byte_value;
+    /* the x - 1 not made, for the blsr of the `and` behind it; 0 none */
+    uint32_t lowest_one_value;
     uint32_t big_endian_value;
     int big_endian_base, big_endian_index;
     uint8_t big_endian_shift, big_endian_width;

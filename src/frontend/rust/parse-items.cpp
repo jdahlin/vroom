@@ -68,6 +68,9 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "three_way_compare", .is = Intrinsic::ThreeWay},
     {.name = "catch_unwind", .is = Intrinsic::CatchUnwind},
     {.name = "__the_allocator", .is = Intrinsic::TheAllocator},
+    {.name = "__start_list", .is = Intrinsic::StartList},
+    {.name = "field_offset", .is = Intrinsic::FieldOffset},
+    {.name = "va_arg", .is = Intrinsic::NextArgument},
     {.name = "caller_location", .is = Intrinsic::CallerLocation},
     {.name = "ub_checks", .is = Intrinsic::ChecksOn},
     {.name = "overflow_checks", .is = Intrinsic::ChecksOn},
@@ -86,8 +89,15 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "copy", .is = Intrinsic::Move},
     {.name = "copy_nonoverlapping", .is = Intrinsic::Move},
     {.name = "write_bytes", .is = Intrinsic::Fill},
-    {.name = "volatile_load", .is = Intrinsic::Load},
-    {.name = "volatile_store", .is = Intrinsic::Store},
+    {.name = "volatile_load", .is = Intrinsic::LoadVolatile},
+    {.name = "volatile_store", .is = Intrinsic::StoreVolatile},
+    {.name = "unaligned_volatile_load", .is = Intrinsic::LoadVolatileUnaligned},
+    {.name = "unaligned_volatile_store",
+     .is = Intrinsic::StoreVolatileUnaligned},
+    {.name = "volatile_copy_memory", .is = Intrinsic::MoveTo},
+    {.name = "volatile_copy_nonoverlapping_memory", .is = Intrinsic::MoveTo},
+    {.name = "volatile_set_memory", .is = Intrinsic::Fill},
+    {.name = "variant_count", .is = Intrinsic::VariantCount},
     {.name = "read_via_copy", .is = Intrinsic::Load},
     {.name = "write_via_move", .is = Intrinsic::Store},
     {.name = "move_val_init", .is = Intrinsic::Store},
@@ -169,6 +179,11 @@ static std::string_view library_function(std::string_view intrinsic,
         return "__powisf2";
     if (intrinsic == "powif64")
         return "__powidf2";
+    /* (it may round once or twice) */
+    if (intrinsic == "fmuladdf32")
+        return "fmaf";
+    if (intrinsic == "fmuladdf64")
+        return "fma";
     if (intrinsic == "round_ties_even_f32")
         return "rintf";
     if (intrinsic == "round_ties_even_f64")
@@ -365,23 +380,40 @@ List<Derived> Parser::with_derived(List<Derived> before, Derived last)
     return unit.pool.list(all);
 }
 
+/* what is built in, by the first name of its path */
+void Parser::name_in_passing(Name name)
+{
+    if (!scope->in_core)
+        unit.named_in_passing.push_back({.scope = scope, .name = name});
+}
+
 void Parser::derive_list(Attributes &given, bool is_constant)
 {
     expect(TokenKind::LeftParenthesis);
     while (at(TokenKind::Identifier) || at(TokenKind::PathSeparator) ||
            at(TokenKind::Crate) || at(TokenKind::SelfValue) ||
            at(TokenKind::Super)) {
+        const Location where = current.at;
         if (const MacroRules *m = attribute_macro(MacroRule::Use::Derive)) {
             OwnedArray<AttributeMacro> named;
             for (const AttributeMacro &before : given.derived_by)
                 named.push_back(before);
             named.push_back(
-                {.macro = m, .use = MacroRule::Use::Derive, .at = current.at});
+                {.macro = m, .use = MacroRule::Use::Derive, .at = where});
             given.derived_by = unit.pool.list(named);
+            if (!m->helpers.empty()) {
+                OwnedArray<Name> known;
+                for (const List<Name> &some : {helpers, m->helpers})
+                    for (const Name one : some)
+                        known.push_back(one);
+                helpers = unit.pool.list(known);
+            }
             if (!take(TokenKind::Comma))
                 break;
             continue;
         }
+        if (at(TokenKind::Identifier))
+            name_in_passing(current.name);
         skip_library_path();
         const DeriveRow *found = nullptr;
         for (const DeriveRow &row : derives)
@@ -486,6 +518,7 @@ List<uint8_t> Parser::test_text(const char *name)
 std::string_view Parser::attribute_text()
 {
     if (at(TokenKind::String)) {
+        refuse_string_suffix();
         const std::string_view text = Unit::string_of(current);
         advance();
         return text;
@@ -550,6 +583,26 @@ static const LintLevelName *lint_level_named(const Unit &unit, Name name)
     return nullptr;
 }
 
+/* the name of a lint, which rustc has, had or does not know */
+void Parser::check_lint(const Token &t)
+{
+    const std::string_view name = unit.written(t.name);
+    unit.has_levels = true;
+    if (const std::string_view *now = lint_renamed(name))
+        unit.lint(Lint::RenamedLints, t.at,
+                  "lint `%.*s` has been renamed to `%s`",
+                  unit.length_of(t.name), unit.text_of(t.name), now->data());
+    else if (const std::string_view *why = lint_removed(name))
+        unit.lint(Lint::RenamedLints, t.at, "lint `%.*s` has been removed: %s",
+                  unit.length_of(t.name), unit.text_of(t.name), why->data());
+    else if (const std::string_view *feature = lint_feature(name))
+        unit.unstable_lints.push_back(
+            {.name = t.name, .feature = *feature, .at = t.at});
+    else if (!is_lint_known(name))
+        unit.lint(Lint::UnknownLints, t.at, "unknown lint: `%.*s`",
+                  unit.length_of(t.name), unit.text_of(t.name));
+}
+
 /* (unused, clippy::all, reason = "...") */
 void Parser::lint_level(Attributes &given, LintLevel level)
 {
@@ -568,23 +621,44 @@ void Parser::lint_level(Attributes &given, LintLevel level)
             given.allows_overflow =
                 given.allows_overflow || at_word("overflowing_literals");
         OwnedArray<Lint> named;
-        if (at(TokenKind::Identifier) && !scope->in_core)
-            lints_named(unit, current.name, named);
+        const TokenKind behind = ahead(1).kind;
+        /* (clippy::all) */
+        const bool is_ours =
+            at(TokenKind::Identifier) && !scope->in_core &&
+            tokens[position - 1].kind != TokenKind::PathSeparator;
+        if (is_ours && !matching &&
+            (behind == TokenKind::Comma ||
+             behind == TokenKind::RightParenthesis))
+            check_lint(current);
+        if (is_ours)
+            lints_named(unit.written(current.name), named);
         for (const Lint lint : named)
-            levels.push_back({.lint = lint, .level = level});
+            levels.push_back(
+                {.lint = lint,
+                 .level = level,
+                 .at = current.at,
+                 .name = current.name,
+                 .is_group = !is_lint(unit.written(current.name))});
         skip_tree();
     }
     expect(TokenKind::RightParenthesis);
     given.levels = unit.pool.list(levels);
+    unit.has_levels = unit.has_levels || !given.levels.empty();
 }
 
 void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
 {
+    const uint32_t end = last;
     const Location from = tokens[first].at;
     /* (a macro's own tokens: what it is given is somewhere else) */
     while (last > first && (tokens[last].at.expansion != from.expansion ||
                             tokens[last].at.at < from.at))
         last--;
+    if (given.is_deprecated)
+        unit.deprecated_ranges.push_back({.expansion = from.expansion,
+                                          .from = from.at,
+                                          .to = tokens[last].at.at,
+                                          .note = given.deprecated_note});
     if (given.has_stability)
         unit.stable_ranges.push_back({.expansion = from.expansion,
                                       .from = from.at,
@@ -596,6 +670,96 @@ void Parser::keep_levels(const Attributes &given, uint32_t first, uint32_t last)
         r.to = tokens[last].at.at;
         unit.lint_ranges.push_back(r);
     }
+    if (given.levels.empty())
+        return;
+    /* (an item that a macro writes with a name it is given: that is not
+       between the two) */
+    OwnedArray<LintRange> others;
+    for (uint32_t n = first; n <= end; n++) {
+        const Location at = tokens[n].at;
+        if (at.expansion == from.expansion)
+            continue;
+        LintRange *known = nullptr;
+        for (LintRange &r : others)
+            if (r.expansion == at.expansion)
+                known = &r;
+        if (!known) {
+            others.push_back(
+                {.expansion = at.expansion, .from = at.at, .to = at.at});
+            known = &others.back();
+        }
+        known->from = std::min(known->from, at.at);
+        known->to = std::max(known->to, at.at);
+    }
+    for (const LintRange &other : others)
+        for (LintRange r : given.levels) {
+            r.expansion = other.expansion;
+            r.from = other.from;
+            r.to = other.to;
+            unit.lint_ranges.push_back(r);
+        }
+}
+
+/* whether what is deprecated since then, by a version of the library, is so
+   in the one we have */
+static bool is_past(std::string_view since)
+{
+    constexpr std::string_view first = "1.";
+    if (!since.starts_with(first))
+        return false;
+    constexpr uint32_t newest = 97;
+    uint32_t minor = 0;
+    for (const char c : since.substr(first.size())) {
+        if (c < '0' || c > '9')
+            break;
+        minor = (minor * 10) + static_cast<uint32_t>(c - '0');
+    }
+    return minor <= newest;
+}
+
+/* the lint unsafe_code for f, declared at `at` */
+void Parser::check_unsafe_code(const Attributes &given, const Function &f,
+                               Location at, bool is_method)
+{
+    const char *what = "function";
+    if (is_method)
+        what = "method";
+    check_symbols(given, what);
+    if (!f.is_unsafe)
+        return;
+    const char *does = "declaration";
+    if (is_method && f.body)
+        does = "implementation";
+    unit.lint(Lint::UnsafeCode, at, "%s of an `unsafe` %s", does, what);
+}
+
+/* #[deprecated], = "note" or (since = "1.2.3", note = "note") */
+void Parser::deprecated(Attributes &given)
+{
+    given.is_deprecated = true;
+    uint32_t end = position + 2;
+    if (at(TokenKind::LeftParenthesis))
+        end = closing(position);
+    else if (!at(TokenKind::Equal))
+        return;
+    const bool has_versions =
+        scope->in_core || unit.has_feature(*scope->root(), "staged_api");
+    Name named;
+    for (uint32_t n = position; n < end; n++) {
+        const Token &t = tokens[n];
+        if (t.kind == TokenKind::Identifier)
+            named = t.name;
+        if (t.kind != TokenKind::String)
+            continue;
+        const std::string_view text = Unit::string_of(t);
+        if (named && unit.is_named(named, "since")) {
+            if (has_versions && !is_past(text))
+                given.is_deprecated = false;
+        } else if (!named || unit.is_named(named, "note")) {
+            given.deprecated_note = unit.intern(text);
+        }
+    }
+    skip_attribute_arguments();
 }
 
 /* (feature = "a", issue = "1", implied_by = "b") */
@@ -674,9 +838,27 @@ void Parser::attribute(Attributes &given)
     bool wrapped = take(TokenKind::Unsafe);
     if (wrapped)
         expect(TokenKind::LeftParenthesis);
+    if (implements(given, wrapped)) {
+        if (wrapped)
+            expect(TokenKind::RightParenthesis);
+        return;
+    }
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
+    /* #[must_use::skip] */
+    if (at(TokenKind::PathSeparator) && !scope->in_core && !given.unknown &&
+        (is_known_attribute(std::string_view(
+             unit.text_of(name), static_cast<size_t>(unit.length_of(name)))) ||
+         unit.is_named(name, "macro_escape"))) {
+        given.unknown = name;
+        given.unknown_at = where;
+        given.is_unknown_path = true;
+        while (take(TokenKind::PathSeparator))
+            identifier();
+        skip_attribute_arguments();
+        return;
+    }
     if (!given.is_left_out)
         gate_attribute(where, name);
     if (!check_attribute(given, where, name, wrapped)) {
@@ -699,15 +881,23 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::CloseGroup);
     } else if (unit.is_named(name, "track_caller")) {
         given.is_tracked = true;
+    } else if (unit.is_named(name, "eii") ||
+               unit.is_named(name, "unsafe_eii")) {
+        declares_implementable(given, where, unit.is_named(name, "unsafe_eii"));
+    } else if (unit.is_named(name, "eii_declaration")) {
+        names_implementable(given, where);
     } else if ((unit.is_named(name, "requires") ||
                 unit.is_named(name, "ensures")) &&
                at(TokenKind::LeftParenthesis)) {
+        name_in_passing(name);
         contract_clause(unit.is_named(name, "ensures"));
     } else if (unit.is_named(name, "rustc_std_internal_symbol")) {
         given.is_internal = scope->in_core;
         given.keeps_name = !scope->in_core;
     } else if (unit.is_named(name, "rustc_inherit_overflow_checks")) {
         given.inherits_overflow = true;
+    } else if (unit.is_named(name, "rustc_insignificant_dtor")) {
+        given.has_minor_destructor = true;
     } else if (unit.is_named(name, "rustc_nounwind")) {
         given.never_panics = true;
     } else if (unit.is_named(name, "rustc_do_not_const_check")) {
@@ -731,6 +921,11 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::Equal);
         given.placement.section = unit.intern(Unit::string_of(current));
         expect(TokenKind::String);
+    } else if ((unit.is_named(name, "rustc_align") ||
+                unit.is_named(name, "rustc_align_static")) &&
+               at(TokenKind::LeftParenthesis)) {
+        /* (the greatest of several) */
+        given.placement.align = std::max(given.placement.align, alignment());
     } else if (unit.is_named(name, "thread_local")) {
         given.placement.is_thread = true;
     } else if (unit.is_named(name, "used") && !scope->in_core) {
@@ -757,6 +952,12 @@ void Parser::attribute(Attributes &given)
         given.may_overlap = true;
     } else if (unit.is_named(name, "rustc_deny_explicit_impl")) {
         given.is_built_in = true;
+    } else if (unit.is_named(name, "must_use")) {
+        given.must_use = true;
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "must_not_suspend")) {
+        given.must_not_suspend = true;
+        skip_attribute_arguments();
     } else if (unit.is_named(name, "fundamental")) {
         given.is_fundamental = true;
     } else if (unit.is_named(name, "non_exhaustive")) {
@@ -779,6 +980,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "stable") ||
                unit.is_named(name, "unstable")) {
         stability(given, unit.is_named(name, "stable"));
+    } else if (unit.is_named(name, "deprecated")) {
+        deprecated(given);
     } else if (unit.is_named(name, "allow_internal_unstable")) {
         OwnedArray<Name> allowed;
         const uint32_t end = tokens.count;
@@ -852,6 +1055,8 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "crate_type")) {
         expect(TokenKind::Equal);
+        if (scope == unit.root && Unit::string_of(current) == "proc-macro")
+            unit.is_macros = true;
         /* (any kind of library is one) */
         if (scope == unit.root && Unit::string_of(current) != "bin")
             unit.is_library = true;
@@ -888,8 +1093,25 @@ void Parser::attribute(Attributes &given)
             given.macros = unit.pool.list(names);
             expect(TokenKind::RightParenthesis);
         }
+    } else if (unit.is_macros && scope == unit.root &&
+               macro_function(name, given)) {
+        return;
     } else if (unit.is_named(name, "test")) {
         given.is_test = true;
+        given.test_at = where;
+    } else if (unit.is_named(name, "test_case")) {
+        given.is_test_item = true;
+        if (!unit.is_test || scope->root() != unit.root)
+            given.is_left_out = true;
+    } else if (unit.is_named(name, "test_runner") && scope == unit.root) {
+        expect(TokenKind::LeftParenthesis);
+        unit.test_runner = path(false);
+        expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "reexport_test_harness_main") &&
+               scope == unit.root) {
+        expect(TokenKind::Equal);
+        unit.test_main = unit.intern(Unit::string_of(current));
+        expect(TokenKind::String);
     } else if (unit.is_named(name, "rustc_reservation_impl")) {
         given.is_reserved = true;
         skip_attribute_arguments();
@@ -988,9 +1210,17 @@ void Parser::attribute(Attributes &given)
             is_coroutine_next || unit.is_named(name, "coroutine");
         const bool in_core = scope->in_core || scope->root()->has_own_core;
         gate_arguments(name);
-        if (!is_hint(unit, name, in_core) && !given.unknown) {
+        if (!in_core && unit.is_named(name, "doc") &&
+            at(TokenKind::LeftParenthesis))
+            check_doc(given);
+        if (!is_hint(unit, name, in_core) && !given.unknown &&
+            !is_helper(given, name)) {
             given.unknown = name;
             given.unknown_at = where;
+            while (take(TokenKind::PathSeparator)) {
+                given.is_unknown_path = true;
+                given.unknown = identifier();
+            }
         }
         skip_attribute_arguments();
     }
@@ -1021,22 +1251,67 @@ Attributes Parser::attributes(Around around)
                 by.to = position;
             }
     }
-    if ((!given.levels.empty() || given.has_stability) &&
+    if ((!given.levels.empty() || given.has_stability || given.is_deprecated) &&
         around != Around::Generic)
         keep_levels(given, given.begins, item_end());
     refuse_unknown(given);
-    if (!given.uses.empty())
+    if (around != Around::Generic)
+        refuse_implementable(given, around);
+    if (!given.uses.empty() || !given.docs.empty())
         check_places(given, place_here(around));
-    /* (nothing is wrong with those of what is not there) */
+    /* (nothing is wrong with those of what is not there, and those that a macro
+       is given are looked at in what it makes) */
+    if (given.macro.macro)
+        unit.gated.resize(gated);
     if (given.is_left_out)
         unit.drop_refusals(gated);
     given.is_test = given.is_test && !given.is_left_out;
     if (given.is_test) {
-        if (!matching && !at_macro_call() && !at_function())
-            misplaced_test();
-        given.is_left_out = !unit.is_test || scope->root() != unit.root;
+        const bool is_misplaced =
+            !matching && !at_macro_call() && !at_function();
+        if (is_misplaced)
+            misplaced_test(given);
+        given.is_left_out =
+            !is_misplaced && (!unit.is_test || scope->root() != unit.root);
     }
     return given;
+}
+
+/* behind the name of an attribute: whether it makes a function a procedural
+   macro.  #[proc_macro_derive(Name, attributes(a, b))] */
+bool Parser::macro_function(Name name, Attributes &given)
+{
+    MacroFunction &made = given.makes_macro;
+    if (unit.is_named(name, "proc_macro"))
+        made.use = MacroUse::Call;
+    else if (unit.is_named(name, "proc_macro_attribute"))
+        made.use = MacroUse::Attribute;
+    else if (unit.is_named(name, "proc_macro_derive"))
+        made.use = MacroUse::Derive;
+    else
+        return false;
+    given.is_macro_function = true;
+    if (made.use != MacroUse::Derive || !at(TokenKind::LeftParenthesis)) {
+        skip_attribute_arguments();
+        return true;
+    }
+    advance();
+    made.name = identifier();
+    if (take(TokenKind::Comma) && at_word("attributes")) {
+        advance();
+        expect(TokenKind::LeftParenthesis);
+        OwnedArray<Name> names;
+        while (!failed && !at(TokenKind::RightParenthesis)) {
+            names.push_back(identifier());
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        expect(TokenKind::RightParenthesis);
+        made.helpers = unit.pool.list(names);
+        take(TokenKind::Comma);
+    }
+    expect(TokenKind::RightParenthesis);
+    return true;
 }
 
 /* whether what is next is a function, in a macro's fragment or not */
@@ -1064,9 +1339,9 @@ bool Parser::at_function() const
     }
 }
 
-void Parser::misplaced_test()
+void Parser::misplaced_test(const Attributes &given)
 {
-    unit.error(current.at, nullptr,
+    unit.error(given.test_at, nullptr,
                "the `#[test]` attribute may only be used on a free function");
 }
 
@@ -1074,18 +1349,23 @@ void Parser::misplaced_test()
 void Parser::refuse_test(const Attributes &given)
 {
     if (given.is_test && at_function())
-        misplaced_test();
+        misplaced_test(given);
 }
 
 void Parser::refuse_unknown(const Attributes &given)
 {
     /* (what a macro only matches is parsed again where it is used) */
-    if (!given.unknown || given.is_left_out || failed || matching)
+    if (!given.unknown || given.is_left_out || failed || matching ||
+        given.macro.macro || is_helper(given, given.unknown))
         return;
     const std::string_view name(
         unit.text_of(given.unknown),
         static_cast<size_t>(unit.length_of(given.unknown)));
-    if (is_known_attribute(name))
+    if (given.is_unknown_path)
+        unit.error(given.unknown_at, "E0433",
+                   "cannot find `%.*s` in this attribute's path",
+                   unit.length_of(given.unknown), unit.text_of(given.unknown));
+    else if (is_known_attribute(name))
         unit.error(given.unknown_at, nullptr,
                    "the attribute `%.*s` is not supported yet",
                    unit.length_of(given.unknown), unit.text_of(given.unknown));
@@ -1125,7 +1405,7 @@ void Parser::inner_attributes(Attributes &given, Around around)
         }
     }
     refuse_unknown(given);
-    if (!given.uses.empty())
+    if (!given.uses.empty() || !given.docs.empty())
         check_places(given, place_here(around));
 }
 
@@ -1138,6 +1418,11 @@ static bool target_has(const Unit &unit, Name name, std::string_view value,
     if (unit.is_named(name, "panic"))
         return (value == "unwind") == unit.unwinds &&
                (value == "unwind" || value == "abort");
+    if (unit.is_named(name, "fmt_debug")) {
+        static constexpr std::array<std::string_view, 3> names = {
+            "full", "shallow", "none"};
+        return value == names[static_cast<size_t>(unit.debug_format)];
+    }
     if (unit.is_named(name, "target_endian"))
         return value == "little";
     if (unit.is_named(name, "target_pointer_width"))
@@ -1203,9 +1488,15 @@ static bool is_given(const Module &crate, Name name, std::string_view value,
 static bool library_has(const Unit &unit, const Module &scope, Name name,
                         std::string_view value)
 {
-    /* (std has little of what miri has not, and says more to it) */
+    if (unit.is_named(name, "__on_broken_pipe"))
+        return is_given(*unit.root, name, value, true);
+    const Module *in = &scope;
+    while (in->is_block && in->parent)
+        in = in->parent;
+    /* (std has little of what miri has not, and says more to it; core's checks
+       of what unsafe functions ask for are off in miri) */
     if (unit.has_newer_library && unit.is_named(name, "miri") &&
-        scope.root() == unit.standard)
+        (scope.root() == unit.standard || unit.is_named(in->name, "ub_checks")))
         return false;
     if (unit.is_named(name, "feature") && value == "backtrace")
         return unit.has_newer_library && scope.root() == unit.standard;
@@ -1305,7 +1596,7 @@ bool Parser::configuration()
         if (unit.is_named(name, "overflow_checks"))
             return unit.checks_overflow;
         if (unit.is_named(name, "ub_checks") && !scope->in_core)
-            return unit.has_debug_assertions;
+            return unit.has_ub_checks;
         if (unit.is_named(name, "unix"))
             return target_has(unit, unit.intern("target_family"), "unix",
                               false);
@@ -1465,6 +1756,29 @@ Visibility Parser::visibility()
     Visibility v{.in = ancestor()};
     expect(TokenKind::RightParenthesis);
     return v;
+}
+
+/* unsafe impl A, unsafe extern "C" { } and so on */
+bool Parser::at_nameless_item() const
+{
+    uint32_t next = 0;
+    if (at(TokenKind::Unsafe))
+        next++;
+    const TokenKind is = ahead(next).kind, after = ahead(next + 1).kind;
+    if (is == TokenKind::Impl)
+        return after != TokenKind::LeftParenthesis;
+    return is == TokenKind::Extern &&
+           (after == TokenKind::LeftBrace ||
+            (after == TokenKind::String &&
+             ahead(next + 2).kind == TokenKind::LeftBrace));
+}
+
+/* what is as visible as its trait */
+void Parser::refuse_visibility()
+{
+    if (at(TokenKind::Pub))
+        refuse(current.at, "E0449",
+               "visibility qualifiers are not permitted here");
 }
 
 /* ---- generics ---- */
@@ -1632,6 +1946,8 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         }
         /* (negative_bounds: what must not be there is not looked for) */
         const bool is_negative = take(TokenKind::Not);
+        if (is_negative && !unit.has_feature(*scope->root(), "negative_bounds"))
+            refuse(starts, nullptr, "negative bounds are not supported");
         const List<LifetimeParameter> outer_binder = around_bound;
         around_bound = both_binders(outer_binder, binder);
         Path *bound = path(false);
@@ -1646,10 +1962,13 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         is_async_bound = false;
         /* (what need not have a size known now, or none ever) */
         if (!failed && bound &&
+            (scope->in_core || scope->root()->has_own_core ||
+             unit.has_feature(*scope->root(), "sized_hierarchy")) &&
             (unit.is_named(bound->last().name, "PointeeSized") ||
-             unit.is_named(bound->last().name, "MetaSized")))
+             unit.is_named(bound->last().name, "MetaSized"))) {
             may_be_unsized = true;
-        else if (bound)
+            name_in_passing(bound->segments[0].name);
+        } else if (bound)
             found.push_back(bound);
         if (is_wrapped)
             expect(TokenKind::RightParenthesis);
@@ -1749,6 +2068,7 @@ void Parser::refuse_dependent(
     /* (any) */
     g.constant = unit.pool.make<TypeSyntax>();
     g.constant->at = dependent->at;
+    g.constant->is_wrong = true;
     g.is_dependent = false;
 }
 
@@ -1820,7 +2140,9 @@ Generics Parser::generics()
         fail(">");
     for (size_t i = 0; i < found.size(); i++)
         for (size_t k = 0; k < i; k++)
-            if (found[i].name == found[k].name)
+            if (found[i].name == found[k].name &&
+                unit.site(found[i].at.expansion) ==
+                    unit.site(found[k].at.expansion))
                 unit.error(found[i].at, "E0403",
                            "the name `%.*s` is already used for a generic "
                            "parameter",
@@ -1873,6 +2195,10 @@ void Parser::where_clause(Generics &of)
         if (at(TokenKind::Hash))
             gate(current.at, "where_clause_attrs",
                  "attributes in `where` clause are unstable");
+        if (at(TokenKind::Hash) && unit.is_named(ahead(2).name, "doc") &&
+            !matching)
+            refuse(current.at, nullptr,
+                   "most attributes are not supported in `where` clauses");
         const bool is_left_out = attributes(Around::Predicate).is_left_out;
         const bool has_binder = at(TokenKind::For);
         const bool is_of_types = higher_ranked();
@@ -1944,6 +2270,7 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     self_type->at = current.at;
     self_type->path = unit.pool.make<Path>();
     self_type->path->at = current.at;
+    self_type->path->scope = scope;
     PathSegment s{.name = unit.intern("Self"), .at = current.at};
     self_type->path->segments = unit.pool.list(&s, 1);
     p.type = self_type;
@@ -1966,6 +2293,20 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     out.push_back(p);
 }
 
+/* f: one that is no method.  Nothing more is said of its `self`'s type */
+void Parser::misplaced_self(const Function &f)
+{
+    unit.error(f.at, nullptr,
+               "`self` parameter is only allowed in associated functions");
+    if (f.parameters.empty() || !f.parameters[0].type)
+        return;
+    TypeSyntax *type = f.parameters[0].type;
+    if (type->kind == TypeSyntax::Kind::Reference)
+        type = type->element;
+    type->kind = TypeSyntax::Kind::Inferred;
+    type->is_wrong = true;
+}
+
 /* reference.items.traits.params.edition2018: until then a trait's functions
    may leave out the names */
 bool Parser::at_named_parameter() const
@@ -1984,7 +2325,13 @@ bool Parser::at_named_parameter() const
 void Parser::function_parameters(Function *f)
 {
     OwnedArray<Parameter> parameters;
+    const Stream open = here();
     expect(TokenKind::LeftParenthesis);
+    const bool is_open = !failed;
+    /* (#[a] self) */
+    bool has_attributes = at(TokenKind::Hash), is_first_out = false;
+    if (has_attributes)
+        is_first_out = attributes(Around::Parameter).is_left_out;
     uint32_t n = 0;
     if (at(TokenKind::And)) {
         n = 1;
@@ -1998,9 +2345,13 @@ void Parser::function_parameters(Function *f)
         f->has_self = true;
         if (!at(TokenKind::RightParenthesis))
             expect(TokenKind::Comma);
+        has_attributes = false;
     }
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
-        const bool is_left_out = attributes(Around::Parameter).is_left_out;
+        bool is_left_out = is_first_out;
+        if (!has_attributes)
+            is_left_out = attributes(Around::Parameter).is_left_out;
+        has_attributes = false;
         if (take(TokenKind::DotDotDot)) {
             f->is_variadic = !is_left_out;
             break;
@@ -2010,22 +2361,79 @@ void Parser::function_parameters(Function *f)
             p.pattern = unit.pool.make<Pattern>();
             p.pattern->at = current.at;
         } else {
+            pattern_place.keeps_alternatives = true;
             p.pattern = pattern();
             expect(TokenKind::Colon);
         }
         if (take(TokenKind::DotDotDot)) {
-            f->is_variadic = true;
+            f->is_variadic = !is_left_out;
+            f->rest = p.pattern;
             take(TokenKind::Comma);
             break;
         }
         p.type = type_in(in_foreign("`extern fn` parameters"));
-        if (!is_left_out)
+        if (!is_left_out && !failed)
             parameters.push_back(p);
-        if (!take(TokenKind::Comma))
+        if (!list_goes_on(TokenKind::RightParenthesis))
             break;
     }
     expect(TokenKind::RightParenthesis);
+    if (is_open)
+        resume_behind(open);
     f->parameters = unit.pool.list(parameters);
+}
+
+/* reference.items.fn.c-variadic: f, which is not `extern "C"`, or async */
+void Parser::refuse_rest(Function &f, Location where, Name convention)
+{
+    const uint32_t errors = unit.errors;
+    gate(f.at, "c_variadic", "C-variadic functions are unstable");
+    if (f.coroutine != Coroutine::None)
+        unit.error(f.at, nullptr,
+                   "functions cannot be both `async` and C-variadic");
+    if (!convention)
+        unit.error(where, nullptr,
+                   "`...` is not supported for non-extern functions");
+    else if (!unit.is_named(convention, "C") &&
+             !unit.is_named(convention, "C-unwind") &&
+             !unit.is_named(convention, "sysv64") &&
+             !unit.is_named(convention, "win64") &&
+             !unit.is_named(convention, "efiapi"))
+        unit.error(where, nullptr,
+                   "`...` is not supported for `extern \"%.*s\"` functions",
+                   unit.length_of(convention), unit.text_of(convention));
+    f.is_rest_refused = unit.errors != errors;
+}
+
+/* let mut ap: VaList = the arguments behind the named ones */
+void Parser::begin_list(Block &into, const Function &f)
+{
+    static constexpr auto starts =
+        std::to_array<const char *>({"__library", "__start_list"});
+    static constexpr auto list = std::to_array<const char *>({"ffi", "VaList"});
+    const Location at = f.rest->at;
+    auto *annotation = unit.pool.make<TypeSyntax>();
+    annotation->kind = TypeSyntax::Kind::Path;
+    annotation->at = at;
+    annotation->path =
+        library_path(at, {list.data(), list.data() + list.size()});
+    if (f.is_rest_refused) {
+        annotation->kind = TypeSyntax::Kind::Inferred;
+        annotation->is_wrong = true;
+    }
+    Expression *call = make(Expression::Kind::Call, at);
+    call->left = make(Expression::Kind::Path, at);
+    call->left->path =
+        library_path(at, {starts.data(), starts.data() + starts.size()});
+    OwnedArray<Statement> statements;
+    statements.push_back({.pattern = f.rest,
+                          .annotation = annotation,
+                          .value = call,
+                          .has_semicolon = true,
+                          .at = at});
+    for (const Statement &s : into.statements)
+        statements.push_back(s);
+    into.statements = unit.pool.list(statements);
 }
 
 void Parser::refuse_async(std::string_view what)
@@ -2037,6 +2445,7 @@ void Parser::refuse_async(std::string_view what)
 /* const, unsafe and extern "..." before `fn` */
 void Parser::function_qualifiers(Function *f)
 {
+    convention_name = {};
     f->is_constant = take(TokenKind::Const);
     coroutine_next = coroutine_word();
     f->is_unsafe = take(TokenKind::Unsafe);
@@ -2050,9 +2459,17 @@ void Parser::function_qualifiers(Function *f)
 /* the "..." behind `extern` */
 Convention Parser::calling_convention()
 {
+    convention_name = unit.intern("C");
     if (!at(TokenKind::String))
         return {.is_c = true};
+    refuse_string_suffix();
+    if (current.suffix || current.is_wrong) {
+        advance();
+        return {.is_c = true};
+    }
     std::string_view name = unit.string_of(current);
+    convention_name =
+        unit.intern(unit.pool.text(name.data(), name.size(), "", 0, ""));
     const bool is_unwinding = name.ends_with("-unwind");
     if (is_unwinding)
         name.remove_suffix(strlen("-unwind"));
@@ -2078,6 +2495,7 @@ Function *Parser::function(bool in_block)
     f->module = scope;
     const Contract given = clauses;
     clauses = {};
+    const Name convention = convention_name;
     expect(TokenKind::Fn);
     f->at = current.at;
     f->name = identifier();
@@ -2092,6 +2510,8 @@ Function *Parser::function(bool in_block)
         may_be_never = true;
         f->result = type_in(in_foreign("`extern fn` return types"));
     }
+    if (f->rest && !is_foreign)
+        refuse_rest(*f, f->rest->at, convention);
     if (f->coroutine != Coroutine::None)
         returns_coroutine(f, found);
     f->opaques = unit.pool.list(found);
@@ -2120,7 +2540,7 @@ Function *Parser::function(bool in_block)
     return f;
 }
 
-void Parser::read_later(UnreadBody made)
+UnreadBody Parser::unread(UnreadBody made) const
 {
     made.beside = beside;
     made.inside = inside;
@@ -2132,7 +2552,12 @@ void Parser::read_later(UnreadBody made)
     made.expansions = expansions;
     made.depth = depth;
     made.allows_overflow = allows_overflow;
-    bodies.push_back(made);
+    return made;
+}
+
+void Parser::read_later(UnreadBody made)
+{
+    bodies.push_back(unread(made));
 }
 
 /* c's value, up to the semicolon: read later if it calls a macro */
@@ -2153,7 +2578,9 @@ void Parser::value_of(Constant *c)
     const uint32_t end = position;
     go_to(from);
     if (!calls || failed) {
+        const uint32_t start = position;
         c->value = expression();
+        check_parentheses(start, c->value, Enclosed::Assigned);
         return;
     }
     read_later({.kind = UnreadBody::Kind::Constant, .constant = c});
@@ -2212,6 +2639,9 @@ void Parser::make_intrinsic(Function &f)
         if (f.lanes)
             f.intrinsic = Intrinsic::Lanes;
     }
+    f.has_other_in_constant =
+        f.body && (name == "const_allocate" || name == "const_deallocate" ||
+                   name == "const_make_global");
     if (f.intrinsic == Intrinsic::None && !f.body) {
         f.body = unit.pool.make<Block>();
         f.body->refused = "this intrinsic";
@@ -2234,6 +2664,8 @@ void Parser::external_block()
             of.convention = calling_convention();
     }
     expect(TokenKind::LeftBrace);
+    Attributes own;
+    inner_attributes(own);
     external_items(of);
     expect(TokenKind::RightBrace);
 }
@@ -2247,6 +2679,13 @@ void Parser::external_items(const ExternalItems &of)
             skip_item();
             continue;
         }
+        if (Stream outside; given.macro.macro) {
+            if (enter_attribute(given, given.macro, outside)) {
+                external_items(of);
+                leave(outside);
+            }
+            continue;
+        }
         if (at_macro_call()) {
             ItemMacro call;
             if (enter_item_macro(call)) {
@@ -2256,6 +2695,13 @@ void Parser::external_items(const ExternalItems &of)
             continue;
         }
         Visibility visible = visibility();
+        if (at_delegation()) {
+            unit.error(current.at, nullptr,
+                       "delegation is not supported in `extern` blocks");
+            advance();
+            skip_item();
+            continue;
+        }
         /* (an extern type is only pointed to) */
         if (at(TokenKind::Type))
             gate(current.at, "extern_types", "extern types are experimental");
@@ -2280,8 +2726,7 @@ void Parser::external_items(const ExternalItems &of)
             c->link_name = given.symbol_of(c->name);
             if (!c->link_name)
                 c->link_name = c->name;
-            expect(TokenKind::Colon);
-            c->annotation = type_in("the types of constants");
+            c->annotation = constant_type(c->is_static);
             expect(TokenKind::Semicolon);
             unit.constants.push_back(c);
             continue;
@@ -2294,11 +2739,17 @@ void Parser::external_items(const ExternalItems &of)
         if (f->body)
             unit.error(f->at, nullptr,
                        "a function in an `extern` block has no body");
+        if (f->has_self)
+            misplaced_self(*f);
         if (of.instructions) {
             f->intrinsic = Intrinsic::Instruction;
         } else if (of.intrinsics) {
             make_intrinsic(*f);
         } else {
+            if (f->is_variadic && !of.convention.is_c && !of.intrinsics)
+                unit.error(f->at, "E0045",
+                           "C-variadic functions with the \"Rust\" calling "
+                           "convention are not supported");
             f->is_c = of.convention.is_c;
             f->is_unwinding = of.convention.is_unwinding;
             f->link_name = given.symbol_of(f->name);
@@ -2314,6 +2765,7 @@ void Parser::external_items(const ExternalItems &of)
 void Parser::variant_fields(Variant &v)
 {
     OwnedArray<FieldSyntax> fields;
+    const Stream open = here();
     TokenKind end = TokenKind::RightBrace;
     if (take(TokenKind::LeftParenthesis)) {
         v.shape = Variant::Shape::Tuple;
@@ -2329,8 +2781,11 @@ void Parser::variant_fields(Variant &v)
         matching = matching || is_left_out;
         FieldSyntax f;
         /* (an enum's fields are as public as it) */
+        if (v.adt->is_enum)
+            refuse_visibility();
+        const Visibility visible = visibility();
         if (!v.adt->is_enum)
-            f.visibility = visibility();
+            f.visibility = visible;
         f.at = current.at;
         if (v.shape == Variant::Shape::Named) {
             f.name = identifier();
@@ -2349,12 +2804,16 @@ void Parser::variant_fields(Variant &v)
         f.type = type_in("field types");
         f.written = {.items = tokens.items + from, .count = position - from};
         matching = was_matching;
-        if (!is_left_out)
+        if (!is_left_out && !failed)
             fields.push_back(f);
-        if (!take(TokenKind::Comma))
+        if (v.shape == Variant::Shape::Named && !take(TokenKind::Comma))
+            break;
+        if (v.shape == Variant::Shape::Tuple && !list_goes_on(end))
             break;
     }
     expect(end);
+    if (v.shape == Variant::Shape::Named)
+        v.is_unfinished = resume_behind(open);
     v.fields = unit.pool.list(fields);
 }
 
@@ -2371,6 +2830,9 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->representation = given.representation;
     a->is_never_null = given.is_never_null;
     a->is_fundamental = given.is_fundamental;
+    a->must_use = given.must_use;
+    a->must_not_suspend = given.must_not_suspend;
+    a->has_minor_destructor = given.has_minor_destructor;
     a->at = current.at;
     if (a->representation.packed && a->representation.align > 1)
         unit.error(a->at, "E0587",
@@ -2421,6 +2883,9 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->derives = given.derives & ~derive::written;
     a->derived = given.derived;
     a->is_enum = true;
+    a->must_use = given.must_use;
+    a->must_not_suspend = given.must_not_suspend;
+    a->has_minor_destructor = given.has_minor_destructor;
     a->is_open = given.is_open;
     a->representation = given.representation;
     a->at = current.at;
@@ -2436,6 +2901,8 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     OwnedArray<Variant> variants;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         const Attributes own = attributes(Around::Variant);
+        refuse_visibility();
+        visibility();
         Variant v;
         v.is_default = own.is_default;
         v.is_open = own.is_open;
@@ -2446,9 +2913,9 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         variant_fields(v);
         if (take(TokenKind::Equal))
             v.discriminant = expression();
-        if (!own.is_left_out)
+        if (!own.is_left_out && !failed)
             variants.push_back(v);
-        if (!take(TokenKind::Comma))
+        if (!list_goes_on(TokenKind::RightBrace))
             break;
     }
     expect(TokenKind::RightBrace);
@@ -2478,6 +2945,28 @@ void Parser::defined_by(const Attributes &given, Function *f, Constant *c)
 }
 
 /* after const or static */
+/* behind the name of a constant or a static.  One without a type is an error
+   that nothing else follows from */
+TypeSyntax *Parser::constant_type(bool is_static)
+{
+    const bool has_colon = take(TokenKind::Colon);
+    if (!recovers() || (!at(TokenKind::Equal) && !at(TokenKind::Semicolon))) {
+        if (!has_colon)
+            expect(TokenKind::Colon);
+        return type_in("the types of constants");
+    }
+    const Token &last = tokens[position - 1];
+    const char *what = "const";
+    if (is_static)
+        what = "static";
+    unit.error({.at = last.at.at + last.length, .expansion = last.at.expansion},
+               nullptr, "missing type for `%s` item", what);
+    auto *made = unit.pool.make<TypeSyntax>();
+    made->at = last.at;
+    made->is_wrong = true;
+    return made;
+}
+
 void Parser::constant(Visibility visible, const Attributes &given)
 {
     auto *c = unit.pool.make<Constant>();
@@ -2496,9 +2985,15 @@ void Parser::constant(Visibility visible, const Attributes &given)
         gate_generic_constant();
         own = generics();
     }
-    expect(TokenKind::Colon);
-    c->annotation = type_in("the types of constants");
+    c->annotation = constant_type(c->is_static);
     where_clause(own);
+    if (c->is_static)
+        c->implementable = implementable(given, nullptr, c);
+    if (c->implementable && take(TokenKind::Semicolon)) {
+        c->is_external = true;
+        unit.constants.push_back(c);
+        return;
+    }
     expect(TokenKind::Equal);
     const Location starts = current.at;
     value_of(c);
@@ -2600,6 +3095,15 @@ Alias *Parser::associated_alias(bool declared_only)
 }
 
 /* reference.items.use: what follows `prefix` */
+Path *Parser::path_so_far(const OwnedArray<PathSegment> &prefix, Location where)
+{
+    auto *p = unit.pool.make<Path>();
+    p->at = where;
+    p->scope = scope;
+    p->segments = unit.pool.list(prefix);
+    return p;
+}
+
 void Parser::use_tree(Visibility visible, bool is_global,
                       OwnedArray<PathSegment> &prefix)
 {
@@ -2612,12 +3116,24 @@ void Parser::use_tree(Visibility visible, bool is_global,
     size_t outside = prefix.size();
     Import made;
     made.at = current.at;
+    UseTree tree{.at = current.at, .word = use_at, .statement = unit.uses};
+    if (prefix.empty() && position && !is_nested_use &&
+        tokens[position - 1].kind == TokenKind::PathSeparator)
+        tree.at = tokens[position - 1].at;
     bool is_done = false;
     /* {::a, ::b} */
     if (prefix.empty() && take(TokenKind::PathSeparator))
         is_global = true;
     while (!is_done) {
         if (take(TokenKind::LeftBrace)) {
+            if (at(TokenKind::RightBrace) && !scope->in_core) {
+                if (!prefix.empty())
+                    tree.path = path_so_far(prefix, made.at);
+                tree.end = current.at;
+                tree.end.at += current.length;
+                unit.use_trees.push_back(tree);
+            }
+            is_nested_use = true;
             while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
                 use_tree(visible, is_global, prefix);
                 if (!take(TokenKind::Comma))
@@ -2629,6 +3145,13 @@ void Parser::use_tree(Visibility visible, bool is_global,
             return;
         }
         made.all = take(TokenKind::Star);
+        /* (in 2015 a path is from the crate's root on) */
+        if (made.all && prefix.empty() &&
+            unit.edition_at(made.at, *scope) < 2018) {
+            tree.path = path_so_far(prefix, made.at);
+            prefix.push_back({.name = unit.intern("crate"), .at = made.at});
+            is_global = false;
+        }
         /* m::{self}: m */
         made.type_only = !prefix.empty() && take(TokenKind::SelfValue);
         if (!made.all && !made.type_only) {
@@ -2653,8 +3176,20 @@ void Parser::use_tree(Visibility visible, bool is_global,
         return;
     }
     made.name = prefix[prefix.size() - 1].name;
+    made.name_at = prefix[prefix.size() - 1].at;
+    if (!made.all && !at(TokenKind::As) &&
+        (unit.is_named(made.name, "self") ||
+         unit.is_named(made.name, "super") ||
+         unit.is_named(made.name, "crate") ||
+         unit.is_named(made.name, "$crate"))) {
+        refuse(made.at, nullptr, "imports need to be explicitly named");
+        prefix.resize(outside);
+        depth--;
+        return;
+    }
     if (!made.all && take(TokenKind::As)) {
         made.name = {};
+        made.name_at = current.at;
         if (at_word("_"))
             advance();
         else
@@ -2671,13 +3206,20 @@ void Parser::use_tree(Visibility visible, bool is_global,
     auto *kept = unit.pool.make<Import>();
     *kept = made;
     unit.add(kept);
+    if (!scope->in_core && !matching && position) {
+        const Token &last = tokens[position - 1];
+        tree.end = last.at;
+        tree.end.at += last.length;
+        tree.import = kept;
+        unit.use_trees.push_back(tree);
+    }
     /* `pub(crate) use m;`: a macro in scope here gets a path to it */
     if (prefix.size() == 1 && !made.all && !is_global)
         if (const MacroRules *m = find_macro(unit, *made.path, textual))
             unit.define(scope, made.name)->macro = m;
     /* reference.items.use.path.edition2018: until then from the crate's root */
     const Name first = prefix[0].name;
-    if (scope->edition == 2015 && !use_crate &&
+    if (unit.edition_at(prefix[0].at, *scope) == 2015 && !use_crate &&
         !unit.is_named(first, "crate") && !unit.is_named(first, "self") &&
         !unit.is_named(first, "super"))
         made.path->is_global = true;
@@ -2690,6 +3232,13 @@ void Parser::use_declaration(Visibility visible)
     OwnedArray<PathSegment> prefix;
     bool is_global = take(TokenKind::PathSeparator);
     use_crate = nullptr;
+    is_nested_use = false;
+    unit.uses++;
+    use_at = {};
+    if (position)
+        use_at = tokens[position - 1].at;
+    if (is_global && position > 1)
+        use_at = tokens[position - 2].at;
     use_tree(visible, is_global, prefix);
     expect(TokenKind::Semicolon);
 }
@@ -2721,9 +3270,12 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
         named.name = unit.intern("self");
     else
         i->name = identifier();
+    bool is_on_demand = false;
     if (!scope->in_core && !unit.definitions(unit.externs, named.name))
-        if (Module *known = crate_on_demand(unit, named.name))
+        if (Module *known = crate_on_demand(unit, named.name)) {
             unit.define(unit.externs, named.name)->submodule = known;
+            is_on_demand = true;
+        }
     if (take(TokenKind::As)) {
         i->name = {};
         if (at_word("_"))
@@ -2743,6 +3295,14 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     expect(TokenKind::Semicolon);
     if (!scope->parent && i->name)
         name_crate(named.name, i->name);
+    if (!scope->in_core)
+        unit.extern_crates.push_back(
+            {.import = i, .has_macros = given.keeps_macros});
+    /* (a name that is in all of the crate only by this) */
+    if (!scope->in_core && !scope->parent && scope->crates &&
+        (is_on_demand || i->name != named.name))
+        if (Definitions *d = unit.definitions(scope->crates, i->name))
+            d->type.by = i;
     if (given.keeps_macros)
         macro_crate(given, named.name, named.at);
 }
@@ -3000,8 +3560,7 @@ Constant *Parser::associated_constant(Function *f)
     c->name = f->name = identifier();
     gate_generic_constant();
     f->generics = generics();
-    expect(TokenKind::Colon);
-    c->annotation = type_in("the types of constants");
+    c->annotation = constant_type(c->is_static);
     where_clause(f->generics);
     const bool has_value = take(TokenKind::Equal);
     const Location starts = current.at;
@@ -3031,10 +3590,13 @@ static bool is_of_self(const Unit &unit, const TypeSyntax &t)
 void Parser::trait(Visibility visible, const Attributes &given)
 {
     auto *t = unit.pool.make<Trait>();
+    const uint32_t begins = position;
     t->at = current.at;
     t->module = scope;
     t->visibility = visible;
     t->name = identifier();
+    t->must_use = given.must_use;
+    t->must_not_suspend = given.must_not_suspend;
     t->is_constant = allows_conditional = are_constant;
     t->generics = generics();
     bool unused = false;
@@ -3089,9 +3651,14 @@ void Parser::trait(Visibility visible, const Attributes &given)
         alias_impl(*t);
         return;
     }
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes inner;
     inner_attributes(inner);
+    /* (they are of its name, too) */
+    if (!inner.levels.empty())
+        keep_levels(inner, begins, position);
     Members members;
     OwnedArray<Predicate> implied;
     for (const Predicate &p : t->generics.predicates) {
@@ -3111,6 +3678,8 @@ void Parser::trait(Visibility visible, const Attributes &given)
         implied[i].is_implied = true;
     t->generics.predicates = unit.pool.list(implied);
     expect(TokenKind::RightBrace);
+    if (is_open)
+        resume_behind(open);
     t->functions = unit.pool.list(members.functions);
     t->types = unit.pool.list(members.types);
     t->constants = unit.pool.list(members.constants);
@@ -3121,6 +3690,28 @@ void Parser::trait(Visibility visible, const Attributes &given)
         t->stands_for = unit.lang_trait(given.lang);
     else if (given.lang)
         unit.lang_items.push_back({.name = given.lang, .trait = t});
+}
+
+/* `auto trait` */
+void Parser::check_auto_trait(const Trait &t)
+{
+    if (!t.generics.empty() || !t.generics.lifetimes.empty())
+        refuse(t.at, "E0567", "auto traits cannot have generic parameters");
+    if (!t.supertraits.empty() || !t.outlives.empty())
+        refuse(t.at, "E0568",
+               "auto traits cannot have super traits or lifetime bounds");
+    Location first{.at = UINT32_MAX};
+    for (const Function *f : t.functions)
+        if (f->at.at < first.at)
+            first = f->at;
+    for (const Alias *a : t.types)
+        if (a->at.at < first.at)
+            first = a->at;
+    for (const Constant *c : t.constants)
+        if (c->at.at < first.at)
+            first = c->at;
+    if (first.at != UINT32_MAX)
+        refuse(first, "E0380", "auto traits cannot have associated items");
 }
 
 /* `trait A = B + C;`: every type that has B and C has A.
@@ -3165,6 +3756,13 @@ void Parser::trait_members(Trait *t, Members &out)
             skip_item();
             continue;
         }
+        if (Stream outside; given.macro.macro) {
+            if (enter_attribute(given, given.macro, outside)) {
+                trait_members(t, out);
+                leave(outside);
+            }
+            continue;
+        }
         const ItemStart start = begin_item();
         const Location starts = current.at;
         if (at_macro_call()) {
@@ -3174,6 +3772,12 @@ void Parser::trait_members(Trait *t, Members &out)
                 leave_item_macro(call);
             }
             end_item(start);
+            continue;
+        }
+        refuse_visibility();
+        visibility();
+        if (at_delegation()) {
+            delegations({.at = current.at, .trait = t}, out.functions);
             continue;
         }
         /* type const N: usize; */
@@ -3217,15 +3821,18 @@ void Parser::trait_members(Trait *t, Members &out)
         is_of_trait = true;
         allows_conditional = qualified.is_constant || are_constant;
         Function *f = function(true);
+        const bool has_header = !failed;
         allows_conditional = are_constant;
         is_of_trait = false;
         f->is_final = is_final;
         f->is_unsafe = qualified.is_unsafe;
+        check_unsafe_code(given, *f, starts, true);
         f->is_constant = are_constant;
         f->is_c = qualified.is_c;
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
@@ -3241,9 +3848,21 @@ void Parser::trait_members(Trait *t, Members &out)
         if (given.lang && unit.is_named(given.lang, "fn_ptr_addr"))
             f->intrinsic = Intrinsic::FunctionAddress;
         defined_by(given, f, nullptr);
-        if (!end_item(start))
+        if (!end_item(start) && has_header)
             out.functions.push_back(f);
     }
+}
+
+/* `impl <`: not of `impl <A as B>::C {}` */
+bool Parser::starts_generics()
+{
+    const TokenKind first = ahead(1).kind, next = ahead(2).kind;
+    if (first == TokenKind::Identifier)
+        return next == TokenKind::Greater || next == TokenKind::Comma ||
+               next == TokenKind::Colon || next == TokenKind::Equal ||
+               next == TokenKind::GreaterEqual;
+    return first == TokenKind::Greater || first == TokenKind::Hash ||
+           first == TokenKind::Lifetime || first == TokenKind::Const;
 }
 
 void Parser::implementation(bool is_partial, bool is_reserved)
@@ -3254,7 +3873,8 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     i->at = current.at;
     i->module = scope;
     const uint32_t first = conditional.size();
-    i->generics = generics();
+    if (!at(TokenKind::Less) || starts_generics())
+        i->generics = generics();
     if (at(TokenKind::Not) && ahead(1).kind != TokenKind::LeftBrace &&
         ahead(1).kind != TokenKind::For) {
         gate(current.at, "negative_impls", "negative impls are experimental");
@@ -3288,14 +3908,37 @@ void Parser::implementation(bool is_partial, bool is_reserved)
                       (is_any && i->self_type->kind == TypeSyntax::Kind::Path &&
                        i->self_type->path->segments[0].name == g.name);
     where_clause(i->generics);
+    if (reuses_impl.at) {
+        if (!i->trait_path) {
+            unit.error(reuses_impl, nullptr, "only trait impls can be reused");
+            i->trait_path = i->self_type->path;
+        } else if (i->is_negative) {
+            unit.error(i->at, "E0749", "negative impls cannot have any items");
+        }
+        const Delegates all{.at = std::exchange(reuses_impl, {}), .impl = i};
+        if (i->trait_path)
+            delegate_all(all, *i->trait_path);
+        if (i->is_negative)
+            unit.refusals.push_back(i);
+        else
+            unit.impls.push_back(i);
+        return;
+    }
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes own;
     inner_attributes(own);
+    is_left_out = is_left_out || own.is_left_out;
+    while (own.is_left_out && !at(TokenKind::RightBrace) && !at(TokenKind::End))
+        skip_tree();
     Members members;
     generics_around = &i->generics;
     implementation_members(i, members);
     generics_around = nullptr;
     expect(TokenKind::RightBrace);
+    if (is_open)
+        resume_behind(open);
     i->functions = unit.pool.list(members.functions);
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
@@ -3309,13 +3952,15 @@ void Parser::implementation(bool is_partial, bool is_reserved)
 
 /* an impl's items have names of their own in it */
 template <class T>
-static void require_new(Unit &unit, const OwnedArray<T *> &others,
-                        const T &made)
+static void require_new(Unit &unit, const Impl &i,
+                        const OwnedArray<T *> &others, const T &made)
 {
+    const char *code = "E0592";
+    if (i.trait_path)
+        code = "E0201";
     for (const T *other : others)
         if (other->name == made.name)
-            unit.error(made.at, "E0592",
-                       "duplicate definitions with name `%.*s`",
+            unit.error(made.at, code, "duplicate definitions with name `%.*s`",
                        unit.length_of(made.name), unit.text_of(made.name));
 }
 
@@ -3331,6 +3976,13 @@ void Parser::implementation_members(Impl *i, Members &out)
             skip_item();
             continue;
         }
+        if (Stream outside; given.macro.macro) {
+            if (enter_attribute(given, given.macro, outside)) {
+                implementation_members(i, out);
+                leave(outside);
+            }
+            continue;
+        }
         const ItemStart start = begin_item();
         const Location starts = current.at;
         if (at_macro_call()) {
@@ -3342,6 +3994,8 @@ void Parser::implementation_members(Impl *i, Members &out)
             end_item(start);
             continue;
         }
+        if (i->trait_path)
+            refuse_visibility();
         Visibility visible = visibility();
         /* (specialization: only core has it) */
         const bool is_default =
@@ -3355,6 +4009,17 @@ void Parser::implementation_members(Impl *i, Members &out)
         /* (a trait's: as visible as it) */
         if (i->trait_path)
             visible = {};
+        if (at_delegation()) {
+            const uint32_t first = out.functions.size();
+            delegations({.at = current.at, .visibility = visible, .impl = i},
+                        out.functions);
+            for (uint32_t n = first; n < out.functions.size(); n++)
+                for (uint32_t k = 0; k < n; k++)
+                    if (out.functions[k]->name == out.functions[n]->name)
+                        duplicate_member(*i, *out.functions[n],
+                                         out.functions[n]->at);
+            continue;
+        }
         /* type const N: usize; */
         const bool is_of_type =
             at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
@@ -3371,7 +4036,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             if (!i->trait_path)
                 gate(a->at, "inherent_associated_types",
                      "inherent associated types are unstable");
-            require_new(unit, out.types, *a);
+            require_new(unit, *i, out.types, *a);
             if (a->opaque) {
                 a->opaque->impl = i;
                 unit.has_opaque_items = true;
@@ -3391,7 +4056,7 @@ void Parser::implementation_members(Impl *i, Members &out)
             c->is_default = is_default;
             if (end_item(start))
                 continue;
-            require_new(unit, out.constants, *c);
+            require_new(unit, *i, out.constants, *c);
             defined_by(given, f, nullptr);
             out.constants.push_back(c);
             continue;
@@ -3411,9 +4076,11 @@ void Parser::implementation_members(Impl *i, Members &out)
             refuse_async("async functions are not allowed in `const` impls");
         allows_conditional = qualified.is_constant || are_constant;
         Function *f = function(false);
+        const bool has_header = !failed;
         allows_conditional = are_constant;
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
+        check_unsafe_code(given, *f, starts, true);
         f->is_constant = qualified.is_constant || are_constant;
         f->is_c = qualified.is_c;
         f->link_name = given.symbol_of(f->name);
@@ -3421,6 +4088,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
@@ -3433,7 +4101,10 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->impl = i;
         if (end_item(start))
             continue;
-        require_new(unit, out.functions, *f);
+        /* (`fn new new()`: it is not there) */
+        if (!has_header)
+            continue;
+        require_new(unit, *i, out.functions, *f);
         defined_by(given, f, nullptr);
         out.functions.push_back(f);
     }
@@ -3476,7 +4147,8 @@ bool Parser::at_item() const
                after == TokenKind::Trait || after == TokenKind::Extern ||
                at_word_token(1, "auto");
     default:
-        return at_union() || (at_word("gen") && after == TokenKind::Fn) ||
+        return at_union() || at_delegation() ||
+               (at_word("gen") && after == TokenKind::Fn) ||
                (at_word("macro_rules") && after == TokenKind::Not &&
                 ahead(2).kind == TokenKind::Identifier) ||
                ((at_word("macro") || at_word("auto") || at_word("default")) &&
@@ -3538,7 +4210,8 @@ void Parser::item(const Attributes &given)
     const ItemStart start = begin_item();
     const bool did_allow = allows_overflow;
     allows_overflow = allows_overflow || given.allows_overflow;
-    const uint32_t adts = unit.adts.size();
+    const uint32_t adts = unit.adts.size(), functions = unit.functions.size(),
+                   constants = unit.constants.size();
     const bool was_conditional = std::exchange(allows_conditional, false);
     const uint32_t first = conditional.size();
     known_item(given);
@@ -3550,6 +4223,14 @@ void Parser::item(const Attributes &given)
     else if (given.dumps_variances.at)
         unit.adts.back()->dumps_variances = true;
     allows_overflow = did_allow;
+    if (given.is_test_item && scope->nearest() == scope) {
+        if (unit.functions.size() > functions)
+            unit.test_items.push_back(
+                {.module = scope, .name = unit.functions.back()->name});
+        else if (unit.constants.size() > constants)
+            unit.test_items.push_back(
+                {.module = scope, .name = unit.constants.back()->name});
+    }
     end_item(start);
 }
 
@@ -3579,7 +4260,23 @@ void Parser::known_item(const Attributes &given)
         return;
     }
     const Location starts = current.at;
+    convention_name = {};
+    const bool is_public = at(TokenKind::Pub);
     Visibility visible = visibility();
+    if (is_public && at_nameless_item())
+        refuse(starts, "E0449", "visibility qualifiers are not permitted here");
+    const bool is_reused = at_delegation();
+    if (is_reused && ahead(1).kind != TokenKind::Impl &&
+        ahead(1).kind != TokenKind::Unsafe &&
+        ahead(1).kind != TokenKind::Const) {
+        delegations({.at = current.at, .visibility = visible}, unit.functions);
+        return;
+    }
+    reuses_impl = {};
+    if (is_reused) {
+        reuses_impl = current.at;
+        begin_delegation();
+    }
     const TokenKind after = ahead(1).kind;
     if (at(TokenKind::Const) && after == TokenKind::LeftBrace) {
         /* const { }: `const _: () = { };` (const_block_items) */
@@ -3626,7 +4323,7 @@ void Parser::known_item(const Attributes &given)
     }
     if (at_word("macro")) {
         gate(starts, "decl_macro", "`macro` is experimental");
-        item_macro(visible);
+        item_macro(visible, given);
         return;
     }
     const bool is_partial =
@@ -3655,6 +4352,14 @@ void Parser::known_item(const Attributes &given)
             return;
         }
         if (at(TokenKind::LeftBrace) || ahead(1).kind == TokenKind::LeftBrace) {
+            if (is_unsafe)
+                unit.lint(Lint::UnsafeCode, starts,
+                          "usage of an `unsafe extern` block");
+            else if (unit.edition_at(starts, *scope) >= 2024)
+                refuse(starts, nullptr, "extern blocks must be unsafe");
+            else
+                unit.lint(Lint::ExternWithoutUnsafe, starts,
+                          "extern blocks should be unsafe");
             external_block();
             return;
         }
@@ -3662,12 +4367,17 @@ void Parser::known_item(const Attributes &given)
     }
     if (at(TokenKind::Fn)) {
         allows_conditional = is_constant;
-        Function *f = function(given.is_intrinsic);
+        Function *f = function(given.is_intrinsic || given.implementable.at.at);
         if (given.is_intrinsic)
             make_intrinsic(*f);
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
+        check_unsafe_code(given, *f, starts, false);
         f->is_constant = is_constant;
+        if (f->rest && is_constant)
+            gate(f->at, "const_c_variadic",
+                 "c-variadic const function definitions are unstable");
+        f->implementable = implementable(given, f, nullptr);
         /* (an intrinsic may be C's) */
         if (!given.is_intrinsic) {
             f->is_c = convention.is_c;
@@ -3678,6 +4388,7 @@ void Parser::known_item(const Attributes &given)
         f->features = given.features;
         f->is_tracked = given.is_tracked;
         f->never_panics = given.never_panics;
+        f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
         f->was_safe = given.was_safe;
@@ -3697,16 +4408,24 @@ void Parser::known_item(const Attributes &given)
             f->intrinsic = Intrinsic::DropInPlace;
         if (given.lang && !scope->root()->has_own_core)
             unit.lang_items.push_back({.name = given.lang, .function = f});
+        if (given.is_macro_function) {
+            MacroFunction made = given.makes_macro;
+            made.function = f;
+            made.allowed = given.allowed;
+            if (!made.name)
+                made.name = f->name;
+            unit.macro_functions.push_back(made);
+        }
         /* (one in a function's body is not run: nothing names it) */
         if (given.is_test && scope->nearest() == scope) {
             auto *test = unit.pool.make<TestCase>();
             *test = given.test;
             f->test = test;
+        } else if (given.is_test) {
+            may_be_test(unit, *f);
         }
         if (f->has_self)
-            unit.error(f->at, nullptr,
-                       "`self` parameter is only allowed in associated "
-                       "functions");
+            misplaced_self(*f);
         unit.functions.push_back(f);
         return;
     }
@@ -3721,9 +4440,18 @@ void Parser::known_item(const Attributes &given)
         enumeration(visible, given);
         return;
     case TokenKind::Const:
-    case TokenKind::Static:
         advance();
         constant(visible, given);
+        return;
+    case TokenKind::Static:
+        advance();
+        check_symbols(given, "static");
+        constant(visible, given);
+        if (is_unsafe && !given.implementable.at.at)
+            unit.error(unit.constants.back()->at, nullptr,
+                       "static items cannot be declared with `unsafe` safety "
+                       "qualifier outside of `extern` block");
+        unit.constants.back()->is_unsafe = is_unsafe;
         return;
     case TokenKind::Type:
         advance();
@@ -3741,6 +4469,9 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Trait:
         advance();
+        if (is_unsafe)
+            unit.lint(Lint::UnsafeCode, starts,
+                      "declaration of an `unsafe` trait");
         trait(visible, given);
         if (is_auto && are_constant)
             refuse(unit.traits[unit.traits.size() - 1]->at, nullptr,
@@ -3750,10 +4481,14 @@ void Parser::known_item(const Attributes &given)
             made.marker = Marker::Always;
             made.is_auto = true;
             made.is_constant = false;
+            check_auto_trait(made);
         }
         return;
     case TokenKind::Impl:
         advance();
+        if (is_unsafe)
+            unit.lint(Lint::UnsafeCode, starts,
+                      "implementation of an `unsafe` trait");
         implementation(is_partial, given.is_reserved);
         return;
     case TokenKind::Mod:
@@ -3837,7 +4572,11 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
                uint32_t source_number, Module *into, const Parser *includer)
     : unit(crate_unit), bodies(function_bodies), source(source_number),
       scope(into), outer(includer),
-      tokens(tokens_of(crate_unit, source_number, {.edition = into->edition}))
+      tokens(
+          tokens_of(crate_unit, source_number,
+                    {.edition = into->edition,
+                     .keeps_documentation =
+                         !into->in_core && !crate_unit.macro_programs.empty()}))
 {
     current = tokens[0];
     allows_overflow = into->root()->allows_overflow;
@@ -3885,6 +4624,12 @@ void Parser::file()
         find_macro_crates();
     while (!at(TokenKind::End))
         attributed_item();
+    if (scope == unit.root && !unit.ends.at && !failed) {
+        unit.ends = current.at;
+        if (position)
+            unit.ends = {.at = tokens[position - 1].at.at +
+                               tokens[position - 1].length};
+    }
 }
 
 void Parser::function_body(Block &into, Function *function,
@@ -3913,6 +4658,8 @@ void Parser::function_body(Block &into, Function *function,
             statements.push_back(s);
         into.statements = unit.pool.list(statements);
     }
+    if (function && function->rest)
+        begin_list(into, *function);
     if (function && function->coroutine != Coroutine::None)
         coroutine_body(into, *function);
 }
@@ -3991,12 +4738,21 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
     file.file();
-    if (unit.errors)
-        return;
-    read_late_items(unit, bodies);
-    /* (a body's own functions add theirs) */
+    if (file.has_failed())
+        unit.is_cut = true;
+    if (!unit.is_cut)
+        read_late_items(unit, bodies);
+    read_bodies(unit, bodies);
+}
+
+/* (a body's own functions add theirs) */
+void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
+{
     for (uint32_t i = 0; i < bodies.size(); i++) {
         const UnreadBody body = bodies[i];
+        if (unit.has_conflict ||
+            (body.kind == UnreadBody::Kind::Constant && unit.is_cut))
+            continue;
         if (body.kind == UnreadBody::Kind::Function)
             Parser(unit, bodies, body)
                 .function_body(*body.into, body.function, body.contract);

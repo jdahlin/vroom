@@ -194,10 +194,11 @@ bool Parser::same_template_id_token(const SpecializationRegion &r, TokenIndex a,
 }
 
 /* whether the template-id at b is the one specialization r was defined with */
-bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b)
+bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b,
+                              TokenIndex end)
 {
     const uint32_t length = r.end - r.first;
-    if (b + length > position)
+    if (b + length > end)
         return false;
     for (uint32_t i = 0; i < length; i++)
         if (!same_template_id_token(r, r.first + i, b + i))
@@ -213,11 +214,12 @@ bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b)
  * match.
  */
 bool Parser::same_unqualified_template_id(const SpecializationRegion &r,
-                                          TokenIndex b, uint32_t length_b)
+                                          TokenIndex b, uint32_t length_b,
+                                          TokenIndex end)
 {
     const TokenIndex a = r.first;
     const uint32_t length_a = r.end - r.first;
-    if (b + length_b > position)
+    if (b + length_b > end)
         return false;
     uint32_t i = 0, k = 0;
     for (;;) {
@@ -245,10 +247,10 @@ bool Parser::same_unqualified_template_id(const SpecializationRegion &r,
 }
 
 /* [temp.expl.spec]/7: the region of the explicit specialization of class
-   template `primary` that the template-id from `id_first` up to the current
-   token names, the template's own when none does */
+   template `primary` that the template-id from `id_first` up to `end` names,
+   the template's own when none does */
 ScopeIndex Parser::specialization_region(ScopeIndex primary,
-                                         TokenIndex id_first)
+                                         TokenIndex id_first, TokenIndex end)
 {
     /* (the same arguments with other qualifiers: one such specialization
        only) */
@@ -258,9 +260,9 @@ ScopeIndex Parser::specialization_region(ScopeIndex primary,
         const SpecializationRegion &r = specialization_regions[i];
         if (r.primary != primary)
             continue;
-        if (same_template_id(r, id_first))
+        if (same_template_id(r, id_first, end))
             return r.region;
-        if (same_unqualified_template_id(r, id_first, position - id_first)) {
+        if (same_unqualified_template_id(r, id_first, end - id_first, end)) {
             loose = r.region;
             loose_count++;
         }
@@ -376,7 +378,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                 qualifier_dependent = true;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
-            *scope = specialization_region(found, id_first);
+            *scope = specialization_region(found, id_first, position);
         } else if ((kind == NameKind::TypeName ||
                     kind == NameKind::TemplateName) &&
                    found && names.kind_of(found) == ScopeKind::Class &&

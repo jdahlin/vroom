@@ -1,0 +1,6 @@
+too-big.rs:4:7: error: values of the type `[u8; usize::MAX]` are too big for the target architecture [E0080]
+    4 | const NONE: Option<Huge> = None;
+      |       ^
+too-big.rs:4:28: error: values of the type `[u8; usize::MAX]` are too big for the target architecture [E0080]
+    4 | const NONE: Option<Huge> = None;
+      |                            ^

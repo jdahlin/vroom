@@ -1,0 +1,6 @@
+awaits-refused.rs:15:9: error: expected `an identifier`, found `=`
+   15 |     let = 1;
+      |         ^
+awaits-refused.rs:7:5: error: cannot find value `missing` in this scope [E0425]
+    7 |     missing
+      |     ^

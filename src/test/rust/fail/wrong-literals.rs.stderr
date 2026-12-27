@@ -1,0 +1,96 @@
+wrong-literals.rs:9:14: error: empty character literal
+    9 |     let _ = '';
+      |              ^
+wrong-literals.rs:10:14: error: character literal may only contain one codepoint
+   10 |     let _ = 'ab';
+      |              ^
+wrong-literals.rs:11:14: error: numeric character escape is too short
+   11 |     let _ = '\x1';
+      |              ^
+wrong-literals.rs:12:14: error: out of range hex escape
+   12 |     let _ = '\xff';
+      |              ^
+wrong-literals.rs:13:15: error: unknown character escape: `q`
+   13 |     let _ = '\q';
+      |               ^
+wrong-literals.rs:14:14: error: empty unicode escape
+   14 |     let _ = "\u{}\u{110000}\u{d800}\u{1234567}\u12";
+      |              ^
+wrong-literals.rs:14:18: error: invalid unicode character escape
+   14 |     let _ = "\u{}\u{110000}\u{d800}\u{1234567}\u12";
+      |                  ^
+wrong-literals.rs:14:28: error: invalid unicode character escape
+   14 |     let _ = "\u{}\u{110000}\u{d800}\u{1234567}\u12";
+      |                            ^
+wrong-literals.rs:14:36: error: overlong unicode escape
+   14 |     let _ = "\u{}\u{110000}\u{d800}\u{1234567}\u12";
+      |                                    ^
+wrong-literals.rs:14:47: error: incorrect unicode escape sequence
+   14 |     let _ = "\u{}\u{110000}\u{d800}\u{1234567}\u12";
+      |                                               ^
+wrong-literals.rs:15:16: error: invalid character in numeric character escape: `z`
+   15 |     let _ = "\xz1";
+      |                ^
+wrong-literals.rs:16:15: error: non-ASCII character in byte literal
+   16 |     let _ = b'é';
+      |               ^
+wrong-literals.rs:17:15: error: non-ASCII character in byte string literal
+   17 |     let _ = b"é\u{41}";
+      |               ^
+wrong-literals.rs:17:16: error: unicode escape in byte string
+   17 |     let _ = b"é\u{41}";
+      |                ^
+wrong-literals.rs:18:16: error: null characters in C string literals are not supported
+   18 |     let _ = c"a\0b";
+      |                ^
+wrong-literals.rs:19:16: error: invalid digit for a base 2 literal
+   19 |     let _ = 0b12;
+      |                ^
+wrong-literals.rs:20:15: error: invalid digit for a base 8 literal
+   20 |     let _ = 0o8;
+      |               ^
+wrong-literals.rs:21:13: error: no valid digits found for number [E0768]
+   21 |     let _ = 0x;
+      |             ^
+wrong-literals.rs:22:13: error: hexadecimal float literal is not supported
+   22 |     let _ = 0x1.0;
+      |             ^
+wrong-literals.rs:24:13: error: expected at least one digit in exponent
+   24 |     let _ = 1e+;
+      |             ^
+wrong-literals.rs:34:9: error: `self` cannot be a raw identifier
+   34 |     let r#self = 1;
+      |         ^
+wrong-literals.rs:35:13: error: invalid string literal
+   35 |     let _ = #"text"#;
+      |             ^
+wrong-literals.rs:31:13: error: suffixes on byte literals are invalid
+   31 |     let _ = b'a'suffix;
+      |             ^
+wrong-literals.rs:33:20: error: suffixes on a tuple index are invalid
+   33 |     let _ = (1, 2).0u8;
+      |                    ^
+wrong-literals.rs:23:13: error: octal float literal is not supported
+   23 |     let _ = 0o1f32;
+      |             ^
+wrong-literals.rs:25:13: error: invalid width `7` for integer literal
+   25 |     let _ = 1_u7;
+      |             ^
+wrong-literals.rs:26:13: error: invalid suffix `i` for number literal
+   26 |     let _ = 1i;
+      |             ^
+wrong-literals.rs:27:13: error: invalid suffix `f16x` for float literal
+   27 |     let _ = 1.0f16x;
+      |             ^
+wrong-literals.rs:28:13: error: invalid base prefix for number literal
+   28 |     let _ = 0B1;
+      |             ^
+wrong-literals.rs:29:13: error: integer literal is too large
+   29 |     let _ = 340282366920938463463374607431768211456;
+      |             ^
+wrong-literals.rs:30:13: error: suffixes on string literals are invalid
+   30 |     let _ = "text"suffix;
+      |             ^
+wrong-literals.rs:36:17: error: mismatched types: expected `u8`, found `&str` [E0308]
+   36 |     let _: u8 = "text";
+      |                 ^

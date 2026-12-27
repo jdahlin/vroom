@@ -90,7 +90,7 @@ class Test
         const char *section =
             nullptr; /* Probe::section: a heading of a shared expectation file */
         bool link =
-            false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
+            false; /* argv is vlink's (or vobjcopy's, vnm's, or v++'s for a program) command line, run in process */
         const char *error_contains = nullptr; /* Probe::error_contains */
         bool compare_as_elf =
             false; /* check_same_as_alternative: equal as elf_canonical_text says */
@@ -193,7 +193,7 @@ class Test
         const char *section =
             nullptr; /* Probe::section: a heading of a shared expectation file */
         bool link =
-            false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
+            false; /* argv is vlink's (or vobjcopy's, vnm's, or v++'s for a program) command line, run in process */
         const char *error_contains = nullptr; /* Probe::error_contains */
         bool compare_as_elf =
             false; /* check_same_as_alternative: equal as elf_canonical_text says */

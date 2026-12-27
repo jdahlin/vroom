@@ -284,7 +284,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
                members: those of the one these arguments name */
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found && same_template_id(r, id_first)) {
+                if (r.primary == found &&
+                    same_template_id(r, id_first, position)) {
                     *region = r.region;
                     break;
                 }

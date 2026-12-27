@@ -1,15 +1,15 @@
-callables.rs:9:5: error: the trait bound `fn item a: Fn<(u8,)>` is not satisfied [E0277]
+callables.rs:9:7: error: type mismatch in function arguments [E0631]
     9 |     f(a);
-      |     ^
-callables.rs:10:5: error: type mismatch resolving `<fn item a as Fn>::Output == u8` [E0271]
+      |       ^
+callables.rs:10:7: error: type mismatch resolving `<fn item a as Fn>::Output == u8` [E0271]
    10 |     g(a);
-      |     ^
-callables.rs:11:5: error: the trait bound `i32: Fn<(u8,)>` is not satisfied [E0277]
+      |       ^
+callables.rs:11:7: error: the trait bound `i32: Fn<(u8,)>` is not satisfied [E0277]
    11 |     f(3);
-      |     ^
-callables.rs:12:5: error: the trait bound `fn item c: Fn<(u8,)>` is not satisfied [E0277]
+      |       ^
+callables.rs:12:7: error: the trait bound `fn item c: Fn<(u8,)>` is not satisfied [E0277]
    12 |     f(c);
-      |     ^
-callables.rs:13:5: error: the trait bound `extern "C" fn(u8) -> i32: Fn<(u8,)>` is not satisfied [E0277]
+      |       ^
+callables.rs:13:7: error: the trait bound `extern "C" fn(u8) -> i32: Fn<(u8,)>` is not satisfied [E0277]
    13 |     f(c as extern "C" fn(u8) -> i32);
-      |     ^
+      |       ^
