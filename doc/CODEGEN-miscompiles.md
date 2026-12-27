@@ -65,6 +65,18 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: an address through a narrower integer keeps all its bits in static data
+- **Symptom**: `long w = (long)(unsigned)(intptr_t)&g;` at namespace scope held the whole address.  All levels and targets.
+  Beside it, `const void *p = (const void *)(intptr_t)&f;` was initialized by code: a weak one exported by a program and by a
+  library it loads was set in the program only, and the library's stayed null.
+- **Reduced**: `cxx/run/basic.start.static-address-through-integer.cpp`; found by Boost.DLL's load_all, whose aliases are of the second form.
+- **Root cause**: `Evaluator::fold_value()` stripped every integral conversion of a value of eight bytes, whatever its operand's size,
+  and stopped at a conversion of an integer to a pointer.
+- **Why nothing caught it**: the test of the folding converted between words only.
+- **Fix and test**: `held_address()` goes through words alone, in both directions, and adds integers; the test fails before.
+- **Class**: a conversion skipped by the type it makes, not the one it takes.
+- **Structure**: one function says which operations keep an address.
+
 ### 2026-12-27 C++: a base's trivial `operator=` made visible writes the whole derived object
 - **Symptom**: with `struct D : B { int t; using B::operator=; };` and a trivially copyable `B`, `d = b` copied `sizeof(D)` bytes
   to `d` from `b`: `t` got what follows `b`, and with a second base the first one was written.  All levels and targets.

@@ -42,6 +42,8 @@ struct StaticBytes {
         uint32_t offset = 0;
         ConstantAddress at;
         Location where;
+        /* (what integer arithmetic on it added) */
+        int64_t added = 0;
     };
     OwnedArray<Address> addresses;
 };
@@ -735,6 +737,12 @@ class Evaluator
     bool fold_value(Expression e, Type type, uint64_t offset,
                     StaticBytes &made);
     EvaluationResult fold_leaf(Expression e);
+    /* the pointer whose address the word `e` holds, and what is added */
+    struct HeldAddress {
+        Expression pointer;
+        int64_t added = 0;
+    };
+    Optional<HeldAddress> held_address(Expression e);
     /* [impl.clang]: a pointer may be a number (StaticData) */
     bool numbers() const
     {

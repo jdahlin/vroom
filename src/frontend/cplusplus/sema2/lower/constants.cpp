@@ -209,7 +209,7 @@ bool Lowering::relocate(const StaticBytes &made,
             return false;
         addresses.append({.offset = address.offset,
                           .symbol = *target,
-                          .addend = address.at.offset()});
+                          .addend = address.at.offset() + address.added});
     }
     return true;
 }
