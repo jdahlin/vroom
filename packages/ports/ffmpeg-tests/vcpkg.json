@@ -1,0 +1,8 @@
+{
+  "name": "ffmpeg-tests",
+  "version": "9.1",
+  "description": "FFmpeg's own tests that need no sample files (FATE), for WebAssembly: running them in node is the build's last step",
+  "homepage": "https://ffmpeg.org",
+  "license": "LGPL-2.1-or-later",
+  "supports": "emscripten"
+}

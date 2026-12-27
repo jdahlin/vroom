@@ -112,6 +112,8 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
       endforeach()
       vcc_test_properties(packages.libpng.${t} PROPERTIES DEPENDS packages.zlib.${t})
     endforeach()
+    # FATE's tests that need no samples (packages/ports/ffmpeg-tests), with simd128 and threads
+    package_install(ffmpeg-tests ffmpeg-tests wasm32-emscripten-vcc)
     # (Skia's build has no wasm64; dm with simd128 and threads)
     package_install(skia skia wasm32-emscripten-vcc)
     vcc_test_properties(packages.skia.wasm32-emscripten-vcc PROPERTIES DEPENDS packages.libpng.wasm32-emscripten-vcc)
