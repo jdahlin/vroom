@@ -844,6 +844,27 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     int a = n ? x64_vir_register_number(p[0]) : X64RegisterNone,
         c = n > 1 ? x64_vir_register_number(p[1]) : X64RegisterNone;
     int sz = x64_vir_type_size(i->type);
+    /* the second operand's place among the function's constants, when it is read from there (c is
+       then no register) */
+    uint32_t pool_entry = 0;
+    if (n > 1 && p[1] == vir::VirRegisterNone &&
+        x64_vir_reads_float_constant(context->function, *i)) {
+        /* (a load that is this instruction's memory operand already, or a full pool: from a
+           register after all) */
+        X64LoweringContext *x64 = e->x64_context;
+        const int64_t bits =
+            x64_vir_constant_bits(&context->function->insns[i->b]);
+        const bool loads = context->vector_load && i->a == context->vector_load;
+        if (loads || codegen::x64_float_pool_index(x64, bits) >=
+                         x64->float_pool.size()) {
+            c = Xmm0 + 15;
+            x64_vir_constant_materialize(context, VIR_REGISTER_MAKE(1, 15),
+                                         i->b);
+        } else {
+            pool_entry = codegen::x64_float_pool_index(x64, bits);
+            c = X64RegisterNone;
+        }
+    }
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto alu = common::indexed_table<uint8_t, vir::op_count>(
         {{std::to_underlying(vir::Op::Add), X64OpAdd},
@@ -1406,6 +1427,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
+        if (vir::register_class(i->type) && c == X64RegisterNone) {
+            Record *r =
+                x64_record_emit_three_registers(e, X64OpAlum, sz, d, Rip, a);
+            r->condition = alu[std::to_underlying(i->op)];
+            r->registers[3] = X64RegisterNone;
+            r->label = pool_entry;
+            return;
+        }
         if (n > 1 && p[1] == vir::VirRegisterNone &&
             !vir::register_class(i->type)) {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
@@ -2649,10 +2678,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 ->immediate = 1;
             return;
         }
+        int first = a, second = c;
+        if (swap) {
+            first = c;
+            second = a;
+        }
         x64_record_emit_three_registers(
             e, X64OpFcmp,
             x64_vir_type_size(context->function->insns[i->a].type),
-            X64RegisterNone, swap ? c : a, swap ? a : c);
+            X64RegisterNone, first, second)
+            ->label = pool_entry;
         if (cc < 2 && !is_ordered) {
             context->fsetcc_value = v;
             context->fsetcc_block = b;

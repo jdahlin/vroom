@@ -196,6 +196,17 @@ VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
     common::vtext_unsigned_append(b, l);
 }
 
+/* the function's pooled constant `entry` as a memory operand */
+static void x64_float_constant_append(const CodegenContext *e,
+                                      common::Buffer *b, uint32_t entry)
+{
+    common::vtext_string_append(b, ".LCPI");
+    common::vtext_unsigned_append(b, e->walk_state->function_symbol);
+    common::vtext_char_append(b, '_');
+    common::vtext_unsigned_append(b, entry);
+    common::vtext_string_append(b, "(%rip)");
+}
+
 static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
                                       const Record *i)
 {
@@ -214,6 +225,10 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
     else if (base == Rbp && i->offset < 0)
         off -= e->x64_context
                    ->wsave; /* (the Windows frame: below the save area) */
+    if (i->registers[1] == Rip && !i->reference) {
+        x64_float_constant_append(e, b, i->label);
+        return;
+    }
     if (i->registers[1] == Rip) {
         codegen_reference_offset_append(c, b, i->reference, i->offset);
         common::vtext_string_append(b, "(%rip)");
@@ -2012,14 +2027,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         }
         case X64OpFld:
             if (sz == 4) {
-                common::vtext_string_append(b, "\tmovss\t.LCPI");
+                common::vtext_string_append(b, "\tmovss\t");
             } else {
-                common::vtext_string_append(b, "\tmovsd\t.LCPI");
+                common::vtext_string_append(b, "\tmovsd\t");
             }
-            common::vtext_unsigned_append(b, s);
-            common::vtext_char_append(b, '_');
-            common::vtext_unsigned_append(b, i->label);
-            common::vtext_string_append(b, "(%rip), ");
+            x64_float_constant_append(e, b, i->label);
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpFxor:
@@ -2063,7 +2076,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             }
             common::vtext_string_append(b, selected_29);
         }
-            x64_register_name_append(b, i->registers[2], 8);
+            if (i->registers[2] == X64RegisterNone)
+                x64_float_constant_append(e, b, i->label);
+            else
+                x64_register_name_append(b, i->registers[2], 8);
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], 8);
             break;

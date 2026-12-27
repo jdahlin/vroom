@@ -409,6 +409,42 @@ static bool float_sign_narrow(State *state, uint32_t q)
     return true;
 }
 
+/* q, a division by a power of two, is the product by its reciprocal, which is exact: the same
+   number, rounded and flagged alike, for a fraction of the time.  Not where either is subnormal */
+static bool float_reciprocal_make(State *state, uint32_t q)
+{
+    const uint32_t by = state->f->insns[q].b;
+    const vir::Insn divisor = state->f->insns[by];
+    const vir::Type type = divisor.type;
+    if (divisor.op != vir::Op::Fconst || !state->is_constant(by))
+        return false;
+    uint32_t bits = 23, bias = 127, upper = divisor.b, rest = 0;
+    if (type == vir::Type::F64) {
+        bits = 20;
+        bias = 1023;
+        upper = divisor.c;
+        rest = divisor.b;
+    } else if (type != vir::Type::F32) {
+        return false;
+    }
+    const uint32_t exponent = (upper & 0x7fffffffU) >> bits;
+    /* (2 to the exponent - bias, and its reciprocal's 2 * bias - exponent, neither the first nor
+       the last) */
+    if (rest || (upper & ((1U << bits) - 1)) || !exponent ||
+        exponent >= 2 * bias)
+        return false;
+    upper = (upper & 0x80000000U) | (2 * bias - exponent) << bits;
+    uint64_t reciprocal = upper;
+    if (type == vir::Type::F64)
+        reciprocal <<= 32;
+    const uint32_t made = constant_float(state, type, reciprocal);
+    if (!made)
+        return false;
+    state->f->insns[q].op = vir::Op::Fmul;
+    state->f->insns[q].b = made;
+    return true;
+}
+
 void float_conversion_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
     const vir::Insn &x = state->f->insns[in.a];
@@ -2273,6 +2309,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Fdiv:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_arithmetic_fold(state, in, r);
+        if (*r == q && in.op == vir::Op::Fdiv)
+            rewritten = float_reciprocal_make(state, q);
         break;
     case vir::Op::Fcmp:
         if (!(f->flags & vir::VirFunctionFlagFenv))

@@ -211,6 +211,35 @@ static void unwound_registers_clobber(vir::RegisterConstraint *x, bool windows)
 
 /* in's two operands may trade places: it takes the register of whichever dies.  (Not scalar
    additions of integers, which are lea and have a destination of their own.) */
+/* in is arithmetic on a scalar float and a constant, or a compare with one, that can read the
+   constant from memory: its second operand, and of a compare the one that ucomiss reads there.
+   Not 0.0, which is made with one instruction and no load */
+VPRIV bool x64_vir_reads_float_constant(const vir::Function *f,
+                                        const vir::Insn &in)
+{
+    constexpr uint32_t GREATER = 4, GREATER_EQUAL = 5; /* (fcmp's conditions) */
+
+    switch (in.op) {
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+        break;
+    case vir::Op::Fcmp:
+        if ((in.flags & 15U) != GREATER && (in.flags & 15U) != GREATER_EQUAL)
+            return false;
+        break;
+    default:
+        return false;
+    }
+    const vir::Insn &constant = f->insns[in.b];
+    return f->target == vir::Target::X8664linux &&
+           constant.op == vir::Op::Fconst &&
+           (constant.type == vir::Type::F32 ||
+            constant.type == vir::Type::F64) &&
+           (constant.b || constant.c);
+}
+
 static bool x64_vir_operands_commute(const vir::Insn &in)
 {
     switch (in.op) {
@@ -423,6 +452,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
          i->op == vir::Op::Xor || i->op == vir::Op::Mul ||
          i->op == vir::Op::Icmp) &&
         x64_vir_value_immediate(f, i->b, &k)) {
+        x->operand_count = 2;
+        x->mem |= 2;
+    }
+    if (x64_vir_reads_float_constant(f, *i)) { /* (from the function's pool) */
         x->operand_count = 2;
         x->mem |= 2;
     }

@@ -149,7 +149,7 @@ enum {
     X64OpFxor,   /* r0 = r1 ^ r2 (xorps) */
     X64OpFequal, /* r0 = all ones where r1 == r2 (cond 1: !=, true of a NaN), else 0: cmpss, cmpsd */
     X64OpFsqrt,  /* scalar square root r0 = sqrt(r1) */
-    X64OpFcmp,   /* flags: ucomis r1 ? r2 */
+    X64OpFcmp, /* flags: ucomis r1 ? r2, without r2 the pooled constant `label` */
     X64OpFsetcc, /* r0 = (cond 0: ==, 1: !=) after X64_OP_FCMP/x87 compare, NaN-aware (r11 scratch) */
     X64OpCvti2f, /* xmm r0 = gpr r1: sz float size, sh int size (4, 8) */
     X64OpCvtf2i, /* gpr r0 = xmm r1 truncated: sz int size, sh float size */
@@ -171,7 +171,8 @@ enum {
     X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
     X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
                   X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
-                  a mov r0, r2 in front, then r2 is r0) */
+                  a mov r0, r2 in front, then r2 is r0).  Also X64OpFadd to X64OpFdiv; r1 rip
+                  without a ref: the pooled constant `label` */
     X64OpRmw, /* [r1 + (r3 << sh) + off] = [...] op r2 (X64_REGISTER_NONE: the immediate ref); op by
                  cond: X64OpAdd, X64OpSub, X64OpAnd, X64OpOr or X64OpXor; r3 optional; a read-modify-write of memory */
     X64OpSti, /* [r1 + off (+ ref)] = imm32 (sz 1, 2, 4, or 8 sign-extended): the immediate
