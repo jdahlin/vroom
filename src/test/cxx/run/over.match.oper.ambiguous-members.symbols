@@ -1,0 +1,9 @@
+_ZN3Box3ownEv weak comdat
+_ZN3Box4itemERKN5other4ItemE global
+_ZN3Box4lessERK6GlobalS2_ weak comdat
+_ZN3Box4sameIN5other4ItemEEEbT_S3_ weak comdat
+_ZN3Box5stateE5State weak comdat
+_ZN5othereqERKNS_4ItemES2_ global
+_ZNK3BoxltEi weak comdat
+_ZltRK6GlobalS1_ global
+main global

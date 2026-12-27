@@ -37,16 +37,6 @@ namespace vir
 namespace
 {
 
-/* v is a constant, as a signed number of its type */
-bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (!vir::alias::integer_constant(f, v, value))
-        return false;
-    if (f->insns[v].type == vir::Type::I32)
-        *value = static_cast<int32_t>(*value);
-    return true;
-}
-
 /* the loop goes on while `next CONDITION bound`; next is counter + step */
 struct DownCounter {
     uint32_t parameter = 0; /* its place among the header's */
@@ -125,7 +115,7 @@ bool CountDown::is_known_less(uint32_t pre, vir::IntCondition less, uint32_t a,
                               uint32_t b) const
 {
     int64_t low = 0;
-    const bool from_zero = signed_constant(f, a, &low) && !low;
+    const bool from_zero = vir::alias::signed_constant(f, a, &low) && !low;
 
     for (uint32_t i = 0; i < BRANCHES_ASKED; i++) {
         const vir::Block &k = f->blocks[pre];
@@ -156,7 +146,8 @@ bool CountDown::is_known_less(uint32_t pre, vir::IntCondition less, uint32_t a,
                            condition == vir::IntCondition::Ne)))
             return true;
         /* (a constant below b that is not below a) */
-        if (signed_constant(f, a, &low) && signed_constant(f, left, &with) &&
+        if (vir::alias::signed_constant(f, a, &low) &&
+            vir::alias::signed_constant(f, left, &with) &&
             less == vir::IntCondition::Slt &&
             ((condition == vir::IntCondition::Slt && with >= low) ||
              (condition == vir::IntCondition::Sle && with > low)))
@@ -172,10 +163,10 @@ bool CountDown::rounds_constant(const DownCounter &counter,
     int64_t first = 0, bound = 0, distance = 0;
     int64_t step = counter.step;
 
-    if (!signed_constant(f, counter.first, &first) ||
-        !signed_constant(f, counter.bound, &bound) || first < INT32_MIN ||
-        first > INT32_MAX || bound < INT32_MIN || bound > INT32_MAX ||
-        step < INT32_MIN || step > INT32_MAX)
+    if (!vir::alias::signed_constant(f, counter.first, &first) ||
+        !vir::alias::signed_constant(f, counter.bound, &bound) ||
+        first < INT32_MIN || first > INT32_MAX || bound < INT32_MIN ||
+        bound > INT32_MAX || step < INT32_MIN || step > INT32_MAX)
         return false;
     distance = bound - first;
     if (step < 0) {
@@ -233,7 +224,8 @@ bool CountDown::is_counted(const DownCounter &counter, uint32_t pre,
     default:
         return false;
     }
-    if (counter.step < 0 && signed_constant(f, counter.bound, &zero) && !zero)
+    if (counter.step < 0 &&
+        vir::alias::signed_constant(f, counter.bound, &zero) && !zero)
         return false; /* (it does already) */
     if (rounds_constant(counter, rounds))
         return true;
@@ -276,9 +268,9 @@ bool counter_find(const CountDown &down, uint32_t h, uint32_t at, uint32_t pre,
         return false;
     const vir::Insn &next = f->insns[counter->next];
     if (next.op != vir::Op::Add || next.a != p ||
-        !signed_constant(f, next.b, &counter->step) || !counter->step ||
-        counter->step == INT64_MIN || down.uses[counter->next] != 2 ||
-        !down.find_test(counter, count))
+        !vir::alias::signed_constant(f, next.b, &counter->step) ||
+        !counter->step || counter->step == INT64_MIN ||
+        down.uses[counter->next] != 2 || !down.find_test(counter, count))
         return false;
     /* (stepped and tested in every round: the test's block is on the way to the way back) */
     const uint32_t tested = down.loop_block_of(counter->compare, count);
@@ -346,7 +338,7 @@ bool count_down_run(vir::Function *f, vir::PassContext *ctx)
                     std::swap(from, take);
                 int64_t k = 0;
                 left = from;
-                if (!signed_constant(f, take, &k) || k)
+                if (!vir::alias::signed_constant(f, take, &k) || k)
                     left = ed.insert({.op = vir::Op::Sub,
                                       .type = type,
                                       .a = from,

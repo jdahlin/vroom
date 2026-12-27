@@ -775,16 +775,28 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
         (t->is(Type::Kind::Adt) && t->adt->is_union))
         return;
     if (t->is(Type::Kind::Array)) {
-        /* (one that something was moved out of) */
+        /* (one that something was moved out of: as in rustc, the last of the
+           elements that are moved alone and of the runs between them is first,
+           and a run's first element) */
+        OwnedArray<uint32_t> order;
+        for (auto end = static_cast<uint32_t>(t->length); end;) {
+            uint32_t from = end - 1;
+            while (from && !find_part(*place, Owned::Kind::Field, 0, from) &&
+                   !find_part(*place, Owned::Kind::Field, 0, from - 1))
+                from--;
+            for (uint32_t i = from; i < end; i++)
+                order.push_back(i);
+            end = from;
+        }
         const size_t rest = scheduled.size();
-        for (auto i = static_cast<uint32_t>(t->length); i-- > 0;)
+        for (size_t i = order.size(); i-- > 0;)
             leave({.kind = Rest::Kind::Part,
                    .type = t,
                    .address = address,
                    .part = t->element,
-                   .index = i,
+                   .index = order[i],
                    .place = place});
-        for (uint32_t i = 0; i < t->length; i++) {
+        for (const uint32_t i : order) {
             if (scheduled.size() > rest)
                 scheduled.pop_back();
             drop_part(t, t->element, address, place, 0, i);

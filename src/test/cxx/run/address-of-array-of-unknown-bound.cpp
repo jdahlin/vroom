@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=ELF section names (Mach-O's are SEGMENT,SECTION)
 /* vtest-expect exit=0
    [impl.clang]: an array of unknown bound may have no elements, as the
    linker's __start_ and __stop_ of a section: its address is compared at run

@@ -10,7 +10,7 @@
 #[unsafe(inline)] fn f() {}
 #[non_exhaustive] trait G { #[inline] fn a(); #[inline] fn b() {} #[target_feature(enable = "sse2")] type C; }
 impl G for A { #[cold] type C = u8; fn a() {} }
-extern "C" { #[link_name = "x"] fn h(); #[inline] static H: u8; }
+unsafe extern "C" { #[link_name = "x"] fn h(); #[inline] static H: u8; }
 #[derive(Clone)] fn i() {}
 #[deprecated] #[deprecated = "x"] fn j(#[inline] x: u8, #[allow(unused)] y: u8) {}
 #[automatically_derived] impl A {}

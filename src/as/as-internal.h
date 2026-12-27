@@ -141,6 +141,25 @@ struct DwarfRow {
     uint8_t flags;
 };
 
+/* the recorded directives, each named after its .cfi_ directive; eh_frame_emit picks the
+   DW_CFA_ instruction */
+enum {
+    AsCfiDefCfa,
+    AsCfiDefCfaOffset,
+    AsCfiDefCfaRegister,
+    AsCfiAdjust,
+    AsCfiOffset,
+    AsCfiRelOffset,
+    AsCfiRestore,
+    AsCfiUndefined,
+    AsCfiSame,
+    AsCfiRegister,
+    AsCfiRemember,
+    AsCfiRestoreState,
+    AsCfiEscape,
+    AsCfiNegateRa
+};
+
 struct CfiInstruction {
     uint8_t operation;
     uint32_t register_first, register_second, label;
@@ -467,6 +486,8 @@ VPRIV int frame_push(as::Context *a, const char *p, size_t n, int kind,
                      size_t mark);
 /* call-frame-information.c */
 VPRIV void eh_frame_emit(as::Context *a);
+/* compact-unwind.cpp */
+VPRIV void compact_unwind_emit(as::Context *a);
 VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
                         const char *e);
 /* conditional.c */

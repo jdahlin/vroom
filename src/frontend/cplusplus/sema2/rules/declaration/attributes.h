@@ -158,6 +158,9 @@ struct AttributeEffects {
        which it cannot be with */
     SyntaxElement microsoft_constexpr;
     SyntaxElement constexpr_specifier;
+    /* [ext:clang_c11_noreturn]: _Noreturn among the declaration's
+       specifiers */
+    SyntaxElement noreturn;
     /* a thread-safety attribute's arguments, where it is a variable's */
     SyntaxElement locks;
     bool returns_lock = false;

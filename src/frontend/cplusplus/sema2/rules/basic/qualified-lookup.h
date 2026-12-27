@@ -152,6 +152,20 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               Optional<Type> object = none_value,
                               bool members_searched = true);
 
+/* [temp.names]/3: a `<` after a name that is no template's is less-than.
+   What the parser, which cannot tell which specialization C is, read as the
+   nested-name-specifier C::v<1>:: because v is another one's template: here v
+   is a static data member or an enumerator */
+struct ComparedMember {
+    QualifiedRegion region;
+    SyntaxElement identifier;
+    /* the operators and what is between them */
+    SyntaxElement less, right, greater;
+};
+/* (none: a nested-name-specifier) */
+Analysed<Optional<ComparedMember>> compared_member(Context &context,
+                                                   NestedNameSpecifier written);
+
 /* [class.qual]/2: `found`, looked up in `c`, is its injected-class-name (no
    base's) */
 bool names_own_class(const LookupResult &found, Class c);

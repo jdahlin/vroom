@@ -161,9 +161,11 @@ void cxx_runtime_add(const Host &h, Case *c)
     free(target);
 }
 
-/* the system's libstdc++ (the unwinder and the exception functions of programs with -fexceptions), or null */
+/* the system's libstdc++ (the unwinder and the exception functions of programs with -fexceptions; libc++ on macOS), or null */
 const char *cxx_library_find(const Host &h)
 {
+    if (!strcmp(h.os, "darwin"))
+        return "-lc++";
     return h.libstdcxx;
 }
 
@@ -228,8 +230,10 @@ void run_declare(Test &test, const RunContext *ctx)
     test.with_runtime().with_cxx_runtime();
     test.xfail(*ctx->spec, h, o);
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
-    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
-    if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc")) {
+    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol
+       files; a Mach-O object has other linkages and no groups) */
+    if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc") &&
+        !expect_os) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {

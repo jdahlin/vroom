@@ -319,6 +319,8 @@ static inline bool extension_is_enabled(cc::Context *c, const char *flag,
 {
     if ((c->ext_off > 0) && !*c->nenable) [[likely]]
         return false;
+    if (c->in_extension) /* (GCC manual, Alternate Keywords) */
+        return false;
     return cc::extension_enabled_slow(c, flag, groups);
 }
 CC_PRIVATE VFORMAT(5, 6) void report_extension(cc::Context *c, const char *flag,
@@ -520,7 +522,8 @@ struct RecoveryPoint {
     jmp_buf jb;
     cc::RecoveryPoint *prev;
     uint32_t depth, ndops, ncase, case_base, dead, fn, constexpr_init;
-    int in_loop, in_switch, in_stmtexpr, unevaluated, in_struct, ibr, in_tyname;
+    int in_loop, in_switch, in_stmtexpr, unevaluated, in_struct, ibr, in_tyname,
+        in_extension;
     uint32_t *switch_cases;
     cc::AstQualifiedType switch_ty;
     bool sw_default, has_pend, for_head;
@@ -781,9 +784,15 @@ CC_PRIVATE uint32_t lanes_body_build(cc::Context *c, const char *op,
 CC_PRIVATE uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
                                        cc::AstQualifiedType result,
                                        uint32_t loc);
+CC_PRIVATE uint32_t flt_rounds_body_build(cc::Context *c,
+                                          cc::AstQualifiedType result,
+                                          uint32_t loc);
 CC_PRIVATE uint32_t thread_pointer_body_build(cc::Context *c,
                                               cc::AstQualifiedType result,
                                               uint32_t loc);
+CC_PRIVATE uint32_t cycle_counter_body_build(cc::Context *c,
+                                             cc::AstQualifiedType result,
+                                             uint32_t loc);
 CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
                                             const cc::Builtin *b,
                                             const uint32_t *argv, uint32_t loc);

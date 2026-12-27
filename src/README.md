@@ -130,7 +130,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   main in `vlink-main.cpp`) and `vobjcopy`/`vnm`;
   `dso.cpp` reads x86-64 shared objects and GNU input scripts;
   `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
-- `driver/`: `link-mingw.cpp`: `vcc x.c -o x.exe` for Windows x64 (compile
+- `driver/`: `link-darwin.cpp`: `v++ x.cpp -o x` on macOS (compile each
+  source, then the vlink beside v++, against the SDK).
+  `link-mingw.cpp`: `vcc x.c -o x.exe` for Windows x64 (compile
   each source, then vlink with clang's MinGW link line, libvccrt.a in place
   of compiler-rt; v++ spawns the vlink beside it).
   One compile job from a clang command line (`job.cpp` calls the
@@ -173,9 +175,12 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   x86-64 target's feature table is `include/arch/x64/x86features.h`.
 - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,
   file layout as LLVM MC).
-- `platform/darwin/`: the Mach-O writer; vld's Mach-O executables
-  (`macho-linker.cpp`: libSystem only, chained fixups, ad-hoc signature, chosen
-  when the first input is Mach-O; the kernel's host programs).
+- `platform/darwin/`: the Mach-O writer; vlink's Mach-O programs, dylibs and bundles
+  (`macho-linker.cpp`: chained fixups, `__unwind_info` from the objects'
+  compact unwind, ad-hoc signature, chosen when the first input is Mach-O;
+  `macho-library.cpp`: .tbd files and dylibs, by `-l` and `-framework`;
+  `macho-exports.cpp`: the exports trie; `macho-debug-map.cpp`: an object's
+  compile unit, for the symbol table's debug map).
 - `platform/win/`: Windows x64 (x86_64-w64-mingw32, doc/PLAN-win64.md).
   COFF objects (`coff.cpp`: the writer, as MC's WinCOFFObjectWriter;
   `unwind.cpp`: `.xdata`/`.pdata` from the SEH frames, as Win64EH), in the

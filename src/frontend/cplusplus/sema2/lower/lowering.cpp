@@ -176,6 +176,7 @@ void Lowering::translation_unit(const char *main_path)
     }
     scope(context.global_scope());
     explicit_specializations();
+    kept_instantiations();
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -234,6 +235,18 @@ void Lowering::translation_unit(const char *main_path)
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
+}
+
+/* [ext:gnu_attributes] the implicit instantiations of functions with the
+   attribute used, which are emitted though nothing here uses them */
+void Lowering::kept_instantiations()
+{
+    for (const Context::UsedInstantiation &one : context.used_instantiations) {
+        auto f = context.declaration(one.function).as_function();
+        if (f && f->body() && asked_of(*f).used &&
+            f->explicitly() == Explicitly::No && !f->is_templated())
+            function_symbol(*f);
+    }
 }
 
 /* the explicit specializations and instantiations of variables and the
@@ -296,7 +309,7 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
     mangler.implicit_member_symbol(c, destructor, variant);
     Symbol made = back_end.inline_function(name.data(), name.size(),
                                            unit_local(c, mangler));
-    variant_visibility(made, none_value, c);
+    variant_attributes(made, none_value, c);
     /* ([ext:gnu_attributes]: the attribute of the one declared as defaulted) */
     Optional<Function> declared = c.default_constructor();
     if (destructor)
@@ -1077,8 +1090,9 @@ uint64_t Lowering::word_of(Type type, ConstantValue value) const
     if (!type.is_floating_point() ||
         !has_two_words(type.atomic_value().representation()))
         return value.low;
-    return std::bit_cast<uint64_t>(common::softfloat_to_double(
-        context.binary128_of(value, type.representation())));
+    /* (a NaN keeps its payload, and signals if it did) */
+    return common::softfloat_to_kept(
+        context.binary128_of(value, type.representation()));
 }
 
 /* the constant `value` of scalar type `type` as it is held at run time */
@@ -2598,6 +2612,19 @@ void Lowering::give_visibility(Symbol made, SymbolVisibility v)
         back_end.visibility(made, "default");
 }
 
+/* a function's or a variable's; another unit's is hidden by an attribute, its
+   own or a template argument's, never by what -fvisibility= says */
+void Lowering::entity_visibility(Symbol made, Declaration entity,
+                                 const SymbolAttributes &asked)
+{
+    if (entity.is_defined()) {
+        give_visibility(made, visibilities.of_entity(entity, asked));
+        return;
+    }
+    SymbolVisibilities elsewhere(context, SymbolVisibility::Default, false);
+    give_visibility(made, elsewhere.of_entity(entity, asked));
+}
+
 /* a type's type_info, a class's virtual tables */
 void Lowering::type_symbol_visibility(Symbol made, Type type)
 {
@@ -2614,15 +2641,18 @@ void Lowering::declared_type_visibility(Symbol declared, Type type)
     give_visibility(declared, elsewhere.of_type(type));
 }
 
-/* another symbol of the function (none: a member of `c` that no
+/* the visibility and weakness of another symbol of the function (none: a member of `c` that no
    declaration makes): a complete constructor, a destructor's variant or a
    thunk */
-void Lowering::variant_visibility(Symbol made, Optional<Function> f, Class c)
+void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
 {
+    /* ([ext:gnu_attributes]: each symbol of a weak one is) */
+    if (f && asked_of(*f).weak)
+        back_end.weak(made);
     if (visibilities.all_default() || has_local_symbol(c))
         return;
     if (f)
-        give_visibility(made, visibilities.of_entity(*f, asked_of(*f)));
+        entity_visibility(made, *f, asked_of(*f));
     else
         give_visibility(made, visibilities.of_implicit_member(c));
 }
@@ -2658,7 +2688,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (entity.as_function() && asked.alignment)
         back_end.align(made, asked.alignment);
     if (!visibilities.all_default() && !has_local_symbol(entity))
-        give_visibility(made, visibilities.of_entity(entity, asked));
+        entity_visibility(made, entity, asked);
     if (asked == SymbolAttributes())
         return;
     if (asked.asm_label) {
@@ -2850,7 +2880,7 @@ Symbol Lowering::complete_constructor(Function f)
     bool emitted = false;
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
-    variant_visibility(symbol, f, *f.object_class());
+    variant_attributes(symbol, f, *f.object_class());
     /* (without virtual bases the definition makes C1 itself) */
     complete_constructors.append(
         {.function = f,

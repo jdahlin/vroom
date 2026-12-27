@@ -2342,3 +2342,17 @@ mode -S
 expect ok
 ---
 typedef float V __attribute__((vector_size(64))); typedef union { V v; } A; extern A named(int,...); A f(void){return named(1,2);}
+
+@@ fpmath-sse
+flags -mfpmath=sse
+mode -c
+expect ok
+---
+double twice(double x){return x+x;}
+
+@@ fpmath-387
+flags -mfpmath=387
+mode -c
+expect error:-mfpmath=387
+---
+double twice(double x){return x+x;}

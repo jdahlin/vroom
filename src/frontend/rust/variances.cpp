@@ -398,6 +398,23 @@ static void add_constrained(Unit &unit, const Generics &all,
     }
 }
 
+/* a type parameter that an alias's type does not name (with
+   generic_const_exprs a constant in it is of all of them) */
+void check_alias_used(Unit &unit, const Alias &a)
+{
+    if (a.module->root()->has_generic_constants)
+        return;
+    List<uint8_t> written = none_used(unit, a.generics);
+    VarianceWalk walk(unit, a.generics, written);
+    walk.is_written = true;
+    walk.type(*a.type, Covariant);
+    for (uint32_t i = 0; i < a.generics.count; i++)
+        if (const Generic &g = a.generics[i];
+            !g.constant && !written[a.generics.lifetimes.count + i])
+            unit.error(g.at, "E0091", "type parameter `%.*s` is never used",
+                       unit.length_of(g.name), unit.text_of(g.name));
+}
+
 /* (reference.items.generics: each is used, or in a PhantomData) */
 void check_generics_used(Unit &unit, Adt &a)
 {

@@ -20,10 +20,10 @@
 #[allow] fn b6() {}
 #[allow()] fn b7() {}
 #[target_feature(sse2)] fn b8() {}
-#[link(name = "a", kind = "b")] extern "C" {}
-#[link(kind = "static")] extern "C" {}
-#[link(name = "")] extern "C" {}
-#[link(name = "a", modifiers = "bundle")] extern "C" {}
-#[link = "a"] extern "C" {}
+#[link(name = "a", kind = "b")] unsafe extern "C" {}
+#[link(kind = "static")] unsafe extern "C" {}
+#[link(name = "")] unsafe extern "C" {}
+#[link(name = "a", modifiers = "bundle")] unsafe extern "C" {}
+#[link = "a"] unsafe extern "C" {}
 #[macro_use(a = "b")] extern crate core as b9;
 fn main() {}

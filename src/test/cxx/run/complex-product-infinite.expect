@@ -1,0 +1,112 @@
+vtest-expect exit=0
+float 1 finite finite
+float 38 finite finite
+float 75 finite finite
+float 112 -inf nan
+float 149 -inf nan
+float 186 nan nan
+float 223 finite finite
+float 260 finite finite
+float 297 finite finite
+float 334 -inf inf
+float 371 -inf -inf
+float 408 nan nan
+float 445 finite finite
+float 482 finite finite
+float 519 finite finite
+float 556 -inf -inf
+float 593 -inf inf
+float 630 nan nan
+float 667 inf nan
+float 704 inf inf
+float 741 inf -inf
+float 778 nan inf
+float 815 nan -inf
+float 852 inf nan
+float 889 inf nan
+float 926 inf -inf
+float 963 inf inf
+float 1000 nan -inf
+float 1037 nan inf
+float 1074 inf nan
+float 1111 nan nan
+float 1148 nan nan
+float 1185 nan nan
+float 1222 -inf nan
+float 1259 -inf nan
+float 1296 nan nan
+float 41 -38
+double 1 finite finite
+double 38 finite finite
+double 75 finite finite
+double 112 -inf nan
+double 149 -inf nan
+double 186 nan nan
+double 223 finite finite
+double 260 finite finite
+double 297 finite finite
+double 334 -inf inf
+double 371 -inf -inf
+double 408 nan nan
+double 445 finite finite
+double 482 finite finite
+double 519 finite finite
+double 556 -inf -inf
+double 593 -inf inf
+double 630 nan nan
+double 667 inf nan
+double 704 inf inf
+double 741 inf -inf
+double 778 nan inf
+double 815 nan -inf
+double 852 inf nan
+double 889 inf nan
+double 926 inf -inf
+double 963 inf inf
+double 1000 nan -inf
+double 1037 nan inf
+double 1074 inf nan
+double 1111 nan nan
+double 1148 nan nan
+double 1185 nan nan
+double 1222 -inf nan
+double 1259 -inf nan
+double 1296 nan nan
+double 41 -38
+long double 1 finite finite
+long double 38 finite finite
+long double 75 finite finite
+long double 112 -inf nan
+long double 149 -inf nan
+long double 186 nan nan
+long double 223 finite finite
+long double 260 finite finite
+long double 297 finite finite
+long double 334 -inf inf
+long double 371 -inf -inf
+long double 408 nan nan
+long double 445 finite finite
+long double 482 finite finite
+long double 519 finite finite
+long double 556 -inf -inf
+long double 593 -inf inf
+long double 630 nan nan
+long double 667 inf nan
+long double 704 inf inf
+long double 741 inf -inf
+long double 778 nan inf
+long double 815 nan -inf
+long double 852 inf nan
+long double 889 inf nan
+long double 926 inf -inf
+long double 963 inf inf
+long double 1000 nan -inf
+long double 1037 nan inf
+long double 1074 inf nan
+long double 1111 nan nan
+long double 1148 nan nan
+long double 1185 nan nan
+long double 1222 -inf nan
+long double 1259 -inf nan
+long double 1296 nan nan
+long double 41 -38

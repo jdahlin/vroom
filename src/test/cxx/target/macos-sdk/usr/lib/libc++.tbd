@@ -1,0 +1,9 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-macos ]
+install-name:    '/usr/lib/libc++.1.dylib'
+exports:
+  - targets:         [ arm64-macos ]
+    symbols:         [ ___cxa_allocate_exception, ___cxa_throw, ___cxa_begin_catch, ___cxa_end_catch,
+                       ___cxa_free_exception, ___gxx_personality_v0, __ZTIi, __ZSt9terminatev ]
+...

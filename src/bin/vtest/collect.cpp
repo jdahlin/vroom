@@ -66,9 +66,13 @@ Case &case_add(Collected *c, const char *suite, const char *name,
             stem = static_cast<size_t>(dot - path);
         k.expect_path =
             text_format("%.*s.expect", static_cast<int>(stem), path);
-        if (expect_arch) { /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs) */
+        /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs);
+           NAME.darwin.expect: a macOS run where it differs from both */
+        for (const char *tag : {expect_arch, expect_os}) {
+            if (!tag)
+                continue;
             char *own = text_format("%.*s.%s.expect", static_cast<int>(stem),
-                                    path, expect_arch);
+                                    path, tag);
             if (file_exists(own))
                 k.expect_path = own;
         }

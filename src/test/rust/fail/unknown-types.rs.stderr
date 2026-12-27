@@ -1,0 +1,30 @@
+unknown-types.rs:10:13: error: type annotations needed [E0282]
+   10 |             both();
+      |             ^
+unknown-types.rs:13:13: error: type annotations needed for `Option<_>` [E0282]
+   13 |         let _x = None;
+      |             ^
+unknown-types.rs:18:13: error: type annotations needed [E0282]
+   18 |             Err(1)
+      |             ^
+unknown-types.rs:22:19: error: type annotations needed [E0282]
+   22 |         let _f = |_a,
+      |                   ^
+unknown-types.rs:48:15: error: type annotations needed [E0283]
+   48 |         Thing.give();
+      |               ^
+unknown-types.rs:49:15: error: type annotations needed [E0283]
+   49 |         Thing.take();
+      |               ^
+unknown-types.rs:52:23: error: type annotations needed [E0283]
+   52 |         Around(Thing).later();
+      |                       ^
+unknown-types.rs:61:17: error: type annotations needed [E0284]
+   61 |     fn call() { number(); }
+      |                 ^
+unknown-types.rs:69:34: error: type annotations needed [E0282]
+   69 |         if let [_a, _b] = Zeroes.into() {}
+      |                                  ^
+unknown-types.rs:78:12: error: type annotations needed [E0282]
+   78 |         (p as *const _).is_null();
+      |            ^

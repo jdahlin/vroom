@@ -417,7 +417,7 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Unwind, "unwind", vir::VirFormStd,
                    vir::VirTypeMaskV, Ptr, I32, None, 0, vir::VirEffectT),
     VIR_OPCODE_ROW(vir::Op::Suspend, "suspend", vir::VirFormSuspend,
-                   vir::VirTypeMaskV, Blk, Ext, None, 0,
+                   vir::VirTypeMaskV, Blk, None, None, 0,
                    vir::VirEffectT | vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::Landingpad, "landingpad", vir::VirFormLandingpad,
                    vir::VirTypeMaskMulti, Ext, None, None, 0, vir::VirEffectC),

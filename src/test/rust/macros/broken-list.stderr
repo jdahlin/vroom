@@ -1,0 +1,1 @@
+error: `rust-depfile__broken-list.obj` is no program of procedural macros (--crate-type=proc-macro makes one)

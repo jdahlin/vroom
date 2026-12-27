@@ -1,0 +1,10 @@
+_Z5localIcEiv weak comdat
+_ZL5outer local
+_ZN7GrammarIsE4Tags3ownEv weak comdat
+_ZN7GrammarIsEC2Ev weak comdat
+_ZNK10expressionIiEixIN7GrammarIsE4TagsEEES_IN5childIT_E4typeEERS6_ weak comdat
+_ZNK10expressionIiEixIZ5localIcEivE4TagsEES_IN5childIT_E4typeEERS5_ weak comdat
+_ZNK5IndexcviEv weak comdat
+_ZNK7GrammarIsE4TagsixERKS1_ weak comdat
+_ZZ5localIcEivEN4Tags3ownEv weak comdat
+main global

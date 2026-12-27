@@ -3,6 +3,7 @@
  * (reference.expressions.path, .call, .method-call; .names.preludes).
  */
 #include "checker.h"
+#include "macros.h"
 
 namespace rust
 {
@@ -92,13 +93,21 @@ Type *Checker::use_variant(Expression *e, Variant *v, Type *of)
     if (!e->path->is_made)
         unit.require_stable(*environment.module, e->path->at, v->at,
                             *v->adt->module);
-    if (v->shape == Variant::Shape::Named)
+    if (v->shape == Variant::Shape::Named && !v->adt->is_enum)
+        unit.error(e->path->last().at, "E0423",
+                   "expected value, found struct `%.*s`",
+                   unit.length_of(v->name), unit.text_of(v->name));
+    else if (v->shape == Variant::Shape::Named)
         unit.error(e->at, "E0533",
                    "expected value, found struct variant `%.*s`",
                    unit.length_of(v->name), unit.text_of(v->name));
     else if (is_open_to(*environment.module, *v->adt, v->is_open))
         unit.error(e->path->last().at, "E0603", "`%.*s` is private",
                    unit.length_of(v->name), unit.text_of(v->name));
+    if (v->shape == Variant::Shape::Named) {
+        e->variant = nullptr;
+        return types.unknown();
+    }
     return of;
 }
 
@@ -158,6 +167,18 @@ static SelfMode mode_of(const Program &program, const Function &f)
     return SelfMode::Reference;
 }
 
+const char *self_text(const Program &program, const Function &f)
+{
+    switch (mode_of(program, f)) {
+    case SelfMode::Reference:
+        return "&self";
+    case SelfMode::MutableReference:
+        return "&mut self";
+    default:
+        return "self";
+    }
+}
+
 void Checker::require_visible(Location at, const char *code, const char *what,
                               Name name, Visibility visibility)
 {
@@ -198,6 +219,7 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
 {
     Function *chosen = nullptr;
     TraitRef from;
+    OwnedArray<const Trait *> found;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -208,11 +230,22 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
         const Bound *by = nullptr;
         if (program.match_bounds(bound, true, by) == Match::None)
             continue;
-        if (chosen)
-            unit.error(s.at, "E0034", "multiple applicable items in scope");
+        /* (an `impl A` has A's items where A is in scope) */
+        if (parameter->is(Type::Kind::Opaque) &&
+            !program.is_in_scope(*f->trait, environment)) {
+            out_of_scope = f->trait;
+            continue;
+        }
+        found.push_back(f->trait);
+        if (chosen && program.nearest_of(found, environment) != f->trait)
+            continue;
         chosen = f;
         from = bound;
     }
+    if (chosen && program.nearest_of(found, environment) != chosen->trait)
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
+    if (chosen && parameter->is(Type::Kind::Opaque))
+        use_trait(*chosen->trait);
     if (chosen)
         return instance_of(chosen, from.arguments, s);
     return nullptr;
@@ -223,9 +256,12 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
 Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
 {
     of = TypeTable::known(of);
+    Type *of_bound = nullptr;
     if (of->is_bounded())
-        if (Type *found = find_bounded(of, s, mode))
-            return found;
+        of_bound = find_bounded(of, s, mode);
+    /* (what a `dyn A` has of A is its own, and so is what an impl gives it) */
+    if (of_bound && !of->is(Type::Kind::Object))
+        return of_bound;
     Function *chosen = nullptr;
     List<Type *> chosen_arguments;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
@@ -246,9 +282,11 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
                 break;
         }
     }
-    if (chosen)
-        return instance_of(chosen, chosen_arguments, s);
-    return nullptr;
+    if (chosen && of_bound)
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
+    if (of_bound || !chosen)
+        return of_bound;
+    return instance_of(chosen, chosen_arguments, s);
 }
 
 /* x.into_iter() goes over an array's elements by reference until edition 2021,
@@ -270,7 +308,7 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     /* of several traits' (Display::fmt, Debug::fmt) the one in scope */
     Function *chosen = nullptr;
     TraitRef from;
-    bool is_ambiguous = false;
+    OwnedArray<const Trait *> found;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -290,15 +328,28 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             out_of_scope = f->trait;
             continue;
         }
-        is_ambiguous = chosen;
+        found.push_back(f->trait);
+        if (chosen && program.nearest_of(found, environment) != f->trait)
+            continue;
         chosen = f;
         from = wanted;
     }
-    if (is_ambiguous)
+    if (chosen && program.nearest_of(found, environment) != chosen->trait)
         unit.error(s.at, "E0034", "multiple applicable items in scope");
-    if (chosen)
-        return instance_of(chosen, from.arguments, s);
-    return nullptr;
+    if (!chosen)
+        return nullptr;
+    use_trait(*chosen->trait);
+    return instance_of(chosen, from.arguments, s);
+}
+
+/* t, some item of which is found by its name alone */
+void Checker::use_trait(const Trait &t)
+{
+    const Module *names = environment.block;
+    if (!names)
+        names = environment.module;
+    if (names && !names->in_core)
+        unit.use_trait(names, t);
 }
 
 Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)
@@ -364,6 +415,8 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         if (r.next >= prefix)
             r.next = prefix - 1;
         const PathSegment &first = path.segments[r.next];
+        if (!trait && unit.refuse_outer_generic(path))
+            return types.unknown();
         if (!trait) {
             unit.error(first.at, "E0433",
                        "failed to resolve: use of undeclared type or module "
@@ -512,7 +565,8 @@ Type *Checker::check_path(Expression *e, Type *expected)
             return use_constant(e, program.constant_definition(c->function, {},
                                                                s, environment));
         e->constant = c;
-        if (c->is_static && (c->is_mutable || c->is_external) &&
+        const bool is_foreign = c->is_external && !c->implementable;
+        if (c->is_static && (c->is_mutable || is_foreign || c->is_unsafe) &&
             e != raw_operand)
             require_unsafe(e->at, "use of mutable or extern static");
         return program.constant_type(*c);
@@ -529,6 +583,48 @@ Type *Checker::check_path(Expression *e, Type *expected)
         unit.error(s.at, nullptr,
                    "in expressions, `_` can only be used on the left-hand side "
                    "of an assignment");
+        return types.unknown();
+    }
+    if (!path.of)
+        return refuse_value(path);
+    unit.error(s.at, "E0425", "cannot find value `%.*s` in this scope",
+               unit.length_of(s.name), unit.text_of(s.name));
+    return types.unknown();
+}
+
+/* a path that names no value: what it does name, or nothing */
+Type *Checker::refuse_value(const Path &path)
+{
+    const PathSegment &s = path.last();
+    const Function *from = nullptr;
+    if (checked)
+        from = checked->function;
+    const bool is_alone = path.segments.count == 1 && !path.is_global;
+    if (is_alone && unit.names_outer_local(path, from)) {
+        if (from)
+            unit.error(s.at, "E0434",
+                       "can't capture dynamic environment in a fn item");
+        else
+            unit.error(s.at, "E0435",
+                       "attempt to use a non-constant value in a constant");
+        return types.unknown();
+    }
+    if (is_alone && unit.is_named(s.name, "Self") &&
+        unit.outer_generic(path) == OuterName::Self) {
+        unit.error(s.at, "E0401",
+                   "can't reference `Self` constructor from outer item");
+        return types.unknown();
+    }
+    if (is_alone && unit.refuse_outer_generic(path))
+        return types.unknown();
+    const char *what = unit.type_kind(path);
+    for (const Module *library : {unit.core, unit.standard})
+        if (!what && is_alone && library &&
+            exported_macro(unit, library, s.name))
+            what = "macro";
+    if (what) {
+        unit.error(s.at, "E0423", "expected value, found %s `%.*s`", what,
+                   unit.length_of(s.name), unit.text_of(s.name));
         return types.unknown();
     }
     const char *code = "E0425";
@@ -589,10 +685,20 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
     const char *code = "E0061";
     if (e->kind == Expression::Kind::Call && !e->variant && !e->callee)
         code = "E0057";
-    if (e->items.count < wanted || (e->items.count > wanted && !is_variadic))
+    if (e->items.count < wanted && is_variadic)
+        unit.error(e->at, "E0060",
+                   "this function takes at least %u arguments but %u were "
+                   "supplied",
+                   wanted, e->items.count);
+    else if (e->items.count < wanted ||
+             (e->items.count > wanted && !is_variadic))
         unit.error(e->at, code,
                    "this function takes %u arguments but %u were supplied",
                    wanted, e->items.count);
+    Location at = e->at;
+    if (e->kind == Expression::Kind::Call)
+        at = e->left->at;
+    const Location outer_called = std::exchange(called_at, at);
     /* (what a closure takes may be known by the other arguments) */
     OwnedArray<uint32_t> later;
     for (uint32_t i = 0; i < e->items.count; i++) {
@@ -606,9 +712,8 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         else
             check(e->items[i], nullptr);
     }
-    if (later.empty())
-        return;
-    settle();
+    if (!later.empty())
+        settle();
     for (uint32_t i : later) {
         if (i < wanted && !hints.empty())
             check_argument(e->items[i], parameters[first + i],
@@ -618,6 +723,7 @@ void Checker::check_arguments(Expression *e, List<Type *> parameters,
         else
             check(e->items[i], nullptr);
     }
+    called_at = outer_called;
 }
 
 /* Some(x): a tuple variant or struct from its fields */
@@ -875,6 +981,10 @@ Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
         is_there = is_there || (f->has_self && program.is_wrapped(*f));
     if (!is_there)
         return nullptr;
+    const Module &root = *environment.module->root();
+    const bool by_traits = unit.has_feature(root, "arbitrary_self_types");
+    const bool by_pointers =
+        unit.has_feature(root, "arbitrary_self_types_pointers");
     Type *self = t;
     for (uint32_t i = 0; self && i < most_dereferences; i++) {
         const size_t mark = types.mark();
@@ -887,10 +997,15 @@ Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
             return found;
         types.undo(mark);
         Type *callee = nullptr;
-        if (self->is(Type::Kind::Reference))
+        if (self->is(Type::Kind::Reference) ||
+            (self->is(Type::Kind::Pointer) && by_pointers)) {
             self = TypeTable::known(self->element);
-        else
-            self = dereferenced(self, false, callee);
+            continue;
+        }
+        Type *const before = self;
+        self = dereferenced(before, false, callee);
+        if (!self && by_traits)
+            self = receives(before, Receivers::Traits, environment);
     }
     return nullptr;
 }
@@ -964,6 +1079,77 @@ Type *Checker::find_method(Expression *e, Type *receiver)
     }
 }
 
+/* whether callee, a trait's function, takes a `receiver` first */
+bool Checker::fits_delegated(Type *callee, Type *receiver)
+{
+    const size_t mark = types.mark();
+    if (types.unify(program.signature_of(callee).parameters[0], receiver)) {
+        const Trait &t = *callee->function->trait;
+        TraitRef of = program.open_ref(t, callee->arguments[0]);
+        bool is_same = true;
+        for (uint32_t i = 0; i < of.arguments.count; i++)
+            is_same =
+                is_same && types.unify(of.arguments[i], callee->arguments[i]);
+        if (is_same && program.satisfies(of, true) != Match::None)
+            return true;
+    }
+    types.undo(mark);
+    return false;
+}
+
+/* reuse Trait::f { a }: Trait::f(a, ..), where a is borrowed and dereferenced
+   as a method's receiver is */
+Type *Checker::find_delegated(Expression *e, Type *receiver)
+{
+    Expression named;
+    named.kind = Expression::Kind::Path;
+    named.at = e->at;
+    named.path = e->path;
+    Type *callee = TypeTable::known(check_path(&named, nullptr));
+    if (!callee->is(Type::Kind::Definition))
+        return nullptr;
+    const SelfMode mode = mode_of(program, *callee->function);
+    Type *t = receiver;
+    for (;;) {
+        t = TypeTable::known(t);
+        e->borrows = e->borrows_mutable = false;
+        const bool is_reference = t->is(Type::Kind::Reference);
+        const bool is_borrowed =
+            mode == SelfMode::Reference || mode == SelfMode::MutableReference;
+        if (fits_delegated(callee, t)) {
+            if (is_reference && is_borrowed) {
+                e->borrows = true;
+                e->borrows_mutable = t->is_mutable;
+                e->peeled++;
+            }
+            return callee;
+        }
+        e->borrows = true;
+        if (fits_delegated(callee, types.reference(t, false)))
+            return callee;
+        e->borrows_mutable = true;
+        if (fits_delegated(callee, types.reference(t, true)))
+            return callee;
+        if (is_reference) {
+            t = t->element;
+            e->peeled++;
+        } else if (t->is(Type::Kind::Array)) {
+            t = types.slice(t->element);
+            e->unsizes = true;
+        } else if (!dereference(e->left, e->peeled, t)) {
+            break;
+        }
+    }
+    /* (its bounds or its type are not what they have to be: said as such) */
+    without_implicit(e->left);
+    e->peeled = 0;
+    e->borrows = e->borrows_mutable = e->unsizes = false;
+    Type *wanted = program.signature_of(callee).parameters[0];
+    if (!coerce(e->left, wanted))
+        mismatch(e->left->at, wanted, e->left->type);
+    return callee;
+}
+
 void Checker::no_method(const Expression *e, const char *type)
 {
     if (private_method) {
@@ -996,6 +1182,17 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
         settle();
         of = peel(written, count = 0);
     }
+    /* (`tyvar_behind_raw_pointer`, in the edition 2015) */
+    if (of->is(Type::Kind::Pointer) &&
+        settled(of->element)->is(Type::Kind::Unknown) &&
+        settled(of->element)->unknown == Type::Unknown::Any &&
+        unit.edition_at(e->at, *environment.module) >= 2018 &&
+        !environment.module->in_core) {
+        for (Expression *item : e->items)
+            check(item, nullptr);
+        needs_annotation(e->left->at, of->element);
+        return types.unknown();
+    }
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;
@@ -1004,7 +1201,10 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (!is_open || of->unknown != Type::Unknown::Any) {
         is_probing = true;
         passed_over = false;
-        found = find_method(e, written);
+        if (e->path)
+            found = find_delegated(e, written);
+        else
+            found = find_method(e, written);
         if (!found && passed_over) {
             without_implicit(e->left);
             e->peeled = 0;
@@ -1026,7 +1226,7 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
                        unit.length_of(e->name), unit.text_of(e->name),
                        spelled.c_str());
         else if (is_open && of->unknown == Type::Unknown::Any)
-            unit.error(e->at, "E0282", "type annotations needed");
+            needs_annotation(*e->left);
         else
             no_method(e, spelled.c_str());
         return types.unknown();
@@ -1039,18 +1239,19 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (found->function->is_unsafe)
         require_unsafe(e->at, "call to unsafe method");
     require_features(e->at, *found->function);
-    if (!e->borrows && found->arguments.count &&
-        TypeTable::known(found->arguments[0])->is(Type::Kind::Object) &&
+    SignatureTypes signature = program.signature_of(found);
+    /* (an impl for *const T has T for its first argument: it is no Self) */
+    if (!e->borrows && signature.parameters.count &&
+        TypeTable::known(signature.parameters[0])->is(Type::Kind::Object) &&
         mode_of(program, *found->function) == SelfMode::Value) {
-        Spelled spelled(types, found->arguments[0]);
+        Spelled spelled(types, signature.parameters[0]);
         unit.error(e->at, "E0161",
                    "cannot move a value of type `%s`, whose size is not known",
                    spelled.c_str());
     }
     if (e->borrows_mutable && !e->peeled && is_place(e->left))
         require_mutable(e->left, e->left->at, false);
-    SignatureTypes signature = program.signature_of(found);
-    check_arguments(e, signature.parameters, 1, false,
+    check_arguments(e, signature.parameters, 1, found->function->is_variadic,
                     expected_parameters(signature, expected));
     return signature.result;
 }

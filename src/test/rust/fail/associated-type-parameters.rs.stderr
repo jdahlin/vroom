@@ -4,9 +4,9 @@ associated-type-parameters.rs:10:26: error: `Of` takes 1 generic arguments but 0
 associated-type-parameters.rs:14:32: error: `Of` takes 1 generic arguments but 2 were supplied [E0107]
    14 |     let _a: <Lists as Family>::Of<u8, u16> = [1];
       |                                ^
-associated-type-parameters.rs:15:5: error: type mismatch resolving `<Lists as Family>::Of == u8` [E0271]
+associated-type-parameters.rs:15:10: error: type mismatch resolving `<Lists as Family>::Of == u8` [E0271]
    15 |     is::<Lists>();
-      |     ^
+      |          ^
 associated-type-parameters.rs:11:38: error: mismatched types: expected `<F as Family>::Of<u8>`, found `<F as Family>::Of<char>` [E0308]
    11 | fn other<F: Family>() -> F::Of<u8> { F::new('a') }
       |                                      ^

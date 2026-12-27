@@ -1,0 +1,24 @@
+tail-calls.rs:7:5: error: `become` requires a function call
+    7 |     become 1;
+      |     ^
+tail-calls.rs:10:5: error: `become` does not support operators
+   10 |     become a + b;
+      |     ^
+tail-calls.rs:13:5: error: mismatched signatures: `become` requires caller and callee to have matching signatures
+   13 |     become unit();
+      |     ^
+tail-calls.rs:17:18: error: `l` does not live long enough [E0597]
+   17 |     become takes(&l);
+      |                  ^
+tail-calls.rs:20:5: error: tail calling closures directly is not allowed
+   20 |     become (|| ())();
+      |     ^
+tail-calls.rs:26:5: error: mismatched function ABIs
+   26 |     become unit();
+      |     ^
+tail-calls.rs:30:5: error: a function marked with `#[track_caller]` cannot perform a tail-call
+   30 |     become unit();
+      |     ^
+tail-calls.rs:33:16: error: `become` is not allowed in closures
+   33 |     let _ = || become unit();
+      |                ^

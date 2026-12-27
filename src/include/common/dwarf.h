@@ -85,18 +85,36 @@ inline constexpr uint16_t DW_AT_GNU_vector = 0x2107;
 
 /* DWARF5 7.5.6, table 7.6: form encodings */
 inline constexpr uint8_t DW_FORM_addr = 0x01;
+inline constexpr uint8_t DW_FORM_block2 = 0x03;
+inline constexpr uint8_t DW_FORM_block4 = 0x04;
 inline constexpr uint8_t DW_FORM_data2 = 0x05;
 inline constexpr uint8_t DW_FORM_data4 = 0x06;
+inline constexpr uint8_t DW_FORM_data8 = 0x07;
 inline constexpr uint8_t DW_FORM_string = 0x08;
+inline constexpr uint8_t DW_FORM_block = 0x09;
 inline constexpr uint8_t DW_FORM_block1 = 0x0a;
+inline constexpr uint8_t DW_FORM_data1 = 0x0b;
 inline constexpr uint8_t DW_FORM_flag = 0x0c;
 inline constexpr uint8_t DW_FORM_sdata = 0x0d;
+inline constexpr uint8_t DW_FORM_strp = 0x0e;
 inline constexpr uint8_t DW_FORM_udata = 0x0f;
 inline constexpr uint8_t DW_FORM_ref4 = 0x13;
 inline constexpr uint8_t DW_FORM_sec_offset = 0x17;
 inline constexpr uint8_t DW_FORM_exprloc = 0x18;
+inline constexpr uint8_t DW_FORM_flag_present = 0x19;
+inline constexpr uint8_t DW_FORM_strx = 0x1a;
+inline constexpr uint8_t DW_FORM_addrx = 0x1b;
 inline constexpr uint8_t DW_FORM_data16 = 0x1e;
 inline constexpr uint8_t DW_FORM_line_strp = 0x1f;
+inline constexpr uint8_t DW_FORM_implicit_const = 0x21;
+inline constexpr uint8_t DW_FORM_loclistx = 0x22;
+inline constexpr uint8_t DW_FORM_rnglistx = 0x23;
+inline constexpr uint8_t DW_FORM_strx1 = 0x25;
+inline constexpr uint8_t DW_FORM_strx2 = 0x26;
+inline constexpr uint8_t DW_FORM_strx3 = 0x27;
+inline constexpr uint8_t DW_FORM_strx4 = 0x28;
+inline constexpr uint8_t DW_FORM_addrx1 = 0x29;
+inline constexpr uint8_t DW_FORM_addrx4 = 0x2c;
 
 /* DWARF5 7.7.1, table 7.9: operation encodings (the operations: 2.5, 2.6) */
 inline constexpr uint8_t DW_OP_addr = 0x03;
@@ -114,6 +132,7 @@ inline constexpr uint8_t DW_OP_regx = 0x90;
 inline constexpr uint8_t DW_OP_fbreg = 0x91;
 inline constexpr uint8_t DW_OP_call_frame_cfa = 0x9c;
 inline constexpr uint8_t DW_OP_stack_value = 0x9f;
+inline constexpr uint8_t DW_OP_form_tls_address = 0x9b;
 inline constexpr uint8_t DW_OP_GNU_push_tls_address = 0xe0;
 
 /* DWARF5 7.8, table 7.11: base type attribute encodings */

@@ -82,16 +82,5 @@ inline void stack_limit_raise(size_t bytes)
     setrlimit(RLIMIT_STACK, &limit);
 }
 
-/* the running executable's path; false if unknown */
-inline bool executable_path(char *out, size_t cap)
-{
-    ssize_t n = readlink("/proc/self/exe", out, cap - 1);
-
-    if (n <= 0)
-        return false;
-    out[n] = 0;
-    return true;
-}
-
 } // namespace port
 #endif

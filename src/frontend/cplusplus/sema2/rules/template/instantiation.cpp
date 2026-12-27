@@ -38,6 +38,7 @@
 #include "templates.h"
 #include "../expression/lambda.h"
 #include "../../context/specializations.h"
+#include "../../context/overriders.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
 #include "../declaration/declarations.h"
@@ -154,16 +155,82 @@ Checked TemplateRules::define(Function used)
     return made;
 }
 
+/* [basic.def.odr]/7: the virtual functions of templates' instantiations that
+   the virtual tables of `most_derived` have from the base classes of `at` no
+   object is marked made of, their constructors being another unit's */
+static void inherited_virtual_functions(Class most_derived,
+                                        const SubobjectPlace &at,
+                                        VirtualBasesMet &met,
+                                        OwnedArray<Function> &out)
+{
+    for (BaseClass base : at.of.bases()) {
+        Class of = base.base;
+        if (!of.is_polymorphic() || (base.virtual_ && !met.insert(of.index())))
+            continue;
+        SubobjectPlace place = base_place(at, base);
+        if (!of.is_marked_constructed()) {
+            OwnedArray<VirtualMember> members;
+            virtual_members(place, members);
+            for (const VirtualMember &member : members) {
+                if (member.destructor || !member.function ||
+                    member.function->is_pure() ||
+                    !member.function->instantiated_from())
+                    continue;
+                auto last = final_overrider(most_derived, member);
+                if (last.function == member.function)
+                    out.append(*member.function);
+            }
+        }
+        inherited_virtual_functions(most_derived, place, met, out);
+    }
+}
+
+/* (Itanium C++ ABI, 2.6.2: with the virtual tables of a class goes a
+   construction virtual table for each base class with virtual bases, which has
+   that class's own functions, its destructor among them; each once, however
+   many classes derive from it) */
+void TemplateRules::define_construction_tables(Class of, Location at,
+                                               ClassesMet &defined)
+{
+    for (BaseClass base : of.bases()) {
+        Class constructed = base.base;
+        if (!constructed.is_polymorphic() || !constructed.has_virtual_bases() ||
+            !defined.insert(constructed.index()))
+            continue;
+        OwnedArray<Function> inherited;
+        VirtualBasesMet met;
+        inherited_virtual_functions(
+            constructed, {.of = constructed, .in = none_value, .within = 0},
+            met, inherited);
+        for (Function f : inherited)
+            define_constructed_member(f, at);
+        context.mark_constructed(constructed, at);
+        define_construction_tables(constructed, at, defined);
+    }
+}
+
 /* [temp.inst]/11: the destructors and virtual functions of the classes a
    program makes objects of, from the `next`th on */
 void TemplateRules::define_constructed_members(uint32_t &next)
 {
+    ClassesMet tables_defined;
     /* (a body defined may make more) */
     while (next < context.constructed_count()) {
         ConstructedClass made = context.constructed(next++);
         /* [class.dtor]/16: its virtual destructor calls it */
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);
+        auto key = made.class_.key_function();
+        if (made.class_.is_polymorphic() && (!key || key->body())) {
+            VirtualBasesMet met;
+            OwnedArray<Function> inherited;
+            inherited_virtual_functions(
+                made.class_, {.of = made.class_, .in = none_value, .within = 0},
+                met, inherited);
+            for (Function f : inherited)
+                define_constructed_member(f, made.at);
+            define_construction_tables(made.class_, made.at, tables_defined);
+        }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
             if (!f || !f->instantiated_from())
@@ -173,17 +240,21 @@ void TemplateRules::define_constructed_members(uint32_t &next)
             bool used = f->is_virtual() && !f->is_pure();
             if (f->name().is_destructor())
                 used = made.use != ObjectUse::Made || f->is_virtual();
-            if (!used)
-                continue;
-            /* (a failure is reported, and the function's state) */
-            Checked defined = define(*f);
-            if (!defined && defined.failure().why == Failure::Diagnosed)
-                context.note(made.at,
-                             "in instantiation of member function '{}' "
-                             "requested here",
-                             d);
+            if (used)
+                define_constructed_member(*f, made.at);
         }
     }
+}
+
+void TemplateRules::define_constructed_member(Function member, Location at)
+{
+    /* (a failure is reported, and the function's state) */
+    Checked defined = define(member);
+    if (!defined && defined.failure().why == Failure::Diagnosed)
+        context.note(at,
+                     "in instantiation of member function '{}' "
+                     "requested here",
+                     Declaration(member));
 }
 
 Checked TemplateRules::instantiation_state(Instantiation state) const
@@ -307,6 +378,20 @@ void TemplateRules::define_later(Function used, Location at)
                                         .depth = context.instantiation_depth,
                                         .at = at,
                                         .within = context.defining_use});
+}
+
+/* [ext:gnu_attributes] a member function with the attribute used is defined
+   with its class's specialization, though nothing uses it */
+void TemplateRules::define_kept_members(Class made)
+{
+    for (Declaration member : made.members()) {
+        auto function = member.as_function();
+        if (!function)
+            continue;
+        if (auto pattern = function->instantiated_from();
+            pattern && pattern->symbol_attributes().used)
+            define_later(*function, needed_at.value_or(made.where()));
+    }
 }
 
 /* the functions a defaulted comparison calls, used now that it is (one
@@ -1641,8 +1726,11 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             if (Checked known = exception_needed(*function); !known)
                 return known;
     }
+    /* (one that an earlier member's body used, too: here, not later, where
+       the names of the function around are not known) */
     if (!function || !from || function->is_deleted() || function->body() ||
-        function->instantiation() != Instantiation::NotBegun)
+        (function->instantiation() != Instantiation::NotBegun &&
+         function->instantiation() != Instantiation::Used))
         return done;
     Function pattern = *from->as_function();
     if (!pattern.body())
@@ -1723,6 +1811,10 @@ TemplateRules::default_argument(Template of, uint32_t i,
         return Optional<TemplateArgument>();
     if (parameter.default_refused)
         return context.refused_quietly();
+    /* [temp.deduct]/8: "Access checking is done as part of the substitution
+       process", also in a declaration whose own names' access waits
+       ([class.access]/6) */
+    ImmediateAccess immediate(context);
     /* [temp.deduct]/8: what the aliases written in it require of their
        arguments comes before what they stand for, which an invalid one of
        may not be formed */
@@ -1961,6 +2053,16 @@ Checked TemplateRules::complete(Class c)
                                                     deduced.size())));
         }
         Optional<Declaration> defined = from.pattern();
+        /* [temp.mem]/1, [temp.point]/4: a member class template that is
+           defined outside its class after the class's instantiation */
+        while (!defined ||
+               !Type::of_class(*defined->as_class()).is_complete()) {
+            auto member = Declaration(from).instantiated_from();
+            if (!member || !member->as_template())
+                break;
+            from = *member->as_template();
+            defined = from.pattern();
+        }
         pattern = none_value;
         if (defined)
             pattern = defined->as_class();
@@ -2097,9 +2199,14 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             continue;
         }
         if (!declared_here) {
-            /* (a member of a class around it: the specialization's) */
-            context.befriend(
-                made, substitution.declaration(friend_).value_or(friend_));
+            /* (a class around it, or a member of one: the
+               specialization's) */
+            Optional<Declaration> meant;
+            if (friend_.as_class())
+                meant = substitution.instance_of(friend_);
+            if (!meant)
+                meant = substitution.declaration(friend_);
+            context.befriend(made, meant.value_or(friend_));
             continue;
         }
         auto returns_substituted =
@@ -2541,6 +2648,11 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
                                            Class pattern, Class made)
 {
     EnteredScope body(context, made.members());
+    /* ([class.friend]/2: the specialization's member declarations name what
+       its friends may) */
+    Restore<Context::UsedBy> used_by(
+        context.used_by,
+        {.entity = Declaration(made), .region = made.members()});
     /* (its members' declared types, a function's parameters too) */
     Restore<bool> empty(substitution.empty_arrays, true);
     ClosureIndex closures = context.next_closure();
@@ -2705,6 +2817,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
+    define_kept_members(made);
     return done;
 }
 
@@ -3262,14 +3375,20 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
     Function pattern = *t->pattern()->as_function();
     DeclaratorScope in(context, context.scope(),
                        object_of_declaration(made, pattern));
+    Restore<bool> partial(substitution.partial, true);
+    substitution.mixed = false;
     auto returns_substituted =
         substitution.type(pattern.declared_return_type());
-    if (!returns_substituted)
+    if (!returns_substituted && !substitution.mixed)
         return returns_substituted.failure();
-    Optional<Type> returns = *returns_substituted;
+    /* (an expansion of a pack of the class and one of the member template:
+       kept as written, both substituted with the template's arguments) */
+    Optional<Type> returns = pattern.declared_return_type();
+    if (!substitution.mixed)
+        returns = *returns_substituted;
+    substitution.mixed = false;
     Optional<FunctionParameters> parameters;
     if (returns) {
-        Restore<bool> partial(substitution.partial, true);
         auto substituted = substitution.parameters(pattern);
         if (!substituted)
             return substituted.failure();
@@ -3418,7 +3537,8 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
     if (auto pack = written.as_pack_expansion())
         pattern = *pack;
     Optional<Type> converts_to;
-    if (auto to = pattern.dependent_name_arguments()) {
+    if (auto to = pattern.dependent_name_arguments();
+        to && pattern.as_dependent_name()->name.is_conversion()) {
         auto converted = substitution.type(to->argument_type(0));
         if (!converted)
             return converted.failure();

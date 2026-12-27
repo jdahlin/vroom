@@ -1,0 +1,12 @@
+ambiguous-globs.rs:37:11: error: `f` is ambiguous [E0659]
+   37 |     both::f();
+      |           ^
+ambiguous-globs.rs:38:14: error: `f` is ambiguous [E0659]
+   38 |     through::f();
+      |              ^
+ambiguous-globs.rs:34:13: error: `S` is ambiguous
+   34 |     fn f(_: S) {}
+      |             ^
+ambiguous-globs.rs:39:13: error: `f` is ambiguous
+   39 |     before::f();
+      |             ^

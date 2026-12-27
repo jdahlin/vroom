@@ -75,7 +75,10 @@ macro_rules! __panic_2015 {
 }
 #[macro_export]
 macro_rules! __unreachable_2015 {
-    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!("internal error: entered unreachable code: ", $message), $crate::__library::__location()))
+    () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__library::__location()));
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!("internal error: entered unreachable code: ", $message), $crate::__library::__location()));
+    ($message:expr $(,)?) => ($crate::panic!("internal error: entered unreachable code: {}", $message));
+    ($($arg:tt)+) => ($crate::panic!("internal error: entered unreachable code: {}", $crate::format_args!($($arg)+)))
 }
 #[macro_export]
 macro_rules! unreachable {
@@ -176,6 +179,8 @@ pub trait __DebugParts {}
 extern "intrinsic" {
     pub safe fn __read<T>(from: *const T) -> T;
     pub safe fn __write<T>(to: *mut T, value: T);
+    pub fn volatile_load<T>(from: *const T) -> T;
+    pub fn volatile_store<T>(to: *mut T, value: T);
     pub safe fn __wrapping_add<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_sub<T>(a: T, b: T) -> T;
     pub safe fn __wrapping_mul<T>(a: T, b: T) -> T;
@@ -192,18 +197,22 @@ extern "intrinsic" {
     pub safe fn __data<T>(a: &[T]) -> *const T;
     pub safe fn __make_slice<T>(data: *const T, length: usize) -> &[T];
     pub safe fn __transmute<A, B>(a: A) -> B;
+    pub fn transmute<A, B>(a: A) -> B;
     /* where the call is, or in what is #[track_caller] the call of that */
     pub safe fn __location() -> &'static Location<'static>;
+    /* a function's `mut ap: ...`: a VaList */
+    pub safe fn __start_list<T>() -> T;
     pub safe fn __offset<T>(a: *const T, count: usize) -> *const T;
-    pub safe fn __equal_parts<T>(a: &T, b: &T) -> bool;
-    pub safe fn __variant<T>(a: &T) -> isize;
-    pub safe fn __compare_parts<T, R>(a: &T, b: &T, variants: R, equal: R) -> R;
-    pub safe fn __order_parts<T, R>(a: &T, b: &T, variants: R, equal: R) -> R;
+    pub safe fn __equal_parts<T: ?Sized>(a: &T, b: &T) -> bool;
+    pub safe fn __variant<T: ?Sized>(a: &T) -> isize;
+    pub safe fn __compare_parts<T: ?Sized, R>(a: &T, b: &T, variants: R, equal: R) -> R;
+    pub safe fn __order_parts<T: ?Sized, R>(a: &T, b: &T, variants: R, equal: R) -> R;
     pub safe fn __clone_parts<T>(a: &T) -> T;
-    pub safe fn __format_parts<T>(a: &T, f: &mut Formatter) -> crate::fmt::Result;
+    pub safe fn __format_parts<T: ?Sized>(a: &T, f: &mut Formatter) -> crate::fmt::Result;
 }
 
 extern "C" {
+    #[cfg_attr(target_os = "macos", link_name = "__stdoutp")]
     static stdout: *mut u8;
     fn fwrite(data: *const u8, size: usize, count: usize, to: *mut u8) -> usize;
     fn write(fd: i32, data: *const u8, count: usize) -> isize;
@@ -561,8 +570,13 @@ static constexpr std::string_view replaced = R"rust(
 /* ---- marker, clone, default, comparison ---- */
 
 #[lang = "sized"] pub trait Sized {}
-#[rustc_diagnostic_item = "send_trait"] pub trait Send {}
-#[lang = "sync"] pub trait Sync {}
+#[rustc_diagnostic_item = "send_trait"] pub unsafe auto trait Send {}
+#[lang = "sync"] pub unsafe auto trait Sync {}
+impl<T: ?Sized> !Send for *const T {}
+impl<T: ?Sized> !Send for *mut T {}
+unsafe impl<T: Sync + ?Sized> Send for &T {}
+impl<T: ?Sized> !Sync for *const T {}
+impl<T: ?Sized> !Sync for *mut T {}
 #[lang = "copy"] pub trait Copy: Clone {}
 
 #[lang = "clone"] pub trait Clone: Sized { fn clone(&self) -> Self; }
@@ -829,12 +843,13 @@ pub fn swap<T>(a: &mut T, b: &mut T) {
     __write(a, __read(b));
     __write(b, old);
 }
+pub unsafe fn read_volatile<T>(from: *const T) -> T { unsafe { volatile_load(from) } }
+pub unsafe fn write_volatile<T>(to: *mut T, value: T) { unsafe { volatile_store(to, value) } }
 pub fn take<T: Default>(from: &mut T) -> T { replace(from, T::default()) }
 #[rustc_promotable]
 pub fn size_of<T>() -> usize { __size_of::<T>() }
 #[rustc_promotable]
 pub fn align_of<T>() -> usize { __align_of::<T>() }
-pub unsafe fn transmute<A, B>(a: A) -> B { __transmute(a) }
 pub fn drop<T>(value: T) {}
 pub fn null<T>() -> *const T { 0 as *const T }
 pub fn null_mut<T>() -> *mut T { 0 as *mut T }
@@ -1055,15 +1070,15 @@ macro_rules! __default_tuples {
     };
 }
 __default_tuples!(A B C D E F G H I J K L);
-impl<T: __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
-impl<T: __TotalParts> Eq for T {}
-impl<T: __CompareParts> PartialOrd for T {
+impl<T: ?Sized + __EqualParts> PartialEq for T { fn eq(&self, other: &T) -> bool { __equal_parts(self, other) } }
+impl<T: ?Sized + __TotalParts> Eq for T {}
+impl<T: ?Sized + __CompareParts> PartialOrd for T {
     fn partial_cmp(&self, other: &T) -> Option<Ordering> {
         let variants = Ord::cmp(&__variant(self), &__variant(other));
         __compare_parts(self, other, Some(variants), Some(Ordering::Equal))
     }
 }
-impl<T: __OrderParts> Ord for T {
+impl<T: ?Sized + __OrderParts> Ord for T {
     fn cmp(&self, other: &T) -> Ordering {
         let variants = Ord::cmp(&__variant(self), &__variant(other));
         __order_parts(self, other, variants, Ordering::Equal)
@@ -1917,7 +1932,11 @@ impl<T> Debug for *mut T { fn fmt(&self, f: &mut Formatter) -> Result { Pointer:
 /* the end of __library, and the modules core's files are the others of */
 static constexpr std::string_view own_modules = R"rust(
 }
-pub mod marker { pub use crate::__library::{Sized, Send, Sync, Copy}; }
+pub mod marker {
+    pub use crate::__library::{Sized, Send, Sync, Copy};
+    #[lang = "reborrow"] pub trait Reborrow {}
+    #[lang = "coerce_shared"] pub trait CoerceShared<Target: Copy>: Reborrow {}
+}
 pub mod clone { pub use crate::__library::Clone; }
 pub mod default { pub use crate::__library::Default; }
 pub mod cmp {
@@ -1996,7 +2015,7 @@ pub mod result { pub use crate::__library::Result; }
 pub mod mem {
     pub use crate::__library::{replace, swap, take, size_of, align_of, transmute, drop};
 }
-pub mod ptr { pub use crate::__library::{null, null_mut}; }
+pub mod ptr { pub use crate::__library::{null, null_mut, read_volatile, write_volatile}; }
 pub mod iter {
     pub use crate::__library::{Iterator, DoubleEndedIterator, IntoIterator, Enumerate, Rev,
         Zip, Chain, Take, Skip, StepBy};
@@ -2249,7 +2268,7 @@ pub mod f32 {
 )rust";
 
 static constexpr std::string_view facade = R"rust(
-impl<T: crate::__library::__DebugParts> crate::fmt::Debug for T {
+impl<T: ?Sized + crate::__library::__DebugParts> crate::fmt::Debug for T {
     fn fmt(&self, f: &mut crate::fmt::Formatter) -> crate::fmt::Result { crate::__library::__format_parts(self, f) }
 }
 pub mod process { pub use crate::__library::exit; }

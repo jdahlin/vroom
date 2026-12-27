@@ -1,0 +1,18 @@
+elided-lifetimes.rs:38:14: error: hiding a lifetime that's elided elsewhere is confusing
+   38 |     fn gives(&self) -> Holds;
+      |              ^
+elided-lifetimes.rs:30:16: error: hiding a lifetime that's elided elsewhere is confusing
+   30 |     fn of_self(&self) -> Holds {
+      |                ^
+elided-lifetimes.rs:8:26: error: hiding a lifetime that's elided elsewhere is confusing
+    8 | fn hidden_from_elided(a: &u8) -> Holds {
+      |                          ^
+elided-lifetimes.rs:11:26: error: hiding a lifetime that's elided elsewhere is confusing
+   11 | fn elided_from_hidden(a: Holds) -> &u8 {
+      |                          ^
+elided-lifetimes.rs:14:40: error: eliding a lifetime that's named elsewhere is confusing
+   14 | fn elided_from_named<'a>(a: &'a u8) -> &u8 {
+      |                                        ^
+elided-lifetimes.rs:26:42: error: hiding a lifetime that's named elsewhere is confusing
+   26 | fn hidden_from_static(a: &'static u8) -> Holds {
+      |                                          ^

@@ -233,6 +233,7 @@ struct Context : cc::Unit {
         ext_off; /* 1: no extension warning is on (command line); -1: not known yet */
     const uint32_t *
         nenable; /* pp's "#pragma diagnostic warning|error" count (ext_off holds while 0) */
+    int in_extension; /* in what an __extension__ is before: no extension warnings */
     int bcp; /* in __builtin_constant_p's argument: unevaluated, but its names are used */
     Attrs pend;            /* attributes before a block-scope declaration */
     uint32_t musttail_loc; /* musttail before the return statement to come */

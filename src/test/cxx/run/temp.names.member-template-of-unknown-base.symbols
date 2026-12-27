@@ -1,0 +1,8 @@
+_ZN8RegistryIJiEE7pointerI10IncompleteEE weak comdat
+_ZN8RegistryIJiEE7pointerIvEE weak comdat
+_ZN8RegistryIJicEE6numberI10IncompleteEEiv weak comdat
+_ZN8RegistryIJicEE7Handler3setEi weak comdat
+_ZN8RegistryIJicEE7pointerI10IncompleteEE weak comdat
+_ZN8RegistryIJicEE7pointerIvEE weak comdat
+main global
+target global

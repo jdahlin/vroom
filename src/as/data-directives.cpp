@@ -13,6 +13,7 @@
 #include "port/strings.h"
 #include "common/int128.h"
 #include <array>
+#include <string_view>
 #include <bit>
 #include "port/fd.h"
 #include "as-internal.h"
@@ -69,10 +70,10 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
     } else {
         t = RVccAbs8;
     }
-    if (o->machine == obj::EmX8664) {
-        if (as::data_relocation_type) {
-            t = as::data_relocation_type;
-        } else if (size == 8) {
+    if (as::data_relocation_type) {
+        t = as::data_relocation_type;
+    } else if (o->machine == obj::EmX8664) {
+        if (size == 8) {
             t = RX866464;
         } else if (size == 4) {
             t = RX866432;
@@ -352,6 +353,26 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
                     return -1;
                 v.c += k;
             }
+        }
+        if (a->object->format == obj::ObjMachO && p < e && *p == '@') {
+            /* sym@GOT-. (or a label here, as clang writes it): the distance to the symbol's GOT entry */
+            constexpr std::string_view specifier = "@GOT-";
+            if (size != 4 || static_cast<size_t>(e - p) <= specifier.size() ||
+                memcmp(p, specifier.data(), specifier.size()) != 0)
+                return as::error_report(a, "invalid variant of a symbol");
+            p += specifier.size();
+            as::Value place;
+            if (as::expression_value_parse(a, &p, e, &place))
+                return -1;
+            const obj::ElfFrag *here =
+                obj::elf_frag(a->object, a->fragment_current);
+            const obj::ElfSym *label = obj::elf_symp(a->object, place.add);
+            if (!place.add || place.sub || place.c ||
+                label->frag != a->fragment_current ||
+                label->value != here->size)
+                return as::error_report(
+                    a, "a GOT entry's distance is from its own place");
+            as::data_relocation_type = RAarch64Gotpcrel32;
         }
         int r = as::value_emit(a, size, &v);
         as::data_relocation_type = 0;

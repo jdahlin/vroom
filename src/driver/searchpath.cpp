@@ -20,6 +20,8 @@
 #include "common/span.h"
 
 #include "port/msvc-toolchain.h"
+#include "port/path.h"
+#include "port/process.h"
 
 namespace driver
 {
@@ -175,27 +177,128 @@ VPRIV void searchpath_alloc(driver::Job *job, int argc,
     job->search_directories = dirv + 4 * per;
 }
 
+/* whether two spellings name one directory: a '/' at the end is none */
+static bool same_directory(const char *a, const char *b)
+{
+    size_t m = strlen(a), n = strlen(b);
+
+    while (m > 1 && a[m - 1] == '/')
+        m--;
+    while (n > 1 && b[n - 1] == '/')
+        n--;
+    return m == n && !memcmp(a, b, m);
+}
+
+/* d at the end of the search path, unless it is there already.  As clang and
+   GCC, a system directory named by -I too stays where the system's is and the
+   -I is dropped: -I/usr/include would put the C library's headers ahead of the
+   C++ library's, whose #include_next then finds none. */
+static VNOINLINE void searchpath_add(driver::Job *job, const char *d)
+{
+    pp::Opts &options = job->pp_options;
+
+    for (int j = options.nquote; j < job->search_count; j++) {
+        if (!same_directory(job->search_directories[j], d))
+            continue;
+        if (!options.nsys1 || j >= options.nsys1 - 1)
+            return;
+        for (int k = j + 1; k < job->search_count; k++)
+            job->search_directories[k - 1] = job->search_directories[k];
+        job->search_count--;
+        options.nsys1--;
+        options.xc0 -= options.xc0 > j;
+        options.xc1 -= options.xc1 > j;
+        break;
+    }
+    job->search_directories[job->search_count++] = d;
+}
+
+VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env)
+{
+    if (named && *named)
+        return named;
+    const char *root = driver::environment_get(env, "SDKROOT");
+    /* (clang's rule: an absolute directory that exists, and not "/") */
+    if (root && *root == '/' && root[1] &&
+        !port::path_access(root, port::ACCESS_EXISTS))
+        return root;
+    static constexpr std::array installed{
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/"
+        "Developer/SDKs/MacOSX.sdk"};
+    for (const char *sdk : installed)
+        if (!port::path_access(sdk, port::ACCESS_EXISTS))
+            return sdk;
+    return installed[0];
+}
+
+/* The headers beside an installed v++ (cmake --install: PREFIX/bin/v++, PREFIX/lib/vcc/NAME), wherever PREFIX is;
+   empty in a build tree, which reads them where it was configured */
+struct InstalledHeaders {
+    std::array<char, 4096> own{};      /* VCC_INCDIR's */
+    std::array<char, 4096> resource{}; /* VCC_RESDIR's */
+};
+
+static InstalledHeaders installed_headers_find()
+{
+    InstalledHeaders found;
+    std::array<char, 4000> program{};
+
+    if (port::process_executable(program.data(), program.size()) <= 0)
+        return found;
+    for (int k = 0; k < 2; k++) { /* v++, then bin */
+        char *slash = port::path_last_separator(program.data());
+        if (!slash)
+            return found;
+        *slash = 0;
+    }
+    snprintf(found.own.data(), found.own.size(), "%s/lib/vcc/headers",
+             program.data());
+    if (port::path_access(found.own.data(), port::ACCESS_EXISTS)) {
+        found.own[0] = 0;
+        return found;
+    }
+    snprintf(found.resource.data(), found.resource.size(), "%s/lib/vcc/include",
+             program.data());
+    return found;
+}
+
+static const InstalledHeaders &installed_headers()
+{
+    static thread_local bool known;
+    static thread_local InstalledHeaders headers;
+
+    if (!known) {
+        headers = installed_headers_find();
+        known = true;
+    }
+    return headers;
+}
+
+/* vcc's own headers */
+static const char *own_headers()
+{
+    if (installed_headers().own[0])
+        return installed_headers().own.data();
+    return VCC_INCDIR;
+}
+
+/* a directory of them: "freestanding", "x86" */
+static const char *own_headers_part(const char *part, char (&out)[4200])
+{
+    snprintf(out, sizeof(out), "%s/%s", own_headers(), part);
+    return out;
+}
+
 VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 {
-    size_t nsys, nfwdirs;
-    const char *const *darwin_system_dirs =
-        driver::predef_darwin_system_directories(&nsys);
-    const char *const *darwin_framework_dirs =
-        driver::predef_darwin_framework_directories(&nfwdirs);
-
-    /* search path: -iquote, -I, -isystem, -idirafter; exact duplicates dropped */
+    /* search path: -iquote, -I, -isystem, -idirafter; duplicates dropped (searchpath_add) */
     for (const auto *quote_directory :
          common::vspan(job->quote_directories, job->quote_count))
         job->search_directories[job->search_count++] = quote_directory;
     job->pp_options.nquote = job->search_count;
-#define ADD(d)                                                                 \
-    do {                                                                       \
-        int dup_ = 0;                                                          \
-        for (int j = job->pp_options.nquote; j < job->search_count; j++)       \
-            dup_ |= !strcmp(job->search_directories[j], d);                    \
-        if (!dup_)                                                             \
-            job->search_directories[job->search_count++] = d;                  \
-    } while (0)
+#define ADD(d) searchpath_add(job, d)
+    job->pp_options.nsys1 = 0;
     for (int k = 0; k < job->include_count; k++)
         ADD(job->include_directories[k]);
     job->search_count = driver::searchpath_environment_split(
@@ -209,62 +312,66 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             !strcmp(job->system_directories[k] +
                         strlen(job->system_directories[k]) - 8,
                     "/include"))
-            ADD(VCC_INCDIR);
+            ADD(own_headers());
         ADD(job->system_directories[k]);
     }
     job->search_count = driver::searchpath_environment_split(
         job->c_include_path_value, job->search_directories, job->search_count,
         job->pp_options.nquote, 1); /* C_INCLUDE_PATH: after -isystem */
-    /* Darwin: vcc's own <stdatomic.h>, <arm_neon.h>, <arm_acle.h> ahead of the SDK's */
-    if (job->darwin && !job->no_standard_includes)
-        ADD(VCC_INCDIR);
-    if (job->darwin && !job->no_standard_includes && job->cxx &&
-        !job->no_standard_cxx_includes) {
-        /* clang++ on Darwin: the SDK's libc++ (<sdk>/usr/include/c++/v1) first */
-        static thread_local char cxxdir[1024];
+    if (job->darwin && !job->no_standard_includes) {
+        /* clang's order on macOS, vcc's own headers in place of its resource
+           directory: libc++, /usr/local/include, the compiler's, the SDK's */
+        char (*system)[4200] = job->sysroot_directories;
+        const char *sdk = driver::darwin_sdk(job->sysroot, env);
+        if (!strcmp(sdk, "/"))
+            sdk = "";
 
-        for (const auto *darwin_system_dir :
-             common::vspan(darwin_system_dirs, nsys)) {
-            const char *d = darwin_system_dir,
-                       *u = strstr(d, ".sdk/usr/include");
-
-            if (u && !u[16] &&
-                snprintf(cxxdir, sizeof cxxdir, "%s/c++/v1", d) <
-                    static_cast<int>(sizeof cxxdir)) {
-                ADD(cxxdir);
-                break;
-            }
+        /* (<stdatomic.h>, <arm_neon.h>, <arm_acle.h> ahead of the SDK's) */
+        ADD(own_headers());
+        if (job->cxx && !job->no_standard_cxx_includes) {
+            snprintf(system[0], sizeof(system[0]), "%s/usr/include/c++/v1",
+                     sdk);
+            ADD(system[0]);
         }
+        snprintf(system[1], sizeof(system[1]), "%s/usr/local/include", sdk);
+        if (!port::path_access(system[1], port::ACCESS_EXISTS))
+            ADD(system[1]);
+        if (job->no_builtin_includes)
+            ;
+        else if (job->resource_dir) {
+            snprintf(system[3], sizeof(system[3]), "%s/include",
+                     job->resource_dir);
+            ADD(system[3]);
+        } else {
+            ADD(own_headers_part("freestanding", system[3]));
+        }
+        snprintf(system[2], sizeof(system[2]), "%s/usr/include", sdk);
+        job->pp_options.xc0 = job->search_count;
+        ADD(system[2]);
+        job->pp_options.xc1 = job->search_count;
+
+        static thread_local std::array<std::array<char, 4200>, 2> frameworks;
+        static thread_local std::array<const char *, 2> framework_directories;
+        static constexpr std::array names{"Frameworks", "SubFrameworks"};
+        for (size_t k = 0; k < names.size(); k++) {
+            snprintf(frameworks[k].data(), frameworks[k].size(),
+                     "%s/System/Library/%s", sdk, names[k]);
+            framework_directories[k] = frameworks[k].data();
+        }
+        job->pp_options.fwdirs = framework_directories.data();
+        job->pp_options.nfwdirs =
+            static_cast<int>(framework_directories.size());
     }
-    if (job->darwin && !job->no_standard_includes)
-        for (size_t k = 0; k < nsys; k++) {
-            size_t l = strlen(darwin_system_dirs[k]);
-            int xc = l > 12 &&
-                     !strcmp(darwin_system_dirs[k] + l - 12, "/usr/include");
-
-            if (xc)
-                job->pp_options.xc0 = job->search_count;
-            ADD(darwin_system_dirs[k]);
-            if (xc)
-                job->pp_options.xc1 = job->search_count;
-        }
-    if (job->darwin &&
+    if (job->darwin && !job->rust &&
         (job->dependency_print_mode || job->depfile || job->show_includes)) {
-        /* clang reads the SDK's SDKSettings.json (the default sysroot: the SDK
-		   of the system directories), and it is the first dependency */
-        static thread_local char sdk[1024];
+        /* clang reads the SDK's SDKSettings.json, and it is the first
+           dependency */
+        static thread_local std::array<char, 4200> settings;
 
-        for (size_t k = 0; k < nsys && !job->depfile_first_input; k++) {
-            const char *d = darwin_system_dirs[k],
-                       *u = strstr(d, ".sdk/usr/include");
-
-            if (u &&
-                snprintf(sdk, sizeof(sdk), "%.*s/SDKSettings.json",
-                         static_cast<int>(u + 4 - d),
-                         d) < static_cast<int>(sizeof(sdk)) &&
-                !port::path_access(sdk, port::ACCESS_EXISTS))
-                job->depfile_first_input = sdk;
-        }
+        snprintf(settings.data(), settings.size(), "%s/SDKSettings.json",
+                 driver::darwin_sdk(job->sysroot, env));
+        if (!port::path_access(settings.data(), port::ACCESS_EXISTS))
+            job->depfile_first_input = settings.data();
         if (job->depfile_first_input && job->show_includes)
             dprintf(job->errfd, ". %s\n",
                     job->depfile_first_input); /* -H: clang's first line too */
@@ -287,8 +394,8 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             snprintf(win[3], sizeof(win[3]), "%s/include", job->resource_dir);
             ADD(win[3]);
         } else {
-            ADD(VCC_INCDIR "/freestanding");
-            ADD(VCC_INCDIR "/x86");
+            ADD(own_headers_part("freestanding", win[3]));
+            ADD(own_headers_part("x86", win[4]));
         }
         if (job->target_msvc) {
             /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */
@@ -349,7 +456,10 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             for (size_t k = 0; k < gnu.count; k++)
                 ADD(gnu.path[k].data());
         }
-        ADD(VCC_RESDIR);
+        const char *resource = VCC_RESDIR;
+        if (installed_headers().resource[0])
+            resource = installed_headers().resource.data();
+        ADD(resource);
         snprintf(system[0], sizeof(system[0]), "%s/usr/local/include", sysroot);
         ADD(system[0]);
         job->pp_options.xc0 =
@@ -367,10 +477,6 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 #endif
     for (int k = 0; k < job->after_count; k++)
         ADD(job->after_directories[k]);
-    if (job->darwin && !job->no_standard_includes) {
-        job->pp_options.fwdirs = darwin_framework_dirs;
-        job->pp_options.nfwdirs = static_cast<int>(nfwdirs);
-    }
     job->pp_options.dirs = job->search_directories;
     job->pp_options.ndirs = job->search_count;
     job->pp_options.edirs = job->embed_directories,

@@ -1,0 +1,7 @@
+_ZN4TreeIiE8IteratorC2Ev weak comdat
+_ZN6FacadeIN4TreeIiE8IteratorEEC2Ev weak comdat
+_ZN6FacadeIN4TreeIiE8IteratorEEptEv weak comdat
+_ZNK4TreeIiE17through_referenceERNS0_8IteratorE weak comdat
+_ZNK4TreeIiE4findEv weak comdat
+_ZNK4TreeIiE6memberEv weak comdat
+main global

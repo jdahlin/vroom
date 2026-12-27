@@ -8,7 +8,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * NO-TEXT: rows: cmpl\t\(%r\w+,%r\w+,4\), %e\w+
- * MATCH: rows: leaq\t2048\((%r\w+)\), \1\n
+ * MATCH: rows: addq\t\$2048, %r\w+\n
  */
 int tab[13][512], len[13];
 int rows(int n)

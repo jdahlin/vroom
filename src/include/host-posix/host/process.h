@@ -2,11 +2,16 @@
 #define VCC_HOST_PROCESS_H
 /* port::process_run for POSIX. */
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -72,6 +77,78 @@ inline bool process_start(const char *path, char *const *argv,
     return !failed;
 }
 
+/*
+ * process_start_connected(path, directory, child, &connection): start a program that talks with this one: what it
+ * writes is read from the connection, and what is sent there is what it reads.  connection_send and
+ * connection_receive are of exactly n bytes; false: the program is gone, or sends nothing for as
+ * long as connection_limit says (0: for ever, as it is at first).
+ */
+inline bool process_start_connected(const char *path, const char *directory,
+                                    ChildProcess *child, int *connection)
+{
+    std::array<int, 2> ends{};
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends.data()))
+        return false;
+    fcntl(ends[0], F_SETFD, FD_CLOEXEC);
+    fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+    std::array<char *, 2> arguments{const_cast<char *>(path), nullptr};
+    const bool is_started = process_start(path, arguments.data(), child,
+                                          directory, ends[1], ends[1]);
+    close(ends[1]);
+    if (is_started)
+        *connection = ends[0];
+    else
+        close(ends[0]);
+    return is_started;
+}
+
+inline bool connection_send(int connection, const void *from, size_t n)
+{
+#ifdef MSG_NOSIGNAL
+    constexpr int flags = MSG_NOSIGNAL;
+#else
+    constexpr int flags = 0;
+#endif
+    const char *at = static_cast<const char *>(from);
+    while (n) {
+        const ssize_t sent = send(connection, at, n, flags);
+        if (sent < 0 && errno == EINTR)
+            continue;
+        if (sent <= 0)
+            return false;
+        at += sent;
+        n -= static_cast<size_t>(sent);
+    }
+    return true;
+}
+
+inline bool connection_receive(int connection, void *to, size_t n)
+{
+    char *at = static_cast<char *>(to);
+    while (n) {
+        const ssize_t got = recv(connection, at, n, 0);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            return false;
+        at += got;
+        n -= static_cast<size_t>(got);
+    }
+    return true;
+}
+
+inline void connection_limit(int connection, uint32_t seconds)
+{
+    timeval limit{};
+    limit.tv_sec = static_cast<time_t>(seconds);
+    setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+}
+
+inline void connection_close(int connection)
+{
+    close(connection);
+}
+
 inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
 {
     int st = 0;
@@ -113,9 +190,14 @@ inline void process_kill(ChildProcess *child)
 inline ptrdiff_t process_executable(char *out, size_t cap)
 {
 #ifdef __APPLE__
-    uint32_t size = static_cast<uint32_t>(cap);
-    if (_NSGetExecutablePath(out, &size) != 0)
+    std::array<char, PATH_MAX> path{}, resolved{};
+    uint32_t size = path.size();
+    /* (the file itself, as Linux's link says: not a symbolic link to it) */
+    if (_NSGetExecutablePath(path.data(), &size) != 0 ||
+        !realpath(path.data(), resolved.data()) ||
+        strlen(resolved.data()) >= cap)
         return -1;
+    memcpy(out, resolved.data(), strlen(resolved.data()) + 1);
     return static_cast<ptrdiff_t>(strlen(out));
 #else
     ssize_t n = readlink("/proc/self/exe", out, cap - 1);

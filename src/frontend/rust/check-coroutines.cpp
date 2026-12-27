@@ -23,7 +23,7 @@ Type *Checker::check_await(Expression *e)
                    "blocks");
     e->helpers[0] = nullptr;
     if (t->is(Type::Kind::Unknown)) {
-        unit.error(e->left->at, "E0282", "type annotations needed");
+        needs_annotation(*e->left);
         return types.unknown();
     }
     const Trait *future = program.future_trait;

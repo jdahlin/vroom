@@ -150,6 +150,7 @@ inline constexpr auto extension_keywords = std::to_array<ExtensionKeywordSpellin
     {.keyword = ExtensionKeyword::Datasizeof, .spelling = "__datasizeof", .from = Extension::ClangDatasizeof},
     {.keyword = ExtensionKeyword::Atomic, .spelling = "_Atomic", .from = Extension::ClangAtomic},
     {.keyword = ExtensionKeyword::C11ThreadLocal, .spelling = "_Thread_local", .from = Extension::ClangC11ThreadLocal},
+    {.keyword = ExtensionKeyword::C11Noreturn, .spelling = "_Noreturn", .from = Extension::ClangC11Noreturn},
     {.keyword = ExtensionKeyword::C11ThreadLocal, .spelling = "__thread", .from = Extension::GnuThreadLocal},
     {.keyword = ExtensionKeyword::BitInt, .spelling = "_BitInt", .from = Extension::ClangBitInt},
     {.keyword = ExtensionKeyword::SourceLocation, .spelling = "__builtin_source_location", .from = Extension::ClangSourceLocation},

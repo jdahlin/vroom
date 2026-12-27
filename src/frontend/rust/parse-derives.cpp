@@ -83,6 +83,7 @@ class ImplText
 
     OwnedArray<uint8_t> out;
     bool is_constant = false; /* `impl const` */
+    bool has_bounds = true;   /* where T: trait, for each T */
 
   private:
     void hash_variant(const Variant &v);
@@ -252,7 +253,7 @@ void ImplText::begin(std::string_view trait, List<Token> generics)
     add_self({});
     add(" where ");
     for (const Generic &g : adt.generics)
-        if (!g.constant) {
+        if (!g.constant && has_bounds) {
             add_raw(g.name);
             add(": ");
             if (is_constant)
@@ -320,7 +321,20 @@ void ImplText::hash_variant(const Variant &v)
 
 void ImplText::add_hash()
 {
-    add("fn hash<__H: ::core::hash::Hasher>(&self, __state: &mut __H) {");
+    /* (not one of the type's own) */
+    constexpr std::string_view longest = "__H________________";
+    std::string_view hasher = longest.substr(0, 3);
+    for (uint32_t i = 0; i < adt.generics.count; i++)
+        for (const Generic &g : adt.generics)
+            if (hasher ==
+                std::string_view(unit.text_of(g.name),
+                                 static_cast<size_t>(unit.length_of(g.name))))
+                hasher = longest.substr(0, hasher.size() + 1);
+    add("fn hash<");
+    add(hasher);
+    add(": ::core::hash::Hasher>(&self, __state: &mut ");
+    add(hasher);
+    add(") {");
     if (adt.is_enum) {
         if (adt.variants.count > 1)
             add("::core::hash::Hash::hash(&::core::mem::discriminant(self), "
@@ -391,6 +405,8 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
         }
         ImplText text(unit, a, written.conditions);
         text.is_constant = a.derives_constant(derive::Default);
+        /* (the variant has no fields) */
+        text.has_bounds = !a.is_enum;
         text.begin("::core::default::Default", written.generics);
         text.add_default(*chosen);
         written_items(text.out, a.derived_at(derive::Default));

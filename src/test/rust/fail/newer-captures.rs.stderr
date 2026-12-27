@@ -1,0 +1,15 @@
+newer-captures.rs:18:16: error: changes to closure capture in Rust 2021 will affect drop order
+   18 |     let _one = || two.0;
+      |                ^
+newer-captures.rs:26:19: error: changes to closure capture in Rust 2021 will affect drop order
+   26 |     let _copied = move || two.1;
+      |                   ^
+newer-captures.rs:28:20: error: changes to closure capture in Rust 2021 will affect drop order
+   28 |     let _nothing = move || {
+      |                    ^
+newer-captures.rs:42:16: error: changes to closure capture in Rust 2021 will affect which traits the closure implements
+   42 |     let _run = move || (sent.0).0;
+      |                ^
+newer-captures.rs:46:16: error: changes to closure capture in Rust 2021 will affect drop order
+   46 |     let _one = || value.0;
+      |                ^

@@ -137,8 +137,13 @@ bool Context::is_dependent(const TemplateArgument &argument) const
     case TemplateArgumentKind::Expression:
     case TemplateArgumentKind::DependentTemplate:
         return true;
-    case TemplateArgumentKind::Template:
-        return named_template(argument).parameter_position().has_value();
+    case TemplateArgumentKind::Template: {
+        /* [temp.dep.temp]/4: a template parameter, or a member of a dependent
+           type: the class template's that is being defined */
+        Template named = named_template(argument);
+        return named.parameter_position().has_value() ||
+               named.scope().is_templated();
+    }
     case TemplateArgumentKind::Pack:
         break;
     }

@@ -208,4 +208,26 @@ void report_unused(Unit &unit, const Local &local)
                   "variable does not need to be mutable");
 }
 
+void report_name(Unit &unit, const Local &local)
+{
+    if (!local.name || unit.is_named(local.name, "self"))
+        return;
+    if (!local.is_of_field)
+        report_not_snake(unit, "variable", local.name, local.at);
+    if (!local.is_plain || !local.type)
+        return;
+    const Type *t = TypeTable::known(local.type);
+    while (t->is(Type::Kind::Reference))
+        t = TypeTable::known(t->element);
+    if (!t->is(Type::Kind::Adt) || !t->adt->is_enum)
+        return;
+    for (const Variant &v : t->adt->variants)
+        if (v.name == local.name && v.shape == Variant::Shape::Unit)
+            unit.lint(Lint::VariantBindings, local.at,
+                      "pattern binding `%.*s` is named the same as one of the "
+                      "variants of the type `%.*s`",
+                      unit.length_of(local.name), unit.text_of(local.name),
+                      unit.length_of(t->adt->name), unit.text_of(t->adt->name));
+}
+
 } // namespace rust

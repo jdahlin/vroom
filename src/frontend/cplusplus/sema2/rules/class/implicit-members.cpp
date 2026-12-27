@@ -12,6 +12,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/well-formed.h"
+#include "../expression/decltype-operand.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "access.h"
@@ -163,13 +164,18 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
         base_of = of;
     bool chose_none = false;
     auto tried = [&]() -> Analysed<Expression> {
-        if (!is_constructor(kind))
+        if (!is_constructor(kind)) {
+            /* (resolved, not called: what the operator returns is
+               completed when the implicit one is defined,
+               [temp.inst]/2) */
+            DecltypeOperand uncalled(context);
             return ExpressionRules(context).class_assignment(
                 at,
                 new (context)
                     DeclaredValue(at, Type::of_class(inner).qualified(cv),
                                   ValueCategory::Lvalue),
                 argument, false, base_of);
+        }
         InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
                                  .written = {},
                                  .place = at,
@@ -336,6 +342,11 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
     if (of.is_dynamic())
         found.trivial = false;
     if (of.has_virtual_bases())
+        found.constexpr_ = false;
+    /* [class.copy.assign]/10: constexpr if "X is a literal type" (not said
+       since C++23) */
+    if (!constructor && !is_literal(Type::of_class(of)) &&
+        !context.has(LanguageFeature::ConstexprWithoutConstantResult))
         found.constexpr_ = false;
     if (because)
         *because = first;
@@ -933,10 +944,8 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
             what = spelled(*kind);
             Function::Defaulted found =
                 defaulted_copy(c, *kind, source_qualifiers(*f));
-            /* [class.copy.assign]/10: constexpr if "X is a literal type" */
-            bool literal = f->is_constructor() || is_literal(Type::of_class(c));
-            constant = (found.constexpr_ && literal) || found.refused ||
-                       found.defined_deleted;
+            constant =
+                found.constexpr_ || found.refused || found.defined_deleted;
         } else if (f->is_constructor()) {
             constant = uninitialized_subobject(c, {}, true).has_value() ||
                        c.has_constexpr_default_constructor();

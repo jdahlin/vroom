@@ -19,6 +19,11 @@ namespace cplusplus::sema2
 Analysed<Statement>
 StatementRules::declaration_statement(syntax::SimpleDeclaration written)
 {
+    auto compared = comparison_statement(written);
+    if (!compared)
+        return compared.failure();
+    if (*compared)
+        return **compared;
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
     DeclarationRules declarations(context);
@@ -45,6 +50,10 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
             declared.append(*variable);
         else if (!type && (member.as_class() || member.as_enumeration()))
             type = member.index();
+        /* (as an alias-declaration's type, alias_statement) */
+        else if (auto aliased = member.as_type_alias();
+                 aliased && block.is_templated() && aliased->is_dependent())
+            context.saved_checks.append({.type = *aliased, .default_of = {}});
     }
     /* (each specialization of a template declares its own) */
     bool functions = context.block_functions.size() != functions_before;

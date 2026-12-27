@@ -34,9 +34,6 @@ outlives.rs:17:16: error: lifetime may not live long enough
 outlives.rs:25:5: error: explicit lifetime required in the type of `y` [E0621]
    25 |     y
       |     ^
-outlives.rs:28:9: error: type annotations needed [E0282]
-   28 |     all.push(x);
-      |         ^
 outlives.rs:31:5: error: lifetime may not live long enough
    31 |     x
       |     ^

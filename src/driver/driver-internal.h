@@ -25,6 +25,7 @@
 #include "common/digest.h"
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
+#include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
 
 /* functions one file defines and another calls (external: each file compiles alone) */
@@ -101,17 +102,21 @@ struct Job {
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
-    const char *sysroot;       /* --sysroot= */
+    const char *sysroot;       /* --sysroot=, -isysroot */
     const char *rust_option;   /* the last -C or -Z option */
     int rust_edition;          /* --edition=, or 0 */
     int rust_library;          /* --crate-type=lib */
+    int rust_macros;           /* --crate-type=proc-macro */
     int rust_test;             /* --test */
     int rust_panic_aborts;     /* -Cpanic=abort */
     int rust_overflow_checks;  /* -Coverflow-checks=: 1 on, 2 off; 0: by -O */
     int rust_debug_assertions; /* -Cdebug-assertions=, likewise */
     int rust_contract_checks;  /* -Zcontract-checks=: 1 on */
+    int rust_ub_checks;        /* -Zub-checks=: 1 on, 2 off; 0: as assertions */
+    int rust_debug_format;     /* -Zfmt-debug=: a rust::DebugFormat */
     common::Buffer rust_externals;     /* CompileOptions::externals */
     common::Buffer rust_configuration; /* --cfg, each with its NUL */
+    common::Buffer rust_levels;        /* --deny and its like, as those */
     common::Buffer rust_attributes;    /* -Zcrate-attr=, as those */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
@@ -125,7 +130,7 @@ struct Job {
     bool target_without_code; /* ... and vcc generates no code for it */
     InputWords *input_words;  /* filled when the inputs are counted */
     char sysroot_directories
-        [4]
+        [5]
         [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
@@ -152,6 +157,7 @@ struct Job {
     X86Features x64_features, x64_features_disabled, x64_features_raw,
         x64_features_forced_on, x64_features_forced_off;
     const char *x64_cpu;
+    x64::Tuning x64_tuning;
     int no_sse, no_sse2,
         no_mmx; /* x86-64: -mno-sse, -mno-sse2, -mno-mmx (last one wins) */
     uint64_t disabled_builtins[cc::CcDisabledBuiltinWords];
@@ -243,10 +249,11 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
 VPRIV void searchpath_alloc(driver::Job *job, int argc,
                             const driver::Environment *env);
 VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env);
+/* the macOS SDK: NAMED (-isysroot, --sysroot), else SDKROOT, else the installed
+   one of the command line tools or of Xcode */
+VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env);
 /* predef.c */
 VPRIV void predef_build(driver::Job *job);
-VPRIV const char *const *predef_darwin_system_directories(size_t *n);
-VPRIV const char *const *predef_darwin_framework_directories(size_t *n);
 /* target-a64.c, target-x64.c */
 VPRIV int target_lse_detect(const char *v, bool cpu);
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv);

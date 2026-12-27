@@ -28,6 +28,7 @@ static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
                                     bool defines);
 static Type earlier_bound(Context &context, SyntaxElement id, Type type,
                           bool constexpr_);
+static bool bound_at_instantiation(Context &context, SyntaxElement id);
 static bool same_declared_type(Context &context, Type earlier, Type later);
 static Analysed<Expression> initial_value(InitializationRules &initialization,
                                           Type type,
@@ -728,9 +729,9 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
         return context.not_yet(id, "ext:clang_address_space",
                                "an object of a class with constructors in an "
                                "address space");
-    bool bound_to_come = object.initializer &&
-                         type.is_array_of_unknown_bound() &&
-                         type.element_type().is_complete();
+    bool bound_to_come =
+        (object.initializer || bound_at_instantiation(context, id)) &&
+        type.is_array_of_unknown_bound() && type.element_type().is_complete();
     /* ([impl.clang]: of void in a declaration too, which no definition can
        complete) */
     if ((object.defines || type.is_void()) && !type.is_complete() &&
@@ -1166,6 +1167,19 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
     if (analysed)
         return initialization.copy_initialize(type, *analysed);
     return initialization.initialize(type, initializer);
+}
+
+/* [dcl.array]/8: whether the array of unknown bound `id` declares again is a
+   template's static data member whose initializer in the class is
+   dependent: its bound is each instantiation's */
+static bool bound_at_instantiation(Context &context, SyntaxElement id)
+{
+    auto previous = context.scope().find(context.name(id));
+    if (!previous)
+        return false;
+    auto earlier = previous->as_variable();
+    return earlier && earlier->type().is_array_of_unknown_bound() &&
+           earlier->initializer();
 }
 
 /* [dcl.array]/3: `type`, a namespace-scope array, or the earlier

@@ -107,7 +107,16 @@ From building and running them, and from the review of that change; each was tri
   a copy from a volatile object is accepted.  Clang does neither.
 - [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
+- [ ] **C++ mangling: a designated initializer in a signature** (`decltype(init<T>(t, Y{.x = 1}))`) is written as
+  `tl1YLi1EE`, clang's `tl1Ydi1xLi1EEE`: the Aggregate keeps its values, not the designators.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
+- [ ] **C++ mangling: a prvalue of the class itself in a list, in a signature**: `D{D(d)}` is written `tl1Dfp0_E`,
+  clang's `tl1DcvS1_fp0_EE`, and `Y{{D()}}` `tl1Ycv1D_EE`, clang's `tl1Yilcv1D_EEE`: no node is made for the list.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
 - [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.
+- [ ] **C++ mangling: `A::template v<T>` in the signature of a member template, `A` its class's parameter**, is
+  `sr1n2RPIlEE2v...` with the class `A` is, clang's `srS2_2v...` (the substitution of the parameter's argument).
+  *Validate:* `src/test/cxx/mangle`.
 - [ ] **C++: `[=] { return s.m; }` of a constexpr class object in a template captures `s`** (4 bytes, clang 1).
 - [ ] **`&&label` in a function without a computed goto is the address of a trap after the function**: base's
   `StackTraceTest.TraceStackFramePointers` compares it with a return address.  VIR has no marker for the place.
@@ -179,8 +188,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-46 [P] Objects with very many sections**: from 65,280 sections the ELF writer's count wraps and the object is
   wrong, exit status 0 (`platform/linux/elf.cpp`); the PE linker refuses our own objects above 32,767.  Group headers (ELF)
   and COMDAT lookup (PE) are quadratic: 40,000 groups take 1.78 s, clang 0.14 s.
-- [ ] **R24-47 [P] Mach-O writer**: a branch to a weak symbol in the same section is patched without a relocation, so a strong
-  definition elsewhere is ignored; absolute symbols are dropped (`platform/darwin/macho.cpp`).
 - [ ] **R24-48 vbuild: a command that fails after writing its output counts as done in the next build**
   (`bin/vbuild/build.cpp`); ninja runs it again.  vbuild has no registered test.
 - [ ] **R24-51 port/**: `fault.cpp` replaces `reserve.cpp`'s SIGSEGV handler without calling it (`vtest --record`), so a crash can
@@ -460,9 +467,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-192 [P] Closure types in a function template's default arguments are local.**  Two in template arguments there,
   `int a = cnt<decltype([](T *) {})>()`, are `$_0` and `$_1`, weak `UlPiE_` and `UlPiE0_` in clang, so two files do not share
   what they instantiate.  *Validate:* `src/test/cxx/mangle`.
-- [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
-  `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
-  unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
 - [ ] **R24-174 Names that are not clang's**, found by comparing every program of `cxx/run` with clang's symbols, on Linux
   too: a pack expansion's (`ps` missing: `...EEfpTscT_fp_E`, clang `...EpsfpTscT_fp_E`; `4ListIJDplEE` for
   `makeIJciEE`), an inherited constructor template with constraints (`S1_`, clang `S0_`), a constrained placeholder's return
@@ -659,6 +663,9 @@ by its effect, whoever found it and however sure it is.
   implemented yet") is fixed by 5c4f7abf33 (`src/test/cxx/run/enumeration-operator-declared-after-template.cpp`); the Stockfish
   sources were not rechecked since.  The Stockfish port still uses `-stdlib=libc++` (`packages/ports/stockfish/portfile.cmake`).
   *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `vtest --tests -R packages.stockfish`.
+- [ ] **T-vlink-strip-all vlink's `-s` keeps the globals' `.symtab`.**  `-s`/`--strip-all` (b2 links its own
+  engine with it, `packages/ports/boost-tests`) drops the debug sections and the local symbols; lld drops
+  `.symtab` and `.strtab` whole.  *Validate:* a `vlink-opts` case, the loaded image and the section list as lld's.
 - [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
   (1) `--failed` keeps earlier failures only when it selects them: a filtered
   run without it drops the others from `build/vtest-failed` (collect.cpp
@@ -709,12 +716,12 @@ by its effect, whoever found it and however sure it is.
   left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
   checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
-  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
-  `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
+  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Every suite passes at
+  `-O2` (2026-12-27), clang's own tests (`sema2`, `cxx-mangle`) too; what does not
+  apply says `skip when=os:darwin` in its source, and `NAME.darwin.expect` is what clang prints there.  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
-  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  The Mac failures this list named say `xfail when=os:darwin` in
-  their sources (two suites that compare against Linux output are xfail on that host as a whole: `darwin_gap`).
-  Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`), `NAME.darwin.expect`.
+  (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Two suites that compare against Linux output are xfail on that host as a whole (`darwin_gap`).
+  Not ported: the asan and tsan macos entries (still `src/scripts/vcc-ctests.py`).
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
@@ -857,15 +864,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `pp_close`, so the set never returns to its pool (and the signature buffer
   leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
   *Validate:* failing allocations: the pool's size stays flat.
-- [ ] **T-darwin-cxx-eh C++ `catch` is left out for arm64-apple-macos.**  A handler compiles without an error and
-  is not in the output: no landing pad, no personality, no `__cxa_*` call, so an exception passes `caught` by:
-  ```
-  void may_throw();
-  int caught(int a) { try { may_throw(); } catch (int e) { return e; } return a; }
-  ```
-  `v++ --target=arm64-apple-macos -std=c++20 -O0 -S`; aarch64-linux-gnu has them.  A destructor's cleanup on the
-  exceptional path is missing too.  Until Darwin has exception tables, such a function has to be refused.
-  Validate: that refusal, or the program run on macOS.
 
 - **`_Atomic` arguments clang passes by accident of its lowering** (review of #1690): C, `ms_abi`: a whole `_Atomic` record is
   spread over one position per member in clang (`_Atomic(struct { int a, b; })` takes `rcx` and `rdx`, the next argument is in
@@ -998,8 +996,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   record and callee-saved registers), `-c` goes through the text and the
   assembler's `.eh_frame` (as `-g`).  *Validated:* `vtest cfi`
   1393/1393: one FDE per function covering it, `.text` unchanged, every
-  frame function's last row CFA=W29+16 with W29/W30 saved.  Left: Darwin
-  (`__eh_frame` or `__LD,__compact_unwind` in the Mach-O writer), the
+  frame function's last row CFA=W29+16 with W29/W30 saved.  Darwin: `vtest
+  cxx-target` `macho-unwind`.  Left: the
   direct object path (-c with unwind tables goes through the text), an
   unwinder run (T3 `unwind.c`: no unwinder in the freestanding qemu runtime).
   *Validate:* T6 (`.eh_frame` present, `llvm-dwarfdump --eh-frame` valid
@@ -1085,6 +1083,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
+- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: 256-bit vectors, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
+  Validated by: that document's kernels timed again, and an `asm-shape` test for each.
+- [ ] **arm64: the largest and smallest of an array stay scalar**: if-conversion leaves a maximum kept in a
+  loop parameter a branch there (TSVC s314, s316), so the vectorizer never sees its select; `smax`,
+  `umin` and their kind, once a loop is known to go on lanes.  Validated by `largest` and `smallest` of
+  `src/test/cxx/run/vectorized-reductions.cpp` in `-fvir-vectorize-report`.
 - [ ] **Strided accesses are vectorized a lane at a time**: `a[2 * i + 1] = a[2 * i] + 1` is
   1.5 times faster with clang, which loads whole vectors and shuffles; ours has a load and an
   insert for each lane, so `strided_lanes_pay` (`vir/pass/vectorize.cpp`) leaves the loop scalar.
@@ -1389,25 +1393,32 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (`--gc-sections` is done as lld's MarkLive: `src/ld/section-gc.cpp`.)
   *Validate:* T8.
 - [ ] **`vlink -r`** output differs from lld's.
-- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`), `.eh_frame` to
-  `__TEXT,__const`, no compact unwind, no `MH_SUBSECTIONS_VIA_SYMBOLS`,
-  `LC_BUILD_VERSION` fixed at 11.0 (`src/platform/darwin/macho.cpp:885`).
-  Without the flag ld64 cannot replace a weak definition of vcc's by a
-  strong one ("duplicate symbol").
+- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`),
+  `LC_BUILD_VERSION` fixed at 11.0.
   *Validate:* T3 (`ld64 -dead_strip` removes an unused function;
   `dwarfdump` / lldb line lookup; `-mmacosx-version-min=14.0` in
   `otool -l`); `vtest abi` for `pragma_weak` on the host (its xfail goes).
 
 ### Driver (`driver/`)
-- [ ] **No macOS link driver, no crt/sysroot discovery there** (`src/driver/`
-  has `link-linux.cpp` and `link-mingw.cpp` only; Linux finds crt and sysroot).
-  *Validate:* T11 `vcc hello.c -o hello` on aarch64 Linux (qemu-user) and
-  macOS; then an autoconf project (e.g. GNU hello) and a CMake project
-  configure and build with `CC=vcc`, tests pass.
+- [ ] **Real projects by the link drivers**: `v++ x.cpp -o x` works on Linux,
+  macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
+  *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
+  with `CC=v++`, tests pass, on aarch64 Linux and macOS.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
   `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
-- [ ] **Missing**: `-save-temps`.  (`-print-*`, `-v`, `-###`, `-shared`,
+- [ ] **C++ `__builtin_flt_rounds` reads the x87 control word with `-mno-80387` or `-mgeneral-regs-only`**
+  (`Lowering::rounding_mode`), where clang's and the C front end's is 1: the lowering has no question about a target
+  feature.  *Validate:* an `asm-shape` test with `-mgeneral-regs-only`.
+- [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
+  clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
+  takes the first for supported).  *Validate:* T11 rows, exit status 1.
+- [ ] **`-Xclang -verify` is ignored**: LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+  `sal/qa/rtl/strings/compile-oustring.cxx`) are left out of `packages/ports/libreoffice` for it; v++ reports the
+  errors their `expected-error` comments name, on those lines.  *Validate:* the port with them in.
+- [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
+  `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
+  asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,
   `-l`/`-L` and `-Wl,` are in `src/driver/link-linux.cpp` and `cmdline.cpp`.)
   *Validate:* T11 rows.
 
@@ -1712,17 +1723,28 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
 - MSVC run harness: a separate test should exit a worker thread to check
   thread-exit destruction.  Validate: the runner's msvc job.
-## macOS self-host build and run (off in src/ci-tests.cmake)
-`macos.self-host` and `macos.self-host-run` built vcc with vcc and linked it by
-vld, the Mach-O linker (the vccd server they once went through is gone).  Linked by ld64 instead (clang), v++'s objects
-fail twice: a weak reference to `_ZTH…` (the initialization function of an
-extern thread_local) is undefined, and `vir::opcode_table` (an
-`inline constexpr` std::array, `include/vir/opcode-table.h`) is a duplicate
-symbol between virtest.cpp.o and codegen/gen/function-builder.cpp.o, so one
-of the two is not weak.  `-c` of a small inline constexpr variable is weak
-external as it should be, so the cause is in how that table is reached.
-Needs a macOS machine.  *Validate:* re-enable the two steps in
-src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
+## macOS, what is left (arm64-apple-macos)
+- [ ] **T-darwin-debugger -g is checked by reading it, not by running a
+  debugger**: `dwarfdump --verify`, and lldb's line breakpoints, types and
+  static variables without a process.  Validate: `vtest debug-values`' stops
+  and values from lldb, on a Mac with Developer Mode on.
+- [ ] **T-darwin-link-relocatable `vlink -r` is an error for Mach-O.**
+  Validate: `vtest rust-depfile` with `-r`.
+- [ ] **T-darwin-dead-strip vlink accepts `-dead_strip` and removes nothing**
+  for Mach-O; a weak definition that another object's replaces stays in the
+  image too.  Validate: the size of `v++` against ld64's.
+- [ ] **T-darwin-ifunc `ifunc` is an error on Mach-O** (clang makes a
+  `.symbol_resolver`).  Validate: `inline/gcc.dg-ipa-ipa-pta-19` loses its skip.
+- [ ] **T-darwin-cfstring `__builtin___CFStringMakeConstantString`** (`CFSTR`)
+  is not implemented.  Validate: a CoreFoundation program that prints one.
+- [ ] **T-darwin-simd `<simd/simd.h>` in C** fails at `simd/vector_make.h`
+  ("expression is not assignable").  Validate: the header alone, `-fsyntax-only`.
+- [ ] **T-darwin-vtest-program `--program` and the machine state of a fault** are
+  the ELF loader's (`bin/vtest/vtest.cpp`), not `macho-run.cpp`'s.  Validate:
+  the three cases `s1-acceptance` drops on macOS.
+- [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
+  `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
+  Validate: that test with the self-hosted `vtest`.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 
@@ -1925,6 +1947,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
   refusing them (`src/test/vas-obj`).
 
+## Rust in CI (2026-12-27)
+
+- What needs the library of 1.97 does not run in CI, which does not fetch it: unwinding (`unwind`, `coroutine-unwinds`,
+  `clone-unwinds`), the coroutines of `coroutine-frames` and `rust-macros` (`src/tests.cmake` registers them where
+  `work/rust-src/rust-src-1.97.0` exists).  Frames without the library are `coroutine-jumps` and `src/test/vir/coroutine`.
+  *Validate:* the image of `.github/ci/Dockerfile` has the library, and `rust-run` takes it.
+- `become` with arguments in memory, or on the stack, is refused but for x86-64 System V (`src/test/rust/run/tail-calls.rs`).
+
+- On a Windows host no program of procedural macros is started (`port::process_start_connected` of
+  `src/include/host-windows/host/process.h` always fails), so `rust-depfile` drops `no-macros` and `broken-list` there.
+  *Validate:* the two cases in `src/bin/vtest/suite-rust.cpp` without their `#ifdef`.
+
 ## Left of sections on the first C++ analysis (2026-12-25)
 
 - `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
@@ -1932,3 +1966,17 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   output equals a reference's: build a base from the merge-base there once the macOS job's
   checkout has history (`vbench.py mkbase` is gone).
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
+
+## C++: names in a template argument of an unevaluated operand (2026-12-27, Boost)
+`sizeof(I<&f<int>>)` with `template <void (*)()> struct I` and an `f` with the attribute `used` defines and emits `f<int>` in clang and GCC:
+the template-argument is a constant expression of its own ([expr.context]/1), not part of the unevaluated operand.  sema2 leaves it undefined,
+and `requires (&f<T> != nullptr)` defines one that clang does not.  Validated by: a `cxx-run` test whose `.symbols` are clang's.
+
+## vnm, vobjcopy, vlink -r: objects of more than 65279 sections (2026-12-27, Boost)
+`v++` writes them (SHN_XINDEX, SHT_SYMTAB_SHNDX) and `vlink` links them; these three refuse them with a message.  Validated by: `vnm` of
+`cxx/run/object-of-many-sections.cpp`'s object prints what `nm` does, and `vobjcopy`'s and `vlink -r`'s output links and runs.
+
+## C++: a member template only a partial specialization has (2026-12-27, review of #1749)
+With `template <class T> struct R { static constexpr int value = 3; }; template <class T> struct R<T *> { template <int I> static constexpr int
+value = I; };`, `K<R<int *>::value<7>>` is a syntax error: the parser finds an explicit specialization by its arguments, but matches none with a
+partial one's and takes the primary's `value`.  Validated by: that line in `cxx/run/temp.names-member-template-of-specialization.cpp`.

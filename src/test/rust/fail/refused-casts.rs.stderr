@@ -1,0 +1,21 @@
+refused-casts.rs:9:21: error: casting `&Choice` as `u8` is invalid [E0606]
+    9 |     let _ = &choice as u8;
+      |                     ^
+refused-casts.rs:10:20: error: casting `Choice` as `*const u8` is invalid [E0606]
+   10 |     let _ = choice as *const u8;
+      |                    ^
+refused-casts.rs:11:19: error: casting `&u32` as `f32` is invalid [E0606]
+   11 |     let _ = &1u32 as f32;
+      |                   ^
+refused-casts.rs:12:31: error: cannot cast thin pointer `*const u8` to wide pointer `*const [u8]` [E0607]
+   12 |     let _ = &1u8 as *const u8 as *const [u8];
+      |                               ^
+refused-casts.rs:13:16: error: non-primitive cast: `()` as `u8` [E0605]
+   13 |     let _ = () as u8;
+      |                ^
+refused-casts.rs:14:17: error: casting `f64` as `*const u8` is invalid [E0606]
+   14 |     let _ = 1.0 as *const u8;
+      |                 ^
+refused-casts.rs:15:18: error: only `u8` can be cast as `char`, not `u32` [E0604]
+   15 |     let _ = 1u32 as char;
+      |                  ^

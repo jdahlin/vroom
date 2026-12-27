@@ -77,8 +77,9 @@ struct MacroNode {
 struct MacroRule {
     /* `(...) =>`, `attr(...) (...) =>`, whose matcher begins with the first
        parentheses, or `derive() (...) =>` */
-    enum class Use : uint8_t { Call, Attribute, Derive };
+    using Use = MacroUse;
     Use use = Use::Call;
+    Location at;
     List<MacroNode> matcher, body;
     uint32_t variables = 0;
 };
@@ -96,6 +97,15 @@ struct MacroRules {
     bool is_exported = false;
     bool is_item = false; /* `macro name`, and no macro_rules! */
     uint32_t inside = 0;  /* Unit::nestings */
+    /* a procedural one's, which has no rules: its number there; the names of
+       the attributes that a derive's item may have */
+    MacroProgram *program = nullptr;
+    uint32_t number = 0;
+    MacroUse use = MacroUse::Call;
+    List<Name> helpers;
+    bool is_quote = false; /* proc_macro's (quote.cpp) */
+    /* no macro, but the attribute that an #[eii] made */
+    Implementable *implementable = nullptr;
 };
 
 /* #[macro_use] extern crate: the macros that the crate exports are known by
@@ -130,6 +140,11 @@ Name word_of(Unit &unit, const Token &token);
 /* whether a matcher's token is the call's */
 bool same_token(const Unit &unit, const Token &a, const Token &b);
 /* tokens as stringify! writes them */
+/* whether nothing is between a token and the one that follows it */
+bool touches(const Token &a, const Token &b);
+std::string_view comment_text(const Unit &unit, const Token &t);
+void append_escaped(std::string_view text, OwnedArray<char> &out);
+Token as_attribute(Unit &unit, const Token &t);
 void append_text(const Unit &unit, const Token *tokens, uint32_t count,
                  OwnedArray<uint8_t> &out);
 /* the fragment called so; false: there is none */

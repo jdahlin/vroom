@@ -13,6 +13,7 @@
  *   .Lname                                   Lname (Mach-O's assembler-local)
  */
 #include "../../../codegen/codegen-internal.h"
+#include <algorithm>
 namespace codegen
 {
 
@@ -125,6 +126,15 @@ static void a64_darwin_section_translate(common::Buffer *o, const char *p,
     } else if (a64_darwin_text_starts_with(p, e, ".init_array")) {
         common::vtext_string_append(
             o, "\t.section\t__DATA,__mod_init_func,mod_init_funcs\n");
+    } else if (a64_darwin_text_starts_with(p, e, ".debug_")) {
+        const char *q = static_cast<const char *>(
+            memchr(p, ',', static_cast<size_t>(e - p)));
+        if (!q)
+            q = e;
+        common::vtext_string_append(o, "\t.section\t__DWARF,__");
+        common::vtext_append(
+            o, p + 1, std::min(static_cast<size_t>(q - p - 1), size_t{14}));
+        common::vtext_string_append(o, ",regular,debug\n");
     } else if (a64_darwin_text_starts_with(p, e, ".fini_array")) {
         common::vtext_string_append(
             o, "\t.section\t__DATA,__mod_term_func,mod_term_funcs\n");
@@ -250,5 +260,71 @@ VPRIV void a64_darwin_text_translate(common::Buffer *o, const char *t,
     next:
         p = le + 1;
     }
+}
+/* [ext:gnu_attributes] a unit's constructors and destructors: Mach-O's
+   __mod_init_func has no priorities, so its entries are sorted here, a smaller
+   priority first and those without one last.  A destructor is registered at the
+   start by __cxa_atexit, as clang does: a program's exit runs them from the
+   last to the first */
+VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
+                                         const CodegenUnit &unit)
+{
+    struct Entry {
+        uint32_t priority;
+        bool registers; /* a destructor */
+        uint32_t function;
+    };
+    constexpr uint32_t no_priority = 65535;
+    common::vector<Entry> entries;
+    for (const CodegenChunk &chunk : unit.chunks_range()) {
+        auto function = static_cast<uint32_t>(chunk.key >> 1);
+        if ((chunk.key & 1) || chunk.key >= uint64_t{1} << 62 ||
+            function >= codegen_symbol_count(c))
+            continue;
+        const Attrs *a = codegen_symbol_attributes(c, function);
+        uint32_t priority = no_priority;
+        if (a->prio)
+            priority = a->prio;
+        for (bool registers : {false, true})
+            if ((!registers && a->constructor) || (registers && a->destructor))
+                entries.push_back({.priority = priority,
+                                   .registers = registers,
+                                   .function = function});
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const Entry &x, const Entry &y) {
+                  if (x.priority != y.priority)
+                      return x.priority < y.priority;
+                  if (x.registers != y.registers)
+                      return y.registers;
+                  return x.function < y.function;
+              });
+    for (const Entry &entry : entries) {
+        if (!entry.registers)
+            continue;
+        common::buffer_format_append(
+            b, "\t.text\n\t.p2align\t2\n___vcc_register_%u:\n", entry.function);
+        common::vtext_string_append(b, "\tadrp\tx0, ");
+        codegen_symbol_name_append(c, b, entry.function);
+        common::vtext_string_append(b, "\n\tadd\tx0, x0, :lo12:");
+        codegen_symbol_name_append(c, b, entry.function);
+        common::vtext_string_append(b, "\n\tmov\tx1, #0\n"
+                                       "\tadrp\tx2, ___dso_handle\n"
+                                       "\tadd\tx2, x2, :lo12:___dso_handle\n"
+                                       "\tb\t___cxa_atexit\n");
+    }
+    if (!entries.empty())
+        common::vtext_string_append(
+            b, "\t.section\t.init_array,\"aw\",@init_array\n\t.p2align\t3\n");
+    for (const Entry &entry : entries) {
+        common::vtext_string_append(b, "\t.xword\t");
+        if (entry.registers)
+            common::buffer_format_append(b, "___vcc_register_%u",
+                                         entry.function);
+        else
+            codegen_symbol_name_append(c, b, entry.function);
+        common::vtext_char_append(b, '\n');
+    }
+    entries.release();
 }
 } // namespace codegen

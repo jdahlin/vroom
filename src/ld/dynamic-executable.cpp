@@ -395,6 +395,9 @@ VPRIV bool symbol_is_preemptible(ld::Context *ctx, const ld::GlobalSymbol *s)
         return false;
     if (s->state == ld::LdSymbolStateUndefined)
         return true;
+    /* (-Bsymbolic-functions: lld's isFunc, no ifunc) */
+    if (ctx->options.bsymbolic_functions && s->type == ld::SttFunc)
+        return false;
     return s->state == ld::LdSymbolStateObject && !s->demoted &&
            s->version != 0 && !ctx->options.bsymbolic;
 }

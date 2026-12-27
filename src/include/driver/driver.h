@@ -49,6 +49,10 @@ bool link_is_source(const char *a);
 bool linux_link_wanted(int argc, char **argv);
 int linux_link_run(int argc, char **argv, const driver::Environment *env,
                    driver::LinkerFunction *link, void *ctx);
+/* arm64 macOS likewise, on ld64's line (driver/link-darwin.cpp) */
+bool darwin_link_wanted(int argc, char **argv);
+int darwin_link_run(int argc, char **argv, const driver::Environment *env,
+                    driver::LinkerFunction *link, void *ctx);
 int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                    driver::LinkerFunction *link, void *ctx);
 /* token-by-token comparison of ours[0..on) with the file refpath (0: same) */

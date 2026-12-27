@@ -1,0 +1,37 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; EQUIV: @f 1 0 ; @f 0 0 ; @f 7 0
+; a choice between two constants, compared: the choice's condition or its opposite, and the
+; constant when both compare alike (Misc/whetstone's conditional jumps)
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.ne v0, 1
+  v3:i32 = select v2, 3, 2
+  v4:i32 = icmp.sle v3, 2
+  v5:i32 = icmp.slt v4, 1
+  v6:i32 = icmp.sgt v3, 1
+  v7:i32 = shl v6, 4
+  v8:i32 = or v5, v7
+  v9:i64 = ext.4u v8
+  ret v9
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.ne v0, 1
+  v3:i32 = or v2, 16
+  v4:i64 = ext.4u v3
+  ret v4
+}
+; pass simplify @f: changed, 6 instructions

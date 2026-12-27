@@ -1,0 +1,10 @@
+extension_keyword_silences.c:6:37: warning: zero size arrays are an extension [-Wzero-length-array]
+    6 | struct warned { int count; int rest[0]; };
+      |                                     ^
+extension_keyword_silences.c:11:14: warning: zero size arrays are an extension [-Wzero-length-array]
+   11 |     int also[0];
+      |              ^
+extension_keyword_silences.c:13:16: warning: use of GNU statement expression extension [-Wgnu-statement-expression]
+   13 |     int two = ({ 2; });
+      |                ^
+3 warnings generated.

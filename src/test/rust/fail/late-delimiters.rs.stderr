@@ -1,0 +1,3 @@
+late-delimiters.rs:8:1: error: unexpected closing delimiter: `}`
+    8 | }
+      | ^

@@ -170,9 +170,11 @@ class SpecialMemberRules
     Optional<Function> inherited_constructor(Class c, Function constructor,
                                              Location at);
     /* ... the specializations for `arguments` of the constructor templates
-       `c` inherits, through every class between */
+       `c` inherits, through every class between (`converting`: of those that
+       are not explicit) */
     Checked inherited_specializations(Class c,
                                       const ScratchFrame<Expression> &arguments,
+                                      bool converting,
                                       OwnedArray<Function> &out);
     /* `f` is one of those (found again by each call that needs it) */
     static bool is_inherited_specialization(Function f);

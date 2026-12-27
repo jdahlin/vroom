@@ -14,6 +14,6 @@ struct D(impl A<u8>);
 struct E<T = impl A<u8>>(T);
 const G: impl Copy = 1;
 impl A<impl Copy> for D {}
-extern "C" { fn h(x: impl Copy); }
+unsafe extern "C" { fn h(x: impl Copy); }
 fn i() -> impl Fn() -> S<impl Copy> { || S(1) }
 fn main() {}

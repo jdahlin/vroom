@@ -1,0 +1,7 @@
+_ZN14implementation1fILb0EEEiNS_3TagE weak comdat
+_ZN14implementation1gINS_3TagEEEiT_ weak comdat
+_ZN5CallsIN14implementation3TagEE11specializedEv weak comdat
+_ZN5CallsIN14implementation3TagEE5plainEv weak comdat
+_ZN5outer1fEi global
+_ZN5outer1gEz global
+main global

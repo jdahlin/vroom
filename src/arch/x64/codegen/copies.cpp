@@ -50,6 +50,7 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpBsf:
     case X64OpBsr:
     case X64OpPopcnt:
+    case X64OpBlsr:
     case X64OpBswap:
         return 1u << 1;
     case X64OpExt: /* (a high byte register, %ah..%bh, has no other name) */
@@ -375,10 +376,12 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                 return false;
             if (reader->registers[2] == r) {
                 other = reader->registers[1];
-            } else if (reader->opcode == X64OpFadd ||
-                       reader->opcode == X64OpFmul) {
+            } else if (reader->registers[1] == r &&
+                       (reader->opcode == X64OpFadd ||
+                        reader->opcode == X64OpFmul)) {
                 other = reader->registers[2];
             } else {
+                /* (or r is only the result, which counts as read for its upper lanes) */
                 return false;
             }
             if (reader->registers[0] != r &&

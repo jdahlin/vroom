@@ -156,7 +156,7 @@ last unmarked one changed the function.
 | `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
-| `tail-recursion-again` | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
+| `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
@@ -182,7 +182,9 @@ last unmarked one changed the function.
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `group-invariants` | `-O1` | the terms of a sum, a product or a bitwise operation that a loop does not change are one value, which `hoist-loop-values` then computes once |
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
-| `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
+| `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
+| `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
+| `delete-loops-hoisted`, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
 | `hoist-loop-constants-again` | `-O1` | |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
@@ -217,7 +219,8 @@ last unmarked one changed the function.
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp`,
-SPEC-vir.md 15), the lowering (`arch/*/vir/`: block layout, loop rotation,
+SPEC-vir.md 15; a constant that both ways out of a branch make, and the moves
+for a loop's next round, go in front of the compare), the lowering (`arch/*/vir/`: block layout, loop rotation,
 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 ### The vectorizer (`-O2` and up)
@@ -226,7 +229,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   innermost loops of straight-line bodies with 4- and 8-byte elements at
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums, counted comparisons (`n += a[i] < b`) and ordered floating-point
+  sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
+  and, or, xor, the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the
   smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
@@ -287,6 +291,15 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   A nest with at most four of them in general registers has them made in front of all of it.
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
+
+### The CPU to tune for (x86-64)
+
+`-mtune=CPU`, else `-march=CPU`, picks a row of `include/arch/x64/tuning.h`; `native` is the host's
+CPU, and one without a row is `generic`.  It changes how fast the code is, never which instructions it may
+use.  A property there is one that differs between CPUs and was timed on the ones that have it: the
+registers a vector loop spreads an integer sum over (2, on Zen 5 4), the locked `or` in place of `mfence`, the
+`xor` in front of `bsf` and `blsr` (Zen 5).  `x & (x - 1)` is `blsr` wherever `-mbmi` allows it.
+Measurements and what is missing: `RESEARCH-x86-tuning.md`.
 
 ## Options for one optimization
 

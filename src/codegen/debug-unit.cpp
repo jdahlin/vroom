@@ -219,6 +219,16 @@ static uint32_t debug_abbreviation_declaration_find(DebugWriter *w,
 
 /* DWARF5 7.5.2: an entry is its abbreviation code (uleb128), then the values in the
    declaration's order, each encoded by its form (7.5.5) */
+/* TEXT, the start of a debug section or what subtracts it, for Mach-O: there an
+   offset in another section is a difference, which the assembler resolves; ELF
+   and COFF relocate against the label */
+static const char *debug_section_start(const cc::Unit *c, const char *text)
+{
+    if (CODEGEN_IS_DARWIN(c))
+        return text;
+    return "";
+}
+
 static void debug_die_write(DebugWriter *w, const DebugDie *d)
 {
     common::Buffer *b = w->b;
@@ -293,6 +303,12 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             common::buffer_format_append(b, "\t.%s\t", w->quad);
             codegen_symbol_name_append(w->c, b,
                                        static_cast<uint32_t>(a->number));
+            if (CODEGEN_IS_DARWIN(w->c)) {
+                /* (the address of its descriptor) */
+                common::buffer_format_append(b, "\n\t.byte\t%u\n",
+                                             dwarf::DW_OP_form_tls_address);
+                break;
+            }
             if (!CODEGEN_IS_WIN64(w->c))
                 common::vtext_string_append(b, "@DTPOFF");
             common::buffer_format_append(b, "\n\t.byte\t%u\n",
@@ -305,13 +321,15 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             break;
         case DebugFormRanges:
             common::buffer_format_append(
-                b, "\t.%s\t.Ldbg_il%llu\n", w->offset,
-                static_cast<unsigned long long>(a->number));
+                b, "\t.%s\t.Ldbg_il%llu%s\n", w->offset,
+                static_cast<unsigned long long>(a->number),
+                debug_section_start(w->c, "-.Lsection_ranges"));
             break;
         case DebugFormLocationList:
             common::buffer_format_append(
-                b, "\t.%s\t.Ldbg_ll%llu\n", w->offset,
-                static_cast<unsigned long long>(a->number));
+                b, "\t.%s\t.Ldbg_ll%llu%s\n", w->offset,
+                static_cast<unsigned long long>(a->number),
+                debug_section_start(w->c, "-.Lsection_loc"));
             break;
         case DebugFormRow: {
             auto function = static_cast<uint32_t>(a->number >> 32);
@@ -965,7 +983,7 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     }
 }
 
-/* DW_AT_location of s, of static or thread storage; none for a thread's on arm64, as clang
+/* DW_AT_location of s, of static or thread storage; none for a thread's on arm64 Linux, as clang
    DWARF5 4.1: DW_AT_location of static storage: DW_OP_addr, or a thread-local address (2.5.1) */
 static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 {
@@ -973,7 +991,7 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 
     if (!(SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagThread))
         debug_die_number(d, dwarf::DW_AT_location, DebugFormSymbol, s);
-    else if (CODEGEN_IS_X64(c))
+    else if (CODEGEN_IS_X64(c) || CODEGEN_IS_DARWIN(c))
         debug_die_number(d, dwarf::DW_AT_location, DebugFormThread, s);
 }
 
@@ -1509,12 +1527,14 @@ static void debug_loclists_write(const DebugWriter *w, common::Buffer *b,
     if (w->version >= 5)
         common::buffer_format_append(
             b,
-            "\t.section\t.debug_loclists,%s\n"
+            "\t.section\t.debug_loclists,%s\n%s"
             "\t.long\t.Ldbg_loclists_end-.Ldbg_loclists_start\n"
             ".Ldbg_loclists_start:\n\t.short\t5\n\t.byte\t8, 0\n\t.long\t0\n",
-            flags);
+            flags, debug_section_start(w->c, ".Lsection_loc:\n"));
     else
-        common::buffer_format_append(b, "\t.section\t.debug_loc,%s\n", flags);
+        common::buffer_format_append(
+            b, "\t.section\t.debug_loc,%s\n%s", flags,
+            debug_section_start(w->c, ".Lsection_loc:\n"));
     for (uint32_t i = 0; i < w->location_lists.size(); i++) {
         const DebugWriter::LocationList &l = w->location_lists[i];
 
@@ -1718,11 +1738,10 @@ VPRIV void codegen_debug_compile_unit_append(
     /* COFF: a function outside .text (-ffunction-sections' .text$NAME COMDATs, a section
 			   attribute) makes the unit's pc range DW_AT_ranges, one range per function, as clang
 			   (a debugger finds the unit of an address by its ranges); not below DWARF 3.  ELF: so
-			   does a function in a COMDAT group (C++ vague linkage) */
+			   does a function in a COMDAT group (C++ vague linkage); Mach-O: one with a section attribute */
     bool ranges = false;
 
-    for (uint32_t i = 0;
-         !CODEGEN_IS_DARWIN(c) && v >= 3 && i < chunk_count && !ranges; i++) {
+    for (uint32_t i = 0; v >= 3 && i < chunk_count && !ranges; i++) {
         auto s = static_cast<uint32_t>(chunks[i].key >> 1);
 
         if (!debug_chunk_is_function(c, &chunks[i]))
@@ -1730,6 +1749,8 @@ VPRIV void codegen_debug_compile_unit_append(
         if (w)
             ranges =
                 (o->sections & 1) || codegen_symbol_attributes(c, s)->section;
+        else if (CODEGEN_IS_DARWIN(c))
+            ranges = codegen_symbol_attributes(c, s)->section;
         else
             ranges =
                 SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagComdat;
@@ -1775,13 +1796,14 @@ VPRIV void codegen_debug_compile_unit_append(
         ".Ldbg_cu:\n\t.%s\t.Ldbg_cu_end-.Ldbg_cu_start\n.Ldbg_cu_"
         "start:\n\t.%s\t%d\n",
         word, half, v);
+    const char *abbreviations = debug_section_start(c, "-.Ldbg_abbrev");
     if (v >= 5)
-        common::buffer_format_append(tail,
-                                     "\t.byte\t%u, 8\n\t.%s\t.Ldbg_abbrev\n",
-                                     dwarf::DW_UT_compile, offset);
+        common::buffer_format_append(
+            tail, "\t.byte\t%u, 8\n\t.%s\t.Ldbg_abbrev%s\n",
+            dwarf::DW_UT_compile, offset, abbreviations);
     else
-        common::buffer_format_append(tail, "\t.%s\t.Ldbg_abbrev\n\t.byte\t8\n",
-                                     offset);
+        common::buffer_format_append(
+            tail, "\t.%s\t.Ldbg_abbrev%s\n\t.byte\t8\n", offset, abbreviations);
     /* DW_TAG_compile_unit's attributes in the abbreviation's order (3.1.1): DW_AT_producer,
        DW_AT_language (debuggers demangle by it), DW_AT_name, DW_AT_stmt_list, DW_AT_comp_dir,
        DW_AT_low_pc, then DW_AT_high_pc or DW_AT_ranges */
@@ -1800,7 +1822,8 @@ VPRIV void codegen_debug_compile_unit_append(
     }
     codegen_string_quote_append(tail, selected_6);
     common::buffer_format_append(
-        tail, "\n\t.%s\t.Lline_table_start0\n\t.asciz\t", offset);
+        tail, "\n\t.%s\t.Lline_table_start0%s\n\t.asciz\t", offset,
+        debug_section_start(c, "-.Lsection_line"));
     const char *selected_7 = nullptr;
     if (o->dbg_dir) {
         selected_7 = o->dbg_dir;
@@ -1809,9 +1832,17 @@ VPRIV void codegen_debug_compile_unit_append(
     }
     codegen_string_quote_append(tail, selected_7);
     if (ranges) {
-        common::buffer_format_append(tail, "\n\t.%s\t0\n\t.%s\t.Ldbg_ranges\n",
-                                     quad, offset);
-    } else if (v >= 4)
+        common::buffer_format_append(
+            tail, "\n\t.%s\t0\n\t.%s\t.Ldbg_ranges%s\n", quad, offset,
+            debug_section_start(c, "-.Lsection_ranges"));
+    } else if (v >= 4 && CODEGEN_IS_DARWIN(c))
+        /* (a constant by its name: the difference reaches over many atoms) */
+        common::buffer_format_append(
+            tail,
+            "\n\t.set\t.Ldbg_text_size, .Ldbg_text1-.Ldbg_text0\n"
+            "\t.%s\t.Ldbg_text0\n\t.%s\t.Ldbg_text_size\n",
+            quad, word);
+    else if (v >= 4)
         common::buffer_format_append(
             tail,
             "\n\t.%s\t.Ldbg_text0\n\t.%s\t.Ldbg_text1-."
@@ -1917,7 +1948,9 @@ VPRIV void codegen_debug_compile_unit_append(
             name = ".debug_rnglists";
         if (w)
             flags = "\"dr\"";
-        common::buffer_format_append(tail, "\t.section\t%s,%s\n", name, flags);
+        common::buffer_format_append(
+            tail, "\t.section\t%s,%s\n%s", name, flags,
+            debug_section_start(c, ".Lsection_ranges:\n"));
         if (v >= 5)
             common::vtext_string_append(
                 tail, "\t.long\t.Ldbg_rnglists_end-.Ldbg_rnglists_start\n"
@@ -1962,6 +1995,9 @@ VPRIV void codegen_debug_compile_unit_append(
     const char *selected_11 = nullptr;
     if (w) {
         selected_11 = "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n";
+    } else if (CODEGEN_IS_DARWIN(c)) {
+        selected_11 = "\t.section\t.debug_line,\"\",@progbits\n"
+                      ".Lsection_line:\n.Lline_table_start0:\n";
     } else {
         selected_11 = "\t.section\t.debug_line,\"\",@progbits\n.Lline_table_"
                       "start0:\n";

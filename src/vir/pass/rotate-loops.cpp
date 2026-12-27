@@ -232,6 +232,42 @@ bool rotation_find(LoopAccesses *loop, uint32_t h, Rotation *r)
 /* the header made once more */
 struct HeaderCopy : BlockCopy {
     bool goes_to_body = false; /* known */
+    /* the block in front of the copy, if one is: what it stored last is what the copy loads
+       (`*q = 0; while (!*q && j != 8)`) */
+    const vir::Block *in_front = nullptr;
+
+    /* the constant that `in`, renamed, is in the copy; 0: none that is known */
+    uint32_t constant_of(const vir::Insn &in, uint32_t at) const
+    {
+        const vir::Function *f = ed->f;
+        int64_t k = 0;
+
+        if (in.op == vir::Op::Trunc && in.type == vir::Type::I32 &&
+            vir::alias::integer_constant(f, in.a, &k))
+            return ed->insert(vir::Insn{.op = vir::Op::Iconst,
+                                        .type = vir::Type::I32,
+                                        .b = static_cast<uint32_t>(k)},
+                              at);
+        if (in.op != vir::Op::Load || !in_front)
+            return 0;
+        for (uint32_t v = in_front->first + in_front->insn_count;
+             v-- > in_front->first;) {
+            const vir::Insn &store = f->insns[v];
+
+            if (!vir::alias::may_write(store.op))
+                continue;
+            if (store.op != vir::Op::Store || store.a != in.a ||
+                f->insns[store.b].type != in.type ||
+                vir::alias::access_bytes(f, &store) !=
+                    vir::alias::access_bytes(f, &in) ||
+                vir::alias::access_bytes(f, &in) != vir::type_size(in.type) ||
+                !vir::alias::integer_constant(f, store.b, &k))
+                return 0;
+            return store.b;
+        }
+        return 0;
+    }
+
     /* the branch, or the way it always goes: a counter's first value against a constant (canon
        drops the edge's block with the other way) */
     vir::Insn decided(const vir::Insn &branch) const
@@ -240,6 +276,12 @@ struct HeaderCopy : BlockCopy {
         const vir::Insn &test = f->insns[branch.a];
         int64_t a = 0, b = 0;
 
+        if (vir::alias::integer_constant(f, branch.a, &a)) {
+            uint32_t to = branch.b;
+            if (!a)
+                to = branch.c;
+            return {.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
+        }
         if (test.op != vir::Op::Icmp ||
             !vir::alias::integer_constant(f, test.a, &a) ||
             !vir::alias::integer_constant(f, test.b, &b))
@@ -274,7 +316,9 @@ struct HeaderCopy : BlockCopy {
                         .op = vir::Op::Br, .type = vir::Type::Void, .a = body};
             }
             constant_to_the_right(&in);
-            value[v - old.first] = ed->insert(in, v);
+            value[v - old.first] = constant_of(in, v);
+            if (!value[v - old.first])
+                value[v - old.first] = ed->insert(in, v);
         }
     }
 
@@ -367,6 +411,7 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::Editor &ed,
     const vir::Block old = f->blocks[r.header], before = f->blocks[r.before];
     HeaderCopy first{{.ed = &ed, .old = old}}, last{{.ed = &ed, .old = old}};
     first.goes_to_body = r.first_runs;
+    first.in_front = &before;
     ValueList body_parameter, exit_parameter;
     const uint16_t cold =
         f->blocks[r.exit].flags & uint16_t{vir::VirBlockFlagCold};

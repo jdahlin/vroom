@@ -1,0 +1,9 @@
+float-ranges.rs:3:9: error: lower range bound must be less than or equal to upper [E0030]
+    3 |         2.0..=1.0 => {}
+      |         ^
+float-ranges.rs:4:9: error: lower range bound must be less than upper [E0579]
+    4 |         1.0..1.0 => {}
+      |         ^
+float-ranges.rs:11:18: error: a variable is not bound in all patterns [E0408]
+   11 |         Ok(a) | (Err(b) | Ok(b)) => {}
+      |                  ^

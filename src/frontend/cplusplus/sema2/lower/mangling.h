@@ -186,7 +186,8 @@ class Mangler
     /* (`alias`: the alias its innermost type is written by) */
     void unresolved_scope(Type qualifier, WrittenQualifier before,
                           WrittenAlias alias = {});
-    void written_members(Type qualifier, uint32_t count);
+    void written_members(Type qualifier, uint32_t count,
+                         uint32_t arguments = UINT32_MAX);
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels, bool injected = false);
     bool is_signature_class(Scope region, WrittenQualifier written) const;

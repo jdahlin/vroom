@@ -103,6 +103,75 @@ std::string_view Parser::named_text(std::string_view name, bool &is_there) const
     return {};
 }
 
+/* #[name = value]: a literal, or a macro that has one */
+bool Parser::check_value()
+{
+    if (!at(TokenKind::Equal))
+        return true;
+    uint32_t n = position + 1;
+    const bool is_group = tokens[n].kind == TokenKind::OpenGroup;
+    while (tokens[n].kind == TokenKind::OpenGroup)
+        n++;
+    const Token first = tokens[n];
+    switch (first.kind) {
+    case TokenKind::String:
+    case TokenKind::ByteString:
+    case TokenKind::Character:
+    case TokenKind::Integer:
+    case TokenKind::Float:
+    case TokenKind::True:
+    case TokenKind::False:
+        n++;
+        break;
+    case TokenKind::Identifier:
+    case TokenKind::PathSeparator:
+    case TokenKind::Crate:
+        while (tokens[n].kind == TokenKind::Identifier ||
+               tokens[n].kind == TokenKind::PathSeparator ||
+               tokens[n].kind == TokenKind::Crate)
+            n++;
+        if (tokens[n].kind == TokenKind::Not) {
+            name_in_passing(first.name);
+            n = closing(n + 1) + 1;
+            break;
+        }
+        [[fallthrough]];
+    default:
+        refuse(first.at, nullptr, "attribute value must be a literal");
+        return false;
+    }
+    if (!is_group || tokens[n].kind == TokenKind::CloseGroup)
+        return true;
+    refuse(first.at, nullptr, "attribute value must be a literal");
+    return false;
+}
+
+/* what #[crate_type], #[crate_name], #[link_name] and #[export_name] name */
+void Parser::check_text(std::string_view of, bool is_crates)
+{
+    if (!at(TokenKind::Equal) || ahead(1).kind != TokenKind::String)
+        return;
+    const Location where = ahead(1).at;
+    const std::string_view text = Unit::string_of(ahead(1));
+    if (is_crates && of == "crate_type" &&
+        !is_choice("bin lib rlib dylib cdylib staticlib proc-macro sdylib",
+                   text))
+        unit.lint(Lint::CrateTypes, where, "invalid `crate_type` value");
+    if (is_crates && of == "crate_name" && text.empty())
+        refuse(where, nullptr, "crate name must not be empty");
+    const bool is_link = of == "link_name";
+    if (!is_link && of != "export_name")
+        return;
+    if (text.contains('\0') && is_link)
+        refuse(where, "E0648", "link name may not contain null characters");
+    else if (text.contains('\0'))
+        refuse(where, "E0648", "`export_name` may not contain null characters");
+    else if (text.empty() && is_link)
+        refuse(where, "E0454", "link name must not be empty");
+    else if (text.empty())
+        refuse(where, nullptr, "`export_name` may not be empty");
+}
+
 /* #[link(...)], whose names are right */
 void Parser::check_link(Location where)
 {
@@ -127,6 +196,8 @@ void Parser::check_link(Location where)
                "`#[link]` attribute requires a `name = \"string\"` argument");
     else if (!has_module && name.empty())
         refuse(where, "E0454", "link name must not be empty");
+    else if (name.contains('\0'))
+        refuse(where, "E0648", "link name may not contain null characters");
     if (is_import && kind != "raw-dylib")
         refuse(where, nullptr,
                "import name type is only supported for link kind `raw-dylib`");
@@ -301,6 +372,8 @@ uint64_t Parser::represented_bytes(Location where, bool is_align)
                "invalid `repr(align)` attribute: `align` needs an argument");
         return 0;
     }
+    if (!check_literal())
+        return 0;
     const uint32_t end = closing(position);
     advance();
     const bool is_group = take(TokenKind::OpenGroup);
@@ -356,6 +429,9 @@ void Parser::represent(Attributes &given)
     hints.push_back({.kind = found->kind, .at = where});
     given.hints = unit.pool.list(hints);
     switch (found->kind) {
+    case ReprHint::Kind::Transparent:
+        r.is_transparent = true;
+        break;
     case ReprHint::Kind::C:
         r.is_c = true;
         break;
@@ -396,6 +472,50 @@ void Parser::represent(Attributes &given)
     skip_attribute_arguments();
 }
 
+/* at (: whether one token is in it, and not an expression, which no
+   attribute reads */
+bool Parser::check_literal()
+{
+    const TokenKind first = ahead(1).kind;
+    std::string_view what = "expression";
+    if (first == TokenKind::OpenGroup && closing(position + 1) > position + 3)
+        what = "`expr` metavariable";
+    else if (first != TokenKind::Minus)
+        return true;
+    refuse(ahead(1).at, nullptr,
+           unit.joined("expected a literal (`1u8`, `1.0f32`, `\"string\"`, "
+                       "etc.) here, found ",
+                       what, ""));
+    skip_tree();
+    return false;
+}
+
+/* #[rustc_align(16)]: 0 if it is not right */
+uint32_t Parser::alignment()
+{
+    if (!check_literal())
+        return 0;
+    expect(TokenKind::LeftParenthesis);
+    const bool is_group = take(TokenKind::OpenGroup);
+    const Token value = current;
+    advance();
+    if (is_group)
+        expect(TokenKind::CloseGroup);
+    expect(TokenKind::RightParenthesis);
+    constexpr uint64_t most = 1u << 29;
+    const auto bytes = static_cast<uint64_t>(value.value);
+    std::string_view why = "not a power of two";
+    if (value.kind != TokenKind::Integer || value.suffix)
+        why = "not an unsuffixed integer";
+    else if (std::has_single_bit(bytes) && bytes <= most)
+        return static_cast<uint32_t>(bytes);
+    else if (std::has_single_bit(bytes))
+        why = "larger than 2^29";
+    refuse(value.at, "E0589",
+           unit.joined("invalid alignment value: ", why, ""));
+    return 0;
+}
+
 /* of an item, which is a type if it is one of the three */
 void Parser::check_hints(const List<ReprHint> &hints, bool is_struct,
                          bool is_enum, bool is_union)
@@ -404,6 +524,16 @@ void Parser::check_hints(const List<ReprHint> &hints, bool is_struct,
     bool is_transparent = false, is_rust = false, is_simd = false, is_c = false;
     for (const ReprHint &hint : hints) {
         const char *wanted = nullptr;
+        if (hint.kind == ReprHint::Kind::Align &&
+            (at_function() || at(TokenKind::Static))) {
+            const char *what = "functions";
+            if (at(TokenKind::Static))
+                what = "statics";
+            refuse(hint.at, nullptr,
+                   unit.joined("`#[repr(align(...))]` is not supported on ",
+                               what, ""));
+            continue;
+        }
         if (!is_struct && !is_enum && !is_union)
             wanted = "attribute should be applied to a struct, enum, or union";
         else if (hint.kind == ReprHint::Kind::Integer && !is_enum)

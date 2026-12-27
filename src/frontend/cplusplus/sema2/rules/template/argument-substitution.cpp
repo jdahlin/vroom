@@ -54,7 +54,10 @@ Substitution::substituted_argument(TemplateArgument written,
             auto found = argument(*position);
             if (!found)
                 return Result(written);
-            if (found->kind != TemplateArgumentKind::Template)
+            /* ([temp.alias]/2: an alias's parameter may stand for T::template X
+               of a T not known yet) */
+            if (found->kind != TemplateArgumentKind::Template &&
+                found->kind != TemplateArgumentKind::DependentTemplate)
                 return Result();
             TemplateArgument alone = *found;
             alone.expansion = false;
@@ -113,6 +116,13 @@ Substitution::substituted_argument(TemplateArgument written,
         return Result();
     if (!value)
         return value.failure();
+    /* [temp.over.link]/5: enable_if<C> of an alias template's parameter C is
+       equivalent to one of C's argument: this parameter converts it */
+    if (named.kind() == ExpressionKind::TemplateParameterValue &&
+        value->is_value_dependent())
+        if (auto given = argument(named.template_parameter());
+            given && given->kind == TemplateArgumentKind::Expression)
+            value = context.expression(*given->dependent);
     if (value->is_type_dependent() || value->is_value_dependent() ||
         ClassDeduction::at_instantiation(**substituted))
         return Result(
@@ -270,14 +280,18 @@ Analysed<bool> Substitution::substituted_complete_arguments(
     uint32_t from, Optional<Template> named)
 {
     Specialization of = context.specialization(written);
-    bool expanded = false;
+    bool rearranged = false;
+    /* ([temp.arg.template]/3: T::template X, the template it names now
+       matched with its parameter) */
     for (uint32_t i = from; i < of.argument_count(); i++)
-        expanded = expanded || of.argument(i).expansion;
+        rearranged =
+            rearranged || of.argument(i).expansion ||
+            of.argument(i).kind == TemplateArgumentKind::DependentTemplate;
     auto valid = each_argument(of, from, ArgumentMatching::Matched, made);
     if (!valid || !*valid)
         return valid;
     /* (a builtin template has no parameters to arrange them among) */
-    if ((!expanded && !named) ||
+    if ((!rearranged && !named) ||
         context.builtin_template_of(named.value_or(of.of())))
         return true;
     Template among = named.value_or(of.of());

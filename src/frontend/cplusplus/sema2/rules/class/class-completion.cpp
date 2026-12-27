@@ -199,8 +199,10 @@ static bool constexpr_constructible(Class c, bool default_)
 {
     if (c.is_closure() || c.is_aggregate())
         return true;
-    if (!c.has_constructors())
-        return default_;
+    /* (beside inherited ones too) */
+    if (!c.has_constructors() || c.default_constructor_is_implicit())
+        if (default_)
+            return true;
     return has_constexpr_constructor(c, default_);
 }
 

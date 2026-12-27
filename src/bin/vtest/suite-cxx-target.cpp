@@ -11,9 +11,13 @@
 //   msvc-initializers    the run-time library runs initializers in the order of the definitions (msvc-initializers.cpp)
 //   msvc-sdk-forms      what Microsoft's headers are written with, by cl's names (msvc-sdk-forms.cpp)
 //   macho-sections      a Mach-O object's sections lie in the file as they do in memory
+//   macho-atoms         ... its symbols are atoms: a branch between two is a relocation, `used` and absolute symbols
+//   macho-unwind        ... a function unwinds by the compact encoding clang gives it, in the object and once linked
 //   layout-ms/NAME, layout-ms-random/NAME   the Microsoft layout of each fixture's classes
 #include "check.h"
 #include "collector.h"
+#include "ld/ld.h"
+#include "port/file.h"
 #include "port/tree.h"
 #include <array>
 #include <stdio.h>
@@ -328,6 +332,160 @@ char *msvc_initializers_judge()
     return nullptr;
 }
 
+/* entry NAME of a Mach-O object's symbol table, and its number; null: none */
+const char *macho_symbol(const char *bytes, size_t length, const char *name,
+                         uint32_t *number)
+{
+    uint64_t commands = little_endian(bytes + 16, 4);
+    size_t at = 32;
+    for (uint64_t i = 0; i < commands && at + 24 <= length; i++) {
+        if (little_endian(bytes + at, 4) == 2) { /* LC_SYMTAB */
+            uint64_t symbols = little_endian(bytes + at + 8, 4);
+            uint64_t count = little_endian(bytes + at + 12, 4);
+            const char *names = bytes + little_endian(bytes + at + 16, 4);
+            for (uint32_t k = 0; k < count; k++) {
+                const char *entry = bytes + symbols + size_t{16} * k;
+                if (strcmp(names + little_endian(entry, 4), name) != 0)
+                    continue;
+                *number = k;
+                return entry;
+            }
+            return nullptr;
+        }
+        at += little_endian(bytes + at + 4, 4);
+    }
+    return nullptr;
+}
+
+char *macho_atoms_judge(int index)
+{
+    char *object = object_path(index);
+    Run r = vxx_run(
+        {"--target=arm64-apple-macos", "-x", "c", "-O2", "-c", "-o", object},
+        "src/test/cxx/target/macho-atoms.c");
+    if (r.status)
+        return text_dup(r.err);
+    size_t length = 0;
+    char *bytes = file_text(object, &length);
+    unlink(object);
+    if (!bytes || length < 32 + 72 + 80)
+        return text_dup("no Mach-O object");
+    if (!(little_endian(bytes + 24, 4) & 0x2000))
+        return text_dup("no MH_SUBSECTIONS_VIA_SYMBOLS");
+    uint32_t weak = 0;
+    uint32_t other = 0;
+    const char *entry = macho_symbol(bytes, length, "_kept", &other);
+    if (!entry || !(little_endian(entry + 6, 2) & 0x20))
+        return text_dup("_kept: used, but not N_NO_DEAD_STRIP");
+    entry = macho_symbol(bytes, length, "_fixed", &other);
+    if (!entry || entry[4] != 3 || little_endian(entry + 8, 8) != 0x1234)
+        return text_dup("_fixed: not an external N_ABS of 0x1234");
+    if (!macho_symbol(bytes, length, "_replaceable", &weak))
+        return text_dup("_replaceable: no symbol");
+    const char *code = bytes + 32 + 72; /* __text is the first section */
+    uint64_t relocations = little_endian(code + 56, 4);
+    uint64_t count = little_endian(code + 60, 4);
+    for (uint64_t i = 0; i < count; i++) {
+        uint64_t word = little_endian(bytes + relocations + i * 8 + 4, 4);
+        if (word >> 28 == 2 && (word & 0xffffff) == weak) /* BRANCH26 */
+            return nullptr;
+    }
+    return text_dup("no BRANCH26 to _replaceable, which is weak");
+}
+
+/* section NAME of a Mach-O file, in any segment; null: none */
+const char *macho_section(const char *bytes, size_t length, const char *name)
+{
+    uint64_t commands = little_endian(bytes + 16, 4);
+    size_t at = 32;
+    for (uint64_t i = 0; i < commands && at + 72 <= length; i++) {
+        if (little_endian(bytes + at, 4) == 0x19) { /* LC_SEGMENT_64 */
+            uint64_t sections = little_endian(bytes + at + 64, 4);
+            for (uint64_t k = 0; k < sections; k++) {
+                const char *section = bytes + at + 72 + k * 80;
+                if (!strncmp(section, name, 16))
+                    return section;
+            }
+        }
+        at += little_endian(bytes + at + 4, 4);
+    }
+    return nullptr;
+}
+
+/* the encoding __unwind_info gives the function at an offset of the image, as
+   the unwinder searches it (regular pages); 0: none */
+uint64_t unwind_encoding(const char *info, uint64_t function)
+{
+    const char *index = info + little_endian(info + 20, 4);
+    uint64_t pages = little_endian(info + 24, 4) - 1;
+    uint64_t page = 0;
+    while (page + 1 < pages &&
+           little_endian(index + 12 * (page + 1), 4) <= function)
+        page++;
+    const char *second = info + little_endian(index + 12 * page + 4, 4);
+    const char *entry = second + little_endian(second + 4, 2);
+    uint64_t entries = little_endian(second + 6, 2);
+    uint64_t encoding = 0;
+    for (uint64_t i = 0; i < entries; i++)
+        if (little_endian(entry + 8 * i, 4) <= function)
+            encoding = little_endian(entry + 8 * i + 4, 4);
+    return encoding;
+}
+
+char *macho_unwind_judge(int index)
+{
+    char *object = object_path(index);
+    char *image = text_format("%s.exe", object);
+    Run r = vxx_run({"--target=arm64-apple-macos", "-x", "c++", "-std=c++20",
+                     "-O2", "-fno-inline", "-c", "-o", object},
+                    "src/test/cxx/target/macho-unwind.cpp");
+    if (r.status)
+        return text_dup(r.err);
+    size_t length = 0;
+    char *bytes = file_text(object, &length);
+    if (!bytes || !macho_section(bytes, length, "__compact_unwind"))
+        return text_dup("no __compact_unwind");
+    if (!macho_section(bytes, length, "__eh_frame"))
+        return text_dup("no __eh_frame, which describes _odd");
+
+    setenv("SDKROOT",
+           text_format("%s/src/test/cxx/target/macos-sdk", target.root), 1);
+    std::array<char *, 6> link = {
+        text_dup("vlink"), text_dup("-o"), image, object,
+        text_dup("-lc++"), nullptr};
+    int status = ld::ld_main(5, link.data(), port::CURRENT_DIR, stderr);
+    unlink(object);
+    if (status)
+        return text_dup("the link failed");
+    bytes = file_text(image, &length);
+    unlink(image);
+    const char *info = macho_section(bytes, length, "__unwind_info");
+    if (!info)
+        return text_dup("no __unwind_info");
+    info = bytes + little_endian(info + 48, 4);
+    struct Expected {
+        const char *name;
+        uint64_t mask, encoding;
+    };
+    /* a frame with an LSDA and the first personality routine; no frame, no
+       stack; DWARF */
+    for (const Expected &e : std::array<Expected, 3>{
+             {{.name = "_caught", .mask = 0xff000000, .encoding = 0x54000000},
+              {.name = "_leaf", .mask = 0xffffffff, .encoding = 0x02000000},
+              {.name = "_odd", .mask = 0xff000000, .encoding = 0x03000000}}}) {
+        uint32_t number = 0;
+        const char *symbol = macho_symbol(bytes, length, e.name, &number);
+        if (!symbol)
+            return text_format("no symbol %s", e.name);
+        uint64_t encoding =
+            unwind_encoding(info, little_endian(symbol + 8, 8) - 0x100000000);
+        if ((encoding & e.mask) != e.encoding)
+            return text_format("%s: encoding %#llx", e.name,
+                               static_cast<unsigned long long>(encoding));
+    }
+    return nullptr;
+}
+
 /* each case of msvc-refused.cpp is one error, with its reason */
 char *msvc_refused_judge()
 {
@@ -380,7 +538,7 @@ char *asserted_judge(const char *triple, const char *source)
     return nullptr;
 }
 
-constexpr int fixed_cases = 11;
+constexpr int fixed_cases = 13;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -413,6 +571,10 @@ char *judge_target(void *, const Instance &instance)
         return msvc_initializers_judge();
     case 10:
         return msvc_sdk_forms_judge();
+    case 11:
+        return macho_atoms_judge(index);
+    case 12:
+        return macho_unwind_judge(index);
     default:
         return asserted_judge("--target=x86_64-pc-windows-msvc",
                               text_format("src/test/cxx/%s",
@@ -433,7 +595,8 @@ int run_target(const Host &h, const Options &o)
     for (const char *name :
          {"msvc-pointer-casts", "c-msvc-model", "win64-macros", "win64-llp64",
           "coff-weak", "no-code", "macho-sections", "msvc-refused",
-          "msvc-one-symbol", "msvc-initializers", "msvc-sdk-forms"})
+          "msvc-one-symbol", "msvc-initializers", "msvc-sdk-forms",
+          "macho-atoms", "macho-unwind"})
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {

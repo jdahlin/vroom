@@ -793,6 +793,22 @@ Value Lowering::rounding_mode(FunctionBuilder &b)
                     b.integer(vir::Type::I32, 3), false, false);
 }
 
+/* the instruction TEXT, whose one operand is the general register it writes */
+Value Lowering::register_read(const char *text, bool is_volatile,
+                              vir::Type type, FunctionBuilder &b)
+{
+    OwnedArray<BackEnd::AssemblyOperand> operands;
+    operands.append({.name = {}, .constraint = {"=r", 2}});
+    uint32_t statement = back_end.assembly({.text = {text, strlen(text)},
+                                            .volatile_ = is_volatile,
+                                            .extended = true,
+                                            .outputs = 1},
+                                           operands, {}, {});
+    /* one register output, x0 or rax, no inputs or clobbers */
+    const std::array<uint32_t, 5> words = {1, 0, 0, 1, 0};
+    return b.inline_assembly(statement, words.data(), words.size(), type);
+}
+
 /* [ext:clang_builtin_functions]: the thread pointer, TPIDR_EL0 or %fs:0 */
 Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
 {
@@ -805,17 +821,14 @@ Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
         refuse(e.where(), "expr.call", "the thread pointer of this target");
         return b.integer(vir::Type::Ptr, 0);
     }
-    OwnedArray<BackEnd::AssemblyOperand> operands;
-    operands.append({.name = {}, .constraint = {"=r", 2}});
-    uint32_t statement = back_end.assembly({.text = {text, strlen(text)},
-                                            .volatile_ = false,
-                                            .extended = true,
-                                            .outputs = 1},
-                                           operands, {}, {});
-    /* one register output, x0 or rax, no inputs or clobbers */
-    const std::array<uint32_t, 5> words = {1, 0, 0, 1, 0};
-    return b.inline_assembly(statement, words.data(), words.size(),
-                             vir::Type::Ptr);
+    return register_read(text, false, vir::Type::Ptr, b);
+}
+
+/* [ext:clang_builtin_functions]: arm64's virtual counter, as clang; on
+   x86-64 the rule has made it rdtsc */
+Value Lowering::cycle_counter(FunctionBuilder &b)
+{
+    return register_read("mrs %0, CNTVCT_EL0", true, vir::Type::I64, b);
 }
 
 /* arm64's hints and barriers: the instruction's word, a barrier's CRm (its
@@ -1136,6 +1149,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return rounding_mode(b);
     case BuiltinId::ThreadPointer:
         return thread_pointer(e, b);
+    case BuiltinId::CycleCounter:
+        return cycle_counter(b);
     /* the stack pointer, after the prologue (as clang) */
     case BuiltinId::StackAddress:
         return b.stack_save();

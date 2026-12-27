@@ -319,6 +319,22 @@ bool lane_order(const vir::Function *f, uint32_t mask, LaneOrder *order)
         negated = !negated;
     }
     const vir::Insn &compare = f->insns[mask];
+    if (compare.op == vir::Op::Vicmp && (compare.type == vir::Type::I32x4 ||
+                                         compare.type == vir::Type::I16x8)) {
+        /* (the vectorizer's) slt sle, sgt sge, ult ule, ugt uge */
+        const uint32_t cc = compare.flags & 15;
+        if (cc < 2)
+            return false;
+        *order = {
+            .a = compare.a, .b = compare.b, .log2 = 2, .is_unsigned = cc >= 6};
+        if (compare.type == vir::Type::I16x8)
+            order->log2 = 1;
+        if (cc == 2 || cc == 3 || cc == 6 || cc == 7)
+            negated = !negated;
+        if (negated)
+            std::swap(order->a, order->b);
+        return true;
+    }
     if (compare.op != vir::Op::X86)
         return false;
     bool found = false;

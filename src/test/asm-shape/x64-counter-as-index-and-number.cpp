@@ -7,7 +7,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1 -O2
  * FLAGS: -fno-vectorize -fno-unroll-loops
- * TEXT: sum: \tleal\t\(%r\w+,%r\w+,1\), %e\w+
+ * TEXT: sum: \taddl\t%e\w+, %e\w+
  * NO-TEXT: sum: movslq\t%eax
  * NO-TEXT: sum: movslq(.|\n)*movslq
  * NO-TEXT: sum: \tmovl\t%e\w+, %e\w+\n\t(leal|addl)

@@ -1,0 +1,8 @@
+_ZL6holderv local
+_ZL9referencev local
+_ZN6Holder5valueEv weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZZL6holdervE4made local
+calls global
+main global
+object global

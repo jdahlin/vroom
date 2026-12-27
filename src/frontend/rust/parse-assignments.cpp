@@ -119,7 +119,7 @@ Pattern *Parser::assigned_pattern(Expression *e, OwnedArray<Statement> &out)
     case Expression::Kind::Struct: {
         p->kind = Pattern::Kind::Struct;
         p->path = e->path;
-        p->has_rest = e->has_rest;
+        p->has_rest = e->has_rest || e->left;
         if (e->left)
             unit.error(e->left->at, nullptr,
                        "functional record updates are not allowed in "

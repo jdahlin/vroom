@@ -16,6 +16,9 @@ const-generic-arguments.rs:20:20: error: mismatched types: expected `u8`, found 
 const-generic-arguments.rs:21:20: error: mismatched types: expected `u8`, found `bool` [E0308]
    21 |     let c = Byte::<YES>;
       |                    ^
+const-generic-arguments.rs:9:13: error: the constant `N` is not of type `u8`
+    9 |     small::<N>();
+      |             ^
 const-generic-arguments.rs:12:5: error: mismatched types: expected `[i32; 3]`, found `[i32; N]` [E0308]
    12 |     x
       |     ^

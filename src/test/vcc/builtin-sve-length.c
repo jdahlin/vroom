@@ -16,4 +16,4 @@ int main(void) { return check(); }
 #else
 int main(void) { return 0; }
 #endif
-/* vcc-xfail-darwin: T-darwin-vtest, signal: signal 4 */
+/*% skip when=os:darwin why=no Mac has SVE outside streaming mode */

@@ -345,7 +345,7 @@ Expression::Expression(const ExpressionNode *made)
 /* [expr.call]/14: "A function call is an lvalue if the result type is an
    lvalue reference type or an rvalue reference to function type, an
    xvalue if the result type is an rvalue reference to object type, and a
-   prvalue otherwise" (no function type is referred to yet), the type
+   prvalue otherwise", the type
    adjusted to T ([expr.type]/1); [expr.type]/2: "If a prvalue initially
    has the type cv T, where T is a cv-unqualified non-class, non-array
    type, the type of the expression is adjusted to T" (a class's cv
@@ -355,7 +355,7 @@ void ExpressionNode::returns(Type result)
     ValueCategory category = ValueCategory::Prvalue;
     if (auto reference = result.as_reference()) {
         category = ValueCategory::Xvalue;
-        if (reference->is_lvalue())
+        if (reference->is_lvalue() || reference->referred().as_function_type())
             category = ValueCategory::Lvalue;
         result = reference->referred();
     } else if (!result.as_class() && !result.as_array()) {
@@ -1861,14 +1861,14 @@ Template Context::declare_template_parameter(
     return declared;
 }
 
-void Context::set_obligations(Template of)
+void Context::set_obligations(Template of, uint32_t first)
 {
     Storage::TemplateRecord &record = get_record(of);
     record.first_obligation = storage.obligations.next();
-    record.obligation_count = obligations.size();
-    for (const Obliged &o : obligations)
-        storage.obligations.append(
-            {.type = o.type.stored(), .default_of = o.default_of});
+    record.obligation_count = obligations.size() - first;
+    for (uint32_t i = first; i < obligations.size(); i++)
+        storage.obligations.append({.type = obligations[i].type.stored(),
+                                    .default_of = obligations[i].default_of});
 }
 
 Template Context::declare_partial_specialization(

@@ -676,6 +676,8 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             a->altmacro_mode = 0;
             return 0;
         }
+        if (AS_DIRECTIVE_IS("no_dead_strip"))
+            return as::directive_symbol_attribute(a, p, e, 'n');
         break;
     case 'o':
         if (AS_DIRECTIVE_IS("org"))
@@ -754,6 +756,10 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             goto set;
         if (AS_DIRECTIVE_IS("size"))
             return as::directive_size(a, p, e);
+        if (AS_DIRECTIVE_IS("subsections_via_symbols")) {
+            a->object->macho_subsections = true;
+            return 0;
+        }
         if (AS_DIRECTIVE_IS("symver"))
             return as::directive_symver(a, p, e);
         if (AS_DIRECTIVE_IS("sleb128"))
@@ -1293,6 +1299,9 @@ int as_end(as::Context *a)
     }
     if (!a->failed && !a->variable_items.empty())
         as::variable_items_finish(a);
+    if (!a->failed && !a->frame_descriptions.empty() &&
+        o->format == obj::ObjMachO)
+        as::compact_unwind_emit(a);
     if (!a->failed && !a->frame_descriptions.empty())
         as::eh_frame_emit(a);
     if (!a->failed && a->gen_dwarf)

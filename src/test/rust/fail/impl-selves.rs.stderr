@@ -1,0 +1,9 @@
+impl-selves.rs:11:8: error: method `with` has a `&self` declaration in the trait, but not in the impl [E0186]
+   11 |     fn with() {}
+      |        ^
+impl-selves.rs:12:8: error: method `with_mutable` has a `&mut self` declaration in the trait, but not in the impl [E0186]
+   12 |     fn with_mutable() {}
+      |        ^
+impl-selves.rs:13:8: error: method `without` has a `&self` declaration in the impl, but not in the trait [E0185]
+   13 |     fn without(&self) {}
+      |        ^

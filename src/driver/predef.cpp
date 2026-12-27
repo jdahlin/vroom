@@ -130,18 +130,6 @@ static VNOINLINE VCOLD void predef_c23_append(common::Buffer *pre, int darwin,
     }
 }
 
-VPRIV const char *const *predef_darwin_system_directories(size_t *n)
-{
-    *n = driver::sysdirs_darwin.size();
-    return driver::sysdirs_darwin.data();
-}
-
-VPRIV const char *const *predef_darwin_framework_directories(size_t *n)
-{
-    *n = driver::fwdirs_darwin.size();
-    return driver::fwdirs_darwin.data();
-}
-
 /* the -dD order and the predefine text of the job */
 VPRIV void predef_build(driver::Job *job)
 {

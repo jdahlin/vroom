@@ -1,0 +1,85 @@
+/* What the macros of makers.rs make is looked at as constants are evaluated. */
+#![allow(dead_code)]
+#![feature(proc_macro_hygiene)]
+
+use makers::*;
+
+const fn is_same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut i = 0;
+    while i < a.len() && i < b.len() && a[i] == b[i] {
+        i += 1;
+    }
+    i == a.len() && i == b.len()
+}
+
+macro_rules! same {
+    ($($a:expr, $b:expr;)*) => { $(const _: () = assert!(is_same($a, $b));)* };
+}
+
+/* the blanks and the lines are rustc's */
+same! {
+    stringified!(a + b .c(x) {y}), "a + b.c(x) {y}";
+    collected!(a+b.c(x) {y}), "a + b.c(x) { y }";
+    collected!(&'a mut x <<= 'b' "\n" 1.5f32), "& 'a mut x <<= 'b' \"\\n\" 1.5f32";
+    collected!(/** some "text" */ x), r##"#[doc = r#" some "text" "#] x"##;
+    collected!(fn long(first: SomeLongType, second: SomeLongType) { first.call(second); again() }),
+        "fn long(first: SomeLongType, second: SomeLongType)\n{ first.call(second); again() }";
+    source!(a  +  b), "a  +  b";
+    wrong_text!(), "unexpected closing delimiter: `)`";
+}
+
+function!(seven = 7);
+const _: () = assert!(seven() == 7);
+
+#[described(some words, 1)]
+#[inline]
+fn plain(a: u8) -> u8 {
+    a
+}
+same! {
+    PLAIN_GIVEN, "some words, 1";
+    PLAIN_ITEM, "#[inline] fn plain(a: u8) -> u8 { a }";
+}
+
+/* a derive is given what #[cfg] leaves, an attribute the item as it is */
+#[derive(Clone, Described)]
+#[cfg_attr(true, note(whole))]
+struct Parts<#[cfg(false)] A, B> {
+    #[cfg(false)]
+    absent: std::collections::HashMap<u8, u8>,
+    #[note]
+    present: B,
+    #[cfg_attr(false, note)]
+    size: [u8; { #[cfg(false)] fn none() {} 1 + 1 }],
+}
+same! {
+    PARTS_DERIVED,
+        "#[note(whole)] struct Parts<B> { #[note] present: B, size: [u8; { 1 + 1 }], }";
+}
+
+trait Shape {
+    #[with_receiver]
+    fn sides() -> u32;
+}
+struct Square;
+impl Shape for Square {
+    #[with_receiver]
+    fn sides() -> u32 {
+        4
+    }
+}
+
+const fn summed() -> u32 {
+    let value = 40;
+    let more = sum!(1, 1);
+    value + more
+}
+const _: () = assert!(summed() == 42);
+
+older_word!();
+const _: () = assert!(OLDER == 18);
+
+fn main() {
+    assert!(Square.sides() == 4);
+}

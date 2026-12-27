@@ -462,6 +462,7 @@ SEMA2_FAMILIES = {
     'AtomicIsLockFree': ('IsLockFree',),
     'C11AtomicIsLockFree': ('IsLockFree',),
     'BuiltinFltRounds': ('FltRounds',), 'ThreadPointer': ('ThreadPointer',),
+    'ReadCycleCounter': ('CycleCounter',),
     'StackAddress': ('StackAddress',), 'BuiltinCPUInit': ('CpuInit',),
     'BuiltinCPUIs': ('CpuIs',), 'BuiltinCPUSupports': ('CpuSupports',),
     'BuiltinOperatorNew': ('OperatorNew', 1, 255),

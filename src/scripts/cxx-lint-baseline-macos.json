@@ -1,0 +1,120 @@
+{
+ "bugprone-branch-clone": {
+  "src/vir/edit.cpp": 1
+ },
+ "cppcoreguidelines-init-variables": {
+  "src/bin/vtest/check-gen-syntax-views.cpp": 1,
+  "src/bin/vtest/source-check.cpp": 2,
+  "src/bin/vtest/text.cpp": 2,
+  "src/codegen/unit-emit.cpp": 4,
+  "src/diag/record.cpp": 10,
+  "src/diag/report.cpp": 7,
+  "src/diag/warning-state.cpp": 9,
+  "src/frontend/c/format-check.cpp": 1,
+  "src/frontend/c/report.cpp": 9,
+  "src/frontend/rust/lints.cpp": 1,
+  "src/frontend/rust/unit.cpp": 1,
+  "src/include/common/buffer.h": 2,
+  "src/include/host-posix/host/process.h": 2,
+  "src/ld/diagnostics.cpp": 3,
+  "src/ld/objcopy.cpp": 1,
+  "src/platform/darwin/macho-linker.cpp": 1,
+  "src/platform/win/pe-linker.cpp": 5,
+  "src/port/darwin/pmc.cpp": 4,
+  "src/port/fault.cpp": 1,
+  "src/vir/interpret.cpp": 1,
+  "src/vir/parse.cpp": 1,
+  "src/vir/print.cpp": 1,
+  "src/vir/register-allocation-check.cpp": 1,
+  "src/vir/register-allocation.cpp": 1,
+  "src/vir/verify.cpp": 1
+ },
+ "cppcoreguidelines-macro-usage": {
+  "src/common/digest-blake3.cpp": 6,
+  "src/include/host-elf/elf.h": 68,
+  "src/include/host-posix/host/memory.h": 1,
+  "src/test/driver/command-lines-test.cpp": 1
+ },
+ "cppcoreguidelines-pro-type-cstyle-cast": {
+  "src/as/as.cpp": 1,
+  "src/as/macro.cpp": 7,
+  "src/common/digest-blake3.cpp": 10,
+  "src/frontend/lex/lex.cpp": 8,
+  "src/port/darwin/pmc.cpp": 14
+ },
+ "cppcoreguidelines-pro-type-member-init": {
+  "src/bin/vtest/macho-run.cpp": 3,
+  "src/codegen/codegen-internal.h": 3,
+  "src/frontend/c/context.h": 1,
+  "src/frontend/cplusplus/lexer/source-files.cpp": 2
+ },
+ "cppcoreguidelines-pro-type-reinterpret-cast": {
+  "src/bin/vtest/macho-run.cpp": 37,
+  "src/include/host-posix/host/memory.h": 1,
+  "src/include/host-posix/host/resources.h": 1,
+  "src/include/host-posix/host/stack.h": 1
+ },
+ "custom-module-namespace-function": {
+  "src/test/cxx/sema2-model-test.cpp": 2,
+  "src/test/driver/command-lines-test.cpp": 2,
+  "src/test/lex/tokens-release-test.cpp": 3
+ },
+ "custom-module-namespace-type": {
+  "src/include/host-elf/elf.h": 6
+ },
+ "custom-no-conditional-operator": {
+  "src/bin/vtest/macho-run.cpp": 3,
+  "src/common/digest-blake3.cpp": 11,
+  "src/port/darwin/pmc.cpp": 1
+ },
+ "google-build-using-namespace": {
+  "src/test/cxx/sema2-model-test.cpp": 2
+ },
+ "modernize-avoid-c-arrays": {
+  "src/bin/vtest/macho-run.cpp": 6,
+  "src/common/digest-blake3.cpp": 18,
+  "src/frontend/lex/lex.cpp": 35,
+  "src/include/host-elf/elf.h": 1,
+  "src/port/darwin/pmc.cpp": 6,
+  "src/test/driver/command-lines-test.cpp": 1,
+  "src/test/lex/tokens-release-test.cpp": 3,
+  "src/test/port/stable-memory-test.cpp": 1
+ },
+ "modernize-avoid-c-style-cast": {
+  "src/as/macro.cpp": 1,
+  "src/common/digest-blake3.cpp": 11,
+  "src/frontend/lex/lex.cpp": 5
+ },
+ "modernize-return-braced-init-list": {
+  "src/bin/vtest/fpu-state.cpp": 1
+ },
+ "modernize-use-auto": {
+  "src/bin/vtest/macho-run.cpp": 1,
+  "src/common/digest-blake3.cpp": 1,
+  "src/frontend/lex/lex.cpp": 2
+ },
+ "modernize-use-designated-initializers": {
+  "src/bin/vtest/macho-run.cpp": 8,
+  "src/include/host-posix/host/performance-counters.h": 1,
+  "src/test/cxx/sema2-model-test.cpp": 13
+ },
+ "modernize-use-nullptr": {
+  "src/include/host-posix/host/cpus.h": 3,
+  "src/port/darwin/pmc.cpp": 2
+ },
+ "modernize-use-using": {
+  "src/include/host-elf/elf.h": 6,
+  "src/port/darwin/pmc.cpp": 3
+ },
+ "readability-identifier-naming": {
+  "src/include/host-elf/elf.h": 6,
+  "src/port/darwin/pmc.cpp": 3
+ },
+ "readability-redundant-casting": {
+  "src/as/as.cpp": 2,
+  "src/frontend/lex/lex.cpp": 4
+ },
+ "readability-use-std-min-max": {
+  "src/bin/vtest/macho-run.cpp": 2
+ }
+}

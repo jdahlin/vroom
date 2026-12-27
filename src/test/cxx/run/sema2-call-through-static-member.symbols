@@ -1,0 +1,7 @@
+_Z5twicei global
+_Z6calledI5OuterEiT_PS1_ weak comdat
+_ZN5Outer2toE weak comdat
+_ZN5Outer7pointerE global
+_ZNK3AddclEv weak comdat
+_ZNK3AddclIiEEiT_ weak comdat
+main global

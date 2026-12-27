@@ -87,6 +87,7 @@ enum {
     /* internal: 1-byte data (no ELF relocation exists; must resolve) */
     RVccAbs8 = 0x10001,
     /* internal, Mach-O only: thread-local variable descriptor (TLVP) page / page offset */
+    RAarch64Gotpcrel32 = 315,
     RVccTlvpPage21 = 0x10002,
     RVccTlvpPageoff12 = 0x10003,
 };

@@ -53,6 +53,7 @@ enum {
     ShtInitArray = 14,
     ShtFiniArray = 15,
     ShtPreinitArray = 16,
+    ShtX8664Unwind = 0x70000001,
     ShtGroup = 17,
 };
 enum : uint32_t {
@@ -161,6 +162,7 @@ struct ElfSym {
         coff_class; /* .scl N: IMAGE_SYM_CLASS_* (0: not given, external or static by binding) */
     uint8_t
         coff_weak; /* weak external characteristics: 3 .weak (search alias), 4 .weak_anti_dep */
+    bool no_dead_strip; /* Mach-O .no_dead_strip: the linker keeps it */
 };
 
 enum { /* ElfSym.flags */
@@ -204,12 +206,14 @@ struct ElfObj {
     uint32_t *addrsig{};
     uint32_t naddrsig{}; /* .addrsig_sym list */
     int has_addrsig{};   /* .addrsig: write .llvm_addrsig */
+    bool
+        macho_subsections{}; /* .subsections_via_symbols: MH_SUBSECTIONS_VIA_SYMBOLS */
     char err[256]{};
     int has_err{};
     uint16_t
         machine{}; /* EM_AARCH64 (183, the default) or EM_X86_64 (62): elf_set_machine */
     uint8_t
-        format{}; /* OBJ_ELF (the default) or OBJ_COFF: obj_set_format, kept across elf_reset */
+        format{}; /* OBJ_ELF (the default), OBJ_COFF or OBJ_MACHO: obj_set_format, kept across elf_reset */
     uint8_t
         coff_msvc{}; /* COFF for x86_64-pc-windows-msvc: set_coff_msvc, kept across elf_reset */
     struct CoffState *
@@ -226,7 +230,7 @@ static inline void elf_set_machine(obj::ElfObj *o, int m)
 /* The file format the object is written in.  OBJ_COFF (x86-64 only, the Windows x64 target): elf_finish,
  * elf_emit and elf_write_file write a COFF object (platform/win/coff.cpp) and the model's sections and
  * symbols carry COFF meanings, see "COFF" below. */
-enum { ObjElf = 0, ObjCoff = 1 };
+enum { ObjElf = 0, ObjCoff = 1, ObjMachO = 2 };
 static inline void set_format(obj::ElfObj *o, int f)
 {
     o->format = static_cast<uint8_t>(f);

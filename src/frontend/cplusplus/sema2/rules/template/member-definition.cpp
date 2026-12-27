@@ -82,6 +82,7 @@ TemplateDeclarationRules::member_region(NestedNameSpecifier written)
     Restore<bool> deferring(context.defer_access, true);
     Restore<Optional<const TemplateHeads &>> defining(
         context.nesting.member_heads, place.heads);
+    Restore<SyntaxElement> itself(context.nesting.member_qualifier, {});
     auto named = qualifier(context, written);
     context.deferred_access.resize(kept);
     if (!named)

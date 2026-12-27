@@ -1438,6 +1438,8 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
     case X64OpOr:
     case X64OpXor:
         return !constant;
+    case X64OpBlsr: /* (its carry says that the operand was 0) */
+        return !constant && equality;
     case X64OpAddi:
     case X64OpSubi: {
         /* (into another register it becomes a lea) */

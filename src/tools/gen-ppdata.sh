@@ -55,13 +55,6 @@ RESINC=$(echo "$SYS" | grep -v framework | sed 's/^ *//' | head -1)
 	echo "inline constexpr auto predef_order_darwin = std::to_array<const char *>({"
 	python3 $TOOLS/gen-ppdata-order.py $CL "$FH" "$FH -O0" "$FH -Os" "" "-O0 -fno-PIC"
 	echo "});"
-	echo "/* darwin's system include and framework directories */"
-	echo "inline constexpr auto sysdirs_darwin = std::to_array<const char *>({"
-	echo "$SYS" | grep -v framework | sed 's/^ *\(.*\)$/	"\1",/'
-	echo "});"
-	echo "inline constexpr auto fwdirs_darwin = std::to_array<const char *>({"
-	echo "$SYS" | grep framework | sed 's/^ *\(.*\) (framework directory)$/	"\1",/'
-	echo "});"
 	echo
 	echo "} // namespace driver"
 } > "$D/../../driver/predef-data.h"

@@ -8,10 +8,10 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * MATCH: scale: movups\t\(%rsi,(%r\w+),1\)(?:[^\n]*\n)*?\tmovups\t%xmm\d+, \(%rdi,\1,1\)\n
- * MATCH: scale: leaq	32\((%r[a-z0-9]+)\), \1\n
- * NO-MATCH: scale: leaq	[^\n]*\n(?:[^\n]*\n)*?	leaq	
+ * MATCH: scale: addq\t\$32, %r\w+\n
+ * NO-MATCH: scale: addq\t[^\n]*\n(?:[^\n]*\n)*?\taddq\t
  * WITHOUT: field: cltq
- * MATCH: field: leaq	4\((%r[a-z0-9]+)\), \1\n
+ * MATCH: field: addq\t\$4, %r\w+\n
  */
 typedef float V __attribute__((vector_size(16), aligned(4)));
 struct S {

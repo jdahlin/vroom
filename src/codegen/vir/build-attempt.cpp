@@ -850,8 +850,10 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
     if (virbuild_function_try(e, s))
         return;
     const char *why = e->vir_failure_reason;
-    if (why == VIRBUILD_FAILURE(emitter_error))
-        return; /* the walker reported it */
+    /* (reported where it was found; if nothing was, the function would be
+       missing from an object that is written) */
+    if (why == VIRBUILD_FAILURE(emitter_error) && e->unit->errors)
+        return;
     /* a function past a limit of VIR (a block's parameters, an instruction's
        operands for the allocator) built again with most of its locals in
        their slots; one directly built also without inlining, which can leave
@@ -864,7 +866,7 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
             return;
     }
     why = e->vir_failure_reason;
-    if (why == VIRBUILD_FAILURE(emitter_error))
+    if (why == VIRBUILD_FAILURE(emitter_error) && e->unit->errors)
         return;
     if (!why)
         why = VIRBUILD_FAILURE(build_failed);

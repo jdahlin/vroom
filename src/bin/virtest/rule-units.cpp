@@ -515,7 +515,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "0x0p+0|-0x0p+0|0x1p+0|0x1.999999999999ap-4|"
                "0x1.fffffffffffffp+1023|0x0.0000000000001p-1022|-0x1.8p+1|"
                "bits:0x7ff0000000000000|bits:0x7ff8000000000000"},
-     .rewritten = {247}},
+     .rewritten = {250}},
     {.name = "fold-float-in-fenv",
      .body = "v9:f64 = $0 $1:f64, $2;v10:i64 = bitcast v9;ret v10",
      .pools = {"fadd|fsub|fmul|fdiv", "0x1p+0|0x1.999999999999ap-4",

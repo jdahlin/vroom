@@ -219,6 +219,8 @@ void Mangler::type(Type *t)
                 type(t->arguments[i]);
             }
         }
+        for (const Trait *one : t->autos)
+            path(one->name, *one->module, {});
         write("EL_");
         return;
     }

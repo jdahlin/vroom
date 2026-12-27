@@ -1,0 +1,32 @@
+_ZN3MapIcED2Ev weak comdat
+_ZN3MapIlED2Ev weak comdat
+_ZN4Page5queryEv global
+_ZN4PageD0Ev weak comdat
+_ZN4PageD1Ev weak comdat
+_ZN4PageD2Ev weak comdat
+_ZN4TreeIcED2Ev weak comdat
+_ZN4TreeIlED2Ev weak comdat
+_ZN5ModelIlE5queryEv weak comdat
+_ZN5ModelIlE8replacedEv weak comdat
+_ZN5ModelIlED0Ev weak comdat
+_ZN5ModelIlED1Ev weak comdat
+_ZN5ModelIlED2Ev weak comdat
+_ZN5Plain5queryEv weak comdat
+_ZN5Plain7changedEv global
+_ZN5PlainD0Ev weak comdat
+_ZN5PlainD1Ev weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZN9Container8replacedEv weak comdat
+_ZN9InterfaceD2Ev weak comdat
+_ZTC4Page0_5ModelIlE global
+_ZTC4Page0_9Container global
+_ZTT4Page global
+_ZTT5ModelIlE weak comdat
+_ZTT5Plain global
+_ZTV4Page global
+_ZTV5ModelIlE weak comdat
+_ZTV5Plain global
+_ZTv0_n24_N4Page5queryEv global
+_ZTv0_n24_N5ModelIlE5queryEv weak comdat
+_ZTv0_n24_N5Plain5queryEv weak comdat
+main global

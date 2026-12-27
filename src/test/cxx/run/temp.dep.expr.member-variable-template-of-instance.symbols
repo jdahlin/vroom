@@ -1,0 +1,4 @@
+_ZN7OutcomeIiE1fIcEEN6EnableIXsr10PredicatesIiEE9defaultedIT_EEE4typeEPS3_ weak comdat
+_ZN7OutcomeIiE1gIclEEiPAsr10PredicatesIiEE5countIT_T0_iE_i weak comdat
+_ZN7OutcomeIiEC2IciEEPT_ weak comdat
+main global

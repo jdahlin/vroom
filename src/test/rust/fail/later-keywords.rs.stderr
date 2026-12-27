@@ -1,0 +1,27 @@
+later-keywords.rs:17:11: error: absolute paths must start with `self`, `super`, `crate`, or an external crate name in the 2018 edition
+   17 |     use ::outer;
+      |           ^
+later-keywords.rs:19:9: error: absolute paths must start with `self`, `super`, `crate`, or an external crate name in the 2018 edition
+   19 |         ::inner::f() + ::again::cmp::max(1, 2)
+      |         ^
+later-keywords.rs:19:24: error: absolute paths must start with `self`, `super`, `crate`, or an external crate name in the 2018 edition
+   19 |         ::inner::f() + ::again::cmp::max(1, 2)
+      |                        ^
+later-keywords.rs:10:14: error: unused extern crate
+   10 | extern crate core as spare;
+      |              ^
+later-keywords.rs:25:4: error: `async` is a keyword in the 2018 edition
+   25 | fn async() {}
+      |    ^
+later-keywords.rs:26:4: error: `gen` is a keyword in the 2024 edition
+   26 | fn gen(await: u32) -> u32 {
+      |    ^
+later-keywords.rs:26:8: error: `await` is a keyword in the 2018 edition
+   26 | fn gen(await: u32) -> u32 {
+      |        ^
+later-keywords.rs:27:5: error: `await` is a keyword in the 2018 edition
+   27 |     await
+      |     ^
+later-keywords.rs:30:8: error: `dyn` is a keyword in the 2018 edition
+   30 | struct dyn;
+      |        ^

@@ -131,7 +131,7 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
                           {.items = generics.data(), .count = generics.size()});
         return {};
     }
-    if (s.has_arguments && !path.is_made && path.scope)
+    if (s.has_arguments && !path.is_made && !path.is_qualifier && path.scope)
         gate_notation(*path.scope, *t, s);
     uint32_t required = 0;
     for (const Generic &g : t->generics)
@@ -825,6 +825,16 @@ Type *Program::metadata_of(Type *t)
     return types.adt(lang_adt("dyn_metadata"), {.items = &tail, .count = 1});
 }
 
+bool Program::is_thin(Type *t)
+{
+    const Trait *pointee = core_trait("Pointee");
+    if (!pointee)
+        return false;
+    Type *metadata = associated_type(open_ref(*pointee, t),
+                                     {.name = unit.intern("Metadata")});
+    return metadata && TypeTable::known(metadata) == types.unit_type;
+}
+
 List<Type *> Program::joined(const List<Type *> &outer,
                              const List<Type *> &inner)
 {
@@ -915,6 +925,13 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
         result = async_result(from, name);
         if (result)
             return Match::One;
+    }
+    if (from.trait->marker == Marker::Field) {
+        const Match found = satisfies_field(*TypeTable::known(from.self()));
+        if (found == Match::One)
+            result = type_of_field(*TypeTable::known(from.self()), name);
+        if (found != Match::None)
+            return found;
     }
     if (from.trait == discriminant_trait) {
         const Type *t = TypeTable::known(from.self());
@@ -1042,9 +1059,22 @@ Type *Program::associated_type(const TraitRef &from, const PathSegment &s,
     if (!in.allows_unknown && !declared.generics.lifetimes.empty() &&
         s.lifetimes.empty())
         misses_generics(s.at, own, s.name);
-    return associated_type(
-        own,
-        {.name = s.name, .arguments = arguments_of(s, declared.generics, in)});
+    const List<Type *> arguments = arguments_of(s, declared.generics, in);
+    if (written_aliases && !declared.generics.empty()) {
+        const List<Type *> outer{.items = own.arguments.items + 1,
+                                 .count = own.arguments.count - 1};
+        written_aliases->push_back(
+            {.at = s.at,
+             .generics = &declared.generics,
+             .first = outer.count,
+             .in = {.outer = own.trait->generics,
+                    .inner = declared.generics,
+                    .arguments = joined(outer, arguments),
+                    .self = own.self(),
+                    .trait = own,
+                    .module = own.trait->module}});
+    }
+    return associated_type(own, {.name = s.name, .arguments = arguments});
 }
 
 Associated Program::associated(const TraitRef &from, const TypeBinding &binding,
@@ -1080,13 +1110,18 @@ Type *Program::inherent_type(Type *of, const PathSegment &s,
         if (!is ||
             !match_impl(*i, {.arguments = unit.pool.list(&of, 1)}, arguments))
             continue;
-        return convert(
-            *is->type,
-            {.outer = i->generics,
-             .inner = is->generics,
-             .arguments = joined(arguments, arguments_of(s, is->generics, in)),
-             .self = of,
-             .module = i->module});
+        const Environment own{
+            .outer = i->generics,
+            .inner = is->generics,
+            .arguments = joined(arguments, arguments_of(s, is->generics, in)),
+            .self = of,
+            .module = i->module};
+        if (written_aliases)
+            written_aliases->push_back({.at = s.at,
+                                        .generics = &is->generics,
+                                        .first = arguments.count,
+                                        .in = own});
+        return convert(*is->type, own);
     }
     return nullptr;
 }
@@ -1925,6 +1960,10 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
         return is_async_callable(wanted, commits);
     case Marker::Tuple:
         return match_if(t->is(Type::Kind::Tuple));
+    case Marker::Unsize:
+        return unsizes(t, wanted.arguments[1], commits);
+    case Marker::Field:
+        return satisfies_field(*t);
     case Marker::Transmutable:
         return is_transmutable(wanted);
     case Marker::FunctionPointer:
@@ -2042,26 +2081,113 @@ bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
     return true;
 }
 
+void Program::failing(const Generics &generics, uint32_t first,
+                      const Environment &in, OwnedArray<Unmet> &out)
+{
+    find_failing(generics, first, in, false, out);
+}
+
 bool Program::fails(const Generics &generics, uint32_t first,
                     const Environment &in, Unmet &missing)
+{
+    OwnedArray<Unmet> found;
+    find_failing(generics, first, in, true, found);
+    if (found.empty())
+        return false;
+    missing = found[0];
+    return true;
+}
+
+/* only_one: the first is enough */
+void Program::find_failing(const Generics &generics, uint32_t first,
+                           const Environment &in, bool only_one,
+                           OwnedArray<Unmet> &out)
 {
     for (uint32_t i = 0; i < generics.count; i++) {
         const Generic &g = generics[i];
         Type *argument = in.arguments[first + i];
+        Unmet missing;
         if (!g.may_be_unsized && unsized_tail(argument) &&
-            !is_said_sized(argument)) {
-            missing = {.trait = standard_ref(*sized_trait, argument)};
-            return true;
+            !is_said_sized(argument))
+            out.push_back(
+                {.trait = standard_ref(*sized_trait, argument), .of = g.name});
+        for (const Path *bound : g.bounds) {
+            if (only_one && !out.empty())
+                return;
+            if (bound_holds(*bound, argument, in, missing))
+                continue;
+            missing.of = g.name;
+            out.push_back(missing);
         }
-        for (const Path *bound : g.bounds)
-            if (!bound_holds(*bound, argument, in, missing))
-                return true;
     }
     for (const Predicate &p : generics.predicates)
+        for (const Path *bound : p.bounds) {
+            if (only_one && !out.empty())
+                return;
+            /* (a type of a trait that is missing is no other error) */
+            const bool follows = !out.empty();
+            const uint32_t before = unit.failures();
+            unit.quiet += static_cast<uint32_t>(follows);
+            Unmet missing;
+            const bool holds =
+                bound_holds(*bound, convert(*p.type, in), in, missing);
+            unit.quiet -= static_cast<uint32_t>(follows);
+            if (holds || (follows && unit.failures() != before))
+                continue;
+            missing.predicate = &p;
+            missing.bound = bound;
+            out.push_back(missing);
+        }
+}
+
+/* whether more than one impl may be what a bound asks for, as nothing says what
+   its type is, or an argument of its trait */
+OpenQuestion Program::undecided(const Generics &generics, uint32_t first,
+                                const Environment &in, uint32_t nested)
+{
+    OpenQuestion found;
+    for (uint32_t i = 0; i < generics.count; i++)
+        for (const Path *bound : generics[i].bounds)
+            if (!found.asked)
+                found = undecided(*bound, in.arguments[first + i], in, nested);
+    for (const Predicate &p : generics.predicates)
         for (const Path *bound : p.bounds)
-            if (!bound_holds(*bound, convert(*p.type, in), in, missing))
-                return true;
-    return false;
+            if (!found.asked)
+                found = undecided(*bound, convert(*p.type, in), in, nested);
+    return found;
+}
+
+OpenQuestion Program::undecided(const Path &bound, Type *of,
+                                const Environment &in, uint32_t nested)
+{
+    const TraitRef asked = convert_trait(bound, of, in, false);
+    if (!asked || asked.trait == sized_trait)
+        return {};
+    return undecided(asked, nested);
+}
+
+/* (what the impl that has it asks is a question too) */
+OpenQuestion Program::undecided(const TraitRef &asked, uint32_t nested)
+{
+    constexpr uint32_t deepest = 8;
+    bool is_open = false;
+    for (Type *argument : asked.arguments)
+        is_open = is_open || types.resolve(argument, false)->has_unknown;
+    if (!is_open || nested > deepest)
+        return {};
+    const Match match = satisfies(asked, false);
+    if (match == Match::Several)
+        return {.asked = asked, .is_inner = nested > 0};
+    const Bound *by = nullptr;
+    FoundImpl found;
+    if (match == Match::None || match_bounds(asked, false, by) != Match::None ||
+        find_impl(asked, false, found) != Match::One || !found.impl)
+        return {};
+    const Environment in = {.outer = found.impl->generics,
+                            .arguments = found.arguments,
+                            .self = asked.self(),
+                            .module = found.impl->module};
+    return undecided(found.impl->generics, 0, in, nested + 1);
 }
 
 } // namespace rust

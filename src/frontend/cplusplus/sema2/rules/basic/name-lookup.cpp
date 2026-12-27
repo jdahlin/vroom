@@ -191,6 +191,8 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             if (!first || !first->empty())
                 return first;
         }
+        if (members_ignored && region->kind() == ScopeKind::Class)
+            continue;
         if (region->first_directive() || region->has_inline_namespaces())
             nominations(namespace_around(*region), *region, nominated);
         if (region->kind() != ScopeKind::Namespace || nominated.list.empty()) {

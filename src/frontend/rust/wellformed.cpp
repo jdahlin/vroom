@@ -12,12 +12,30 @@
 namespace rust
 {
 
-/* the types that `dyn A<B = C>` gives have what A asks of its B */
+/* trait A: B<name = C>, or a supertrait of A's is so */
+static bool says_type(Unit &unit, const Trait &of, Name name, uint32_t nested)
+{
+    constexpr uint32_t deepest = 20;
+    for (const Path *super : of.supertraits) {
+        for (const TypeBinding &b : super->last().bindings)
+            if (b.name == name && b.type)
+                return true;
+        const Trait *t = unit.trait_of_path(*super);
+        if (t && nested < deepest && says_type(unit, *t, name, nested + 1))
+            return true;
+    }
+    return false;
+}
+
+/* the types that `dyn A<B = C>` gives have what A asks of its B.  (it is not
+   asked of one that A gives itself) */
 bool Checker::check_object(Location at, Type *t)
 {
     const List<ObjectType> names = program.object_types(*t->trait);
     const TraitRef principal = program.principal_of(*t, t);
     for (uint32_t i = 0; i < names.count; i++) {
+        if (says_type(unit, *t->trait, names[i].name, 0))
+            continue;
         Type *given = t->arguments[t->trait->generics.count + i];
         const TraitRef owner = program.owner_of(principal, names[i]);
         const Environment of{.outer = owner.trait->generics,
@@ -26,10 +44,8 @@ bool Checker::check_object(Location at, Type *t)
                              .self = t,
                              .trait = owner,
                              .module = owner.trait->module};
-        /* (`type A: B<Self> where Self: Sized` is not the object's) */
         for (const Alias *declared : owner.trait->types)
-            if (declared->name == names[i].name &&
-                !unit.asks_size(declared->generics, unit.intern("Self")))
+            if (declared->name == names[i].name)
                 for (const Path *bound : declared->bounds) {
                     Unmet missing;
                     if (program.bound_holds(*bound, given, of, missing))
@@ -69,11 +85,25 @@ bool Checker::check_written(Location at, Type *t)
     return false;
 }
 
+/* ... and what an associated type asks of its own parameters */
+void Checker::check_aliases(OwnedArray<Program::WrittenAlias> &all)
+{
+    for (const Program::WrittenAlias &a : all) {
+        Unmet missing;
+        if (program.fails(*a.generics, a.first, a.in, missing))
+            unsatisfied(a.at, missing);
+    }
+    all.resize(0);
+}
+
 Type *Checker::written_type(const TypeSyntax &syntax)
 {
+    if (environment.module->in_core)
+        return program.convert(syntax, environment);
+    program.written_aliases = &written_aliases;
     Type *t = program.convert(syntax, environment);
-    if (!environment.module->in_core)
-        written_types.push_back({.at = syntax.at, .type = t});
+    program.written_aliases = nullptr;
+    written_types.push_back({.at = syntax.at, .type = t});
     return t;
 }
 
@@ -83,6 +113,7 @@ void Checker::check_written()
     if (environment.module->in_core || program.is_checking_apart() ||
         (checked && checked->function->is_flow_checked))
         return;
+    check_aliases(written_aliases);
     for (const WrittenType &w : written_types)
         check_written(w.at, revealed(w.type));
     for (const Expression *e : expressions) {
@@ -99,7 +130,11 @@ void Checker::check_written()
 
 void Checker::check_written(const TypeSyntax &syntax, const Environment &in)
 {
-    check_written(syntax.at, program.convert(syntax, in));
+    program.written_aliases = &written_aliases;
+    Type *t = program.convert(syntax, in);
+    program.written_aliases = nullptr;
+    check_aliases(written_aliases);
+    check_written(syntax.at, t);
 }
 
 /* what a bound or an impl says a type has: the arguments may be, and the
@@ -148,7 +183,7 @@ void Checker::check_written(const Generics &generics, uint32_t first,
 }
 
 /* whether the type is written with `name`, or a path that starts with it */
-static bool names_type(const TypeSyntax &syntax, Name name)
+bool names_type(const TypeSyntax &syntax, Name name)
 {
     bool names = false;
     if (const Path *path = syntax.path) {
@@ -295,12 +330,26 @@ void Checker::check_trait(Trait &t)
     const Environment in = program.open_trait(t);
     check_written(t.generics, 0, in);
     check_defaults(t.generics, in);
+    check_conflicts(t.generics, 0, t.supertraits, in);
     for (const Path *super : t.supertraits)
         if (const TraitRef of =
                 program.convert_trait(*super, in.self, in, false))
             check_written(super->at, of);
-    for (const Alias *a : t.types)
+    for (const Alias *a : t.types) {
+        for (const Path *bound : a->bounds) {
+            Type *any = nullptr;
+            /* (`where Self: Sized`: B<Self> may be asked for) */
+            if (a->generics.empty() && a->generics.lifetimes.empty() &&
+                !unit.asks_size(a->generics, unit.intern("Self")))
+                any = program.associated_type(in.trait, {.name = a->name});
+            if (!any)
+                break;
+            if (const TraitRef of =
+                    program.convert_trait(*bound, any, in, false))
+                check_written(bound->at, of);
+        }
         check_given(*a, in, false);
+    }
     program.is_for_any = false;
     program.scope = nullptr;
 }
@@ -433,6 +482,119 @@ void Checker::check_defining(const Function &f, const Type &t)
         check_defining(f, *argument);
 }
 
+/* the first lifetime that a type gives an `impl A` which f is to define, and
+   which f does not itself have: 'static, or one that a `for<'a>` or `Fn(&u8)`
+   binds (reference: an opaque type is defined for any lifetimes) */
+class BoundLifetime
+{
+  public:
+    BoundLifetime(const Program &of, const Function &by)
+        : program(of), unit(of.unit), f(by)
+    {
+    }
+    void type(const TypeSyntax &t);
+    bool found = false;
+    std::string_view name;
+
+  private:
+    void path(const Path &p);
+    void given(const PathSegment &s, uint32_t count);
+    void bind(const List<LifetimeParameter> &names);
+    void take(std::string_view of)
+    {
+        if (!found)
+            name = of;
+        found = true;
+    }
+
+    const Program &program;
+    Unit &unit;
+    const Function &f;
+    OwnedArray<Name> bound;
+    uint32_t signatures = 0; /* around it, whose lifetimes may have no name */
+};
+
+void BoundLifetime::bind(const List<LifetimeParameter> &names)
+{
+    for (const LifetimeParameter &p : names)
+        bound.push_back(p.name);
+}
+
+/* what the alias, which has `count` of them, gets */
+void BoundLifetime::given(const PathSegment &s, uint32_t count)
+{
+    if (s.lifetimes.count < count && signatures)
+        take("_");
+    for (const Lifetime &one : s.lifetimes) {
+        if (unit.is_named(one.name, "static") ||
+            (signatures && unit.is_named(one.name, "_")))
+            take(unit.written(one.name));
+        for (const Name inner : bound)
+            if (inner == one.name)
+                take(unit.written(one.name));
+    }
+}
+
+void BoundLifetime::path(const Path &p)
+{
+    const uint32_t before = bound.size();
+    bind(p.binder);
+    if (p.of)
+        type(*p.of);
+    else if (const Resolved r =
+                 unit.resolve(p, p.segments.count, Namespace::Type, true);
+             r.found && r.next == p.segments.count && r.found->alias &&
+             r.found->alias->opaque &&
+             program.defines(&f, nullptr, *r.found->alias->opaque))
+        given(p.last(), r.found->alias->generics.lifetimes.count);
+    for (const PathSegment &s : p.segments) {
+        signatures += static_cast<uint32_t>(s.is_parenthesized);
+        for (const TypeSyntax *argument : s.arguments)
+            type(*argument);
+        for (const TypeBinding &binding : s.bindings)
+            if (binding.type)
+                type(*binding.type);
+        signatures -= static_cast<uint32_t>(s.is_parenthesized);
+    }
+    bound.resize(before);
+}
+
+void BoundLifetime::type(const TypeSyntax &t)
+{
+    const uint32_t before = bound.size();
+    const bool is_signature = t.kind == TypeSyntax::Kind::Function;
+    bind(t.binder);
+    signatures += static_cast<uint32_t>(is_signature);
+    if (t.kind == TypeSyntax::Kind::Opaque && signatures)
+        for (const Lifetime &one : t.outlives)
+            if (unit.is_named(one.name, "_"))
+                take("_");
+    if (t.path)
+        path(*t.path);
+    for (const Path *b : t.bounds)
+        path(*b);
+    if (t.element)
+        type(*t.element);
+    for (const TypeSyntax *element : t.elements)
+        type(*element);
+    signatures -= static_cast<uint32_t>(is_signature);
+    bound.resize(before);
+}
+
+void Checker::check_defining_lifetimes(const Function &f)
+{
+    BoundLifetime check(program, f);
+    check.type(*f.result);
+    if (!check.found)
+        return;
+    Location at = f.at;
+    if (f.body->tail)
+        at = f.body->tail->at;
+    unit.error(at, "E0792",
+               "expected generic lifetime parameter, found `'%.*s`",
+               static_cast<int>(check.name.size()), check.name.data());
+}
+
 /* f's signature, as any type its parameters stand for has it */
 void Checker::check_signature(Function &f)
 {
@@ -441,14 +603,19 @@ void Checker::check_signature(Function &f)
         program.with_parameters(program.any_instance(f)));
     const uint32_t errors = unit.failures();
     check_written(f.generics, in.outer.count, in);
+    check_conflicts(f.generics, in.outer.count, {}, in);
     for (const Parameter &p : f.parameters)
         check_written(*p.type, in);
     if (f.result && !f.opaques.count)
         check_written(*f.result, in);
     if (f.body && f.result && unit.failures() == errors)
         check_defining(f, *program.convert(*f.result, in));
+    if (f.body && f.result && unit.failures() == errors)
+        check_defining_lifetimes(f);
     if (unit.failures() == errors)
         check_receiver(f, in);
+    if (unit.failures() == errors)
+        check_foreign_types(f, in);
     program.is_for_any = false;
     program.scope = nullptr;
 }
@@ -456,10 +623,32 @@ void Checker::check_signature(Function &f)
 /* a static's type: all threads see it */
 void Checker::check_static(Constant &c)
 {
+    const Trait *allocator = nullptr;
+    if (unit.allocator == &c)
+        allocator = program.core_trait("GlobalAlloc");
+    if (allocator) {
+        const Environment in{.module = c.module};
+        const TraitRef wanted =
+            program.open_ref(*allocator, program.convert(*c.annotation, in));
+        if (program.satisfies(wanted, false) == Match::None)
+            unsatisfied(c.at, {.trait = wanted});
+    }
     if (c.function && c.annotation)
         check_signature(*c.function);
     else if (c.annotation)
         check_written(*c.annotation, {.module = c.module});
+    if (c.annotation && !c.function) {
+        if (c.is_external)
+            check_foreign_static(c, program.constant_type(c));
+        else
+            check_foreign_pointers(c.annotation, {.module = c.module});
+    }
+    if (c.is_external && c.annotation) {
+        Type *of = program.constant_type(c);
+        const Type *tail = program.unsized_tail(of);
+        if (tail && !tail->is(Type::Kind::Adt))
+            require_size(c.annotation->at, of);
+    }
     if (!c.is_static || c.is_mutable || c.is_external ||
         c.placement.is_thread || !program.sync_trait)
         return;
@@ -496,6 +685,7 @@ void Checker::check_given(const Alias &given, const Environment &in,
             for (const Path *bound : declared->bounds) {
                 Unmet missing;
                 if (program.bound_holds(*bound, t, of, missing) &&
+                    supertraits_hold(*bound, t, of, missing) &&
                     (!is_constant ||
                      program.condition_holds(*bound, t, of, Constness::Maybe,
                                              missing)))
@@ -503,6 +693,30 @@ void Checker::check_given(const Alias &given, const Environment &in,
                 unsatisfied(given.type->at, missing);
                 return;
             }
+}
+
+/* what the bound's own supertraits ask of `of`: an impl for all that have a
+   trait below them says nothing of them */
+bool Checker::supertraits_hold(const Path &bound, Type *of,
+                               const Environment &in, Unmet &missing)
+{
+    constexpr uint32_t deepest = 20;
+    const TraitRef trait = program.convert_trait(bound, of, in, false);
+    if (!trait || supertraits_depth > deepest)
+        return true;
+    const Environment inner{.outer = trait.trait->generics,
+                            .arguments = {.items = trait.arguments.items + 1,
+                                          .count = trait.arguments.count - 1},
+                            .self = of,
+                            .trait = trait,
+                            .module = trait.trait->module};
+    supertraits_depth++;
+    bool hold = true;
+    for (const Path *super : trait.trait->supertraits)
+        hold = hold && program.bound_holds(*super, of, inner, missing) &&
+               supertraits_hold(*super, of, inner, missing);
+    supertraits_depth--;
+    return hold;
 }
 
 /* ... and what the trait asks of what has it.  A trait of a crate's own core
@@ -531,6 +745,7 @@ void Checker::check_supertraits(const Impl &i, const Environment &in)
         return;
     for (const Path *super : i.trait->supertraits)
         if (!program.bound_holds(*super, in.self, of, missing) ||
+            !supertraits_hold(*super, in.self, of, missing) ||
             (i.is_constant &&
              !program.condition_holds(*super, in.self, of, Constness::Maybe,
                                       missing)))
@@ -577,6 +792,52 @@ void Checker::check_all_given(const Impl *i)
 }
 
 /* what i is for, its trait, and the types that it gives */
+/* type A = B, used or not: B is a type.  (what B asks for is not looked at:
+   reference.items.type.generics) */
+void Checker::check_alias(const Alias &a)
+{
+    program.is_for_any = true;
+    program.is_of_alias = true;
+    Environment in{.module = a.module};
+    program.open_generics(a.generics, in);
+    static_cast<void>(program.convert(*a.type, in));
+    program.is_of_alias = false;
+    program.scope = nullptr;
+    program.is_for_any = false;
+}
+
+/* whether an `impl A {}` may be of the type
+   (reference.items.impl.inherent.coherence) */
+void Checker::check_inherent(const Impl &i, const Type &self)
+{
+    const Module &root = *i.module->root();
+    /* (rustc_attrs: a type may let others have some) */
+    if (root.in_core || root.has_own_core ||
+        unit.has_feature(root, "rustc_attrs") || self.is(Type::Kind::Unknown))
+        return;
+    if (self.is(Type::Kind::Object) && !self.trait) {
+        unit.error(i.at, "E0785",
+                   "cannot define inherent `impl` for a dyn auto trait");
+        return;
+    }
+    /* (`<A as B>::C`, whatever it is) */
+    if (self.is(Type::Kind::Parameter) || self.is(Type::Kind::Opaque) ||
+        (i.self_type->path && i.self_type->path->as_trait)) {
+        unit.error(i.self_type->at, "E0118",
+                   "no nominal type found for inherent implementation");
+        return;
+    }
+    if (is_own_type(self, root))
+        return;
+    if (self.is(Type::Kind::Adt) || self.is(Type::Kind::Object))
+        unit.error(i.at, "E0116",
+                   "cannot define inherent `impl` for a type outside of the "
+                   "crate where the type is defined");
+    else
+        unit.error(i.at, "E0390",
+                   "cannot define inherent `impl` for primitive types");
+}
+
 void Checker::check_header(Impl &i)
 {
     if (names_self(unit, *i.self_type)) {
@@ -598,7 +859,10 @@ void Checker::check_header(Impl &i)
     in.self = program.self_of(i, in);
     program.scope->in.self = in.self;
     check_written(i.generics, 0, in);
+    check_conflicts(i.generics, 0, {}, in);
     check_written(i.self_type->at, in.self);
+    if (!i.trait && unit.errors == errors)
+        check_inherent(i, *TypeTable::known(in.self));
     if (i.trait && unit.errors == errors)
         in.trait = program.convert_trait(*i.trait_path, in.self, in, false);
     if (in.trait && check_written(i.trait_path->at, in.trait)) {

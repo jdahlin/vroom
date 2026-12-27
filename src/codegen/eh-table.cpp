@@ -172,7 +172,7 @@ VPRIV uint32_t codegen_eh_action_record(CodegenContext *e, CodegenEhLsda *l,
 /* the LSDA's header: the LPStart encoding, the ttype_encoding and (with a type table) TType's
    offset, the call_site_encoding and the call-site table's length */
 VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
-                                      uint32_t id)
+                                      uint32_t id, bool darwin)
 {
     constexpr unsigned lpstart_encoding = dwarf::DW_EH_PE_omit;
     constexpr unsigned ttype_encoding = dwarf::DW_EH_PE_indirect |
@@ -181,6 +181,8 @@ VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
     constexpr unsigned call_site_encoding = dwarf::DW_EH_PE_uleb128;
 
     common::vtext_string_append(b, "\t.p2align\t2\n");
+    if (darwin) /* (the symbol of the table's atom, as clang) */
+        common::buffer_format_append(b, "GCC_except_table%u:\n", id);
     if (l->ttype_count || l->exception_specs_size)
         common::buffer_format_append(
             b,
@@ -213,13 +215,19 @@ VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
     for (uint32_t i = l->ttype_count; i > 0; i--) {
         if (!l->ttype_entries[i - 1])
             common::vtext_string_append(b, "\t.long\t0\n");
-        else
+        else if (CODEGEN_IS_DARWIN(c)) {
+            common::vtext_string_append(b, "\t.long\t");
+            codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
+            common::vtext_string_append(b, "@GOT-.\n");
+        } else
             common::buffer_format_append(b, "\t.long\t.Lvccty%u_%u-.\n", id, i);
     }
     common::buffer_format_append(b, ".Lvccttb%u:\n", id);
     /* the exception specifications follow the base */
     for (auto spec : common::vspan(l->exception_specs, l->exception_specs_size))
         common::buffer_format_append(b, "\t.byte\t%u\n", spec);
+    if (CODEGEN_IS_DARWIN(c))
+        return; /* (the GOT holds the type_infos' addresses) */
     /* the indirect cells: the type_info's address, a data relocation */
     for (uint32_t i = 1; i <= l->ttype_count; i++) {
         if (!l->ttype_entries[i - 1])
