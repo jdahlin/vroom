@@ -747,6 +747,29 @@ So tokens in memory that all processes share are worth 2 % at most, and are not 
 prototypes and not built: lone commands started first (faster in 10 of 13, peak memory 590 MB
 for 683), with last build's misses compiled alone at once (7 of 13, 488 MB).
 
+### What the files that miss miss on (2026-12-27)
+
+A trace that names the declaration and does not stop at a file's first miss:
+
+| the only causes of a file | Skia, of 32 | dm, of 539 |
+|---|---|---|
+| found-since: a header of the unit's own adds an operator | 7 | 480 |
+| depends-on a project's header | 6 | 16 |
+| depends-on a library header | 2 | 10 |
+| a macro (`SK_CPU_X64_LEVEL`, glibc's guards) | 8 | 15 |
+| the rest, most included inside `extern "C"` or `"C++"` | 9 | 18 |
+
+The 480 take 137 of dm's 216 CPU-s, 284 ms each; a file that shares takes 39 ms.  Their
+operators can not be chosen: the added file compares a `duration` with a `duration`
+(or a `strong_ordering` with 0, two `basic_string`s), and the unit's `<variant>`, `<ios>`,
+`<chrono>` or `<system_error>` declares one for `monostate`, `variant<...>`, `fpos<...>`,
+`weekday`, `error_code`.  `is_never_viable` does not see it, as it asks whether any operand of a
+type there was before could convert, and a lookup does not keep the types it had
+(`Context::EarlyLookup`).  With them the question is whether *these* convert.
+
+Choosing the headers does not help: with library headers that three sources have (not ten)
+Skia shares 511, with every one 495; the files then miss on `error_condition.h`, depends-on.
+
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
 - The leftovers of the first design go (TODO.md, R24-168): `prefix_share`, `prefix_hide`
