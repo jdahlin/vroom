@@ -175,7 +175,7 @@ of the callee's VIR.
 | Step | Content | Done when |
 |---|---|---|
 | I0 | A measurement (to be written): the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
-| I1 (done: the loop-depth limit, `WALK_INLINE_VIR_OUTSIDE_LOOP_MAX`) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
+| I1 (done; the loop-depth limit is gone again: clang has none, and Stanford/Towers ran at 1.4 times its cycles with it) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
 | I2 (done for C++) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
 | I3 | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |
 | I4 | Cost model on snapshots; the walker keeps only the list above | speed no worse on every benchmark, SQLite text and compile instructions lower than today |
