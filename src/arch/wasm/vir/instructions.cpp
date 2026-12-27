@@ -385,6 +385,15 @@ static void integer_compare(Lowering *lowering, const vir::Insn *in)
         "eq",   "ne",   "lt_s", "le_s", "gt_s",
         "ge_s", "lt_u", "le_u", "gt_u", "ge_u"};
 
+    /* (wasm32: an address computed past either end has more than 32 bits;
+       what is compared is the address) */
+    if (lowering->is_32 &&
+        lowering->function->insns[in->a].type == vir::Type::Ptr) {
+        address_push(lowering, in->a);
+        address_push(lowering, in->b);
+        typed(lowering, 'i', names[in->flags & 15]);
+        return;
+    }
     binary(lowering, in, names[in->flags & 15]);
 }
 
@@ -914,6 +923,8 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         value_push(lowering, in->a);
         if (letter_of(lowering, in->a) != letter)
             line(lowering, letter == 'i' ? "i32.wrap_i64" : "i64.extend_i32_u");
+        else if (lowering->is_32 && in->op == vir::Op::P2i)
+            line(lowering, "i64.const\t4294967295\n\ti64.and");
         break;
     case vir::Op::Load:
         load_lower(lowering, in);

@@ -1838,14 +1838,16 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
             if (address.kind == CodegenValueRegister)
                 Target::op_number(e, &address);
             return walk_value_convert_t<Target>(
-                e, address, e->compile_context->t_size, x->ty);
+                e, address, codegen_word_type(e->compile_context), x->ty);
         }
         return walk_value_convert_t<Target>(
             e, walk_value_emit_t<Target>(e, x->a),
-            codegen_type_is_pointer(c, from) ? e->compile_context->t_size
-                                             : from,
-            codegen_type_is_pointer(c, x->ty) ? e->compile_context->t_size
-                                              : x->ty);
+            codegen_type_is_pointer(c, from)
+                ? codegen_word_type(e->compile_context)
+                : from,
+            codegen_type_is_pointer(c, x->ty)
+                ? codegen_word_type(e->compile_context)
+                : x->ty);
     default:
         walk_unsupported_fail(e, n, "this conversion");
     }
@@ -2071,7 +2073,7 @@ static CodegenValue walk_vla_length_t(CodegenContext *e, uint32_t sn)
         return walk_value_from_register_t<Target>(r);
     }
     return walk_value_convert_t<Target>(e, walk_value_emit_t<Target>(e, sn),
-                                        N(sn)->ty, c->t_size);
+                                        N(sn)->ty, codegen_word_type(c));
 }
 
 template <class Target>
@@ -2101,7 +2103,8 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
                 continue;
             }
             CodegenValue v = walk_value_convert_t<Target>(
-                e, walk_value_emit_t<Target>(e, a->n), N(a->n)->ty, c->t_size);
+                e, walk_value_emit_t<Target>(e, a->n), N(a->n)->ty,
+                codegen_word_type(c));
             int r = walk_value_to_register_t<Target>(e, &v);
             CodegenLvalue l = {.kind = CodegenLvalueFrame,
                                .align = 8,
@@ -2129,8 +2132,8 @@ static CodegenValue walk_vla_bytes_t(CodegenContext *e, cc::AstQualifiedType t)
         return codegen_value_constant(codegen_type_size(c, t));
     n = walk_vla_length_t<Target>(e, a->n);
     b = walk_vla_bytes_t<Target>(e, a->base);
-    return walk_arithmetic_emit_t<Target>(e, lex::LexTokenStar,
-                                          e->compile_context->t_size, n, b);
+    return walk_arithmetic_emit_t<Target>(
+        e, lex::LexTokenStar, codegen_word_type(e->compile_context), n, b);
 }
 
 /* p +- i elements of a pointer to a VLA */
@@ -2153,7 +2156,7 @@ static CodegenValue walk_pointer_add_vla_t(CodegenContext *e, CodegenValue p,
         Target::op_ext(e, ri, walk_type_size_t<Target>(c, it),
                        walk_type_is_signed_t<Target>(c, it));
     i = walk_arithmetic_emit_t<Target>(
-        e, lex::LexTokenStar, e->compile_context->t_size,
+        e, lex::LexTokenStar, codegen_word_type(e->compile_context),
         walk_value_from_register_t<Target>(ri),
         walk_vla_bytes_t<Target>(e, T(c, pt)->base));
     return walk_pointer_offset_t<Target>(e, p, i, sub);
@@ -2196,7 +2199,7 @@ void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
 	   of the stack pointer; the saved stack pointer still releases it all. */
     if (align > 16) {
         n = walk_arithmetic_emit_t<Target>(
-            e, lex::LexTokenPlus, e->compile_context->t_size,
+            e, lex::LexTokenPlus, codegen_word_type(e->compile_context),
             walk_value_from_register_t<Target>(r),
             codegen_value_constant(align - 16));
         r = walk_value_to_register_t<Target>(e, &n);
@@ -2205,11 +2208,11 @@ void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
         e->walk_state->canary != 0; /* (alloca'd memory below the frame) */
     p = Target::op_alloca(e, walk_value_from_register_t<Target>(r));
     if (align > 16) {
-        p = walk_arithmetic_emit_t<Target>(e, lex::LexTokenPlus,
-                                           e->compile_context->t_size, p,
-                                           codegen_value_constant(align - 1));
         p = walk_arithmetic_emit_t<Target>(
-            e, lex::LexTokenAmpersand, e->compile_context->t_size, p,
+            e, lex::LexTokenPlus, codegen_word_type(e->compile_context), p,
+            codegen_value_constant(align - 1));
+        p = walk_arithmetic_emit_t<Target>(
+            e, lex::LexTokenAmpersand, codegen_word_type(e->compile_context), p,
             codegen_value_constant(-static_cast<int64_t>(align)));
         walk_value_to_register_t<Target>(e, &p);
     }
@@ -2577,7 +2580,9 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         a = walk_value_emit_t<Target>(e, x->a);
         b = walk_right_operand_emit_t<Target>(
             e, &a, x->b,
-            codegen_type_is_vector(c, lt) ? e->compile_context->t_size : lt);
+            codegen_type_is_vector(c, lt)
+                ? codegen_word_type(e->compile_context)
+                : lt);
         return walk_vector_lanes_emit_t<Target>(e, op, lt, a, rt, b, x->ty,
                                                 false);
     }
@@ -3371,7 +3376,7 @@ static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
     }
     cc::AstQualifiedType ot = 0;
     if (codegen_type_is_pointer(c, t)) {
-        ot = e->compile_context->t_size;
+        ot = codegen_word_type(e->compile_context);
     } else {
         ot = t;
     }
@@ -3756,9 +3761,9 @@ template <class Target>
 static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
 {
     cc::Unit *c = e->compile_context;
-    CodegenValue v =
-        walk_value_convert_t<Target>(e, walk_value_emit_t<Target>(e, an),
-                                     N(an)->ty, e->compile_context->t_size);
+    CodegenValue v = walk_value_convert_t<Target>(
+        e, walk_value_emit_t<Target>(e, an), N(an)->ty,
+        codegen_word_type(e->compile_context));
     const WalkInlineCall *copy = e->walk_state->inline_call;
 
     /* A constant size in an inlined function's entry block is a static
@@ -4666,7 +4671,7 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
     CodegenLvalue l = {.kind = CodegenLvalueFrame, .align = 16, .offset = sl},
                   h = l;
     int k = KIND(c, t), r = Target::op_treg(e);
-    cc::AstQualifiedType u = e->compile_context->t_size;
+    cc::AstQualifiedType u = codegen_word_type(e->compile_context);
 
     if (k == cc::AstTypeLongDouble && walk_type_size_t<Target>(c, t) == 8)
         k = cc::AstTypeDouble; /* (MSVC's long double is a double) */
@@ -4748,12 +4753,13 @@ static CodegenValue walk_float_class_test_t(CodegenContext *e, int bi,
 
     if (bi == cc::CcBuiltinIsnormal) {
         /* exponent - 1 below all ones - 1: neither zero/subnormal nor inf/NaN */
-        p = walk_arithmetic_emit_t<Target>(e, lex::LexTokenGreaterGreater,
-                                           e->compile_context->t_size, p,
-                                           codegen_value_constant(64 - eb));
-        p = walk_arithmetic_emit_t<Target>(e, lex::LexTokenMinus,
-                                           e->compile_context->t_size, p,
-                                           codegen_value_constant(1));
+        p = walk_arithmetic_emit_t<Target>(
+            e, lex::LexTokenGreaterGreater,
+            codegen_word_type(e->compile_context), p,
+            codegen_value_constant(64 - eb));
+        p = walk_arithmetic_emit_t<Target>(
+            e, lex::LexTokenMinus, codegen_word_type(e->compile_context), p,
+            codegen_value_constant(1));
         return Target::op_cmp(
             e, lex::LexTokenLess, 8, false, p,
             codegen_value_constant(static_cast<I128>((1ull << eb) - 2)));
@@ -5368,7 +5374,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         bool sh = x->aux == cc::CcBuiltinShufflevector;
         CodegenValue a = walk_value_emit_t<Target>(e, arg[0]),
                      bv = sh ? walk_right_operand_emit_t<Target>(
-                                   e, &a, arg[1], e->compile_context->t_size)
+                                   e, &a, arg[1],
+                                   codegen_word_type(e->compile_context))
                              : codegen_value_constant(0);
         int ra = walk_value_to_register_t<Target>(e, &a),
             rb = sh ? walk_value_to_register_t<Target>(e, &bv) : -1;

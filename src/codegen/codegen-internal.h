@@ -1078,6 +1078,14 @@ struct TypeView {
 };
 
 static inline cc::AstQualifiedType codegen_type_primitive(int k);
+/* the integer a register and an address are computed in: size_t, but on
+   wasm32, whose addresses are 64-bit values in VIR (arch/wasm/vir) */
+static inline cc::AstQualifiedType codegen_word_type(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWasm32
+               ? codegen_type_primitive(cc::AstTypeUnsignedLongLong)
+               : c->t_size;
+}
 static inline bool codegen_kind_is_integer(int k);
 static inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t);

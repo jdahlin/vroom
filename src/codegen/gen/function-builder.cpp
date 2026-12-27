@@ -268,9 +268,9 @@ Value FunctionBuilder::next_argument_wasm(Value list, const Passing &p)
         return slot(8, 8);
     uint64_t size = p.size;
     uint32_t align = p.align;
-    if (reference) {
-        size = 8;
-        align = 8;
+    if (reference) { /* an address */
+        size = f->target == vir::Target::Wasm32 ? 4 : 8;
+        align = static_cast<uint32_t>(size);
     }
     Place next = {.address = list, .scalar = Scalar::Ptr, .align = 8};
     Value here = load(next);

@@ -397,7 +397,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                               cv.sublabel - 1));
                 return;
             }
-            if (n != 8)
+            /* (an address is the target's pointer: four bytes on wasm32) */
+            if (n != 8 && !(n == 4 && c->o->target == pp::PpWasm32))
                 codegen_fatal_report(
                     e, x->loc, "address initializer for a %d-byte object", n);
             if (cv.label)
