@@ -866,12 +866,16 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
     Type qualifier = Type::placeholder();
     if (member.naming)
         qualifier = Type::of_class(*member.naming);
-    if (member.specified && context.scope().is_templated()) {
+    Optional<SyntaxElement> written = member.specified;
+    /* ([class.conv.fct]/1: the type is of the name) */
+    if (member.name.is_conversion())
+        written = member.member;
+    if (written && context.scope().is_templated()) {
         DeclarationRules declarations(context);
         auto written_name =
             TemplateArgumentRules(declarations)
-                .written_member_name(
-                    qualifier, syntax::unqualified_name(*member.specified));
+                .written_member_name(qualifier,
+                                     syntax::unqualified_name(*written));
         if (!written_name)
             return written_name.failure();
         named = *written_name;

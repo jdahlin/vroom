@@ -277,10 +277,12 @@ Analysed<Expression> OverloadedAddress::alone(Expression set)
        identifies a single function template specialization.  If it does,
        the template-id is considered to be an lvalue for that function
        template specialization." */
-    /* (a pack may be deduced longer by a target) */
-    for (uint32_t i = 0; i < set.overload_count(); i++)
-        if (auto t = set.overload(i).as_template(); t && t->first_pack())
-            return set;
+    /* (another template of the set may be the one a target deduces, and a
+       pack may be deduced longer by one) */
+    if (set.overload_count() != 1)
+        return set;
+    if (auto t = set.overload(0).as_template(); t && t->first_pack())
+        return set;
     return single_specialization(set);
 }
 
