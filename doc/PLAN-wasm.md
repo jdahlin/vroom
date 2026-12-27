@@ -437,3 +437,10 @@ one pointer, and has the scope placement instead.
   `-O3`, both widths.  A computed goto still makes its whole function a
   dispatch; a `ptradd` with a constant is folded into an access only from a
   pointer the program holds as such.
+- 2026-12-27, **W14: works.**  `-pthread`: a thread-local is
+  `__tls_base` + `x@TLSREL`, the landing pads' context too; atomics,
+  mutexes, `<thread>` and thread-local destructors run under node with
+  shared memory (`vtest wasm-runtime` compiles its programs with threads
+  with `v++`).  Left: `atomic.rmw` instructions in place of a
+  compare-exchange loop, and
+  `__builtin_wasm_memory_atomic_wait32/wait64/notify`.
