@@ -266,6 +266,10 @@ bool tested_values_run(vir::Function *f, vir::PassContext *ctx);
 bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
+
+/* an index scaled by 2, 4 or 8 for several loads and stores is scaled in each one's address
+   (vir/pass/scaled-indexes.cpp) */
+bool scaled_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 /* the function that rounds which the call is of, nullptr: none of them */

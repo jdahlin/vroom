@@ -207,6 +207,7 @@ last unmarked one changed the function.
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `byte-swap` | `-O1` | shifts, masks and ors that reverse a value's bytes are one `bswap` |
 | `rotate-form` | `-O1` | x86-64: rotates |
+| `scaled-indexes` | `-O1` | x86-64: an index that several loads and stores scale by 2, 4 or 8 is scaled in each one's address, not in a register |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
 | `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
 | `compact` | off | only with `-fvir-passes=+compact` |

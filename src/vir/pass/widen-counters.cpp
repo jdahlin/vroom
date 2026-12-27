@@ -10,7 +10,7 @@
  *       c = icmp.slt n, m                    c = icmp.slt n, m
  *       brif c, b1(n), out                   brif c, b1(n1), out
  *
- * The add is nsw, so w is i's value on every round (an overflow would have been undefined).  What
+ * The add (or sub, for one that counts down) is nsw, so w is i's value on every round (an overflow would have been undefined).  What
  * reads i otherwise reads the low half of w, which on x86-64 is no instruction
  * (x64_vir_copies_bypass).  An extension of a sum, difference or product (nsw) of i and values from
  * outside the loop is made in 64 bits as well: what does not change then leaves the loop
@@ -20,7 +20,7 @@
  * counter, when the header compares it with a number from outside; here the test may be anywhere and
  * against anything (`while (i < files)`, a global read each round: McGill/queens), the count may go
  * down, and i may have other readers.  The loop: natural-loop.h's, with any number of back edges,
- * each of which passes `add i, constant`, or i.  Inner loops first: the extension of an outer
+ * each of which passes `add i, constant`, `sub i, constant` or i.  Inner loops first: the extension of an outer
  * counter that an inner one starts from is then the outer loop's to widen.  One counter an edit,
  * WIDEN_EDITS edits to a function.
  *
@@ -144,7 +144,8 @@ bool counter_find(vir::Function *f, WidenedCounter *counter)
 
         if (counts(*counter, next))
             continue;
-        if (counter->next_count == WIDEN_STEPS || step.op != vir::Op::Add ||
+        if (counter->next_count == WIDEN_STEPS ||
+            (step.op != vir::Op::Add && step.op != vir::Op::Sub) ||
             step.a != counter->value || !(step.flags & vir::VirInsnFlagNsw) ||
             f->insns[step.b].op != vir::Op::Iconst)
             return false;
@@ -299,7 +300,7 @@ void insn_make(vir::Editor &ed, WidenedCounter &counter, uint32_t v)
         if (counter.next[i] == v) {
             const uint32_t step = extended(ed, f->insns[v].b, v);
 
-            counter.wide_next[i] = ed.insert({.op = vir::Op::Add,
+            counter.wide_next[i] = ed.insert({.op = f->insns[v].op,
                                               .type = vir::Type::I64,
                                               .a = counter.wide,
                                               .b = step},

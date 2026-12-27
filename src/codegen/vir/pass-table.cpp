@@ -946,6 +946,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("rotate-form", 11)}, /* vir/pass/rotate-form.cpp */
+    /* behind the rows that share values and move accesses */
+    {.name = "scaled-indexes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("scaled-indexes",
+                           14)}, /* vir/pass/scaled-indexes.cpp */
     /* both halves of a 128-bit product: one mul (x86-64; arm64 has an instruction for each) */
     {.name = "wide-products",
      .run = nullptr,
