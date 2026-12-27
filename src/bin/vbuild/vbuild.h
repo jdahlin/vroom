@@ -329,6 +329,10 @@ inline const char *const prefix_to_choose = "<chosen>";
 // COMPILER ARGS` (boundary-server.cpp) and `vbuild --link COMPILER
 // ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
 int compile_driver(int argc, char **argv);
+// --compile-each LIST JOBS: the compiles of LIST in this process, JOBS at a
+// time.  LIST has of each the number of its words, then they, each ending in
+// a NUL.  0 whatever the compiles give: they ran
+int compile_each(int argc, char **argv);
 int compile_server(int argc, char **argv);
 int link_driver(int argc, char **argv);
 // @FILE arguments replaced by FILE's words, FILE relative to dir (empty: here);

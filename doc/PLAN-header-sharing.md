@@ -721,8 +721,31 @@ median 6.6 s to 5.3 s, least 5.4 s to 4.7 s.
 
 What is left in a child is mostly the write of a slot in a large hash table: the declarations by
 scope and name are 230 pages.  Tried and worse: 2 MB pages for the heap
-(`glibc.malloc.hugetlb`).  Not done: the scans in one process, which would lex a header once and
-not 68 times (1.6 CPU-s of user and system time, at the start, when nothing else can run).
+(`glibc.malloc.hugetlb`).
+
+### The scans in one process (2026-12-27)
+
+The compiles that vbuild asks with `-M` before it chooses a file ran as a process each and lexed
+the same headers 58 times.  They run on threads of one process now (`vbuild --compile-each`),
+which has one token cache; it ends when they are done, and vbuild reads their depfiles as
+before.  When a compile ends the process, each is asked by itself, one after another.
+
+By themselves the 58 take 0.12 s of wall and 0.65 CPU-s, not 0.26 s and 1.35.  A cold Skia:
+275.5 G instructions (280.3 G), the same files chosen and shared.  Wall time on a loaded machine
+(load 12 to 19), builds in pairs: a prototype was faster in 11 of 13, this in 7 of 11, median
+0.8 s of 12.  To be measured again on a quiet one.
+
+What else was measured for it, user cycles of a cold Skia by phase:
+
+| | lex | preprocess | parse | sema | lower, back end |
+|---|---|---|---|---|---|
+| all | 2.3 % | 8.4 % | 14.1 % | 33.2 % | 28.2 % |
+| children | 0.3 % | 3.2 % | 3.6 % | 17.5 % | 24.9 % |
+| 37 compiled alone | 0.7 % | 2.5 % | 9.2 % | 14.0 % | 3.3 % |
+
+So tokens in memory that all processes share are worth 2 % at most, and are not built.  Tried as
+prototypes and not built: lone commands started first (faster in 10 of 13, peak memory 590 MB
+for 683), with last build's misses compiled alone at once (7 of 13, 488 MB).
 
 ## HS6. Clean up, and what is not decided.  Status: not started.
 

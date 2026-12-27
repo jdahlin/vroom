@@ -15,7 +15,6 @@
 // the server its reading; whether a compile may take the server's result is
 // decided for each compile, by what it reached (boundary-server.cpp).
 #include "vbuild.h"
-#include <atomic>
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -30,7 +29,6 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <thread>
 #include <unistd.h>
 
 extern char **environ;
@@ -291,7 +289,7 @@ class ProjectText
 std::vector<std::string> listing_command(const std::vector<std::string> &argv,
                                          const std::string &depfile)
 {
-    std::vector<std::string> words = {"vbuild", "--compile"};
+    std::vector<std::string> words;
     for (size_t i = 0; i < argv.size(); i++) {
         const std::string &word = argv[i];
         if (word == "-o" || word == "-MF" || word == "-MT" || word == "-MQ") {
@@ -306,11 +304,27 @@ std::vector<std::string> listing_command(const std::vector<std::string> &argv,
     return words;
 }
 
-// What the compile of `scan` reaches, by running it
-void reached_by_running(const PrefixScan &scan, const std::string &depfile,
-                        std::vector<std::string> *reached)
+// What the compiles of the scans `asked` reach, by running them in one
+// process, `jobs` at a time: it reads and lexes a header once for all of
+// them.  Their files are named `under`-...  false: the process did not end
+// well, and nothing is known
+bool reached_by_running(const std::vector<PrefixScan> &scans,
+                        const std::vector<size_t> &asked, int jobs,
+                        const std::string &under,
+                        std::vector<std::vector<std::string>> *reached)
 {
-    std::vector<std::string> words = listing_command(scan.argv, depfile);
+    std::string list = under + ".list";
+    std::ofstream file(list, std::ios::binary);
+    for (size_t k = 0; k < asked.size(); k++) {
+        std::vector<std::string> words = listing_command(
+            scans[asked[k]].argv, under + "-" + std::to_string(k) + ".d");
+        file << words.size() << '\0';
+        for (const std::string &word : words)
+            file << word << '\0';
+    }
+    file.close();
+    std::string count = std::to_string(jobs);
+    std::vector<std::string> words = {"vbuild", "--compile-each", list, count};
     std::vector<char *> argv;
     for (std::string &word : words)
         argv.push_back(word.data());
@@ -319,20 +333,27 @@ void reached_by_running(const PrefixScan &scan, const std::string &depfile,
     posix_spawn_file_actions_init(&actions);
     for (int fd = 0; fd < 3; fd++)
         posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", O_RDWR, 0);
-    if (!scan.cwd.empty())
-        posix_spawn_file_actions_addchdir_np(&actions, scan.cwd.c_str());
+    // (the compiles of a group have one directory)
+    const std::string &cwd = scans[asked[0]].cwd;
+    if (!cwd.empty())
+        posix_spawn_file_actions_addchdir_np(&actions, cwd.c_str());
     pid_t pid = 0;
-    int error = posix_spawn(&pid, "/proc/self/exe", &actions, nullptr,
-                            argv.data(), environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (error != 0)
-        return;
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    int status = 1;
+    if (file && posix_spawn(&pid, "/proc/self/exe", &actions, nullptr,
+                            argv.data(), environ) == 0) {
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+        }
     }
+    posix_spawn_file_actions_destroy(&actions);
+    unlink(list.c_str());
     // (one that fails names what it got to: a header not made yet)
-    read_depfile(depfile, reached);
-    unlink(depfile.c_str());
+    for (size_t k = 0; k < asked.size(); k++) {
+        std::string depfile = under + "-" + std::to_string(k) + ".d";
+        if (status == 0)
+            read_depfile(depfile, &(*reached)[k]);
+        unlink(depfile.c_str());
+    }
+    return status == 0;
 }
 
 // The directory all the sources are under, "" when it is not two levels deep
@@ -494,22 +515,16 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
             if (auto found = asked.find(name); found != asked.end())
                 found->second.compiles++;
     }
-    // (as many at a time as there are jobs)
     std::vector<std::vector<std::string>> reached(sources.size());
-    std::vector<std::thread> workers;
-    std::atomic<size_t> next = 0;
-    size_t at_once = std::min(size_t(std::max(jobs, 1)), sources.size());
-    for (size_t w = 0; w < at_once; w++)
-        workers.emplace_back([&]() {
-            for (size_t k = next++; k < sources.size(); k = next++)
-                reached_by_running(scans[sources[k]],
-                                   directory + "/scan-" +
-                                       std::to_string(getpid()) + "-" +
-                                       std::to_string(k) + ".d",
-                                   &reached[k]);
-        });
-    for (std::thread &worker : workers)
-        worker.join();
+    std::string scan = directory + "/scan-" + std::to_string(getpid());
+    if (!sources.empty() &&
+        !reached_by_running(scans, sources, std::max(jobs, 1), scan, &reached))
+        // (one of them ended the process: each by itself, for the others)
+        for (size_t k = 0; k < sources.size(); k++) {
+            std::vector<std::vector<std::string>> one(1);
+            if (reached_by_running(scans, {sources[k]}, 1, scan, &one))
+                reached[k] = std::move(one[0]);
+        }
     for (size_t k = 0; k < sources.size(); k++)
         note_reached(scans[sources[k]], reached[k], names[sources[k]], project,
                      &asked);
