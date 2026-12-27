@@ -94,6 +94,7 @@ Template:
   `folds.cpp` were read for the same: each names the operand.
 - **Class**: a comment ("its one reader") taken for a check.
 - **Structure**: whether the next instruction reads the value is one question in front of the rules for its form.
+
 ### 2026-12-27 C, x86-64: a function that uses `FLT_ROUNDS` is missing from the object
 - **Symptom**: `v++ -c` exits with 0 and writes an object without the function, at every level; CPython's link
   failed for `PyFloat_GetInfo` and `_Py_dg_strtod`.
