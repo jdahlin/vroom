@@ -160,6 +160,7 @@ struct MachoGlobalSymbol {
     const char *name;
     uint32_t object, symbol; /* definition, or MACHO_NONE */
     bool weak, common;
+    bool local; /* one object's own symbol that has a GOT slot: no name here */
     bool
         strong_reference; /* some object references it without weak_reference */
     uint64_t common_size; /* common: size */
@@ -169,10 +170,15 @@ struct MachoGlobalSymbol {
     uint32_t first_reference_object; /* first referencing object */
     uint64_t address;                /* final address of a definition */
 };
+/* a pointer dyld fills in: an import's address plus HIGH, or VALUE, an address in
+   the image, with HIGH as its top byte (type_info's mark on a name that is not
+   unique) */
 struct MachoFixup {
     uint64_t address;
     uint64_t value;
-}; /* val: bind import + 1 << 63, or rebase target */
+    uint32_t import_index; /* MACHO_NONE: no import */
+    uint8_t high;
+};
 
 /* a function's unwind information, its places as an input section's bytes */
 struct MachoUnwindEntry {
@@ -574,9 +580,20 @@ static const char *macho_object_symbol_name(const MachoObject *o, uint32_t i)
 
 /* ---------------- the link ---------------- */
 
-static void macho_fixup_add(MachoContext *ctx, uint64_t addr, uint64_t val)
+static void macho_rebase_add(MachoContext *ctx, uint64_t place, uint64_t value)
 {
-    ctx->fixups.push_back({.address = addr, .value = val});
+    constexpr int high_shift = 56;
+    constexpr uint64_t address_mask = (1ull << high_shift) - 1;
+    ctx->fixups.push_back({.address = place,
+                           .value = value & address_mask,
+                           .import_index = MACHO_NONE,
+                           .high = static_cast<uint8_t>(value >> high_shift)});
+}
+static void macho_bind_add(MachoContext *ctx, uint64_t place, uint32_t import,
+                           uint8_t addend)
+{
+    ctx->fixups.push_back(
+        {.address = place, .value = 0, .import_index = import, .high = addend});
 }
 
 static uint32_t macho_import_index(MachoContext *ctx, uint32_t g)
@@ -586,6 +603,20 @@ static uint32_t macho_import_index(MachoContext *ctx, uint32_t g)
         ctx->imports.push_back(g);
     }
     return ctx->globals[g].import_index;
+}
+/* the global that stands for a symbol of one object, for a GOT slot of its own */
+static uint32_t macho_local_global_add(MachoContext *ctx, uint32_t object,
+                                       uint32_t symbol)
+{
+    MachoGlobalSymbol g{};
+    g.name = macho_object_symbol_name(&ctx->objects[object], symbol);
+    g.object = object;
+    g.symbol = symbol;
+    g.local = true;
+    g.import_index = g.got_slot = g.stub_slot = g.first_reference_object =
+        MACHO_NONE;
+    ctx->globals.push_back(g);
+    return ctx->globals.size() - 1;
 }
 static uint32_t macho_got_slot_index(MachoContext *ctx, uint32_t g)
 {
@@ -771,7 +802,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         macho_error_report(ctx, "%s: a pointer to no section",
                                            o->path);
                     else if (!pass)
-                        macho_fixup_add(ctx, secaddr + a, target);
+                        macho_rebase_add(ctx, secaddr + a, target);
                     continue;
                 }
                 if (!ext) {
@@ -857,18 +888,13 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     }
                     if (!pass) {
                         if (t.is_import)
-                            macho_fixup_add(
-                                ctx, p,
-                                1ull << 63 |
-                                    static_cast<uint64_t>(
-                                        ctx->globals[t.global].import_index) |
-                                    static_cast<uint64_t>(
-                                        static_cast<uint8_t>(inplace))
-                                        << 32);
+                            macho_bind_add(ctx, p,
+                                           ctx->globals[t.global].import_index,
+                                           static_cast<uint8_t>(inplace));
                         else
-                            macho_fixup_add(ctx, p,
-                                            t.address +
-                                                static_cast<uint64_t>(inplace));
+                            macho_rebase_add(
+                                ctx, p,
+                                t.address + static_cast<uint64_t>(inplace));
                         if (t.is_import && (inplace < 0 || inplace > 255))
                             macho_error_report(
                                 ctx, "%s: pointer to %s with addend %lld",
@@ -1014,13 +1040,10 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                             o->path);
                         break;
                     }
-                    uint32_t slot = 0;
-                    if (t.global == MACHO_NONE) {
-                        macho_error_report(
-                            ctx, "%s: a GOT entry for a local symbol", o->path);
-                        break;
-                    }
-                    slot = macho_got_slot_index(ctx, t.global);
+                    if (t.global == MACHO_NONE)
+                        t.global = o->global_ids[symnum] =
+                            macho_local_global_add(ctx, oi, symnum);
+                    uint32_t slot = macho_got_slot_index(ctx, t.global);
                     if (!pass)
                         break;
                     uint64_t entry =
@@ -1808,6 +1831,12 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         MachoGlobalSymbol *x = &ctx->globals[g];
         if (x->object != MACHO_NONE || x->common)
             continue;
+        /* the image's header, as ld64 defines them */
+        if (!strcmp(x->name, "___dso_handle") ||
+            !strcmp(x->name, "__mh_execute_header")) {
+            x->address = MACHO_IMAGE_BASE;
+            continue;
+        }
         /* a weak reference to a symbol nothing defines (the _ZTH of an
            extern thread_local) binds as a weak import: null at run time */
         if (!macho_library_exporting(ctx, x->name) && !x->strong_reference) {
@@ -1993,9 +2022,9 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         uint32_t g = ctx->got_globals[k];
         uint64_t at = ctx->output_sections[ctx->got_section].address + 8ull * k;
         if (ctx->globals[g].import_index != MACHO_NONE)
-            macho_fixup_add(ctx, at, 1ull << 63 | ctx->globals[g].import_index);
+            macho_bind_add(ctx, at, ctx->globals[g].import_index, 0);
         else
-            macho_fixup_add(ctx, at, ctx->globals[g].address);
+            macho_rebase_add(ctx, at, ctx->globals[g].address);
     }
     std::sort(ctx->fixups.begin(), ctx->fixups.end(),
               [](const MachoFixup &x, const MachoFixup &y) {
@@ -2006,7 +2035,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             macho_error_report(
                 ctx, "pointer fixup at 0x%llx is not 8-byte aligned",
                 static_cast<unsigned long long>(ctx->fixups[k].address));
-        if (!(ctx->fixups[k].value >> 63) &&
+        if (ctx->fixups[k].import_index == MACHO_NONE &&
             (ctx->fixups[k].value < MACHO_IMAGE_BASE ||
              ctx->fixups[k].value - MACHO_IMAGE_BASE >= (1ull << 36)))
             macho_error_report(
@@ -2159,7 +2188,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
                                0x10));
     nextdef++;
     for (uint32_t g = 0; g < ctx->globals.size(); g++)
-        if (ctx->globals[g].object != MACHO_NONE || ctx->globals[g].common)
+        if ((ctx->globals[g].object != MACHO_NONE && !ctx->globals[g].local) ||
+            ctx->globals[g].common)
             sorted[ns++] = g;
     macho_global_ids_sort_by_name(ctx, sorted, ns);
     for (auto entry : common::vspan(sorted, ns)) {
@@ -2522,11 +2552,11 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             next = d;
         }
         uint64_t w = 0;
-        if (f->value >> 63)
-            w = 1ull << 63 | next << 51 | (f->value & 0xffffff) |
-                ((f->value >> 32) & 0xff) << 24;
+        if (f->import_index != MACHO_NONE)
+            w = 1ull << 63 | next << 51 | uint64_t{f->high} << 24 |
+                f->import_index;
         else
-            w = next << 51 |
+            w = next << 51 | uint64_t{f->high} << 36 |
                 ((f->value - MACHO_IMAGE_BASE) & ((1ull << 36) - 1));
         vbytes_store_u64(img + ctx->output_sections[osi].file_offset +
                              (f->address - ctx->output_sections[osi].address),
