@@ -164,6 +164,9 @@ Checked LambdaRules::declare_conversion(Class of)
         if (!*satisfied)
             return done;
     }
+    /* ([except.spec]/13: part of the type of what it returns) */
+    if (Checked known = TemplateRules(context).exception_needed(*call); !known)
+        return known;
     (void)conversion(of, *call);
     return done;
 }
@@ -200,6 +203,8 @@ LambdaRules::conversion_candidate(Location at, Class of, Type to)
         return defined.failure();
     if (!((*call)->return_type() == type->return_type()))
         return Optional<Function>();
+    if (Checked known = templates.exception_needed(**call); !known)
+        return known.failure();
     return Optional<Function>(conversion(of, **call));
 }
 
