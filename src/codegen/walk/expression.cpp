@@ -4132,6 +4132,7 @@ static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
                 e, n, "a statement expression's value with cleanups");
         e->walk_state->cleanups.resize(cmark);
     }
+    Target::op_product_forget(e, v);
     return v;
 }
 

@@ -537,6 +537,26 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     return result;
 }
 
+/* l * r, a part of a complex product: a floating one is a value of its own, which *pre makes and a
+   sum behind it is not fused with (as clang's); one of constants stays a constant */
+static uint32_t complex_product(cc::Context *c, cc::AstQualifiedType et,
+                                uint32_t l, uint32_t r, uint32_t loc,
+                                uint32_t *pre)
+{
+    const uint32_t product =
+        cc::node_binary_new(c, lex::LexTokenStar, et, l, r, loc);
+    cc::Value left, right;
+
+    if (!cc::type_is_float(c, et) ||
+        (cc::eval(c, l, &left) && cc::eval(c, r, &right)))
+        return product;
+    uint32_t save = 0;
+    const uint32_t value =
+        cc::node_rvalue(c, cc::lowering_save(c, product, &save));
+    *pre = cc::lowering_sequence(c, *pre, save);
+    return value;
+}
+
 /* l op r with a complex operand: + - * / == != on the parts */
 CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
                                    uint32_t r, uint32_t loc, bool in_place)
@@ -594,11 +614,11 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
                                          cc::lowering_sequence(c, p2, result));
         }
         if (!lc)
-            x = CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
-            y = CC_COMPLEX_BINARY(lex::LexTokenStar, a, d);
+            x = complex_product(c, et, a, cr, loc, &p2),
+            y = complex_product(c, et, a, d, loc, &p2);
         else if (!rc)
-            x = CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
-            y = CC_COMPLEX_BINARY(lex::LexTokenStar, b, cr);
+            x = complex_product(c, et, a, cr, loc, &p2),
+            y = complex_product(c, et, b, cr, loc, &p2);
         else
             x = CC_COMPLEX_BINARY(lex::LexTokenMinus,
                                   CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),

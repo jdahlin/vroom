@@ -75,6 +75,46 @@ NEW static double complex_real(double _Complex a, double _Complex b)
     return __real__(a * b);
 }
 
+/* a load that the fma right behind it does not read, and one that it does */
+NEW static double load_unread(double *p, double a, double b, double c)
+{
+    double x = p[0];
+    double y = a * b + c;
+    p[0] = y;
+    return x / y;
+}
+NEW static float load_unread_narrow(float *p, float a, float b, float c)
+{
+    float x = p[0];
+    float y = c - a * b;
+    p[0] = y;
+    return x / y;
+}
+
+/* what clang keeps as two operations: a statement expression's value, a part of a complex product,
+   a product of constants (a * b is 1 - 2^-60, which rounds to 1) */
+NEW static double of_statement(double a, double b, double c)
+{
+    return ({ a * b; }) + c;
+}
+NEW static double complex_by_real(double _Complex a, double b, double _Complex c)
+{
+    return __real__(a * b + c) + __imag__(a * b + c);
+}
+NEW static double of_constants(double c)
+{
+    return (-0x1.00000004p0) * 0x1.fffffff8p-1 + c;
+}
+
+NEW static double of_converted_constants(double c)
+{
+    return (double)3 * (double)0.1f + (float)0.1 * 7 + c;
+}
+OLD static double of_converted_constants_apart(double c)
+{
+    return (double)3 * (double)0.1f + (float)0.1 * 7 + c;
+}
+
 static void numbers(void)
 {
     static float p[40], q[40], to[40];
@@ -108,6 +148,20 @@ static void numbers(void)
     const double e = 0x1p-30;
     if (sum_new(1 + e, 1 - e, -1) != -e * e) {
         printf("a sum is not fused\n");
+        wrong++;
+    }
+    double number = 100;
+    float narrow = 100;
+    if (load_unread(&number, 2, 3, 4) != 10 || number != 10 ||
+        load_unread_narrow(&narrow, 2, 3, 16) != 10 || narrow != 10) {
+        printf("a load is lost\n");
+        wrong++;
+    }
+    if (of_statement(1 + e, 1 - e, -1) != 0 ||
+        complex_by_real(1 + e + 1.0i * (1 + e), 1 - e, -1 - 1.0i) != 0 ||
+        of_constants(1) != 0 ||
+        of_converted_constants(1) != of_converted_constants_apart(1)) {
+        printf("fused where clang does not\n");
         wrong++;
     }
     if (complex_real(1 + e + 1.0i, 1 - e + 1.0i) != 0) {

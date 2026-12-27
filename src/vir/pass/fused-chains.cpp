@@ -30,22 +30,25 @@ namespace vir
 namespace
 {
 
-/* sums followed from what a loop carries to what it carried before */
-constexpr uint32_t CHAIN_DEPTH = 16;
+/* values looked at for one parameter and one way into its block, on the way from what a loop carries to
+   what it carried before; both terms of a sum may be sums */
+constexpr uint32_t CHAIN_STEPS = 64;
 
-/* v is a sum that `carried` is a term of: true, and f->scratch marks the fmas on the way */
+/* v is a sum that `carried` is a term of: true, and f->scratch marks the fmas on the way.  *steps
+   counts down */
 bool chain_mark(const vir::Function *f, uint32_t v, uint32_t carried,
-                uint32_t depth)
+                uint32_t *steps)
 {
     if (v == carried)
         return true;
-    if (!depth || v < f->constant_count)
+    if (!*steps || v < f->constant_count)
         return false;
+    --*steps;
     const vir::Insn &in = f->insns[v];
     if (in.op == vir::Op::Fadd || in.op == vir::Op::Fsub)
-        return chain_mark(f, in.a, carried, depth - 1) ||
-               chain_mark(f, in.b, carried, depth - 1);
-    if (in.op != vir::Op::Fma || !chain_mark(f, in.c, carried, depth - 1))
+        return chain_mark(f, in.a, carried, steps) ||
+               chain_mark(f, in.b, carried, steps);
+    if (in.op != vir::Op::Fma || !chain_mark(f, in.c, carried, steps))
         return false;
     /* (both negated is no single addition) */
     constexpr uint32_t BOTH = vir::VirInsnFlagNegp | vir::VirInsnFlagNegc;
@@ -64,9 +67,10 @@ void block_mark(const vir::Function *f, const vir::Block &header)
                 f->blocks[f->extra[header.predecessor_first + i]];
             const vir::Insn &jump = f->insns[from.first + from.insn_count - 1];
 
+            uint32_t steps = CHAIN_STEPS;
+
             if (jump.op == vir::Op::Br)
-                chain_mark(f, f->extra[jump.c + t - header.first], t,
-                           CHAIN_DEPTH);
+                chain_mark(f, f->extra[jump.c + t - header.first], t, &steps);
         }
     }
 }

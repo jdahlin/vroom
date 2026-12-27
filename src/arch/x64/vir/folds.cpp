@@ -627,7 +627,8 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
         const vir::Insn *use = &f->insns[v + 1];
 
         if (use->op == vir::Op::Fma) /* (one of its three, whichever) */
-            return use->type == load->type;
+            return use->type == load->type &&
+                   (use->a == v || use->b == v || use->c == v);
         if (!x64_vir_scalar_mnemonic(*use) || use->type != load->type ||
             use->a == use->b)
             return false;
