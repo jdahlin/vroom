@@ -63,6 +63,9 @@ VPRIV void virbuild_function_start(CodegenContext *e)
         target = vir::Target::X8664linux;
     else if (CODEGEN_IS_DARWIN(c))
         target = vir::Target::A64Darwin;
+    else if (CODEGEN_IS_WASM(c))
+        target = c->o->target == pp::PpWasm32 ? vir::Target::Wasm32
+                                              : vir::Target::Wasm64;
     vir::function_begin(&context->f, target,
                         CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, symbol),
                         flags);

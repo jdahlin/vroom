@@ -7,6 +7,7 @@
  */
 #include "arch/wasm/features.h"
 #include "driver-internal.h"
+#include "port/fd.h"
 
 namespace driver
 {

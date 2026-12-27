@@ -1,0 +1,180 @@
+/*
+ * The WebAssembly C ABI (tool-conventions BasicCABI.md, as clang's
+ * WebAssemblyABIInfo applies it): how a C type is passed and returned.
+ *
+ * - A scalar of up to 8 bytes is one value: i32 for an integer or pointer of
+ *   up to 4 bytes, i64 above, f32, f64.
+ * - __int128, a _BitInt of 65 to 128 bits and binary128 (long double,
+ *   __float128) are two i64 as an argument, low word first, and come back in
+ *   memory the caller provides, its address the first parameter.
+ * - An empty record passes nothing.  A record with one member of scalar type
+ *   and no padding (through nested records and arrays of one element) is
+ *   that member.  Every other record, a _Complex among them, is the address
+ *   of the caller's copy as an argument, and comes back in the caller's
+ *   memory as a result.
+ * - An unnamed argument of a variadic call is in a buffer the caller makes,
+ *   whose address is one more parameter, the last: what is a value above is
+ *   there at its alignment, what is by address is its address.
+ */
+#include "../../../codegen/codegen-internal.h"
+#include "../../../codegen/walk/walk.h"
+namespace codegen
+{
+
+namespace
+{
+bool wasm_abi_is_empty(cc::Unit *c, cc::AstQualifiedType t);
+
+/* clang's isEmptyField: an unnamed bit-field, or a member (through arrays)
+   that is an empty record */
+bool wasm_abi_field_is_empty(cc::Unit *c, const cc::Field &field)
+{
+    if (field.bitfield)
+        return !field.name;
+    cc::AstQualifiedType t = field.ty;
+    while (codegen_type_is_array(c, t)) {
+        if (!T(c, t)->n)
+            return true;
+        t = T(c, t)->base;
+    }
+    return codegen_type_is_record(c, t) && wasm_abi_is_empty(c, t);
+}
+
+/* clang's isEmptyRecord: every field is empty */
+bool wasm_abi_is_empty(cc::Unit *c, cc::AstQualifiedType t)
+{
+    const cc::Tag *tag = &c->types.tags[T(c, t)->aux];
+
+    for (const auto &field : tag->fields_range())
+        if (!wasm_abi_field_is_empty(c, field))
+            return false;
+    return true;
+}
+
+/* clang's isSingleElementStruct: the one member the record is passed as */
+bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
+                             cc::AstQualifiedType *element)
+{
+    const cc::Ctype *type = T(c, t);
+    const cc::Tag *tag = &c->types.tags[type->aux];
+    bool found = false;
+
+    if (type->kind != cc::AstTypeStruct ||
+        (tag->flags & (cc::AstRecordFlagFlexible | cc::AstRecordFlagComplex)))
+        return false;
+    for (const auto &field : tag->fields_range()) {
+        cc::AstQualifiedType member = field.ty;
+
+        if (wasm_abi_field_is_empty(c, field))
+            continue;
+        if (found || field.bitfield)
+            return false;
+        while (codegen_type_is_array(c, member)) {
+            if (T(c, member)->n != 1)
+                return false;
+            member = T(c, member)->base;
+        }
+        if (codegen_type_is_record(c, member)) {
+            if (!wasm_abi_single_element(c, member, element))
+                return false;
+        } else {
+            *element = member;
+        }
+        found = true;
+    }
+    /* (no padding around it) */
+    return found && codegen_type_size(c, *element) == codegen_type_size(c, t);
+}
+} // namespace
+
+VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
+                             WalkArgument *a, bool unnamed)
+{
+    uint64_t size = codegen_type_size(c, t);
+
+    memset(a, 0, sizeof *a);
+    a->is_unnamed = unnamed;
+    a->align = std::max(codegen_type_alignment(c, t), uint32_t{1});
+    if (codegen_type_is_record(c, t)) {
+        cc::AstQualifiedType element = t;
+
+        a->is_record = true;
+        if (!size || wasm_abi_is_empty(c, t))
+            return;
+        if (!wasm_abi_single_element(c, t, &element)) {
+            a->is_in_memory = true;
+            a->size = size;
+            return;
+        }
+        /* (the member's bytes are the record's: its slot is read as it is) */
+        t = element;
+    }
+    int k = KIND(c, t);
+    if (codegen_type_is_array(c, t) || codegen_type_is_bitint_big(c, t) ||
+        (codegen_type_is_vector(c, t) && size != 16) || size > 16) {
+        /* (a _BitInt over 128 bits, as clang where it has them; a vector that
+           is not one v128: in memory, which no other compiler defines) */
+        a->is_in_memory = true;
+        a->size = size;
+        return;
+    }
+    a->size = size;
+    if (codegen_type_is_vector(c, t)) {
+        a->is_vector = true;
+        a->eightbyte_count = 1;
+        a->classes[0] = a->classes[1] = WalkArgumentSse;
+        return;
+    }
+    if (size > 8) {
+        a->align = 16;
+        a->is_two_words = true;
+        /* (binary128's value is an object of 16 bytes, SPEC-vir.md 7.6) */
+        a->is_record = a->is_record || k == cc::AstTypeLongDouble ||
+                       k == cc::AstTypeFloat128;
+        a->eightbyte_count = 2;
+        a->classes[0] = a->classes[1] = WalkArgumentInteger;
+        return;
+    }
+    a->eightbyte_count = 1;
+    a->classes[0] = a->classes[1] =
+        codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
+}
+
+VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
+                                       common::vector<char> *parameters,
+                                       char *result)
+{
+    const cc::Ctype *function = T(c, type);
+    const bool is_32 = c->o->target == pp::PpWasm32;
+    const char address = is_32 ? 'i' : 'l';
+    WalkArgument a;
+    auto letter = [](const WalkArgument &piece) {
+        if (piece.is_vector)
+            return 'v';
+        if (piece.classes[0] == WalkArgumentSse)
+            return piece.size == 4 ? 'f' : 'd';
+        return piece.eightbyte_count == 1 && piece.size <= 4 ? 'i' : 'l';
+    };
+
+    parameters->clear();
+    *result = 0;
+    if (KIND(c, function->base) != cc::AstTypeVoid) {
+        wasm_abi_classify(c, function->base, &a, false);
+        if (a.is_in_memory || a.is_two_words)
+            parameters->push_back(address);
+        else if (a.eightbyte_count)
+            *result = letter(a);
+    }
+    for (uint32_t i = 0; i < function->n; i++) {
+        wasm_abi_classify(c, c->types.params[function->aux + i], &a, false);
+        if (a.is_in_memory)
+            parameters->push_back(address);
+        else
+            for (int piece = 0; piece < a.eightbyte_count; piece++)
+                parameters->push_back(letter(a));
+    }
+    if (function->flags & cc::AstTypeFlagVariadic)
+        parameters->push_back(address);
+}
+
+} // namespace codegen

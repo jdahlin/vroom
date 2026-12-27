@@ -71,6 +71,7 @@ namespace codegen
     X(allocation_check_failed, "VIR: the allocation check failed")             \
     X(vector_operation, "a vector operation")                                  \
     X(lowering_failed, "VIR lowering: failed")                                 \
+    X(wasm_lowering, "VIR WebAssembly: not lowered yet")                       \
     X(constant_not_materializable,                                             \
       "VIR lowering: a constant it cannot materialize")                        \
     X(float_constant_not_fconst,                                               \

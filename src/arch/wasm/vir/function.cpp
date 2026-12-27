@@ -1,0 +1,483 @@
+/*
+ * WebAssembly lowering: a function.  VIR, canonical, to the assembler's text
+ * (LLVM's syntax, arch/wasm/as): the symbol's header, .functype, the locals
+ * and the body.
+ *
+ * Control flow.  The blocks are in VIR's order, each after its dominator,
+ * and nest as a ladder: block i's code follows the end of the i-th of N
+ * nested `block`s, so a forward branch from block i to block j is `br` to
+ * depth j - i - 1 and falling into the next block is no instruction at all.
+ * A backward branch (and an indirect one) stores the target's number in a
+ * local and branches to a `loop` around the ladder, whose `br_table` goes
+ * to that block.  A function without backward branches has neither loop nor
+ * table.  (Loops as `loop`s of their own: doc/PLAN-wasm.md W6.)
+ *
+ * The frame.  When the function has slots, outgoing arguments in memory or
+ * calls alloca, it takes its frame below __stack_pointer at entry and puts
+ * the pointer back at each return.
+ */
+#include "lowering-internal.h"
+#include "../../../codegen/walk/walk.h"
+#include "common/bytes.h"
+#include "port/buffer-regions.h"
+#include "port/jump.h"
+
+namespace codegen
+{
+namespace wasm
+{
+
+VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what)
+{
+    CodegenContext *e = lowering->context;
+
+    if (what)
+        snprintf(e->vir_builder->failure_detail,
+                 sizeof e->vir_builder->failure_detail, "%s", what);
+    e->vir_failure_reason = VIRBUILD_FAILURE(wasm_lowering);
+    VLONGJMP(e->bail_jump, 3);
+}
+
+/* ---- control flow ---- */
+
+/* a branch to block `target` from the block being lowered */
+static void jump(Lowering *lowering, uint32_t target)
+{
+    const uint32_t count = lowering->function->block_count;
+
+    if (target > lowering->block) {
+        uint32_t depth = target - lowering->block - 1 + lowering->nesting;
+
+        /* (the next block: its code is what follows) */
+        if (target == lowering->block + 1 && !lowering->nesting)
+            return;
+        line_unsigned(lowering, "br", depth);
+        return;
+    }
+    line_unsigned(lowering, "i32.const", target);
+    line_unsigned(lowering, "local.set", lowering->block_local);
+    line_unsigned(lowering, "br",
+                  count - 1 - lowering->block + lowering->nesting);
+}
+
+/* the i32 on the stack nonzero: to `target`; else on */
+static void jump_if(Lowering *lowering, uint32_t target)
+{
+    if (target > lowering->block) {
+        line_unsigned(lowering, "br_if",
+                      target - lowering->block - 1 + lowering->nesting);
+        return;
+    }
+    line(lowering, "if");
+    lowering->nesting++;
+    jump(lowering, target);
+    lowering->nesting--;
+    line(lowering, "end_if");
+}
+
+/* a br's arguments to the target's parameters, all read before any is
+   written (one may be another's source) */
+static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
+{
+    const vir::Function *f = lowering->function;
+    const vir::Block *target = &f->blocks[in->a];
+
+    if (!target->parameter_count)
+        return;
+    for (uint32_t k = 0; k < target->parameter_count; k++)
+        value_push(lowering, f->extra[in->c + k]);
+    for (uint32_t k = target->parameter_count; k-- > 0;)
+        value_pop(lowering, target->first + k);
+}
+
+static void switch_lower(Lowering *lowering, const vir::Insn *in)
+{
+    const vir::Function *f = lowering->function;
+    const uint32_t count = vir::switch_count(f, in);
+    const bool wide = f->insns[in->a].type == vir::Type::I64;
+    const char *type = wide ? "i64" : "i32";
+    common::Buffer *out = lowering->out;
+
+    for (uint32_t k = 0; k < count; k++) {
+        vir::SwitchCase one = vir::switch_case_get(f, in, k);
+
+        value_push(lowering, in->a);
+        if (one.lo == one.hi) {
+            common::buffer_format_append(
+                out, "\t%s.const\t%lld\n\t%s.eq\n", type,
+                wide ? static_cast<long long>(one.lo)
+                     : static_cast<long long>(static_cast<int32_t>(one.lo)),
+                type);
+        } else {
+            uint64_t span = one.hi - one.lo;
+            common::buffer_format_append(
+                out, "\t%s.const\t%lld\n\t%s.sub\n\t%s.const\t%lld\n\t%s.le_u\n",
+                type,
+                wide ? static_cast<long long>(one.lo)
+                     : static_cast<long long>(static_cast<int32_t>(one.lo)),
+                type, type,
+                wide ? static_cast<long long>(span)
+                     : static_cast<long long>(static_cast<int32_t>(span)),
+                type);
+        }
+        jump_if(lowering, one.block);
+    }
+    jump(lowering, in->b);
+}
+
+VPRIV void epilogue(Lowering *lowering)
+{
+    if (!lowering->has_frame)
+        return;
+    line_unsigned(lowering, "local.get", lowering->entry_stack_local);
+    line(lowering, "global.set\t__stack_pointer");
+}
+
+static void return_lower(Lowering *lowering, const vir::Insn *in)
+{
+    const vir::Function *f = lowering->function;
+    const uint32_t count = in->c ? f->extra[in->c] : 0;
+
+    if (lowering->signature.result) {
+        if (count != 1)
+            fail(lowering, "a return of several values");
+        uint32_t value = f->extra[in->c + 1];
+        char have = type_letter(lowering, f->insns[value].type);
+
+        value_push(lowering, value);
+        if (have == 'l' && lowering->signature.result == 'i')
+            line(lowering, "i32.wrap_i64");
+        else if (have == 'i' && lowering->signature.result == 'l')
+            line(lowering, "i64.extend_i32_u");
+        else if (have != lowering->signature.result)
+            fail(lowering, "a return of another type than the result's");
+    }
+    epilogue(lowering);
+    line(lowering, "return");
+}
+
+VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
+{
+    const vir::Function *f = lowering->function;
+    const vir::Insn *in = &f->insns[value];
+
+    switch (in->op) {
+    case vir::Op::Br:
+        block_arguments_move(lowering, in);
+        jump(lowering, in->a);
+        return;
+    case vir::Op::Brif:
+        condition_push(lowering, in->a);
+        jump_if(lowering, in->b);
+        jump(lowering, in->c);
+        return;
+    case vir::Op::Switch:
+        switch_lower(lowering, in);
+        return;
+    case vir::Op::Ibr:
+        value_push(lowering, in->a);
+        if (!lowering->is_32)
+            line(lowering, "i32.wrap_i64");
+        line_unsigned(lowering, "local.set", lowering->block_local);
+        line_unsigned(lowering, "br",
+                      f->block_count - 1 - lowering->block + lowering->nesting);
+        return;
+    case vir::Op::Ret:
+        return_lower(lowering, in);
+        return;
+    case vir::Op::Trap:
+        line(lowering, "unreachable");
+        return;
+    default:
+        snprintf(lowering->context->vir_builder->failure_detail,
+                 sizeof lowering->context->vir_builder->failure_detail,
+                 "terminator %u", static_cast<unsigned>(in->op));
+        fail(lowering, nullptr);
+    }
+}
+
+static bool is_terminator(vir::Op op)
+{
+    switch (op) {
+    case vir::Op::Br:
+    case vir::Op::Brif:
+    case vir::Op::Switch:
+    case vir::Op::Ibr:
+    case vir::Op::Asmgoto:
+    case vir::Op::Ret:
+    case vir::Op::Trap:
+    case vir::Op::Invoke:
+    case vir::Op::Resume:
+    case vir::Op::Longjmp:
+    case vir::Op::Suspend:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* whether any branch goes to a block that is not after its own */
+static bool has_backward_branch(const vir::Function *f)
+{
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *block = &f->blocks[b];
+        const vir::Insn *in = &f->insns[block->first + block->insn_count - 1];
+
+        switch (in->op) {
+        case vir::Op::Br:
+            if (in->a <= b)
+                return true;
+            break;
+        case vir::Op::Brif:
+            if (in->b <= b || in->c <= b)
+                return true;
+            break;
+        case vir::Op::Switch:
+            if (in->b <= b)
+                return true;
+            for (uint32_t k = 0; k < vir::switch_count(f, in); k++)
+                if (vir::switch_case_get(f, in, k).block <= b)
+                    return true;
+            break;
+        case vir::Op::Ibr:
+            return true;
+        default:
+            break;
+        }
+    }
+    return false;
+}
+
+/* ---- the frame ---- */
+
+/* virbuild_slots_place's allocator: down from the frame's top */
+static int64_t frame_slot_allocate(CodegenContext *e, uint64_t size,
+                                   uint32_t align)
+{
+    align = std::max<uint32_t>(align, 1);
+    e->frame_alignment = std::max(align, e->frame_alignment);
+    e->frame_offset = static_cast<int64_t>(common::align_up_power(
+        static_cast<uint64_t>(e->frame_offset) + size, uint64_t{align}));
+    common::keep_max(e->frame_maximum, e->frame_offset);
+    return -e->frame_offset;
+}
+
+static void frame_lay_out(Lowering *lowering)
+{
+    CodegenContext *e = lowering->context;
+    vir::Function *f = lowering->function;
+    bool dynamic = false;
+
+    e->frame_offset = 0;
+    e->frame_maximum = 0;
+    e->frame_alignment = 16;
+    lowering->slot_offsets.resize(f->slot_count);
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        if (f->slot[k].flags & vir::VirSlotFlagParam)
+            fail(lowering, "an incoming memory argument's slot");
+    codegen::virbuild_slots_place(e, f, lowering->slot_offsets.data(),
+                                  frame_slot_allocate);
+    lowering->outgoing_bytes = 0;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        const vir::Insn *in = &f->insns[v];
+
+        if (in->op == vir::Op::Call || in->op == vir::Op::Invoke)
+            common::keep_max(lowering->outgoing_bytes,
+                             call_outgoing_bytes(lowering, in));
+        if (in->op == vir::Op::Alloca || in->op == vir::Op::Stackrestore ||
+            in->op == vir::Op::Frameaddr)
+            dynamic = true;
+    }
+    lowering->frame_alignment = e->frame_alignment;
+    /* the slots at the top, aligned as the most aligned of them */
+    uint64_t slots = common::align_up_power(
+        static_cast<uint64_t>(e->frame_maximum),
+        uint64_t{lowering->frame_alignment});
+    lowering->frame_bytes =
+        common::align_up_power(lowering->outgoing_bytes,
+                               uint64_t{lowering->frame_alignment}) +
+        slots;
+    lowering->has_frame = lowering->frame_bytes != 0 || dynamic;
+}
+
+static void prologue(Lowering *lowering)
+{
+    const char *type = address_type(lowering);
+    common::Buffer *out = lowering->out;
+
+    if (!lowering->has_frame)
+        return;
+    line(lowering, "global.get\t__stack_pointer");
+    line_unsigned(lowering, "local.tee", lowering->entry_stack_local);
+    if (lowering->frame_bytes) {
+        address_constant(lowering, static_cast<int64_t>(lowering->frame_bytes));
+        common::buffer_format_append(out, "\t%s.sub\n", type);
+    }
+    if (lowering->frame_alignment > 16) {
+        address_constant(lowering,
+                         -static_cast<int64_t>(lowering->frame_alignment));
+        common::buffer_format_append(out, "\t%s.and\n", type);
+    }
+    line_unsigned(lowering, "local.tee", lowering->frame_local);
+    line(lowering, "global.set\t__stack_pointer");
+}
+
+/* ---- the function ---- */
+
+static void locals_assign(Lowering *lowering)
+{
+    const vir::Function *f = lowering->function;
+
+    lowering->locals.resize(f->insn_count);
+    for (uint32_t v = 0; v < f->insn_count; v++) {
+        const vir::Insn *in = &f->insns[v];
+        char letter = type_letter(lowering, in->type);
+
+        lowering->locals[v] = UINT32_MAX;
+        if (v < f->constant_count || !letter || is_terminator(in->op))
+            continue;
+        lowering->locals[v] = local_new(lowering, letter);
+    }
+}
+
+static void parameters_assign(Lowering *lowering)
+{
+    const vir::Function *f = lowering->function;
+    const uint32_t *words = &f->extra[f->signature];
+    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    uint32_t next = VIR_GROUP_KIND(words[1]) == vir::VirGroupSret ? 1 : 0;
+
+    signature_of_vir(lowering, words, &lowering->signature);
+    lowering->parameter_count = lowering->signature.parameters.size();
+    lowering->group_parameters.resize(count);
+    for (uint32_t g = 0; g < count; g++) {
+        const uint32_t *group = words + 3 + 2 * g;
+
+        lowering->group_parameters[g] = next;
+        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
+            next++;
+        else
+            next += VIR_GROUP_PIECE_COUNT(group[0]);
+    }
+    lowering->variadic_parameter =
+        variadic ? lowering->parameter_count - 1 : UINT32_MAX;
+}
+
+static void body_lower(Lowering *lowering)
+{
+    const vir::Function *f = lowering->function;
+    const uint32_t count = f->block_count;
+
+    prologue(lowering);
+    if (lowering->has_dispatch)
+        line(lowering, "loop");
+    for (uint32_t b = lowering->has_dispatch ? 0 : 1; b < count; b++)
+        line(lowering, "block");
+    if (lowering->has_dispatch) {
+        common::Buffer *out = lowering->out;
+
+        line_unsigned(lowering, "local.get", lowering->block_local);
+        common::vtext_string_append(out, "\tbr_table\t{");
+        for (uint32_t b = 0; b < count; b++) {
+            common::vtext_unsigned_append(out, b);
+            common::vtext_string_append(out, ", ");
+        }
+        /* (a number that is no block's: the last, which nothing computes) */
+        common::vtext_unsigned_append(out, count - 1);
+        common::vtext_string_append(out, "}\n");
+    }
+    for (uint32_t b = 0; b < count; b++) {
+        const vir::Block *block = &f->blocks[b];
+
+        if (b || lowering->has_dispatch)
+            line(lowering, "end_block");
+        lowering->block = b;
+        lowering->nesting = 0;
+        for (uint32_t v = block->first; v < block->first + block->insn_count; v++) {
+            if (is_terminator(f->insns[v].op))
+                terminator_lower(lowering, v);
+            else
+                instruction_lower(lowering, v);
+        }
+    }
+    if (lowering->has_dispatch)
+        line(lowering, "end_loop");
+    /* (every block ends in a branch, a return or a trap) */
+    line(lowering, "unreachable");
+    line(lowering, "end_function");
+}
+
+} // namespace wasm
+
+VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
+                                   const char **why)
+{
+    VirbuildContext *builder = e->vir_builder;
+    cc::Unit *c = e->compile_context;
+    static thread_local common::Buffer body;
+    /* (kept: a failure's jump runs no destructor) */
+    static thread_local wasm::Lowering lowering;
+
+    lowering.context = e;
+    lowering.unit = c;
+    lowering.function = &builder->f;
+    lowering.out = &body;
+    lowering.local_types.clear();
+    lowering.declared.clear();
+    lowering.declarations.clear();
+
+    *why = nullptr;
+    if (!body.p)
+        port::vtext_init(&body, static_cast<size_t>(1) << 32);
+    body.n = 0;
+    lowering.is_32 = c->o->target == pp::PpWasm32;
+    lowering.features = c->o->wasm_features;
+    if (lowering.is_32)
+        wasm::fail(&lowering, "wasm32: VIR's addresses are 64 bits yet");
+    if (lowering.function->flags & vir::VirFunctionFlagEh)
+        wasm::fail(&lowering, "exceptions");
+    e->top_symbol = s;
+    wasm::parameters_assign(&lowering);
+    lowering.frame_local = wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+    lowering.entry_stack_local =
+        wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+    lowering.block_local = wasm::local_new(&lowering, 'i');
+    wasm::locals_assign(&lowering);
+    wasm::frame_lay_out(&lowering);
+    lowering.has_dispatch = wasm::has_backward_branch(lowering.function);
+    wasm::body_lower(&lowering);
+
+    /* the chunk: the header, the functions named, the locals, the body */
+    common::Buffer *b = &e->out;
+    size_t start = b->n;
+    common::vtext_append(b, lowering.declarations.data(),
+                         lowering.declarations.size());
+    codegen_symbol_header_append(e, b, s, true, "\t.text\n", 1);
+    common::vtext_string_append(b, "\t.functype\t");
+    codegen_symbol_name_append(c, b, s);
+    common::vtext_char_append(b, ' ');
+    wasm::signature_append(b, lowering.signature);
+    common::vtext_char_append(b, '\n');
+    if (!lowering.local_types.empty()) {
+        common::vtext_string_append(b, "\t.local\t");
+        for (uint32_t i = 0; i < lowering.local_types.size(); i++) {
+            if (i)
+                common::vtext_string_append(b, ", ");
+            common::vtext_string_append(
+                b, wasm::letter_name(lowering.local_types[i]));
+        }
+        common::vtext_char_append(b, '\n');
+    }
+    common::vtext_append(b, body.p, body.n);
+    const Attrs *attributes = codegen_symbol_attributes(c, s);
+    if (attributes->constructor)
+        codegen_constructor_entry_append(c, b, s, false);
+    if (attributes->destructor)
+        codegen_constructor_entry_append(c, b, s, true);
+    e->unit->function_total++;
+    codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
+    return true;
+}
+
+} // namespace codegen

@@ -444,8 +444,20 @@ enum {
     VirFunctionFlagEh =
         128 /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
 };
-enum class Target : uint32_t { None, X8664linux, A64Linux, A64Darwin };
-inline constexpr uint32_t target_count = 4;
+enum class Target : uint32_t {
+    None,
+    X8664linux,
+    A64Linux,
+    A64Darwin,
+    Wasm32,
+    Wasm64
+};
+inline constexpr uint32_t target_count = 6;
+/* WebAssembly: no registers (a value is a local), structured control flow */
+constexpr bool target_is_wasm(Target target)
+{
+    return target == Target::Wasm32 || target == Target::Wasm64;
+}
 
 #define VIR_BLOCK_NONE 0xffffffffu
 

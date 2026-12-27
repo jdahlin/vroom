@@ -121,6 +121,10 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
+    if (CODEGEN_IS_WASM(c)) {
+        wasm_abi_classify(c, t, a, unnamed);
+        return;
+    }
     /* (a vector of up to 8 bytes: its bytes in one INTEGER or SSE
        eightbyte.  One over 64 bytes is an argument in memory but a result
        in as many ymm or zmm registers as it fills, which VIR's groups do
@@ -859,6 +863,12 @@ bool virbuild_result_in_registers(const WalkArgument *r)
    moves to and from the x87 stack: VIR_GROUP_X87) */
 void virbuild_register_result(WalkArgument *r)
 {
+    /* (WebAssembly: see WalkArgument) */
+    if (r->is_two_words) {
+        r->is_in_memory = true;
+        r->eightbyte_count = 0;
+        return;
+    }
     /* (a vector over 16 bytes split into xmm registers: as many v128 pieces) */
     if (r->is_in_memory && r->split_register_bytes && !r->is_x87) {
         r->is_in_memory = false;

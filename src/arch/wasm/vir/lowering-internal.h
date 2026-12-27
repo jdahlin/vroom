@@ -1,0 +1,105 @@
+/*
+ * The WebAssembly lowering's own declarations (arch/wasm/vir/): VIR to the
+ * text arch/wasm/as assembles.  doc/PLAN-wasm.md has the design.
+ *
+ * A value is a local.  No register allocation runs: the engine allocates.
+ * The frame is on the linear stack below __stack_pointer: the outgoing
+ * argument area first (copies of arguments passed by address, a variadic
+ * call's buffer), the slots above it.
+ */
+#ifndef VCC_WASM_VIR_LOWERING_INTERNAL_H
+#define VCC_WASM_VIR_LOWERING_INTERNAL_H
+
+#include <array>
+
+#include "arch/wasm/features.h"
+#include "common/attributes.h"
+#include "common/span.h"
+#include "common/vector.h"
+#include "../../../codegen/codegen-internal.h"
+#include "../../../codegen/vir/builder.h"
+#include "../../../codegen/vir/lowering-driver.h"
+
+namespace codegen
+{
+namespace wasm
+{
+
+/* a function type: one letter per parameter (i i32, l i64, f f32, d f64,
+   v v128), and the result's, 0 for none */
+struct Signature {
+    common::vector<char> parameters;
+    char result = 0;
+};
+
+struct Lowering {
+    CodegenContext *context;
+    cc::Unit *unit;
+    vir::Function *function;
+    common::Buffer *out; /* the body's text */
+    bool is_32;          /* wasm32: an address is an i32 */
+    uint32_t features;   /* ::wasm::Feature bits */
+    /* per value: its local, UINT32_MAX for none */
+    common::vector<uint32_t> locals;
+    /* the locals after the parameters, a letter each */
+    common::vector<char> local_types;
+    uint32_t parameter_count;
+    /* per argument group: its first parameter */
+    common::vector<uint32_t> group_parameters;
+    Signature signature;
+    uint32_t variadic_parameter; /* the buffer of unnamed arguments */
+    /* the frame's lowest address; the stack pointer at entry; the block to
+       run next (a backward branch goes through the dispatch) */
+    uint32_t frame_local, entry_stack_local, block_local;
+    common::vector<int64_t> slot_offsets; /* from the frame's top, negative */
+    uint64_t outgoing_bytes, frame_bytes;
+    uint32_t frame_alignment;
+    bool has_frame, has_dispatch;
+    uint32_t block;   /* the one being lowered */
+    uint32_t nesting; /* the ifs open around the instruction */
+    /* the functions named, for their .functype lines: a reference and where
+       its signature's letters are in signature_text */
+    common::vector<uint32_t> declared;
+    common::vector<char> declarations; /* the lines themselves */
+};
+
+VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
+
+/* calls.cpp */
+VPRIV char type_letter(const Lowering *lowering, vir::Type type);
+VPRIV const char *letter_name(char letter);
+VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
+                            Signature *signature);
+VPRIV void signature_append(common::Buffer *out, const Signature &signature);
+VPRIV bool signatures_equal(const Signature &a, const Signature &b);
+/* a parameter or result piece of a register group: its letter */
+VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
+                              uint32_t piece);
+
+/* instructions.cpp */
+VPRIV void instruction_lower(Lowering *lowering, uint32_t value);
+VPRIV void value_push(Lowering *lowering, uint32_t value);
+VPRIV void value_pop(Lowering *lowering, uint32_t value);
+VPRIV void line(Lowering *lowering, const char *text);
+VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n);
+VPRIV void address_constant(Lowering *lowering, int64_t value);
+VPRIV const char *address_type(const Lowering *lowering);
+VPRIV uint32_t local_new(Lowering *lowering, char letter);
+VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference);
+
+VPRIV void call_lower(Lowering *lowering, uint32_t value);
+VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call);
+VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value);
+VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference);
+VPRIV void condition_push(Lowering *lowering, uint32_t value);
+VPRIV void function_declare(Lowering *lowering, uint32_t reference,
+                            const Signature &signature);
+
+/* function.cpp */
+VPRIV void terminator_lower(Lowering *lowering, uint32_t value);
+VPRIV void epilogue(Lowering *lowering);
+
+} // namespace wasm
+
+} // namespace codegen
+#endif

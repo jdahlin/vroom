@@ -907,6 +907,8 @@ bool target_has_code(const char *triple)
                    strstr(system, "win32");
     bool darwin = strstr(system, "darwin") || strstr(system, "apple");
 
+    if (!strncmp(triple, "wasm32", 6) || !strncmp(triple, "wasm64", 6))
+        return true;
     for (const char *other : others)
         if (strstr(system, other))
             return false;

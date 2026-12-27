@@ -197,6 +197,74 @@ static void section_retain(common::Buffer *b, size_t directive)
     b->p[at + 2] = 'R';
 }
 
+/*
+ * WebAssembly, as clang: every symbol in a section of its own, named after
+ * it (.text.f, .data.x, .rodata.x, .bss.x; the linker keeps or drops a
+ * section whole), with no flags but T for a thread-local's; no alignment
+ * for a function.
+ */
+VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
+                                       const char *defsec, uint32_t s,
+                                       const char *suffix)
+{
+    const char *name = defsec + 1, *end = nullptr;
+
+    if (!strncmp(defsec, "\t.section\t", 10))
+        name = defsec + 10;
+    end = name + strcspn(name, ",\n");
+    bool tls = !strncmp(name, ".tdata", 6) || !strncmp(name, ".tbss", 5);
+    common::vtext_string_append(b, "\t.section\t");
+    common::vtext_append(b, name, static_cast<size_t>(end - name));
+    common::vtext_char_append(b, '.');
+    if (suffix)
+        common::vtext_string_append(b, suffix);
+    else
+        codegen_symbol_name_append(c, b, s);
+    common::vtext_string_append(b, tls ? ",\"T\",@\n" : ",\"\",@\n");
+}
+
+static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
+                            bool fn, const char *defsec, uint32_t align)
+{
+    cc::Unit *c = e->compile_context;
+    SymbolInfo y = SymbolInfo::of(c, s, false);
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+
+    if (a->section) {
+        common::vtext_string_append(b, "\t.section\t");
+        common::vtext_string_append(b, c->strs[a->section - 1].s);
+        common::vtext_string_append(b, ",\"\",@\n");
+    } else {
+        codegen_wasm_section_append(c, b, defsec, s, nullptr);
+    }
+    if (global) {
+        int visibility = codegen_symbol_visibility(c, s);
+
+        if (visibility == obj::StvHidden) {
+            common::vtext_string_append(b, "\t.hidden\t");
+            codegen_symbol_name_append(c, b, s);
+            common::vtext_char_append(b, '\n');
+        }
+        common::vtext_string_append(
+            b, (y.flags & cc::AstSymbolFlagWeak) ? "\t.weak\t" : "\t.globl\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+    }
+    if (!fn) {
+        common::vtext_string_append(b, "\t.p2align\t");
+        common::vtext_unsigned_append(
+            b, static_cast<uint64_t>(
+                   std::countr_zero(static_cast<unsigned>(align ? align : 1))));
+        common::vtext_char_append(b, '\n');
+    }
+    common::vtext_string_append(b, "\t.type\t");
+    codegen_symbol_name_append(c, b, s);
+    common::vtext_string_append(b, fn ? ",@function\n" : ",@object\n");
+    codegen_symbol_name_append(c, b, s);
+    common::vtext_string_append(b, ":\n");
+}
+
 VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
@@ -205,6 +273,10 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    if (CODEGEN_IS_WASM(c)) {
+        sym_header_wasm(e, b, s, fn, defsec, align);
+        return;
+    }
     /* [ext:gnu_attributes] aligned(N) of a function, less than the default
        too (an A64 instruction is 4 bytes) */
     if (fn && y.align) {

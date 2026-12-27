@@ -447,6 +447,10 @@ static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
 }
 
 /* Build the code generator and front-end options from the parsed job. */
+/* a wasm target's object, from the code generator (cc::Options::wasm_object) */
+static uint8_t *wasm_object;
+static size_t wasm_object_size;
+
 static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
                                         char *dbgdir, size_t dbgdir_size)
@@ -459,6 +463,8 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .unsigned_char = job->pp_options.unsigned_char,
         .emscripten = job->target_wasm_os == driver::WasmOsEmscripten,
         .wasm_features = job->wasm_features,
+        .wasm_object = &wasm_object,
+        .wasm_object_size = &wasm_object_size,
         .ms_anon = job->ms_anonymous_structs || ms_extensions,
         .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
@@ -644,7 +650,13 @@ static void job_compile(driver::Job *job, pp::Context *p,
         if (job->status && outrename)
             port::path_remove(outtmp.data());
     }
-    if (!job->status && job->emit_assembly == 2)
+    if (!job->status && job->emit_assembly == 2 && job->target_wasm) {
+        job->status =
+            driver::output_write(env->cwd, job->output_file, env->outfd,
+                                 reinterpret_cast<const char *>(wasm_object),
+                                 wasm_object_size, job->errfd);
+        free(wasm_object);
+    } else if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
     if (!job->status && job->depfile &&

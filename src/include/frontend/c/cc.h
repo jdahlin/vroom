@@ -655,6 +655,10 @@ struct
     int unsigned_char;
     int emscripten; /* a wasm target whose OS is emscripten (long double is 8-byte aligned) */
     uint32_t wasm_features; /* wasm::Feature bits (arch/wasm/features.h) */
+    /* a wasm target's -c: where the code generator leaves the object's bytes
+       (malloc'ed; the driver writes and frees them) */
+    uint8_t **wasm_object;
+    size_t *wasm_object_size;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */

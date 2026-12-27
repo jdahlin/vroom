@@ -52,6 +52,9 @@ struct WalkArgument {
        of this many bytes each (0: 16, xmm) */
     uint8_t split_register_bytes;
     bool is_record; /* VIR's: only the record's own bytes are in the slot */
+    /* WebAssembly: two i64 as an argument, in the caller's memory as a
+       result (__int128, binary128) */
+    bool is_two_words;
     uint32_t align;
     uint64_t size;
     int64_t slot;
