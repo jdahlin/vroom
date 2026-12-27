@@ -150,6 +150,9 @@ class ExpressionRules
     explicit ExpressionRules(Context &context) : context(context)
     {
     }
+    /* [over.best.ics]: false when there is no implicit conversion sequence
+       from declval<from>() to a parameter of type `to` */
+    bool may_convert(Location at, Type from, Type to);
     /* the error of an assignment is_assignable is false for */
     void explain_assignment(Location at, Type to, Type from);
     /* [temp.constr.normal]/1: of a constraint-expression: a concept-id

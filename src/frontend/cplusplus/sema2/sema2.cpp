@@ -9,6 +9,7 @@
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/class/special-members.h"
+#include "rules/basic/argument-dependent-lookup.h"
 #include "rules/basic/translation-unit.h"
 #include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
@@ -29,6 +30,7 @@ struct Analysis::State {
     uint32_t leading = 0;
     /* a definition made with them (leading_declarations) was ill-formed */
     bool early_errors = false;
+    bool early_ones_stale = false;
 };
 
 /* Context::define_function */
@@ -120,7 +122,7 @@ void Analysis::unit_begins(uint32_t token)
 bool Analysis::leading_missed() const
 {
     const State &s = *state;
-    return s.early_errors || s.context.early_lookups_stale();
+    return s.early_errors || s.early_ones_stale;
 }
 
 void Analysis::translation_unit(Optional<SyntaxRelease &> release)
@@ -139,6 +141,7 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     analyse_translation_unit(
         context, syntax::TranslationUnit(context.translation_unit), s.leading);
     end_of_translation_unit(context);
+    s.early_ones_stale = ArgumentDependentLookup::early_ones_stale(context);
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),
                            "ext:gnu_attributes",

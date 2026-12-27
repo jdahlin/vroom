@@ -906,9 +906,12 @@ class Context : public Diagnostics
     struct EarlyLookup {
         ScopeIndex region;
         Name name;
-        /* it is an operator expression's, no operand of which converts to a
-           class or enumeration declared after it by a conversion of its own */
-        bool of_operands = false;
+        /* it is an operator expression's, with so many operands; each one's
+           type, an lvalue reference for an lvalue: none when it alone does
+           not say what the operand converts to */
+        uint32_t operand_count = 0;
+        std::array<Optional<Type>, 2> operands = {};
+        bool operator==(const EarlyLookup &) const = default;
     };
     /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */
     struct WatchedText final : PrefixText {
@@ -992,9 +995,6 @@ class Context : public Diagnostics
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
     Optional<DeclarationIndex> early_end;
-    /* a declaration since `early_end` is one an early lookup would have
-       found */
-    bool early_lookups_stale() const;
     /* [basic.def.odr]/10: the functions and variables used before a
        definition (rules/basic/linkage.cpp) */
     struct UndefinedUse {

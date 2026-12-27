@@ -33,6 +33,9 @@ class ArgumentDependentLookup
     /* `name` is an operator function's, looked up for the operands of an
        operator expression (Context::EarlyLookup) */
     void for_operands(const ScratchFrame<Expression> &operands);
+    /* a declaration since Context::early_end is one an early lookup would
+       have found, and its call might have chosen */
+    static bool early_ones_stale(Context &context);
 
   private:
     /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
@@ -65,7 +68,8 @@ class ArgumentDependentLookup
     IndexSet<DeclarationIndex> with_bases;
     IndexSet<DeclarationIndex> with_arguments;
     IndexSet<CompoundTypeIndex> function_types;
-    bool of_operands = false;
+    uint32_t operand_count = 0;
+    std::array<Optional<Type>, 2> operand_types = {};
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

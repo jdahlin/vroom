@@ -4,7 +4,7 @@
  * (expression/function-call.cpp), which had it from sema/'s.
  */
 #include "argument-dependent-lookup.h"
-#include "../overload/user-conversion.h"
+#include "../expression/expressions.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -260,22 +260,107 @@ void ArgumentDependentLookup::for_operands(
     if (!context.early_definitions)
         return;
     for (Expression operand : operands) {
-        auto c = operand.type().as_class();
-        if (!c)
-            continue;
-        OwnedArray<Declaration> conversions;
-        context.aside(true);
-        Checked known =
-            UserConversionRules(context, false).visible(*c, conversions);
-        context.aside(false);
-        if (!known || !Declaration(*c).is_defined())
-            return;
-        /* (a function template's may be to any type) */
-        for (Declaration d : conversions)
-            if (d.as_template())
-                return;
+        Type type = operand.type();
+        /* (0 is a null pointer constant too, [conv.ptr]/1; a string literal
+           converts as no other array, a set of functions as none) */
+        bool is_told = operand.kind() != ExpressionKind::OverloadSet &&
+                       operand.kind() != ExpressionKind::BracedList;
+        if (auto c = type.as_class())
+            is_told = is_told && Declaration(*c).is_defined();
+        else if (!type.as_enumeration())
+            is_told = is_told && operand.is_lvalue() && !type.as_array() &&
+                      !type.as_function_type();
+        if (is_told && operand.is_lvalue())
+            type = context.reference_to(type, true);
+        if (is_told)
+            operand_types[operand_count] = type;
+        operand_count++;
     }
-    of_operands = true;
+}
+
+/* `c` is a specialization of `of`, or derived from one
+   ([temp.deduct.call]/4.3) */
+static bool is_made_of(Class c, Template of)
+{
+    auto made = c.specialization();
+    bool is_one = made && made->of() == of;
+    for (BaseClass base : c.bases())
+        is_one = is_one || is_made_of(base.base, of);
+    return is_one;
+}
+
+/* whether an operand of type `from` may be an argument for a parameter of
+   type `to` */
+static bool may_reach(Context &context, Optional<Type> from, Type to,
+                      Location at)
+{
+    if (!from)
+        return true;
+    if (!to.is_dependent())
+        return ExpressionRules(context).may_convert(at, *from, to);
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    if (to.as_array())
+        return true;
+    auto written = to.unqualified().as_dependent_specialization();
+    if (!written)
+        return true;
+    /* (deduced from the operand's own type, not from what it converts to) */
+    Template of = context.specialization(*written).of();
+    if (of.parameter_position() || !of.pattern() || !of.pattern()->as_class())
+        return true;
+    auto c = from->without_reference().as_class();
+    return c && is_made_of(*c, of);
+}
+
+/* `d` may be a viable function ([over.match.viable]) for the operands, in
+   their order or as a rewritten candidate in the other
+   ([over.match.oper]/3.4.4) */
+static bool may_be_viable(Context &context, Declaration d,
+                          const Context::EarlyLookup &searched)
+{
+    auto f = d.as_function();
+    if (auto t = d.as_template(); t && t->pattern())
+        f = t->pattern()->as_function();
+    if (!f)
+        return true;
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Parameter parameter : f->parameters())
+        parameters.append(parameter.type);
+    const uint32_t count = parameters.size();
+    if (!searched.operand_count || count != searched.operand_count)
+        return true;
+    const Location at = d.where();
+    bool in_order = true;
+    bool reversed = count == 2;
+    for (uint32_t i = 0; i < count; i++) {
+        in_order = in_order &&
+                   may_reach(context, searched.operands[i], parameters[i], at);
+        reversed = reversed && may_reach(context, searched.operands[1 - i],
+                                         parameters[i], at);
+    }
+    return in_order || reversed;
+}
+
+bool ArgumentDependentLookup::early_ones_stale(Context &context)
+{
+    if (!context.early_end)
+        return false;
+    uint32_t number = 0;
+    for (const Context::EarlyLookup &searched : context.early_lookups) {
+        bool is_stale = false;
+        for (Declaration d : context.lookup_in(
+                 context.scope_at(searched.region), searched.name))
+            is_stale = is_stale || (!d.index().precedes(*context.early_end) &&
+                                    may_be_viable(context, d, searched));
+        if (is_stale && !context.watch())
+            return true;
+        /* (the unit may not have what looked it up) */
+        if (is_stale)
+            (*context.watch()).finds_since(number);
+        number++;
+    }
+    return false;
 }
 
 /* the next declaration is found in `region`: perhaps only because these
@@ -316,14 +401,15 @@ Optional<Declaration> ArgumentDependentLookup::next()
             }
             /* (a search of the same namespace for the same name again
                tells nothing new) */
+            const Context::EarlyLookup searching = {.region = region.index(),
+                                                    .name = name,
+                                                    .operand_count =
+                                                        operand_count,
+                                                    .operands = operand_types};
             if (context.early_definitions &&
                 (context.early_lookups.empty() ||
-                 context.early_lookups.back().region != region.index() ||
-                 context.early_lookups.back().name != name ||
-                 context.early_lookups.back().of_operands != of_operands))
-                context.early_lookups.append({.region = region.index(),
-                                              .name = name,
-                                              .of_operands = of_operands});
+                 context.early_lookups.back() != searching))
+                context.early_lookups.append(searching);
             if (context.early_definitions && context.watch())
                 (*context.watch()).looks_up(context.early_lookups.size() - 1);
             at = context.lookup_in(region, name).begin();

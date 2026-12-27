@@ -770,6 +770,23 @@ type there was before could convert, and a lookup does not keep the types it had
 Choosing the headers does not help: with library headers that three sources have (not ten)
 Skia shares 511, with every one 495; the files then miss on `error_condition.h`, depends-on.
 
+### An operator the unit adds is asked about with the operands (2026-12-27)
+
+An early lookup keeps the types of an operator's operands, and a later operator is asked at the
+end of the unit's analysis whether it may be viable for them, by the conversion rules themselves
+(`ArgumentDependentLookup::early_ones_stale`, `ExpressionRules::may_convert`), in their order and
+reversed.  It takes the place of `is_never_viable`.  An operand whose type alone does not say what it
+converts to (0, a string literal, a set of functions) may be anything.
+
+| | shared | instructions |
+|---|---|---|
+| Skia | 519 of 551 (513) | 259.8 G (275.6) |
+| dm | 1,623 of 1,787 (1,184) | 1,505 G (~2,684) |
+| Stockfish | 21 of 23 | 39.1 G |
+
+Every object and depfile is the plain compile's.  41 files of dm still miss on found-since, not
+traced.
+
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
 - The leftovers of the first design go (TODO.md, R24-168): `prefix_share`, `prefix_hide`
