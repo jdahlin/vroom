@@ -509,9 +509,10 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         BlockScope block(context);
         context.restrict_entry(ScopeEntry::Handler);
         Optional<Variable> variable;
-        /* (its type as written, decided now) */
+        /* (its type as written, decided now: a member class of the current
+           instantiation is each instantiation's own too) */
         if (auto written = pattern.caught_type();
-            written && written->is_dependent()) {
+            written && written->is_instantiation_dependent()) {
             auto type_made = type(*written);
             if (!type_made)
                 return type_made.failure();

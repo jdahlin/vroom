@@ -1102,7 +1102,7 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     }
     case ExpressionKind::TypeId: {
         auto object = pattern.identified_object();
-        if (!pattern.identified_type().is_dependent() &&
+        if (!pattern.identified_type().is_instantiation_dependent() &&
             !(object && object->is_type_dependent()))
             break;
         return type_identity(pattern);

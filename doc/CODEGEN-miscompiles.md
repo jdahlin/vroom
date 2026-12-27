@@ -65,6 +65,19 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a handler and `typeid` of a class template's member class are of the pattern's class
+- **Symptom**: in `template <class T> struct A { struct S {}; ... }`, `catch (const S &)` did not catch a thrown `S` (the program
+  terminated or took `catch (...)`), and `typeid(S)` was neither `typeid(A<int>::S)` nor different from `A<char>`'s.  Also an
+  enumeration, `S *` and `int S::*`.  Every level and target.
+- **Reduced**: `cxx/run/except.handle-member-class-of-current-instantiation.cpp`; found by 20 of Boost.Contract's tests.
+- **Root cause**: the substitution decided again only a type that is dependent; a member class of the current instantiation is
+  not (`Type::is_dependent()`), though each instantiation has its own ([temp.dep.type]/1).  The handler's node also
+  recorded the type without its reference, and `is_instantiation_dependent()` did not look into a pointer to member.
+- **Why nothing caught it**: the tests' handlers in templates named types that depend on a parameter directly.
+- **Fix and test**: both ask `is_instantiation_dependent()`, and a pattern's handler keeps its type as written.  The test fails before.
+- **Class**: a type kept from the pattern, as a class template's own member template as an argument (below).
+- **Structure**: a type a pattern's node holds goes through the substitution always; `is_dependent()` is no test for skipping it.
+
 ### 2026-12-27 C++: `&x` of the current instantiation takes the built-in address
 - **Symptom**: in a class template, `&x` of an object of the template's own class was the object's address although
   an `operator&` for the class is found at the instantiation; every level and target.  A constrained `operator&`
