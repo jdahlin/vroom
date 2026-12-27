@@ -147,6 +147,25 @@ struct SimplifyHost {
     uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function);
 };
 
+/* an operation on lanes, wanted on a register of 32 or 64 bytes */
+struct LaneRequest {
+    vir::Op
+        op; /* vsplat: of a scalar not known; select: the smallest or largest, by a condition */
+    vir::Type lanes; /* what its lanes are, as the 128-bit vector of them */
+    uint32_t bytes;
+    uint32_t
+        detail; /* a shift's count, a comparison's condition, an fma's flags */
+};
+/* ... as the x86 instruction `code` (x86dot's flags: is_fused) of its operands */
+struct WideOperation {
+    uint32_t code = 0;
+    uint32_t then = 0;  /* a second one, of the first's result twice; 0 none */
+    bool swaps = false; /* the operands trade places */
+    bool turns_signs = false; /* each lane's sign bit is turned over first */
+    bool inverts = false;     /* every bit of the result is turned over */
+    bool is_fused = false;
+};
+
 struct PassContext {
     const vir::Unit *
         unit; /* virtest: the unit the function came from; the compiler: NULL */
@@ -202,6 +221,10 @@ struct PassContext {
     /* x86-64: the X86 opcode's operator code of an instruction mnemonic (the target's
        table, arch/x64); NULL elsewhere and in virtest */
     uint32_t (*x86_operator_code)(const char *mnemonic);
+    /* the widest register a vector loop may use, in bytes (0: 16), and what the target has for an
+       operation on a wider one; NULL: nothing */
+    uint32_t loop_vector_bytes;
+    bool (*wide_operation)(const LaneRequest &request, WideOperation *out);
 };
 
 enum { VirPassBudget = 4 };

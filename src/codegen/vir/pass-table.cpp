@@ -1350,6 +1350,13 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
                                      e->walk_state->function_symbol),
                 X86_FEATURE_AVX))
             ctx.vector_bytes = 32;
+        const auto wanted = static_cast<uint32_t>(
+            e->unit->options->x86_tuning.loop_vector_bytes);
+        ctx.wide_operation = x64_wide_operation;
+        for (const uint32_t bytes : {uint32_t{32}, uint32_t{64}})
+            if (bytes <= wanted &&
+                virbuild_wide_type(e, bytes) != vir::Type::Void)
+                ctx.loop_vector_bytes = bytes;
     }
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {

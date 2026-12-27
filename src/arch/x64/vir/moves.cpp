@@ -468,9 +468,18 @@ void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
     std::array<char, 128> text = {};
     const char *memory = nullptr;
     char r = 'z';
+    std::array<char, 16> name = {};
+    const char *sign = "", *operation = "add", *lanes = "ps";
 
     if (i->type == vir::Type::I64x4)
         r = 'y';
+    if (i->flags & vir::VirInsnFlagDotFmaNegativeProduct)
+        sign = "n";
+    if (i->flags & vir::VirInsnFlagDotFmaNegativeAddend)
+        operation = "sub";
+    if ((i->flags & vir::VirInsnFlagDotLanes) == vir::VirInsnFlagDotQwords)
+        lanes = "pd";
+    snprintf(name.data(), sizeof name, "vf%sm%s", sign, operation);
     if (context->vector_load) {
         if (i->a == context->vector_load) {
             /* the addend in memory: a factor becomes the result */
@@ -483,7 +492,7 @@ void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
                 x64_vir_text_append(context, text.data());
             }
             snprintf(text.data(), sizeof text,
-                     "\tvfmadd213ps\t%s, %%%cmm%d, %%%cmm%d\n",
+                     "\t%s213%s\t%s, %%%cmm%d, %%%cmm%d\n", name.data(), lanes,
                      context->vector_address, r, x64_vector_index(c), r,
                      x64_vector_index(d));
             x64_vir_text_append(context, text.data());
@@ -496,8 +505,8 @@ void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
         context->vector_load = 0;
         if (d == b && d != a) {
             snprintf(text.data(), sizeof text,
-                     "\tvfmadd132ps\t%s, %%%cmm%d, %%%cmm%d\n", memory, r,
-                     x64_vector_index(a), r, x64_vector_index(d));
+                     "\t%s132%s\t%s, %%%cmm%d, %%%cmm%d\n", name.data(), lanes,
+                     memory, r, x64_vector_index(a), r, x64_vector_index(d));
             x64_vir_text_append(context, text.data());
             return;
         }
@@ -506,8 +515,8 @@ void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
         if (d == b)
             other = c;
         snprintf(text.data(), sizeof text,
-                 "\tvfmadd213ps\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", r,
-                 x64_vector_index(a), r, x64_vector_index(other), r,
+                 "\t%s213%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", name.data(),
+                 lanes, r, x64_vector_index(a), r, x64_vector_index(other), r,
                  x64_vector_index(d));
         x64_vir_text_append(context, text.data());
         return;
@@ -519,12 +528,12 @@ void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
     }
     if (memory)
         snprintf(text.data(), sizeof text,
-                 "\tvfmadd231ps\t%s, %%%cmm%d, %%%cmm%d\n", memory, r,
-                 x64_vector_index(b), r, x64_vector_index(d));
+                 "\t%s231%s\t%s, %%%cmm%d, %%%cmm%d\n", name.data(), lanes,
+                 memory, r, x64_vector_index(b), r, x64_vector_index(d));
     else
         snprintf(text.data(), sizeof text,
-                 "\tvfmadd231ps\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", r,
-                 x64_vector_index(c), r, x64_vector_index(b), r,
+                 "\t%s231%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", name.data(),
+                 lanes, r, x64_vector_index(c), r, x64_vector_index(b), r,
                  x64_vector_index(d));
     x64_vir_text_append(context, text.data());
 }

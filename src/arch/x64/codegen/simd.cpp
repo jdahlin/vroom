@@ -940,7 +940,8 @@ static constexpr const char *const x64_x86_operators[] = {
     "permw",        "bzhi",        "psadbw",        "pmovmskb",
     "movmskpd",     "pminsq",      "pminuq",        "pmaxsq",
     "pmaxuq",       "pmovzxbd",    "pmovsxbd",      "pblendw",
-    "prold",        "prolq",       "prord",         "prorq"};
+    "prold",        "prolq",       "prord",         "prorq",
+    "sqrtpd"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
