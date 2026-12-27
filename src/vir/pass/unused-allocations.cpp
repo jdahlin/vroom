@@ -1,5 +1,5 @@
 /*
- * unused-allocations (from -O1): memory from malloc, calloc or operator new that is only written,
+ * unused-allocations (from -O1): memory from malloc, calloc or a new-expression that is only written,
  * tested for null and freed is not allocated, as clang's.
  *
  *     v1 = call @malloc (24)
@@ -85,7 +85,8 @@ bool Allocations::uses_as_address(const vir::Insn &in, uint32_t v,
         return other.op == vir::Op::Iconst && !other.b && !other.c &&
                (c == vir::IntCondition::Eq || c == vir::IntCondition::Ne);
     }
-    case vir::Op::Call: {
+    case vir::Op::Call:
+    case vir::Op::Invoke: {
         const vir::LibraryFunction function = called(in);
         const uint32_t *list = &f->extra[in.c];
         if (!list[0] || memory[list[1]] != of)
@@ -123,7 +124,7 @@ void Allocations::follow()
             /* (memset and memcpy return their destination) */
             if (in.op == vir::Op::I2p || in.op == vir::Op::P2i ||
                 in.op == vir::Op::Ptradd ||
-                (in.op == vir::Op::Call && in.type != vir::Type::Void))
+                (vir::op_is_call(in.op) && in.type != vir::Type::Void))
                 memory[v] = of;
         }
     }
@@ -154,6 +155,11 @@ uint32_t Allocations::remove()
             in = vir::Insn{.op = vir::Op::Iconst,
                            .type = vir::Type::I32,
                            .b = static_cast<uint32_t>(not_null)};
+        } else if (in.op == vir::Op::Invoke) {
+            /* (it goes on, to a block without parameters) */
+            in = vir::Insn{.op = vir::Op::Br,
+                           .type = vir::Type::Void,
+                           .a = f->extra[in.c + 1 + f->extra[in.c]]};
         } else {
             in = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         }

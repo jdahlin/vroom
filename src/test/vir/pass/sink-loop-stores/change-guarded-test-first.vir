@@ -1,0 +1,61 @@
+; PASSES: canon,sink-loop-stores
+; CHANGES: yes
+; the loop tests first, behind the same test: a round ran when it ends
+vir 1
+target x86_64-linux
+extern @g
+sig %f = (int, int) -> int
+func @f %f{
+b0:
+  v0:i64 = param 0.0
+  v9:i32 = icmp.sgt v0, 0:i64
+  brif v9, b4, b3
+b4:
+  br b1(0:i64)
+b1(v1:i64):
+  v5:i32 = icmp.slt v1, v0
+  brif v5, b2, b5
+b2:
+  v2:i64 = load.8u @g align 8
+  v3:i64 = add v2, v1
+  store.8 @g, v3 align 8
+  v4:i64 = add v1, 1:i64
+  br b1(v4)
+b5:
+  ret v0
+b3:
+  ret v0
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = icmp.sgt v0, 0
+  brif v1, b2, b1
+b1:
+  ret v0
+b2:
+  v2:i64 = load.8u @g align 8
+  store.8 $0, v2 align 8
+  br b3(0)
+b3(v3:i64):
+  v4:i32 = icmp.slt v3, v0
+  brif v4, b4, b5
+b4:
+  v5:i64 = load.8u $0 align 8
+  v6:i64 = add v5, v3
+  store.8 $0, v6 align 8
+  v7:i64 = add v3, 1
+  br b3(v7)
+b5:
+  v8:i64 = load.8u $0 align 8
+  store.8 @g, v8 align 8
+  ret v0
+}
+; pass sink-loop-stores @f: changed, 15 instructions

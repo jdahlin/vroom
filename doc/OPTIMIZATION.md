@@ -136,10 +136,10 @@ last unmarked one changed the function.
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
 | `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands |
 | `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
-| `unused-allocations`, `unused-allocations-again` | `-O1` | memory from `malloc` or `calloc` that is only written, tested for null and freed is not allocated, and the loop that filled it in goes |
+| `unused-allocations`, `unused-allocations-again` | `-O1` | memory from `malloc`, `calloc`, a new-expression or `__builtin_operator_new` that is only written, tested for null and freed is not allocated, and the loop that filled it in goes |
 | `dead-branches` | `-O1` | a branch whose two ways do nothing and meet again with the same values is a jump |
 | `fill-loops` | `-O1` | a loop that stores one repeated byte to consecutive addresses is a call of `memset`, one that copies elements to an object of its own a call of `memcpy` (not with `-ffreestanding`, `-fno-builtin`) |
-| `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product |
+| `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product; a pointer that runs to `p != end` is `end` behind it |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
 | `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
@@ -155,6 +155,7 @@ last unmarked one changed the function.
 | `lane-moves` | `-O1` | x86-64: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them |
 | `pair-loads` | `-O1` | a load of bytes stored in pieces, or inside a wider store, is made of the values stored |
 | `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
+| `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
@@ -163,7 +164,7 @@ last unmarked one changed the function.
 | `unread-stores`, `slot-halves-unread`, `promote-unread` | `-O1` | a store to a frame slot whose bytes no path from it reads goes, and the slot that has one width then is a value; slots of at most 64 bytes |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
-| `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
+| `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop |
@@ -179,13 +180,14 @@ last unmarked one changed the function.
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
+| `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `hoist-loop-constants-again` | `-O1` | |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `address-offsets-unrolled`* | `-O2` | the copies' `i + 1` as displacements |
 | `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
 | `separate-loops` | `-O1` | two nested loops that go back to one block get a header each |
-| `guard-loops` | `-O1` | a loop's first test also in front of it, when a load of its body can then leave the loop (`-fno-rotate-loops`) |
+| `guard-loops` | `-O1` | a loop's first test also in front of it, when a load or a store of its body can then leave the loop (`-fno-rotate-loops`) |
 | `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end, when the test is short or a load can then leave the loop |
 | `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round; also past several stores to it in a round |
 | `address-sink-late` | `-O1` only | x86-64 |

@@ -44,16 +44,16 @@ b2(v6:i64, v7:i64):
   v9:i64 = add v7, v8
   v10:i64 = add v6, 1
   v11:i32 = icmp.sgt v10, v3
-  brif v11, b3, b6
+  brif v11, b4, b3
 b3:
+  br b2(v10, v9)
+b4:
   v12:i64 = add v3, 3
   v13:i32 = icmp.sgt v12, v0
-  brif v13, b4, b5
-b4:
-  ret v9
+  brif v13, b6, b5
 b5:
   br b1(v10, v12, v3, v9)
 b6:
-  br b2(v10, v9)
+  ret v9
 }
 ; pass separate-loops @f: changed, 14 instructions

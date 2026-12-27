@@ -31,6 +31,11 @@ inline vir::LibraryFunction library_function_called(const vir::Function *f,
                                                     const vir::PassContext *ctx,
                                                     const vir::Insn &in)
 {
+    if (vir::op_is_call(in.op) && (in.flags & vir::VirInsnFlagCallAllocation)) {
+        if (in.type != vir::Type::Void)
+            return vir::LibraryFunction::OperatorNew;
+        return vir::LibraryFunction::OperatorDelete;
+    }
     if (in.op != vir::Op::Call || (in.flags & vir::VirInsnFlagCallMusttail))
         return vir::LibraryFunction::None;
     const vir::Insn &callee = f->insns[in.a];

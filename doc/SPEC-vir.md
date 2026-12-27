@@ -890,11 +890,15 @@ instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
 operand   = VALUE | const [ ":" TYPE ] .
 const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
-          | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
+          | "noreturn" | "pure" | "const" | "musttail" | "allocation" | "likely" | "unlikely" | "finite" .
 ```
 
 `short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
 rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
+
+A `call` or `invoke` marked `allocation` is a new-expression's (with a result, which is not null) or a
+delete-expression's (without one). Unlike a call the program writes itself, the pair may be left out
+when nothing else needs the memory (C++ [expr.new]/13).
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing
 after it in its block runs. Its arguments are in registers and none points into the frame; a lowering

@@ -151,6 +151,10 @@ bool load_leaves(LoopAccesses *loop, const Rotation &r, uint32_t count)
     if (!hoist_writers_collect(loop, count) ||
         !hoist_runs_mark(loop, r.header, count, r.header, &inner_cycle))
         return false;
+    /* (or a store does: sink-loop-stores) */
+    for (uint32_t i = 0; i < loop->writer_count; i++)
+        if (hoist_store_sinks(loop, loop->writers[i], count, r.header))
+            return true;
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t b = loop->queue[i];
         const vir::Block &k = f->blocks[b];
@@ -486,7 +490,7 @@ bool loops_edit(vir::Function *f, vir::PassContext *ctx, bool guards)
         Rotation r = {};
         bool found = false;
 
-        hoist_values_home(&loop, f);
+        hoist_values_home(&loop, f, ctx);
         /* a later header is the inner one */
         for (uint32_t h = f->block_count; h-- > 1 && !found;) {
             r = Rotation{.guards = guards};

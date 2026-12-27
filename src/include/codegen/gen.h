@@ -624,6 +624,12 @@ class FunctionBuilder
     {
         musttail = true;
     }
+    /* the next call is a new-expression's allocation, never null, or a delete-expression's
+       deallocation (VirInsnFlagCallAllocation) */
+    void allocation_next()
+    {
+        allocation = true;
+    }
 
     /* exceptions (SPEC-vir.md 8.8): the personality routine; while an unwind
        label is set every call is an invoke that unwinds to it */
@@ -766,6 +772,7 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    bool allocation = false;
     uint32_t exit_hook = 0, hooked = 0;
     void hook(uint32_t symbol, uint32_t self);
     bool x86_64 = false;

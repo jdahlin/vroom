@@ -985,6 +985,9 @@ class Expression : public Handle<ExpressionIndex>
     Expression object_pointer() const;
     /* [class.virtual]/15: a MemberCall of a qualified-id, not virtual */
     bool is_qualified_call() const;
+    /* a Call written __builtin_operator_new or __builtin_operator_delete, which like a
+       new-expression's ([expr.new]/13) may be left out */
+    bool is_omissible_allocation() const;
     /* [expr.sub]/1: an Indirection that is a subscript of an array */
     bool is_array_element() const;
     /* ... of an array or a pointer */

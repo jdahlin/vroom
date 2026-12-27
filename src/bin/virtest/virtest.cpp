@@ -552,7 +552,7 @@ static int virtest_selftest()
 
 /* the passes of a run, in order: canon, or a pass of the registry */
 constexpr auto MAX_STEPS =
-    160; /* (the compiler's order has more than a hundred) */
+    256; /* (the compiler's order has more than a hundred) */
 struct Step {
     const vir::PassInfo *pass; /* NULL: canon */
     bool splits;               /* ... and coroutine_split */

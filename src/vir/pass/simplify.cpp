@@ -674,6 +674,48 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
     return true;
 }
 
+/* load q reads read-only data of this unit: the number or address it holds (a virtual table's
+   entry, whose call is then direct) */
+bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
+{
+    const vir::Insn in = state->f->insns[q];
+    const uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
+         in.type != vir::Type::Ptr) ||
+        !state->host || !state->host->constant_data)
+        return false;
+    Address address = {};
+    address_decompose(state, in.a, &address);
+    if (address.slot)
+        return false;
+    const vir::Insn &base = state->f->insns[address.base];
+    vir::ConstantData data = {};
+    if (base.op != vir::Op::Symaddr ||
+        !state->host->constant_data(
+            state->host->host, base.a,
+            address.off + static_cast<int64_t>(uint64_t{base.c} << 32 | base.b),
+            width, &data))
+        return false;
+    if (data.is_address) {
+        const auto addend = static_cast<uint64_t>(data.value);
+        if (in.type != vir::Type::Ptr)
+            return false;
+        *value = constant_make(state, vir::Op::Symaddr, vir::Type::Ptr,
+                               data.reference, static_cast<uint32_t>(addend),
+                               static_cast<uint32_t>(addend >> 32));
+        return *value != 0;
+    }
+    if (in.type == vir::Type::Ptr)
+        return false;
+    auto k = static_cast<uint64_t>(data.value);
+    if ((in.flags & vir::VirInsnFlagMs) && width < 8 &&
+        (k >> (8 * width - 1) & 1))
+        k -= uint64_t{1} << (8 * width);
+    *value = constant_integer(state, in.type, static_cast<int64_t>(k));
+    return *value != 0;
+}
+
 namespace
 {
 

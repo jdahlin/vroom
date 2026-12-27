@@ -47,6 +47,8 @@ struct Final {
     bool subtracts = false;
     /* the ext that each round ends with, in a sum of 8 or 16 bits; 0: none */
     uint32_t extension = 0;
+    /* the counter of a loop that ends when it is the bound (`p != end`): the bound */
+    bool is_bound = false;
 };
 
 struct Loop {
@@ -467,6 +469,40 @@ bool round_addend(vir::Function *f, const Loop *loop, uint32_t i, Final *out)
     return true;
 }
 
+/* what v is an address into, constants and offsets left out */
+uint32_t address_root(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Ptradd)
+        v = f->insns[v].a;
+    return v;
+}
+
+/* after a loop that runs while the counter is not the bound it is the bound, for a pointer when
+   both are addresses in one object */
+bool ends_at_bound(const vir::Function *f, const Loop *loop)
+{
+    const uint32_t p = f->blocks[loop->header].first + loop->counter;
+    const vir::Insn &latch = f->insns[vir::block_terminator(f, loop->latch)];
+
+    if (loop->stay != vir::IntCondition::Ne)
+        return false;
+    if (f->insns[p].type != vir::Type::Ptr)
+        return true;
+    const uint32_t object = address_root(f, loop->bound);
+    if (latch.op != vir::Op::Br ||
+        address_root(f, f->extra[latch.c + loop->counter]) != p)
+        return false;
+    for (uint32_t j = 0; j < f->blocks[loop->header].predecessor_count; j++) {
+        const uint32_t from = predecessor(f, loop->header, j);
+        const vir::Insn &br = f->insns[vir::block_terminator(f, from)];
+        if (loop->mark[from] == OUTSIDE &&
+            (br.op != vir::Op::Br ||
+             address_root(f, f->extra[br.c + loop->counter]) != object))
+            return false;
+    }
+    return true;
+}
+
 /* whether the values read after the loop can be computed before it: the loop is left from the
    header alone, after as many rounds as its counter is from the bound */
 bool finals_computable(vir::Function *f, Loop *loop)
@@ -498,6 +534,14 @@ bool finals_computable(vir::Function *f, Loop *loop)
     loop->stay = vir::int_condition(&compare);
     if (loop->mark[branch.b] == OUTSIDE)
         loop->stay = vir::int_condition_inverted(loop->stay);
+    bool all_bound = true;
+    for (uint32_t j = 0; j < loop->final_count; j++) {
+        loop->finals[j].is_bound = loop->finals[j].parameter == loop->counter &&
+                                   ends_at_bound(f, loop);
+        all_bound = all_bound && loop->finals[j].is_bound;
+    }
+    if (all_bound)
+        return true;
     Final counter = {};
 
     if (!round_addend(f, loop, loop->counter, &counter) || counter.extension ||
@@ -516,7 +560,8 @@ bool finals_computable(vir::Function *f, Loop *loop)
     if (!up && !down)
         return false;
     for (uint32_t j = 0; j < loop->final_count; j++)
-        if (!round_addend(f, loop, loop->finals[j].parameter, &loop->finals[j]))
+        if (!loop->finals[j].is_bound &&
+            !round_addend(f, loop, loop->finals[j].parameter, &loop->finals[j]))
             return false;
     return true;
 }
@@ -536,6 +581,15 @@ void finals_emit(vir::Editor &ed, const Loop *loop, const vir::Block &header,
                  uint32_t at)
 {
     vir::Function *f = ed.f;
+    bool all_bound = true;
+    for (uint32_t j = 0; j < loop->final_count; j++) {
+        if (loop->finals[j].is_bound)
+            ed.replace(header.first + loop->finals[j].parameter, loop->bound);
+        else
+            all_bound = false;
+    }
+    if (all_bound)
+        return;
     vir::Type wide = f->insns[counter].type;
     uint32_t from = counter, to = loop->bound;
 
@@ -555,6 +609,8 @@ void finals_emit(vir::Editor &ed, const Loop *loop, const vir::Block &header,
     }
     for (uint32_t j = 0; j < loop->final_count; j++) {
         const Final &last = loop->finals[j];
+        if (last.is_bound)
+            continue;
         uint32_t p = entry[j], times = rounds;
         vir::Type type = f->insns[p].type;
 

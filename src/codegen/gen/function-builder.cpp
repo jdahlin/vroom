@@ -1666,12 +1666,15 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     argument_words.push_back(count);
     for (uint32_t i = 0; i < count; i++)
         argument_words.push_back(arguments[i].id);
+    uint32_t flags = 0;
+    if (allocation)
+        flags = vir::VirInsnFlagCallAllocation;
+    allocation = false;
     if (!unwind.id) {
         uint32_t list =
             vir::extra_add(f, argument_words.data(), argument_words.size());
-        uint32_t flags = 0;
         if (musttail)
-            flags = vir::VirInsnFlagCallMusttail;
+            flags |= vir::VirInsnFlagCallMusttail;
         musttail = false;
         return emit<vir::Op::Call>(t, flags, callee, vir::Extra{sig},
                                    vir::Extra{list});
@@ -1681,8 +1684,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     argument_words.push_back(unwind.id);
     uint32_t list =
         vir::extra_add(f, argument_words.data(), argument_words.size());
-    Value made =
-        emit<vir::Op::Invoke>(t, 0, callee, vir::Extra{sig}, vir::Extra{list});
+    Value made = emit<vir::Op::Invoke>(t, flags, callee, vir::Extra{sig},
+                                       vir::Extra{list});
     terminate(made);
     /* (an invoke's normal block has the invoke as its only predecessor) */
     place_alone(normal);

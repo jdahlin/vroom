@@ -620,6 +620,20 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
     return offset >= 0 && static_cast<uint64_t>(offset) <= f->slot[x.a].size;
 }
 
+/* the address of a slot, or what a new-expression allocates */
+bool is_never_null(const State *state, uint32_t v)
+{
+    const vir::Function *f = state->f;
+    if (f->insns[v].op == vir::Op::I2p || f->insns[v].op == vir::Op::P2i)
+        v = state->resolve(f->insns[v].a);
+    const vir::Insn &in = f->insns[v];
+
+    if (vir::op_is_call(in.op) && in.type != vir::Type::Void &&
+        (in.flags & vir::VirInsnFlagCallAllocation))
+        return true;
+    return slot_address_inside(f, v);
+}
+
 /* the values x of type ty (signed or unsigned, by the domain) for which
    `icmp cc x, k` holds, as [lo, hi]; false for ne, which is not one range */
 struct ValueRange {
@@ -1224,11 +1238,11 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     }
     /* a stack slot's address is never null (an address inside it, up to one past its end:
-       another addend may wrap to 0) */
+       another addend may wrap to 0), nor is what a new-expression allocates */
     if ((cc == 0 /* eq */ || cc == 1 /* ne */) &&
-        ((slot_address_inside(f, in.a) &&
+        ((is_never_null(state, in.a) &&
           value_integer_constant(state, in.b, &k) && !k) ||
-         (slot_address_inside(f, in.b) &&
+         (is_never_null(state, in.b) &&
           value_integer_constant(state, in.a, &k) && !k))) {
         *r = constant_integer(state, vir::Type::I32, cc == 1);
         return false;

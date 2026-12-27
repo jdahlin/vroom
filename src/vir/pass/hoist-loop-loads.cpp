@@ -128,7 +128,7 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
 
     if (!vir::dominators_build(f))
         return false;
-    hoist_values_home(&hoist, f);
+    hoist_values_home(&hoist, f, ctx);
     hoist.order = x->bs[8];
     motion_begin(&hoist, x->bs[10]);
     /* a later header is the inner one */

@@ -2,6 +2,7 @@
 #include "vir-internal.h"
 #include "port/reserve.h"
 #include "vir/alias.h"
+#include "vir/pass.h"
 
 namespace vir::alias
 {
@@ -155,9 +156,10 @@ static bool address_is_kept(const vir::Insn &in, uint32_t position)
             in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
 }
 
-Pointers pointers_describe(const vir::Function *f)
+Pointers pointers_describe(const vir::Function *f,
+                           const vir::PassContext *context)
 {
-    Pointers pointers{.f = f};
+    Pointers pointers{.f = f, .context = context};
     const vir::Block &entry = f->blocks[0];
     uint32_t result = 0;
 
@@ -184,6 +186,17 @@ Pointers pointers_describe(const vir::Function *f)
     return pointers;
 }
 
+/* x and y, two symaddrs, are addresses in two variables */
+static bool symbols_distinct(const Pointers &pointers, const vir::Insn &x,
+                             const vir::Insn &y)
+{
+    const vir::PassContext *context = pointers.context;
+
+    return x.a != y.a && context && context->symbol_owns_storage &&
+           context->symbol_owns_storage(context->symbol_data, x.a) &&
+           context->symbol_owns_storage(context->symbol_data, y.a);
+}
+
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
 {
     const vir::Function *f = pointers.f;
@@ -194,6 +207,9 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return false;
     if (a == pointers.result || b == pointers.result)
         return true;
+    if (f->insns[a].op == vir::Op::Symaddr &&
+        f->insns[b].op == vir::Op::Symaddr)
+        return symbols_distinct(pointers, f->insns[a], f->insns[b]);
     if (f->insns[a].op != vir::Op::Slotaddr)
         std::swap(a, b);
     if (f->insns[a].op != vir::Op::Slotaddr)

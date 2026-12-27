@@ -485,6 +485,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " const");
         if (op == vir::Op::Call && (fl & vir::VirInsnFlagCallMusttail))
             vir::print_append(p, " musttail");
+        if (fl & vir::VirInsnFlagCallAllocation)
+            vir::print_append(p, " allocation");
         break;
     case vir::Op::Barrier:
         if (fl < sizeof vir::barrier_kind_names /

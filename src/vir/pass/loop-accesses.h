@@ -9,6 +9,7 @@
 #include "common/checked-arithmetic.h"
 #include "natural-loop.h"
 #include "vir/alias.h"
+#include "vir/pass.h"
 
 namespace vir
 {
@@ -23,6 +24,10 @@ struct LoopAccesses : vir::LoopFinder {
     uint32_t *home = nullptr;
     /* per block: the stamp of the loop each round of which runs it */
     uint32_t *runs = nullptr;
+    /* per block of the loop, for hoist_store_sinks: 0, or it has a store of the bytes asked about,
+       or every way to it in the round passes one */
+    static constexpr uint32_t STORES = 1, BEHIND_STORES = 2;
+    uint32_t *covered = nullptr;
     std::array<uint32_t, HOIST_WRITERS_MAX> writers = {};
     uint32_t writer_count = 0;
     alias::Pointers pointers = {}; /* (as the pass found the function) */
@@ -87,8 +92,38 @@ inline bool hoist_same_root(const vir::Function *f, uint32_t a, uint32_t b)
 {
     const vir::Insn &x = f->insns[a], &y = f->insns[b];
 
-    return a == b || (x.op == vir::Op::Ptradd && y.op == vir::Op::Ptradd &&
-                      x.a == y.a && x.b == y.b);
+    return a == b ||
+           (x.op == vir::Op::Ptradd && y.op == vir::Op::Ptradd && x.a == y.a &&
+            x.b == y.b) ||
+           ((x.op == vir::Op::Symaddr || x.op == vir::Op::Slotaddr) &&
+            x.op == y.op && x.a == y.a);
+}
+
+/* where in its symbol or slot root r of hoist_address is: `x` and `x + 8` are two constants and one root */
+inline int64_t hoist_root_offset(const vir::Function *f, uint32_t r)
+{
+    const vir::Insn &in = f->insns[r];
+
+    if (in.op != vir::Op::Symaddr && in.op != vir::Op::Slotaddr)
+        return 0;
+    return static_cast<int64_t>(in.b | static_cast<uint64_t>(in.c) << 32);
+}
+
+/* the w bytes at root + off and the other_w bytes at other_root + other_off have none in common */
+inline bool hoist_bytes_apart(const vir::Function *f, uint32_t root,
+                              int64_t off, int64_t w, uint32_t other_root,
+                              int64_t other_off, int64_t other_w)
+{
+    int64_t begin = 0, other_begin = 0, end = 0, other_end = 0;
+
+    if (!hoist_same_root(f, root, other_root) ||
+        !common::checked_add(off, hoist_root_offset(f, root), &begin) ||
+        !common::checked_add(other_off, hoist_root_offset(f, other_root),
+                             &other_begin) ||
+        !common::checked_add(begin, w, &end) ||
+        !common::checked_add(other_begin, other_w, &other_end))
+        return false;
+    return end <= other_begin || other_end <= begin;
 }
 
 /* the loop's stores into H->writers; false: something else may write memory, or too many stores */
@@ -133,7 +168,7 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
         if (alias::pointers_distinct(hoist->pointers, in->a, root))
             continue;
         if (!sw || !hoist_address(f, in->a, &r, &o) ||
-            !hoist_same_root(f, r, root) || !(o + sw <= off || off + w <= o))
+            !hoist_bytes_apart(f, root, off, w, r, o, sw))
             return false;
     }
     return true;
@@ -221,16 +256,18 @@ inline bool hoist_runs_mark(LoopAccesses *hoist, uint32_t header,
 }
 
 /* every value's block, and no loop marked: before the first loop is looked at */
-inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f)
+inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f,
+                              const vir::PassContext *ctx)
 {
     vir::Context *x = vir::context_get();
 
     hoist->f = f;
-    hoist->pointers = alias::pointers_describe(f);
+    hoist->pointers = alias::pointers_describe(f, ctx);
     hoist->home = f->scratch;
     hoist->in_loop = x->bs[6];
     hoist->queue = x->bs[7];
     hoist->runs = x->bs[9];
+    hoist->covered = x->bs[11];
     for (uint32_t b = 0; b < f->block_count; b++)
         hoist->in_loop[b] = hoist->runs[b] = 0;
     for (uint32_t v = 0; v < f->insn_count; v++)
@@ -239,6 +276,104 @@ inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f)
         for (uint32_t v = f->blocks[b].first;
              v < f->blocks[b].first + f->blocks[b].insn_count; v++)
             hoist->home[v] = b;
+}
+
+/* on every way through a round of the loop there is a block marked STORES in covered[], the exit of
+   block `without` not counted (hoist_runs_mark) */
+inline bool hoist_every_round_stores(LoopAccesses *hoist, uint32_t count,
+                                     uint32_t without)
+{
+    vir::Function *f = hoist->f;
+    const uint32_t header = hoist->queue[0];
+
+    if (hoist->covered[header] != LoopAccesses::STORES)
+        hoist->covered[header] = 0;
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (uint32_t i = 1; i < count; i++) {
+            const uint32_t b = hoist->queue[i];
+            const vir::Block &k = f->blocks[b];
+
+            if (hoist->covered[b] != LoopAccesses::BEHIND_STORES)
+                continue;
+            for (uint32_t j = 0; j < k.predecessor_count; j++)
+                if (!hoist->covered[f->extra[k.predecessor_first + j]])
+                    hoist->covered[b] = 0;
+            changed = changed || !hoist->covered[b];
+        }
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t b = hoist->queue[i], t = vir::block_terminator(f, b);
+        vir::OperandIterator it = {};
+
+        if (!t)
+            return false;
+        if (hoist->covered[b] || b == without)
+            continue;
+        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        for (const uint32_t *o = nullptr;
+             (o = vir::operand_iterator_next(&it));)
+            if (*o == header || hoist->in_loop[*o] != hoist->stamp)
+                return false;
+    }
+    return true;
+}
+
+/* store s writes bytes that every round of the loop writes, and that its `count` blocks touch
+   only by whole loads and stores of the same type: the loop may keep them as a value and store it
+   when it ends.  (A write that every round makes may be made: the bytes can be written, and no
+   other thread may look at them meanwhile, [intro.races]/21.)  without: see above */
+inline bool hoist_store_sinks(LoopAccesses *hoist, uint32_t s, uint32_t count,
+                              uint32_t without)
+{
+    constexpr uint32_t most = 512;
+    const vir::Function *f = hoist->f;
+    const vir::Insn &store = f->insns[s];
+    const int64_t w = hoist_access_bytes(f, &store);
+    const vir::Type type = f->insns[store.b].type;
+    uint32_t root = 0, looked_at = 0;
+    int64_t off = 0;
+
+    if (!w || (store.flags & vir::VirInsnFlagVol) ||
+        !hoist_address(f, store.a, &root, &off) || hoist_is_inside(hoist, root))
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Block &k = f->blocks[hoist->queue[i]];
+
+        hoist->covered[hoist->queue[i]] = LoopAccesses::BEHIND_STORES;
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            const vir::Insn &in = f->insns[v];
+            uint32_t its_root = 0;
+            int64_t its_off = 0;
+
+            if (in.op != vir::Op::Load && in.op != vir::Op::Store)
+                continue;
+            if (++looked_at > most)
+                return false;
+            const int64_t its_w = hoist_access_bytes(f, &in);
+            const bool known = its_w &&
+                               hoist_address(f, in.a, &its_root, &its_off) &&
+                               hoist_same_root(f, its_root, root);
+            if (known &&
+                hoist_bytes_apart(f, root, off, w, its_root, its_off, its_w))
+                continue;
+            vir::Type moved = in.type;
+            if (in.op == vir::Op::Store)
+                moved = f->insns[in.b].type;
+            if (known && its_w == w && moved == type &&
+                !(in.flags & vir::VirInsnFlagVol) &&
+                its_off + hoist_root_offset(f, its_root) ==
+                    off + hoist_root_offset(f, root)) {
+                if (in.op == vir::Op::Store)
+                    hoist->covered[hoist->queue[i]] = LoopAccesses::STORES;
+                continue;
+            }
+            if (vir::may_alias(vir::access_tag(&store), vir::access_tag(&in)) &&
+                !alias::pointers_distinct(hoist->pointers, store.a, in.a))
+                return false;
+        }
+    }
+    return hoist_every_round_stores(hoist, count, without);
 }
 
 /* a runs in front of b in a round, which runs both */
@@ -277,8 +412,9 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
         const bool known = sw && hoist_address(f, store.a, &r, &o) &&
                            hoist_same_root(f, r, root);
 
-        if (known && (o + sw <= off || off + w <= o))
+        if (known && hoist_bytes_apart(f, root, off, w, r, o, sw))
             continue;
+        o += hoist_root_offset(f, r) - hoist_root_offset(f, root);
         if (known && o == off && sw == w &&
             f->insns[store.b].type == load.type &&
             !(store.flags & vir::VirInsnFlagVol) &&
@@ -389,6 +525,29 @@ inline bool number_test_of(const vir::Function *f, IntCondition holds,
     return true;
 }
 
+/* v, which the header branches on, is not zero in the first round: a constant, or the block in
+   front, `before`, is entered only when a branch on the same number goes to it */
+inline bool loop_first_number_is_not_zero(const LoopAccesses *hoist,
+                                          uint32_t header, uint32_t before,
+                                          uint32_t v)
+{
+    const vir::Function *f = hoist->f;
+    const vir::Block &k = f->blocks[header], &front = f->blocks[before];
+    const uint32_t arguments = f->insns[vir::block_terminator(f, before)].c;
+    int64_t number = 0;
+
+    if (v < k.first + k.parameter_count &&
+        hoist_constant(f, f->extra[arguments + v - k.first], &number))
+        return number != 0;
+    if (front.predecessor_count != 1)
+        return false;
+    const uint32_t above = f->extra[front.predecessor_first];
+    const vir::Insn &guard = f->insns[vir::block_terminator(f, above)];
+    return guard.op == vir::Op::Brif && guard.b == before &&
+           guard.c != before &&
+           hoist_first_value_is(hoist, header, arguments, v, guard.a, 4);
+}
+
 /* the header's test sends the first round into the loop: it compares two constants, or the block
    in front, `before`, is entered only behind the same test (guard-loops) */
 inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
@@ -402,8 +561,12 @@ inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
     if (branch.op != vir::Op::Brif || entry.op != vir::Op::Br)
         return false;
     const vir::Insn &test = f->insns[branch.a];
-    if (test.op != vir::Op::Icmp || hoist_home(hoist, branch.a) != header)
+    if (hoist_home(hoist, branch.a) != header)
         return false;
+    /* (`while (n--)`: a branch on a number itself) */
+    if (test.op != vir::Op::Icmp)
+        return hoist->in_loop[branch.b] == hoist->stamp &&
+               loop_first_number_is_not_zero(hoist, header, before, branch.a);
     vir::IntCondition stay = vir::int_condition(&test);
     if (hoist->in_loop[branch.b] != hoist->stamp)
         stay = vir::int_condition_inverted(stay);

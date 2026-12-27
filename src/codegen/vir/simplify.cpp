@@ -285,6 +285,47 @@ static uint32_t virbuild_host_library_symbol(const void *host,
     return vir::NO_LIBRARY_SYMBOL;
 }
 
+static bool virbuild_host_constant_data(const void *host, uint32_t reference,
+                                        int64_t offset, uint32_t width,
+                                        vir::ConstantData *data)
+{
+    auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
+    const cc::Unit *c = e->compile_context;
+
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return false;
+    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+    const bool copies =
+        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    if (y.kind != cc::AstSymbolVariable || !y.raw || y.attributes->alias ||
+        y.attributes->section || (y.flags & cc::AstSymbolFlagThread) ||
+        ((y.flags & cc::AstSymbolFlagWeak) && !copies) ||
+        !codegen_type_is_all_const(c, y.type) || offset < 0 ||
+        static_cast<uint64_t>(offset) + width > y.raw->size)
+        return false;
+    const auto at = static_cast<uint32_t>(offset);
+    for (const cc::RawRelocation &r :
+         common::vspan(y.raw->relocations, y.raw->relocation_count)) {
+        if (r.offset >= at + width || r.offset + r.size <= at)
+            continue;
+        if (r.offset != at || r.size != 8 || width != 8 || r.image_relative ||
+            CODEGEN_REFERENCE_KIND(r.reference) != CodegenReferenceSymbol)
+            return false;
+        *data = {
+            .is_address = true, .reference = r.reference, .value = r.addend};
+        if (SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(r.reference), false)
+                .kind == cc::AstSymbolFunction)
+            e->callee_found = true;
+        return true;
+    }
+    uint64_t number = 0;
+    memcpy(&number, y.raw->bytes + at, width);
+    *data = {.is_address = false,
+             .reference = 0,
+             .value = static_cast<int64_t>(number)};
+    return true;
+}
+
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
     return vir::SimplifyHost{
@@ -296,6 +337,7 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
         .symbol_size = virbuild_host_symbol_size,
         .symbol_owns_storage = virbuild_host_symbol_owns_storage,
         .function_replaceable = virbuild_host_function_replaceable,
+        .constant_data = virbuild_host_constant_data,
         .library_symbol = virbuild_host_library_symbol};
 }
 } // namespace codegen

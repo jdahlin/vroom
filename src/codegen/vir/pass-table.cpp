@@ -334,6 +334,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("slot-copies", 11)},
+    /* a virtual call whose table the simplifier found is a call of a known function: inlined, the
+       table runs again on what it brought (build-attempt.cpp) */
+    {.name = "inline-found",
+     .run = virbuild_pass_inline_found,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagPassesLast |
+              VirbuildPassFlagRestart,
+     .vir = nullptr},
     /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves",
      .run = nullptr,
@@ -679,6 +686,20 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-values", 17),
      .option = &cc::Optimizations::
                    hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
+    /* a variable in memory that every round stores becomes a slot for the loop, then a value */
+    {.name = "sink-loop-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("sink-loop-stores", 16)},
+    {.name = "promote-sunk",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
+              VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("promote", 7)},
+    {.name = "trivial-sunk",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)},
     /* one vector from in front of a loop stored twice side by side is a store of 32 bytes, with
        AVX (vir/pass/wide-stores.cpp) */
     {.name = "wide-stores",
@@ -881,7 +902,8 @@ static const VirbuildPass virbuild_passes[] = {
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))
-static_assert(sizeof virbuild_passes / sizeof *virbuild_passes < 128,
+static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <
+                  VirbuildRowSet::ROWS,
               "VirbuildRowSet keeps a bit per row");
 
 VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n)
@@ -1116,6 +1138,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
+    ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
+    ctx.symbol_data = e->compile_context;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
         if (x86_feature_has(
@@ -1130,8 +1154,6 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
             return false;
         ctx.no_vectorize = !on->vectorize;
         ctx.no_hoist_loop_constants = !on->hoist_loop_constants;
-        ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
-        ctx.symbol_data = e->compile_context;
         if (on->vectorize && e->unit->options->vir_aid.vectorize_report)
             ctx.vectorize_report =
                 virbuild_function_name(e, name.data(), sizeof name);

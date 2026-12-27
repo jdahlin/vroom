@@ -353,6 +353,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
         protector == 3 || (protector && c->prebuilt_functions->stack_object(s));
     e->top_symbol = s;
     e->is_reachable = true;
+    e->callee_found = false;
     e->has_calls = false;
     e->current_location = SymbolInfo::of(c, s, false).location;
     e->debug_rows.clear();
@@ -379,20 +380,23 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     return true;
 }
 
-static bool virbuild_calls_inline(CodegenContext *e, uint32_t s);
+static bool virbuild_calls_inline(CodegenContext *e, uint32_t s,
+                                  uint32_t *made);
 
-/* the calls inlined in the function loaded, which is compiled next or kept to be inlined itself;
-   false: a limit was reached */
-static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s)
+/* the calls inlined in the function loaded, which is compiled next or kept to be inlined itself,
+   and how many; false: a limit was reached */
+static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s,
+                                     uint32_t *made)
 {
-    const bool done = virbuild_calls_inline(e, s);
+    const bool done = virbuild_calls_inline(e, s, made);
     if (done && !e->reduces_functions)
         vir::unwinds_resume(&e->vir_builder->f);
     return done;
 }
 
-static bool virbuild_calls_inline(CodegenContext *e, uint32_t s)
+static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
 {
+    *made = 0;
     cc::Unit *c = e->compile_context;
     VirbuildContext *context = e->vir_builder;
     if ((e->unit->options->opt >= 1 && !e->vir_local_variable_max) ||
@@ -407,6 +411,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s)
             e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
             return false;
         }
+        *made = inlined;
         bool join = inlined != 0;
         uint32_t rows = 0;
         const VirbuildPass *table = virbuild_pass_list(&rows);
@@ -433,7 +438,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s)
 }
 
 /* the row of the pass table by this name */
-static uint32_t virbuild_pass_row(const char *name)
+VPRIV uint32_t virbuild_pass_row(const char *name)
 {
     uint32_t n = 0, row = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
@@ -449,8 +454,9 @@ static uint32_t virbuild_pass_row(const char *name)
    builds them */
 static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 {
+    uint32_t made = 0;
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
-        !virbuild_prebuilt_inline(e, s) ||
+        !virbuild_prebuilt_inline(e, s, &made) ||
         !virbuild_function_emit(e, virbuild_pass_row("canon"),
                                 virbuild_pass_row("if-conversion") + 1))
         return UINT32_MAX;
@@ -536,18 +542,11 @@ VPRIV void virbuild_functions_reduce(CodegenContext *e)
     e->vir_try = e->measures_inline_cost = e->reduces_functions = false;
 }
 
-static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
+/* the symbols the function refers to are emitted, as the walker notes each one
+   it builds an address of (an x86-64 lowering does not again) */
+static void virbuild_references_note(CodegenContext *e)
 {
-    if (!virbuild_prebuilt_load(e, s))
-        return false;
-    if (!virbuild_prebuilt_inline(e, s))
-        return true;
-    VirbuildContext *context = e->vir_builder;
-    WalkState *state = e->walk_state;
-    if (state->canary && virbuild_address_taken(&context->f))
-        state->stack_pointer_needed = true;
-    /* the symbols it refers to are emitted, as the walker notes each one
-       it builds an address of (an x86-64 lowering does not again) */
+    const VirbuildContext *context = e->vir_builder;
     for (uint32_t i = 0; i < context->f.insn_count; i++) {
         const auto &in = context->f.insns[i];
         if (in.op == vir::Op::Symaddr)
@@ -565,6 +564,45 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         if (in.op == vir::Op::Landingpad)
             virbuild_clause_references_note(e, &context->f.extra[in.a]);
     }
+}
+
+/* the calls whose callee a load of a virtual table turned out to be are inlined like the ones
+   that named it from the start */
+VPRIV bool virbuild_pass_inline_found(CodegenContext *e)
+{
+    const bool found = e->callee_found;
+
+    e->callee_found = false;
+    if (!found || !e->compile_context->prebuilt_functions)
+        return false;
+    vir::Function *f = &e->vir_builder->f;
+    bool any = false;
+    for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++)
+        any = vir::op_is_call(f->insns[i].op) &&
+              f->insns[f->insns[i].a].op == vir::Op::Symaddr &&
+              virbuild_inline_callee(e, f->insns[f->insns[i].a].a);
+    if (!any)
+        return false;
+    uint32_t made = 0;
+    if (!virbuild_prebuilt_inline(e, e->walk_state->function_symbol, &made))
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    if (made && !e->measures_inline_cost)
+        virbuild_references_note(e);
+    return made != 0;
+}
+
+static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
+{
+    if (!virbuild_prebuilt_load(e, s))
+        return false;
+    uint32_t made = 0;
+    if (!virbuild_prebuilt_inline(e, s, &made))
+        return true;
+    VirbuildContext *context = e->vir_builder;
+    WalkState *state = e->walk_state;
+    if (state->canary && virbuild_address_taken(&context->f))
+        state->stack_pointer_needed = true;
+    virbuild_references_note(e);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());

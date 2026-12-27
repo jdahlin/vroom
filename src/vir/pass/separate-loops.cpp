@@ -157,6 +157,9 @@ bool separate_loops_run(vir::Function *f, vir::PassContext *ctx)
         if (!separate(f, shared, ctx))
             break;
     }
+    /* (the new headers are the last blocks: canon would put what follows a loop inside it) */
+    if (changed && !vir::is_failed())
+        vir::blocks_reverse_postorder(f);
     return changed;
 }
 

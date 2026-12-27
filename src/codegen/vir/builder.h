@@ -465,6 +465,10 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
                                      cc::AstQualifiedType from,
                                      cc::AstQualifiedType to);
 
+/* build-attempt.cpp: the inline-found row, and the row of this name */
+VPRIV bool virbuild_pass_inline_found(CodegenContext *e);
+VPRIV uint32_t virbuild_pass_row(const char *name);
+
 /* pipeline.c */
 VPRIV bool virbuild_function_finish(CodegenContext *e);
 VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,

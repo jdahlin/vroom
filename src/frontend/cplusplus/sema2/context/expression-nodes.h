@@ -555,6 +555,10 @@ struct CallExpression : ExpressionNode {
         record.right_first = assignment;
         record.payload.call.arguments = made_in().listed(arguments.span());
     }
+    void set_omissible_allocation()
+    {
+        record.implicit_construction = true;
+    }
 };
 
 /* [ext:microsoft_declspec]: `object`'s property, subscripted by

@@ -21,6 +21,11 @@
 #include "common/int128.h"
 #include "vir/vir.h"
 
+namespace vir
+{
+struct PassContext;
+} // namespace vir
+
 namespace vir::alias
 {
 
@@ -72,8 +77,11 @@ struct Pointers {
     const vir::Function *f = nullptr;
     /* the parameter that points at the result, 0: there is none, or its address escapes */
     uint32_t result = 0;
+    /* which symbols are storage of their own; nullptr: not asked */
+    const vir::PassContext *context = nullptr;
 };
-Pointers pointers_describe(const vir::Function *f);
+Pointers pointers_describe(const vir::Function *f,
+                           const vir::PassContext *context = nullptr);
 /* no byte reached from address a is one reached from address b */
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
 

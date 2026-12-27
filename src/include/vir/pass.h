@@ -63,6 +63,12 @@ bool math_call_fits(const vir::Function *f, const vir::Insn &call,
                     const vir::MathFunction &m);
 /* SimplifyHost::library_symbol: there is none */
 inline constexpr uint32_t NO_LIBRARY_SYMBOL = UINT32_MAX;
+/* SimplifyHost::constant_data's answer */
+struct ConstantData {
+    bool is_address;
+    uint32_t reference;
+    int64_t value; /* the number, or what is added to the address */
+};
 struct SimplifyHost {
     const void *host;
     /* the C library function a symaddr callee is (memcmp only when its declaration has the
@@ -84,6 +90,11 @@ struct SimplifyHost {
     /* the linker may replace the function's definition (weak, outside the one definition's
        copies): a call of itself may reach another body (nullptr: no host) */
     bool (*function_replaceable)(const void *host, uint32_t reference);
+    /* what `width` bytes at `offset` of read-only data defined here hold: another symbol's
+       address (*is_address: *reference and the addend in *value) or a number; false: unknown
+       (nullptr: no host) */
+    bool (*constant_data)(const void *host, uint32_t reference, int64_t offset,
+                          uint32_t width, vir::ConstantData *data);
     /* the symbol to call the C library's memset or memcpy by; NO_LIBRARY_SYMBOL where the
        compiler may make no such call (-ffreestanding, -fno-builtin, or the function is itself
        one of them) */
@@ -246,6 +257,8 @@ bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* the first test of a loop in front of it, where a load leaves the loop then (rotate-loops.cpp) */
 bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */
+bool sink_loop_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);

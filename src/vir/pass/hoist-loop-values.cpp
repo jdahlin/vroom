@@ -314,7 +314,7 @@ bool values_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
         known = static_cast<uint32_t *>(
             port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
                            "vir: hoist-loop-values"));
-    hoist_values_home(&values, f);
+    hoist_values_home(&values, f, ctx);
     values.order = x->bs[8];
     values.known = known;
     values.loop_number = loop_number;

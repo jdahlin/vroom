@@ -249,14 +249,15 @@ inline constexpr std::array opcode_rows{
                        vir::VirEffectA),
     VIR_OPCODE_ROW(vir::Op::Afence, "afence", vir::VirFormNone,
                    vir::VirTypeMaskV, None, None, None, 0, vir::VirEffectA),
-    VIR_OPCODE_ROW(vir::Op::Call, "call", vir::VirFormCall,
-                   vir::VirTypeMaskV | vir::VirTypeMaskAny |
-                       vir::VirTypeMaskMulti | vir::VirTypeMaskI64x2 |
-                       vir::VirTypeMaskWide,
-                   Ptr, Sig, Ext,
-                   vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallPure |
-                       vir::VirInsnFlagCallConst | vir::VirInsnFlagCallMusttail,
-                   vir::VirEffectC),
+    VIR_OPCODE_ROW(
+        vir::Op::Call, "call", vir::VirFormCall,
+        vir::VirTypeMaskV | vir::VirTypeMaskAny | vir::VirTypeMaskMulti |
+            vir::VirTypeMaskI64x2 | vir::VirTypeMaskWide,
+        Ptr, Sig, Ext,
+        vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallPure |
+            vir::VirInsnFlagCallConst | vir::VirInsnFlagCallMusttail |
+            vir::VirInsnFlagCallAllocation,
+        vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::VaStart, "va_start", vir::VirFormStd,
                    vir::VirTypeMaskV, Ptr, None, None, 0, vir::VirEffectW),
     VIR_OPCODE_ROW(vir::Op::VaArg, "va_arg", vir::VirFormVaarg,
@@ -395,14 +396,14 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Trap, "trap", vir::VirFormNone, vir::VirTypeMaskV,
                    None, None, None, 0, vir::VirEffectT),
     /* exceptions (8.8): invoke as call, its successors after its values in extra[c] */
-    VIR_OPCODE_ROW(vir::Op::Invoke, "invoke", vir::VirFormInvoke,
-                   vir::VirTypeMaskV | vir::VirTypeMaskAny |
-                       vir::VirTypeMaskMulti | vir::VirTypeMaskI64x2 |
-                       vir::VirTypeMaskWide,
-                   Ptr, Sig, Ext,
-                   vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallPure |
-                       vir::VirInsnFlagCallConst,
-                   vir::VirEffectT | vir::VirEffectC),
+    VIR_OPCODE_ROW(
+        vir::Op::Invoke, "invoke", vir::VirFormInvoke,
+        vir::VirTypeMaskV | vir::VirTypeMaskAny | vir::VirTypeMaskMulti |
+            vir::VirTypeMaskI64x2 | vir::VirTypeMaskWide,
+        Ptr, Sig, Ext,
+        vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallPure |
+            vir::VirInsnFlagCallConst | vir::VirInsnFlagCallAllocation,
+        vir::VirEffectT | vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::Resume, "resume", vir::VirFormStd,
                    vir::VirTypeMaskV, Ptr, None, None, 0, vir::VirEffectT),
     VIR_OPCODE_ROW(vir::Op::Unwind, "unwind", vir::VirFormStd,

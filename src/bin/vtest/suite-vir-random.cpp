@@ -48,8 +48,9 @@ constexpr const char *O2_ORDER =
     "t-pairs,merge-stores,pair-stores,overwritten-stores,factor-sums,si"
     "mplify,lane-moves,lane-division,address-clone,row-offsets,address-"
     "offsets,carry-placement,separate-loops,guard-loops,hoist-loop-load"
-    "s,hoist-loop-values,wide-stores,pointer-inductions,loop-bases,indu"
-    "ction-offsets,dead-params,widen-counters,common-values,hoist-loop-"
+    "s,hoist-loop-values,sink-loop-stores,promote,trivial,wide-stores,p"
+    "ointer-inductions,loop-bases,induction-offsets,dead-params,widen-counters,"
+    "common-values,hoist-loop-"
     "constants,unroll-two,unroll-counted,address-offsets,hoist-loop-add"
     "resses,hoist-loop-loads,rotate-loops,hoist-loop-loads,hoist-loop-v"
     "alues,loop-carried-loads,count-down,address-sink,step-compare,incr"
@@ -62,10 +63,12 @@ struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 5> unreached = {{
+constexpr std::array<Unreached, 6> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
+    {.pass = "separate-loops",
+     .why = "no generated loop goes back to its header from two blocks; vir"},
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},

@@ -235,7 +235,8 @@ inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
 
 /* a set of the pass table's rows, a bit each */
 struct VirbuildRowSet {
-    std::array<uint64_t, 2> word;
+    static constexpr uint32_t ROWS = 192;
+    std::array<uint64_t, 3> word;
 
     static constexpr VirbuildRowSet row(uint32_t i)
     {
@@ -246,7 +247,7 @@ struct VirbuildRowSet {
     }
     static constexpr VirbuildRowSet all()
     {
-        return {{~0ull, ~0ull}};
+        return {{~0ull, ~0ull, ~0ull}};
     }
     bool has(uint32_t i) const
     {
@@ -254,19 +255,21 @@ struct VirbuildRowSet {
     }
     explicit operator bool() const
     {
-        return (word[0] | word[1]) != 0;
+        return (word[0] | word[1] | word[2]) != 0;
     }
     VirbuildRowSet operator~() const
     {
-        return {{~word[0], ~word[1]}};
+        return {{~word[0], ~word[1], ~word[2]}};
     }
     VirbuildRowSet operator|(VirbuildRowSet o) const
     {
-        return {{word[0] | o.word[0], word[1] | o.word[1]}};
+        return {
+            {word[0] | o.word[0], word[1] | o.word[1], word[2] | o.word[2]}};
     }
     VirbuildRowSet operator&(VirbuildRowSet o) const
     {
-        return {{word[0] & o.word[0], word[1] & o.word[1]}};
+        return {
+            {word[0] & o.word[0], word[1] & o.word[1], word[2] & o.word[2]}};
     }
     VirbuildRowSet &operator|=(VirbuildRowSet o)
     {
@@ -735,9 +738,12 @@ struct CodegenContext {
         *vir_builder; /* the VIR builder's state (codegen/vir/) */
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
-    const char *vir_failure_reason;  /* ... and why (NULL: it did not fail) */
-    bool measures_inline_cost;       /* virbuild_inline_cost_measure */
-    bool reduces_functions;          /* virbuild_functions_reduce */
+    const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    bool measures_inline_cost;      /* virbuild_inline_cost_measure */
+    bool reduces_functions;         /* virbuild_functions_reduce */
+    bool
+        callee_found; /* a load of read-only data was a function's address: a call of it may be
+                          inlined now (the inline-found row) */
     uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
                                         builder makes variables (0: its limit,
                                         VIRBUILD_LOCAL_VARIABLE_MAX) */
@@ -1519,6 +1525,8 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref);
 /* the symbols emitted with function s (its static locals and their guards) */
 VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
 VPRIV int regvar_reg(cc::Unit *c, uint32_t s);
+/* const, or an array of const: in read-only data */
+VPRIV bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t);
 VPRIV uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s);
 VPRIV bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s);
 /* lval.c */

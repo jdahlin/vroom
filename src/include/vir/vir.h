@@ -358,6 +358,10 @@ enum {
     VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
     VirInsnFlagCallMusttail = 8, /* lowered as a jump out of the function */
+    /* a new-expression's allocation, whose result is not null, or (with no result) a
+       delete-expression's deallocation: with nothing else between them that needs the memory
+       both may be left out (C++ [expr.new]/13) */
+    VirInsnFlagCallAllocation = 16,
     VirInsnFlagLikely = 1,
     VirInsnFlagUnlikely = 2, /* brif */
     /* br: the back edge of a source loop whose condition is not constant, in a language that

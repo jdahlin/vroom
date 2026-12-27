@@ -76,6 +76,9 @@ bool is_fresh_allocation(const State *state, uint32_t *base_in)
     const vir::Insn &in = f->insns[base];
 
     *base_in = base;
+    if (vir::op_is_call(in.op) && in.type != vir::Type::Void &&
+        (in.flags & vir::VirInsnFlagCallAllocation))
+        return true;
     return in.op == vir::Op::Call && state->host &&
            state->host->library_function &&
            state->host->library_function(state->host->host, &f->insns[in.a]) ==
@@ -386,6 +389,50 @@ ValueEntry *far_load_find(State *state, uint32_t q, const Address *address,
     *ok = bytes_hold_since(state, l1, q, address,
                            static_cast<int64_t>(access_bytes(f, in)), tag);
     return t;
+}
+
+/* load q extends an i32 at `address` to an i64 (`a[J]` of an int J): the i32 that a dominating
+   store or load left there, 0: none, or something may have written the bytes since.  An i32 has
+   another entry than the load's own */
+uint32_t far_word_find(State *state, uint32_t q, const Address *address)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    constexpr uint32_t word = 2; /* (log2 of 4 bytes) */
+    uint32_t flags = word;
+
+    if (in.type != vir::Type::I64 || VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != word)
+        return 0;
+    if (address->slot)
+        flags |= 0x100;
+    ValueEntry key = {
+        .opcode = vir::Op::Load,
+        .type = load_key_type(vir::Type::I32),
+        .flags = flags,
+        .a = address->base,
+        .b = static_cast<uint32_t>(static_cast<uint64_t>(address->off)),
+        .c = static_cast<uint32_t>(static_cast<uint64_t>(address->off) >> 32),
+        .generation = 0,
+        .value = 0,
+        .far_load = true,
+        .source = q};
+    const ValueEntry *t = value_table_lookup(state, &key);
+    if (!t->value)
+        return 0;
+    const uint32_t from = t->source, value = state->resolve(t->value);
+    if (!state->positions[from] ||
+        state->positions[from] >= state->positions[q] ||
+        state->resolve(from) != from ||
+        f->insns[value].type != vir::Type::I32 ||
+        (f->insns[from].op != vir::Op::Load &&
+         f->insns[from].op != vir::Op::Store))
+        return 0;
+    uint32_t tag = vir::access_tag(&in);
+    if (vir::access_tag(&f->insns[from]) != tag)
+        tag = 0;
+    if (!bytes_hold_since(state, from, q, address, 4, tag))
+        return 0;
+    return value;
 }
 
 /* store q writes back what a load read from the same bytes, and nothing wrote them since
