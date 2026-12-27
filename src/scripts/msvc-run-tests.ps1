@@ -5,8 +5,16 @@ param([switch]$Compile, [string]$Work = 'C:\run', [string]$Archive = 'C:\runtest
 . "$PSScriptRoot\msvc-common.ps1"
 # an argument of ProcessStartInfo.Arguments with spaces in it needs quotes
 function Q($p) { return '"' + $p + '"' }
+# the first line of a tool's output that names an error, else its first line
+function First-Error($text) {
+    $lines = @($text -split "`n")
+    $line = $lines | Where-Object { $_ -match 'error|LNK' } | Select-Object -First 1
+    if (-not $line) { $line = $lines[0] }
+    return "$line".Trim()
+}
 # Link and run every object of C:\runtests.tgz (compiled by v++ for x86_64-pc-windows-msvc) as a program with libvccrt.a,
-# and compare its exit code with expected.txt (the archive's: the tests' own .expect files): "PASS name", "FAIL name exit N want M" or "LINK name".
+# and compare its exit code with expected.txt (the archive's: the tests' own .expect files): "PASS name", "FAIL name exit N want M", or "LINK name",
+# "COMPILE name", "CRASH name" and "EMPTY name" with the reason behind the name.
 # vcvars runs once (its environment is imported); the links run 8 at a time, the programs 8 at a time.
 Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $Work | Out-Null
@@ -60,13 +68,13 @@ if ($Compile) {
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     # a source that produced no object did not compile: say so (it is not a pass)
     $why = @{}
-    foreach ($c in $compiled) { $why[$c.Name] = "exit $($c.Process.ExitCode) " + (($c.Err.Result -split "`n" | Select-Object -First 1) -replace '\s+$', '') }
+    foreach ($c in $compiled) { $why[$c.Name] = "exit $($c.Process.ExitCode) " + (First-Error $c.Err.Result) }
     foreach ($l in Get-Content $Work\sources.txt) { $nm = ($l -split ' ')[0]; if (-not (Test-Path "$Work\$nm.obj")) {
         # only the compiler's own refusal (exit 1) is COMPILE: an emptied
         # read of the source or a crash is reported as such
         $token = 'COMPILE'
         if ($emptied[$nm]) { $token = 'EMPTY' } elseif ($compiled | Where-Object { $_.Name -eq $nm -and $_.Process.ExitCode -ne 1 }) { $token = 'CRASH' }
-        "$token  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])")
+        "$token  $nm $($why[$nm])"
         if ($token -eq 'CRASH') { foreach ($c in ($compiled | Where-Object { $_.Name -eq $nm })) { foreach ($e in (($c.Err.Result -split "`n") | Select-Object -First 12)) { [Console]::Error.WriteLine("  $nm | $($e.TrimEnd())") } } } } }
 }
 $objs = Get-ChildItem $Work -Filter *.obj
@@ -75,11 +83,12 @@ $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Ge
 # a link that failed is run once more (the pool's parallel links sometimes lose one)
 $relink = @($objs | Where-Object { -not (Test-Path "$($_.BaseName).exe") } | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $(Q $_.FullName) $libs" } })
 foreach ($j in $relink) { [Console]::Error.WriteLine("retry link $($j.Name)") }
+$unlinked = @{}
 if ($relink.Count) {
-    foreach ($r in (Start-Pool $relink)) { if (-not (Test-Path "$($r.Name).exe")) { [Console]::Error.WriteLine("link $($r.Name) : exit $($r.Process.ExitCode) " + (($r.Out.Result -split "`n" | Where-Object { $_ -match 'error|LNK' } | Select-Object -First 1) -replace '\s+$', '')) } }
+    foreach ($r in (Start-Pool $relink)) { if (-not (Test-Path "$($r.Name).exe")) { $unlinked[$r.Name] = "exit $($r.Process.ExitCode) " + (First-Error $r.Out.Result) } }
 }
 $runnable = @()
-foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName)" } }
+foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName) $($unlinked[$o.BaseName])" } }
 $ran = Start-Pool ($runnable | ForEach-Object { @{ Name = $_; File = "$Work\$_.exe"; Arguments = "" } })
 foreach ($r in $ran) {
     $c = $r.Process.ExitCode
