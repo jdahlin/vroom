@@ -45,7 +45,7 @@ static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
 {
     WalkState *state = e->walk_state;
     cc::Unit *c = e->compile_context;
-    CodegenEhChain k;
+    CodegenEhChain k{};
 
     memset(&k, 0, sizeof k);
     if (state->eh_vir)

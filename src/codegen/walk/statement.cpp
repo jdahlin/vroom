@@ -492,8 +492,8 @@ static void walk_call_slot_argument_t(CodegenContext *e, uint32_t fn,
                                       int64_t slot)
 {
     cc::Unit *c = e->compile_context;
-    WalkArgument a;
-    CodegenValue r;
+    WalkArgument a{};
+    CodegenValue r{};
 
     em_abi(e, c->syms[fn].ty);
     Target::op_classify(e, e->compile_context->t_size, &a, false);
@@ -646,7 +646,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         !codegen_expression_has_side_effects(c, x->b) &&
         !codegen_symbol_attributes(c, s)->cleanup) {
         /* A side-effect-free constant initializer for a local never written. */
-        cc::Value cv;
+        cc::Value cv{};
         uint8_t f = e->unit->symbol_flags[s];
 
         if (!(f & (CodegenSymbolWritten | CodegenSymbolConstantMultiple)) &&
@@ -1098,7 +1098,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
     bool sg = walk_type_is_signed_t<Target>(c, ct);
     uint32_t c0 = state->case_count, lbrk = walk_label_new_t<Target>(e),
              ldef = lbrk;
-    CodegenValue v;
+    CodegenValue v{};
     int r = 0;
 
     if (!codegen_expression_has_side_effects(c, x->a) &&
@@ -1150,7 +1150,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         !e->unit->cleanups_disabled &&
         !walk_type_is_in_memory_t<Target>(e, ct) &&
         !codegen_type_is_bitint(c, ct)) {
-        EmSwitchBitsetRecipe recipe;
+        EmSwitchBitsetRecipe recipe{};
         bitset = em_switch_bitset_plan(
             c, x->b, count, static_cast<unsigned>(w) * 8, sg, &recipe);
         if (bitset) {
@@ -1646,7 +1646,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_declaration_emit_t<Target>(e, x);
         return;
     case cc::AstNodeIf: {
-        cc::Value cv;
+        cc::Value cv{};
         int known = walk_condition_fold_t<Target>(e, x->a);
         if (known >= 0) {
             walk_constant_if_emit_t<Target>(e, x, known);
@@ -2175,7 +2175,7 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 
         if (!e->unit->options->opt)
             return false;
-        if (y->flags & cc::AstSymbolFlagNoinline)
+        if (codegen_is_noinline(e->unit, y->flags))
             return false;
         if (codegen::inline_frame_too_large(e->unit, c, s))
             return false;
@@ -2291,7 +2291,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
                            .constant_is_ok = true};
     uint32_t inst0 = state->instance;
     int64_t saved_sp = 0;
-    CodegenValue res;
+    CodegenValue res{};
 
     uint32_t lmark = 0;
 
@@ -2376,9 +2376,9 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
         for (uint32_t i = 0; i < body->aux; i++) {
             uint32_t p = c->lists[body->a + i];
             cc::AstQualifiedType pt = c->syms[p].ty;
-            CodegenLvalue l,
+            CodegenLvalue l{},
                 t = {.kind = CodegenLvalueFrame, .align = 8, .offset = as[i]};
-            CodegenValue v;
+            CodegenValue v{};
 
             if (!as[i] &&
                 !(e->unit->symbol_flags[p] &
@@ -2636,7 +2636,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
             pt = codegen_type_primitive(
                 cc::AstTypeDouble); /* K&R: received as the caller promoted it */
         Target::op_classify(e, pt, &pa[i], false);
-        CodegenLvalue home;
+        CodegenLvalue home{};
         if (Target::op_local(e, p, &home)) {
             pa[i].slot = 0;
         } else if (Target::op_byref(e, p)) {

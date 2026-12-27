@@ -364,6 +364,8 @@ class Class : public Declaration
        here: they make their code where that is */
     bool is_destroyed_elsewhere() const;
     bool is_constructed_elsewhere() const;
+    /* Context::mark_constructed: its members are defined as they are needed */
+    bool is_marked_constructed() const;
     /* [class.dtor]/10: its declared destructor when user-provided (none:
        the implicit one is called, or the defaulted one, defined as it) */
     Optional<Function> provided_destructor() const;

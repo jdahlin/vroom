@@ -644,7 +644,7 @@ static inline uint32_t switch_count(const vir::Function *f, const vir::Insn *in)
 static inline vir::SwitchCase switch_case_get(const vir::Function *f,
                                               const vir::Insn *in, uint32_t k)
 {
-    vir::SwitchCase r;
+    vir::SwitchCase r{};
     bool wide = f->insns[in->a].type == vir::Type::I64;
     const uint32_t *w =
         &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
@@ -909,7 +909,7 @@ enum { /* text forms, 11.4 */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol,     /* `ehtypeid @T` */
-       VirFormSuspend     /* `suspend bN [$S, ...]` */
+       VirFormSuspend     /* `suspend bN` */
 };
 struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */
@@ -1118,8 +1118,8 @@ struct OperandIterator {
  * may be rewritten while it runs.  Values mode: every operand that is a
  * value (including the lists of call, br, ret, asm); blocks mode: every
  * block id (successors of a terminator, in operand order; labeladdr's) */
-void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
-                                 vir::Insn *in, bool blocks);
+vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
+                                            bool blocks);
 /* per generic opcode: the fields that hold values (bits 0-2), blocks (bits 3-5), and
    OperandFieldsOnly when it has no list of extra words (made from the opcode table at compile time) */
 constexpr uint8_t OperandFieldsOnly = 0x40;
@@ -1137,7 +1137,7 @@ operand_field_masks_make()
             if (kind == vir::VirOperandKindBlk)
                 m[op] |= static_cast<uint8_t>(8u << k);
         }
-        /* the opcodes operand_iterator_init_lists gives a list of extra words, or none at all */
+        /* the opcodes operand_iterator_lists gives a list of extra words, or none at all */
         auto o = static_cast<vir::Op>(op);
         bool lists = o == vir::Op::Call || o == vir::Op::Ret ||
                      o == vir::Op::Invoke || o == vir::Op::Br ||
@@ -1149,8 +1149,8 @@ operand_field_masks_make()
     return m;
 }
 inline constexpr auto operand_field_masks = operand_field_masks_make();
-inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
-                                  vir::Insn *in, bool blocks)
+inline vir::OperandIterator operand_iterator(vir::Function *f, vir::Insn *in,
+                                             bool blocks)
 {
     if (in->op < vir::Op::TargetFirst) {
         uint8_t mask = vir::operand_field_masks[std::to_underlying(in->op)];
@@ -1158,14 +1158,13 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
         if (mask & vir::OperandFieldsOnly) {
             if (blocks)
                 mask >>= 3;
-            *it = vir::OperandIterator{.function = f,
-                                       .insn = in,
-                                       .field_mask = mask & 7u,
-                                       .stride = 1};
-            return;
+            return {.function = f,
+                    .insn = in,
+                    .field_mask = mask & 7u,
+                    .stride = 1};
         }
     }
-    vir::operand_iterator_init_lists(it, f, in, blocks);
+    return vir::operand_iterator_lists(f, in, blocks);
 }
 /* past this a volatile copy is a volatile memcpy, not loads and stores of words: clang's limit
    on arm64 for a copy it does not call (16 stores of 16 bytes; 128 bytes on x86-64) */
@@ -1221,9 +1220,7 @@ inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
             return;
         }
     }
-    vir::OperandIterator it = {};
-
-    vir::operand_iterator_init_lists(&it, f, in, false);
+    vir::OperandIterator it = vir::operand_iterator_lists(f, in, false);
     while (uint32_t *word = vir::operand_iterator_next(&it))
         fn(*word, it.pos);
 }

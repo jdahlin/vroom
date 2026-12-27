@@ -1,0 +1,4 @@
+attribute-alias-darwin.cpp:4:24: error: aliases are not supported on darwin [ext:gnu_attributes]
+    4 | int a() __attribute__((alias("f")));
+      |                        ^
+1 error generated.

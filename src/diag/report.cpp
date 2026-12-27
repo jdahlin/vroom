@@ -37,7 +37,7 @@ void report_extended(diag::Engine *engine, const diag::Info *d, const char *fmt,
 
 void record_emit(diag::Engine *engine, diag::Record *d)
 {
-    int fd;
+    int fd = 0;
     if (engine->options->errfd) {
         fd = engine->options->errfd;
     } else {
@@ -71,7 +71,8 @@ void record_emit(diag::Engine *engine, diag::Record *d)
             engine->pending_text = d;
         }
     } else if (engine->options->diag_format != diag::FormatSarif) {
-        void (*selected)(diag::Engine *, common::Buffer *, diag::Record *);
+        void (*selected)(diag::Engine *, common::Buffer *, diag::Record *) =
+            nullptr;
         if (engine->options->diag_style == diag::StyleNarrated) {
             selected = diag::narrated_render;
         } else {
@@ -136,7 +137,7 @@ void report_va(diag::Engine *engine, uint32_t loc, const char *what,
 
 void summary_print(diag::Engine *engine)
 {
-    int fd;
+    int fd = 0;
     if (engine->options->errfd) {
         fd = engine->options->errfd;
     } else {
@@ -181,7 +182,7 @@ void closing_note_set(diag::Engine *engine, const char *text)
 static void write_file(diag::Engine *engine, const char *f,
                        const common::Buffer *b)
 {
-    int fd = engine->options->errfd ? engine->options->errfd : 2, out;
+    int fd = engine->options->errfd ? engine->options->errfd : 2, out = 0;
     std::array<char, 4096> path;
 
     if (!port::path_is_absolute(f) && engine->options->cwd)
@@ -197,7 +198,7 @@ static void write_file(diag::Engine *engine, const char *f,
 
 void finish(diag::Engine *engine)
 {
-    int fd;
+    int fd = 0;
     if (engine->options->errfd) {
         fd = engine->options->errfd;
     } else {

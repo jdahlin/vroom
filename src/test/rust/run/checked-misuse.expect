@@ -1,0 +1,13 @@
+vtest-expect exit=0
+0 None misaligned pointer dereference: address must be a multiple of 0x4;
+1 None misaligned pointer dereference: address must be a multiple of 0x4;
+2 None misaligned pointer dereference: address must be a multiple of 0x4;
+3 None null pointer dereference occurred;
+4 None null pointer dereference occurred;
+5 None trying to construct an enum from an invalid value 0x9;
+6 None trying to construct an enum from an invalid value 0xfd;
+7 None unsafe precondition(s) violated: slice::get_unchecked requires that the index is within the slice;
+8 None unsafe precondition(s) violated: u8::unchecked_sub cannot overflow;
+9 None a value dropped before the end;panic in a function that cannot unwind;
+10 Some(0) 1723
+

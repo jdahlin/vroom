@@ -72,9 +72,16 @@ void dump_help(common::Buffer *out)
              "(-fcxx-phase4-diagnostics-only: no phase 7 diagnostics; "
              "-fcxx-debug-fallbacks: the parser reports what it keeps as "
              "tokens)\n");
-    for (const auto &dump_description : dump_descriptions)
-        common::buffer_format_append(out, "  %-20s %s\n", dump_description.name,
-                                     dump_description.what);
+    for (const auto &dump_description : dump_descriptions) {
+        common::buffer_string_append(out, "  ");
+        common::buffer_string_append(out, dump_description.name);
+        /* the descriptions start in one column */
+        for (size_t width = strlen(dump_description.name); width < 20; width++)
+            common::buffer_string_append(out, " ");
+        common::buffer_string_append(out, " ");
+        common::buffer_string_append(out, dump_description.what);
+        common::buffer_string_append(out, "\n");
+    }
 }
 
 bool dump_selftest(common::Buffer *out)

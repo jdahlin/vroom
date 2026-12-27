@@ -282,12 +282,14 @@ Expression *Parser::operators(Expression *left, uint32_t least)
         made->op = row->op;
         advance();
         made->left = left;
-        const uint32_t before = constant_blocks;
+        const uint32_t before = constant_blocks, from = position;
         /* (an assignment is right associative) */
-        if (row->precedence == precedence::Assign)
+        if (row->precedence == precedence::Assign) {
             made->right = binary(precedence::Assign);
-        else
+            check_parentheses(from, made->right, Enclosed::Assigned);
+        } else {
             made->right = binary(row->precedence + 1);
+        }
         if (row->kind == Expression::Kind::LogicalAnd ||
             row->kind == Expression::Kind::LogicalOr)
             made->left->ends_temporaries = made->right->ends_temporaries = true;
@@ -378,7 +380,9 @@ Expression *Parser::unary()
         advance();
         e->pattern = pattern();
         expect(TokenKind::Equal);
+        const uint32_t from = position;
         e->left = binary(precedence::LogicalAnd + 1);
+        check_parentheses(from, e->left, Enclosed::LetValue);
         return e;
     }
     return postfix(primary());
@@ -392,30 +396,42 @@ Expression *Parser::postfix(Expression *e)
             Expression *made = make(Expression::Kind::Try, where);
             made->left = e;
             e = made;
-        } else if (take(TokenKind::LeftParenthesis)) {
+        } else if (at(TokenKind::LeftParenthesis)) {
+            const Stream open = here();
+            advance();
             Expression *made = make(Expression::Kind::Call, e->at);
             OwnedArray<Expression *> items;
             while (!at(TokenKind::RightParenthesis)) {
-                element(items);
-                if (!take(TokenKind::Comma))
+                argument(items, Enclosed::Argument);
+                if (!list_goes_on(TokenKind::RightParenthesis))
                     break;
             }
             expect(TokenKind::RightParenthesis);
             made->left = e;
             made->items = unit.pool.list(items);
             e = made;
+            if (resume(open)) {
+                e = wrong_expression(e->at);
+                advance();
+            }
         } else if (at(TokenKind::LeftBracket)) {
             const Location bracket = current.at;
             advance();
             Expression *made = make(Expression::Kind::Index, e->at);
             made->name_at = bracket;
             made->left = e;
+            const uint32_t from = position;
             made->right = expression();
+            check_parentheses(from, made->right, Enclosed::Index);
             expect(TokenKind::RightBracket);
             e = made;
         } else if (take(TokenKind::Dot)) {
             Expression *made = make(Expression::Kind::Field, current.at);
             made->left = e;
+            if (current.suffix &&
+                (at(TokenKind::Integer) || at(TokenKind::Float)))
+                unit.error(current.at, nullptr,
+                           "suffixes on a tuple index are invalid");
             if (at(TokenKind::Integer)) {
                 made->value = current.value;
                 advance();
@@ -464,8 +480,8 @@ Expression *Parser::postfix(Expression *e)
                     *made->method = s;
                     OwnedArray<Expression *> items;
                     while (!at(TokenKind::RightParenthesis)) {
-                        element(items);
-                        if (!take(TokenKind::Comma))
+                        argument(items, Enclosed::MethodArgument);
+                        if (!list_goes_on(TokenKind::RightParenthesis))
                             break;
                     }
                     expect(TokenKind::RightParenthesis);
@@ -620,6 +636,7 @@ Expression *Parser::path_expression()
         /* (a call whose frame takes the place of this one's) */
         Expression *leaves = make(Expression::Kind::Return, current.at);
         advance();
+        leaves->is_tail = true;
         leaves->left = binary(precedence::Assign);
         return leaves;
     }
@@ -651,6 +668,7 @@ Expression *Parser::path_expression()
 Expression *Parser::parenthesized()
 {
     Location where = current.at;
+    const Stream open = here();
     advance();
     OwnedArray<Expression *> items;
     const bool is_empty = at(TokenKind::RightParenthesis);
@@ -658,10 +676,14 @@ Expression *Parser::parenthesized()
     bool comma = true, is_tuple = is_empty;
     while (comma && !at(TokenKind::RightParenthesis)) {
         element(items);
-        comma = take(TokenKind::Comma);
+        comma = list_goes_on(TokenKind::RightParenthesis);
         is_tuple = is_tuple || comma;
     }
     expect(TokenKind::RightParenthesis);
+    if (resume(open)) {
+        advance();
+        return wrong_expression(where);
+    }
     if (items.empty() && !is_tuple && !failed)
         cannot_remove(where);
     if (items.size() == 1 && !is_tuple) {
@@ -671,6 +693,15 @@ Expression *Parser::parenthesized()
     Expression *e = make(Expression::Kind::Tuple, where);
     e->items = unit.pool.list(items);
     return e;
+}
+
+void Parser::argument(OwnedArray<Expression *> &items, Enclosed as)
+{
+    const uint32_t from = position;
+    const size_t before = items.size();
+    element(items);
+    if (items.size() != before)
+        check_parentheses(from, items[before], as);
 }
 
 /* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
@@ -716,7 +747,7 @@ Expression *Parser::array()
             e->right = constant_argument(false);
             break;
         }
-        if (!take(TokenKind::Comma))
+        if (!list_goes_on(TokenKind::RightBracket))
             break;
     }
     expect(TokenKind::RightBracket);
@@ -761,7 +792,9 @@ Expression *Parser::if_expression()
     }
     depth++;
     advance();
+    const uint32_t from = position;
     e->left = condition();
+    check_parentheses(from, e->left, Enclosed::Condition);
     const uint32_t before = constant_blocks;
     e->third = block_expression();
     if (take(TokenKind::Else)) {
@@ -783,7 +816,13 @@ Expression *Parser::loop_expression(const Token &label)
     Expression *e = make(Expression::Kind::Loop, current.at);
     if (take(TokenKind::While)) {
         e->kind = Expression::Kind::While;
+        const uint32_t from = position;
         e->left = condition();
+        check_parentheses(from, e->left, Enclosed::WhileCondition);
+        if (e->left && e->left->kind == Expression::Kind::Bool &&
+            e->left->value)
+            unit.lint(Lint::WhileTrue, e->at,
+                      "denote infinite loops with `loop { ... }`");
     } else if (take(TokenKind::For)) {
         if (at(TokenKind::Await))
             gate(e->at, "async_for_loop", "`for await` loops are experimental");
@@ -792,7 +831,9 @@ Expression *Parser::loop_expression(const Token &label)
         e->kind = Expression::Kind::For;
         e->pattern = pattern();
         expect(TokenKind::In);
+        const uint32_t from = position;
         e->left = expression_before_block();
+        check_parentheses(from, e->left, Enclosed::Iterated);
     } else if (at(TokenKind::LeftBrace)) {
         /* 'a: { v }, as 'a: loop { break 'a { v } } that only a jump which
            names it leaves */
@@ -847,13 +888,20 @@ Expression *Parser::match_expression(Expression *of)
     Expression *e = make(Expression::Kind::Match, current.at);
     advance();
     e->left = of;
-    if (!of)
+    const uint32_t from = position;
+    if (!of) {
         e->left = expression_before_block();
+        check_parentheses(from, e->left, Enclosed::Matched);
+    }
     if (matching && at(TokenKind::LeftBrace)) {
         skip_tree();
         return e;
     }
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
+    Attributes own;
+    inner_attributes(own);
     OwnedArray<Arm> arms;
     while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
         Attributes given = attributes(Around::Arm);
@@ -870,7 +918,10 @@ Expression *Parser::match_expression(Expression *of)
             arm.body = endless(arm.pattern->at);
         } else {
             expect(TokenKind::FatArrow);
+            const uint32_t start = position;
             arm.body = statement_expression(is_complete);
+            arm.body->is_arm = true;
+            check_parentheses(start, arm.body, Enclosed::ArmValue);
         }
         matching = was_matching;
         if (!given.is_left_out)
@@ -880,6 +931,10 @@ Expression *Parser::match_expression(Expression *of)
             fail(",");
     }
     expect(TokenKind::RightBrace);
+    if (is_open && resume(open)) {
+        advance();
+        return wrong_expression(e->at);
+    }
     e->arms = unit.pool.list(arms);
     return e;
 }
@@ -888,6 +943,8 @@ Expression *Parser::block_expression()
 {
     Expression *e = make(Expression::Kind::Block, current.at);
     e->is_unsafe = take(TokenKind::Unsafe);
+    if (e->is_unsafe)
+        unit.lint(Lint::UnsafeCode, e->at, "usage of an `unsafe` block");
     e->block = block();
     return e;
 }
@@ -909,8 +966,14 @@ Expression *Parser::jump()
     /* (`if return { }` lacks its block: the braces are what is returned) */
     const bool ends_at_brace = no_struct && e->kind != Expression::Kind::Return;
     if (e->kind != Expression::Kind::Continue &&
-        !ends_range(current.kind, ends_at_brace))
+        !ends_range(current.kind, ends_at_brace)) {
+        const uint32_t from = position;
         e->left = binary(precedence::Assign);
+        if (e->kind == Expression::Kind::Return)
+            check_parentheses(from, e->left, Enclosed::Returned);
+        else if (!e->name)
+            check_parentheses(from, e->left, Enclosed::Broken);
+    }
     return e;
 }
 
@@ -958,6 +1021,7 @@ Expression *Parser::closure()
         while (!at(TokenKind::Or) && !at(TokenKind::End)) {
             const bool is_left_out = attributes(Around::Parameter).is_left_out;
             Parameter p;
+            pattern_place.keeps_alternatives = true;
             p.pattern = pattern_alternative();
             if (take(TokenKind::Colon))
                 p.type = type_in("closure parameters");
@@ -978,7 +1042,9 @@ Expression *Parser::closure()
         e->annotation = type_in("closure return types");
         e->left = block_expression();
     } else {
+        const uint32_t from = position;
         e->left = binary(precedence::Assign);
+        check_parentheses(from, e->left, Enclosed::ClosureBody);
     }
     e->left->ends_temporaries = true;
     if (is_coroutine || has_yield)
@@ -1123,8 +1189,12 @@ Expression *Parser::primary()
     e->single = current.single;
     e->text = current.text;
     e->suffix = current.suffix;
+    e->is_wrong = current.is_wrong;
+    e->is_too_large = current.is_too_large;
     switch (current.kind) {
     case TokenKind::Byte:
+        if (e->suffix)
+            unit.error(e->at, nullptr, "suffixes on byte literals are invalid");
         e->suffix = unit.intern("u8");
         break;
     case TokenKind::Character:
@@ -1181,6 +1251,7 @@ Block *Parser::block()
     b->scope->parent = scope;
     b->scope->in_core = scope->in_core;
     b->scope->is_block = true;
+    b->scope->block = b;
     b->scope->edition = scope->edition;
     b->scope->function = body_of;
     body_of = nullptr;
@@ -1188,12 +1259,20 @@ Block *Parser::block()
     const MacroRules *outside = textual;
     bool saved = no_struct;
     no_struct = false;
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes given;
     inner_attributes(given);
     OwnedArray<Statement> statements;
-    while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
+        const size_t before = statements.size();
         statement(statements, b->tail);
+        if (failed)
+            statements.resize(before);
+    }
+    if (is_open && resume(open))
+        b->tail = wrong_expression(b->at);
     expect(TokenKind::RightBrace);
     b->ends_tail = unit.edition_at(b->at, *scope) >= 2024;
     if (b->tail && b->ends_tail)
@@ -1211,6 +1290,7 @@ void Parser::let_statement(OwnedArray<Statement> &out)
     Statement s;
     s.at = current.at;
     advance();
+    pattern_place.keeps_alternatives = true;
     s.pattern = pattern();
     if (take(TokenKind::Colon)) {
         const char *where = "the type of variable bindings";
@@ -1221,8 +1301,14 @@ void Parser::let_statement(OwnedArray<Statement> &out)
         s.annotation = type_in(where);
         is_variable_type = was_variable;
     }
-    if (take(TokenKind::Equal))
+    if (take(TokenKind::Equal)) {
+        const uint32_t from = position;
         s.value = expression();
+        Enclosed as = Enclosed::Assigned;
+        if (at(TokenKind::Else))
+            as = Enclosed::AssignedOrElse;
+        check_parentheses(from, s.value, as);
+    }
     if (s.value && at(TokenKind::Else)) {
         if (position && tokens[position - 1].kind == TokenKind::RightBrace)
             unit.error(tokens[position - 1].at, nullptr,
@@ -1254,9 +1340,33 @@ void Parser::last_is_tail(OwnedArray<Statement> &out, Expression *&tail)
 
 void Parser::statement(OwnedArray<Statement> &out, Expression *&tail)
 {
-    if (take(TokenKind::Semicolon))
+    const List<Name> outside = helpers;
+    attributed_statement(out, tail);
+    helpers = outside;
+}
+
+void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
+{
+    if (at(TokenKind::Semicolon)) {
+        unit.lint(Lint::RedundantSemicolons, current.at,
+                  "unnecessary trailing semicolon");
+        while (take(TokenKind::Semicolon)) {
+        }
         return;
+    }
+    const uint32_t gated = unit.gated.size();
     Attributes given = attributes(Around::Block);
+    /* (what an empty statement has goes with it) */
+    const bool is_fragment = at(TokenKind::OpenGroup) &&
+                             ahead(1).kind == TokenKind::Semicolon &&
+                             ahead(2).kind == TokenKind::CloseGroup;
+    if (is_fragment)
+        skip_tree();
+    if (is_fragment || (given.begins != position && !given.macro.macro &&
+                        take(TokenKind::Semicolon))) {
+        unit.gated.resize(gated);
+        return;
+    }
     size_t before = out.size();
     if (at(TokenKind::Super) && ahead(1).kind == TokenKind::Let) {
         gate(current.at, "super_let", "`super let` is experimental");
@@ -1383,15 +1493,20 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
     Statement s;
     s.at = current.at;
     bool is_complete = false;
+    const uint32_t from = position;
     s.value = statement_expression(is_complete);
     /* (a contract's condition is in parentheses) */
     if (closes(current.kind) || at(TokenKind::End)) {
         tail = s.value;
+        if (at(TokenKind::RightBrace))
+            check_parentheses(from, s.value, Enclosed::BlockValue);
         return;
     }
     s.has_semicolon = take(TokenKind::Semicolon);
-    if (!s.has_semicolon && !is_complete)
-        fail(";");
+    if (!s.has_semicolon && !is_complete) {
+        expect(TokenKind::Semicolon);
+        s.has_semicolon = true;
+    }
     out.push_back(s);
 }
 

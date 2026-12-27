@@ -136,6 +136,7 @@ enum {
     X64OpEhmark, /* .Lvcceh<label>: a call site's bounds or a landing pad, for the exception table (no effect) */
     X64OpBsf,
     X64OpBsr,   /* r0 = index of the lowest / highest set bit of r1 */
+    X64OpBlsr,  /* r0 = r1 without its lowest one bit (sz 4, 8; BMI) */
     X64OpBswap, /* r0 = r0 byte-reversed (sz 4, 8) */
     X64OpCrc32, /* SSE4.2: r0 = crc32c(r1, low sz bytes of r2) (sz 1, 2, 4, 8; r0 32-bit unless sz 8) */
     X64OpPopcnt, /* r0 = number of one bits of r1 (sz 4, 8; POPCNT) */
@@ -341,8 +342,6 @@ VPRIV bool x64_vex_three_operands(const char *text);
 
 VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l);
 VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz);
-VPRIV bool codegen_symbol_needs_got(
-    cc::Unit *c, uint32_t ref); /* arch/a64/codegen/value.cpp (shared) */
 VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    uint32_t *ref);
 VPRIV bool x64_target_has_no_simd(CodegenContext *e);

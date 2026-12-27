@@ -26,10 +26,12 @@
     "xor-singleheader-tests",
     "openttd",
     "postgresql",
+    "boost-tests",
     "skia",
     "v8",
     "webkit-jsc",
     "webkit-wpe",
-    "chromium"
+    "chromium",
+    "libreoffice"
   ]
 }

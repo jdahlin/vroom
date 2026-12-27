@@ -1,0 +1,15 @@
+_Z5namedIcEvv weak comdat
+_Z9registersI8ExportedEvPT_i weak comdat
+_ZGVN12RegistrationI8ExportedE6numberE weak
+_ZGVN12RegistrationIP8ExportedE6numberE weak
+_ZGVN12RegistrationIcE6numberE weak
+_ZN12RegistrationI8ExportedE6numberE weak comdat
+_ZN12RegistrationIP8ExportedE6numberE weak comdat
+_ZN12RegistrationIcE6numberE weak comdat
+_ZN7SupportI7Archive8ExportedE11instantiateEv weak comdat
+_ZN7SupportI7Archive8ExportedE8in_classEv weak comdat
+__cxx_global_var_init local comdat
+__cxx_global_var_init.1 local comdat
+__cxx_global_var_init.2 local comdat
+main global
+registrations global

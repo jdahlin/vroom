@@ -340,6 +340,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
         if (type.as_class()) {
+            if (Checked made = TemplateRules(context).complete(type); !made)
+                return made.failure();
+            /* [temp.dep.type]/9: as below */
+            if (!type.is_complete() &&
+                !context.in_definition_of(*type.as_class()) &&
+                type.is_instantiation_dependent())
+                return dependent;
             auto pointed = arrow_operand(op, object);
             if (!pointed)
                 return pointed.failure();
@@ -349,6 +356,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             object = *pointed;
             type = object.type();
         }
+        /* [temp.dep.type]/6, /9: a class of a template's definition, defined
+           later or with a dependent base: a specialization's may have the
+           operator-> */
+        if (auto of = type.as_class();
+            of && of->is_pattern() &&
+            (!type.is_complete() || of->dependent_base_count()))
+            return dependent;
         if (type.as_class())
             return context.ill_formed(
                 op, "expr.ref",
@@ -402,6 +416,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                  !context.declarator_object() && !context.concept_asked &&
                  !Declaration(*class_).scope().is_templated() &&
                  !class_->is_pattern();
+    /* ([temp.inst]/2: a specialization being instantiated is in its
+       definition, wherever the access substituted now was written: a
+       member function template's default template argument names it) */
+    if (class_->instantiation() == Instantiation::Defining) {
+        in_class = true;
+        early = false;
+    }
     if (!type.is_complete() && (!in_class || early)) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",

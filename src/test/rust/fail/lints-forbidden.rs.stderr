@@ -1,0 +1,6 @@
+lints-forbidden.rs:5:9: error: allow(non_snake_case) incompatible with previous forbid [E0453]
+    5 | #[allow(non_snake_case)]
+      |         ^
+lints-forbidden.rs:8:10: error: expect(unused_variables) incompatible with previous forbid
+    8 | #[expect(unused_variables)]
+      |          ^

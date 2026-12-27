@@ -26,6 +26,20 @@ void FunctionLowering::panic_if(Value condition, const char *message)
     b.place(good);
 }
 
+/* ... unless condition holds, by one of core's functions for it */
+void FunctionLowering::panic_unless(Value condition, const char *function,
+                                    const Value *arguments)
+{
+    Label bad = b.label(), good = b.label();
+    b.branch_if(condition, good, bad);
+    b.place(bad);
+    call_function(types.definition(program.lang_function(function), {}),
+                  arguments, {});
+    if (!b.is_terminated())
+        b.trap();
+    b.place(good);
+}
+
 Value FunctionLowering::number(Type *t, Bits bits)
 {
     if (t->is_wide())

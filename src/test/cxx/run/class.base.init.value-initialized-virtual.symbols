@@ -1,0 +1,17 @@
+_Z4madeI4MoreEPT_RAstS1__h weak comdat
+_Z4madeI7DerivedEPT_RAstS1__h weak comdat
+_ZN4MoreC1Ev weak comdat
+_ZN7Derived3getEv weak comdat
+_ZN7DerivedC1Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7VirtualC2Ei weak comdat
+_ZN8Implicit3getEv weak comdat
+_ZN8ImplicitC2Ev weak comdat
+_ZTC4More0_7Derived weak comdat
+_ZTC4More0_8Implicit weak comdat
+_ZTC7Derived0_8Implicit weak comdat
+_ZTT4More weak comdat
+_ZTT7Derived weak comdat
+_ZTV4More weak comdat
+_ZTV7Derived weak comdat
+main global

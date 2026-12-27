@@ -10,6 +10,7 @@
 
 #include <string_view>
 
+#include "frontend/rust/compile.h"
 #include "common/attributes.h"
 #include "lints.h"
 #include "stability.h"
@@ -33,15 +34,29 @@ struct SourceText {
 /* reference.names.namespaces */
 enum class Namespace : uint8_t { Type, Value };
 
+/* a!(), #[a], #[derive(a)] */
+enum class MacroUse : uint8_t { Call, Attribute, Derive };
+
+struct Definitions;
 struct Import;
+struct MacroProgram;
+
+/* what a name is outside the item that it is in */
+enum class OuterName : uint8_t { None, Generic, Self };
 
 /* how a module has one of its names */
 struct Binding {
     Visibility visibility;
     /* the `use` it comes from; null: an item of the module */
     const Import *by = nullptr;
+    const Definitions *from = nullptr; /* ... of what */
     /* two `use m::*` have different ones */
     bool is_ambiguous = false;
+    const Import *second = nullptr; /* ... the later of them */
+    /* ... which was not always seen: a lint */
+    bool was_accepted = false;
+    /* an item of the module, where a `*` has another one */
+    bool hides_glob = false;
 };
 
 /* what a name is in a module, in each namespace */
@@ -89,7 +104,7 @@ struct Definitions {
 
 /* reference.items.use: `use path as name` or `use path::*` */
 struct Import {
-    Location at;
+    Location at, name_at;
     Module *in = nullptr;
     Path *path = nullptr;
     Name name; /* none: `as _` */
@@ -98,6 +113,8 @@ struct Import {
     /* m::{self}: only the module */
     bool type_only = false;
     bool is_resolved = false;
+    /* (unused-imports.cpp) a name is found by it; another crate may use it */
+    mutable bool is_used = false, is_exposed = false;
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
     uint32_t inside = 0; /* Unit::nestings */
@@ -107,6 +124,28 @@ struct Import {
 
 /* what the first `next` segments of a path name; found null: segment `next`
    is not in the module `in`, or, `next` past the last, the path is `in` */
+/* an import as it is written, or an empty {}, from its first token to where its
+   last one ends */
+struct UseTree {
+    Location at, end, word; /* its `use` */
+    uint32_t statement = 0; /* which `use` it is of */
+    const Import *import = nullptr;
+    /* the path before `*` or `{}`, if no import has it as it is written */
+    const Path *path = nullptr;
+};
+
+/* the first name of a path to what is built in: #[derive(fmt::Debug)] */
+struct NamedInPassing {
+    const Module *scope = nullptr;
+    Name name;
+};
+
+/* extern crate name; */
+struct ExternCrate {
+    const Import *import = nullptr;
+    bool has_macros = false; /* #[macro_use] */
+};
+
 struct Resolved {
     const Definitions *found = nullptr;
     Module *in = nullptr;
@@ -136,6 +175,11 @@ struct Expansion {
     const MacroRules *macro = nullptr;
     uint32_t outside = 0;
     Location call;
+    /* its names are looked up where the macro is written: a `macro`'s, and a
+       program's of Span::def_site() */
+    bool is_opaque = false;
+    /* ... where the call is: a program's of Span::call_site() */
+    bool is_transparent = false;
 };
 
 /* a macro called by its name alone, or by a path, looked at again when all is
@@ -157,6 +201,14 @@ struct Definer {
 
 /* #[lang = "add"], #[rustc_diagnostic_item = "debug_trait"]: how core says
    which of its items the language means */
+struct MacroFunction { /* reference.procedural-macros */
+    MacroUse use = MacroUse::Call;
+    Name name; /* the function's, or the trait's that a derive is for */
+    List<Name> helpers; /* #[proc_macro_derive(A, attributes(b, c))] */
+    const Function *function = nullptr;
+    List<Name> allowed; /* #[allow_internal_unstable(a, b)] */
+};
+
 struct LangItem {
     Name name;
     Trait *trait = nullptr;
@@ -182,6 +234,11 @@ class Unit
     /* the crate's root file among them; before it the library's, then from
        first_source those of the crates --extern names.  0: not read yet */
     uint32_t main_source = 0, first_source = 0;
+    /* the library's crates that were read once the program's named them */
+    struct Places {
+        uint32_t first = 0, last = 0;
+    };
+    OwnedArray<Places> late_crates;
     /* what relative paths are read from; null: the process's */
     const char *directory = nullptr;
     /* what cfg() asks of the target */
@@ -189,7 +246,11 @@ class Unit
     bool has_debug_assertions = false, checks_overflow = false;
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
+    bool has_implementables = false;
+    OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
     bool checks_contracts = false;
+    bool has_ub_checks = false;
+    DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */
     bool has_newer_library = false;
@@ -204,6 +265,10 @@ class Unit
     Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     int errfd = 2;
     uint32_t errors = 0;
+    /* there is no syntax tree of all that is written */
+    bool is_cut = false;
+    bool has_conflict = false;               /* Parser::refuse_conflict() */
+    const Token *without_conflict = nullptr; /* the text it looked at last */
 
     OwnedArray<Function *> functions;
     OwnedArray<Adt *> adts;
@@ -215,6 +280,19 @@ class Unit
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    OwnedArray<UseTree> use_trees;
+    uint32_t uses = 0; /* how many `use`s were read */
+    OwnedArray<NamedInPassing> named_in_passing;
+    /* the crate's macros, and the rules of them that a call came to */
+    OwnedArray<const MacroRules *> own_macros;
+    OwnedArray<const MacroRule *> used_rules;
+    /* those of a crate of procedural macros */
+    OwnedArray<MacroFunction> macro_functions;
+    /* #[eii] (parse-implementable.cpp) */
+    OwnedArray<Implementable *> implementables;
+    OwnedArray<Function *> delegated;                 /* `reuse a::b;` */
+    OwnedArray<const GlobDelegation *> delegates_all; /* `reuse A::*;` */
+    OwnedArray<Implementation> implementations;
     void add(Module *m);
     void add(Import *i);
     OwnedArray<LangItem> lang_items;
@@ -243,6 +321,10 @@ class Unit
     void drop_refusals(uint32_t first);
     /* ---- what is not stable (stability.cpp) ---- */
     OwnedArray<StableRange> stable_ranges;
+    OwnedArray<DeprecatedRange> deprecated_ranges;
+    /* the lint deprecated: `use` names the item at `at` */
+    void check_deprecated(Location use, Location at);
+    const DeprecatedRange *deprecated_at(Location at) const;
     std::string_view written(Name name) const
     {
         return {text_of(name), static_cast<size_t>(length_of(name))};
@@ -261,13 +343,25 @@ class Unit
     void check_stable(const Path &path, const Resolved &r, Namespace n);
     /* ---- lints (lints.cpp) ---- */
     OwnedArray<LintRange> lint_ranges;
+    OwnedArray<CommandLevel> command_levels;
+    LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
+    bool has_levels = false; /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
+    OwnedArray<ExternCrate> extern_crates;
+    OwnedArray<UnstableLint> unstable_lints;
     VFORMAT(4, 5)
     void lint(Lint lint, Location at, const char *format, ...);
+    /* what a procedural macro says */
+    void warn(Location at, std::string_view message);
+    bool may_deny(Lint lint) const;
     LintLevel level_of(Lint lint, Location at) const;
     bool is_of_library(Location at) const;
+    /* what is from here on the compiler wrote; 0: nothing */
+    uint32_t own_source_end = 0;
     /* once all is checked: those that are errors here */
     void report_lints();
+    void check_forbidden();
+    bool is_changed_before(const LintRange &r) const;
     /* some crate is #![no_core]: it writes what the library has */
     bool has_own_core = false;
     bool has_opaque_items = false; /* an impl's `type A = impl B` */
@@ -298,7 +392,23 @@ class Unit
     /* #![no_main] */
     bool no_main = false;
     bool is_library = false;
-    bool is_test = false; /* --test */
+    bool is_macros = false; /* --crate-type=proc-macro (macro-program.h) */
+    bool is_test = false;   /* --test */
+    Location ends;          /* behind its root file's last token */
+    /* #![test_runner(path)], which is given all that is #[test_case], and
+       #![reexport_test_harness_main = "name"], what runs them */
+    const Path *test_runner = nullptr;
+    Name test_main;
+    struct TestItem {
+        const Module *module = nullptr;
+        Name name;
+    };
+    OwnedArray<TestItem> test_items;
+    /* what is written from here on is ours, and may name what is private */
+    uint32_t made_from = UINT32_MAX;
+    /* an object is made of it: rustc says of some errors that they are only
+       those of a build, not of `cargo check` */
+    bool is_built = false;
 
     Name intern(const char *text, uint32_t length);
     Name intern(const char *text);
@@ -340,10 +450,13 @@ class Unit
         return !first_source || at.at < sources[first_source].base;
     }
     Place place_of(Location at);
+    const SourceText *place_of_source(Location at) const;
     /* a token as it is written */
     std::string_view text_at(const Token &token) const;
     /* that of the crate which wrote what is at `at`, in a file of `in`: a
        macro's text is of the macro's crate */
+    /* the expansion whose names those of `expansion` are; 0: the source's */
+    uint32_t site(uint32_t expansion) const;
     uint32_t edition_at(Location at, const Module &in) const;
     /* the call in the crate's own text that led to what is at `at` */
     Location outermost_call(Location at) const;
@@ -355,6 +468,9 @@ class Unit
     Definitions *define(Module *m, Name name);
     /* what a name means where it is written: a block's, the module's, a
        crate, the standard prelude's */
+    /* ... of the crates and the prelude */
+    const Definitions *look_up_outside(const Module *scope, Name name,
+                                       Namespace n) const;
     const Definitions *look_up(const Module *scope, Name name,
                                Namespace n) const;
     /* the path's first `segments` segments, the last in namespace n;
@@ -364,11 +480,24 @@ class Unit
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
     void refuse_trait(const Path &path, const List<Generic> &generics);
+    /* "struct" and the like: what a type's path names, or null */
+    const char *type_kind(const Path &path);
+    /* (outer-names.cpp) */
+    bool names_outer_local(const Path &path, const Function *from) const;
+    OuterName outer_generic(const Path &path) const;
+    bool refuse_outer_generic(const Path &path);
+    void refuse_ambiguous(const PathSegment &s, const Binding &binding,
+                          bool is_other);
     /* where Self: Sized, of the parameter of that name */
     bool asks_size(const Generics &of, Name name);
     bool gives_size(const Trait *t, uint32_t depth);
     /* whether a method of t can be called from scope by its name */
     bool is_trait_in_scope(const Module *scope, const Trait &t);
+    /* the `use`s by which d or t is known are not for nothing
+       (unused-imports.cpp) */
+    void use_imports(const Definitions &d, Namespace n) const;
+    void check_rooted(const Path &p); /* editions.cpp */
+    void use_trait(const Module *scope, const Trait &t);
     bool stands_for(const Trait *t, const Trait &wanted);
     /* i32, bool, str, ... */
     bool is_primitive(Name name) const;
@@ -379,7 +508,8 @@ class Unit
     /* while it is not 0, errors are not reported: what is looked at was
        looked at before */
     uint32_t quiet = 0;
-    uint32_t hushed = 0; /* the errors that were not said for that */
+    uint32_t hushed = 0;          /* the errors that were not said for that */
+    Name *first_hushed = nullptr; /* what the first said, if it is asked for */
     /* to know, by what it was before, whether something had an error */
     [[nodiscard]] uint32_t failures() const
     {
@@ -387,9 +517,10 @@ class Unit
     }
     /* a part of the language this front end does not have yet */
     void unsupported(Location at, const char *what);
+    /* `code` has not been reported there.  now it is taken to be */
+    bool is_first(Location at, const char *code);
 
   private:
-    const SourceText *place_of_source(Location at) const;
     bool written_level(Lint lint, Location at, LintLevel &level) const;
 
     void report(Location at, const char *code, const char *format,
@@ -440,6 +571,10 @@ List<const NewerSource> newer_sources(bool of_alloc);
 using StandardSource = std::array<std::string_view, 3>;
 StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
+/* whether #[test] may be on it; it is said if not */
+bool may_be_test(Unit &unit, const Function &f);
+/* ... and what calls it, for a crate that says how; empty: it does not */
+std::string_view test_main_source(Unit &unit);
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);
@@ -450,6 +585,8 @@ bool is_keyword(Name name);
 struct Tokenizing {
     uint32_t edition = 2024;
     bool may_have_frontmatter = true;
+    /* a comment that documents is #[doc = "..."], not only in a macro's call */
+    bool keeps_documentation = false;
 };
 void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
               const Tokenizing &how = {});
@@ -466,6 +603,11 @@ Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 bool collect_items(Unit &unit);
+/* the functions of each `reuse Trait::*;`, once names are bound
+   (parse-delegation.cpp) */
+void expand_delegations(Unit &unit);
+/* what each `reuse a::b;` is (delegation.cpp) */
+void resolve_delegations(Unit &unit);
 /* ambiguous.cpp: E0659, of macros and of the crates and modules that a `use`
    begins with */
 void check_ambiguous(Unit &unit);
@@ -473,6 +615,9 @@ void check_ambiguous(Unit &unit);
 /* the type is Self::name, or made of it (objects.cpp) */
 bool names_own_type(const Unit &unit, const TypeSyntax *t, Name name);
 bool names_own_type(const Unit &unit, const PathSegment &s, Name name);
+
+/* where what d is among its names is written, and in which module */
+Location written_at(const Definitions &d, Namespace n, const Module *&in);
 
 } // namespace rust
 #endif

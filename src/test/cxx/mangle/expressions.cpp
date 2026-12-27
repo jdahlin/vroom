@@ -208,3 +208,42 @@ void use()
 }
 // MANGLE: _ZN14member_address1aIiEEvT_PNS_1WIXaastS1_clL_ZNS_4dataEMNS_1SEiEadL_ZNS3_1mEEEEEE
 // MANGLE: _ZN14member_address1bIiEEvT_PNS_1WIXaastS1_clL_ZNS_8functionEMNS_1SEFvvEEadL_ZNS3_1fEvEEEEE
+
+/* objects of a member class of the class template, written in a member
+   template's signature: the class's arguments known, its own not */
+template <class P> struct WrittenObjects {
+    struct Empty {};
+    struct One {
+        int a;
+    };
+    struct Made {
+        Made(int);
+    };
+    template <class Q = P>
+    static auto empty(int x) -> decltype(Q::take(Empty{}, x))
+    {
+        return 0;
+    }
+    template <class Q = P>
+    static auto one(int x) -> decltype(Q::take(One{1}, x))
+    {
+        return 0;
+    }
+    template <class Q = P>
+    static auto made(int x) -> decltype(Q::take(Made(1), x))
+    {
+        return 0;
+    }
+};
+struct TakesObjects {
+    template <class T> static int take(T, int);
+};
+// MANGLE: _ZN14WrittenObjectsI12TakesObjectsE5emptyIS0_EEDTclsrT_4taketlNS1_5EmptyEEfp_EEi
+// MANGLE: _ZN14WrittenObjectsI12TakesObjectsE3oneIS0_EEDTclsrT_4taketlNS1_3OneELi1EEfp_EEi
+// MANGLE: _ZN14WrittenObjectsI12TakesObjectsE4madeIS0_EEDTclsrT_4takecvNS1_4MadeELi1Efp_EEi
+int use_written_objects()
+{
+    return WrittenObjects<TakesObjects>::empty(0) +
+           WrittenObjects<TakesObjects>::one(0) +
+           WrittenObjects<TakesObjects>::made(0);
+}

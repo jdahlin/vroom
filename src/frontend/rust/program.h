@@ -83,6 +83,19 @@ struct GenericScope {
 };
 
 /* a bound, and what named it: T: A, where trait A: B<Item = u8> */
+/* the lints of how names are written (names-style.cpp) */
+void check_style(Unit &unit);
+void check_unused_macros(Unit &unit);       /* useless.cpp */
+void check_lifetime_uses(Program &program); /* lifetimes.cpp */
+void check_macro_variables(Unit &unit);     /* macro-variables.cpp */
+void check_keyword_names(Unit &unit);       /* editions.cpp */
+void check_unused_imports(Unit &unit);      /* unused-imports.cpp */
+/* the lint dead_code (dead-code.cpp) */
+class Program;
+void check_dead_code(Program &program);
+void report_not_snake(Unit &unit, const char *what, Name name, Location at);
+void report_not_upper(Unit &unit, const char *what, Name name, Location at);
+
 struct Bound {
     TraitRef trait;
     const Path *path = nullptr;
@@ -95,6 +108,13 @@ struct Bound {
 /* how many impls of a trait may be meant; a type not found yet may match
    several */
 enum class Match : uint8_t { None, One, Several };
+
+/* what is asked that several impls may answer.  is_inner: by the impl that
+   answers another question */
+struct OpenQuestion {
+    TraitRef asked;
+    bool is_inner = false;
+};
 
 /* an associated type's name and its own arguments: Item, Item<T>
    (reference.items.associated.type.generics) */
@@ -143,6 +163,10 @@ struct Unmet {
     Type *wanted = nullptr;
     /* it has the trait, but not for a constant */
     Constness constness = Constness::Never;
+    /* whose bound it is: a parameter's own, or that of a `where` */
+    Name of;
+    const Predicate *predicate = nullptr;
+    const Path *bound = nullptr;
 };
 
 /* what T::NAME is: an associated constant's function (Constant::function) as
@@ -172,6 +196,10 @@ bool may_have_twin(const Impl &i);
 /* whether e, a field of something, is v's field i */
 bool names_field(const Variant &v, uint32_t i, const Expression &e);
 
+/* an object has fewer bytes, as rustc has it: a size computed from this one
+   does not wrap */
+constexpr uint64_t largest_object = uint64_t{1} << 61;
+
 class Program
 {
   public:
@@ -200,6 +228,13 @@ class Program
                       const Environment &in);
     void refuse_named(const Path &path, const PathSegment &s);
     bool names_trait_item(const Path &path);
+    /* what the path names that is no type, `of` the type before its last name;
+       null: nothing */
+    const char *kind_named(const Path &path, Type *of);
+    /* E0747: one where a type is expected */
+    void provides_constant(const TypeSyntax &syntax);
+    /* the type that is converted next is a generic's argument */
+    bool is_argument = false;
     Type *ambiguous_type(Type *of, const PathSegment &s, const Environment &in);
     void misses_generics(Location at, const TraitRef &of, Name name);
     Associated associated(const TraitRef &from, const TypeBinding &binding,
@@ -225,6 +260,8 @@ class Program
     const Trait *structural_trait = nullptr;
     Function *lang_function(const char *name) const;
     Type *metadata_of(Type *t);
+    /* a type parameter t: Pointee<Metadata = ()> */
+    bool is_thin(Type *t);
     /* the library's trait of the name, or null */
     Trait *core_trait(const char *name) const;
     /* ... which it has */
@@ -243,6 +280,10 @@ class Program
     SignatureTypes lowered_signature(Type *definition);
     /* reference.attributes.codegen.track_caller */
     bool is_tracked(Type *definition);
+    /* that of traits, which all have an item of one name, that all the others
+       are supertraits of, with supertrait_item_shadowing; null: none */
+    const Trait *nearest_of(const OwnedArray<const Trait *> &traits,
+                            const Environment &in);
     /* a closure's function: a reference to the closure, if it has captures,
        and its parameters */
     SignatureTypes closure_signature(Type *closure);
@@ -320,6 +361,8 @@ class Program
     /* a function is checked that is not made: `()` stands for each T, though it
        has not T's bounds, so no type of it has a layout */
     bool is_for_any = false;
+    /* `type A<T> = <T as B>::C`: what it asks for is asked where it is used */
+    bool is_of_alias = false;
     Environment environment_of(Type *definition);
     SignatureTypes signature_of(Type *definition);
     /* a trait's function as the impl for its Self has it, or itself (its
@@ -334,6 +377,8 @@ class Program
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     Type *placed_type(Type *adt, const Variant &v, uint32_t i);
     const Layout &layout_of(Type *t);
+    /* whether they have one size whatever the parameters in them are */
+    bool may_transmute(Type *from, Type *to, const Module &in);
     bool is_laying_out() const
     {
         return layout_depth != 0;
@@ -349,8 +394,16 @@ class Program
         return first_assumed.has_value();
     }
     void no_field(const Expression &e, Type *t);
+    void refuse_type(const Path &path);
+    void no_field_of_variant(const Expression &e, const Type &t, bool is_there);
     /* what offset_of! is; what is wrong with it is reported */
-    uint64_t offset_of(const FieldOffset &e, const Environment &in);
+    /* parts: gets the types of the fields on the way */
+    /* the field of t that e's i-th part names, in an enum with the variant
+       before it: i is the field's then; false, reported: it has none */
+    bool find_field(Type *t, const FieldOffset &e, const Environment &in,
+                    uint32_t &i, uint32_t &variant, uint32_t &field);
+    uint64_t offset_of(const FieldOffset &e, const Environment &in,
+                       OwnedArray<Type *> *parts = nullptr);
     /* a type without a finite size was reported: layouts are not to be used */
     bool has_infinite_type = false;
     /* layout_of was asked for a packed type (see
@@ -395,6 +448,24 @@ class Program
 
     /* commits: what the only match finds of unknown parts stays found */
     Match satisfies(const TraitRef &wanted, bool commits);
+    bool is_uninhabited(Type *t, uint32_t level); /* layout.cpp */
+    /* ---- field-types.cpp ---- */
+    /* the type that stands for the field e names: field_of!(T, a) */
+    Type *converted_field(const FieldOffset &e, const Environment &in);
+    /* t: Field, one whose place and size are known */
+    Match satisfies_field(Type &t);
+    /* its Base or Type */
+    Type *type_of_field(Type &t, Name name);
+    uint64_t offset_of_field(Type &t);
+    Trait *reborrow_trait = nullptr;
+    Trait *share_trait = nullptr; /* CoerceShared */
+    /* ---- unsize.cpp ---- */
+    /* no field of struct t but the last names its type parameter i: a change
+       of it is one of the last field alone */
+    bool only_in_tail(const Type &t, uint32_t i);
+    /* from: Unsize<to>: an array as a slice, a value as an object, or a struct
+       that ends in one as the same that ends in the other */
+    Match unsizes(Type *from, Type *to, bool commits);
     /* `where [u8]: Sized` */
     bool is_said_sized(Type *t)
     {
@@ -429,11 +500,25 @@ class Program
     /* asking whether a type has a trait took more steps than are allowed:
        reported, and what is found from then on is not to be used */
     bool has_overflowed = false;
+    /* what a bound asks that several impls may answer; no trait: nothing */
+    OpenQuestion undecided(const Generics &generics, uint32_t first,
+                           const Environment &in, uint32_t nested = 0);
+    OpenQuestion undecided(const Path &bound, Type *of, const Environment &in,
+                           uint32_t nested);
+    OpenQuestion undecided(const TraitRef &asked, uint32_t nested);
     /* whether a bound of the generics does not hold, whose arguments are
        in.arguments from the first-th on: the first such, if it is `missing`;
        what the bounds say of unknown arguments is found */
+    /* of has the trait super above it */
+    bool is_below(const Trait &of, const Trait &super) const;
     bool fails(const Generics &generics, uint32_t first, const Environment &in,
                Unmet &missing);
+    /* ... all of them */
+    void failing(const Generics &generics, uint32_t first,
+                 const Environment &in, OwnedArray<Unmet> &out);
+    void find_failing(const Generics &generics, uint32_t first,
+                      const Environment &in, bool only_one,
+                      OwnedArray<Unmet> &out);
     bool bound_holds(const Path &bound, Type *of, const Environment &in,
                      Unmet &missing);
     bool is_copy(Type *t)
@@ -450,7 +535,13 @@ class Program
        one; null: none, or several */
     const Trait *type_owner(const Trait &of, Name name);
     /* the trait `wanted` as the object's type has it; none: it has not */
+    void traits_meant(const Trait &t, OwnedArray<const Trait *> &autos,
+                      uint32_t &others);
     TraitRef object_ref(Type *object, const Trait &wanted);
+    bool is_through_table(const Type &definition);
+    bool object_has(const Type &object, const Trait &wanted);
+    void blame(const Trait &trait, const Type *t, Type *part, bool is_whole);
+    bool keeps_only(const TraitRef &wanted, Type *t);
     /* what `of`::name is, of one of its supertraits */
     Type *object_type(Type &object, const TraitRef &of, Name name);
     /* the trait of a type that an object of `from` names */
@@ -568,6 +659,25 @@ class Program
     bool is_coercible(const Type &t) const;
     Type *box_of(Type *content);
     const Trait *coerce_trait = nullptr;
+    const Trait *unsize_trait = nullptr;
+    /* the expression that is being lowered, for what a layout is refused */
+    Location working_at;
+    bool works_on_constant = false;
+    /* no value is made: a type may be too big */
+    bool wants_shapes = false;
+    /* one refusal is enough for a body */
+    bool has_refused_size = false;
+    void refuse_size(Type &t);
+    /* a value of type t is written at `at` */
+    void require_layout(Type *t, Location at)
+    {
+        working_at = at;
+        layout_of(t);
+    }
+    /* where the evaluation that was an Overflow last failed */
+    Location failed_at;
+    /* ... for its report, once; `whole`: what was evaluated */
+    Location failure_place(Location whole);
     /* whether a shared reference to a t may change it */
     bool has_cell(Type *t);
     Match is_transmutable(const TraitRef &wanted);
@@ -604,6 +714,34 @@ class Program
     std::array<Trait *, operator_count> operators{}, assigning{};
     Trait *negate_trait = nullptr, *not_trait = nullptr;
 
+    /* why an auto trait was not found last: the innermost coroutine that has
+       what is without it, and which type of its own that is or is in */
+    struct Refused {
+        const Trait *trait = nullptr;
+        const Type *coroutine = nullptr;
+        Type *part = nullptr;
+        bool is_whole = false;
+    };
+    Refused refused;
+    /* what was asked of coroutines before it was known what they keep.  at:
+       none, until the checker says where it matters */
+    struct KeptQuestion {
+        TraitRef trait;
+        Location at;
+        bool is_placed = false;
+    };
+    OwnedArray<KeptQuestion> kept_questions;
+
+    /* where it is asked for: the associated types with parameters of their own
+       that a type is written with */
+    struct WrittenAlias {
+        Location at;
+        const Generics *generics = nullptr; /* its own */
+        uint32_t first = 0;                 /* of in.arguments */
+        Environment in;
+    };
+    OwnedArray<WrittenAlias> *written_aliases = nullptr;
+
     /* not resolved yet */
     OwnedArray<Projection> projections;
     OwnedArray<OpenConstant> open_constants;
@@ -639,6 +777,7 @@ class Program
     /* one more trait's constant that may be meant; two are an error */
     void add_candidate(const Constant &c, const TraitRef &from,
                        const PathSegment &s, const Environment &in,
+                       OwnedArray<const Trait *> &found,
                        AssociatedConstant &out);
     /* the unsized last field of the struct t, or null */
     Type *converted(const TypeSyntax &syntax, const Environment &in);
@@ -647,6 +786,7 @@ class Program
     Type *bound_by_super(const TraitRef &from, const ObjectType &which,
                          const TraitRef &owner);
     bool is_dispatched(const Function &f);
+    bool is_hidden(Name name, const Environment &in) const;
     Type *type_of_segment(const PathSegment &s, const Environment &in);
     Type *type_of_item(const Definitions &d, const PathSegment &s,
                        const Environment &in);
@@ -699,16 +839,34 @@ class Program
     void lay_out_coroutine(Type *t, const List<FieldLayout> &captures,
                            Layout &made);
     Niche niche_of_scalar(const Adt &a, Type *field);
-    Niche niche_among(const List<FieldLayout> &fields);
+    Niche niche_among(const FieldLayout *fields, size_t count, bool last);
     Niche niche_of(Type *t, const Layout &layout);
     bool fill_niche(Type *t, Layout &made,
                     OwnedArray<List<FieldLayout>> &variants);
-    void place_fields(OwnedArray<FieldLayout> &fields, uint64_t from,
-                      Layout &in, FieldOrder order);
-    void order_fields(const OwnedArray<FieldLayout> &fields, FieldOrder order,
-                      OwnedArray<uint32_t> &out);
-    bool is_uninhabited(Type *t, uint32_t level);
-    static Niche tag_values(const Adt &a);
+    /* how a struct's or a variant's fields are placed */
+    struct Placing {
+        FieldOrder order = FieldOrder::AlignedFirst;
+        uint64_t from = 0;        /* a tag's size */
+        uint32_t packed = 0;      /* as a Layout's */
+        uint32_t least_align = 1; /* #[repr(align)] */
+    };
+    struct Placed {
+        uint64_t end = 0;
+        uint32_t align = 1;
+        /* that of the first field that takes room, by its offset */
+        uint32_t first_align = 0;
+        bool is_at_end = false; /* as a Layout's */
+    };
+    Placed place_fields(OwnedArray<FieldLayout> &fields, const Placing &how);
+    void place_whole(OwnedArray<FieldLayout> &fields, const Placing &how,
+                     Layout &made);
+    Placed place_once(OwnedArray<FieldLayout> &fields, const Placing &how,
+                      bool at_end);
+    void order_fields(const OwnedArray<FieldLayout> &fields, const Placing &how,
+                      bool at_end, OwnedArray<uint32_t> &out);
+    bool has_no_value(Type *t, const Variant &v, uint32_t level = 0);
+    bool is_absent(Type *t, const Variant &v);
+    Niche tag_values(Type *t, codegen::gen::Scalar stored);
     bool is_single(Type *t, uint32_t &present);
     static bool may_lose_size(const Adt &a);
     Type *stated_type(const Expression &e, const Environment &in);
@@ -746,6 +904,8 @@ class Program
     uint32_t revealing = 0; /* the checks hidden_type is in the middle of */
     static constexpr uint32_t deepest_constant = 200;
     uint32_t depth = 0, layout_depth = 0, tail_depth = 0, drop_depth = 0;
+    /* of what is being laid out: Layout::too_big */
+    Type *part_too_big = nullptr;
     /* ... of satisfies() and projected() */
     uint32_t question_depth = 0, projection_depth = 0;
     /* the coroutines whose bodies are being made, one for another's */
@@ -764,12 +924,17 @@ class Program
     Layout *coroutine_layout(Type *t);
 };
 
+/* whether the type is written with `name`, or a path that starts with it */
+bool names_type(const TypeSyntax &syntax, Name name);
 /* whether syntax names Self, or a type of it */
 bool names_self(Unit &unit, const TypeSyntax &syntax);
 /* whether t is of the crate */
 bool is_own_type(const Type &t, const Module &root);
 /* a number, bool, char, pointer or function */
 bool is_primitive(const Type &t);
+
+/* where e begins: its leftmost part's place */
+Location first_place(const Expression &e);
 
 } // namespace rust
 #endif

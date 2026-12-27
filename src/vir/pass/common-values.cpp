@@ -100,8 +100,7 @@ bool common_values_run(vir::Function *f, vir::PassContext *ctx)
 
             if (!is_shared(f, in))
                 continue;
-            vir::OperandIterator it = {};
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 *o = same[*o];
             const auto kind = static_cast<uint64_t>(std::to_underlying(in.op))
@@ -130,14 +129,13 @@ bool common_values_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     ctx->changes += shared;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = {};
 
         if (same[v] != v) {
             f->insns[v] =
                 vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
             continue;
         }
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = same[*o];
     }

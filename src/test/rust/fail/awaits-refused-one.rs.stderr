@@ -1,0 +1,3 @@
+awaits-refused-one.rs:3:5: error: cannot find value `missing` in this scope [E0425]
+    3 |     missing
+      |     ^

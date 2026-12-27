@@ -23,75 +23,75 @@ struct UninitializedState {
 };
 
 struct UninitializedWalk {
-    cc::Context *c;
+    cc::Context *c{};
     cc::ReachState
-        fl; /* for cc_reach_condition_constant / cc_reach_case_matches */
-    std::array<uint32_t, 64> var;
-    uint32_t nv;
+        fl{}; /* for cc_reach_condition_constant / cc_reach_case_matches */
+    std::array<uint32_t, 64> var{};
+    uint32_t nv{};
     common::FixedHashIndex<128, uint8_t> by_symbol; /* of var */
-    cc::UninitializedState *lab;
-    uint8_t *seen; /* label reached in this pass: a goto to it is backward */
-    uint32_t first, nlab;
-    bool changed, report;
-    cc::UninitializedState *brk, *cont, *swin;
+    cc::UninitializedState *lab{};
+    uint8_t *seen{}; /* label reached in this pass: a goto to it is backward */
+    uint32_t first{}, nlab{};
+    bool changed{}, report{};
+    cc::UninitializedState *brk{}, *cont{}, *swin{};
     cc::UninitializedState *
-        dobrk; /* the exit of the do-while(0) being walked (no back edge: a block) */
+        dobrk{}; /* the exit of the do-while(0) being walked (no back edge: a block) */
     uint64_t
-        dcm; /* ... variables an if's break arm leaves uninitialized there */
+        dcm{}; /* ... variables an if's break arm leaves uninitialized there */
     std::array<uint32_t, 64>
-        dcif; /* ... that if (one per variable; dcn counts them) */
+        dcif{}; /* ... that if (one per variable; dcn counts them) */
     uint8_t dcf[64], dcn[64];
     uint32_t
         dcl[64][8]; /* ... all of them (dcn of them, up to 8), with their dcf */
     uint8_t dclf[64][8];
-    bool sw_const, sw_hit;
-    I128 sw_val;
-    uint32_t self; /* the variable whose initializer is walked */
-    bool selfhit;
-    uint32_t selfloc;
-    diag::Span selfr;
-    uint64_t done;
+    bool sw_const{}, sw_hit{};
+    I128 sw_val{};
+    uint32_t self{}; /* the variable whose initializer is walked */
+    bool selfhit{};
+    uint32_t selfloc{};
+    diag::Span selfr{};
+    uint64_t done{};
     uint64_t
-        spend; /* -Wsometimes-uninitialized: an if left the variable initialized on one arm only */
-    uint64_t sdone; /* ... reported (a definite report replaces it) */
-    uint32_t nord, nself;
+        spend{}; /* -Wsometimes-uninitialized: an if left the variable initialized on one arm only */
+    uint64_t sdone{}; /* ... reported (a definite report replaces it) */
+    uint32_t nord{}, nself{};
     uint32_t
-        dep; /* branch depth of the walk (if arms, ?:, && ||, loop and switch bodies) */
+        dep{}; /* branch depth of the walk (if arms, ?:, && ||, loop and switch bodies) */
     uint32_t
-        blk; /* the CFG block: clang builds the CFG backwards and reports by block */
+        blk{}; /* the CFG block: clang builds the CFG backwards and reports by block */
     /* reports (not cleared) */
-    std::array<uint32_t, 64> uloc;
-    std::array<uint32_t, 64> order;
-    std::array<uint32_t, 64> ublk;
-    std::array<uint32_t, 64> sif; /* the if */
+    std::array<uint32_t, 64> uloc{};
+    std::array<uint32_t, 64> order{};
+    std::array<uint32_t, 64> ublk{};
+    std::array<uint32_t, 64> sif{}; /* the if */
     std::array<uint8_t, 64>
-        sfalse; /* ... uninitialized when its condition is false */
+        sfalse{}; /* ... uninitialized when its condition is false */
     uint8_t skind
         [64]; /* (7: the ifs breaking out of one do-while(0): dl, dlf, ndl) */
     uint32_t dl[64][8];
     uint8_t dlf[64][8], ndl[64];
     std::array<diag::Span, 64>
-        skr; /* ... a case: its value / default's range */
+        skr{}; /* ... a case: its value / default's range */
     /* the switch being walked: the case arm entered from it only, and what it leaves uninitialized */
-    cc::UninitializedState *swbrk;
-    uint32_t swlab[8], nswlab,
-        swarm; /* the arm's labels (stacked: case A: case CC_COMPLEX_BINARY:), its number */
-    uint64_t swmask, swcand;
+    cc::UninitializedState *swbrk{};
+    uint32_t swlab[8], nswlab{},
+        swarm{}; /* the arm's labels (stacked: case A: case CC_COMPLEX_BINARY:), its number */
+    uint64_t swmask{}, swcand{};
     uint32_t swc
         [64]
         [8]; /* per variable: the labels whose edge leaves it uninitialized */
     uint8_t swa[64][8],
         nswc[64]; /* ... 0 if, 1 &&, 2 ||, 3 ?:, 4 case, 5 default */
-    std::array<uint32_t, 64> sdep;
-    cc::UninitializedState lp_head, lp_cx, lp_brk;
+    std::array<uint32_t, 64> sdep{};
+    cc::UninitializedState lp_head{}, lp_cx{}, lp_brk{};
     /* the last loop walked: its head at the fixpoint, its exits */ /* ... at this branch depth: the use must post-dominate it */
-    std::array<uint8_t, 64> kind; /* report: 1 definite, 2 sometimes */
-    std::array<diag::Span, 64> ur;
-    std::array<uint32_t, 16> sself;
-    std::array<uint32_t, 16> sloc; /* self-initializations */
+    std::array<uint8_t, 64> kind{}; /* report: 1 definite, 2 sometimes */
+    std::array<diag::Span, 64> ur{};
+    std::array<uint32_t, 16> sself{};
+    std::array<uint32_t, 16> sloc{}; /* self-initializations */
     diag::Span sr[16];
     /* AST_TYPE x = x (exactly): x stays uninitialized; a later read reports the initialization (clang) */
-    uint64_t selfv;
+    uint64_t selfv{};
     uint32_t xloc[64], xsym[64];
     diag::Span xr[64];
 };
@@ -457,7 +457,7 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
         return;
     case cc::AstNodeConditional: {
         int k = cc::uninitialized_condition_constant(w, x->a);
-        cc::UninitializedState t, f;
+        cc::UninitializedState t{}, f{};
 
         cc::uninitialized_expression(w, x->a, st, false);
         t = *st, f = *st;
@@ -482,7 +482,7 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
     case cc::AstNodeLogicalOr: {
         int k = cc::uninitialized_condition_constant(w, x->a);
         bool is_and = x->op == cc::AstNodeLogicalAnd;
-        cc::UninitializedState r, s;
+        cc::UninitializedState r{}, s{};
 
         cc::uninitialized_expression(w, x->a, st, false);
         r = *st, s = *st;
@@ -561,7 +561,7 @@ static void uninitialized_goto(cc::UninitializedWalk *w, uint32_t l,
                                const cc::UninitializedState *st)
 {
     cc::UninitializedState *d = nullptr;
-    cc::UninitializedState o;
+    cc::UninitializedState o{};
 
     if (!st->live || l < w->first || l - w->first >= w->nlab)
         return;
@@ -613,7 +613,8 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::Node *x,
     /* the first pass reports; kept if it is already the fixpoint */
     for (int it = 0;; it++) {
         cc::UninitializedState s = head, brk = {.u = 0, .i = 0, .live = false},
-                               cont = {.u = 0, .i = 0, .live = false}, back, nh;
+                               cont = {.u = 0, .i = 0, .live = false}, back{},
+                               nh{};
         uint32_t b0 = w->blk;
         bool last = (w->report && it) || it >= 8;
 
@@ -739,7 +740,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         return;
     case cc::AstNodeIf: {
         int k = cc::uninitialized_condition_constant(w, x->a);
-        cc::UninitializedState t, e;
+        cc::UninitializedState t{}, e{};
 
         cc::uninitialized_expression(w, x->a, st, false);
         t = *st, e = *st;
@@ -908,10 +909,10 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         return;
     case cc::AstNodeSwitch: {
         cc::UninitializedState *sb = w->brk, *si = w->swin,
-                               brk = {.u = 0, .i = 0, .live = false}, in;
+                               brk = {.u = 0, .i = 0, .live = false}, in{};
         bool sk = w->sw_const, sh = w->sw_hit, def = false;
         I128 sv = w->sw_val;
-        cc::Value cv;
+        cc::Value cv{};
 
         cc::UninitializedState *ssb = w->swbrk;
         std::array<uint32_t, 8> ssl;

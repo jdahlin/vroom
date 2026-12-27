@@ -11,7 +11,7 @@ namespace cc
 static VNOINLINE uint32_t conversion_float_to_integer_fold(
     cc::Context *c, uint32_t n, cc::AstQualifiedType to)
 {
-    cc::Value v;
+    cc::Value v{};
 
     if (!cc::type_is_bitint(c, to) && cc::constant_eval(c, n, &v) &&
         v.kind == cc::CcValueFloat && v.f > -9.3e18 && v.f < 1.8e19) {
@@ -52,7 +52,7 @@ CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
         ((kind == cc::AstCastIntegerToFloat &&
           cc::type_is_bitint(c, AST_NODE(n)->ty)) ||
          (kind == cc::AstCastFloatToInteger && cc::type_is_bitint(c, to)))) {
-        cc::Value v;
+        cc::Value v{};
         if (cc::constant_eval(c, r, &v) && v.kind == cc::CcValueFloat) {
             /* Keep the original cast for constant-expression grammar checks.
 			 * The emitter uses its already rounded floating value. */
@@ -370,7 +370,7 @@ CC_PRIVATE void node_require_scalar(cc::Context *c, uint32_t n,
 CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
 {
     diag::Span
-        r; /* the operand's range, for the diagnostics only (pp_token_end_find is not free) */
+        r{}; /* the operand's range, for the diagnostics only (pp_token_end_find is not free) */
 
     if (!(AST_NODE(n)->flags & cc::AstNodeFlagLvalue)) {
         r = cc::node_range(c, n);

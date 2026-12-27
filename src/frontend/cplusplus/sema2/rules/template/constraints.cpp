@@ -131,8 +131,12 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
                                "constraints nested this deeply");
     Deeper deeper(context.constraint_depth);
     /* [class.access]/1: a member's requires-clause names what the class's
-       members may, wherever its satisfaction is asked */
-    EnteredScope member(context, made->members());
+       members may, wherever its satisfaction is asked; [expr.prim.this]/2:
+       `*this` in it has the function's cv-qualifiers */
+    Optional<Type> object;
+    if (declared.is_called_on_object() && !declared.friend_of_instance())
+        object = Type::of_class(*made).qualified(declared.object_qualifiers());
+    DeclaratorScope member(context, made->members(), object);
     uint32_t errors = context.errors();
     uint32_t diagnosed = context.constraint_failures.on_diagnosed;
     Diagnostics::Question satisfaction(context);

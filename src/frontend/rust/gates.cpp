@@ -99,6 +99,9 @@ static constexpr auto attribute_gates = std::to_array<Gate>({
              "`profiler_builtins` crate which contains the profiler runtime "
              "and will never be stable"},
     {.name = "register_tool", .feature = "register_tool", .what = {}},
+    {.name = "reexport_test_harness_main",
+     .feature = "custom_test_frameworks",
+     .what = "custom test frameworks are an unstable feature"},
     {.name = "rustc_align", .feature = "fn_align", .what = {}},
     {.name = "rustc_align_static", .feature = "static_align", .what = {}},
     {.name = "rustc_intrinsic",
@@ -106,6 +109,12 @@ static constexpr auto attribute_gates = std::to_array<Gate>({
      .what = "the `#[rustc_intrinsic]` attribute is used to declare "
              "intrinsics as function items"},
     {.name = "sanitize", .feature = "sanitize", .what = {}},
+    {.name = "test_case",
+     .feature = "custom_test_frameworks",
+     .what = "custom test frameworks are an unstable feature"},
+    {.name = "test_runner",
+     .feature = "custom_test_frameworks",
+     .what = "custom test frameworks are an unstable feature"},
     {.name = "thread_local",
      .feature = "thread_local",
      .what = "`#[thread_local]` is an experimental feature, and does not "

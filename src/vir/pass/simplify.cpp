@@ -202,9 +202,8 @@ bool uses_count(State *state)
             if (!x)
                 break;
             vir::Insn *in = &f->insns[x];
-            vir::OperandIterator it;
 
-            vir::operand_iterator_init(&it, f, in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, in, false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 use_count_increment(state, *o);
             if (!has_memcmp && in->op == vir::Op::Call && state->host)
@@ -391,9 +390,8 @@ void dead_remove(State *state, bool conversions_only)
                    !vir::pure_where_defined(f, f->insns[q])) {
             continue;
         }
-        vir::OperandIterator it;
 
-        vir::operand_iterator_init(&it, f, &f->insns[q], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[q], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
             uint32_t x = state->resolve(*o);
 
@@ -549,7 +547,7 @@ void slot_strings_compute(const State *state)
                 }
             }
         }
-        vir::operand_iterator_init(&it, f, in, false);
+        it = vir::operand_iterator(f, in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
             uint32_t x = *p, other = 0;
@@ -602,11 +600,10 @@ void slot_strings_compute(const State *state)
     }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &f->insns[i];
-        vir::OperandIterator it = {};
 
         if (in->op == vir::Op::Nop)
             continue;
-        vir::operand_iterator_init(&it, f, in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));)
             if (*p < f->insn_count && derived[state->resolve(*p)] &&

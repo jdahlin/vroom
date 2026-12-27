@@ -1,0 +1,42 @@
+dead-code.rs:19:18: error: field `1` is never read
+   19 | struct Pair(i32, i32, ());
+      |                  ^
+dead-code.rs:22:5: error: field `only_shown` is never read
+   22 |     only_shown: i32,
+      |     ^
+dead-code.rs:28:8: error: struct `Never` is never constructed
+   28 | struct Never;
+      |        ^
+dead-code.rs:35:5: error: variants `OnlyMatched` and `Again` are never constructed
+   35 |     OnlyMatched,
+      |     ^
+dead-code.rs:59:16: error: struct `Hidden` is never constructed
+   59 |     pub struct Hidden;
+      |                ^
+dead-code.rs:7:4: error: function `unused` is never used
+    7 | fn unused() {
+      |    ^
+dead-code.rs:11:4: error: function `also_unused` is never used
+   11 | fn also_unused() {
+      |    ^
+dead-code.rs:61:12: error: function `hidden` is never used
+   61 |     pub fn hidden() {}
+      |            ^
+dead-code.rs:50:7: error: constant `LIMIT` is never used
+   50 | const LIMIT: i32 = 1;
+      |       ^
+dead-code.rs:51:8: error: static `COUNT` is never used
+   51 | static COUNT: i32 = 1;
+      |        ^
+dead-code.rs:52:6: error: type alias `Alias` is never used
+   52 | type Alias = i32;
+      |      ^
+dead-code.rs:40:8: error: method `unused` is never used
+   40 |     fn unused(&self) {}
+      |        ^
+dead-code.rs:42:7: error: trait `Unused` is never used
+   42 | trait Unused {}
+      |       ^
+dead-code.rs:30:8: error: associated items `method` and `make` are never used
+   30 |     fn method(&self) {}
+      |        ^

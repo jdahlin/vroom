@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
+#include <algorithm>
 #include <array>
 #include "common/hash.h"
 #include "port/fd.h"
@@ -10,7 +11,7 @@ namespace pp
 
 static void *header_cache_copy(pp::Context *p, const void *s, size_t n)
 {
-    void *d;
+    void *d = nullptr;
     if (n) {
         d = pp::header_cache_allocate(p, n);
     } else {
@@ -37,14 +38,14 @@ static const char *header_cache_string_share(pp::Context *p, const char *s,
 static const char *header_cache_spelling_blob(pp::Context *p, const char *s,
                                               uint32_t len, uint8_t kind)
 {
-    uint64_t w;
-    uint32_t h;
-    const char *d;
+    uint64_t w = 0;
+    uint32_t h = 0;
+    const char *d = nullptr;
 
     if (kind >= lex::LexTokenLeftSquare && kind < lex::LexTokenKindCount &&
         len <= 4) {
         /* punctuators: one spelling per kind (digraphs aside) */
-        uint32_t x, y, mk = len == 4 ? ~0u : (1u << (8 * len)) - 1;
+        uint32_t x = 0, y = 0, mk = len == 4 ? ~0u : (1u << (8 * len)) - 1;
 
         d = p->punctuator_blobs[kind];
         memcpy(&x, s, 4); /* (readable past the end) */
@@ -92,7 +93,7 @@ static void header_cache_tokens_collect(pp::Context *p,
         static_cast<pp::HeaderCacheCounterRun *>(pp::header_cache_allocate(
             p, (nc ? nc : 1) * sizeof(pp::HeaderCacheCounterRun)));
     uint32_t ci = level->counter_positions_at_start;
-    pp::HeaderCacheToken *tk;
+    pp::HeaderCacheToken *tk = nullptr;
     common::vector<pp::Ptok, common::RegionAllocator> escaped(
         common::RegionAllocator{&p->temporary_region});
     const char *sb = pp::shared_base();
@@ -102,7 +103,7 @@ static void header_cache_tokens_collect(pp::Context *p,
     tk = static_cast<pp::HeaderCacheToken *>(common::region_alloc(
         &p->temporary_region, (own ? own : 1) * sizeof(pp::HeaderCacheToken)));
     for (uint32_t i = level->segments_at_start; i <= r->segment_count; i++) {
-        size_t to;
+        size_t to = 0;
         if (i < r->segment_count) {
             to = r->segments[i].start;
         } else {
@@ -169,7 +170,7 @@ static void header_cache_tokens_collect(pp::Context *p,
     }
     {
         /* outermost brace pairs with no child spliced in (pp_lazy_body_skip) */
-        uint32_t nb = 0, depth = 0, open = 0, si = 0, *br;
+        uint32_t nb = 0, depth = 0, open = 0, si = 0, *br = nullptr;
 
         for (size_t k = 0; k < w; k++)
             nb += tk[k].kind == lex::LexTokenLeftBrace;
@@ -224,12 +225,13 @@ static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
            on = PP_ROUND_UP_16(e->once_mark_count *
                                sizeof(pp::HeaderCacheOnceMark)) +
                 PP_ROUND_UP_16(e->once_addition_count * 8);
-    size_t fe = PP_ROUND_UP_16(e->file_count * sizeof(pp::HeaderCacheFile)), tx,
+    size_t fe = PP_ROUND_UP_16(e->file_count * sizeof(pp::HeaderCacheFile)),
+           tx = 0,
            sg = PP_ROUND_UP_16(e->segment_count *
                                sizeof(pp::HeaderCacheSegment)) +
                 PP_ROUND_UP_16(e->counter_run_count *
                                sizeof(pp::HeaderCacheCounterRun));
-    int pub;
+    int pub = 0;
 
     for (uint32_t i = 0; i < e->file_count; i++)
         fe += PP_ROUND_UP_16(e->files[i].namelen + 1) +
@@ -272,9 +274,9 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
     pp::Recording *r = &p->recording;
     auto *e = static_cast<pp::HeaderCacheEntry *>(
         pp::header_cache_allocate(p, sizeof(pp::HeaderCacheEntry)));
-    uint32_t nrg = 0, nru = 0, nrv = 0, ndl = 0, *ru;
-    pp::HeaderCacheRead *rg, *rv, *dl;
-    pp::HeaderCacheFile *fe;
+    uint32_t nrg = 0, nru = 0, nrv = 0, ndl = 0, *ru = nullptr;
+    pp::HeaderCacheRead *rg = nullptr, *rv = nullptr, *dl = nullptr;
+    pp::HeaderCacheFile *fe = nullptr;
 
     memset(e, 0, sizeof(*e));
     for (uint32_t i = level->touches_at_start; i < r->touch_count; i++) {
@@ -449,7 +451,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
                  nc = r->counter_position_count -
                       level->counter_positions_at_start;
         size_t own = end - level->text_at_start;
-        char *t;
+        char *t = nullptr;
         auto *sg =
             static_cast<pp::HeaderCacheSegment *>(pp::header_cache_allocate(
                 p, (ns ? ns : 1) * sizeof(pp::HeaderCacheSegment)));
@@ -465,7 +467,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
             common::region_alloc(&p->temporary_region, own + 1));
         for (uint32_t i = level->segments_at_start; i <= r->segment_count;
              i++) {
-            size_t to;
+            size_t to = 0;
             if (i < r->segment_count) {
                 to = r->segments[i].start;
             } else {
@@ -517,11 +519,11 @@ VPRIV void header_cache_region_end(pp::Context *p)
 {
     pp::Recording *r = &p->recording;
     pp::HeaderCacheLevel *level = &r->levels[r->level_count - 1],
-                         *header_cache_level;
+                         *header_cache_level = nullptr;
     pp::HeaderCacheKey *k = level->key;
     pp::HeaderCacheEntry *e = nullptr;
     bool linked = false;
-    size_t sz;
+    size_t sz = 0;
 
     if (r->level_count - 1 < r->uncacheable_levels ||
         p->diagnostics.error_count != level->errors_at_start ||
@@ -562,7 +564,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
             r->uncacheable_levels = r->level_count;
         } else {
             p->entry_bytes = 0;
-            size_t selected;
+            size_t selected = 0;
             if (p->output_mode == 2) {
                 selected = r->token_count;
             } else {
@@ -598,7 +600,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
         }
     }
     if (r->level_count == 1 && p->top_region_recording) {
-        const void *selected_2;
+        const void *selected_2 = nullptr;
         if (linked) {
             selected_2 = e;
         } else {
@@ -608,8 +610,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
         p->top_region_recording = 0;
     }
     r->level_count--;
-    if (r->uncacheable_levels > r->level_count)
-        r->uncacheable_levels = r->level_count;
+    r->uncacheable_levels = std::min(r->uncacheable_levels, r->level_count);
     if (!r->level_count) {
         r->on = 0;
         return;

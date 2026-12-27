@@ -310,7 +310,7 @@ static uint32_t complex_divide_constant(cc::Context *c, cc::AstQualifiedType ct,
     int be = 0;
 
     for (int i = 0; i < 4; i++) {
-        cc::Value v;
+        cc::Value v{};
 
         if (!cc::eval(c, args[i], &v) || v.kind != cc::CcValueFloat)
             return 0;
@@ -463,7 +463,7 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     int constants = 0;
 
     for (int i = 0; i < 4; i++) {
-        cc::Value v;
+        cc::Value v{};
 
         if (!cc::eval(c, args[i], &v) || v.kind != cc::CcValueFloat)
             break;

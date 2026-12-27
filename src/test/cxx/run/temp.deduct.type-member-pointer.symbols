@@ -1,0 +1,5 @@
+_Z4connIFviEEiPK1OMS1_T_PS0_ weak comdat
+_ZN1O3sigEi weak comdat
+_ZN4Base7connectIM1OFviEZ4mainE3$_0EEiPKN2FPIT_E6ObjectES6_OT0_ local
+_ZN4Base8connect2IM1OFviES3_EEiPKN2FPIT_E6ObjectES5_T0_ weak comdat
+main global

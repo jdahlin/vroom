@@ -44,6 +44,9 @@ int label_define_symbol(as::Context *a,
 /* DWARF version of the line table (clang -c's -dwarf-version=N): 0 is the target's default,
  * 4 for COFF (MinGW) and 5 otherwise; a .file 0 makes it 5 as in MC */
 void dwarf_version_set(as::Context *a, int version);
+/* --noexecstack: an ELF object says that it needs no executable stack
+   (.note.GNU-stack) */
+void no_executable_stack_set(as::Context *a, bool on);
 /* -g as clang -c of a .s: the line table knows the compilation directory (cc1as's
  * -fdebug-compilation-dir with -debug-info-kind), and a source without .file N gets MC's debug
  * information for assembler sources (a row per instruction, a compile unit with a DW_TAG_label per

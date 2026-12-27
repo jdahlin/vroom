@@ -51,6 +51,7 @@ VPRIV const char *library_find(ld::Context *ctx, const char *name)
 VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
 {
     bool whole = false;
+    const char *single = nullptr; /* the option last given a second dash */
     ctx->options.max_page_size =
         0; /* (default by machine once the inputs are read: arm64 64 KB, x86-64 4 KB, as lld) */
     ctx->options.relax = true;
@@ -87,6 +88,24 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         }
         if (LD_ARGUMENT_IS("-Bsymbolic") || LD_ARGUMENT_IS("--Bsymbolic")) {
             ctx->options.bsymbolic = true;
+            ctx->options.bsymbolic_functions = false;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("-Bsymbolic-functions") ||
+            LD_ARGUMENT_IS("--Bsymbolic-functions")) {
+            ctx->options.bsymbolic = false;
+            ctx->options.bsymbolic_functions = true;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("-Bno-symbolic") ||
+            LD_ARGUMENT_IS("--Bno-symbolic")) {
+            ctx->options.bsymbolic = false;
+            ctx->options.bsymbolic_functions = false;
+            continue;
+        }
+        if (LD_ARGUMENT_IS("--noinhibit-exec") ||
+            LD_ARGUMENT_IS("-noinhibit-exec")) {
+            ctx->options.noinhibit_exec = true;
             continue;
         }
         if (LD_ARGUMENT_IS("--whole-archive") ||
@@ -133,6 +152,13 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         }
         if (LD_ARGUMENT_IS("-S") || LD_ARGUMENT_IS("--strip-debug")) {
             ctx->options.strip_debug = true;
+            continue;
+        }
+        /* (the debug sections and the local symbols go; the globals' .symtab stays,
+           which lld drops too: TODO.md T-vlink-strip-all) */
+        if (LD_ARGUMENT_IS("-s") || LD_ARGUMENT_IS("--strip-all")) {
+            ctx->options.strip_debug = true;
+            ctx->options.discard_all = true;
             continue;
         }
         if (LD_ARGUMENT_IS("-n") || LD_ARGUMENT_IS("--nmagic")) {
@@ -340,6 +366,11 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.entry = a + 2;
             continue;
         }
+        /* (where a shared input's own dependencies would be searched for:
+           they are not read, as in lld, which ignores the option) */
+        if (LD_ARGUMENT_VALUE("-rpath-link") ||
+            LD_ARGUMENT_VALUE("--rpath-link"))
+            continue;
         if ((v = LD_ARGUMENT_VALUE("-rpath")) ||
             (v = LD_ARGUMENT_VALUE("--rpath"))) {
             if (ctx->options.rpath) {
@@ -428,6 +459,20 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ld::warning_report(ctx, "ignoring -z %s", v);
             continue;
         }
+        /* (a long option is one after a single dash too, as lld's: but for
+           -oFILE) */
+        if (a[1] != '-' && a[1] != 'o' && a[2]) {
+            const size_t length = strlen(a) + 1;
+            auto *twice = static_cast<char *>(ld::region_alloc(length + 1));
+
+            twice[0] = '-';
+            memcpy(twice + 1, a, length);
+            argv[i--] = twice;
+            single = a;
+            continue;
+        }
+        if (single && !strcmp(a + 1, single))
+            a = single;
         ld::usage_error_report(ctx, a);
     }
     if (!ctx->options.output_path)

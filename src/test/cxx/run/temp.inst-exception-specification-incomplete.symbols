@@ -1,0 +1,15 @@
+_ZN1AC2Ev weak comdat
+_ZN1AD2Ev weak comdat
+_ZN4HashIi1AE3badEv weak comdat
+_ZN4HashIi1AE5clearEv weak comdat
+_ZN4HashIi1AEC2Ev weak comdat
+_ZN4HashIi1AED2Ev weak comdat
+_ZN4NodeIi1AED2Ev weak comdat
+_ZN4SpanI4NodeIi1AEE3thrEv weak comdat
+_ZN4SpanI4NodeIi1AEE4freeEv weak comdat
+_ZN4SpanI4NodeIi1AEEC2Ev weak comdat
+_ZZ4mainEN3$_08__invokeEv local
+_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_0cvPFvvEEv local
+__clang_call_terminate weak comdat hidden
+main global

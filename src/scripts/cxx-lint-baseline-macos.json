@@ -62,11 +62,6 @@
  "custom-module-namespace-type": {
   "src/include/host-elf/elf.h": 6
  },
- "custom-no-conditional-operator": {
-  "src/bin/vtest/macho-run.cpp": 3,
-  "src/common/digest-blake3.cpp": 11,
-  "src/port/darwin/pmc.cpp": 1
- },
  "google-build-using-namespace": {
   "src/test/cxx/sema2-model-test.cpp": 2
  },

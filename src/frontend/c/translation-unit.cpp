@@ -544,6 +544,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         }
         if (cc::token_is_keyword(c, cc::KW___extension__)) {
             cc::next(c);
+            c->in_extension = 1;
             continue;
         }
         if (cc::token_at_asm(c)) {
@@ -551,6 +552,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
             continue;
         }
         cc::declaration_parse(c, nullptr, true);
+        c->in_extension = 0;
         c->ndops = 0;
     }
     CC_RECOVERY_POP(c, &r);

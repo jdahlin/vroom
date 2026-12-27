@@ -59,7 +59,7 @@ VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
 {
     const cc::Node *x = N(n);
     unsigned budget = 16;
-    cc::Value cv;
+    cc::Value cv{};
 
     if (x->op == cc::AstNodeNumber) {
         *value = c->ipool[x->a];

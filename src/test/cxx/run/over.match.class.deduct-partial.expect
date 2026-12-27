@@ -1,0 +1,7 @@
+vtest-expect exit=0
+01 31 11 31 31 02
+2 const char *Fn<double, int, char>::name() [R = double, A = <int, char>]
+const char *Arr<int, 3, 4>::name() [T = int, N = <3, 4>]
+12
+const char *Bind<double (*)(int, char), int, int>::name() [F = double (*)(int, char), A = <int, int>]
+3 4

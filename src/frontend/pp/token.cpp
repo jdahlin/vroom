@@ -26,7 +26,7 @@ static inline void token_eof_make(pp::Ptok *t)
 
 VPRIV size_t splice_length(const char *s, size_t i, size_t n)
 {
-    size_t j;
+    size_t j = 0;
 
     if (s[i] != '\\')
         return 0;
@@ -43,7 +43,7 @@ VPRIV size_t splice_length(const char *s, size_t i, size_t n)
 
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
 {
-    size_t n = 0, l;
+    size_t n = 0, l = 0;
 
     if (!(t->flags & lex::LexTokenFlagSpliced)) {
         *len = t->len;
@@ -69,7 +69,7 @@ const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
 /* clean spelling appended to dst; returns the new end */
 VPRIV char *token_spell_to(char *dst, const pp::Ptok *t)
 {
-    size_t n;
+    size_t n = 0;
     const char *s = pp::token_spell(t, dst, &n);
 
     if (s != dst)
@@ -167,7 +167,7 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
             } else if (c->type == pp::PpContextLexed) {
                 const lex::Token *v = &c->lexed_tokens[c->index++];
 
-                uint32_t selected;
+                uint32_t selected = 0;
                 if (c->location_per_token) {
                     selected = c->location + v->off;
                 } else {
@@ -291,7 +291,7 @@ static bool next_is_left_paren(const pp::Context *p)
         const pp::PpContext *c = &p->contexts[d];
 
         if (c->index < c->count) {
-            int selected;
+            int selected = 0;
             if (c->type == pp::PpContextTokens) {
                 selected = static_cast<int>(c->tokens[c->index].kind);
             } else if (c->type == pp::PpContextServed) {
@@ -312,7 +312,7 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
                                               pp::MacroEntry e)
 {
     for (;;) {
-        const pp::Macro *m;
+        const pp::Macro *m = nullptr;
 
         if (e.disabled()) {
             t->flags |= pp::PpTokenFlagNoExpand;

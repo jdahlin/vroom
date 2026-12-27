@@ -40,8 +40,7 @@ inline bool motion_value(const vir::Editor &ed, uint32_t v, vir::Insn *value)
          ~static_cast<uint32_t>(vir::VirEffectF | vir::VirEffectUf)) !=
         vir::VirEffectP)
         return false;
-    vir::OperandIterator it = {};
-    vir::operand_iterator_init(&it, ed.f, value, false);
+    vir::OperandIterator it = vir::operand_iterator(ed.f, value, false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         if (o != &value->a && o != &value->b && o != &value->c)
             return false;

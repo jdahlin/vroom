@@ -106,7 +106,7 @@ NodeIndex Parser::postfix_expression()
             return expected("'(' after typeid", "expr.typeid");
         /* typeid ( type-id ) when the operand can be one
            ([dcl.ambig.res]/2) */
-        if (!parenthesized_type_id(false)) {
+        if (!parenthesized_type_id(false, true)) {
             if (failed())
                 return 0;
             add_token();

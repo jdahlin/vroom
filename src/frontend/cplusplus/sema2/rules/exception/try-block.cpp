@@ -216,6 +216,10 @@ Analysed<StatementRules::Caught> StatementRules::caught(Location at, Type type,
                                       object.unqualified());
     }
     Caught made{.type = context.unqualified(object), .variable = none_value};
+    /* (of a member class of the current instantiation, a pattern's: decided
+       again, reference and all) */
+    if (type.is_instantiation_dependent())
+        made.type = type;
     /* (an unnamed object of class type is copied and destroyed too) */
     if (!name && (!c || reference))
         return made;

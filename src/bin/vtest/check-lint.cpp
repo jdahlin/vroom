@@ -11,7 +11,8 @@
  * check and file.  Fails when a count is above src/scripts/cxx-lint-baseline.json (on macOS also
  * cxx-lint-baseline-macos.json): new code meets the
  * style, old code is a ratchet.  A count below it is reported so that --bless lowers it in the
- * same commit as the fix.  --report prints the totals per check, largest first.
+ * same commit as the fix.  --bless never raises a file's count (a moved file brings its own), and
+ * keeps the rows of files it did not look at.  src/test, src/headers and src/runtime are not looked at.  --report prints the totals per check, largest first.
  */
 #include <algorithm>
 #include <string_view>
@@ -214,6 +215,48 @@ char *quoted(const char *s)
     return vtest_suite::text_format("'%s'", s);
 }
 
+bool file_exists(const char *root, const char *relative)
+{
+    char *path = vtest_suite::text_format("%s/%s", root, relative);
+    const bool exists = access(path, F_OK) == 0;
+    free(path);
+    return exists;
+}
+
+/* the findings of check in files that are gone: what a moved file may bring to its new name */
+int moved_findings(const char *root, const common::vector<Entry> &base,
+                   const char *check)
+{
+    int n = 0;
+    for (const Entry &e : base)
+        if (!strcmp(e.check, check) && !file_exists(root, e.path))
+            n += e.n;
+    return n;
+}
+
+/* whether this run counted all of the file's findings: a .cpp file that was compiled, a header
+   when the whole tree was (some of its findings may need a file that was not named) */
+bool is_measured(const char *root, const char *relative,
+                 const common::vector<char *> &files, bool whole_tree)
+{
+    if (!ends_with(relative, ".cpp"))
+        return whole_tree;
+    char *path = vtest_suite::text_format("%s/%s", root, relative);
+    bool found = false;
+    for (const char *file : files)
+        found = found || !strcmp(file, path);
+    free(path);
+    return found;
+}
+
+/* what the style does not hold for: test inputs, and the headers and runtime of compiled programs */
+bool is_outside_style(const char *relative)
+{
+    return starts_with(relative, "src/test/") ||
+           starts_with(relative, "src/headers/") ||
+           starts_with(relative, "src/runtime/");
+}
+
 constexpr const char *run_failed = "cxx-lint: run-clang-tidy failed";
 
 /* run-clang-tidy's name of the one file PATH: it takes regular expressions, and v++.cpp is none */
@@ -342,7 +385,8 @@ int run_lint(Context &c)
         if (absolute)
             paths.push_back(absolute);
     }
-    if (paths.empty())
+    const bool whole_tree = paths.empty();
+    if (whole_tree)
         paths.push_back(src);
     char *database_path =
         vtest_suite::text_format("%s/compile_commands.json", build);
@@ -357,7 +401,9 @@ int run_lint(Context &c)
     common::vector<char *> all, files;
     database_files(database, &all);
     for (int i = 0; i < std::ssize(all); i++)
-        if (ends_with(all[i], ".cpp") && path_wanted(all[i], paths))
+        if (ends_with(all[i], ".cpp") && path_wanted(all[i], paths) &&
+            !(starts_with(all[i], root) &&
+              is_outside_style(all[i] + strlen(root) + 1)))
             files.push_back(all[i]);
     common::vector<Entry> counts;
     if (!files.empty()) {
@@ -438,6 +484,8 @@ int run_lint(Context &c)
                 real[src_length] != '/')
                 continue; /* a system or generated header */
             const char *relative = real + strlen(root) + 1;
+            if (is_outside_style(relative))
+                continue;
             for (char *rest2 = checks, *check = nullptr;
                  (check = strsep(&rest2, ","));)
                 seen.push_back(vtest_suite::text_format("%s\t%s\t%s", check,
@@ -539,14 +587,36 @@ int run_lint(Context &c)
     const char *own_name = baseline_name;
 #endif
     if (c.bless) {
-        common::vector<Entry> out;
-        if (c.checks) {
-            for (int i = 0; i < std::ssize(base); i++)
-                if (!wanted_check(c.checks, base[i].check))
-                    out.push_back(base[i]);
+        /* counts are sorted by check */
+        bool raised = false;
+        int moved = 0;
+        for (int i = 0; i < std::ssize(counts); i++) {
+            const Entry &now = counts[i];
+            if (i == 0 || strcmp(counts[i - 1].check, now.check))
+                moved = moved_findings(root, base, now.check);
+            const int more = now.n - count_of(base, now.check, now.path);
+            if (more <= 0)
+                continue;
+            if (more <= moved) {
+                moved -= more;
+                continue;
+            }
+            c.print("%s: %s: %d (baseline %d): fix it, --bless only lowers",
+                    now.path, now.check, now.n, now.n - more);
+            raised = true;
         }
-        for (int i = 0; i < std::ssize(counts); i++)
-            out.push_back(counts[i]);
+        if (raised)
+            return 1;
+        /* a row this run did not measure stays, unless its file is gone */
+        common::vector<Entry> out;
+        for (const Entry &e : base)
+            if (!wanted_check(c.checks, e.check) ||
+                (file_exists(root, e.path) &&
+                 !is_measured(root, e.path, files, whole_tree)))
+                out.push_back(e);
+        for (const Entry &e : counts)
+            if (count_of(out, e.check, e.path) == 0)
+                out.push_back(e);
         baseline_save(c, own_name, out);
         c.print("cxx-lint: %s/%s written, %d counts", root, own_name,
                 static_cast<int>(out.size()));

@@ -1,0 +1,5 @@
+_ZN5RangeIiE8AccessorC2EPKNS0_8Iterator4DataE weak comdat
+_ZN5RangeIiE8IteratorC2Ei weak comdat
+_ZNK5RangeIiE8Accessor4readEv weak comdat
+_ZNK5RangeIiE8IteratordeEv weak comdat
+main global

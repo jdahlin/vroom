@@ -1,3 +1,6 @@
 macro-groups.rs:13:19: error: no rules of `one_plus!` expected the token `a macro's fragment`
    13 |     let _ = give!(1);
       |                   ^
+macro-groups.rs:14:19: error: no rules of `literal!` expected the token `a macro's fragment`
+   14 |     let _ = give!(1 + 2);
+      |                   ^

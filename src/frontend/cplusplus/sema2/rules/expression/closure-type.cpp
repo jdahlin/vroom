@@ -248,6 +248,18 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
             return kept.failure();
         return new (context) LambdaNode(at, made_class);
     }
+    /* (a generic one's operator() is a pattern still: its exception
+       specification is part of the conversion function template's name) */
+    if (generic) {
+        Function made = *call->as_template()->pattern()->as_function();
+        Diagnostics::Reported reported(context);
+        if (made.parameters().exception_state() ==
+            ExceptionState::Uninstantiated)
+            if (Checked kept = templates.instantiate_exception(
+                    substitution, made, *generic->pattern()->as_function());
+                !kept)
+                return kept.failure();
+    }
     ClassCompletion(context).complete(made_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;

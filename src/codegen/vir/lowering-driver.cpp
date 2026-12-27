@@ -174,7 +174,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
         }
     for (uint32_t i = first; i < last; i++) {
         vir::Insn x = f->insns[i];
-        vir::OperandIterator it;
+        vir::OperandIterator it{};
         uint32_t *p = nullptr, n = 0;
         uint8_t res = vir::VirRegisterNone;
         bool result = x.type != vir::Type::Void && x.type != vir::Type::Multi;
@@ -213,7 +213,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
                     i << 2 | std::to_underlying(vir::ObservePoint::After);
             d->mark_depth++;
         }
-        vir::operand_iterator_init(&it, f, &x, false);
+        it = vir::operand_iterator(f, &x, false);
         if (t->skip_multi_operands) {
             while ((p = vir::operand_iterator_next(&it))) {
                 if (f->insns[*p].type == vir::Type::Multi)
@@ -304,10 +304,9 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
     for (uint32_t p = before; p < n; p++) {
         const vir::Block &k = f->blocks[d->order[p]];
         vir::Insn t = f->insns[k.first + k.insn_count - 1];
-        vir::OperandIterator it{};
         uint32_t *x = nullptr;
 
-        vir::operand_iterator_init(&it, f, &t, true);
+        vir::OperandIterator it = vir::operand_iterator(f, &t, true);
         while ((x = vir::operand_iterator_next(&it)))
             if (!vir::block_dominates(f, save, d->chase[*x]) &&
                 !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
@@ -409,7 +408,6 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
             for (uint32_t i = block.first; i < block.first + block.insn_count;
                  i++) {
                 vir::Insn x = f->insns[i];
-                vir::OperandIterator it;
                 uint32_t *p = nullptr;
 
                 /* (inline assembly reaches the frame through its operands alone, seen below) */
@@ -445,8 +443,8 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                         write_contents(slots_of(x.a), held);
                     }
                 }
-                vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f),
-                                           &x, false);
+                vir::OperandIterator it = vir::operand_iterator(
+                    const_cast<vir::Function *>(f), &x, false);
                 while ((p = vir::operand_iterator_next(&it))) {
                     if (!in_frame(*p))
                         continue;

@@ -174,6 +174,12 @@ Place Unit::place_of(Location at)
 
 std::string_view Unit::text_at(const Token &token) const
 {
+    if (token.written)
+        return written(token.written);
+    if (token.kind == TokenKind::Identifier && !token.is_raw)
+        return written(token.name);
+    if (token.kind >= TokenKind::LeftParenthesis)
+        return token_spelling(token.kind);
     const SourceText &source = *place_of_source(token.at);
     return {source.text + (token.at.at - source.base), token.length};
 }
@@ -184,6 +190,13 @@ Trait *Unit::lang_trait(Name name) const
         if (item.name == name && item.trait)
             return item.trait;
     return nullptr;
+}
+
+uint32_t Unit::site(uint32_t expansion) const
+{
+    while (expansion && expansions[expansion].is_transparent)
+        expansion = expansions[expansion].call.expansion;
+    return expansion;
 }
 
 uint32_t Unit::edition_at(Location at, const Module &in) const
@@ -231,12 +244,29 @@ static void show_line(int fd, const Place &place)
     dprintf(fd, "^\n");
 }
 
+bool Unit::is_first(Location at, const char *code)
+{
+    for (const Reported &r : reported)
+        if (r.at.at == at.at && r.at.expansion == at.expansion &&
+            !strcmp(r.code, code))
+            return false;
+    reported.push_back({.at = at, .code = code});
+    return true;
+}
+
 void Unit::report(Location at, const char *code, const char *format,
                   va_list arguments)
 {
-    constexpr uint32_t most_errors = 50;
+    constexpr uint32_t most_errors = 1000;
+    std::array<char, 1024> message{};
     if (quiet) {
         hushed++;
+        if (first_hushed && !*first_hushed) {
+            vsnprintf(message.data(), message.size(), format, arguments);
+            const char *kept =
+                pool.text(message.data(), strlen(message.data()), "", 0, "");
+            *first_hushed = intern(kept);
+        }
         return;
     }
     if (errors++ >= most_errors)
@@ -246,15 +276,9 @@ void Unit::report(Location at, const char *code, const char *format,
         at = expansions[at.expansion].call;
     /* (a path is resolved more than once, a generic function checked for each
        set of arguments) */
-    if (code)
-        for (const Reported &r : reported)
-            if (r.at.at == at.at && r.at.expansion == at.expansion &&
-                !strcmp(r.code, code))
-                return;
-    if (code)
-        reported.push_back({.at = at, .code = code});
-    std::array<char, 1024> message{};
     vsnprintf(message.data(), message.size(), format, arguments);
+    if (code && !is_first(at, code))
+        return;
     Place place = place_of(at);
     dprintf(errfd, "%s:%u:%u: error: %s", place.source->path, place.line,
             place.column, message.data());
@@ -273,6 +297,16 @@ void Unit::report(Location at, const char *code, const char *format,
         dprintf(errfd, " that this one led to");
     dprintf(errfd, "\n");
     show_line(errfd, call);
+}
+
+void Unit::warn(Location at, std::string_view message)
+{
+    if (quiet)
+        return;
+    const Place place = place_of(outermost_call(at));
+    dprintf(errfd, "%s:%u:%u: warning: %.*s\n", place.source->path, place.line,
+            place.column, static_cast<int>(message.size()), message.data());
+    show_line(errfd, place);
 }
 
 std::string_view Unit::string_of(const Token &t)

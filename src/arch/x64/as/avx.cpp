@@ -85,7 +85,7 @@ static bool x64_vex_widths(const char *mn, const as::XOp *rm,
 VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
-    int sz = 0, cc;
+    int sz = 0, cc = 0;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- AVX/AVX2 (VEX): [imm,] src2/mem, src1, dst; L from the destination's width ---- */
@@ -1313,7 +1313,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              .imm = 1,
              .d = 6},
         };
-        as::XOp *dst;
+        as::XOp *dst = nullptr;
         if (nops) {
             dst = &o[nops - 1];
         } else {
@@ -1330,14 +1330,13 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {
                 as::XOp *rm = &o[vx[i].imm],
                         *src1 = vx[i].form == 0 ? &o[vx[i].imm + 1] : nullptr;
-                uint8_t selected;
+                uint8_t selected = 0;
                 if (vx[i].map == 2) {
                     selected = 0x38;
                 } else {
                     selected = 0x3a;
                 }
-                uint8_t ops[3] = {0x0f, static_cast<uint8_t>(selected),
-                                  vx[i].op};
+                uint8_t ops[3] = {0x0f, selected, vx[i].op};
                 uint8_t ops1[2] = {0x0f, vx[i].op};
                 int64_t c = 0;
                 as::XForm f = F(.w = vx[i].w == 1, .opsz16 = vx[i].pp == 1,
@@ -1387,15 +1386,16 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         if (!strcmp(mn, "vpmovmskb") && nops == 2 && o[0].kind == as::XkReg &&
             o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
             dst->cls == as::XrGpr && dst->size == 4)
-            return as::x64_emit_form(a, F(.opsz16 = 1, .op = OPB("\x0f\xd7"),
+            return as::x64_emit_form(a, F(.opsz16 = 1,
+                                          .op = common::text_bytes("\x0f\xd7"),
                                           .nop = 2, .reg = dst->reg, .rm = o,
                                           .vex = 1, .vl = o[0].size == 32));
         if (!strcmp(mn, "vmovmskps") && nops == 2 && o[0].kind == as::XkReg &&
             o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
             dst->cls == as::XrGpr && dst->size == 4)
-            return as::x64_emit_form(a, F(.op = OPB("\x0f\x50"), .nop = 2,
-                                          .reg = dst->reg, .rm = o, .vex = 1,
-                                          .vl = o[0].size == 32));
+            return as::x64_emit_form(a, F(.op = common::text_bytes("\x0f\x50"),
+                                          .nop = 2, .reg = dst->reg, .rm = o,
+                                          .vex = 1, .vl = o[0].size == 32));
         /* vcvttpd2dq/vcvtpd2dq/vcvtpd2ps to %xmm: L from the source, which in
          * memory needs an x or y behind the name */
         const std::string_view narrowing = mn;
@@ -1441,7 +1441,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                           !strcmp(mn, "vmovaps") || !strcmp(mn, "vmovups") ||
                           !strcmp(mn, "vmovapd") || !strcmp(mn, "vmovupd"))) {
             bool dq = mn[5] == 'q', al = dq ? mn[6] == 'a' : mn[4] == 'a';
-            int pp;
+            int pp = 0;
             if (dq) {
                 if (al) {
                     pp = 1;
@@ -1455,7 +1455,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             bool store = o[1].kind != as::XkReg;
             as::XOp *r = store ? &o[0] : &o[1], *m = store ? &o[1] : &o[0];
-            uint8_t selected_2;
+            uint8_t selected_2 = 0;
             if (dq) {
                 if (store) {
                     selected_2 = 0x7f;
@@ -1473,14 +1473,14 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_2 = 0x10;
             }
-            uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_2)};
+            uint8_t ops[2] = {0x0f, selected_2};
 
             if (!x64_is_vector(r) || !x64_vector_or_memory(m, r->size))
                 return as::x64_operands_refused(a);
             /* MC: a register move whose source needs VEX.B takes the store form (2-byte VEX) */
             if (!store && m->kind == as::XkReg && (m->reg & 8) &&
                 !(r->reg & 8)) {
-                uint8_t selected_3;
+                uint8_t selected_3 = 0;
                 if (dq) {
                     selected_3 = 0x7f;
                 } else if (al) {
@@ -1488,7 +1488,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected_3 = 0x11;
                 }
-                ops[1] = static_cast<uint8_t>(selected_3);
+                ops[1] = selected_3;
                 return as::x64_emit_form(
                     a, F(.opsz16 = pp == 1, .rep = pp == 2 ? 0xf3 : 0,
                          .op = ops, .nop = 2, .reg = m->reg, .rm = r, .vex = 1,
@@ -1503,13 +1503,13 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             bool q = mn[4] == 'q';
             bool tox = o[1].kind == as::XkReg && o[1].cls == as::XrXmm;
             as::XOp *x = tox ? &o[1] : &o[0], *g = tox ? &o[0] : &o[1];
-            uint8_t selected_4;
+            uint8_t selected_4 = 0;
             if (tox) {
                 selected_4 = 0x6e;
             } else {
                 selected_4 = 0x7e;
             }
-            uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_4)};
+            uint8_t ops[2] = {0x0f, selected_4};
 
             if (g->kind == as::XkExpr)
                 g->kind = as::XkMem;
@@ -1554,13 +1554,13 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         /* vextracti128/vextractf128 $i, ymm, xmm/m: 66 0f3a 39/19 (reg = the ymm) */
         if (nops == 3 && o[0].kind == as::XkImm &&
             (!strcmp(mn, "vextracti128") || !strcmp(mn, "vextractf128"))) {
-            uint8_t selected_5;
+            uint8_t selected_5 = 0;
             if (mn[8] == 'i') {
                 selected_5 = 0x39;
             } else {
                 selected_5 = 0x19;
             }
-            uint8_t ops[3] = {0x0f, 0x3a, static_cast<uint8_t>(selected_5)};
+            uint8_t ops[3] = {0x0f, 0x3a, selected_5};
             int64_t c = 0;
             as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
                             .rm = &o[2], .isz = 1, .vex = 1, .vl = 1);
@@ -1578,7 +1578,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             !mn[7] && mn[6] != 'w') {
             bool ins = mn[2] == 'i';
             char k = mn[6];
-            uint8_t selected_6;
+            uint8_t selected_6 = 0;
             if (ins) {
                 if (k == 'b') {
                     selected_6 = 0x20;
@@ -1590,7 +1590,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_6 = 0x16;
             }
-            uint8_t ops[3] = {0x0f, 0x3a, static_cast<uint8_t>(selected_6)};
+            uint8_t ops[3] = {0x0f, 0x3a, selected_6};
             int64_t c = 0;
             as::XForm f = F(.w = k == 'q', .opsz16 = 1, .op = ops, .nop = 3,
                             .isz = 1, .vex = 1);
@@ -1628,7 +1628,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         /* vcvtps2ph $imm, xmm/ymm, xmm/m: 66 0f3a 1d /r ib (reg = the source) */
         if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XkImm &&
             o[1].kind == as::XkReg && o[1].cls == as::XrXmm) {
-            int64_t value;
+            int64_t value = 0;
             uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
             as::XForm f =
                 F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
@@ -4103,7 +4103,7 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     if (n != count)
         return false;
     if (immediate) {
-        int64_t value;
+        int64_t value = 0;
 
         if (o->kind != as::XkImm || !as::isconst(a, &o->v, &value))
             return false;

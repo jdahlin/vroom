@@ -1,0 +1,7 @@
+_ZL4madei local
+_ZN4BothC2Ev weak comdat
+_ZN5FirstC2Ev weak comdat
+_ZN6LongerC2Ev weak comdat
+_ZN6SecondC2Ev weak comdat
+_ZN7WrapperI6SecondEC2Ev weak comdat
+main global

@@ -1,0 +1,4 @@
+cxx-pragma-message-werror.cpp:4:9: warning: a note to the reader [-W#pragma-messages]
+    4 | #pragma message("a note to the reader")
+      |         ^
+1 warning generated.

@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "port/fd.h"
@@ -32,7 +33,7 @@ static void header_cache_serve_push(pp::Context *p,
 VPRIV bool header_cache_serve_child(pp::Context *p, pp::PpContext *c)
 {
     const pp::HeaderCacheEntry *e = c->entry;
-    const pp::HeaderCacheSegment *g;
+    const pp::HeaderCacheSegment *g = nullptr;
 
     if (c->next_segment >= e->segment_count ||
         e->segments[c->next_segment].at != c->index)
@@ -97,8 +98,8 @@ VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
 int lazy_body_skip(pp::Context *p, const pp::Ptok *lb, pp::Lazy *z)
 {
     pp::PpContext *c = &p->contexts[p->context_depth - 1];
-    const pp::HeaderCacheEntry *e;
-    uint32_t k, lo, hi;
+    const pp::HeaderCacheEntry *e = nullptr;
+    uint32_t k = 0, lo = 0, hi = 0;
 
     if (c->type != pp::PpContextServed || !c->index ||
         lb->kind != lex::LexTokenLeftBrace || p->owed_spacing ||
@@ -167,7 +168,7 @@ static void header_cache_entry_apply(pp::Context *p,
 {
     unsigned c0 = p->counter_value;
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheLevel *level;
+    pp::HeaderCacheLevel *level = nullptr;
     if (r->level_count) {
         level = &r->levels[r->level_count - 1];
     } else {
@@ -203,7 +204,7 @@ static void header_cache_entry_apply(pp::Context *p,
                                         reserve);
         }
     } else if (e->has_content) {
-        size_t st;
+        size_t st = 0;
 
         if (level)
             pp::header_cache_text_start(p, e->first_at_line_start);
@@ -233,8 +234,8 @@ static void header_cache_entry_apply(pp::Context *p,
         for (int i = 0; i < r->level_count; i++) {
             if (e->include_level >= 0)
                 r->levels[i].uses_level = 1;
-            if (r->levels[i].ndirs < e->search_directory_count)
-                r->levels[i].ndirs = e->search_directory_count;
+            r->levels[i].ndirs =
+                std::max(r->levels[i].ndirs, e->search_directory_count);
         }
         pp::header_cache_child_attach(
             p, e); /* (its reads and writes stay in it) */
@@ -299,7 +300,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                   static_cast<bool>(x->value)) {
         const port::Vident *d = &port::intern_ents[x->id];
 
-        const char *selected;
+        const char *selected = nullptr;
         if (x->value) {
             selected = "def/undef";
         } else {
@@ -328,13 +329,13 @@ static void header_cache_miss_explain(const pp::Context *p,
         if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
             const port::Vident *d = &port::intern_ents[x->id];
 
-            const char *selected_2;
+            const char *selected_2 = nullptr;
             if (c) {
                 selected_2 = "def";
             } else {
                 selected_2 = "undef";
             }
-            const char *selected_3;
+            const char *selected_3 = nullptr;
             if (v == PP_HEADER_CACHE_DEFINED) {
                 selected_3 = "def";
             } else {
@@ -355,7 +356,7 @@ static void header_cache_miss_explain(const pp::Context *p,
 VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
 {
     static std::atomic<int> dbg_ = -1;
-    int dbg;
+    int dbg = 0;
     const pp::HeaderCacheEntry *h =
         std::atomic_load_explicit(&k->head, std::memory_order_acquire);
 
@@ -380,7 +381,7 @@ VPRIV void header_cache_text_serve(pp::Context *p,
     uint32_t pos = 0, ci = 0;
 
     for (uint32_t si = 0; si <= e->segment_count; si++) {
-        uint32_t to;
+        uint32_t to = 0;
         if (si < e->segment_count) {
             to = e->segments[si].at;
         } else {

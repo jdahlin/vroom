@@ -108,8 +108,8 @@ bool tested_values_run(vir::Function *f, vir::PassContext *ctx)
              v < k.first + k.insn_count; v++) {
             if (f->insns[v].op == vir::Op::Br)
                 continue;
-            vir::OperandIterator it = {};
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (uint32_t *o = vir::operand_iterator_next(&it)) {
                 const uint32_t constant = facts.known(*o, b);
                 if (constant == *o)

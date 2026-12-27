@@ -13,6 +13,7 @@
  * instantiated specialization's preferred_name typedef.
  */
 #include "function-name.h"
+#include "../../context/evaluation/subobject.h"
 #include "../../context/restore.h"
 #include "../template/templates.h"
 
@@ -68,6 +69,8 @@ class PrettyNames final : public TypeNaming
     {
         append_named(out, scope);
     }
+    void append_referent(DiagnosticText &out, Type type, ConstantValue value,
+                         Declaration named, bool nested) const override;
     /* "name" or "name<args>" of a class, with no scope */
     void append_class(DiagnosticText &out, Class c) const;
     /* the scopes `d` is a member of as the arguments' types name them */
@@ -119,6 +122,58 @@ uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
     return shown;
 }
 
+/* clang: "&n::x", an array "n::a" that became a pointer to its first element,
+   a reference's "n::x"; without the scopes in an object and before a
+   subobject's designator, "&x.a[1]" */
+void PrettyNames::append_referent(DiagnosticText &out, Type type,
+                                  ConstantValue value, Declaration named,
+                                  bool nested) const
+{
+    if (type.as_member_pointer()) {
+        out.append("&");
+        if (!nested) {
+            append(out, named);
+            return;
+        }
+        append_class(out, *named.scope().owner()->as_class());
+        out.append("::");
+        context.append_name(out, named.name());
+        return;
+    }
+    auto pointer = type.as_pointer();
+    Optional<Type> referred;
+    if (pointer)
+        referred = pointer->pointee();
+    else if (auto reference = type.as_reference())
+        referred = reference->referred();
+    ConstantAddress address = ConstantAddress::from_value(value.low);
+    auto variable = named.as_variable();
+    Optional<Type> root;
+    if (variable)
+        root = variable->type().without_reference();
+    bool whole = true;
+    bool decayed = false;
+    if (root && referred && !referred->is_void()) {
+        whole = !address.offset() && !address.is_past_end() &&
+                same_object_type(*root, *referred);
+        auto array = root->as_array();
+        decayed = !nested && pointer && array && !address.offset() &&
+                  !address.is_past_end() &&
+                  same_object_type(array->element(), *referred);
+    }
+    if (pointer && !decayed)
+        out.append("&");
+    if (!nested && (whole || decayed)) {
+        append(out, named);
+        return;
+    }
+    context.append_name(out, named.name());
+    if (!whole)
+        append_designator(context, out, *root,
+                          {.offset = address.offset(), .type = *referred},
+                          address.is_past_end(), address.union_path());
+}
+
 void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
                                   uint32_t i, bool typed) const
 {
@@ -135,18 +190,7 @@ void PrettyNames::append_argument(DiagnosticText &out, Specialization s,
                                              typed);
             break;
         }
-        if (s.argument_value(i).low == 0) {
-            out.append("nullptr");
-            break;
-        }
-        auto named = s.argument_referent(i);
-        if (!named) {
-            out.append("<expr>");
-            break;
-        }
-        if (type.as_pointer() || type.as_member_pointer())
-            out.append("&");
-        append(out, *named);
+        context.append_other_argument(out, s, i);
         break;
     }
     case TemplateArgumentKind::Expression:

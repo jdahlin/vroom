@@ -24,6 +24,8 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "destruct", .marker = Marker::Always},
     {.name = "pointee_trait", .marker = Marker::Always},
     {.name = "tuple_trait", .marker = Marker::Tuple},
+    {.name = "unsize", .marker = Marker::Unsize},
+    {.name = "field", .marker = Marker::Field},
     {.name = "fn_ptr_trait", .marker = Marker::FunctionPointer},
     {.name = "transmute_trait", .marker = Marker::Transmutable},
     {.name = "copy", .marker = Marker::Copy},
@@ -195,6 +197,9 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
         if (a->module->in_core && unit.is_named(a->name, "CStr"))
             c_string = a;
     coerce_trait = lang_trait("coerce_unsized");
+    unsize_trait = lang_trait("unsize");
+    reborrow_trait = lang_trait("reborrow");
+    share_trait = lang_trait("coerce_shared");
     index_trait = lang_trait("index");
     index_mutable_trait = lang_trait("index_mut");
     discriminant_trait = lang_trait("discriminant_kind");
@@ -364,10 +369,13 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
                                 const Environment &in, Type *kind)
 {
     if (!g.constant) {
-        if (syntax.kind != TypeSyntax::Kind::Constant)
-            return convert(syntax, in);
-        unit.error(syntax.at, "E0747",
-                   "constant provided when a type was expected");
+        if (syntax.kind != TypeSyntax::Kind::Constant) {
+            is_argument = true;
+            Type *t = convert(syntax, in);
+            is_argument = false;
+            return t;
+        }
+        provides_constant(syntax);
         return types.unknown();
     }
     if (!kind)
@@ -393,10 +401,46 @@ Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
         if (may_be_any || constant_parameter(*syntax.path, in) ||
             constant_of_path(*syntax.path))
             return constant_of(named, of, in);
+        Type *owner = nullptr;
+        if (syntax.path->segments.count > 1)
+            owner =
+                type_of_path(*syntax.path, syntax.path->segments.count - 1, in);
+        if (const char *what = kind_named(*syntax.path, owner)) {
+            const PathSegment &last = syntax.path->last();
+            unit.error(last.at, "E0573", "expected type, found %s `%.*s`", what,
+                       unit.length_of(last.name), unit.text_of(last.name));
+        }
     }
     unit.error(syntax.at, "E0747",
                "type provided when a constant was expected");
     return types.unknown();
+}
+
+/* path names a trait (in 2021 it is no type without a `dyn`:
+   reference.types.trait-object.syntax-edition2021) */
+static bool names_trait(Unit &unit, const Path &path)
+{
+    const Resolved r =
+        unit.resolve(path, path.segments.count, Namespace::Type, false);
+    return r.found && r.found->trait;
+}
+
+/* path names no type */
+void Program::refuse_type(const Path &path)
+{
+    const PathSegment &last = path.last();
+    if (path.segments.count > 1 && !path.is_global &&
+        unit.is_named(path.segments[0].name, "Self"))
+        unit.error(path.segments[0].at, "E0433",
+                   "cannot find `Self` in this scope");
+    else if (unit.is_named(last.name, "Self"))
+        unit.error(last.at, "E0411", "cannot find type `Self` in this scope");
+    else if (names_trait(unit, path))
+        unit.error(path.segments[0].at, "E0782",
+                   "expected a type, found a trait");
+    else
+        unit.error(last.at, "E0425", "cannot find type `%.*s` in this scope",
+                   unit.length_of(last.name), unit.text_of(last.name));
 }
 
 /* the const parameter's type; null: name is none, or a type's */
@@ -410,6 +454,19 @@ Type *Program::constant_type(Name name, const Environment &in)
                 return constant_kind(g);
             }
     return nullptr;
+}
+
+/* whether a block of the function's body around has a type of that name, which
+   hides the function's parameter (reference.names.scopes) */
+bool Program::is_hidden(Name name, const Environment &in) const
+{
+    bool found = false;
+    for (const Module *m = in.block; m && m != in.module && m->is_block;
+         m = m->parent) {
+        const Definitions *d = unit.definitions(m, name);
+        found = found || (d && d->has(Namespace::Type));
+    }
+    return found;
 }
 
 /* Self, or a generic parameter in scope; null: s names an item, if anything */
@@ -431,7 +488,7 @@ Type *Program::type_of_segment(const PathSegment &s, const Environment &in)
             which = in.outer.count + i;
             is_generic = true;
         }
-    if (!is_generic)
+    if (!is_generic || is_hidden(s.name, in))
         return nullptr;
     /* (one that is not given has been reported) */
     if (which >= in.arguments.count)
@@ -622,8 +679,43 @@ Type *Program::bare_object(const TypeSyntax &syntax, const Environment &in)
     return converted_object(object, in);
 }
 
+void Program::provides_constant(const TypeSyntax &syntax)
+{
+    unit.error(syntax.at, "E0747",
+               "constant provided when a type was expected");
+}
+
+const char *Program::kind_named(const Path &path, Type *of)
+{
+    if (of && TypeTable::known(of)->is(Type::Kind::Adt)) {
+        const Adt &adt = *TypeTable::known(of)->adt;
+        for (const Variant &v : adt.variants)
+            if (adt.is_enum && v.name == path.last().name)
+                return "variant";
+    }
+    if (of || path.of || path.as_trait)
+        return nullptr;
+    const uint32_t segments = path.segments.count;
+    const Resolved module = unit.resolve(path, segments, Namespace::Type, true);
+    if (module.found && module.next == segments && module.found->submodule)
+        return "module";
+    const Resolved r = unit.resolve(path, segments, Namespace::Value, true);
+    if (!r.found || r.next != segments)
+        return nullptr;
+    if (r.found->variant)
+        return "variant";
+    if (r.found->function)
+        return "function";
+    if (r.found->constant && r.found->constant->is_static)
+        return "static";
+    if (r.found->constant)
+        return "constant";
+    return nullptr;
+}
+
 Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
 {
+    const bool as_argument = std::exchange(is_argument, false);
     switch (syntax.kind) {
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
@@ -635,6 +727,10 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
             static_cast<List<Generic> &>(items.inner) = {};
             static_cast<List<Generic> &>(items.outer) = {};
             t = type_of_path(path, path.segments.count, items);
+        }
+        if (is_constant && !t && as_argument) {
+            provides_constant(syntax);
+            return types.unknown();
         }
         if (is_constant && !t) {
             unit.error(syntax.at, "E0573",
@@ -669,6 +765,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                     is_named = is_named || a->name == last.name;
             if (is_named && !self->has_unknown &&
                 satisfies(wanted, false) == Match::None) {
+                if (is_of_alias)
+                    return types.unknown();
                 const Name name = wanted.trait->name;
                 unit.error(path.as_trait->last().at, "E0277",
                            "the trait bound `%s: %.*s` is not satisfied",
@@ -681,6 +779,17 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                 unit.hushed++;
                 return types.unknown();
             }
+        }
+        if (const char *what = kind_named(path, of)) {
+            /* (a path there that names no type may be a constant's) */
+            const std::string_view kind = what;
+            if (as_argument && (kind == "constant" || kind == "static")) {
+                provides_constant(syntax);
+                return types.unknown();
+            }
+            unit.error(last.at, "E0573", "expected type, found %s `%.*s`", what,
+                       unit.length_of(last.name), unit.text_of(last.name));
+            return types.unknown();
         }
         /* (Checker::open_impl: of any generics, whose bounds are not known) */
         bool is_open = false;
@@ -699,10 +808,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         else if (of || path.as_trait)
             unit.error(last.at, "E0220", "associated type `%.*s` not found",
                        unit.length_of(last.name), unit.text_of(last.name));
-        else
-            unit.error(last.at, "E0425",
-                       "cannot find type `%.*s` in this scope",
-                       unit.length_of(last.name), unit.text_of(last.name));
+        else if (!unit.refuse_outer_generic(path))
+            refuse_type(path);
         return types.unknown();
     }
     case TypeSyntax::Kind::Primitive:
@@ -719,6 +826,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         return types.slice(convert(*syntax.element, in));
     case TypeSyntax::Kind::Never:
         return types.never;
+    case TypeSyntax::Kind::Field:
+        return converted_field(*syntax.field, in);
     case TypeSyntax::Kind::Tuple:
     case TypeSyntax::Kind::Function: {
         OwnedArray<Type *> elements;
@@ -748,7 +857,9 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Constant:
         break;
     case TypeSyntax::Kind::Inferred:
-        if (!in.allows_unknown)
+        if (syntax.is_wrong)
+            unit.hushed++;
+        else if (!in.allows_unknown)
             unit.error(syntax.at, "E0121",
                        "the placeholder `_` is not allowed in an item's "
                        "signature");
@@ -975,6 +1086,43 @@ Type *Program::opened_result(const Function &f, Environment &in)
     return convert(*f.result, in);
 }
 
+/* `of` has the trait `super` above it */
+static bool is_below(Unit &unit, const Trait &of, const Trait &super,
+                     uint32_t nested)
+{
+    constexpr uint32_t deepest = 32;
+    if (nested > deepest)
+        return false;
+    for (const Path *path : of.supertraits) {
+        const Trait *one = unit.trait_of_path(*path);
+        if (one && (one == &super || is_below(unit, *one, super, nested + 1)))
+            return true;
+    }
+    return false;
+}
+
+bool Program::is_below(const Trait &of, const Trait &super) const
+{
+    return rust::is_below(unit, of, super, 0);
+}
+
+const Trait *Program::nearest_of(const OwnedArray<const Trait *> &traits,
+                                 const Environment &in)
+{
+    if (traits.size() == 1)
+        return traits[0];
+    if (!unit.has_feature(*in.module->root(), "supertrait_item_shadowing"))
+        return nullptr;
+    for (const Trait *one : traits) {
+        bool is_nearest = true;
+        for (const Trait *other : traits)
+            is_nearest = is_nearest && (one == other || is_below(*one, *other));
+        if (is_nearest)
+            return one;
+    }
+    return nullptr;
+}
+
 bool Program::is_tracked(Type *definition)
 {
     const Function *f = definition->function;
@@ -1044,6 +1192,9 @@ Type *Program::implementation_of(Type *definition)
             return nullptr;
         return definition;
     }
+    if (f.trait->marker == Marker::Field &&
+        satisfies(wanted, false) == Match::One)
+        return definition;
     if (find_impl(wanted, false, found) != Match::One)
         return nullptr;
     Function *own = function_in(*found.impl, f);

@@ -175,13 +175,12 @@ bool FillLoops::shape_find()
     for (uint32_t i = 0; i < count; i++) {
         const vir::Block &in_loop = f->blocks[loop.queue[i]];
         const uint32_t t = vir::block_terminator(f, loop.queue[i]);
-        vir::OperandIterator it = {};
         uint32_t targets = 0;
 
         body[i] = {.first = in_loop.first,
                    .end = in_loop.first + in_loop.insn_count};
 
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         while (const uint32_t *to = vir::operand_iterator_next(&it)) {
             targets++;
             if (loop.in_loop[*to] == loop.stamp)
@@ -575,8 +574,7 @@ uint32_t FillLoops::at_start(vir::Editor &ed, uint32_t v) const
     if (is_header_parameter(v))
         return at_entry(v);
     vir::Insn in = f->insns[v];
-    vir::OperandIterator it = {};
-    vir::operand_iterator_init(&it, f, &in, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &in, false);
     while (uint32_t *o = vir::operand_iterator_next(&it))
         *o = at_start(ed, *o);
     return ed.insert(in, fill.store);

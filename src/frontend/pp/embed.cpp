@@ -303,10 +303,10 @@ static const lex::File *embed_file_find(pp::Context *p,
                                         bool angled, const char **path)
 {
     std::array<char, 4096> buf{};
-    const lex::File *f;
-    const char *fp;
-    const char *sl;
-    size_t dl;
+    const lex::File *f = nullptr;
+    const char *fp = nullptr;
+    const char *sl = nullptr;
+    size_t dl = 0;
 
     if (nlen + 3 >= sizeof(buf))
         return nullptr;
@@ -384,7 +384,7 @@ static bool embed_file_map(const pp::Context *p, const char *path,
 {
     std::array<char, 8192> abs{};
     port::FileStat st{};
-    size_t cl, l = strlen(path);
+    size_t cl = 0, l = strlen(path);
 
     if (p->options->cwd && !port::path_is_absolute(path)) {
         cl = strlen(p->options->cwd);
@@ -419,14 +419,14 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 {
     std::array<char, 4096> buf{};
     size_t n = 0;
-    bool angled = false, ok;
-    const char *path;
-    const lex::File *f;
+    bool angled = false, ok = false;
+    const char *path = nullptr;
+    const lex::File *f = nullptr;
     int d = p->context_depth;
     pp::Ptok t{};
-    uint32_t floc;
+    uint32_t floc = 0;
     pp::EmbedParameters m = {.limit = 0};
-    uint64_t ob, on;
+    uint64_t ob = 0, on = 0;
     port::FileMapping raw_{};
 
     port::once(&pp::embed_digits_once, pp::embed_digits_init);
@@ -508,13 +508,13 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
             .level_count) /* the header cache does not record #embed's bytes: the open regions are not cached */
         p->recording.uncacheable_levels = p->recording.level_count;
     {
-        uint64_t nt;
+        uint64_t nt = 0;
         if (on) {
             nt = m.prefix_count + 2 * on - 1 + m.suffix_count;
         } else {
             nt = m.if_empty_count;
         }
-        pp::Ptok *o, *w;
+        pp::Ptok *o = nullptr, *w = nullptr;
 
         if (!nt) {
             port::file_unmap(&raw_);
@@ -571,13 +571,13 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
 {
     std::array<char, 4096> buf{};
-    size_t n;
-    bool angled;
-    const char *path;
-    const lex::File *f;
+    size_t n = 0;
+    bool angled = false;
+    const char *path = nullptr;
+    const lex::File *f = nullptr;
     pp::Ptok r{};
     pp::EmbedParameters m = {.limit = 0};
-    uint64_t ob, on;
+    uint64_t ob = 0, on = 0;
 
     pp::token_raw_next(p, &r);
     if (r.kind != lex::LexTokenLeftParen) {

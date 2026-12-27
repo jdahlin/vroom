@@ -92,6 +92,9 @@ struct RunReport {
        knows and a pass may have asked it for (vir::SimplifyHost::constant_integers) */
     bool symbols;
     uint64_t steps;
+    /* run_program: the source location where the program's function was when the run
+       stopped, and where the one it called was; 0: nothing says */
+    std::array<uint32_t, 2> stopped_at;
     std::array<char, 200>
         message; /* why, for Ub and Unsupported: `@f bN.I: ...` (as the verifier's) */
 };
@@ -120,13 +123,17 @@ struct RunPlace {
     enum class Kind : uint8_t {
         None,   /* a number */
         Gone,   /* memory that is no more, or the result's own */
+        Lost,   /* what const_allocate returned, that is freed or not global */
+        Heap,   /* what const_allocate returned and const_make_global had: its
+                   number is the symbol */
         Symbol, /* symbol's data or function, offset bytes on */
         Frame,  /* a slot of the function that is run, of size bytes */
     };
-    Kind kind;
-    uint32_t symbol;
-    uint64_t offset;
-    uint64_t size;
+    Kind kind = Kind::None;
+    uint32_t symbol = 0;
+    uint64_t offset = 0;
+    uint64_t size = 0;
+    uint32_t align = 1; /* Heap's */
 };
 
 /* the memory of a run that has ended: only its user knows by the types which of the bytes are
@@ -148,7 +155,8 @@ struct RunHost {
     /* ... how many bytes they are; 0: none, or not known */
     uint64_t (*size)(void *context, uint32_t symbol);
     /* the name of one with neither, which may be of the C library's or the compiler's run time: those
-       that only compute or copy are run */
+       that only compute or copy are run, and Rust's const_allocate, const_deallocate and
+       const_make_global */
     std::string_view (*name)(void *context, uint32_t symbol);
     /* f has returned, its slots are still there; false: its result cannot be used */
     bool (*finish)(void *context, const vir::RunMemory &memory);

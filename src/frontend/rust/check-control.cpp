@@ -111,6 +111,11 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
     size_t outer = scope.size();
     Module *around = environment.block;
     environment.block = b->scope;
+    if (b->scope && b->scope->is_block && b->scope->first) {
+        auto *place = unit.pool.make<Local>();
+        place->block = b->scope;
+        scope.push_back(place);
+    }
     bool before = ended;
     ended = false;
     for (Statement &s : b->statements)
@@ -152,6 +157,8 @@ void Checker::check_statement(Statement &s)
         return;
     }
     if (!s.pattern) {
+        if (s.has_semicolon && unit.has_levels && !environment.module->in_core)
+            discarded.push_back(s.value);
         if (s.has_semicolon)
             check(s.value, nullptr);
         else
@@ -160,13 +167,17 @@ void Checker::check_statement(Statement &s)
     }
     Type *t = nullptr;
     const uint32_t failures = unit.failures();
+    if (s.value && !environment.module->in_core)
+        lets.push_back(&s);
     if (!s.value) {
         t = types.unknown();
         if (s.annotation)
             t = written_type(*s.annotation);
         destructured.push_back({.pattern = s.pattern});
         pattern_scope = scope.size();
+        is_in_let = true;
         check_whole_pattern(s.pattern, t);
+        is_in_let = false;
         for (size_t i = pattern_scope; i < scope.size(); i++)
             scope[i]->is_late = true;
         return;
@@ -200,12 +211,25 @@ void Checker::check_statement(Statement &s)
                             .value = s.value,
                             .may_fail = s.otherwise != nullptr});
     pattern_scope = scope.size();
+    is_in_let = !s.otherwise;
     check_matched(s.value, s.pattern, t);
+    is_in_let = false;
     for (size_t i = pattern_scope; i < scope.size(); i++)
         scope[i]->is_doubtful = unit.failures() != failures;
 }
 
 /* ---- if, match ---- */
+
+/* `match return { 1 => a }`: a value of any type */
+Type *Checker::matched_type(Expression *e)
+{
+    if (!TypeTable::known(e->type)->is(Type::Kind::Never) ||
+        e->adjustment != Adjustment::None || is_place(e))
+        return e->type;
+    Type *any = types.unknown();
+    adjust(e, Adjustment::Diverges, any);
+    return any;
+}
 
 /* `a && let p = b && c`: what the patterns name stays in scope */
 void Checker::check_condition(Expression *e)
@@ -232,26 +256,68 @@ void Checker::check_condition(Expression *e)
         depth--;
         return;
     }
-    Type *t = check(e->left, nullptr);
+    check(e->left, nullptr);
     pattern_scope = scope.size();
-    check_matched(e->left, e->pattern, t);
+    check_matched(e->left, e->pattern, matched_type(e->left));
+}
+
+/* branches whose type is asked for but not known yet say it themselves, all of
+   them (`infer(if a { f } else { g })`) */
+Type *Checker::said_by_branches(Expression *e, Type *wanted, Join &j)
+{
+    if (!j.type)
+        return wanted;
+    Type *made = joined(j);
+    if (!types.unify(wanted, made))
+        mismatch(e->at, wanted, made);
+    return wanted;
+}
+
+static bool is_unsaid(Type *t)
+{
+    t = TypeTable::known(t);
+    return t->is(Type::Kind::Unknown) && t->unknown == Type::Unknown::Any;
+}
+
+/* an `if` that has no `else`, whose value would be ().  wanted: what is asked
+   of it, if anything is (reference.expressions.if.type) */
+Type *Checker::check_without_else(Location at, Expression *value, Type *wanted)
+{
+    const uint32_t failures = unit.failures();
+    bool is_unit = false;
+    if (wanted && !is_unsaid(wanted)) {
+        demand(value, wanted);
+        is_unit = types.unify(wanted, types.unit_type);
+    } else {
+        check(value, wanted);
+        is_unit = coerce(value, types.unit_type);
+    }
+    if (is_unit)
+        return types.unit_type;
+    if (unit.failures() == failures)
+        unit.error(at, "E0317", "`if` may be missing an `else` clause");
+    return types.unknown();
 }
 
 Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
 {
+    const bool says_type = demanded && is_unsaid(expected);
     size_t outer = scope.size();
     check_condition(e->left);
     bool before = ended;
     if (!e->right) {
         /* (without an else its value is ()) */
-        demand(e->third, types.unit_type);
+        Type *wanted = nullptr;
+        if (demanded)
+            wanted = expected;
+        Type *value = check_without_else(e->at, e->third, wanted);
         scope.resize(outer);
         ended = before;
-        return types.unit_type;
+        return value;
     }
     Join j;
-    j.is_demanded = demanded;
-    if (demanded)
+    j.is_demanded = demanded && !says_type;
+    if (j.is_demanded)
         j.type = expected;
     join(j, e->third, expected);
     scope.resize(outer);
@@ -262,24 +328,25 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
     ended = before || ends;
     if (demanded && ends)
         return expected;
+    if (says_type)
+        return said_by_branches(e, expected, j);
     return joined(j);
 }
 
 Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
 {
-    Type *matched = check(e->left, nullptr);
-    /* (`match return { 1 => a }`: a value of any type) */
-    if (!e->arms.empty() &&
-        TypeTable::known(e->left->type)->is(Type::Kind::Never) &&
-        e->left->adjustment == Adjustment::None && !is_place(e->left)) {
-        matched = types.unknown();
-        adjust(e->left, Adjustment::Diverges, matched);
-    }
+    check(e->left, nullptr);
+    Type *matched = e->left->type;
+    if (!e->arms.empty())
+        matched = matched_type(e->left);
     bool before = ended, ends = true;
+    const bool says_type = demanded && is_unsaid(expected);
     Join j;
-    j.is_demanded = demanded;
-    if (demanded)
+    j.is_demanded = demanded && !says_type;
+    if (j.is_demanded)
         j.type = expected;
+    const bool lacks_else =
+        e->is_if && e->arms[1].body->kind == Expression::Kind::Tuple;
     for (Arm &arm : e->arms) {
         size_t outer = scope.size();
         ended = before;
@@ -288,6 +355,17 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         if (arm.guard)
             check_condition(arm.guard);
         ended = before;
+        if (lacks_else) {
+            Type *wanted = nullptr;
+            if (demanded)
+                wanted = expected;
+            Type *value = check_without_else(e->at, arm.body, wanted);
+            check(e->arms[1].body, nullptr);
+            check_whole_pattern(e->arms[1].pattern, matched);
+            scope.resize(outer);
+            ended = before;
+            return value;
+        }
         join(j, arm.body, expected);
         ends = ends && ended;
         scope.resize(outer);
@@ -296,6 +374,8 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
     /* (without arms it is of a type without values) */
     if (e->arms.empty())
         return types.never;
+    if (says_type)
+        return said_by_branches(e, expected, j);
     return joined(j);
 }
 
@@ -421,17 +501,18 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
 {
     if (jump.name != loop.name)
         return false;
-    uint32_t expansion = jump.name_at.expansion;
-    while (expansion != loop.name_at.expansion && expansion) {
+    uint32_t expansion = unit.site(jump.name_at.expansion);
+    const uint32_t wanted = unit.site(loop.name_at.expansion);
+    while (expansion != wanted && expansion) {
         const Expansion &e = unit.expansions[expansion];
         const Module *m = e.macro->scope;
         while (m && m != loop.block->scope)
             m = m->parent;
         if (!m)
             return false;
-        expansion = e.outside;
+        expansion = unit.site(e.outside);
     }
-    return expansion == loop.name_at.expansion;
+    return expansion == wanted;
 }
 
 /* return, break, continue */
@@ -446,9 +527,14 @@ Type *Checker::check_jump(Expression *e)
             e->loop = body->loop;
             body->loop->broken = true;
         }
-        if (!result)
+        if (!result && e->is_tail)
+            unit.error(e->at, "E0572",
+                       "become statement outside of function body");
+        else if (!result)
             unit.error(e->at, "E0572",
                        "return statement outside of a function");
+        else if (e->is_tail)
+            check_become(e);
         else if (e->left)
             demand(e->left, result);
         else if (!types.unify(types.unit_type, result))

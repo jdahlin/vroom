@@ -1,0 +1,15 @@
+missing-else.rs:12:13: error: expected a type, found a trait [E0782]
+   12 | fn takes(_: Named) {}
+      |             ^
+missing-else.rs:7:5: error: `if` may be missing an `else` clause [E0317]
+    7 |     if b {
+      |     ^
+missing-else.rs:15:18: error: `if` may be missing an `else` clause [E0317]
+   15 |     let a: i32 = if true { 1 };
+      |                  ^
+missing-else.rs:16:13: error: `if` may be missing an `else` clause [E0317]
+   16 |     let c = if a == 1 { 2 };
+      |             ^
+missing-else.rs:18:9: error: mismatched types: expected `()`, found `&str` [E0308]
+   18 |         "text"
+      |         ^

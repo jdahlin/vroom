@@ -136,8 +136,13 @@ void TemplateDeclarationRules::template_declaration(
     Optional<Declaration> around_defined = context.nesting.member_defined;
     Restore<Optional<Declaration>> member_defined(
         context.nesting.member_defined, around_defined);
-    if (place.heads)
+    Restore<SyntaxElement> member_qualifier(context.nesting.member_qualifier,
+                                            context.nesting.member_qualifier);
+    if (place.heads) {
         context.nesting.member_heads = place.heads;
+        context.nesting.member_qualifier =
+            declared_qualifier(context, declared);
+    }
     if (!TemplateParameterRules(rules).template_head(written.template_head(),
                                                      &parameters))
         return;
@@ -166,6 +171,7 @@ void TemplateDeclarationRules::template_declaration(
         return;
     access.collected();
     context.nesting.member_heads = none_value;
+    context.nesting.member_qualifier = {};
     context.nesting.member_defined = around_defined;
     AbbreviatedHead invents{.clause = *clause,
                             .placeholders = placeholders,
@@ -1053,6 +1059,10 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
     Failures failed;
     for (Declaration member : c.members())
         failed.add(explicitly_instantiated_of(context, member, at, definition));
+    /* ([basic.def.odr]/8: its virtual table is emitted, whose destructor,
+       defaulted or implicit, calls those of its subobjects) */
+    if (definition && c.is_defined() && c.virtual_destructor_slot())
+        context.mark_constructed(c, context.location(at), ObjectUse::Destroyed);
     Specializations published(context);
     Explicitly declared = Explicitly::InstantiatedElsewhere;
     if (definition)
@@ -2316,7 +2326,7 @@ void TemplateDeclarationRules::declare_partial(
 {
     if (auto declared =
             SpecializationRules(rules, place)
-                .partial_specialization(of, id, parameters, constraints))
+                .partial_specialization(of, id, parameters, constraints, false))
         ClassRules(rules, place).note_displacement(id, *declared);
 }
 
@@ -3049,7 +3059,8 @@ Checked TemplateDeclarationRules::template_overloads_by_object(
     Function function = *pattern->as_function();
     /* [class.conv.fct]/1: one of another type has another name */
     if (function.name().is_conversion() &&
-        function.declared_return_type() != meaning.type)
+        TemplateRules(context).equivalent(function.declared_return_type(),
+                                          meaning.type) != Equivalence::Same)
         return done;
     ParameterList here = context.parameter_list(meaning.parameters);
     ParameterList there = function.parameters();

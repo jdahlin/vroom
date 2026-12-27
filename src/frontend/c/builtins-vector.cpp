@@ -342,7 +342,7 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr:
     case cc::AstNodeConditional: {
-        cc::Value cv;
+        cc::Value cv{};
         if (cc::builtin_has_effects(c, x->a, true))
             return true;
         if (cc::eval(c, x->a, &cv)) {
@@ -377,7 +377,7 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
     case cc::AstNodeCall: {
         if (x->op == cc::AstNodeBuiltin && x->aux == cc::CcBuiltinConstantP)
             return false;
-        cc::Value value;
+        cc::Value value{};
         if (!cc::eval(c, n, &value))
             return true;
         if (x->op == cc::AstNodeCall) {
@@ -414,7 +414,7 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
         return cc::node_error_new(c, loc);
     }
     /* Retain constant-expression support for scalar integer/floating args. */
-    cc::Value cv;
+    cc::Value cv{};
     if (!cc::type_is_vector(c, t) && cc::eval(c, arg, &cv) &&
         (cv.kind == cc::CcValueFloat || cv.kind == cc::CcValueInteger)) {
         /* A known value need not be a pure expression: constant evaluation

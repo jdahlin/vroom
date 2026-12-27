@@ -30,6 +30,19 @@ enum class ExternalOption : char {
     Condition = 'c', /* --extern-cfg NAME=SPEC */
 };
 
+/* ... and one of CompileOptions::levels */
+enum class LevelOption : char {
+    Allow = 'a',   /* --allow LINT */
+    Warn = 'w',    /* --warn LINT */
+    Deny = 'd',    /* --deny LINT */
+    Forbid = 'f',  /* --forbid LINT */
+    Always = 'o',  /* --force-warn LINT: whatever else is said */
+    Highest = 'c', /* --cap-lints LEVEL */
+};
+
+/* what {:?} writes: all, a derived one's names alone, or nothing */
+enum class DebugFormat : uint8_t { Full, Shallow, None };
+
 struct CompileOptions {
     /* the crate's root file, as the command line names it */
     const char *path = nullptr;
@@ -50,15 +63,23 @@ struct CompileOptions {
     /* the crates compiled with it: each an ExternalOption's byte, what follows
        the option, and a NUL */
     std::string_view externals;
+    /* how much is made of the lints: each a LevelOption's byte, what follows
+       the option, and a NUL */
+    std::string_view levels;
     /* --crate-type=lib: `main` is not looked for */
     bool is_library = false;
+    /* --crate-type=proc-macro: a program that expands the crate's macros for a
+       compiler */
+    bool is_macros = false;
     /* --test: a program that runs the crate's #[test] functions */
     bool is_test = false;
     bool panic_aborts = false; /* -Cpanic=abort */
     /* cfg!(debug_assertions), and whether arithmetic panics on overflow */
     bool has_debug_assertions = false, checks_overflow = false;
     bool checks_contracts = false; /* requires and ensures */
-    bool is_msvc = false;          /* cfg(target_env = "msvc") */
+    bool has_ub_checks = false;    /* cfg!(ub_checks) */
+    DebugFormat debug_format = DebugFormat::Full;
+    bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };
 

@@ -535,7 +535,7 @@ void DebugInformation::slot(uint32_t symbol, Value at, bool indirect,
                             FunctionBuilder &b)
 {
     if (symbol)
-        event(codegen::gen::DebugEvent::Local, symbol);
+        event(codegen::gen::debug_event::Local, symbol);
     if (!indirect) {
         b.describe(at, symbol, keeps_variables);
         return;
@@ -562,7 +562,7 @@ void DebugInformation::object_parameter(Class of, CvQualifiers qualifiers,
         this_type = recorded(pointer);
     }
     if (!keeps_variables) {
-        event(codegen::gen::DebugEvent::Local, symbol);
+        event(codegen::gen::debug_event::Local, symbol);
         b.describe_value(value, symbol);
         return;
     }
@@ -613,7 +613,7 @@ void DebugInformation::place(Location where, FunctionBuilder &b)
         return;
     SourceLocation at = context.source_location(where);
     b.location(at);
-    event(codegen::gen::DebugEvent::Position, at);
+    event(codegen::gen::debug_event::Position, at);
 }
 
 void DebugInformation::finish(codegen::gen::NamedBlocks &named)

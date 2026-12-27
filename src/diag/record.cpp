@@ -89,7 +89,7 @@ static char *dstr(diag::Engine *engine, const char *s, size_t n)
 /* 'v4\x01(vector of 4 'int' values)' -> 'v4' (vector of 4 'int' values) (cc's type names) */
 static void message_vector_suffix_append(char *m, size_t cap)
 {
-    char *x;
+    char *x = nullptr;
 
     while ((x = strchr(m, '\x01'))) {
         char *q = x + 1;
@@ -138,7 +138,7 @@ diag::Record *record_begin_va(diag::Engine *engine, int level, uint32_t loc,
     diag::next_id = nullptr;
     d->track = diag::report_site_pc;
     diag::report_site_pc = nullptr;
-    unsigned long selected;
+    unsigned long selected = 0;
     if (n < 0) {
         selected = 0;
     } else if (static_cast<size_t>(n) < sizeof(msg)) {
@@ -155,7 +155,7 @@ diag::Record *record_begin(diag::Engine *engine, int level, uint32_t loc,
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
-    diag::Record *d;
+    diag::Record *d = nullptr;
 
     va_start(ap, fmt);
     d = diag::record_begin_va(engine, level, loc, fmt, ap);
@@ -189,7 +189,7 @@ void record_label_add(diag::Engine *engine, diag::Record *d, uint32_t b,
                       uint32_t e, const char *label)
 {
     if (d->nspan == d->cspan) {
-        uint32_t c;
+        uint32_t c = 0;
         if (d->cspan) {
             c = d->cspan * 2;
         } else {
@@ -229,7 +229,7 @@ void record_help_set(diag::Engine *engine, diag::Record *d, const char *fmt,
 {
     std::array<char, 512> buf;
     va_list ap;
-    int n;
+    int n = 0;
 
     va_start(ap, fmt);
     n = vsnprintf(buf.data(), sizeof(buf), fmt, ap);
@@ -254,7 +254,7 @@ void record_fixit_add(diag::Engine *engine, diag::Record *d, uint32_t b,
         return;
     app &= ~diag::ApplicabilityOfName;
     if (d->nfix == d->cfix) {
-        uint32_t c;
+        uint32_t c = 0;
         if (d->cfix) {
             c = d->cfix * 2;
         } else {
@@ -309,7 +309,7 @@ diag::Record *record_note_add(diag::Engine *engine, diag::Record *d,
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
-    diag::Record *k;
+    diag::Record *k = nullptr;
 
     va_start(ap, fmt);
     k = diag::record_begin_va(engine, diag::LevelNote, loc, fmt, ap);

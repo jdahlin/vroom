@@ -183,7 +183,7 @@ static bool taken_as(Function constructor, Class c)
 }
 
 Checked SpecialMemberRules::inherited_specializations(
-    Class c, const ScratchFrame<Expression> &arguments,
+    Class c, const ScratchFrame<Expression> &arguments, bool converting,
     OwnedArray<Function> &out)
 {
     OwnedArray<Declaration> usings;
@@ -194,15 +194,17 @@ Checked SpecialMemberRules::inherited_specializations(
     for (Declaration d : usings) {
         Class base = *d.as_base_using()->qualifier.as_class();
         OwnedArray<Function> candidates;
-        if (Checked deeper =
-                inherited_specializations(base, arguments, candidates);
+        if (Checked deeper = inherited_specializations(base, arguments,
+                                                       converting, candidates);
             !deeper)
             return deeper;
         Name name = Name::constructor_of(Declaration(base).name());
         for (Declaration one : context.lookup_in(base.members(), name)) {
             if (!one.as_template())
                 continue;
-            auto candidate = CandidateFunctions(context, arguments).of(one);
+            CandidateFunctions deduced(context, arguments);
+            deduced.converting(converting);
+            auto candidate = deduced.of(one);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)

@@ -38,7 +38,7 @@ CC_PRIVATE diag::Span node_range_bare(cc::Context *c, uint32_t n)
 /* ... with its outermost parentheses (clang's ParenExpr) */
 CC_PRIVATE diag::Span node_range(cc::Context *c, uint32_t n)
 {
-    diag::Span r;
+    diag::Span r{};
 
     while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
            AST_NODE(n)->a)

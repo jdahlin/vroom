@@ -228,7 +228,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     for (uint32_t m = 1; m <= n; m++) {
         if (!context->eh_pad_blocks[m])
             continue;
-        CodegenEhChain chain;
+        CodegenEhChain chain{};
 
         context->current_block = context->eh_pad_blocks[m];
         e->is_reachable = true;
@@ -338,7 +338,7 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     if (context->eh_terminate_block) {
         context->current_block = context->eh_terminate_block;
         e->is_reachable = true;
-        CodegenEhChain all;
+        CodegenEhChain all{};
 
         memset(&all, 0, sizeof all);
         all.types[all.count++] = 0;

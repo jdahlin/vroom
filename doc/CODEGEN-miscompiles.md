@@ -94,6 +94,180 @@ Template:
   `folds.cpp` were read for the same: each names the operand.
 - **Class**: a comment ("its one reader") taken for a check.
 - **Structure**: whether the next instruction reads the value is one question in front of the rules for its form.
+### 2026-12-27 C, x86-64: a function that uses `FLT_ROUNDS` is missing from the object
+- **Symptom**: `v++ -c` exits with 0 and writes an object without the function, at every level; CPython's link
+  failed for `PyFloat_GetInfo` and `_Py_dg_strtod`.
+- **Reduced**: `int f(void) { return __builtin_flt_rounds(); }`
+- **Root cause**: the walker had only arm64's lowering, and gave the function up with the reason that means "an error
+  was reported" without reporting one; `virbuild_function_compile` returned quietly on that reason.
+- **Why nothing caught it**: the builtin's C test compiled its body for arm64 alone, and said so in a comment; the C++
+  front end has its own lowering, which was tested.
+- **Fix and test**: the x87 control word's rounding mode as C's (`flt_rounds_body_build`); a function given up while the
+  unit has no error is an error now.  `src/test/vcc/builtin_flt_rounds.c`, which did not link before.
+- **Class**: a refusal that is not reported.
+- **Structure**: the reason a function was not built carries whether it was reported, given only by what reports it.
+
+### 2026-12-27 C++: `inner::g(x)` in a template calls a function of the namespace around `inner`
+- **Symptom**: a qualified call with a dependent argument, of a function that the named namespace has through a
+  using-directive, called a function of the same name in an enclosing namespace, or was refused where that one does not
+  take the arguments; sema2, every level and target.
+- **Reduced**: `namespace o { int g(...); } namespace b { template <class T> int g(T); } namespace o { namespace i { using
+  namespace b; template <class U> int f() { return i::g(U()); } } }`: `f<int>()` calls `b::g<int>`.  Seen as a refusal in
+  Boost.Log, where Boost.Assert and Boost.MPL each have an `assertion_failed`.
+- **Root cause**: the instantiation looked the callee's name up again from the scope it keeps, by unqualified lookup,
+  although for a qualified name that scope is the qualifier's.  Unqualified lookup finds a nominated namespace's names
+  outside the namespace with the directive ([namespace.udir]/2), behind what is declared in between.
+- **Why nothing caught it**: the two lookups agree where the namespace declares the name itself, as in every test.
+- **Fix and test**: `Substitution::found_at_definition` looks a qualified name up by [namespace.qual]/2;
+  `cxx/run/namespace.qual.replayed-in-instantiation.cpp`, which fails without it (the reduced program printed 100 for 3).
+- **Class**: the front end chooses another entity than the program names.
+- **Structure**: a dependent name carries what its lookup found, not the means to repeat it.
+
+### 2026-12-27 C++: a class template's member function with the attribute `used` is not emitted
+- **Symptom**: `template <class T> struct S { __attribute__((used)) static void f() { ... } };`: the implicit instantiation of `S<int>`
+  neither defined nor emitted `f`, nor the static data members it uses, whose initializations never ran; nor was a function template's
+  specialization that only a template argument names.  All levels and targets.
+- **Reduced**: `cxx/run/attribute-used-of-instantiated-member.cpp`; found by 26 of Boost.Serialization's tests ("unregistered class").
+- **Root cause**: the attribute was read for functions that are no templates' alone.
+- **Why nothing caught it**: the tests of `used` had plain functions.
+- **Fix and test**: `define_kept_members()` asks for the definitions with the class, `kept_instantiations()` emits them; the test fails before.
+- **Class**: an attribute not carried from the pattern to its instantiation.
+- **Structure**: one question, `asked_of()`, for a declaration's attributes, asked wherever a function is chosen to be emitted.
+
+### 2026-12-27 C++: an lvalue of `std::nullptr_t` that is read is not evaluated
+- **Symptom**: with `std::nullptr_t &f();`, neither `int *p = f();`, `f() == nullptr` nor `std::nullptr_t x = f();` called `f`; an
+  exception it throws was lost.  All levels and targets.  `constexpr int *p = f();` was accepted.
+- **Reduced**: `cxx/run/conv.lval-nullptr-glvalue-evaluated.cpp`; found by Boost.JSON's value and value_to tests.
+- **Root cause**: the evaluator gave the null value of any glvalue of the type, constant or not, and code is made of what has a value.
+- **Why nothing caught it**: the tests converted calls that return `std::nullptr_t` by value.
+- **Fix and test**: the glvalue is evaluated first, its object not read; the test fails before.
+- **Class**: a value known from the type alone, the operand's effects forgotten.
+- **Structure**: a value the evaluator gives has evaluated every operand.
+
+### 2026-12-27 C++: an address through a narrower integer keeps all its bits in static data
+- **Symptom**: `long w = (long)(unsigned)(intptr_t)&g;` at namespace scope held the whole address.  All levels and targets.
+  Beside it, `const void *p = (const void *)(intptr_t)&f;` was initialized by code: a weak one exported by a program and by a
+  library it loads was set in the program only, and the library's stayed null.
+- **Reduced**: `cxx/run/basic.start.static-address-through-integer.cpp`; found by Boost.DLL's load_all, whose aliases are of the second form.
+- **Root cause**: `Evaluator::fold_value()` stripped every integral conversion of a value of eight bytes, whatever its operand's size,
+  and stopped at a conversion of an integer to a pointer.
+- **Why nothing caught it**: the test of the folding converted between words only.
+- **Fix and test**: `held_address()` goes through words alone, in both directions, and adds integers; the test fails before.
+- **Class**: a conversion skipped by the type it makes, not the one it takes.
+- **Structure**: one function says which operations keep an address.
+
+### 2026-12-27 C++: a base's trivial `operator=` made visible writes the whole derived object
+- **Symptom**: with `struct D : B { int t; using B::operator=; };` and a trivially copyable `B`, `d = b` copied `sizeof(D)` bytes
+  to `d` from `b`: `t` got what follows `b`, and with a second base the first one was written.  All levels and targets.
+- **Reduced**: `cxx/run/namespace.udecl-trivial-assignment-of-base.cpp`; found by Boost.Beast's filtering_cancellation_slot.
+- **Root cause**: `class_assignment()` made the trivial assignment of the left operand as written, without the conversion to the
+  class of the member chosen ([over.match.funcs]/5), which the call `d.B::operator=(b)` and a nontrivial one got.
+- **Why nothing caught it**: tests of `using B::operator=` had one written by the user.
+- **Fix and test**: the operand is converted to the member's class; the test fails before.
+- **Class**: a short cut for a trivial member that leaves out a step of the call.
+- **Structure**: the trivial case is decided after the implicit object argument is converted.
+
+### 2026-12-27 C++: a base's pointer to member taken as a template argument of the derived class's type
+- **Symptom**: with `template <class C> char has(Same<void (C::*)() const, &C::check> *);`, `has<D>(0)` was chosen for a `D` that only
+  inherits `check()`, so a detector of a class's own member function said yes and the member ran twice.  All levels and targets.
+- **Reduced**: `cxx/run/temp.arg.nontype-no-base-member-pointer-conversion.cpp`; found by 8 of Boost.Contract's tests.
+- **Root cause**: `allowed_conversions()` lists what a converted constant expression may not contain ([expr.const]/10) and left
+  out the pointer-to-member conversion ([conv.mem]/2).
+- **Why nothing caught it**: tests gave such parameters pointers to the class's own members.
+- **Fix and test**: the conversion is refused; the test fails before.
+- **Class**: a list of what is refused, whose default is to accept.
+- **Structure**: the list is the standard's, of what is allowed.
+
+### 2026-12-27 C++: a handler and `typeid` of a class template's member class are of the pattern's class
+- **Symptom**: in `template <class T> struct A { struct S {}; ... }`, `catch (const S &)` did not catch a thrown `S` (the program
+  terminated or took `catch (...)`), and `typeid(S)` was neither `typeid(A<int>::S)` nor different from `A<char>`'s.  Also an
+  enumeration, `S *` and `int S::*`.  Every level and target.
+- **Reduced**: `cxx/run/except.handle-member-class-of-current-instantiation.cpp`; found by 20 of Boost.Contract's tests.
+- **Root cause**: the substitution decided again only a type that is dependent; a member class of the current instantiation is
+  not (`Type::is_dependent()`), though each instantiation has its own ([temp.dep.type]/1).  The handler's node also
+  recorded the type without its reference, and `is_instantiation_dependent()` did not look into a pointer to member.
+- **Why nothing caught it**: the tests' handlers in templates named types that depend on a parameter directly.
+- **Fix and test**: both ask `is_instantiation_dependent()`, and a pattern's handler keeps its type as written.  The test fails before.
+- **Class**: a type kept from the pattern, as a class template's own member template as an argument (below).
+- **Structure**: a type a pattern's node holds goes through the substitution always; `is_dependent()` is no test for skipping it.
+
+### 2026-12-27 C++: `&x` of the current instantiation takes the built-in address
+- **Symptom**: in a class template, `&x` of an object of the template's own class was the object's address although
+  an `operator&` for the class is found at the instantiation; every level and target.  A constrained `operator&`
+  template declared before it was an error instead.
+- **Reduced**: `cxx/run/temp.dep-address-of-current-instantiation.cpp`; the error found by Boost.Phoenix' lazy lists.
+- **Root cause**: `overloads_by_argument` left `&` out of the operators that are dependent when an operand is of the
+  current instantiation ([temp.dep]/2), since `&` has a built-in meaning of any class.
+- **Why nothing caught it**: no test had an `operator&` for a class template's own objects.
+- **Fix and test**: `&` is dependent as the others are; `cxx/run/temp.dep-address-of-current-instantiation.cpp`.
+- **Class**: as the entries for two-phase lookup: a rule decided at the definition.
+- **Structure**: the operators that wait are all but those the standard makes members alone.
+
+### 2026-12-27 C++: a dependent argument of an alias template keeps its own type
+- **Symptom**: with `template <unsigned char N> using S = Number<(N << 1) + sizeof(N)>;`, `S<M>` of a template's `int M` was
+  `Number<2 * M + 4>` for `Number<2 * M + 1>`; `template <unsigned N> using W = Number<(N - 4 > 0)>` compared as `int`.
+  All levels and targets.
+- **Reduced**: `cxx/run/temp.alias.dependent-argument-converted.cpp`; found by Boost.SafeNumerics' test_cast_constexpr.
+- **Root cause**: the substitution put the argument's expression where the parameter was named, without the conversion to the
+  parameter's type ([temp.arg.nontype]/2), which only an argument with a known value got.
+- **Why nothing caught it**: tests gave alias templates arguments of the parameter's type.
+- **Fix and test**: the expression is converted, by a node that waits for the type when that is dependent.  The test fails before.
+- **Class**: a rule applied to a known value and not to a dependent one.
+- **Structure**: a template argument is converted where it is matched with its parameter, whatever it is.
+
+### 2026-12-27 C++: a class template's own member template is not a dependent argument
+- **Symptom**: in `template <class T> struct L { template <class... U> struct Box; using type = Bind<Box>; }`, `L<int>::type` was
+  `Bind` of the pattern's `Box`, not of `L<int>`'s: a type of its own, so `is_same<L<int>::type, Bind<L<int>::Box>>` was false.
+  All levels and targets.
+- **Reduced**: `cxx/run/temp.dep.temp.member-template-argument.cpp`; found by Boost.MP11's mp_lambda and Boost.Hana.
+- **Root cause**: `Context::is_dependent` of a template argument knew template template parameters only, so `Bind<Box>` was
+  made at the definition and never substituted into.
+- **Why nothing caught it**: tests passed such members on as `L<T>::template Box`, a dependent name.
+- **Fix and test**: a template declared in a templated scope is dependent ([temp.dep.temp]/4).  The test fails before.
+- **Class**: a case not known, without a message.
+- **Structure**: whether something is dependent follows from its scope for every kind of entity, asked in one place.
+
+### 2026-12-27 C++: the type of a constexpr auto variable of a template is not const
+- **Symptom**: in a template, `constexpr auto v = T(1);` gave `decltype(v)` as `T`, so `f(v)` chose `f(T &)` over `f(const T &)`;
+  variable templates, static data members and `if constexpr (constexpr auto v = ...)` too.  All levels and targets.
+- **Reduced**: `cxx/run/dcl.constexpr.deduced-type-is-const-in-template.cpp`; found by Boost.PFR's destructuring_tie test.
+- **Root cause**: the written declaration adds the const after deducing; the instantiation deduces again (`Substitution::deduced`)
+  and did not add it.
+- **Why nothing caught it**: tests read such variables' values; `const auto` and `constexpr T` were right.
+- **Fix and test**: `Substitution::deduced` adds it.  The test fails before.
+- **Class**: a rule applied where the syntax is read and not where the instantiation is built.
+- **Structure**: one function that makes a variable's type from its deduced type and specifiers, which both use.
+
+### 2026-12-27 C++: `__PRETTY_FUNCTION__` leaves out template arguments
+- **Symptom**: an argument of class type was written as nothing (`[p = ]`), the address of a member as the whole object's
+  (`&n::fake` for `&fake.a`), a floating-point one as `<expr>`; a program that reads names out of the string got wrong ones.
+- **Reduced**: `cxx/run/ext.pretty-function-structural-argument.cpp`; found by Boost.PFR's field name tests.
+- **Root cause**: the printer had its own list of argument kinds, older than class-type arguments, and wrote nothing for the others.
+- **Why nothing caught it**: no test had such an argument; the mangled names, which are written elsewhere, were right.
+- **Fix and test**: it prints values as the diagnostics do, with the way to a subobject.  The expectation is clang's output.
+- **Class**: a case not known, without a message.
+- **Structure**: one printer of template arguments, for messages, debug information and names.
+
+### 2026-12-27 C++: a class only a reference has named is not assignable
+- **Symptom**: `std::is_assignable<X<int> &, X<int>>`, `is_nothrow_assignable` and `is_trivially_assignable` were false when
+  nothing had made `X<int>` complete, true after something had; a program chose the wrong overload.  All levels and targets.
+- **Reduced**: `cxx/run/sema2-assignable-by-reference.cpp`; found by Boost.Histogram's axis tests.
+- **Root cause**: the trait completes its argument types, but looked through arrays only, not references; the assignment then
+  took an incomplete class for one that is not assignable.
+- **Why nothing caught it**: the tests' classes had been used before the trait asked.
+- **Fix and test**: the assignment completes its left operand's class, as overload resolution does.  The test fails before.
+- **Class**: "not known yet" answered as "no".
+- **Structure**: asking whether a class is complete instantiates it, so that no caller has to remember to.
+
+### 2026-12-27 C++: `(x, &T::f)` of overloaded functions is a valid expression
+- **Symptom**: SFINAE on `decltype((t.size(), &T::index), 0)` chose the overload for a `T` whose `index` is overloaded or a
+  template.  All levels and targets.
+- **Reduced**: `cxx/run/sema2-comma-overloaded-operand.cpp`; found by Boost.Histogram's detail_detect_test.
+- **Root cause**: the written comma resolves an overload set of its operands, the one of an instantiation (`comma_values`) did not.
+- **Why nothing caught it**: no test had the operand depend on a template parameter.
+- **Fix and test**: `comma_values` resolves both operands without a target.  The test fails before.
+- **Class**: a rule applied where the syntax is read and not where the instantiation is built.
+- **Structure**: one builder per operator, which both use.
 
 ### 2026-12-27 x86-64: a sum reads the slot of the value its result replaces
 - **Symptom**: `d3 + d7` was `d11 + d7`: `addsd 56(%rsp)` of another variable's slot.  `-O1` to `-O3`, functions with more doubles
@@ -132,6 +306,41 @@ Template:
 - **Fix and test**: `written_parameters_around` takes the types a specialization's parameters have where the template's differ.
 - **Class**: a string that differs from clang's, without a message.
 - **Structure**: the two spellings clang has of a function are two functions.
+
+### 2026-12-26 Cleanup code of a coroutine writes over what it still has to drop (Rust)
+- **Symptom**: a panic in the destructor of an array's first element, in an `async fn`: the loop over the other elements had its
+  counter in the memory of the variable that is dropped after the array, whose destructor then crashed.
+- **Reduced**: `test/rust/run/coroutine-unwinds.rs`; found by rustc's own `tests/ui/drop/dynamic-drop-async.rs`.
+- **Root cause**: a coroutine shares the memory of blocks that have ended (`FunctionLowering::make_slot`).  The landing pads' code
+  is made when the whole body is, where all of that memory counted as free.
+- **Why nothing caught it**: the tests of unwinding had no coroutines, and those of coroutines no panic in a destructor.
+- **Fix and test**: `finish_unwinding` shares only what the pads' own code makes.  The test failed without it.
+- **Class**: code made later than where it runs, by the state of when it is made.
+- **Structure**: none asked for.
+
+### 2026-12-26 A trait's function as a value ignores the object's own (Rust)
+- **Symptom**: `let f: fn(&(dyn T + 'static)) -> i32 = T::f; f(&x)` ran the trait's body, or an impl for every type, where the type
+  of `x` has its own function.
+- **Reduced**: `test/rust/run/object-functions-as-values.rs`; found by rustc's own
+  `tests/ui/const_prop/dont-propagate-generic-instance.rs`.
+- **Root cause**: `CrateLowering::function_symbol` looked for an impl or a body first; only a call by name
+  (`FunctionLowering::call_function`) asked whether the function is one of an object's table.
+- **Why nothing caught it**: the functions that tests used as values had no body in the trait.
+- **Fix and test**: both ask `Program::is_through_table`.  The test failed without it.
+- **Class**: one question answered in two places.
+- **Structure**: none asked for.
+
+### 2026-12-26 Volatile reads and writes are optimized away (Rust)
+- **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
+  the first was gone, and a read whose value is not used was too.
+- **Reduced**: `while read_volatile(p) == 0 {}`; found when the intrinsics that were missing were added.
+- **Root cause**: `volatile_load` and `volatile_store` were rows for `Intrinsic::Load` and `Store`, the plain ones: the first
+  version of the lowering had no optimizer behind it, and the rows were not looked at again.
+- **Why nothing caught it**: a program that runs alone cannot tell; no test looked at the code made for them.
+- **Fix and test**: intrinsics of their own, whose loads and stores have VIR's volatile flag (`FunctionLowering::volatile_access`);
+  `test/vir-shape/volatile-pointers.rs`, which failed without it.
+- **Class**: a promise of the source that the lowering dropped.
+- **Structure**: an intrinsic that is lowered as less than it says is a row that names what is left out.
 
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
@@ -633,6 +842,7 @@ Template:
   `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
 ### 2026-12-25 Rust: a `let`'s variable is not dropped if a temporary's destructor panics
 - **Symptom**: a destructor does not run, for a program that catches the panic; every level and target.
 - **Reduced**: `let (_x, _) = (Loud(1), Loud(2));` where dropping `Loud(2)` panics: `_x` leaked.
@@ -2215,6 +2425,7 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
+
 ### 2026-12-25 `let (u, b);`, given values later, drops what was never there (Rust)
 - **Symptom**: a crash in the destructor of the old `u` at `u = make();`, at every level.
 - **Reduced**: `late` of `test/rust/run/late-and-unsized-patterns.rs`; found by rustc's own `tests/ui/issues/issue-27240.rs`.
@@ -2288,6 +2499,54 @@ Template:
   returned reference to a temporary (E0515), promoted or not.  The test failed without it.
 - **Class**: a check left out where the code relies on it.
 - **Structure**: what the lowering promotes is what the borrow checker takes as static: both ask one function.
+
+### 2026-12-27 Two variables of a coroutine's loop have one place in its frame (Rust)
+- **Symptom**: an `async` block or coroutine whose loop is gone on with (`continue`) out of a block with a variable of its own
+  wrote that variable over one of the loop's body: a double free, or the other one's value.  At every level.
+- **Reduced**: `test/rust/run/coroutine-jumps.rs`, `test/vir/coroutine/loop.vir`; found by the review of #1733.
+- **Root cause**: `coroutine_split()` took a call that is given a slot which *may* be in use already for one that does not begin
+  its use, since a destructor behind a flag looks so.  The front end ended slots only where a block is left at its end, so at the
+  loop's start both variables might be in use, and no use of either was the first.
+- **Why nothing caught it**: `coroutine-frames.rs` has loops and jumps, none with a second variable that `continue` leaves; it
+  needs the library of 1.97, too, which CI does not have.
+- **Fix and test**: the split computes what *certainly* is in use, for each value of a flag by itself, and only such a slot is
+  not begun by a call: it relies on no `memset` for being right.  `continue` and `break` end the slots, for smaller frames.  The
+  program failed without the first, and 2083 random `async` functions agree with rustc (the compiler before it: 58 of 60).
+- **Class**: a fact that holds on some ways used as if it held on all.
+- **Structure**: what an analysis assumes of its input is checked or not needed: "may" facts never take a conflict away.
+
+### 2026-12-27 `become` with arguments in memory is a common call (Rust)
+- **Symptom**: a tail call with a structure passed in memory, or with more than six argument pieces, used the stack for each
+  call: a recursion that is a loop overflowed it.
+- **Reduced**: `test/rust/run/tail-calls.rs` (`many`, `swaps`); found by the review of #1733.
+- **Root cause**: `FunctionLowering::call` left the mark off where it thought that the back end could not jump, and said nothing.
+- **Why nothing caught it**: the tests of `become` had few arguments, all in registers.
+- **Fix and test**: x86-64 System V's lowering puts them where the caller's own arguments are, which take as much; elsewhere it is
+  an error.  The test overflowed the stack without the fix.
+- **Class**: a refusal that became a silent fallback.
+- **Structure**: a construct that asks for a guarantee gets it or an error, never the call without it.
+
+### 2026-12-27 What is left of an array is dropped from its first element on (Rust)
+- **Symptom**: `let [_, y, _, _] = x;` dropped elements 0, 2, 3 of `x`; rustc 2, 3, 0.  An arm's variables were dropped before what
+  its guard's `let` had made, too, though they are declared before it.
+- **Reduced**: `test/rust/run/drop-array-rest.rs`; found by rustc's own `tests/ui/drop/or-pattern-drop-order.rs` and `if-let-guards.rs`.
+- **Root cause**: `FunctionLowering::drop_parts` took an array for a struct.  rustc drops the elements that are moved alone, and the
+  runs between them, from the last to the first, and a run's elements in their order.
+- **Why nothing caught it**: the tests of moved elements had one element left, or a tuple.
+- **Fix and test**: the order is rustc's, and a guard's values are scheduled behind the arm's.  The test failed without it.
+- **Class**: an order taken for granted, where the reference does not specify it.
+- **Structure**: none asked for.
+
+### 2026-12-27 A closure does not have a variable that it only names, before 2021 (Rust)
+- **Symptom**: `let c = move || { let _ = x; };` in edition 2018 left `x` outside, so that it was dropped at the end of its block
+  and not with `c`.
+- **Reduced**: `test/rust/run/named-in-closures.rs`; found by rustc's own `tests/ui/closures/2229_closure_analysis/issue-90465.rs`.
+- **Root cause**: the rule of 2021 (a place that nothing looks at is not captured) was used for every edition.  Until 2021 a
+  closure has each variable that it names, behind those that it uses.
+- **Why nothing caught it**: the tests of captures are of edition 2021, and those of 2018 have no variable that is only named.
+- **Fix and test**: `CaptureWalk::mention`.  The test is refused without it; its first closure alone prints another order.
+- **Class**: an edition's rule used for another.
+- **Structure**: none asked for.
 
 ### 2026-12-26 A library keeps calling its own version of a function the program replaces (vlink)
 - **Symptom**: `vlink`, dynamic executables on x86-64 and arm64: a program's `operator delete(void *)` is not

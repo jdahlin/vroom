@@ -818,7 +818,7 @@ static void parse_asm_declaration(vir::ParseState *p)
     vir::ParseToken *nt = nullptr, *st = nullptr;
     bool isnew = false;
     uint32_t e = 0;
-    vir::UnitAsm a;
+    vir::UnitAsm a{};
     std::array<const char *, 3> kw = {"outs", "ins", "clobber"};
     std::array<uint32_t *, 3> cnt = {&a.output_count, &a.input_count,
                                      &a.clobber_count};
@@ -914,7 +914,7 @@ static void parse_data_declaration(vir::ParseState *p)
     u->symbols[s].item_first = u->item.size();
     if (!vir::parse_token_is_punctuation(vir::parse_token_current(p), '}'))
         for (;;) {
-            vir::Item it;
+            vir::Item it{};
             vir::ParseToken *t = vir::parse_token_current(p);
 
             memset(&it, 0, sizeof(it));
@@ -1058,7 +1058,7 @@ static uint32_t parse_block_reference(vir::ParseState *p)
 static uint32_t parse_operand_read(vir::ParseState *p)
 {
     vir::ParseToken *t = vir::parse_token_current(p);
-    vir::ParseOperandRecord o;
+    vir::ParseOperandRecord o{};
     bool neg = false;
 
     memset(&o, 0, sizeof(o));
@@ -1189,30 +1189,6 @@ static uint32_t parse_field_value(vir::ParseState *p, uint32_t fld)
 
     vir::parse_fixup_add(p, x);
     return 0;
-}
-
-/* `[$0, $2]`: the extra words of a count and the slots */
-static uint32_t parse_slot_list(vir::ParseState *p)
-{
-    vir::parse_punctuation_expect(p, '[');
-    const uint32_t none = 0;
-    const uint32_t list = vir::extra_add(&p->function, &none, 1);
-    while (vir::parse_token_current(p)->kind == vir::VirParseTokenSlot) {
-        vir::ParseToken *t = vir::parse_token_current(p);
-        bool is_new = false;
-        const uint32_t e =
-            vir::parse_name_get(&p->slot_names, t->string, t->len, &is_new);
-        if (is_new || !p->slot_names.entries[e].state)
-            VIR_PARSE_ERROR(p, t, "undefined slot $%.*s", (int)t->len,
-                            t->string);
-        vir::extra_add(&p->function, &p->slot_names.entries[e].id, 1);
-        p->function.extra[list]++;
-        p->position++;
-        if (!vir::parse_punctuation_accept(p, ','))
-            break;
-    }
-    vir::parse_punctuation_expect(p, ']');
-    return list;
 }
 
 static uint32_t parse_field_block(vir::ParseState *p, uint32_t fld)
@@ -1484,7 +1460,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     const char *nmp = nullptr, *sfx = nullptr;
     size_t nl = 0, sl = 0;
     const vir::OpcodeInfo *oi = nullptr;
-    vir::Insn in;
+    vir::Insn in{};
     vir::ParsePosition pos = {.line = ot->line,
                               .column = ot->column,
                               .count = 0,
@@ -1507,7 +1483,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     switch (oi->form) {
     case vir::
         VirFormConst: { /* a named constant: it becomes an entry of the constant region as written */
-        vir::ParseConstantDefinition d;
+        vir::ParseConstantDefinition d{};
         uint32_t po = vir::parse_operand_read(p);
 
         memset(&d, 0, sizeof(d));
@@ -1929,7 +1905,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         pos.column_start = p->switch_cases.size();
         if (!vir::parse_token_is_punctuation(vir::parse_token_current(p), ']'))
             for (;;) {
-                vir::ParseSwitchCase c;
+                vir::ParseSwitchCase c{};
                 bool n1 = false, n2 = false;
                 vir::ParseToken *ct = vir::parse_token_current(p);
 
@@ -1958,7 +1934,6 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     }
     case vir::VirFormSuspend: {
         in.a = vir::parse_field_block(p, 0);
-        in.b = vir::parse_slot_list(p);
         break;
     }
     case vir::VirFormIbr: {
@@ -2130,7 +2105,7 @@ static void parse_block_header(vir::ParseState *p)
     if (vir::parse_punctuation_accept(p, '(')) {
         for (;;) {
             vir::ParseToken *vt = vir::parse_token_current(p);
-            vir::Insn in;
+            vir::Insn in{};
             vir::ParsePosition pos = {.line = vt->line,
                                       .column = vt->column,
                                       .count = 0,

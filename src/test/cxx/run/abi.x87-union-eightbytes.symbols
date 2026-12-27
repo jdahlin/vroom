@@ -1,0 +1,7 @@
+_Z2asIF9RegistersvEF8IntegersvEEPT_PT0_ weak comdat
+_Z2asIFll6MemoryEFl7DoubleslEEPT_PT0_ weak comdat
+_Z2asIFllllEFl8IntegerslEEPT_PT0_ weak comdat
+_Z7doubles7Doublesl global
+_Z8integers8Integersl global
+_Z8returnedv global
+main global

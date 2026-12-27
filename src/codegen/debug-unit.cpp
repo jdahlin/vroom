@@ -1256,7 +1256,7 @@ static DebugTree debug_tree_make(const cc::Unit *c, uint32_t function,
     size_t locals = static_cast<size_t>(frame->count) + 1;
     auto *all =
         static_cast<uint32_t *>(calloc(3 * blocks + locals, sizeof(uint32_t)));
-    DebugTree t;
+    DebugTree t{};
 
     if (!all)
         common::out_of_memory();

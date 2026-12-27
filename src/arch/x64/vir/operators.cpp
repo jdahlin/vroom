@@ -46,15 +46,15 @@ namespace
 {
 
 struct Operators {
-    vir::Function *f;
-    uint32_t *uses; /* f->scratch: uses per value */
+    vir::Function *f{};
+    uint32_t *uses{}; /* f->scratch: uses per value */
     bool sse41 = false;
     uint32_t replaced_count = 0;
     std::array<std::array<uint32_t, 2>, 256>
-        replaced; /* (value, its replacement) */
+        replaced{}; /* (value, its replacement) */
     uint32_t moved_count = 0;
     std::array<uint32_t, 64>
-        moved; /* loads that go behind the instruction after them */
+        moved{}; /* loads that go behind the instruction after them */
 };
 
 /* q's readers read v; false when no more fit, and q stays */
@@ -319,6 +319,22 @@ bool lane_order(const vir::Function *f, uint32_t mask, LaneOrder *order)
         negated = !negated;
     }
     const vir::Insn &compare = f->insns[mask];
+    if (compare.op == vir::Op::Vicmp && (compare.type == vir::Type::I32x4 ||
+                                         compare.type == vir::Type::I16x8)) {
+        /* (the vectorizer's) slt sle, sgt sge, ult ule, ugt uge */
+        const uint32_t cc = compare.flags & 15;
+        if (cc < 2)
+            return false;
+        *order = {
+            .a = compare.a, .b = compare.b, .log2 = 2, .is_unsigned = cc >= 6};
+        if (compare.type == vir::Type::I16x8)
+            order->log2 = 1;
+        if (cc == 2 || cc == 3 || cc == 6 || cc == 7)
+            negated = !negated;
+        if (negated)
+            std::swap(order->a, order->b);
+        return true;
+    }
     if (compare.op != vir::Op::X86)
         return false;
     bool found = false;
@@ -671,9 +687,8 @@ uint32_t splats_low(vir::Function *f, uint32_t *high)
                 high[in.b] |= high[i];
                 continue;
             }
-            vir::OperandIterator it{};
             vir::Insn copy = in;
-            vir::operand_iterator_init(&it, f, &copy, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &copy, false);
             for (const uint32_t *p = nullptr;
                  (p = vir::operand_iterator_next(&it));)
                 high[*p] = 1;
@@ -1002,9 +1017,8 @@ bool operand_is_carried(const Operators &operators, uint32_t q, uint32_t t)
     if (!carried)
         return false;
     for (uint32_t v = q + 1; v < here.first + here.insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (*o == t)
                 return false;
@@ -1299,9 +1313,9 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t v = f->blocks[b].first;
              v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
-            vir::OperandIterator it;
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 operators.uses[*o]++;
         }

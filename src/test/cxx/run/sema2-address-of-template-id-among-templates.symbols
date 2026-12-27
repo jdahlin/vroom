@@ -1,0 +1,11 @@
+_Z4kindIiEiPv weak comdat
+_Z4kindIicEiPvT0_ weak comdat
+_Z5tableI7CounterE weak comdat
+_ZN6MemberIM7CounterFviEE4wrapIXadL_ZNS0_3addEiEEiEEvPvT0_ weak comdat
+_ZN6MemberIM7CounterFvlEE4wrapIXadL_ZNS0_3addElEElEEvPvT0_ weak comdat
+_ZN6MemberIM7CounterFvvEE4wrapIXadL_ZNS0_5clearEvEEEEvPv weak comdat
+_ZN7Counter3addEi weak comdat
+_ZN7Counter3addEl weak comdat
+_ZN7Counter5clearEv weak comdat
+_ZN7CounterC2Ev weak comdat
+main global

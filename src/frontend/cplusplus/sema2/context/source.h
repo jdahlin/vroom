@@ -114,6 +114,15 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
+    /* [implimits]: -fconstexpr-depth and -fconstexpr-steps (0: no limit) */
+    uint32_t constexpr_depth() const
+    {
+        return tokens.files.behavior.constexpr_depth;
+    }
+    uint32_t constexpr_steps() const
+    {
+        return tokens.files.behavior.constexpr_steps;
+    }
     /* what the edition of -std= has (language-features.h) */
     bool has(LanguageFeature feature) const
     {
@@ -187,6 +196,10 @@ class SourceReader
     /* [lex.ext]/1: where a user-defined-literal's ud-suffix begins in its
        spelling */
     size_t literal_suffix_offset(SyntaxElement literal) const;
+    /* [lex.ext]/8: the ud-suffix of a user-defined-string-literal, of any of
+       the string-literals concatenated into it, into `out` */
+    void string_literal_suffix(SyntaxElement literal,
+                               common::Buffer *out) const;
     /* [lex.fcon]: the long double of a floating-point-literal spelled
        `digits`, without separators or suffix */
     ConstantValue long_double_of(std::string_view digits) const;

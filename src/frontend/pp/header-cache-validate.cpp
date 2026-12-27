@@ -101,7 +101,7 @@ static bool header_cache_children_valid(pp::Context *p,
 {
     for (uint32_t i = 0; i < e->child_count; i++) {
         const pp::HeaderCacheChild *k = &e->children[i];
-        bool ok;
+        bool ok = false;
 
         if (!lex_character_next && !k->exclusion_count) {
             uint32_t h =
@@ -178,7 +178,7 @@ VPRIV bool header_cache_entry_is_valid(pp::Context *p,
             pp::unsigned_format(b + r->off, p->counter_value + r->relative);
         size_t n = r->off + static_cast<size_t>(dl) +
                    (r->len - r->off - r->digit_length);
-        uint32_t id;
+        uint32_t id = 0;
 
         memcpy(b, r->s, r->off);
         memcpy(b + r->off + dl, r->s + r->off + r->digit_length,

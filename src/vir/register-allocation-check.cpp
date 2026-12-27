@@ -219,7 +219,7 @@ static void alloc_check_pending_define(vir::AllocChecker *c, uint32_t v,
 {
     vir::RegisterConstraint fx = {};
 
-    vir::fix_clear(&fx);
+    fx = vir::fix_none();
     c->registers->fixed(c->function, v, &fx, c->registers->context);
     if (fx.result == vir::VirRegisterNone)
         return; /* (a parameter on the stack; a `proj` without one fails there) */
@@ -333,7 +333,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
         f->insns[pad].op == vir::Op::Landingpad) {
         vir::RegisterConstraint unwound = {};
 
-        vir::fix_clear(&unwound);
+        unwound = vir::fix_none();
         c->registers->fixed(f, pad, &unwound, c->registers->context);
         vir::alloc_check_clobbers_apply(c, &unwound, st);
         vir::alloc_check_results_define(c, pad, st);
@@ -351,7 +351,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
          i < k->first + k->insn_count; i++) {
         vir::Insn in = f->insns[i];
         vir::RegisterConstraint fx = {};
-        vir::OperandIterator it;
+        vir::OperandIterator it{};
         uint32_t *p = nullptr, n = 0;
         bool swapped = false;
         std::array<uint8_t, 512> rr;
@@ -437,7 +437,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
            asks only about the opcodes operand_fixes names, so one that
            fixed() constrains and the table leaves out is a target bug
            (its constraints silently dropped) */
-        vir::fix_clear(&fx);
+        fx = vir::fix_none();
         c->registers->fixed(f, i, &fx, c->registers->context);
         if (c->registers->operand_fixes &&
             !c->registers->operand_fixes[std::to_underlying(in.op)]) {
@@ -447,9 +447,9 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     "the target constrains %s, which its operand_fixes "
                     "leaves out",
                     vir::opcode_info(in.op).name);
-            vir::fix_clear(&fx);
+            fx = vir::fix_none();
         }
-        vir::operand_iterator_init(&it, f, &in, false);
+        it = vir::operand_iterator(f, &in, false);
         while ((p = vir::operand_iterator_next(&it)) && n < 512) {
             if (f->insns[*p].type == vir::Type::Multi)
                 continue; /* a call's results are read by its projs, from registers */
@@ -590,10 +590,9 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             vir::alloc_check_failure_add(
                 c, b, i, "operands swapped on a non-commutative instruction");
         if (i + 1 == k->first + k->insn_count) { /* the terminator: the edges */
-            vir::OperandIterator bi;
             uint32_t kk = 0;
 
-            vir::operand_iterator_init(&bi, f, &in, true);
+            vir::OperandIterator bi = vir::operand_iterator(f, &in, true);
             while ((p = vir::operand_iterator_next(&bi))) {
                 uint32_t to = *p, ei = o->edge_indices[o->slot_offsets[b] + kk];
                 const vir::Block *tk = &f->blocks[to];

@@ -76,6 +76,19 @@ char *capture_read(const char *path)
 /* one compile in this process: the status and what it wrote to stdout and stderr */
 char *replace_all(const char *text, const char *from, const char *to);
 
+/* the link of a v++ command line, in this process */
+struct InnerLink {
+    port::Directory *directory;
+    FILE *out, *err;
+};
+
+int link_inside(int argc, char **argv, void *context)
+{
+    auto *inner = static_cast<InnerLink *>(context);
+    return ld::ld_main(argc, argv, inner->directory->dir(), inner->err,
+                       inner->out);
+}
+
 Captured compile_run(const Case &c, const Probe &p, const char *tag,
                      const char *cwd, const char *extra_flag)
 {
@@ -112,7 +125,13 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     if (extra_flag)
         argv.push_back(const_cast<char *>(extra_flag));
     for (int i = 1; i < p.compile.argc; i++) {
-        if (!strcmp(p.compile.argv[i], "@OBJECT@"))
+        /* (NAME=@OBJECT@: an --extern's) */
+        const char *value = strstr(p.compile.argv[i], "=@OBJECT@");
+        if (value)
+            argv.push_back(text_format(
+                "%.*s=%s/%s.obj", static_cast<int>(value - p.compile.argv[i]),
+                p.compile.argv[i], run_state.directory, c.id));
+        else if (!strcmp(p.compile.argv[i], "@OBJECT@"))
             argv.push_back(text_format("%s/%s.obj", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@ASSEMBLY@"))
             argv.push_back(text_format("%s/%s.s", run_state.directory, c.id));
@@ -158,6 +177,11 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
                 r.status = ld::nm_main(static_cast<int>(argv.size()) - 1,
                                        argv.data(), dir.dir(), out, err);
                 port::mutex_unlock(&tools);
+            } else if (!strcmp(argv[0], "v++")) {
+                InnerLink inner = {.directory = &dir, .out = out, .err = err};
+                r.status = driver::linux_link_run(
+                    static_cast<int>(argv.size()) - 1, argv.data(), &e,
+                    link_inside, &inner);
             } else
                 r.status = ld::ld_main(static_cast<int>(argv.size()) - 1,
                                        argv.data(), dir.dir(), err, out);
@@ -653,6 +677,8 @@ void judge_case_body(size_t k)
                 r.detail = text_format("exit status %d, not 1", got.status);
                 break;
             }
+            /* (what an earlier probe of the case has made) */
+            text = relative_paths(text, run_state.directory);
             text = refusal_normal(text);
         }
         if (p.format == ProbeFormat::Stdout) {

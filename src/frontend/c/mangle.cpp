@@ -14,7 +14,7 @@ namespace cc
    canonical (qualified) types, in order ([abi:mangling-compression]) */
 struct Mangler {
     itanium::Writer out;
-    std::array<cc::AstQualifiedType, 64> sub;
+    std::array<cc::AstQualifiedType, 64> sub{};
     uint32_t nsub = 0;
 
     explicit Mangler(common::Buffer *b) : out(b)
@@ -179,7 +179,7 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
     const cc::Sym *y = &c->syms[s];
     const cc::Ctype *f = AST_TYPE(c, y->ty);
     std::array<char, 512> storage;
-    common::Buffer b;
+    common::Buffer b{};
     uint32_t si = 0;
     char *keep = nullptr;
 
@@ -212,7 +212,7 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
 CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
-    Attrs a;
+    Attrs a{};
 
     if (y->attrs && c->attr[y->attrs].asmname)
         return;

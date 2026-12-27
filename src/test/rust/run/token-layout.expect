@@ -1,0 +1,65 @@
+vtest-expect exit=0
+a+b*c|a+b*c, Vec<u8>; foo.1|{a+b*c}{ x; y } let a=1; Some(_) => Vec<u8>
+-1|-1, &'a mut [T; 3]; foo.'c'|{-1}{} f(x); &x|y => &'a mut [T; 3]
+fn main(){let x=1;println!("{}",x);}
+----
+fn main(){let x=1;println!("{}",x);}
+====
+struct A{a:u8,b:Vec<Vec<u8>>} impl A{}
+----
+struct A{a:u8,b:Vec<Vec<u8>>} impl A{}
+====
+impl<'a, T: ToTokens> ToTokens for &'a T
+{
+    fn to_tokens(&self, tokens: &mut TokenStream)
+    { (**self).to_tokens(tokens) }
+}
+----
+impl<'a, T: ToTokens> ToTokens for &'a T
+{
+    fn to_tokens(&self, tokens: &mut TokenStream)
+    { (**self).to_tokens(tokens) }
+}
+====
+match x
+{
+    A =>
+    {
+        foooooooooooooooooooooooo(aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccc)
+    } B => {}, _ =>
+    [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35]
+}
+----
+match x
+{
+    A =>
+    {
+        foooooooooooooooooooooooo(aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccc)
+    } B => {}, _ =>
+    [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35]
+}
+====
+a.b, c; d! e! (x) if (a) fn(b) pub(crate) Self(x) #[a]. .1.0 x.0 r#fn(a) 'a
+' ' "s" {} { a } () []
+----
+a.b, c; d! e! (x) if (a) fn(b) pub(crate) Self(x) #[a]. .1.0 x.0 r#fn(a) 'a
+' ' "s" {} { a } () []
+====
+#[doc = r#" doc "x""#] fn a() {} #[doc = r" more "] fn b()
+{ #![doc = r" inner"] }
+----
+#[doc = r#" doc "x""#] fn a() {} #[doc = r" more "] fn b()
+{ #![doc = r" inner"] }
+====
+#[doc =
+"a very long documentation string that goes past the margin of the line by itself"]
+#[derive(Debug, Clone)] pub struct Foo
+{ pub(crate) a: std::collections::HashMap<String, Vec<u8>>, b: u8 }
+----
+#[doc =
+"a very long documentation string that goes past the margin of the line by itself"]
+#[derive(Debug, Clone)] pub struct Foo
+{ pub(crate) a: std::collections::HashMap<String, Vec<u8>>, b: u8 }
+====

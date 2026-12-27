@@ -1,12 +1,12 @@
 closures.rs:14:29: error: mismatched types: expected `fn(i32) -> i32`, found `{closure@closures.rs:14:29}` [E0308]
    14 |     let f: fn(i32) -> i32 = |x| x + k;
       |                             ^
-closures.rs:18:10: error: expected a closure that is `Fn` of `(i32,)`, found one of `()` [E0593]
+closures.rs:18:5: error: expected a closure that is `Fn` of `(i32,)`, found one of `()` [E0593]
    18 |     call(|| ());
-      |          ^
-closures.rs:21:10: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
+      |     ^
+closures.rs:21:5: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
    21 |     call(|_: u8| ());
-      |          ^
+      |     ^
 closures.rs:25:14: error: cannot assign to `n`, as it is captured by a `Fn` closure [E0594]
    25 |     call(|x| n += x);
       |              ^
@@ -28,15 +28,15 @@ closures.rs:47:5: error: cannot borrow `f` as mutable, as it is not declared as 
 closures.rs:51:20: error: `break` or `continue` outside of a loop [E0267]
    51 |         let f = || break;
       |                    ^
-closures.rs:56:14: error: type annotations needed for `x` [E0282]
+closures.rs:56:14: error: type annotations needed [E0282]
    56 |     let f = |x| ();
       |              ^
 closures.rs:60:9: error: mismatched types: expected `{closure@closures.rs:59:17}`, found `{closure@closures.rs:60:9}` [E0308]
    60 |     f = |x: i32| x + 2;
       |         ^
-closures.rs:64:5: error: the trait bound `{closure@closures.rs:64:10}: Copy` is not satisfied [E0277]
+closures.rs:64:10: error: the trait bound `{closure@closures.rs:64:10}: Copy` is not satisfied [E0277]
    64 |     copy(|| n += 1);
-      |     ^
+      |          ^
 closures.rs:66:16: error: the trait bound `S: Copy` is not satisfied [E0277]
    66 | fn opaque() -> impl Copy {
       |                ^

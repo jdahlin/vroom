@@ -86,11 +86,10 @@ bool sink_before_compare(const vir::Function *f, uint32_t q, uint32_t p)
 void sink_uses_record(vir::Function *f, uint32_t *use, uint32_t s, uint32_t t)
 {
     for (uint32_t i = s; i <= t; i++) {
-        vir::OperandIterator it;
         const uint32_t *o = nullptr;
         uint32_t pos = i - s + 1;
 
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while ((o = vir::operand_iterator_next(&it))) {
             if (*o >= f->insn_count)
                 continue;
@@ -106,10 +105,9 @@ void sink_uses_record(vir::Function *f, uint32_t *use, uint32_t s, uint32_t t)
 void sink_uses_clear(vir::Function *f, uint32_t *use, uint32_t s, uint32_t t)
 {
     for (uint32_t i = s; i <= t; i++) {
-        vir::OperandIterator it;
         const uint32_t *o = nullptr;
 
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while ((o = vir::operand_iterator_next(&it)))
             if (*o < f->insn_count)
                 use[*o] = 0;

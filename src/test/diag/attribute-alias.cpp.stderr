@@ -1,0 +1,10 @@
+attribute-alias.cpp:8:5: error: alias must point to a defined variable or function [ext:gnu_attributes]
+    8 | int g() __attribute__((alias("f")));
+      |     ^
+attribute-alias.cpp:10:5: error: definition 'w' cannot also be an alias [ext:gnu_attributes]
+   10 | int w __attribute__((alias("v")));
+      |     ^
+attribute-alias.cpp:11:5: error: definition 'h' cannot also be an alias [ext:gnu_attributes]
+   11 | int h() __attribute__((alias("_Z1fv")))
+      |     ^
+3 errors generated.

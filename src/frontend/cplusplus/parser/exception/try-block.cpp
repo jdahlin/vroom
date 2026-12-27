@@ -108,6 +108,8 @@ NodeIndex Parser::exception_declaration()
     specifiers.type_specifier_seq = true;
     specifiers.definitions_parsed = true;
     specifiers.only_type = true;
+    /* (the list of [temp.res]/5 has no exception-declaration) */
+    specifiers.implicit_typename = !names.within_template();
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;

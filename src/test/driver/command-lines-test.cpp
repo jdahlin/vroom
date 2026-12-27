@@ -229,6 +229,31 @@ void missing_values()
     }
 }
 
+void make_directory(const char *name)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    port::path_make_directory(path.data());
+}
+
+/* clang: a directory both -I and -isystem name is searched where -isystem
+   puts it, and its headers are a system's (-I/usr/include, which LibreOffice's
+   configure adds, hid the C headers from the C++ library's) */
+void user_directory_that_is_systems()
+{
+    make_directory("first");
+    make_directory("second");
+    write_text("first/which.h", "#define WHICH 1\n");
+    write_text("second/which.h", "#define WHICH 2\n");
+    write_text("one.c", "#include <which.h>\n_Static_assert(WHICH == 1, \"\");\n");
+    write_text("two.c", "#include <which.h>\n_Static_assert(WHICH == 2, \"\");\n");
+    CHECK(run({LINUX, "-fsyntax-only", "-Isecond", "-isystem", "first", "two.c"}) == 0);
+    CHECK(run({LINUX, "-fsyntax-only", "-Isecond", "-isystem", "first", "-isystem", "second", "one.c"}) == 0);
+    CHECK(run({LINUX, "-fsyntax-only", "-Isecond/", "-isystem", "first", "-isystem", "second", "one.c"}) == 0);
+    CHECK(run({LINUX, "-fsyntax-only", "-Isecond", "-Ifirst", "-Isecond", "two.c"}) == 0);
+}
+
 /* a failure on a thread that helps with the code is the job's: its message in the job's messages,
    no object, and this process goes on */
 void failure_on_helper()
@@ -452,6 +477,7 @@ int main(int argc, char **argv)
     several_inputs();
     targets();
     missing_values();
+    user_directory_that_is_systems();
     failure_on_helper();
     failure_in_walk();
     header_made_later();

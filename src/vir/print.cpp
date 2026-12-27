@@ -24,15 +24,15 @@ struct PrintSymbols {
     common::vector<uint32_t>
         references; /* collecting: every reference seen; then sorted, unique: unit symbol i is references[i] */
     common::vector<uint32_t> asms; /* the same for asm template ids */
-    bool collecting;
-    vir::Unit *unit; /* the signatures, interned while collecting */
+    bool collecting{};
+    vir::Unit *unit{}; /* the signatures, interned while collecting */
 };
 
 struct PrintState {
-    common::Buffer *buffer;
-    const vir::Unit *unit;
-    const vir::Function *function;
-    const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
+    common::Buffer *buffer{};
+    const vir::Unit *unit{};
+    const vir::Function *function{};
+    const uint32_t *names{}; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
     vir::PrintSymbols *symbols =
         nullptr; /* print_function_unit: references renamed to unit symbols */
 };
@@ -877,21 +877,9 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_append(p, "]");
         return;
     }
-    case vir::VirFormSuspend: {
-        uint32_t n = 0;
-        if (in->b < ne)
-            n = f->extra[in->b];
-        if (static_cast<uint64_t>(in->b) + 1 + n > ne)
-            n = 0;
-        vir::print_append_format(p, "suspend b%u [", in->a);
-        for (uint32_t i = 0; i < n; i++) {
-            if (i)
-                vir::print_append(p, ", ");
-            vir::print_append_format(p, "$%u", f->extra[in->b + 1 + i]);
-        }
-        vir::print_append(p, "]");
+    case vir::VirFormSuspend:
+        vir::print_append_format(p, "suspend b%u", in->a);
         return;
-    }
     case vir::VirFormIbr: {
         uint32_t n = 0;
         if (in->c < ne) {
@@ -1334,7 +1322,7 @@ void print_unit(common::Buffer *b, const vir::Unit *u)
         vir::print_append(&p, "\n");
     }
     for (uint32_t i = 0; i < u->functions.size(); i++) {
-        vir::Function f;
+        vir::Function f{};
 
         vir::function_load(&f, u, i);
         vir::print_append(&p, "\n");

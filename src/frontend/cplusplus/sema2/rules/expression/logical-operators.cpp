@@ -7,6 +7,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "lambda.h"
 
 namespace cplusplus::sema2
@@ -205,6 +206,15 @@ Analysed<Expression> ExpressionRules::comma_values(Location at, Expression left,
             return called.failure();
         if (*called)
             return **called;
+    }
+    /* (a comma's operands are no targets of [over.over]/1) */
+    for (Expression *operand : {&left, &right}) {
+        if (operand->kind() != ExpressionKind::OverloadSet)
+            continue;
+        auto named = OverloadedAddress(context).without_target(*operand);
+        if (!named)
+            return named.failure();
+        *operand = *named;
     }
     /* /1: "the left expression is a discarded-value expression" */
     auto value = discarded(left);

@@ -222,7 +222,7 @@ uint32_t asm_x87_address(CodegenContext *e, uint32_t en)
 {
     cc::Unit *c = e->compile_context;
     cc::AstQualifiedType t = N(en)->ty;
-    CodegenLvalue l;
+    CodegenLvalue l{};
 
     if (codegen_type_size(c, t) > 8 && N(en)->op == cc::AstNodeFloatNumber) {
         /* a long double constant: its x87 bytes in a slot */

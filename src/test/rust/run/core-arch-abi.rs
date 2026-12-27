@@ -11,7 +11,7 @@ pub struct Holder { inside: __m128i }
 #[repr(C)]
 pub struct Beside { first: __m128i, second: __m128i }
 
-extern "C" {
+unsafe extern "C" {
     fn c_add(a: __m128i, n: i32, b: __m128i) -> __m128i;
     fn c_holder(a: Holder, b: Beside) -> Holder;
     fn c_calls() -> i64;

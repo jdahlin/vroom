@@ -1943,9 +1943,9 @@ void Interface::slots_add(const vir::Function &f,
             slots.contains(memory_parameter_id(in.a)))
             based[v] = memory_parameter_id(in.a);
         const bool is_volatile = in.flags & vir::VirInsnFlagVol;
-        vir::OperandIterator operands = {};
-        vir::operand_iterator_init(&operands, const_cast<vir::Function *>(&f),
-                                   const_cast<vir::Insn *>(&in), false);
+        vir::OperandIterator operands =
+            vir::operand_iterator(const_cast<vir::Function *>(&f),
+                                  const_cast<vir::Insn *>(&in), false);
         while (const uint32_t *operand =
                    vir::operand_iterator_next(&operands)) {
             if (based[*operand] == none)
@@ -2070,9 +2070,9 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
     std::vector<bool> is_used(u.symbols.size(), false);
     for (uint32_t v = f.constant_count; v < f.insn_count; v++) {
         const vir::Insn &in = f.insns[v];
-        vir::OperandIterator operands = {};
-        vir::operand_iterator_init(&operands, const_cast<vir::Function *>(&f),
-                                   const_cast<vir::Insn *>(&in), false);
+        vir::OperandIterator operands =
+            vir::operand_iterator(const_cast<vir::Function *>(&f),
+                                  const_cast<vir::Insn *>(&in), false);
         while (const uint32_t *operand =
                    vir::operand_iterator_next(&operands)) {
             const vir::Insn &value = f.insns[*operand];

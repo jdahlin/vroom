@@ -537,6 +537,10 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
     auto layout = lowering.context.layout(e.type());
     Value to = destination(e, into);
     vir::Type type = vectors.integer_register(layout->size);
+    /* (vrcp14ps of a zmm register needs AVX-512F alone, and is no
+       instruction on 16 bytes) */
+    if (op.kind == Kind::Whole)
+        type = vectors.whole_register(layout->size);
     uint64_t step = layout->size;
     if (type == vir::Type::Void) {
         type = vir::Type::I64x2;

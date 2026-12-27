@@ -153,7 +153,7 @@ VPRIV ld::ExpressionValue dot_expression_value(ld::Context *ctx)
 
 VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
 {
-    ld::ExpressionValue v;
+    ld::ExpressionValue v{};
     switch (e->operation) {
     case ld::LdExpressionNumber:
         return ld::expression_value_absolute_make(e->number);

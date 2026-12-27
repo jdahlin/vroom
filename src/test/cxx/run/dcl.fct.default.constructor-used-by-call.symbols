@@ -1,0 +1,8 @@
+_Z12by_referenceRK9ReferenceI7CountedE global
+_Z8by_valueI7CountedEi9ReferenceIT_E weak comdat
+_ZN7Counted7acquireEv weak comdat
+_ZN7Counted7releaseEv weak comdat
+_ZN9ReferenceI7CountedEC2EPS0_ weak comdat
+_ZN9ReferenceI7CountedED2Ev weak comdat
+counted global
+main global

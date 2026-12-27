@@ -43,7 +43,7 @@ thread_local bool
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {
     static std::atomic<unsigned> seq;
-    port::FileStat st;
+    port::FileStat st{};
 
     if (driver::direct_output) {
         snprintf(t, cap, "%s", f);
@@ -66,7 +66,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
     std::array<char, 8192> b;
     std::array<char, 8300> t;
     const char *f = driver::path_resolve(cwd, path, b.data(), sizeof(b));
-    int fd;
+    int fd = 0;
 
     bool tmp = driver::output_temporary_name(t.data(), sizeof(t), f);
 
@@ -123,7 +123,7 @@ static port::Mutex object_state_lock = PORT_MUTEX_INIT;
 
 VPRIV void object_state_acquire()
 {
-    driver::ObjectState *s;
+    driver::ObjectState *s = nullptr;
 
     if (driver::object_state_current)
         return;
@@ -166,16 +166,16 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 {
     unsigned long long t0 = driver::clock_nanoseconds();
     port::Perf v0 = port::performance_now();
-    size_t n;
+    size_t n = 0;
     if (macho) {
         n = obj::macho_finish(driver::object);
     } else {
         n = obj::elf_finish(driver::object);
     }
-    int r;
+    int r = 0;
 
     if (!n || driver::object->has_err) {
-        const char *selected;
+        const char *selected = nullptr;
         if (driver::object->err[0]) {
             selected = driver::object->err;
         } else {
@@ -212,7 +212,7 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 /* the default object name: the source's basename with .o */
 VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
 {
-    const char *b;
+    const char *b = nullptr;
     if (port::path_last_separator(main_file)) {
         b = port::path_last_separator(main_file) + 1;
     } else {
@@ -220,7 +220,7 @@ VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
     }
     const char *dot = strrchr(b, '.');
 
-    int selected;
+    int selected = 0;
     if (dot) {
         selected = static_cast<int>(dot - b);
     } else {

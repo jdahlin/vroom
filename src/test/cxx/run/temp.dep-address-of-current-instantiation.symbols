@@ -1,0 +1,7 @@
+_ZN4ListIiEC2Ev weak comdat
+_ZN4TermIiE5takenE5Other weak comdat
+_ZN4TermIiE7addressERKS0_ weak comdat
+_ZNK4ListIiE2isERKS0_ weak comdat
+_ZNK5AfterIiE2isERKS0_ weak comdat
+_ZadIiE5OtherRK4TermIT_E weak comdat
+main global

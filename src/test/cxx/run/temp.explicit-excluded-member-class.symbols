@@ -1,0 +1,7 @@
+_Z5enterv global
+_ZGVN5OuterIiE8Included5valueE weak
+_ZN5OuterIiE8Included5valueE weak comdat
+_ZN5OuterIiE8Included7presentEv weak comdat
+__cxx_global_var_init local comdat
+main global
+registered global

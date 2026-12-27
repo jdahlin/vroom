@@ -1939,10 +1939,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             break;
         case X64OpBsf:
         case X64OpBsr:
+        case X64OpBlsr:
         case X64OpPopcnt: {
             const char *selected_21 = nullptr;
             if (i->opcode == X64OpPopcnt) {
                 selected_21 = "popcnt";
+            } else if (i->opcode == X64OpBlsr) {
+                selected_21 = "blsr";
             } else if (i->opcode == X64OpBsf) {
                 selected_21 = "bsf";
             } else {

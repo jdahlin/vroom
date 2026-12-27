@@ -323,13 +323,13 @@ static Optional<Function> current_member_template(Optional<Template> t)
 
 /* a call of `t`, a member template of the current instantiation, is the
    instantiation's: its object is type-dependent ([impl.clang]), its return
-   type is deduced from a templated body ([dcl.spec.auto]/12), or its
-   constraint may name the class's parameters */
+   type is deduced from a templated body ([dcl.spec.auto]/12), its
+   constraint or a default template argument may name the class's
+   parameters, and a specialization's type may be invalid with the class's
+   arguments, another candidate then the one called ([temp.deduct]/8) */
 static bool instantiation_decides(Optional<Template> t)
 {
-    auto pattern = current_member_template(t);
-    return pattern && (t->constraint() || pattern->has_undeduced_return() ||
-                       !pattern->is_static_member());
+    return current_member_template(t).has_value();
 }
 
 /* whether the arguments of a call may convert to `parameters`: one of a
@@ -581,8 +581,15 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
        known only there: `iterator end() const { return 0; }`) */
     auto c = source.as_class();
     auto target = destination.without_reference().as_class();
-    if ((target && target->is_pattern()) || (c && c->is_pattern()))
-        return !target || !c || (!(*target == *c) && !c->derives_from(*target));
+    if ((target && target->is_pattern()) || (c && c->is_pattern())) {
+        if (!target || !c)
+            return true;
+        /* (an object of a base class: made by its copy constructor or by a
+           constructor template that takes the specialization) */
+        if (c->derives_from(*target))
+            return !destination.as_reference();
+        return !(*target == *c);
+    }
     /* (a pointer to it too, whose dependent bases may hold the other
        class) */
     auto pointer = source.as_pointer();
@@ -866,12 +873,16 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
     Type qualifier = Type::placeholder();
     if (member.naming)
         qualifier = Type::of_class(*member.naming);
-    if (member.specified && context.scope().is_templated()) {
+    Optional<SyntaxElement> written = member.specified;
+    /* ([class.conv.fct]/1: the type is of the name) */
+    if (member.name.is_conversion())
+        written = member.member;
+    if (written && context.scope().is_templated()) {
         DeclarationRules declarations(context);
         auto written_name =
             TemplateArgumentRules(declarations)
-                .written_member_name(
-                    qualifier, syntax::unqualified_name(*member.specified));
+                .written_member_name(qualifier,
+                                     syntax::unqualified_name(*written));
         if (!written_name)
             return written_name.failure();
         named = *written_name;
@@ -894,10 +905,11 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
             member.found, call.arguments, call.items,
             context.last_location(call.written.node), member.specified,
             none_value, member.qualified, member.through);
-    /* (a data member's value is called through: [expr.call]/1;
-       its object, analysed already, is not analysed again) */
-    if (!member.found.first()->as_data_member() &&
-        !member.found.first()->as_property())
+    /* (a data member's value is called through, a static one's too:
+       [expr.call]/1; its object, analysed already, is not analysed again) */
+    Declaration named_first = *member.found.first();
+    if (!named_first.as_data_member() && !named_first.as_property() &&
+        !named_first.as_variable() && !named_first.as_enumerator())
         return context.not_yet(member.place, "class.mem",
                                "a call of a member other than a "
                                "function or data member");
@@ -1143,11 +1155,11 @@ Analysed<Expression> ExpressionRules::implied_qualified_call(
     Name name = context.name(identifier);
     Class naming = *region.owner()->as_class();
     Location place = context.location(identifier);
-    auto object = implicit_object(place, *found.first());
+    auto object = implied_object(place, found);
     if (!object)
         return object.failure();
     auto target =
-        member_lookup(place, identifier, place, *object, name, false, naming);
+        member_lookup(place, identifier, place, **object, name, false, naming);
     if (!target)
         return target.failure();
     return member_function_call(identifier, place, name, target->object,
@@ -1775,6 +1787,24 @@ Analysed<Expression> ExpressionRules::resolved_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
+static bool names_base_of(Expression object)
+{
+    return object.kind() == ExpressionKind::Conversion &&
+           object.conversion() == ConversionKind::DerivedToBase;
+}
+
+/* *this, if `object` is that or the object of a base class of it that
+   qualifies the member's name ([class.mfct.non-static]/3) */
+static Optional<Expression> object_of_this(Expression object)
+{
+    if (names_base_of(object))
+        object = object.operand();
+    if (object.kind() == ExpressionKind::Indirection &&
+        object.operand().kind() == ExpressionKind::This)
+        return object;
+    return none_value;
+}
+
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
    expression shall be an implicit ([class.mfct.non-static],
    [class.static]) or explicit class member access ([expr.ref]) whose
@@ -1872,8 +1902,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
         bool reference = best->constexpr_kind() != ConstexprKind::None &&
                          names_reference(context, object);
         bool plain = (object.kind() == ExpressionKind::Name && !reference) ||
-                     (object.kind() == ExpressionKind::Indirection &&
-                      object.operand().kind() == ExpressionKind::This);
+                     object_of_this(object);
         Expression call =
             call_made(context, new (context) CallExpression(
                                    place, *best, converted, false, qualified));
@@ -1890,14 +1919,18 @@ Analysed<Expression> ExpressionRules::member_function_call(
     }
     /* (an implied object the lambda-expression has not captured, of a set
        with static members: [expr.prim.lambda.capture]/8 captures it now) */
-    if (context.active_lambda() && context.within.unevaluated == 0 &&
-        object.kind() == ExpressionKind::Indirection &&
-        object.operand().kind() == ExpressionKind::This) {
-        auto pointer = this_expression(place);
-        if (!pointer)
-            return pointer.failure();
-        object = new (context) Indirection(place, *pointer, object.type());
-    }
+    if (context.active_lambda() && context.within.unevaluated == 0)
+        if (auto whole = object_of_this(object)) {
+            auto pointer = this_expression(place);
+            if (!pointer)
+                return pointer.failure();
+            Expression captured =
+                new (context) Indirection(place, *pointer, whole->type());
+            if (names_base_of(object))
+                captured = new (context)
+                    BaseSubobject(captured, *object.type().as_class());
+            object = captured;
+        }
     /* [class.access.base]/6: the object as one of the class that names the
        function */
     if (through)
@@ -2114,9 +2147,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
         /* [basic.def.odr]/12.9: a class type "shall be complete if ... a
            function with a return type or argument type of type T is
            defined ... or called" */
-        if (auto c = parameters[at].as_class();
-            c && context.within.unevaluated ==
-                     context.within.requirement_unevaluated) {
+        if (auto c = parameters[at].as_class()) {
             Location passed = place;
             if (at < arguments.size())
                 passed = arguments[at].where();
@@ -2226,18 +2257,19 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
             context.pointer_to(Type::fundamental(FundamentalType::Void)),
             argument);
     if (auto c = type.as_class()) {
+        /* ([impl.clang]: nothing copies one that is not evaluated, a
+           volatile one that no constructor takes too) */
+        if (context.within.unevaluated)
+            return argument;
         SpecialMemberRules(context).prepare_calls(type);
         /* [impl.clang]: one with a non-trivial copy or move constructor or
-           destructor is an error, unless it is not evaluated */
-        if (c->is_nontrivially_copied().value_or(true)) {
-            if (context.within.unevaluated)
-                return argument;
+           destructor is an error */
+        if (c->is_nontrivially_copied().value_or(true))
             return context.ill_formed(
                 place, "expr.call",
                 "cannot pass object of non-trivial type '{}' through variadic "
                 "function; call will abort at runtime",
                 type);
-        }
         return initialization.copy_initialize(type.unqualified(), argument);
     }
     if (type.is_void())

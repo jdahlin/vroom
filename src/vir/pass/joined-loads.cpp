@@ -185,9 +185,8 @@ bool JoinedLoads::is_written(const vir::Insn &in, const Place &place) const
     if (place.origin != vir::Op::Slotaddr || pointers.exposed[place.base])
         return true;
     /* (a call of memset or memcpy writes a slot that is not exposed) */
-    vir::OperandIterator it = {};
     vir::Insn call = in;
-    vir::operand_iterator_init(&it, f, &call, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &call, false);
     for (const uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         if (f->insns[*o].type == vir::Type::Ptr && *o != in.a &&
             !vir::alias::pointers_distinct(pointers, *o, place.address))

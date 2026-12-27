@@ -72,13 +72,13 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
         },
         [&] {
             /* a copy in shared memory: body tokens rebased on a copy of their text */
-            uint32_t lo;
+            uint32_t lo = 0;
             if (m->body_count) {
                 lo = m->body[0].off;
             } else {
                 lo = 0;
             }
-            uint32_t hi;
+            uint32_t hi = 0;
             if (m->body_count) {
                 hi = m->body[m->body_count - 1].off +
                      m->body[m->body_count - 1].len;
@@ -89,7 +89,7 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
             auto *v = static_cast<lex::Token *>(
                 m->body_count
                     ? pp::shared_allocate(m->body_count * sizeof(lex::Token))
-                    : VUNCONST(lex::Token *, pp::macro_empty_body));
+                    : const_cast<lex::Token *>(pp::macro_empty_body));
 
             memcpy(t, m->source + lo, hi - lo);
             memset(t + (hi - lo), 0, 64);
@@ -262,14 +262,14 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e)
 {
     const lex::Token *vt = c->lexed_tokens;
-    const pp::Macro *m;
-    const char *err;
-    uint32_t eoff;
+    const pp::Macro *m = nullptr;
+    const char *err = nullptr;
+    uint32_t eoff = 0;
     bool site = c->lex_file != &p->builtin_file &&
                 c->file_index != 0; /* a header: one macro per directive */
-    std::atomic<const pp::Macro *> *slot;
+    std::atomic<const pp::Macro *> *slot = nullptr;
     if (site) {
-        slot = &VUNCONST(pp::Skeleton *, c->skeleton)
+        slot = &const_cast<pp::Skeleton *>(c->skeleton)
                     ->macros[c->next_directive - 1];
     } else {
         slot = nullptr;
@@ -309,7 +309,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                    : common::region_alloc(&p->permanent_region,
                                           sizeof(pp::Macro)));
 
-        void *(*selected)(void *, size_t);
+        void *(*selected)(void *, size_t) = nullptr;
         if (shared) {
             selected = pp::memory_shared_allocate;
         } else {
@@ -349,8 +349,8 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
             if (!std::atomic_compare_exchange_strong_explicit(
                     slot, &z, n, std::memory_order_acq_rel,
                     std::memory_order_acquire))
-                n = VUNCONST(pp::Macro *,
-                             z); /* the same definition, built by another TU */
+                n = const_cast<pp::Macro *>(
+                    z); /* the same definition, built by another TU */
             m = n;
         } else {
             /* C++ keeps its own, whose text says where a token is written

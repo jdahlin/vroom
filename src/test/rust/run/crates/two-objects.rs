@@ -1,7 +1,7 @@
 /* Two objects that each have the crate `counted` link: its public functions and
    statics are not symbols that the linker sees (vtest rust-depfile).  Each has a COUNT of its own. */
 extern crate counted;
-extern "C" {
+unsafe extern "C" {
     fn second_count() -> u32;
 }
 fn main() {
