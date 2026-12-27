@@ -1157,6 +1157,9 @@ class Substitution
     Checked member_specialization(Declaration named);
     void instantiates_closure(Closure closure);
     Optional<Class> closure_of(Closure pattern) const;
+    /* those made for an implied requirement: the lambda-expression itself,
+       substituted afterwards, has a closure type of its own */
+    void forget_implied_closures();
     /* whether an argument is made of another template's parameters */
     bool gives_dependent() const;
     /* the levels of `pattern_levels` that this substitution leaves, and

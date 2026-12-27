@@ -19,7 +19,7 @@ namespace cplusplus::sema2
 bool Context::closure_numbered(Closure closure)
 {
     auto context = closure.context();
-    if (!context || closure.is_unit_local())
+    if (!context || closure.is_unit_local() || closure.is_implied())
         return false;
     auto function = context->as_function();
     if (!function || (closure.default_argument_of() && function->member_of()))
@@ -296,9 +296,15 @@ void Context::closures_as_their_patterns(ClosureIndex first)
 
 void Context::closures_implied(ClosureIndex first)
 {
+    auto function = enclosing_function();
+    if (!function)
+        return;
     for (ClosureIndex at = first; at.precedes(storage.closures.next());
-         at = storage.closures.following(at))
-        storage.closures[at].implied = true;
+         at = storage.closures.following(at)) {
+        ClosureRecord &record = storage.closures[at];
+        if (record.context == Optional<DeclarationIndex>(function->index()))
+            record.implied = true;
+    }
 }
 
 /* [impl.clang]: a lambda-expression in a default argument of `outer`'s

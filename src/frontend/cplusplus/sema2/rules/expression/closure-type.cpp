@@ -451,6 +451,18 @@ Optional<Class> Substitution::closure_of(Closure pattern) const
 
 /* [temp.inst]: `closure` is made in this substitution: it keeps the arguments
    that the function it is written in, and that one's class, do not say */
+void Substitution::forget_implied_closures()
+{
+    size_t kept = 0;
+    for (Instance current : instances) {
+        if (current.instance.is_closure() &&
+            current.instance.closure()->is_implied())
+            continue;
+        instances[kept++] = current;
+    }
+    instances.truncate(kept);
+}
+
 void Substitution::instantiates_closure(Closure closure)
 {
     if (auto in = closure.context())

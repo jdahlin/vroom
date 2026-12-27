@@ -351,6 +351,14 @@ by its effect, whoever found it and however sure it is.
   as the initializer of a variable template is `_Z3cntIUliE_Eiv`, local, in clang and `_Z3cntIN1vIiEMUliE_EEiv` here; of a data
   member of a class template, `IN1BIiEUliE_EE` in clang and `IN1BIiE1mMUliE_EE` here, so objects of both do not share the
   function.  A lambda-expression that is evaluated there has clang's name.  *Validate:* both in `src/test/cxx/mangle`.
+- [ ] **R24-188 [P] A closure type of a requires-expression in a function template takes a number.**  After
+  `bool b = requires(L<T> p) { p; };` or `requires { [](T) {}; }`, a closure type of the same signature in the function is `UliE0_`,
+  `UliE_` in clang, which counts none of a requires-expression; the mangler leaves out only those of a class's member declarations
+  (`in_requires_expression`).  One that is used all the same must not get the name of another.  *Validate:* `src/test/cxx/mangle`.
+- [ ] **R24-189 [P] A function template with a closure type in its signature is local, weak in clang.**  With
+  `template <class T> using L = decltype([](T) {});`, a static counter in `template <class T> int f(L<T> *)`, called twice in one file
+  and once in another, gives 2 and 3 with clang, 2 and 1 here; the names are the same (`_Z1fIiEiPDTL3$_0EE`).  *Validate:* a
+  program of two files in `src/test/cxx`.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.

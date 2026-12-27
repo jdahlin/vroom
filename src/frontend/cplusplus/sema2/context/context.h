@@ -2225,8 +2225,9 @@ class Context : public Diagnostics
        template's default argument, have their patterns' names */
     void closures_as_their_patterns(ClosureIndex first);
     void closures_before(ClosureIndex first, Closure outer);
-    /* [abi:closure-types]: those from `first` on are of an implied
-       requirement, and have no place among the others */
+    /* [abi:closure-types]: those from `first` on that are of the function
+       being instantiated, not of one instantiated meanwhile, are of an
+       implied requirement, and have no place among the others */
     void closures_implied(ClosureIndex first);
     /* [abi:closure-types]: the function a closure type made here is in: none
        in a default argument, which names it afterwards */

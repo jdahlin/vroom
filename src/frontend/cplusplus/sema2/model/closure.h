@@ -93,6 +93,9 @@ class Closure
     uint32_t default_argument_of() const;
     /* ... in a function's default argument, its name this unit's alone */
     bool is_unit_local() const;
+    /* ... made to check an implied requirement: were it named all the same,
+       its name is this unit's alone, not one that another has */
+    bool is_implied() const;
     /* ... the closure before it in the same context (none of an implied
        requirement: Context::closures_implied) */
     Optional<Closure> previous() const;

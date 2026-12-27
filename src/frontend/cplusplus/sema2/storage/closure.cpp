@@ -117,6 +117,11 @@ bool Closure::is_unit_local() const
     return home->closures[at].unit_local;
 }
 
+bool Closure::is_implied() const
+{
+    return home->closures[at].implied;
+}
+
 Optional<uint32_t> Closure::element() const
 {
     return home->closures[at].element;
