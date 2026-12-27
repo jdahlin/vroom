@@ -529,10 +529,9 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         PP_HEADER_CACHE_REGION_REJECT(p);
         for (uint32_t i = p->pushed_macro_count; i-- > 0;)
             if (p->pushed_macros[i].id == id) {
-                pp::macro_define_record(p, id, p->pushed_macros[i].m);
                 if (p->prefix) [[unlikely]]
-                    pp::prefix_macro_defined(p, id,
-                                             p->pushed_macros[i].m != nullptr);
+                    pp::prefix_macro_defined(p, id, p->pushed_macros[i].m);
+                pp::macro_define_record(p, id, p->pushed_macros[i].m);
                 memmove(&p->pushed_macros[i], &p->pushed_macros[i + 1],
                         (p->pushed_macro_count - i - 1) *
                             sizeof(p->pushed_macros[0]));
@@ -817,9 +816,9 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
 
             if (!p->unused_macros.empty()) [[unlikely]]
                 pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
-            pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (p->prefix) [[unlikely]]
-                pp::prefix_macro_defined(p, c->lexed_tokens[b + 1].id, false);
+                pp::prefix_macro_defined(p, c->lexed_tokens[b + 1].id, nullptr);
+            pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
                 pp::macro_define_event_record(p, c->lexed_tokens[b + 1].id,
                                               nullptr,

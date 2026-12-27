@@ -308,7 +308,7 @@ were not linked or run, and a child's memory was not measured here.
 - While a server analyses P, the jobs sent to it hold their `-j` slots.
 - CI builds `vbuild` for the suite in the test's own command; that line has not run in CI.
 
-## HS4. The include check, in vbuild (I2, I3).  Status: built and exact (2026-12-27); too strict to pay yet, see "Open".
+## HS4. The include check, in vbuild (I2, I3).  Status: built and exact (2026-12-27); few files share yet, see "Open".
 
 **The rule, and the reference it is held to.**  A prefix that vbuild *adds* is not in the
 command (`vbuild_prefix = FILE`, a manifest variable of an edge or of the file; the command
@@ -330,14 +330,29 @@ verdict is vbuild's (`prefix_fact` in `bin/vbuild/boundary-server.cpp`):
 | `Depends` FILE at token N | sema2: a lookup of the unit's code found a declaration of FILE, an expression names one, the unit redeclares one; the lowering emits a function, object or vtable of FILE | miss unless FILE is reached before N |
 | `ReachedAfterMacros` | the preprocessor: the unit had defined a macro before it named the file | miss |
 | `ReachedNested` | the driver: the include is inside braces, or under another `#pragma pack` or visibility | miss |
-| `MacroUsed` | the preprocessor: the unit read a hidden file's include guard; or a reached file's conditional or expansion read a macro as another, unreached file had left it (or as not defined, where a file reached earlier defines it) | miss |
+| `MacroUsed` | the preprocessor: the unit read a hidden file's include guard; or a reached file read a macro that is not, for the unit there, what it was when the file was read (below) | miss |
 | anything printed | vbuild | miss (a compile alone prints the includes that lead to a warning) |
 | `__COUNTER__` used by the prefix; `-g` | the driver; vbuild's key | no sharing |
 
-At the boundary the preprocessor hides every prefix file: its dependency entries, and its
-macros, which are taken out of the macro table until a file that defines them is reached
-(so `#ifdef` of an unreached header's macro is false, as in the compile alone).  An
-unguarded header the unit includes is read again by the unit itself.  vbuild's report
+**The macros are the unit's own, replayed.**  While the files of the prefix are read, the
+preprocessor keeps, per *record* (one inclusion of a file that was read): the files it
+included, in order; each macro it defined or undefined; each macro it read, as what
+(the definition, or not defined); the last two with how many of its `#include` lines it
+had run by then.  At the boundary the macros go back to what they were before the first
+record (an include guard stays, hidden, so that the file is not read again).  When the
+unit reaches a file, its record is replayed: its reads are held against the unit's macros
+where they were made, its definitions applied, its includes replayed in between, in
+order.  So `#ifdef` of an unreached header's macro is false, a macro defined twice has the
+definition of the file the unit reached, and the depfile's entries are in the unit's
+order.  A read that does not hold is `MacroUsed`: the unit, reading the file itself, would
+have taken another branch.
+
+A file read more than once has a record per inclusion (clang's `<stddef.h>`, libc++'s
+wrappers of it, `<assert.h>`).  Where the unit reaches such a file, the record replayed is
+the one whose reads fit the unit there, not the one the prefix happened to be at: a unit
+that reaches only the prefix's *second* `<stddef.h>` gets what the first did, with
+`__stddef_null.h` in its depfile where its own read has it (test `added-second-only`).  An
+unguarded header that the unit includes itself is read again by the unit.  vbuild's report
 (`-d report=`) has a `why` column with the fact and file of each miss.
 
 **Deviations from the plan above.**
@@ -345,8 +360,8 @@ unguarded header the unit includes is read again by the unit itself.  vbuild's r
   (`scan.cpp` of `289b103f21` was not brought back): a scan cannot know which branch of a
   conditional an include is in.
 - A miss ends the child when it is known, not when the child ends.
-- **Most of the lines are in the front end, not in vbuild** (of about 800 added: the
-  preprocessor 360, the C++ driver and sema2 230, vbuild 200).  The front end's part is
+- **Most of the lines are in the front end, not in vbuild** (of about 1,050 added: the
+  preprocessor 600, the C++ driver and sema2 230, vbuild 200).  The front end's part is
   facts only, but it is larger than "an interface".  Decision D6.
 
 **Two differences found in the lowering, fixed** (they made any `-include` object differ
@@ -362,7 +377,9 @@ header's macro; an assert-style header read again after the unit changes its mac
 a macro defined before an include; an include inside a namespace; a list header expanded
 with the unit's macro; a header compiled for two targets; a unit that prints a warning; a
 prefix part that makes every includer emit an object, for the unit that does not include
-it.  Failed alike: a name of an unreached header, and a name used before its include.
+it.  Shared, with the depfile in the unit's order: a unit that reaches only the second
+inclusion of a file whose first inclusion includes more.  Failed alike: a name of an
+unreached header, and a name used before its include.
 The lowering fixes fail the suite when reverted.  `cxx-run` -O0 and -O2 4404, `cxx-boundary`
 239, `vtest --check all` clean.
 
@@ -371,27 +388,33 @@ with no prefix in each row):
 
 | Build | Instructions | Shared | Missed |
 |---|---|---|---|
-| Stockfish, no prefix, before HS4 / after | 75.10 G / 75.29 G (+0.25 %, no observer) | | |
-| Stockfish, `-include P` shared (HS3), before / after | 35.80 G / 35.82 G (+0.05 %, observer set) | 23 | 0 |
-| Stockfish, P added by vbuild | 67.5 G | 6 | 17 |
+| Stockfish, no prefix, before HS4 / after | 75.10 G / 75.03 G (no observer) | | |
+| Stockfish, `-include P` shared (HS3), before / after | 35.80 G / 35.81 G (observer set) | 23 | 0 |
+| Stockfish, P added by vbuild | 66.0 G | 7 | 16 |
 | Skia, no prefix | 1,190 G | | |
-| Skia, P added by vbuild | 1,300 G | 3 | 542 |
+| Skia, P added by vbuild | 1,289 G | 16 | 529 |
 
 **Open.**
-- **The macro rule is too strict to pay.**  16 of Stockfish's 17 misses and 475 of Skia's
-  542 are one case: clang's `<stddef.h>` is unguarded and tests `__STDDEF_H`, so a file's
-  `__stddef_null.h` is read at the first `<stddef.h>` of the *prefix*, and a unit that
-  reaches a later one would have read it there.  The object is the same either way; only
-  the *order* of the depfile's entries differs (measured with the rule relaxed to "the
-  defining file is reached at all": Stockfish 22 of 23 shared, objects equal, depfiles
-  equal as sets, 5 differ in order).  Three ways out, D7: accept depfile entries in another
-  order (a depfile is a set to make and ninja); have the child put the entries in the
-  unit's order (the preprocessor knows which entry tested what); or leave it and let HS5
-  order P so the case does not arise.
-- Skia's other misses are `Depends` on a library header the unit does not include itself
-  (`<functional>` 27, `<vector>` 8, `<bit>` 7, ...): another header of the unit includes it
-  only under a condition that was false when the prefix read it, or the dependence is at
-  the unit's end.  Not looked into one by one.
+- **Depfile order: closed** (D7, decided 2026-12-27: the child has the entries in the
+  unit's order).  No file misses on it any more; what misses now is two real differences
+  between the prefix's read of a header and the unit's:
+- **A declaration made once, by whichever header comes first** (glibc's
+  `#ifndef __pid_t_defined`, `_VA_LIST_DEFINED`, `__off_t_defined`): in the prefix
+  `<sys/types.h>` found `pid_t` declared by an earlier header and skipped its own typedef;
+  a unit that reaches `<sys/types.h>` and not that header declares it there.  The replay
+  sees the read differ and misses (15 of Stockfish's 16; on Skia with
+  `__CORRECT_ISO_CPP_WCHAR_H_PROTO` about 130).  The same pattern from sema2's side is
+  Skia's largest: a name is first declared by glibc's `<wchar.h>` in the prefix (traced
+  to the file, not to the name: `va_list` is the likely one), the unit has it from another
+  header, and the dependence is reported on the first declaration's file (311 of 529).
+  Both are exact misses of results that would have been equal.  What would close them:
+  sema2 tells every file that declares the entity, not the first (a hook where a
+  redeclaration is merged, more front-end code: D6); and the unit reads such a C header
+  itself where no record fits, which is possible only where the unit's own text includes
+  it.
+- `ReachedAfterMacros` on `<functional>`, `<vector>`, `<bit>` (Skia, about 50): the unit
+  defines a macro before the include.  Whether the header reads that macro is known now
+  (the reads are recorded), so this fact can become a check of the reads; not done.
 - Not covered, each accepts or changes nothing that was seen in the suites, and is listed
   so that it is not forgotten: an entity first declared in a reached file and *defined* in
   an unreached one (the dependence is on the first declaration's file); partial and
@@ -449,6 +472,5 @@ within twice HS2's bound plus the file's own work.
 - **D6. Where HS4's code is**: open.  The facts need the preprocessor and sema2; the
   alternative that keeps the front end smaller is to drop the `Depends` hooks of sema2 and
   have vbuild miss whenever a unit does not include every file of P, which shares far less.
-- **D7. Depfile order** (HS4, "Open"): open.  Recommended: the child writes the entries in
-  the unit's order; until then the strict rule stays, and sharing an added prefix does not
-  pay.
+- **D7. Depfile order** (HS4): decided 2026-12-27, the child has the entries in the unit's
+  order; done.

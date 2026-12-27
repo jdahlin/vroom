@@ -12,3 +12,5 @@ enum AddedListed {
 #define ADDED_WIDTH 1
 #include "added-target.h"
 #undef ADDED_WIDTH
+#include "added-first.h"
+#include "added-second.h"

@@ -571,7 +571,8 @@ static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item,
 {
     pp::PrefixState *s = p->prefix;
 
-    s->links.push_back({.item = item, .next = *head, .path = path});
+    s->links.push_back(
+        {.item = item, .next = *head, .path = path, .entered = 0});
     *head = s->links.size();
 }
 
@@ -587,53 +588,163 @@ static void prefix_hidden_set(pp::PrefixState *s, uint32_t id, bool hidden)
         s->hidden_macros[id >> 6] &= ~bit;
 }
 
-/* the file entries, and macros, of prefix file i.  Hidden, a macro is not
-   defined, as for a unit that has not read the file; but its include guard,
-   which keeps the file from being read again: a use of that is noted
-   (prefix_hidden_macro) */
+/* record i and its file's include guard, hidden or shown.  The guard stays
+   defined while hidden, which keeps the unit from reading the file again;
+   a use of it by the unit is noted (prefix_hidden_macro) */
 static void prefix_file_mark(pp::Context *p, uint32_t i, bool hidden)
 {
     pp::PrefixState *s = p->prefix;
     pp::PrefixFile *file = &s->files[i];
 
     file->hidden = hidden;
-    for (uint32_t k = file->macros; k; k = s->links[k - 1].next) {
-        uint32_t id = s->links[k - 1].item;
-
-        if (id >= s->hidden_ids)
-            continue;
-        if (s->guards[id]) {
-            pp::prefix_hidden_set(s, id, hidden);
-            continue;
-        }
-        pp::MacroEntry *slot = pp::macro_table_slot(p, id);
-        if (hidden && *slot && !s->hidden_entries[id]) {
-            s->hidden_entries[id] = *slot;
-            *slot = {};
-        } else if (!hidden && s->hidden_entries[id]) {
-            /* (not over one the unit has defined since) */
-            if (!*slot)
-                *slot = s->hidden_entries[id];
-            s->hidden_entries[id] = {};
-        }
-    }
+    for (uint32_t k = file->macros; k; k = s->effects[k - 1].next)
+        if (s->guards[s->effects[k - 1].id])
+            pp::prefix_hidden_set(s, s->effects[k - 1].id, hidden);
 }
 
 static void prefix_show(pp::Context *p, uint32_t i, const char *path,
                         bool skipped = true);
 
-/* the files of the list from link k on, the first included first (the list
-   has the last first) */
-static void prefix_show_included(pp::Context *p, uint32_t k)
+/* A unit that reads a file of the -include files where it includes it does
+   what the files of the -include did at a record of that file, when each
+   macro the record read is to the unit what it was to the record.  So the
+   macros are the unit's own from the boundary on: as they were before the
+   first record (prefix_hide), then what each record shown defined and
+   undefined, in its order, between the files it included
+   (prefix_effects_apply); and each read of a record shown is held against
+   them where it was made (prefix_reads_hold). */
+
+/* macro id as the unit has it now, null: not defined */
+static const pp::Macro *prefix_macro_now(const pp::Context *p, uint32_t id)
+{
+    const pp::PrefixState *s = p->prefix;
+
+    if (s->guards[id] && (s->hidden_macros[id >> 6] >> (id & 63) & 1))
+        return nullptr;
+    pp::MacroEntry e = pp::macro_table_get(p, id);
+    if (!e)
+        return nullptr;
+    return e.macro();
+}
+
+static bool prefix_read_same(const pp::Context *p,
+                             const pp::PrefixMacroRead &read)
+{
+    const pp::Macro *now = pp::prefix_macro_now(p, read.id);
+
+    if (!now || !read.macro || now == read.macro)
+        return now == read.macro;
+    return !now->builtin && !read.macro->builtin &&
+           pp::macro_is_same(now, read.macro);
+}
+
+/* the reads record i made after `step` of its #include lines: the first
+   that is not the unit's is noted */
+static void prefix_reads_hold(pp::Context *p, uint32_t i, uint32_t step)
+{
+    pp::PrefixState *s = p->prefix;
+
+    for (uint32_t k = s->read_start[i]; k < s->read_start[i + 1]; k++)
+        if (s->reads[k].step == step && !s->misread &&
+            !pp::prefix_read_same(p, s->reads[k]))
+            s->misread = s->reads[k].id;
+}
+
+/* what record i defined and undefined after `step` of its #include lines */
+static void prefix_effects_apply(pp::Context *p, uint32_t i, uint32_t step)
+{
+    pp::PrefixState *s = p->prefix;
+    uint32_t serial = ++s->apply_serial;
+
+    for (uint32_t k = s->files[i].macros; k; k = s->effects[k - 1].next) {
+        const pp::PrefixMacroEffect &effect = s->effects[k - 1];
+
+        /* (the list has the last first: the first met is what stays) */
+        if (effect.step != step || s->applied[effect.id] == serial)
+            continue;
+        s->applied[effect.id] = serial;
+        /* (a guard is in the table throughout: prefix_file_mark) */
+        if (s->guards[effect.id]) {
+            pp::prefix_hidden_set(s, effect.id, !effect.macro);
+            continue;
+        }
+        if (effect.macro)
+            pp::macro_table_set(p, effect.id, effect.macro);
+        else
+            *pp::macro_table_slot(p, effect.id) = pp::MacroEntry{};
+    }
+}
+
+/* record k can be what the unit does here: what it read before its first
+   #include line is the unit's now, and so is what it read later, or may be
+   once the files it includes are shown.  It may not when the macro is
+   defined now and was not, or was defined by another record of this same
+   file, which the unit has not reached (its first inclusion's
+   `#define FILE_H`, read at its second) */
+static bool prefix_record_fits(const pp::Context *p, uint32_t k)
+{
+    const pp::PrefixState *s = p->prefix;
+
+    for (uint32_t r = s->read_start[k]; r < s->read_start[k + 1]; r++) {
+        const pp::PrefixMacroRead &read = s->reads[r];
+
+        if (pp::prefix_read_same(p, read))
+            continue;
+        if (read.step == 0 || !read.macro)
+            return false;
+        if (read.definer && s->files[read.definer - 1].file == s->files[k].file)
+            return false;
+    }
+    return true;
+}
+
+inline constexpr uint32_t prefix_no_record = UINT32_MAX;
+
+/* the record to show where an #include names the file of record i.
+   entered: the files of the -include read the file there, at record i,
+   which is the one when it fits; when it does not, another record of the
+   file that does (the unit reaches the file's second inclusion and not its
+   first: here is the unit's first).  Not entered: the file was skipped
+   there, its guard known; so it is for a unit that has a record of it
+   shown, and another reads it here, as a record that fits.  The choice is
+   a guess that costs nothing when wrong: what the record chosen read is
+   held against the unit as it is shown (prefix_reads_hold) */
+static uint32_t prefix_record_for(const pp::Context *p, uint32_t i,
+                                  bool entered)
+{
+    const pp::PrefixState *s = p->prefix;
+
+    if (!entered)
+        for (uint32_t k = 0; k < s->files.size(); k++)
+            if (s->files[k].file == s->files[i].file && s->files[k].order)
+                return pp::prefix_no_record;
+    if (pp::prefix_record_fits(p, i))
+        return i;
+    for (uint32_t k = 0; k < s->files.size(); k++)
+        if (k != i && s->files[k].file == s->files[i].file &&
+            s->files[k].hidden && pp::prefix_record_fits(p, k))
+            return k;
+    return i;
+}
+
+/* the files of the list from link k on, which record `reader` included,
+   the first included first (the list has the last first); how many */
+static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
+                                     uint32_t k)
 {
     if (!k)
-        return;
+        return 0;
     /* (a copy: a file shown may be one the unit enters again, which adds
        no link, but the vector is the unit's own from prefix_share on) */
     pp::PrefixLink link = p->prefix->links[k - 1];
 
-    pp::prefix_show_included(p, link.next);
-    pp::prefix_show(p, link.item, link.path);
+    uint32_t step = pp::prefix_show_included(p, reader, link.next);
+    pp::prefix_reads_hold(p, reader, step);
+    pp::prefix_effects_apply(p, reader, step);
+    uint32_t record = pp::prefix_record_for(p, link.item, link.entered);
+    if (record != pp::prefix_no_record)
+        pp::prefix_show(p, record, link.path);
+    return step + 1;
 }
 
 /* record i of a file the unit includes, spelled `path` there, is shown.
@@ -648,7 +759,12 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
 
     if (!file->hidden)
         return;
-    pp::prefix_file_mark(p, i, false);
+    /* (read where it was skipped, its guard is defined where the record
+       defined it: prefix_effects_apply) */
+    if (skipped)
+        file->hidden = 0;
+    else
+        pp::prefix_file_mark(p, i, false);
     file->order = ++s->shown_count;
     file->read_again = !skipped;
     for (uint32_t k = 0; k < p->file_count; k++)
@@ -658,8 +774,12 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
         pp::dependency_add(p, path, file->system);
     if (s->shown)
         s->shown(s->shown_context, file->path, s->unit_macros);
-    if (skipped)
-        pp::prefix_show_included(p, file->includes);
+    /* (one the unit reads itself reads and defines its macros there) */
+    if (skipped) {
+        uint32_t step = pp::prefix_show_included(p, i, file->includes);
+        pp::prefix_reads_hold(p, i, step);
+        pp::prefix_effects_apply(p, i, step);
+    }
 }
 
 /* the unit includes f: not read, its guard or #pragma once known
@@ -676,7 +796,9 @@ VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
     if (!found)
         return;
     if (skipped) {
-        pp::prefix_show(p, found - 1, path);
+        uint32_t record = pp::prefix_record_for(p, found - 1, false);
+        if (record != pp::prefix_no_record)
+            pp::prefix_show(p, record, path);
         return;
     }
     for (uint32_t i = found - 1; i < s->files.size(); i++)
@@ -705,6 +827,7 @@ VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
     }
     s->last_link = 0;
     if (uint32_t includer = p->files[from->file_index].prefix_file) {
+        s->files[includer - 1].include_count++;
         pp::prefix_link(p, &s->files[includer - 1].includes, found - 1,
                         pp::string_copy(p, path, strlen(path)));
         s->last_link = s->links.size();
@@ -727,18 +850,23 @@ VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c)
 
         again.includes = 0;
         again.macros = 0;
+        again.include_count = 0;
         again.path = pp::string_copy(p, again.path, strlen(again.path));
         s->files.push_back(again);
         found = s->files.size();
         if (s->last_link)
             s->links[s->last_link - 1].item = found - 1;
     }
+    if (s->last_link)
+        s->links[s->last_link - 1].entered = 1;
     s->files[found - 1].entered = 1;
     s->last_link = 0;
     p->files[c->file_index].prefix_file = found;
 }
 
-VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id, bool defined)
+/* macro id is about to be defined as `now`, or undefined (null) */
+VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
+                                const pp::Macro *now)
 {
     pp::PrefixState *s = p->prefix;
     const pp::PpContext *c = pp::file_context_current(p);
@@ -756,21 +884,31 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id, bool defined)
     uint32_t file = p->files[c->file_index].prefix_file;
     if (id >= s->definer.size()) {
         s->definer.resize(id + 1, 0);
-        s->undefined.resize(id + 1, 0);
+        s->touched.resize(id + 1, 0);
     }
-    /* (#undef, or a pop_macro of one not defined) */
-    if (!defined) {
-        s->definer[id] = 0;
-        s->undefined[id] = 1;
+    s->definer[id] = 0;
+    if (!file)
         return;
+    if (!s->touched[id]) {
+        s->touched[id] = 1;
+        const pp::Macro *before = nullptr;
+        if (pp::MacroEntry e = pp::macro_table_get(p, id))
+            before = e.macro();
+        s->before.push_back({.id = id, .macro = before});
     }
-    if (file)
-        pp::prefix_link(p, &s->files[file - 1].macros, id);
-    s->definer[id] = file;
+    s->effects.push_back({.id = id,
+                          .next = s->files[file - 1].macros,
+                          .step = s->files[file - 1].include_count,
+                          .macro = now});
+    s->files[file - 1].macros = s->effects.size();
+    if (now)
+        s->definer[id] = file;
 }
 
-/* the file being read reads macro id: expanded, or asked whether defined */
-VPRIV void prefix_macro_read(pp::Context *p, uint32_t id, bool defined)
+/* the file being read reads macro id, which is `macro` (null: not defined):
+   expanded, or asked whether defined */
+VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
+                             const pp::Macro *macro)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -787,25 +925,22 @@ VPRIV void prefix_macro_read(pp::Context *p, uint32_t id, bool defined)
     if (!reader)
         return;
     uint32_t definer = 0;
-    if (defined && id < s->definer.size())
+    if (macro && id < s->definer.size())
         definer = s->definer[id];
-    /* (its own, or the command's and the compiler's) */
-    if (defined && (!definer || definer == reader))
+    /* (its own: defined where the record is shown, as it was here) */
+    if (definer == reader)
         return;
-    pp::PrefixMacroRead read = {
-        .reader = reader - 1, .definer = definer, .id = id};
-    pp::PrefixMacroRead *recent =
-        &s->recent[(id * 31 + reader * 7 + definer) % 256];
-    if (recent->reader == read.reader && recent->definer == read.definer &&
-        recent->id == read.id)
+    pp::PrefixMacroRead read = {.reader = reader - 1,
+                                .id = id,
+                                .step = s->files[reader - 1].include_count,
+                                .definer = definer,
+                                .macro = macro};
+    pp::PrefixMacroRead *recent = &s->recent[(id * 31 + reader * 7) % 256];
+    if (recent->reader == read.reader && recent->id == read.id &&
+        recent->step == read.step && recent->macro == read.macro)
         return;
     *recent = read;
     s->reads.push_back(read);
-}
-
-VPRIV void prefix_macro_used(pp::Context *p, uint32_t id)
-{
-    pp::prefix_macro_read(p, id, true);
 }
 
 void prefix_track(pp::Context *p)
@@ -817,8 +952,11 @@ void prefix_track(pp::Context *p)
     p->prefix->files = decltype(p->prefix->files)(permanent);
     p->prefix->links = decltype(p->prefix->links)(permanent);
     p->prefix->definer = decltype(p->prefix->definer)(permanent);
-    p->prefix->undefined = decltype(p->prefix->undefined)(permanent);
+    p->prefix->effects = decltype(p->prefix->effects)(permanent);
+    p->prefix->before = decltype(p->prefix->before)(permanent);
+    p->prefix->touched = decltype(p->prefix->touched)(permanent);
     p->prefix->reads = decltype(p->prefix->reads)(permanent);
+    p->prefix->read_start = decltype(p->prefix->read_start)(permanent);
 }
 
 /* a copy of count of the prefix's records, with room for capacity */
@@ -873,6 +1011,12 @@ void prefix_share(pp::Context *p, const pp::Context *from)
     }
 }
 
+static bool prefix_read_before(const pp::PrefixMacroRead &a,
+                               const pp::PrefixMacroRead &b)
+{
+    return a.reader < b.reader;
+}
+
 void prefix_hide(pp::Context *p)
 {
     pp::PrefixState *s = p->prefix;
@@ -883,13 +1027,12 @@ void prefix_hide(pp::Context *p)
     s->hidden_macros = static_cast<uint64_t *>(
         common::region_alloc(&p->permanent_region, words * sizeof(uint64_t)));
     memset(s->hidden_macros, 0, words * sizeof(uint64_t));
-    s->hidden_entries = static_cast<pp::MacroEntry *>(common::region_alloc(
-        &p->permanent_region, s->hidden_ids * sizeof(pp::MacroEntry)));
+    s->applied = static_cast<uint32_t *>(common::region_alloc(
+        &p->permanent_region, s->hidden_ids * sizeof(uint32_t)));
+    memset(s->applied, 0, s->hidden_ids * sizeof(uint32_t));
     s->guards = static_cast<uint8_t *>(
         common::region_alloc(&p->permanent_region, s->hidden_ids));
     memset(s->guards, 0, s->hidden_ids);
-    for (uint32_t i = 0; i < s->hidden_ids; i++)
-        s->hidden_entries[i] = {};
     for (uint32_t i = 0; i < s->files.size(); i++) {
         bool fresh;
         uint32_t guard =
@@ -900,6 +1043,22 @@ void prefix_hide(pp::Context *p)
     }
     for (uint32_t i = 0; i < s->files.size(); i++)
         pp::prefix_file_mark(p, i, true);
+    /* the reads by reader */
+    std::sort(s->reads.begin(), s->reads.end(), pp::prefix_read_before);
+    s->read_start.resize(s->files.size() + 1, 0);
+    for (const pp::PrefixMacroRead &read : s->reads)
+        s->read_start[read.reader + 1]++;
+    for (uint32_t i = 0; i < s->files.size(); i++)
+        s->read_start[i + 1] += s->read_start[i];
+    /* the macros as they were before the first record; a guard stays */
+    for (const pp::PrefixMacroBefore &before : s->before) {
+        if (s->guards[before.id])
+            continue;
+        if (before.macro)
+            pp::macro_table_set(p, before.id, before.macro);
+        else
+            *pp::macro_table_slot(p, before.id) = pp::MacroEntry{};
+    }
     for (uint32_t k = 0; k < p->file_count; k++) {
         /* no dependency until the unit reaches it (prefix_show): the files
            read, and those named again and not read (dependency_add) */
@@ -929,38 +1088,8 @@ bool location_is_hidden(const pp::Context *p, uint32_t loc)
 
 const char *prefix_macro_read_otherwise(pp::Context *p)
 {
-    pp::PrefixState *s = p->prefix;
-    uint32_t found = 0;
+    uint32_t found = p->prefix->misread;
 
-    for (const pp::PrefixMacroRead &read : s->reads) {
-        const pp::PrefixFile &reader = s->files[read.reader];
-
-        /* (one the unit reads itself reads its macros there) */
-        if (!reader.order || reader.read_again)
-            continue;
-        if (read.definer) {
-            const pp::PrefixFile &definer = s->files[read.definer - 1];
-
-            if (!definer.order || definer.read_again)
-                found = read.id;
-            continue;
-        }
-        /* not defined when read: a shown file that defines it was read
-           after this one, and the unit has it before */
-        if (read.id < s->undefined.size() && s->undefined[read.id])
-            continue;
-        for (uint32_t i = 0; i < s->files.size() && !found; i++) {
-            const pp::PrefixFile &other = s->files[i];
-
-            if (!other.order || other.order >= reader.order)
-                continue;
-            for (uint32_t k = other.macros; k; k = s->links[k - 1].next)
-                if (s->links[k - 1].item == read.id)
-                    found = read.id;
-        }
-        if (found)
-            break;
-    }
     if (!found)
         return "";
     const port::Vident &name = port::intern_ents[found];
