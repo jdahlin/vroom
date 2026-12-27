@@ -58,6 +58,7 @@ Template:
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
 | What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| A register move is asked for with the value it moves, so that its width is the value's | 2026-12-27 (result of an invoke) | allocator moves and invoke results; the lowerings' own `x64_mov` open |
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
@@ -93,6 +94,19 @@ Template:
   `cxx/run/namespace.qual.replayed-in-instantiation.cpp`, which fails without it (the reduced program printed 100 for 3).
 - **Class**: the front end chooses another entity than the program names.
 - **Structure**: a dependent name carries what its lookup found, not the means to repeat it.
+
+### 2026-12-27 x86-64: a 32- or 64-byte vector returned by a call that may throw loses its bytes above 16
+- **Symptom**: simdjson's AVX-512 scanner missed every `]` behind the first 16 bytes of a 64-byte block ("parse error" on valid
+  JSON).  C++, all levels, AVX and AVX-512.
+- **Reduced**: `cxx/run/wide-vector-result-of-throwing-call.cpp`: `D d; return f(*p, g(0x20));` with `g` returning `__m256i`.
+- **Root cause**: an invoke's result was moved out of `xmm0` with `x64_mov`, which copies 16 bytes of any vector register.  A
+  call's result goes through the allocator's moves, which know the width.
+- **Why nothing caught it**: the wide-vector tests' calls stood where nothing had to be cleaned up, so none was an invoke whose
+  result needed another register; `-fvir-check` checks which register holds a value, not how much of it a copy takes.
+- **Fix and test**: `x64_vir_value_move`, which was made for the allocator's moves, for this one too.  The test fails without it
+  at `-O0` to `-O3`.
+- **Class**: a value wider than what carries it, cut without a message.
+- **Structure**: a register move takes the value, not two registers: `x64_mov` of vector registers has no width to get right.
 
 ### 2026-12-27 C++: the name of what is declared in a function template has the template's parameter types
 - **Symptom**: `__PRETTY_FUNCTION__` in a lambda or a local class of `ft<char>` was `ft(T)::...`, of a local class with `[T = char]` after

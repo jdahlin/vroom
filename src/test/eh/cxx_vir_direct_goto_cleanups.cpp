@@ -25,7 +25,7 @@ static void bad(int *)
     throw 2;
 }
 
-static void by_cleanup_function()
+__attribute__((noinline)) static void by_cleanup_function()
 {
     {
         Counted a;
@@ -35,7 +35,7 @@ static void by_cleanup_function()
 out:;
 }
 
-static void by_destructor()
+__attribute__((noinline)) static void by_destructor()
 {
     {
         Counted a;

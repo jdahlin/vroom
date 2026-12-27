@@ -1,0 +1,25 @@
+; PASSES: canon,const-calls
+; CHANGES: yes
+; a constant rounds towards zero
+vir 1
+target x86_64-linux
+extern @trunc
+sig %s = () -> f64
+sig %d = (f64) -> f64
+func @f %s {
+b0:
+  v0:f64 = call @trunc %d (-0x1.6p+1:f64)
+  ret v0
+}
+; ---
+vir 1
+target x86_64-linux
+extern @trunc
+sig %s0 = () -> f64
+sig %s1 = (f64) -> f64
+
+func @f %s0 {
+b0:
+  ret -0x1p+1:f64
+}
+; pass const-calls @f: changed, 1 instructions

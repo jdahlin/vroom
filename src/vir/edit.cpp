@@ -41,8 +41,37 @@ uint32_t Editor::debug_value_from(uint32_t v) const
     return low;
 }
 
+/* the terminators x and y go to the same blocks, in the same order */
+static bool same_edges(const vir::Insn &x, const vir::Insn &y)
+{
+    if (x.op != y.op)
+        return false;
+    switch (x.op) {
+    case vir::Op::Ret:
+    case vir::Op::Trap:
+    case vir::Op::Resume:
+        return true;
+    case vir::Op::Br:
+        return x.a == y.a;
+    case vir::Op::Brif:
+        return x.b == y.b && x.c == y.c;
+    case vir::Op::Switch:
+    case vir::Op::Ibr:
+    case vir::Op::Asmgoto:
+    case vir::Op::Invoke: /* (a list of targets: the same one) */
+        return x.b == y.b && x.c == y.c;
+    default:
+        return false;
+    }
+}
+
 void Editor::block_restart(uint32_t b)
 {
+    if (old_terminator)
+        edges_changed = true; /* (the block before it was left without one) */
+    old_terminator = vir::block_terminator(f, b);
+    if (!old_terminator)
+        edges_changed = true;
     /* (D5a: the debug values in the old range remember it and the block, for finish) */
     if (f->debug_value_count) {
         vir::Context *c = vir::context_get();
@@ -64,6 +93,8 @@ void Editor::block_restart(uint32_t b)
 
 uint32_t Editor::block_add(uint16_t fl)
 {
+    edges_changed = true;
+    old_terminator = 0;
     uint32_t b = vir::block_add(f, fl);
 
     if (b == VIR_BLOCK_NONE) {
@@ -106,6 +137,11 @@ uint32_t Editor::append(vir::Insn y, uint32_t location)
     if (y.op == vir::Op::Bparam && k->parameter_count == VIR_MAX_BPARAM) {
         failed = true;
         return 0;
+    }
+    if (old_terminator && vir::opcode_is_terminator(y.op)) {
+        if (!same_edges(f->insns[old_terminator], y))
+            edges_changed = true;
+        old_terminator = 0;
     }
     f->insns[v] = y;
     map[v] = v;
@@ -216,6 +252,19 @@ uint32_t Editor::resolve(uint32_t v) const
     return v;
 }
 
+/* the dominators f has are those of the edited function, and its blocks are in an order that
+   canon keeps (else it needs the reverse postorder that dominators_build leaves) */
+bool Editor::dominators_kept() const
+{
+    if (edges_changed || old_terminator || !(f->valid & vir::VirValidDom))
+        return false;
+    for (uint32_t b = 1; b < f->block_count; b++)
+        if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE &&
+            f->blocks[b].immediate_dominator > b)
+            return false;
+    return true;
+}
+
 /* a failure leaves f partly rebuilt: the build fails the function (the adapter
    reads vir::is_failed), so no later pass or lowering sees it */
 bool Editor::finish()
@@ -229,8 +278,16 @@ bool Editor::finish()
     for (uint32_t i = 0; !failed && i < f->insn_count; i++)
         if (f->insns[i].op == vir::Op::Switch && f->insns[i].a < f->insn_count)
             f->insns[i].a = resolve(f->insns[i].a);
-    vir::analyses_invalidate(f);
-    if (failed || !vir::dominators_build(f)) {
+    bool kept = !failed && dominators_kept();
+
+    if (kept && vir::context_get()->check_analyses)
+        if (const char *stale = vir::analyses_stale(f, f->valid)) {
+            vir::context_get()->stale_analysis = stale;
+            kept = false;
+        }
+    if (!kept)
+        vir::analyses_invalidate(f);
+    if (failed || (!kept && !vir::dominators_build(f))) {
         vir::context_get()->fail = true;
         return false;
     }
@@ -239,9 +296,9 @@ bool Editor::finish()
     for (uint32_t v = f->insn_count; v-- > 0;)
         map[v] = resolve(map[v]);
     debug_values_move();
-    /* canon renames the operands through the map as it renumbers them: the dominators built
-       above still hold, and their reverse postorder is still in the scratch canon orders the
-       blocks by */
+    /* canon renames the operands through the map as it renumbers them: the dominators still
+       hold, and the reverse postorder of those built above is still in the scratch canon orders
+       the blocks by (kept ones need none) */
     if (!vir::canon_dominated(f, map)) {
         vir::context_get()->fail = true;
         return false;

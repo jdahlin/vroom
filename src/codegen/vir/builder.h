@@ -405,8 +405,6 @@ VPRIV void virbuild_vector_permute(CodegenContext *e, int ra, int rb,
 VPRIV void virbuild_vector_half(CodegenContext *e, int ra, int at,
                                 const CodegenLvalue *d);
 /* AVX2: 256-bit values are VIR's i64x4 */
-VPRIV void virbuild_vector_dot(CodegenContext *e, vir::Type vt, const int *r,
-                               const CodegenLvalue *d);
 VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes);
 VPRIV void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
                                 uint32_t words[2]);
@@ -465,6 +463,10 @@ VPRIV CodegenValue virbuild_soft_fcmp(CodegenContext *e, int op,
 VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
                                      cc::AstQualifiedType from,
                                      cc::AstQualifiedType to);
+
+/* build-attempt.cpp: the inline-found row, and the row of this name */
+VPRIV bool virbuild_pass_inline_found(CodegenContext *e);
+VPRIV uint32_t virbuild_pass_row(const char *name);
 
 /* pipeline.c */
 VPRIV bool virbuild_function_finish(CodegenContext *e);

@@ -1,0 +1,46 @@
+; PASSES: canon,const-calls
+; CHANGES: yes
+; EQUIV: @f 1 2 ; @f -3 5
+; one number rounded twice is rounded once, where the first call always comes before the second
+; (Misc/perlin); what nothing reads is not computed
+vir 1
+target x86_64-linux
+extern @floor
+extern @trunc
+sig %s = (f64, f64) -> f64
+sig %d = (f64) -> f64
+func @f %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = call @floor %d (v0)
+  v3:f64 = call @trunc %d (v1)
+  br b1
+b1:
+  v4:f64 = call @floor %d (v0)
+  v5:f64 = call @floor %d (v1)
+  v6:f64 = fadd v2, v4
+  v7:f64 = fadd v6, v5
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+extern @floor
+extern @trunc
+sig %s0 = (f64, f64) -> f64
+sig %s1 = (f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = call @floor %s1 (v0) const
+  br b1
+b1:
+  v3:f64 = call @floor %s1 (v1) const
+  v4:f64 = fadd v2, v2
+  v5:f64 = fadd v4, v3
+  ret v5
+}
+; pass const-calls @f: changed, 4 instructions

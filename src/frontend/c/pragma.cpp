@@ -275,60 +275,86 @@ static void pragma_stdc_parse(cc::Context *c, const char *s, const char *e)
     c->fp_state_seen |= c->fp_state;
 }
 
-/*
- * "attribute push (__attribute__((target("..."))), apply_to = ...)" and
- * "attribute pop", each with an optional "NAME." before the verb (clang
- * Language Extensions, #pragma clang attribute); s is after "attribute".  Only
- * target has an effect: declaration_target_pragma_apply gives it to the
- * functions declared until the pop.
- */
-static void pragma_attribute_parse(cc::Context *c, const char *s, const char *e)
+/* the string literals of a pragma's text, one behind the other, joined to one string of the unit:
+   its index + 1, as an attribute's */
+static uint32_t pragma_strings_join(cc::Context *c, std::string_view text)
 {
-    std::string_view verb = cc::pragma_token_take(&s, e, false);
-    if (size_t dot = verb.rfind('.'); dot != std::string_view::npos)
-        verb.remove_prefix(dot + 1);
-    if (verb == "pop") {
-        if (c->target_depth)
-            c->target_depth--;
-        return;
-    }
-    if (verb != "push" ||
-        static_cast<size_t>(c->target_depth) == std::size(c->target_stack))
-        return;
-    uint32_t features = 0;
-    while (s < e && !features) {
-        std::string_view word = cc::pragma_token_take(&s, e, false);
-        if (word != "target" && word != "__target__")
-            continue;
-        std::string_view rest(s, static_cast<size_t>(e - s));
-        const size_t open = rest.find('"');
-        if (open == std::string_view::npos)
+    char *keep = static_cast<char *>(cc::heap_allocate(c, text.size() + 1));
+    size_t size = 0;
+
+    while (text.starts_with('"')) {
+        text.remove_prefix(1);
+        size_t end = text.find('"');
+        if (end == std::string_view::npos)
             break;
-        const size_t close = rest.find('"', open + 1);
-        if (close == std::string_view::npos)
-            break;
-        const size_t n = close - open - 1;
-        char *keep = static_cast<char *>(cc::heap_allocate(c, n + 1));
-        memcpy(keep, rest.data() + open + 1, n);
-        keep[n] = 0;
-        c->strs[c->nstr] =
-            VCC_LITERAL(Cstr, keep, (uint32_t)(n + 1), 1, lex::LexTokenString);
-        features = ++c->nstr;
+        memcpy(keep + size, text.data(), end);
+        size += end;
+        text.remove_prefix(end + 1);
+        while (text.starts_with(' ') || text.starts_with('\t'))
+            text.remove_prefix(1);
     }
-    c->target_stack[c->target_depth++] = features;
+    keep[size] = 0;
+    c->strs[c->nstr] = VCC_LITERAL(Cstr, keep, static_cast<uint32_t>(size + 1),
+                                   1, lex::LexTokenString);
+    return ++c->nstr;
 }
 
-/* the target of the "#pragma clang attribute push" in force, for a function
-   declared at loc: clang's getAttr takes the function's own first, then the
-   outermost push's */
-CC_PRIVATE void declaration_target_pragma_apply(cc::Context *c, Attrs *at,
-                                                uint32_t loc)
+/* what an attribute push has from the first string of its target("...") on; empty: it pushes
+   another attribute */
+static std::string_view pragma_target_strings(std::string_view pushed)
 {
-    for (int i = 0; i < c->target_depth && !at->x86_target; i++)
-        cc::x86_target_attribute_parse(c, at, c->target_stack[i], loc);
+    constexpr std::string_view name = "target";
+    size_t at = pushed.find(name);
+
+    if (at == std::string_view::npos)
+        return {};
+    pushed.remove_prefix(at + name.size());
+    size_t quote = pushed.find('"');
+    if (quote == std::string_view::npos ||
+        pushed.find_first_not_of("_ \t(") != quote)
+        return {};
+    pushed.remove_prefix(quote);
+    return pushed;
 }
 
-/* #pragma: STDC, pack and weak change semantics; the rest is ignored here */
+/* #pragma clang attribute [NAME.]push(attribute, apply_to = ...) and [NAME.]pop (clang's Language
+   Extensions): of the attributes only target has an effect here */
+static void pragma_attribute_parse(cc::Context *c, std::string_view text,
+                                   uint32_t loc)
+{
+    std::string_view verb = text;
+
+    if (size_t open = text.find('('); open != std::string_view::npos) {
+        verb.remove_suffix(text.size() - open);
+        text.remove_prefix(open);
+    }
+    while (verb.ends_with(' ') || verb.ends_with('\t'))
+        verb.remove_suffix(1);
+    if (verb.ends_with("pop")) {
+        if (c->target_region == c->attribute_regions)
+            c->target_region = 0;
+        if (c->attribute_regions)
+            c->attribute_regions--;
+        return;
+    }
+    if (!verb.ends_with("push"))
+        return;
+    c->attribute_regions++;
+    if (c->target_region)
+        return;
+    std::string_view features = pragma_target_strings(text);
+    if (features.empty())
+        return;
+    Attrs parsed = {};
+    cc::x86_target_attribute_parse(c, &parsed,
+                                   cc::pragma_strings_join(c, features), loc);
+    if (!parsed.x86_target)
+        return;
+    c->target_region = c->attribute_regions;
+    c->target_region_features = parsed.x86_features;
+}
+
+/* #pragma: STDC, pack, weak and clang attribute change semantics; the rest is ignored here */
 CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
@@ -357,6 +383,14 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
         if (c->dr_on) [[unlikely]]
             cc::replay_pragma_log(c, 1);
         cc::pragma_weak_parse(c, s + rename.size(), e, t->s, t->loc, true);
+        return;
+    }
+    constexpr std::string_view attribute = "clang attribute";
+    if (text.starts_with(attribute)) {
+        if (c->dr_on) [[unlikely]]
+            cc::replay_pragma_log(c, 2);
+        text.remove_prefix(attribute.size());
+        cc::pragma_attribute_parse(c, text, t->loc);
         return;
     }
     if (e - s > 14 && !memcmp(s, "GCC visibility", 14)) {
@@ -393,13 +427,6 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
                     ++c->nstr; /* (string index + 1, as attrs.visibility) */
             }
         }
-        return;
-    }
-    constexpr std::string_view attribute = "clang attribute";
-    if (text.starts_with(attribute)) {
-        if (c->dr_on) [[unlikely]]
-            cc::replay_pragma_log(c, 2);
-        cc::pragma_attribute_parse(c, s + attribute.size(), e);
         return;
     }
     /* (off is the default, and does not take back what a function before it was) */

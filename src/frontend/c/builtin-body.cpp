@@ -445,6 +445,11 @@ static const auto x86_header_bodies = std::to_array<const cc::X86HeaderBody>({
      .text = X86_ASM("pause"),
      .result = 'v',
      .params = 0},
+    {.name = "__builtin_ia32_clflush",
+     .text = "({ __asm__ __volatile__(\"clflush %0\" :: "
+             "\"m\"(*(const volatile char *)__x) : \"memory\"); })",
+     .result = 'v',
+     .params = 1},
     {.name = "__builtin_ia32_rdtsc",
      .text =
          "({ unsigned __a, __d; __asm__ __volatile__(\"rdtsc\" : \"=a\"(__a), "

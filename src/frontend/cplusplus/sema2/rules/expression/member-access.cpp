@@ -525,9 +525,16 @@ ExpressionRules::conversion_lookup(Location at, Class c, Type type,
     if (Checked known = UserConversionRules(context, true).visible(c, found);
         !known)
         return known.failure();
+    /* ([over.match.funcs]: those to the one type differ in their cv- and
+       ref-qualifiers, by which the call chooses) */
+    ScratchFrame<Declaration> to_type(context.scratch);
     for (Declaration d : found)
         if (auto f = d.as_function(); f && f->declared_return_type() == type)
-            return LookupResult::conversion_function(d);
+            to_type.append(d);
+    if (to_type.size() == 1)
+        return LookupResult::conversion_function(to_type[0]);
+    if (!to_type.empty())
+        return context.found_together(to_type.span());
     /* [temp.deduct.conv]: a conversion function template, deduced for the
        type named */
     Optional<Function> deduced;

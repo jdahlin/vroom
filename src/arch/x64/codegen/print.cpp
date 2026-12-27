@@ -55,6 +55,30 @@ static constexpr auto x64_two_address_kind =
  * a commutative op whose result is its second operand swaps instead, and
  * a non-commutative one takes the second operand through r11.
  */
+/* A setcc writes one byte and waits for whatever made the rest of its register, which may be a
+   long time ago and slow (the last search of a tree, whose loads missed the cache).  Right behind
+   a compare that does not read the register, `xor r, r` in front of the compare breaks that and
+   leaves nothing to extend, as clang and gcc do.  Whether the last of the n records o is such a
+   compare; it is one further on then. */
+static bool x64_setcc_zero_first(const CodegenContext *e, Record *o, uint32_t n,
+                                 uint8_t result)
+{
+    if (!n)
+        return false;
+    const RecordEffects compare = x64_record_effects(e, &o[n - 1]);
+
+    if (compare.defines || compare.branch != RecordBranchNone ||
+        !(compare.flags & RecordEffectWritesFlags) ||
+        (compare.flags & (RecordEffectReadsFlags | RecordEffectBarrier)) ||
+        (compare.used & UINT64_C(1) << result))
+        return false;
+    o[n] = o[n - 1];
+    o[n - 1] =
+        VCC_LITERAL(Record, .opcode = X64OpXor, .size = 4,
+                    .registers = {result, result, result, X64RegisterNone});
+    return true;
+}
+
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
@@ -98,6 +122,13 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
                                   X64RegisterNone, X64RegisterNone});
             o[n] = *i;
             o[n++].registers[2] = i->registers[0];
+            continue;
+        }
+        if (copies && i->opcode == X64OpSetcc &&
+            x64_setcc_zero_first(e, o, n, i->registers[0])) {
+            n++;
+            o[n] = *i;
+            o[n++].shift = X64SetccZeroed;
             continue;
         }
         unsigned kind = x64_two_address_kind[i->opcode];
@@ -196,6 +227,17 @@ VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
     common::vtext_unsigned_append(b, l);
 }
 
+/* the function's pooled constant `entry` as a memory operand */
+static void x64_float_constant_append(const CodegenContext *e,
+                                      common::Buffer *b, uint32_t entry)
+{
+    common::vtext_string_append(b, ".LCPI");
+    common::vtext_unsigned_append(b, e->walk_state->function_symbol);
+    common::vtext_char_append(b, '_');
+    common::vtext_unsigned_append(b, entry);
+    common::vtext_string_append(b, "(%rip)");
+}
+
 static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
                                       const Record *i)
 {
@@ -214,6 +256,10 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
     else if (base == Rbp && i->offset < 0)
         off -= e->x64_context
                    ->wsave; /* (the Windows frame: below the save area) */
+    if (i->registers[1] == Rip && !i->reference) {
+        x64_float_constant_append(e, b, i->label);
+        return;
+    }
     if (i->registers[1] == Rip) {
         codegen_reference_offset_append(c, b, i->reference, i->offset);
         common::vtext_string_append(b, "(%rip)");
@@ -1416,9 +1462,11 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             } else {
                 if (i->registers[2] == X64RegisterNone)
                     x64_immediate_append(
-                        b, sz == 1   ? static_cast<uint8_t>(i->reference)
-                           : sz == 2 ? static_cast<uint16_t>(i->reference)
-                                     : static_cast<int32_t>(i->reference));
+                        b, sz == 1
+                               ? static_cast<uint8_t>(x64_memory_immediate(i))
+                           : sz == 2
+                               ? static_cast<uint16_t>(x64_memory_immediate(i))
+                               : static_cast<int32_t>(x64_memory_immediate(i)));
                 else
                     x64_register_name_append(b, i->registers[2], sz);
                 common::vtext_string_append(b, ", ");
@@ -1472,11 +1520,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_mnemonic_append(b, name, sz);
             if (i->registers[2] == X64RegisterNone) {
                 if (sz == 1)
-                    x64_immediate_append(b, static_cast<int8_t>(i->reference));
+                    x64_immediate_append(
+                        b, static_cast<int8_t>(x64_memory_immediate(i)));
                 else if (sz == 2)
-                    x64_immediate_append(b, static_cast<int16_t>(i->reference));
+                    x64_immediate_append(
+                        b, static_cast<int16_t>(x64_memory_immediate(i)));
                 else
-                    x64_immediate_append(b, static_cast<int32_t>(i->reference));
+                    x64_immediate_append(
+                        b, static_cast<int32_t>(x64_memory_immediate(i)));
             } else {
                 x64_register_name_append(b, i->registers[2], sz);
             }
@@ -1489,12 +1540,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 int64_t selected_8 = 0;
                 if (sz == 1) {
                     selected_8 = static_cast<int64_t>(
-                        static_cast<uint8_t>(i->reference));
+                        static_cast<uint8_t>(x64_memory_immediate(i)));
                 } else if (sz == 2) {
                     selected_8 = static_cast<int64_t>(
-                        static_cast<uint16_t>(i->reference));
+                        static_cast<uint16_t>(x64_memory_immediate(i)));
                 } else {
-                    selected_8 = static_cast<int32_t>(i->reference);
+                    selected_8 = static_cast<int32_t>(x64_memory_immediate(i));
                 }
                 x64_immediate_append(b, selected_8);
                 common::vtext_string_append(b, ", ");
@@ -1506,6 +1557,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, x64_condition_names[i->condition]);
             common::vtext_char_append(b, '\t');
             x64_register_name_append(b, i->registers[0], 1);
+            if (i->shift == X64SetccZeroed)
+                break;
             common::vtext_string_append(b, "\n\tmovzbl\t");
             x64_register_name_append(b, i->registers[0], 1);
             common::vtext_string_append(b, ", ");
@@ -2007,14 +2060,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         }
         case X64OpFld:
             if (sz == 4) {
-                common::vtext_string_append(b, "\tmovss\t.LCPI");
+                common::vtext_string_append(b, "\tmovss\t");
             } else {
-                common::vtext_string_append(b, "\tmovsd\t.LCPI");
+                common::vtext_string_append(b, "\tmovsd\t");
             }
-            common::vtext_unsigned_append(b, s);
-            common::vtext_char_append(b, '_');
-            common::vtext_unsigned_append(b, i->label);
-            common::vtext_string_append(b, "(%rip), ");
+            x64_float_constant_append(e, b, i->label);
+            common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpFxor:
@@ -2058,7 +2109,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             }
             common::vtext_string_append(b, selected_29);
         }
-            x64_register_name_append(b, i->registers[2], 8);
+            if (i->registers[2] == X64RegisterNone)
+                x64_float_constant_append(e, b, i->label);
+            else
+                x64_register_name_append(b, i->registers[2], 8);
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], 8);
             break;

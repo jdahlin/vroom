@@ -1720,6 +1720,11 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o,
         "vpermt2q",        "vpermt2ps",       "vpermt2pd",
         "vpblendmb",       "vpblendmw",       "vpblendmd",
         "vpblendmq",       "vblendmps",       "vblendmpd",
+        "vpcompressb",     "vpcompressw",     "vpcompressd",
+        "vpcompressq",     "vpexpandb",       "vpexpandw",
+        "vpexpandd",       "vpexpandq",       "vpmultishiftqb",
+        "vpshldw",         "vpshldd",         "vpshldq",
+        "vpshrdw",         "vpshrdd",         "vpshrdq",
     });
 
     /* AVX-512 IFMA and VNNI */

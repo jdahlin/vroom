@@ -5,6 +5,7 @@
  * a class's assignment operator is overload resolution's, not yet here).
  */
 #include "../overload/enable-if.h"
+#include "../overload/implicit-conversion-sequence.h"
 #include "constant-expression.h"
 #include "expressions.h"
 #include "lambda.h"
@@ -283,7 +284,11 @@ ExpressionRules::assignment_values(Location at,
         Type to = target;
         if (right.type().as_atomic())
             to = computed_type(target);
-        auto value = initialization.copy_initialize(to, *operand);
+        /* (the string literal itself, before it is a pointer) */
+        Expression source = *operand;
+        if (writable_string(right, to))
+            source = right;
+        auto value = initialization.copy_initialize(to, source);
         if (!value)
             return value.failure();
         return new (context) AssignmentExpression(

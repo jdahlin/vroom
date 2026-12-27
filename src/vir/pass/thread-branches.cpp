@@ -490,6 +490,7 @@ void branch_decide(vir::Function *f, const Thread &way)
     if (way.of(Known::True))
         to = branch.b;
     branch = vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
+    vir::analyses_invalidate(f);
 }
 
 /* no way into either block, nor the block itself, lies behind the other: what one's copy changes

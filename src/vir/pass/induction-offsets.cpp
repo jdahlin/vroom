@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <string.h>
 
 #include "../vir-internal.h"
 #include "vir/edit.h"
@@ -329,31 +330,124 @@ bool ind_scale_is_free(uint64_t scale)
     return scale <= 8 && std::has_single_bit(scale);
 }
 
+bool ind_scales_are_free(const Counter &counter)
+{
+    for (uint32_t k = 0; k < counter.scale_count; k++)
+        if (!ind_scale_is_free(counter.scale[k]))
+            return false;
+    return true;
+}
+
 /* a counter whose bound is not known, or of 64 bits, wins when it goes and one offset takes its place, or when a scale is
    no address's: else its widening and a free scale are as short as an offset more */
 bool ind_pays(const Counter &counter)
 {
-    if (counter.narrow && counter.drop && counter.scale_count == 1)
-        return true;
-    for (uint32_t k = 0; k < counter.scale_count; k++)
-        if (!ind_scale_is_free(counter.scale[k]))
-            return true;
+    return (counter.narrow && counter.drop && counter.scale_count == 1) ||
+           !ind_scales_are_free(counter);
+}
+
+/* another index is computed from i and a number from outside the loop (r[k - i]): widen-counters,
+   which comes later, makes that in 64 bits too, but only of an i that is still there */
+bool ind_index_is_computed(const vir::Function *f, const Counter &counter)
+{
+    const vir::Block &header = f->blocks[counter.header];
+
+    for (uint32_t b = counter.header; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        if (k.preorder > header.preorder_last ||
+            !ind_dominates(f, counter.header, b))
+            continue;
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            const vir::Insn &in = f->insns[v];
+            if (in.op != vir::Op::Ext || in.type != vir::Type::I64)
+                continue;
+            const vir::Insn &index = f->insns[in.a];
+            if (!ind_is_widening(f, v, in.a, true) ||
+                (index.op != vir::Op::Add && index.op != vir::Op::Sub) ||
+                !(index.flags & vir::VirInsnFlagNsw))
+                continue;
+            uint32_t other = index.a;
+            if (other == counter.value)
+                other = index.b;
+            else if (index.b != counter.value)
+                continue;
+            if (other >= f->constant_count && other < header.first)
+                return true;
+        }
+    }
     return false;
 }
 
+/* set in a value's word of the auxiliary array: something widens it or scales it by a constant.  A
+   counter without that has nothing to gain (VIR_MAX_BLK is below it) */
+constexpr uint32_t IND_READER_MULTIPLIES = 1u << 31;
+
+/* the last block that reads each value, into the context's auxiliary array */
+void ind_readers_find(vir::Function *f)
+{
+    uint32_t *last = vir::context_get()->auxiliary;
+
+    memset(last, 0, f->insn_count * sizeof *last);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            vir::value_operands_each(
+                f, &f->insns[v], [&](uint32_t o, uint32_t) {
+                    uint32_t multiplies = last[o] & IND_READER_MULTIPLIES;
+
+                    if (ind_scale_of(f, v, o) ||
+                        ind_is_widening(f, v, o, false) ||
+                        ind_is_widening(f, v, o, true))
+                        multiplies = IND_READER_MULTIPLIES;
+                    last[o] = b | multiplies;
+                });
+        }
+    }
+}
+
+/* the last block that reads i, i + c, the compare or a widening of i */
+uint32_t ind_last_block(const vir::Function *f, const Counter *counter)
+{
+    const uint32_t *last = vir::context_get()->auxiliary;
+    const auto reader = [last](uint32_t v) {
+        return last[v] & ~IND_READER_MULTIPLIES;
+    };
+    const uint32_t end = reader(counter->value);
+    uint32_t most = std::max(end, reader(counter->next));
+
+    if (counter->compare)
+        most = std::max(most, reader(counter->compare));
+    if (!counter->narrow)
+        return most;
+    for (uint32_t b = counter->header; b <= end; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
+            if (ind_is_widening(f, v, counter->value, counter->sign))
+                most = std::max(most, reader(v));
+    }
+    return most;
+}
+
 /* the uses of i and its widenings: the scales they ask for into C and the tags into f->scratch;
-   false: nothing to gain.  They are where the header dominates: the rest of a large function is
-   not read for every counter in it */
+   false: nothing to gain.  They are where the header dominates, up to the last block that has
+   one: the rest of a large function is not read for every counter in it */
 bool ind_uses_classify(vir::Function *f, Counter *counter)
 {
+    counter->scale_count = 0;
+    if (!(vir::context_get()->auxiliary[counter->value] &
+          IND_READER_MULTIPLIES))
+        return false;
     uint32_t *tag = f->scratch;
+    const uint32_t end = ind_last_block(f, counter);
     uint32_t other = 0, compare_uses = 0, next_uses = 0;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
         tag[v] = 0;
-    counter->scale_count = 0;
     /* the widenings' and the scaled values' readers, block by block */
-    for (uint32_t b = 0; b < f->block_count; b++) {
+    for (uint32_t b = counter->header; b <= end; b++) {
         const vir::Block *k = &f->blocks[b];
 
         if (!ind_dominates(f, counter->header, b))
@@ -407,7 +501,7 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
     }
     /* a widening read other than by a scaled value reads the offset of scale 1 */
     if (counter->narrow && counter->bounded) {
-        for (uint32_t b = 0; b < f->block_count; b++) {
+        for (uint32_t b = counter->header; b <= end; b++) {
             const vir::Block *k = &f->blocks[b];
 
             if (!ind_dominates(f, counter->header, b))
@@ -508,6 +602,9 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     /* (a scale that an address has stays) */
     if (!counter->narrow)
         return ind_pays(*counter);
+    if (f->target == vir::Target::X8664linux && counter->sign &&
+        ind_scales_are_free(*counter) && ind_index_is_computed(f, *counter))
+        return false;
     if (!counter->signed_only || ind_pays(*counter))
         return true;
     counter->widen_only = true;
@@ -704,6 +801,7 @@ bool ind_find(vir::Function *f, Counter *counter)
 {
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
+    ind_readers_find(f);
     for (uint32_t h = 1; h < f->block_count; h++) {
         const vir::Block *hb = &f->blocks[h];
 

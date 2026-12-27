@@ -208,7 +208,9 @@ inline vir::Type load_key_type(vir::Type t)
 }
 
 bool literal_load_value(State *state, uint32_t q, uint32_t *value);
+bool constant_data_load_value(State *state, uint32_t q, uint32_t *value);
 
+uint32_t far_word_find(State *s, uint32_t q, const Address *address);
 ValueEntry *far_load_find(State *s, uint32_t q, const Address *address,
                           bool *ok);
 void far_store_note(State *s_state, uint32_t q, uint32_t b);

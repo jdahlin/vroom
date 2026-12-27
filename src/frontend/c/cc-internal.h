@@ -553,8 +553,6 @@ CC_PRIVATE bool token_is_not_expression_start(cc::Context *c,
                                               const pp::Ptok *t);
 CC_PRIVATE bool declaration_comma_typo(cc::Context *c);
 CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t);
-CC_PRIVATE void declaration_target_pragma_apply(cc::Context *c, Attrs *at,
-                                                uint32_t loc);
 /* scope.c, node.c, typo-correction.c, unused-declaration.c */
 CC_PRIVATE uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id);
 static inline uint32_t scope_get(uint32_t **dir, uint32_t id);

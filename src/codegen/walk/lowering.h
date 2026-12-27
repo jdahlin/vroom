@@ -97,6 +97,9 @@ VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
                                    int rb, const CodegenLvalue *d);
 /* a __builtin_convertvector of the vector at ra, from one 4-byte lane type to
    another, into *d; false: none, the caller does it lane by lane */
+VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,
+                                  cc::AstQualifiedType vt, int ra, int rb,
+                                  const CodegenLvalue *d);
 VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
                                    cc::AstQualifiedType from,
                                    cc::AstQualifiedType to,

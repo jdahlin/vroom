@@ -1795,33 +1795,47 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
         return true;
     }
     if (!codegen_type_is_float(c, fe) && !codegen_type_is_float(c, te) &&
-        codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 8 &&
-        codegen_type_size(c, to) == 2 * bytes && bytes >= 16) {
-        /* dwords to qwords: vpmovzxdq or vpmovsxdq, a ymm or zmm of qwords
-           from each half-register of dwords */
-        unsigned source_bytes = 16;
+        codegen_type_size(c, fe) < codegen_type_size(c, te) &&
+        codegen_type_size(c, te) <= 8 && bytes >= 16) {
+        /* wider integers: vpmovzx or vpmovsx, a ymm or zmm from each half- or
+           quarter-register */
+        const auto ratio = static_cast<unsigned>(codegen_type_size(c, te) /
+                                                 codegen_type_size(c, fe));
+        if (codegen_type_size(c, to) != ratio * bytes)
+            return false;
+        unsigned source_bytes = 32 / ratio;
         vir::Type result_type = virbuild_wide_type(e, 32);
 
-        if (virbuild_wide_type(e, 64) != vir::Type::Void && bytes % 32 == 0) {
-            source_bytes = 32;
+        if (virbuild_wide_type(e, 64) != vir::Type::Void &&
+            bytes % (64 / ratio) == 0) {
+            source_bytes = 64 / ratio;
             result_type = virbuild_wide_type(e, 64);
         }
+        if (source_bytes < 16)
+            return false;
         if (result_type == vir::Type::Void || bytes % source_bytes)
             return false;
         vir::Type source_type = vir::Type::I64x2;
 
         if (source_bytes == 32)
             source_type = virbuild_wide_type(e, 32);
-        const char *extend = "pmovzxdq";
+        static constexpr std::array<char, 9> letters = {0, 'b', 'w', 0,  'd',
+                                                        0, 0,   0,   'q'};
+        std::array<char, 9> extend = {'p', 'm', 'o', 'v', 'z', 'x'};
 
         if (virbuild_walk_type_is_signed(c, fe))
-            extend = "pmovsxdq";
-        uint32_t code = x64_x86_operator_code(extend) | X64X86Unary;
+            extend[4] = 's';
+        extend[6] = letters[codegen_type_size(c, fe)];
+        extend[7] = letters[codegen_type_size(c, te)];
+        uint32_t code = x64_x86_operator_code(extend.data()) | X64X86Unary;
+        if (result_type == vir::Type::I64x8 &&
+            !x64_x86_code_exists_on_zmm(code))
+            return false;
 
         for (uint64_t at = 0; at < bytes; at += source_bytes) {
             CodegenLvalue part = *d;
 
-            part.offset += static_cast<int64_t>(at * 2);
+            part.offset += static_cast<int64_t>(at * ratio);
             uint32_t held = virbuild_vector_load(e, source_type, 8, ra,
                                                  static_cast<int>(at));
 
@@ -1921,6 +1935,46 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
             }
             virbuild_vector_binary(e, vir::Op::X86, code, wide, 8, first,
                                    second, d, at);
+            return true;
+        }
+        X64VectorPlan plan = {};
+        if (x64_vector_plan_get(e, op, vt, true, true, false, &plan) &&
+            !plan.dwords && (plan.bias || plan.invert) &&
+            (wide == vir::Type::I64x4 ||
+             x64_x86_code_exists_on_zmm(plan.code))) {
+            /* != and the unsigned comparisons: a signed one of the operands
+               with their sign bits flipped, its result inverted */
+            const uint32_t flip = x64_x86_operator_code("pxor");
+            uint32_t x = virbuild_vector_load(e, wide, 8, ra, at);
+            uint32_t y = virbuild_vector_load(e, wide, 8, rb, at);
+            if (plan.swap)
+                std::swap(x, y);
+            if (plan.bias) {
+                const auto lane_bits = static_cast<unsigned>(
+                    8 * codegen_type_size(c, T(c, vt)->base));
+                uint64_t signs = 0;
+                for (unsigned bit = lane_bits - 1; bit < 64; bit += lane_bits)
+                    signs |= uint64_t{1} << bit;
+                const uint32_t sign = virbuild_insn_append(
+                    e, vir::Op::Vsplat, wide, 0,
+                    virbuild_constant_integer(e, vir::Type::I64,
+                                              static_cast<int64_t>(signs)),
+                    0, 0);
+                x = virbuild_insn_append(e, vir::Op::X86, wide, 0, x, sign,
+                                         flip);
+                y = virbuild_insn_append(e, vir::Op::X86, wide, 0, y, sign,
+                                         flip);
+            }
+            uint32_t made =
+                virbuild_insn_append(e, vir::Op::X86, wide, 0, x, y, plan.code);
+            if (plan.invert) {
+                const uint32_t ones = virbuild_insn_append(
+                    e, vir::Op::Vsplat, wide, 0,
+                    virbuild_constant_integer(e, vir::Type::I64, -1), 0, 0);
+                made = virbuild_insn_append(e, vir::Op::X86, wide, 0, made,
+                                            ones, flip);
+            }
+            virbuild_vector_store(e, made, wide, d);
             return true;
         }
     }
@@ -2127,6 +2181,49 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
             return false; /* (nothing was emitted by a part that says no) */
     return true;
 }
+
+/* the larger or the smaller of each pair of integer lanes of ra and rb, whole
+   registers of type vt, into *d.  False: this target has no such instruction */
+VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,
+                                  cc::AstQualifiedType vt, int ra, int rb,
+                                  const CodegenLvalue *d)
+{
+    static constexpr std::array<std::array<std::array<const char *, 4>, 2>, 2>
+        names = {{{{{"pminub", "pminuw", "pminud", "pminuq"},
+                    {"pminsb", "pminsw", "pminsd", "pminsq"}}},
+                  {{{"pmaxub", "pmaxuw", "pmaxud", "pmaxuq"},
+                    {"pmaxsb", "pmaxsw", "pmaxsd", "pmaxsq"}}}}};
+    cc::Unit *c = e->compile_context;
+    const uint64_t bytes = codegen_type_size(c, vt);
+    const cc::AstQualifiedType element = T(c, vt)->base;
+    const uint64_t lane = codegen_type_size(c, element);
+    if (bytes < 16 || bytes % 16 || lane > 8 ||
+        virbuild_wide_type(e, 32) == vir::Type::Void)
+        return false;
+    uint64_t width = 16;
+    vir::Type type = vir::Type::I64x2;
+    if (bytes % 64 == 0 && virbuild_wide_type(e, 64) != vir::Type::Void) {
+        width = 64;
+        type = vir::Type::I64x8;
+    } else if (bytes % 32 == 0) {
+        width = 32;
+        type = vir::Type::I64x4;
+    }
+    if (lane == 8 && width != 64)
+        return false;
+    const uint32_t code = x64_x86_operator_code(
+        names[static_cast<size_t>(larger)]
+             [static_cast<size_t>(virbuild_walk_type_is_signed(c, element))]
+             [static_cast<size_t>(std::countr_zero(lane))]);
+    for (uint64_t at = 0; at < bytes; at += width) {
+        CodegenLvalue part = *d;
+        part.offset += static_cast<int64_t>(at);
+        virbuild_vector_binary(e, vir::Op::X86, code, type, 8, ra, rb, &part,
+                               static_cast<int>(at));
+    }
+    return true;
+}
+
 VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
                                    int rb, const CodegenLvalue *d)
 {
@@ -2206,6 +2303,14 @@ static void virbuild_dropped_arguments(CodegenContext *e, const cc::Node *x,
     }
 }
 
+/* the general register of an AVX-512 mask of this type */
+static vir::Type virbuild_mask_type(cc::Unit *c, cc::AstQualifiedType type)
+{
+    if (codegen_type_size(c, type) == 8)
+        return vir::Type::I64;
+    return vir::Type::I32;
+}
+
 /* the stencils on whole vectors that are one instruction of a register
    (x64_float_builtin_code).  False: not one of them */
 static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
@@ -2236,8 +2341,10 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
         std::array<uint32_t, 3> value;
         for (size_t i = 0; i < 3; i++) {
             size_t from = op.order[i];
-            if (op.mask_first && !from) /* (a number, not a vector) */
-                value[i] = virbuild_register_read(e, r[0], vir::Type::I32);
+            /* (a number, not a vector) */
+            if ((op.mask_first && !from) || (op.mask_last && from == 2))
+                value[i] = virbuild_register_read(
+                    e, r[from], virbuild_mask_type(c, N(arg[from])->ty));
             else
                 value[i] = virbuild_vector_load(e, wide, 8, r[from], 0);
         }
@@ -2252,6 +2359,87 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
         virbuild_tfree(e, r[i]);
     *result = VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                           .register_number = (uint8_t)virbuild_laddr(e, &d));
+    return true;
+}
+
+/* lddqu */
+static bool virbuild_load_builtin(CodegenContext *e, uint32_t n,
+                                  CodegenValue *result)
+{
+    cc::Unit *c = e->compile_context;
+    const cc::Node *x = N(n);
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    if (!codegen::x64_load_code(c, n, fn))
+        return false;
+    const uint64_t bytes = codegen_type_size(c, x->ty);
+    vir::Type type = vir::Type::I64x2;
+    if (bytes == 32)
+        type = virbuild_wide_type(e, bytes);
+    if (type == vir::Type::Void)
+        return false;
+    CodegenValue v = virbuild_walk_value_emit(e, c->lists[x->b]);
+    const int from = virbuild_walk_value_to_register(e, &v);
+    const uint32_t made = virbuild_insn_append(
+        e, vir::Op::Load, type, virbuild_memory_flags_make(8, 1, false),
+        virbuild_register_read(e, from, vir::Type::Ptr), 0, 0);
+    virbuild_tfree(e, from);
+    CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                       .align = 16,
+                       .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
+    virbuild_vector_store(e, made, type, &d);
+    *result = VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                          .register_number = (uint8_t)virbuild_laddr(e, &d));
+    return true;
+}
+
+/* a load or store of the lanes that a mask names */
+static bool virbuild_mask_memory_builtin(CodegenContext *e, uint32_t n,
+                                         CodegenValue *result)
+{
+    cc::Unit *c = e->compile_context;
+    const cc::Node *x = N(n);
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    X86Operator op;
+    if (!codegen::x64_mask_memory_code(c, n, fn, &op))
+        return false;
+    const uint32_t *arg = &c->lists[x->b];
+    const uint64_t bytes = codegen_type_size(c, N(arg[1])->ty);
+    vir::Type type = vir::Type::I64x2;
+    if (bytes != 16)
+        type = virbuild_wide_type(e, bytes);
+    if (type == vir::Type::Void)
+        return false;
+    std::array<int, 3> r = {-1, -1, -1};
+    for (size_t i = 0; i < r.size(); i++) {
+        CodegenValue v = virbuild_walk_value_emit(e, arg[i]);
+        r[i] = virbuild_walk_value_to_register(e, &v);
+    }
+    const uint32_t address = virbuild_register_read(e, r[0], vir::Type::Ptr);
+    const uint32_t vector = virbuild_vector_load(e, type, 8, r[1], 0);
+    const uint32_t mask =
+        virbuild_register_read(e, r[2], virbuild_mask_type(c, N(arg[2])->ty));
+    if (op.kind == X86Operator::Kind::MaskStore) {
+        virbuild_insn_append(e, vir::Op::X86MaskStore, vir::Type::Void, op.code,
+                             address, vector, mask);
+        *result = VCC_LITERAL(CodegenValue, .kind = CodegenValueNone);
+    } else {
+        const uint32_t made = virbuild_insn_append(
+            e, vir::Op::X86MaskLoad, type, op.code, address, vector, mask);
+        CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                           .align = 16,
+                           .offset =
+                               virbuild_walk_slot_temporary(e, bytes, 16)};
+        virbuild_vector_store(e, made, type, &d);
+        *result =
+            VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                        .register_number = (uint8_t)virbuild_laddr(e, &d));
+    }
+    for (int held : r)
+        virbuild_tfree(e, held);
     return true;
 }
 
@@ -2271,7 +2459,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
             return vir::Type::I64x2;
         return virbuild_wide_type(e, bytes);
     };
-    vir::Type type = vir::Type::I32;
+    vir::Type type = virbuild_mask_type(c, x->ty);
     if (codegen_type_is_vector(c, x->ty))
         type = type_of(x->ty);
     const uint32_t *arg = &c->lists[x->b];
@@ -2289,7 +2477,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
         r[i] = virbuild_walk_value_to_register(e, &v);
     }
     for (size_t i = 0; i < op.operands; i++) {
-        value[i] = virbuild_vector_load(e, from[i], 8, r[i], 0);
+        value[op.order[i]] = virbuild_vector_load(e, from[i], 8, r[i], 0);
         virbuild_tfree(e, r[i]);
     }
     if (op.operands == 1)
@@ -2302,6 +2490,13 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
     else
         made = virbuild_insn_append(e, vir::Op::X86, type, 0, value[0],
                                     value[1], op.code);
+    if (op.among) {
+        CodegenValue v = virbuild_walk_value_emit(e, arg[op.among]);
+        const int mask = virbuild_walk_value_to_register(e, &v);
+        made = virbuild_insn_append(e, vir::Op::And, type, 0, made,
+                                    virbuild_register_read(e, mask, type), 0);
+        virbuild_tfree(e, mask);
+    }
     int to = -1;
     if (vir::type_is_vector(type)) {
         CodegenLvalue d = {.kind = CodegenLvalueFrame,
@@ -2480,31 +2675,13 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     }
     if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
                               virbuild_mixed_builtin(e, n, &whole) ||
+                              virbuild_load_builtin(e, n, &whole) ||
+                              virbuild_mask_memory_builtin(e, n, &whole) ||
                               virbuild_gather_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;
     if (CODEGEN_IS_X64(c))
         crossing = x64_x86_crossing_builtin(e, n);
-    if (crossing == 8) { /* vpdpbusd */
-        const uint32_t *argument = &c->lists[x->b];
-        std::array<int, 3> r;
-
-        for (unsigned i = 0; i < 3; i++) {
-            CodegenValue v = virbuild_walk_value_emit(e, argument[i]);
-
-            r[i] = virbuild_walk_value_to_register(e, &v);
-        }
-        uint64_t bytes = codegen_type_size(c, x->ty);
-        CodegenLvalue d = {.kind = CodegenLvalueFrame,
-                           .align = 16,
-                           .offset =
-                               virbuild_walk_slot_temporary(e, bytes, 16)};
-        virbuild_vector_dot(e, virbuild_wide_type(e, bytes), r.data(), &d);
-        for (int entry : r)
-            virbuild_tfree(e, entry);
-        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                           .register_number = (uint8_t)virbuild_laddr(e, &d));
-    }
     if (crossing >= 4 && crossing <= 7) { /* pext, pdep of 4 or 8 bytes */
         const uint32_t *argument = &c->lists[x->b];
         vir::Type type = vir::Type::I32;

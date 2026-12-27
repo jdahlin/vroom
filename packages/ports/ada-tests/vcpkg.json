@@ -1,0 +1,14 @@
+{
+  "name": "ada-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of ada, a WHATWG URL parser: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/ada-url/ada",
+  "license": "Apache-2.0 OR MIT",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

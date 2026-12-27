@@ -17,6 +17,7 @@
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
+#include "float-constants.h"
 #include <array>
 #include <bit>
 #include <limits>
@@ -25,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 
 #include "common/attributes.h"
 #include "common/fail.h"
@@ -64,9 +66,9 @@ uint64_t mix(uint64_t x)
     return common::splitmix64(&x);
 }
 
-uint64_t name_hash(const char *s)
+uint64_t name_hash(std::string_view s)
 {
-    return mix(common::hash_bytes(s, strlen(s)));
+    return mix(common::hash_bytes(s.data(), s.size()));
 }
 
 /* a value: a scalar in lo (an i32 or f32 in its low half), a vector in lo (lanes 0..) and hi, the
@@ -310,6 +312,7 @@ class Machine
     bool write(uint64_t addr, uint64_t n, const uint8_t *in);
     uint64_t pool_add(uint32_t n);
     const char *symbol_name(uint32_t s);
+    std::string_view called_name(uint32_t s);
     uint32_t slot_number(uint32_t s) const
     {
         if (options_.slot_numbers)
@@ -564,7 +567,7 @@ void Machine::byte_write(uint64_t addr, uint8_t b)
     p->written[o / 64] |= 1ull << (o % 64);
 }
 
-/* addr is in a string literal */
+/* addr is in a string literal or another constant object */
 bool Machine::in_literal(uint64_t addr) const
 {
     if (!u_ || addr < SYMBOL_BASE)
@@ -575,7 +578,8 @@ bool Machine::in_literal(uint64_t addr) const
         if (options_.symbol_numbers)
             k = options_.symbol_numbers[s];
         if (k == number)
-            return !strncmp(u_->symbols[s].name, ".L.str", 6);
+            return !strncmp(u_->symbols[s].name, ".L.str", 6) ||
+                   (options_.constant_symbols && options_.constant_symbols[s]);
     }
     return false;
 }
@@ -586,6 +590,8 @@ bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
         return false;
     if (!report_.literal && in_literal(addr))
         report_.literal = true;
+    if (addr >= SYMBOL_BASE && addr < ARGUMENT_BASE)
+        report_.symbols = true;
     for (uint64_t i = 0; i < n; i++)
         out[i] = byte_read(addr + i);
     return true;
@@ -612,6 +618,19 @@ const char *Machine::symbol_name(uint32_t s)
     if (u_ && s < u_->symbols.size())
         return u_->symbols[s].name;
     return "?";
+}
+
+/* the name of a function called: without the `.7` that the printer puts behind the name of a
+   second symbol of one name, `abort` as declared twice */
+std::string_view Machine::called_name(uint32_t s)
+{
+    std::string_view name = symbol_name(s);
+    const size_t digits = name.find_last_not_of("0123456789");
+
+    if (digits != std::string_view::npos && digits != 0 &&
+        digits + 1 < name.size() && name[digits] == '.')
+        name.remove_suffix(name.size() - digits);
+    return name;
 }
 
 uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
@@ -967,31 +986,6 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
     }
     r->lo = truncate(x, t);
     return true;
-}
-
-bool float_compare(uint32_t code, double a, double b)
-{
-    /* a NaN is the one value unequal to itself */
-    bool unordered = a != a || b != b;
-
-    switch (code) {
-    case 0:
-        return !unordered && a == b;
-    case 1:
-        return unordered || a != b;
-    case 2:
-        return !unordered && a < b;
-    case 3:
-        return !unordered && a <= b;
-    case 4:
-        return !unordered && a > b;
-    case 5:
-        return !unordered && a >= b;
-    case 6:
-        return unordered;
-    default:
-        return !unordered && a != b;
-    }
 }
 
 bool integer_compare(uint32_t code, uint64_t a, uint64_t b, uint32_t bits)
@@ -1389,19 +1383,39 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
        fold the computation) */
     uint32_t named = callee->a;
     bool direct = callee->op == vir::Op::Symaddr && !callee->b && !callee->c;
+    const bool library_type = in->type == vir::Type::I64 ||
+                              in->type == vir::Type::Ptr ||
+                              in->type == vir::Type::Void;
+    for (uint32_t s = 0; !direct && u_ && s < u_->symbols.size(); s++)
+        if (symbol_address(s, 0) == values_[in->a].lo) {
+            named = s;
+            direct = true;
+        }
+    std::string_view name;
+    if (direct)
+        name = called_name(named);
     /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
-    if (direct && n == 3 &&
-        (in->type == vir::Type::I64 || in->type == vir::Type::Ptr) &&
-        !strcmp(symbol_name(named), "memcpy")) {
+    if (direct && n == 3 && library_type && name == "memcpy") {
         const uint64_t to = values_[args[0]].lo;
         values_[id] = {.lo = to};
         return copy_bytes(to, values_[args[1]].lo, values_[args[2]].lo);
     }
+    /* (nor memset: fill-loops makes the call of a loop) */
+    if (direct && n == 3 && library_type && name == "memset") {
+        const uint64_t to = values_[args[0]].lo, size = values_[args[2]].lo;
+        const auto byte = static_cast<uint8_t>(values_[args[1]].lo);
+        values_[id] = {.lo = to};
+        if (!bulk_allowed("memset", size) || !check(to, size))
+            return false;
+        for (uint64_t k = 0; k < size; k++)
+            if (!write(to + k, 1, &byte))
+                return false;
+        return true;
+    }
     /* (nor these: math-calls computes them) */
     if (direct) {
-        const char *name = symbol_name(named);
         const vir::MathFunction *m =
-            vir::math_function_find(name, strlen(name));
+            vir::math_function_find(name.data(), name.size());
         if (m && vir::math_call_fits(f_, *in, *m)) {
             values_[id] =
                 math_result(*m, values_[args[0]], values_[args[n - 1]]);
@@ -1410,18 +1424,26 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
                 values_[id].lo = nan_as_one(m->type, values_[id].lo);
             return true;
         }
+        /* (and const-calls these) */
+        const vir::RoundingFunction *r =
+            vir::rounding_function_find(name.data(), name.size());
+        if (r && in->type == r->type && n == 1 &&
+            f_->insns[args[0]].type == r->type) {
+            if (r->type == vir::Type::F32)
+                values_[id] = {
+                    .lo = from_f32(static_cast<float>(vir::number_round(
+                        as_f32(values_[args[0]].lo), r->direction)))};
+            else
+                values_[id] = {.lo = from_f64(vir::number_round(
+                                   as_f64(values_[args[0]].lo), r->direction))};
+            return true;
+        }
     }
     /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
-    if (direct && (!strcmp(symbol_name(named), "strcmp") ||
-                   !strcmp(symbol_name(named), "strlen")))
+    if (direct && (name == "strcmp" || name == "strlen"))
         for (uint32_t k = 0; k < n; k++)
             if (in_literal(values_[args[k]].lo))
                 report_.literal = true;
-    for (uint32_t s = 0; !direct && u_ && s < u_->symbols.size(); s++)
-        if (symbol_address(s, 0) == values_[in->a].lo) {
-            named = s;
-            direct = true;
-        }
     if (options_.runs_itself && direct && named == f_->symbol)
         return call_itself(in, id);
     if (!pure) {
@@ -1431,8 +1453,9 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     report_.outside = true;
     common::buffer_string_append(log, "call ");
     if (direct) {
-        common::buffer_format_append(log, "@%s(", symbol_name(named));
-        h = mix(h ^ name_hash(symbol_name(named)));
+        common::buffer_format_append(
+            log, "@%.*s(", static_cast<int>(name.size()), name.data());
+        h = mix(h ^ name_hash(name));
     } else {
         common::buffer_format_append(
             log, "*0x%llx(",

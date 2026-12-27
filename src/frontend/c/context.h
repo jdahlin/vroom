@@ -248,10 +248,10 @@ struct Context : cc::Unit {
     uint32_t visstk
         [16]; /* #pragma GCC visibility push: the visibilities (string + 1), innermost last */
     int nvis;
-    uint32_t
-        target_stack[16]; /* #pragma clang attribute push: the features of a
-                      target("...") (string + 1; 0: another attribute's push), innermost last */
-    int target_depth;
+    /* #pragma clang attribute push: how many are open; the one whose target("...") the functions
+       declared now have (the outermost that has one, as in clang; 0: none) and its features */
+    int attribute_regions, target_region;
+    X86Features target_region_features;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
     /* #pragma STDC FP_CONTRACT and FENV_ACCESS (cc::AstBodyFlag*): in force here; in force
        anywhere in the function so far; at each statement of it so far; and what the function's

@@ -35,15 +35,24 @@ struct X86Operator {
                    or the bits of a mask in an integer */
         Gather, /* argument 2 the indices, 1 the address they count from; 0 the source of the
                    lanes that the mask, 3, leaves out (masked) */
-        Zero, /* no operand: a vector of any value, zero here */
+        Load,      /* argument 0 the address, of any alignment */
+        MaskLoad,  /* argument 0 the address, 1 the lanes that the mask, 2,
+                      leaves out; code: X86MaskLoad's flags */
+        MaskStore, /* argument 0 the address, 1 the vector, 2 the mask */
+        Zero,      /* no operand: a vector of any value, zero here */
     };
     uint32_t code = 0;
     Kind kind = Kind::None;
     uint8_t operands = 0;
-    /* Whole and Dot: the builtin's argument that is each operand */
+    /* Whole, Mixed and Dot: the builtin's argument that is each operand */
     std::array<uint8_t, 3> order = {0, 1, 2};
     /* Dot: argument 0 is a mask's bits in an integer */
     bool mask_first = false;
+    /* ... argument 2 is */
+    bool mask_last = false;
+    /* Mixed, a compare to a mask: only the lanes that this argument, a mask,
+       names; 0: all */
+    uint8_t among = 0;
     /* Gather: the mask is a vector, whatever its value */
     bool masked = false;
 
@@ -55,6 +64,8 @@ struct X86Operator {
     {
         if (kind == Kind::Gather)
             return !masked && (i == 0 || i == 3);
+        if (among && i == among)
+            return false;
         return i >= operands;
     }
 };

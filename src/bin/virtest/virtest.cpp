@@ -47,6 +47,7 @@
 #include "vir/diff-form.h"
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include "common/cmdlib.h"
 #include "port/command-line-help.h"
 #include <stdio.h>
@@ -552,7 +553,7 @@ static int virtest_selftest()
 
 /* the passes of a run, in order: canon, or a pass of the registry */
 constexpr auto MAX_STEPS =
-    160; /* (the compiler's order has more than a hundred) */
+    256; /* (the compiler's order has more than a hundred) */
 struct Step {
     const vir::PassInfo *pass; /* NULL: canon */
     bool splits;               /* ... and coroutine_split */
@@ -928,7 +929,8 @@ struct Runs {
 
 void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n,
                const uint32_t *symbol_numbers = nullptr,
-               const uint32_t *slot_numbers = nullptr)
+               const uint32_t *slot_numbers = nullptr,
+               const bool *constant_symbols = nullptr, bool own_calls = false)
 {
     r->n = n;
     for (uint32_t s = 0; s < n; s++) {
@@ -940,7 +942,8 @@ void runs_make(Runs *r, const vir::Function *f, const vir::Unit *u, uint32_t n,
         o.slot_numbers = slot_numbers;
         o.check_based = !slot_numbers;
         o.any_result_slot = slot_numbers;
-        o.runs_itself = virtest_own_calls;
+        o.constant_symbols = constant_symbols;
+        o.runs_itself = virtest_own_calls || own_calls;
         o.one_nan = true;
         /* (a dump's: three runs of four in small numbers, in words of 8, 4 and 8 bytes) */
         if (slot_numbers && s % 4)
@@ -984,7 +987,7 @@ bool log_prefix(const common::Buffer &a, const common::Buffer &b)
    any wins; else equal if some seed showed it; else the first seed's reason why none could (UB before,
    unsupported, timeout) */
 const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
-                         uint32_t *at)
+                         uint32_t *at, bool compiler_data = false)
 {
     const char *verdict = nullptr, *inconclusive = nullptr;
     uint32_t first = 0;
@@ -1028,7 +1031,9 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
                 }
                 continue;
             }
-            if (b.literal) {
+            /* (compiler_data: the pass rewrote by a constant symbol's contents, which the
+               compiler told it and the interpreter does not have) */
+            if (b.literal || (compiler_data && b.symbols)) {
                 if (!inconclusive) {
                     inconclusive = "unsupported";
                     first = s;
@@ -1478,8 +1483,39 @@ uint32_t *chain_slots_number(const char *line, const vir::Function &f)
     return numbers;
 }
 
-/* the runs of the chain's unit; false: it is no valid VIR, the message printed */
-bool chain_run(Chain *c, const char *pass, uint32_t seeds, Runs *r)
+constexpr const char *CONSTANTS_LINE = "; constants";
+
+/* by symbol of u: the `; constants NAME...` line behind the slots' names it (the compiler's: objects whose
+   data it knows and may fold a load of) */
+bool *chain_constants(const char *text, size_t length, const vir::Unit &u)
+{
+    auto *constants =
+        static_cast<bool *>(calloc(u.symbols.size() + size_t{1}, sizeof(bool)));
+    if (!constants)
+        common::out_of_memory();
+    const char *end = text + length;
+    const auto *line = static_cast<const char *>(memchr(text, '\n', length));
+    const size_t mark = strlen(CONSTANTS_LINE);
+    if (!line || static_cast<size_t>(end - ++line) < mark ||
+        memcmp(line, CONSTANTS_LINE, mark) != 0)
+        return constants;
+    for (line += mark; line < end && *line == ' ';) {
+        const char *name = ++line;
+        while (line < end && *line != ' ' && *line != '\n')
+            line++;
+        const auto n = static_cast<size_t>(line - name);
+        for (uint32_t i = 0; i < u.symbols.size(); i++)
+            if (strlen(u.symbols[i].name) == n &&
+                !memcmp(u.symbols[i].name, name, n))
+                constants[i] = true;
+    }
+    return constants;
+}
+
+/* the runs of the chain's function in text, a unit; own_calls: its calls of itself are run.  False: it is no
+   valid VIR, the message printed */
+bool chain_run(Chain *c, const char *pass, const char *text, size_t length,
+               uint32_t seeds, bool own_calls, Runs *r)
 {
     vir::Unit u = {.version = 0};
     vir::ParseError err{};
@@ -1487,7 +1523,7 @@ bool chain_run(Chain *c, const char *pass, uint32_t seeds, Runs *r)
     bool ok = true;
 
     vir::unit_init(&u);
-    if (!vir::parse(&u, c->text, c->length, &err)) {
+    if (!vir::parse(&u, text, length, &err)) {
         fprintf(virtest_out, "@%s: after %s: %u:%u: %s\n", c->name.data(), pass,
                 err.line, err.col, err.message);
         ok = false;
@@ -1501,13 +1537,15 @@ bool chain_run(Chain *c, const char *pass, uint32_t seeds, Runs *r)
         vir::Function f{};
         vir::function_load(&f, &u, 0);
         uint32_t *symbols = chain_symbols_number(c, u);
-        uint32_t *slots = chain_slots_number(c->text + strlen(SLOTS_LINE), f);
+        uint32_t *slots = chain_slots_number(text + strlen(SLOTS_LINE), f);
         if (!slots) {
             fprintf(virtest_out, "@%s: after %s: no `; slots` line\n",
                     c->name.data(), pass);
             ok = false;
         } else if (interpretable(&f, &u, &invalid)) {
-            runs_make(r, &f, &u, seeds, symbols, slots);
+            bool *constants = chain_constants(text, length, u);
+            runs_make(r, &f, &u, seeds, symbols, slots, constants, own_calls);
+            free(constants);
         } else {
             fprintf(virtest_out, "@%s: after %s: %s\n", c->name.data(), pass,
                     invalid.message.data());
@@ -1536,26 +1574,49 @@ virtest::PassResult *pass_result(virtest::PassResults *results,
 
 /* the calls in a log that a pass may do away with and the interpreter cannot follow: of the library functions
    the simplifier evaluates (codegen/vir/simplify.cpp), which it replaces by the result or by stores where the
-   interpreter's stub returns something else, and a dump does not hold the string literals they read; and of the
-   function itself, where tail recursion becomes a loop.  A change in the number of any cannot be compared (one gone, the program runs on to another) */
-using ReplaceableCalls = std::array<uint32_t, 5>;
-ReplaceableCalls replaceable_calls(const common::Buffer &log,
-                                   const char *function)
+   interpreter's stub returns something else, and a dump does not hold the string literals they read; and those
+   that allocate, which unused-allocations leaves out with what is written there.  A change in the number of any
+   cannot be compared (one gone, the program runs on to another) */
+constexpr std::array REPLACEABLE = {"strlen(", "strcpy(", "strcmp(", "memcmp(",
+                                    "malloc(", "calloc(", "free(",   "_Znw",
+                                    "_Zna",    "_Zdl",    "_Zda"};
+using ReplaceableCalls = std::array<uint32_t, REPLACEABLE.size()>;
+
+/* a log's calls of the functions whose name and `(` begin so */
+uint32_t calls_count(const common::Buffer &log, const char *begin)
+{
+    std::array<char, 176> call{};
+    const auto length = static_cast<size_t>(
+        snprintf(call.data(), call.size(), "call @%s", begin));
+    uint32_t count = 0;
+    for (size_t i = 0; i + length < log.n; i++)
+        if ((!i || log.p[i - 1] == '\n') &&
+            !memcmp(log.p + i, call.data(), length))
+            count++;
+    return count;
+}
+
+/* a log has calls of the function of the unit in text */
+bool calls_itself(const common::Buffer &log, const char *text, size_t length)
+{
+    constexpr std::string_view definition = "\nfunc @";
+    std::string_view unit(text, length);
+    const size_t at = unit.find(definition);
+    if (at == std::string_view::npos)
+        return false;
+    unit.remove_prefix(at + definition.size());
+    std::array<char, 176> name{};
+    snprintf(name.data(), name.size(), "%.*s(",
+             static_cast<int>(std::min(unit.find(' '), unit.size())),
+             unit.data());
+    return calls_count(log, name.data()) != 0;
+}
+
+ReplaceableCalls replaceable_calls(const common::Buffer &log)
 {
     ReplaceableCalls count = {};
-    const std::array<const char *, count.size()> callees = {
-        "strlen", "strcpy", "strcmp", "memcmp", function};
-    for (size_t i = 0; i < log.n; i++) {
-        if (i && log.p[i - 1] != '\n')
-            continue;
-        for (size_t k = 0; k < callees.size(); k++) {
-            std::array<char, 176> call{};
-            auto length = static_cast<size_t>(
-                snprintf(call.data(), call.size(), "call @%s(", callees[k]));
-            if (log.n - i > length && !memcmp(log.p + i, call.data(), length))
-                count[k]++;
-        }
-    }
+    for (size_t k = 0; k < count.size(); k++)
+        count[k] = calls_count(log, REPLACEABLE[k]);
     return count;
 }
 
@@ -1578,6 +1639,8 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
     if (c->text && c->length == length && !memcmp(c->text, text, length))
         return; /* (as it was: the interpreter is deterministic) */
     bool first = !c->text;
+    const char *previous = c->text;
+    const size_t previous_length = c->length;
     c->text = text;
     c->length = length;
     if (!first)
@@ -1585,29 +1648,52 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
     if (!verify) /* (asm statements: the compiler's descriptors are not the unit's) */
         return;
     Runs now{};
-    if (!chain_run(c, pass, seeds, &now)) {
+    if (!chain_run(c, pass, text, length, seeds, false, &now)) {
         k->failed++;
         if (c->have_runs)
             runs_free(&c->runs);
         c->have_runs = false;
         return;
     }
-    if (c->have_runs) {
+    /* (inline-found puts bodies in place of calls, which a stub in place of each cannot follow) */
+    if (c->have_runs && !strcmp(pass, "inline-found")) {
+        runs_free(&c->runs);
+    } else if (c->have_runs) {
         uint32_t at = 0;
-        const char *verdict = runs_compare(c->runs, now, seeds, &at);
+        const bool compiler_data = !strcmp(pass, "sorted-table");
+        const char *verdict =
+            runs_compare(c->runs, now, seeds, &at, compiler_data);
+        /* (a loop in place of its calls of itself, which the stub gives another result: with these run,
+           in both.  More seeds: few arguments are neither where the recursion ends nor too deep) */
+        const uint32_t own_seeds = std::min(4 * seeds, RUNS_MAX);
+        const bool own_calls = !strcmp(verdict, "differ") &&
+                               calls_itself(c->runs.logs[at], text, length);
+        Runs own_before{}, own_now{};
+        const Runs *before = &c->runs, *after = &now;
+        if (own_calls &&
+            chain_run(c, pass, previous, previous_length, own_seeds, true,
+                      &own_before) &&
+            chain_run(c, pass, text, length, own_seeds, true, &own_now)) {
+            before = &own_before;
+            after = &own_now;
+            verdict = runs_compare(own_before, own_now, own_seeds, &at,
+                                   compiler_data);
+        }
         if (!strcmp(verdict, "equal"))
             k->equal++;
         if (!strcmp(verdict, "differ") &&
-            replaceable_calls(c->runs.logs[at], c->name.data()) ==
-                replaceable_calls(now.logs[at], c->name.data())) {
+            replaceable_calls(before->logs[at]) ==
+                replaceable_calls(after->logs[at])) {
             k->failed++;
             fprintf(virtest_out, "@%s: after %s: differs (seed %u)",
                     c->name.data(), pass, at + 1);
-            if (now.reports[at].message[0])
-                fprintf(virtest_out, ": %s", now.reports[at].message.data());
+            if (after->reports[at].message[0])
+                fprintf(virtest_out, ": %s", after->reports[at].message.data());
             fprintf(virtest_out, "\n");
-            runs_print(c->runs, now, at);
+            runs_print(*before, *after, at);
         }
+        runs_free(&own_before);
+        runs_free(&own_now);
         runs_free(&c->runs);
     }
     c->runs = now;
