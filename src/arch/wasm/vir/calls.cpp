@@ -227,6 +227,25 @@ VPRIV void library_call(Lowering *lowering, const char *name,
     common::buffer_format_append(lowering->out, "\tcall\t%s\n", name);
 }
 
+/* the definition of function symbol `index`, itself when the unit has none.
+   A call of an undeclared function declares it in its block, which is
+   another symbol than the file's later definition of that name */
+static SymbolInfo function_definition(const cc::Unit *c, uint32_t index)
+{
+    SymbolInfo symbol = SymbolInfo::of(c, index, true);
+
+    if (symbol.has_body || !symbol.local || !symbol.name_id || c->usyms)
+        return symbol;
+    for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
+        const cc::Sym &other = c->syms[i];
+
+        if (other.name == symbol.name_id && !other.depth && other.body &&
+            other.kind == cc::AstSymbolFunction)
+            return SymbolInfo::of(c, i, false);
+    }
+    return symbol;
+}
+
 /* the type the unit declares function symbol `reference` with */
 static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
                                   Signature *signature)
@@ -256,7 +275,7 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
        float one arrives as the double the caller promoted it to); a
        function only declared has the type its first call gives it */
     SymbolInfo definition =
-        SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), true);
+        function_definition(c, CODEGEN_REFERENCE_INDEX(reference));
     if (!definition.body)
         return false;
     const bool variadic =
@@ -693,8 +712,8 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     bool adapted = false;
     if (direct && symbol_signature(lowering, callee->a, &declared) &&
         !signatures_equal(signature, declared)) {
-        adapted = SymbolInfo::of(lowering->unit,
-                                 CODEGEN_REFERENCE_INDEX(callee->a), true)
+        adapted = function_definition(lowering->unit,
+                                      CODEGEN_REFERENCE_INDEX(callee->a))
                       .has_body &&
                   VIR_GROUP_KIND(words[1]) != vir::VirGroupSret &&
                   !result_is_by_address(words) && !variadic;
