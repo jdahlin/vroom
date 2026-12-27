@@ -34,6 +34,7 @@
 #include "builder.h"
 #include "simplify.h"
 #include "pass-table.h"
+#include "codegen/pass-order.h"
 #include "port/performance-counters.h"
 namespace codegen
 {
@@ -997,6 +998,13 @@ VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n)
 {
     *n = VIRBUILD_PASS_COUNT;
     return virbuild_passes;
+}
+
+void vir_passes_in_order(common::vector<const vir::PassInfo *> *order)
+{
+    for (const VirbuildPass &row : virbuild_passes)
+        if (row.vir)
+            order->push_back(row.vir);
 }
 
 /* ---------------- the switch ---------------- */
