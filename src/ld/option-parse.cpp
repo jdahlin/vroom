@@ -51,6 +51,7 @@ VPRIV const char *library_find(ld::Context *ctx, const char *name)
 VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
 {
     bool whole = false;
+    const char *single = nullptr; /* the option last given a second dash */
     ctx->options.max_page_size =
         0; /* (default by machine once the inputs are read: arm64 64 KB, x86-64 4 KB, as lld) */
     ctx->options.relax = true;
@@ -458,6 +459,20 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ld::warning_report(ctx, "ignoring -z %s", v);
             continue;
         }
+        /* (a long option is one after a single dash too, as lld's: but for
+           -oFILE) */
+        if (a[1] != '-' && a[1] != 'o' && a[2]) {
+            const size_t length = strlen(a) + 1;
+            auto *twice = static_cast<char *>(ld::region_alloc(length + 1));
+
+            twice[0] = '-';
+            memcpy(twice + 1, a, length);
+            argv[i--] = twice;
+            single = a;
+            continue;
+        }
+        if (single && !strcmp(a + 1, single))
+            a = single;
         ld::usage_error_report(ctx, a);
     }
     if (!ctx->options.output_path)
