@@ -33,13 +33,17 @@
  * read has to be out of the loop first (Misc/himenobmtxpa, whose loops read a matrix's sizes for
  * each element).  The copy in front of such a loop is not made again here.
  *
- * A loop at a time: each is an edit of its own, up to ROTATE_LOOPS_MAX.  Behind them the
- * blocks are put in order again: the way past a loop in front of it, its exit behind.  -fno-rotate-loops leaves the pass out.
+ * Loops apart from each other, none's header above another's and no block next to both, are one edit:
+ * an edit numbers the whole function again, which was a tenth of a compile when each loop was one.
+ * An inner loop is edited a round before the one around it, up to ROTATE_ROUNDS_MAX.  Behind them
+ * the blocks are put in order again: the way past a loop in front of it, its exit behind.  -fno-rotate-loops leaves the pass out.
  */
 #include "block-copy.h"
 #include "loop-accesses.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+
+#include <algorithm>
 
 namespace vir
 {
@@ -48,7 +52,8 @@ namespace
 {
 
 constexpr uint32_t ROTATE_INSNS_MAX = 10, ROTATE_SHORT_MAX = 4,
-                   ROTATE_VALUES_MAX = 16, ROTATE_LOOPS_MAX = 32;
+                   ROTATE_VALUES_MAX = 16, ROTATE_ROUNDS_MAX = 32,
+                   ROTATE_LOOPS_MAX = 32; /* of a round */
 static_assert(ROTATE_VALUES_MAX + ROTATE_INSNS_MAX < BLOCK_COPY_MAX);
 
 struct ValueList {
@@ -351,10 +356,11 @@ void block_with_parameters(HeaderCopy *copy, uint32_t b, const ValueList &list,
         ed->copy(v);
 }
 
-bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
+/* in edit `ed`, before which the function had old_blocks blocks: those that `loop` knows */
+bool rotate(const LoopAccesses &loop, const Rotation &r, vir::Editor &ed,
+            uint32_t old_blocks)
 {
     vir::Function *f = loop.f;
-    vir::Editor ed(f);
     const uint32_t blocks = f->block_count;
     const uint32_t entry = vir::block_terminator(f, r.before),
                    test = vir::block_terminator(f, r.header);
@@ -430,7 +436,7 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
     edge_make(first, blocks + 1, r.exit, r.in_exit, test);
     edge_make(last, blocks + 3, r.exit, r.in_exit, test);
     /* the readers behind the exit, by hand: the map has the body's parameters */
-    for (uint32_t b = 0; b < blocks; b++) {
+    for (uint32_t b = 0; b < old_blocks; b++) {
         if (b == r.header || !loop.dominates(r.exit, b) || !r.in_exit.count)
             continue;
         const vir::Block &k = f->blocks[b];
@@ -459,7 +465,8 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
             home = hoist_home(&loop, d.before);
         const uint32_t at = r.in_exit.find(d.value);
 
-        if (home < blocks && home != r.header && loop.dominates(r.body, home) &&
+        if (home < old_blocks && home != r.header &&
+            loop.dominates(r.body, home) &&
             r.in_body.find(d.value) < r.in_body.count)
             continue; /* (the map) */
         if (r.guards && home == r.header)
@@ -469,8 +476,8 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
             continue;
         }
         d.constant = vir::Insn{};
-        if (home < blocks && home != r.header && loop.dominates(r.exit, home) &&
-            at < r.in_exit.count) {
+        if (home < old_blocks && home != r.header &&
+            loop.dominates(r.exit, home) && at < r.in_exit.count) {
             d.value = exit_parameter.value[at];
         } else {
             d.value = 0;
@@ -478,32 +485,51 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::PassContext *ctx)
     }
     for (uint32_t i = 0; i < r.in_body.count && !r.guards; i++)
         ed.replace(r.in_body.value[i], body_parameter.value[i]);
-    ctx->changes += ed.changes;
-    return ed.finish();
+    return true;
 }
 
-/* rotates or guards the loops of f, the inner ones first, one an edit */
+/* neither loop is in or behind the other, and no block is next to both */
+bool are_apart(const LoopAccesses &loop, const Rotation &r, const Rotation &q)
+{
+    return !loop.dominates(r.header, q.header) &&
+           !loop.dominates(q.header, r.header) && r.before != q.before &&
+           r.before != q.exit && r.exit != q.before && r.exit != q.exit;
+}
+
+/* rotates or guards the loops of f, the inner ones first */
 bool loops_edit(vir::Function *f, vir::PassContext *ctx, bool guards)
 {
     bool changed = false;
 
-    for (uint32_t round = 0; round < ROTATE_LOOPS_MAX; round++) {
+    for (uint32_t round = 0; round < ROTATE_ROUNDS_MAX; round++) {
         if (!vir::dominators_build(f))
             return changed;
         LoopAccesses loop = {};
-        Rotation r = {};
-        bool found = false;
+        std::array<Rotation, ROTATE_LOOPS_MAX> found;
+        uint32_t count = 0;
 
         hoist_values_home(&loop, f, ctx);
         /* a later header is the inner one */
-        for (uint32_t h = f->block_count; h-- > 1 && !found;) {
-            r = Rotation{.guards = guards};
-            found = rotation_find(&loop, h, &r);
+        for (uint32_t h = f->block_count; h-- > 1 && count < found.size();) {
+            Rotation r{.guards = guards};
+
+            if (rotation_find(&loop, h, &r) &&
+                std::all_of(
+                    found.begin(), found.begin() + count,
+                    [&](const Rotation &q) { return are_apart(loop, r, q); }))
+                found[count++] = r;
         }
-        if (!found)
+        if (!count)
             break;
         changed = true;
-        if (!rotate(loop, r, ctx))
+        const uint32_t old_blocks = f->block_count;
+        vir::Editor ed(f);
+
+        for (uint32_t i = 0; i < count; i++)
+            if (!rotate(loop, found[i], ed, old_blocks))
+                return changed;
+        ctx->changes += ed.changes;
+        if (!ed.finish())
             return changed;
     }
     return changed;

@@ -441,10 +441,36 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
     return last;
 }
 
+/* load v of the loop's header reads what load g read at the end of the only way to `before`, the
+   block in front: nothing between the two writes memory */
+inline bool hoist_first_load_is(const LoopAccesses *hoist, uint32_t header,
+                                uint32_t before, uint32_t v, uint32_t g)
+{
+    const vir::Function *f = hoist->f;
+    const vir::Block &front = f->blocks[before];
+
+    if ((f->insns[v].flags & vir::VirInsnFlagVol) ||
+        front.predecessor_count != 1)
+        return false;
+    const uint32_t above = f->extra[front.predecessor_first];
+    if (hoist_home(hoist, g) != above)
+        return false;
+    const auto writes = [f](uint32_t from, uint32_t to) {
+        for (uint32_t i = from; i < to; i++)
+            if (alias::may_write(f->insns[i].op))
+                return true;
+        return false;
+    };
+    const vir::Block &guard = f->blocks[above];
+    return !writes(g + 1, guard.first + guard.insn_count) &&
+           !writes(front.first, front.first + front.insn_count) &&
+           !writes(f->blocks[header].first, v);
+}
+
 /* value v of the loop's header, as the first round has it, is value g from in front: v itself, the
-   entry's argument, or the same computation of such */
+   argument that `before` passes, or the same computation of such */
 inline bool hoist_first_value_is(const LoopAccesses *hoist, uint32_t header,
-                                 uint32_t arguments, uint32_t v, uint32_t g,
+                                 uint32_t before, uint32_t v, uint32_t g,
                                  uint32_t depth)
 {
     const vir::Function *f = hoist->f;
@@ -453,18 +479,32 @@ inline bool hoist_first_value_is(const LoopAccesses *hoist, uint32_t header,
     if (hoist_home(hoist, v) != header)
         return v == g;
     if (v < k.first + k.parameter_count)
-        return f->extra[arguments + v - k.first] == g;
+        return f->extra[f->insns[vir::block_terminator(f, before)].c + v -
+                        k.first] == g;
     const vir::Insn &x = f->insns[v], &y = f->insns[g];
     const vir::OpcodeInfo &info = vir::opcode_info(x.op);
 
-    return depth && info.effects == vir::VirEffectP &&
-           info.form == vir::VirFormStd && x.op == y.op && x.type == y.type &&
-           x.flags == y.flags &&
-           hoist_first_value_is(hoist, header, arguments, x.a, y.a,
-                                depth - 1) &&
-           hoist_first_value_is(hoist, header, arguments, x.b, y.b,
-                                depth - 1) &&
-           x.c == y.c;
+    if (!depth || x.op != y.op || x.type != y.type || x.flags != y.flags)
+        return false;
+    const auto same = [&](uint32_t of_x, uint32_t of_y) {
+        return hoist_first_value_is(hoist, header, before, of_x, of_y,
+                                    depth - 1);
+    };
+    if (x.op == vir::Op::Load)
+        return x.b == y.b && x.c == y.c && same(x.a, y.a) &&
+               hoist_first_load_is(hoist, header, before, v, g);
+    /* (what is undefined for the one is for the other, which ran before it) */
+    if ((info.effects & ~uint32_t{vir::VirEffectUf}) != vir::VirEffectP ||
+        (info.form != vir::VirFormStd && info.form != vir::VirFormExt &&
+         info.form != vir::VirFormCc))
+        return false;
+    if (x.op == vir::Op::Select) {
+        if (!same(x.c, y.c))
+            return false;
+    } else if (x.c != y.c) {
+        return false;
+    }
+    return same(x.a, y.a) && same(x.b, y.b);
 }
 
 /* a signed test of a number against a constant: value <holds> constant */
@@ -550,7 +590,7 @@ inline bool loop_first_number_is_not_zero(const LoopAccesses *hoist,
     const vir::Insn &guard = f->insns[vir::block_terminator(f, above)];
     return guard.op == vir::Op::Brif && guard.b == before &&
            guard.c != before &&
-           hoist_first_value_is(hoist, header, arguments, v, guard.a, 4);
+           hoist_first_value_is(hoist, header, before, v, guard.a, 4);
 }
 
 /* the header's test sends the first round into the loop: it compares two constants, or the block
@@ -610,13 +650,13 @@ inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
     if (f->insns[asked.a].type != f->insns[test.a].type)
         return false;
     if (holds == stay &&
-        hoist_first_value_is(hoist, header, entry.c, test.a, asked.a, depth) &&
-        hoist_first_value_is(hoist, header, entry.c, test.b, asked.b, depth))
+        hoist_first_value_is(hoist, header, before, test.a, asked.a, depth) &&
+        hoist_first_value_is(hoist, header, before, test.b, asked.b, depth))
         return true;
     return holds == vir::int_condition_swapped(stay) &&
-           hoist_first_value_is(hoist, header, entry.c, test.a, asked.b,
+           hoist_first_value_is(hoist, header, before, test.a, asked.b,
                                 depth) &&
-           hoist_first_value_is(hoist, header, entry.c, test.b, asked.a, depth);
+           hoist_first_value_is(hoist, header, before, test.b, asked.a, depth);
 }
 
 } // namespace vir
