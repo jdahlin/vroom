@@ -774,6 +774,10 @@ Symbol CrateLowering::static_symbol(Constant &c)
 {
     if (c.symbol)
         return c.symbol;
+    if (c.implementable && c.implementable->implementation) {
+        c.symbol = static_symbol(*c.implementable->implementation->constant);
+        return c.symbol;
+    }
     const Layout &layout = program.layout_of(program.constant_type(c));
     OwnedArray<char> name;
     if (c.link_name)

@@ -128,6 +128,7 @@ struct Attributes {
     /* one that is not known, which an item that is left out may have */
     Name unknown;
     Location unknown_at;
+    bool is_unknown_path = false; /* `a::name` */
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
@@ -142,6 +143,8 @@ struct Attributes {
     /* #[proc_macro], #[proc_macro_attribute], #[proc_macro_derive(..)] */
     MacroFunction makes_macro;
     bool is_macro_function = false;
+    Implementable implementable;     /* #[eii]: at says it is there */
+    List<Implementation> implements; /* functions and statics of others */
     /* allow(overflowing_literals) */
     bool allows_overflow = false;
     /* their ranges are not known yet */
@@ -280,6 +283,14 @@ class Parser
     bool at_function() const;
     void misplaced_test();
     bool macro_function(Name name, Attributes &given);
+    void declares_implementable(Attributes &given, Location at, bool is_unsafe);
+    bool implements(Attributes &given, bool is_unsafe);
+    void refuse_implementable(const Attributes &given, Around around);
+    void misplaced_implementable(const Attributes &given);
+    Implementable *implementable(const Attributes &given, Function *f,
+                                 Constant *c);
+    void names_implementable(Attributes &given, Location where);
+    void keep_implementable(Implementable *made);
     void refuse_test(const Attributes &given);
     void represent(Attributes &given);
     /* ---- attribute-arguments.cpp ---- */
@@ -520,6 +531,7 @@ class Parser
     MacroRule macro_rule(bool has_arrow);
     void rule_side(MacroNodes &out);
     void item_macro(Visibility visible, const Attributes &given);
+    void define_macro(Module *in, const MacroRules *m);
     void macro_expression_of_variables(MacroNodes &out,
                                        const MacroNode &dollar);
     void macro_nodes(MacroNodes &out, uint32_t end);

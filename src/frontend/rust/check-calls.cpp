@@ -523,7 +523,8 @@ Type *Checker::check_path(Expression *e, Type *expected)
             return use_constant(e, program.constant_definition(c->function, {},
                                                                s, environment));
         e->constant = c;
-        if (c->is_static && (c->is_mutable || c->is_external) &&
+        const bool is_foreign = c->is_external && !c->implementable;
+        if (c->is_static && (c->is_mutable || is_foreign || c->is_unsafe) &&
             e != raw_operand)
             require_unsafe(e->at, "use of mutable or extern static");
         return program.constant_type(*c);

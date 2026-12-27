@@ -1,0 +1,6 @@
+vtest-expect exit=0
+41 40
+of the program true
+1 2 2
+6 7
+16 7

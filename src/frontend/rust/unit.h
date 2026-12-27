@@ -206,6 +206,7 @@ class Unit
     bool has_debug_assertions = false, checks_overflow = false;
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
+    bool has_implementables = false;
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
     bool checks_contracts = false;
     bool is_msvc = false;
@@ -235,6 +236,9 @@ class Unit
     OwnedArray<Import *> imports;
     /* those of a crate of procedural macros */
     OwnedArray<MacroFunction> macro_functions;
+    /* #[eii] (parse-implementable.cpp) */
+    OwnedArray<Implementable *> implementables;
+    OwnedArray<Implementation> implementations;
     void add(Module *m);
     void add(Import *i);
     OwnedArray<LangItem> lang_items;

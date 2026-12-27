@@ -383,8 +383,8 @@ void Server::write_punctuation(const List<Token> &of, uint32_t at, Writer &out)
     for (uint32_t i = 0; i < text.size(); i++) {
         bool is_joined = i + 1 < text.size();
         if (!is_joined && at + 1 < of.count && !t.is_comment)
-            is_joined = touches(t, of[at + 1]) &&
-                        is_punctuation(of[at + 1].kind);
+            is_joined =
+                touches(t, of[at + 1]) && is_punctuation(of[at + 1].kind);
         Span span = span_of(t);
         if (span.length == text.size()) {
             span.at.at += i;

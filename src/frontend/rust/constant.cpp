@@ -284,7 +284,8 @@ static const Expression *next_of(const Expression &e, bool holds)
 const Expression *Program::overflowing(const Expression *e,
                                        const Environment &in)
 {
-    if (!e || depth > deepest_constant)
+    if (!e || depth > deepest_constant ||
+        e->kind == Expression::Kind::Closure) /* (it is not called) */
         return nullptr;
     depth++;
     const Expression *found = overflowing(e->left, in);

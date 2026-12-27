@@ -385,7 +385,12 @@ void Parser::macro_definition(const Attributes &given)
     textual = m;
     if (!given.is_exported)
         return;
-    Definitions *d = unit.define(scope->root(), m->name);
+    define_macro(scope->root(), m);
+}
+
+void Parser::define_macro(Module *in, const MacroRules *m)
+{
+    Definitions *d = unit.define(in, m->name);
     if (d->macro)
         unit.error(m->at, "E0428", "the name `%.*s` is defined multiple times",
                    unit.length_of(m->name), unit.text_of(m->name));
@@ -409,6 +414,13 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
        defines) */
     uint32_t body = position;
+    if (given.implementable.declared) {
+        m->implementable = unit.pool.make<Implementable>();
+        *m->implementable = given.implementable;
+        m->implementable->name = m->name;
+        m->implementable->module = scope;
+        keep_implementable(m->implementable);
+    }
     if (at(TokenKind::LeftParenthesis))
         body = closing(position) + 1;
     const uint32_t body_end = closing(body);
@@ -444,7 +456,7 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     if (failed)
         return;
     m->rules = unit.pool.list(rules);
-    unit.define(scope, m->name)->macro = m;
+    define_macro(scope, m);
 }
 
 /* ---- matching ---- */

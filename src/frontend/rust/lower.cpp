@@ -325,6 +325,11 @@ Symbol CrateLowering::function_symbol(Type *definition)
         definition->symbol = function_symbol(own);
         return definition->symbol;
     }
+    if (f.implementable && f.implementable->implementation) {
+        Function *own = f.implementable->implementation->function;
+        definition->symbol = function_symbol(program.types.definition(own, {}));
+        return definition->symbol;
+    }
     if (Function *own = left_to_standard(program, f)) {
         definition->symbol = function_symbol(program.types.definition(own, {}));
         return definition->symbol;
@@ -890,6 +895,7 @@ bool CrateLowering::run()
             checker.check_signature(*f);
         }
     }
+    checker.check_implementables();
     is_sound = !unit.errors;
     for (Constant *c : unit.constants)
         if (!c->module->in_core && !c->function) {

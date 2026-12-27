@@ -252,6 +252,7 @@ struct Block;
 struct Adt;
 struct Variant;
 struct Function;
+struct Implementation;
 struct Constant;
 struct Impl;
 struct Trait;
@@ -925,6 +926,32 @@ struct Placement {
     Name section;           /* #[link_section] */
 };
 
+/* what #[eii] is on (parse-implementable.cpp): one of the two is there */
+struct Implementable {
+    Name name; /* its attribute's */
+    Location at;
+    bool is_unsafe = false; /* #[unsafe_eii]: to implement */
+    /* #[eii_declaration(f)]: the foreign function, which is looked up when all
+       is read */
+    Name declared;
+    Module *module = nullptr;
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+    /* null: its own body or value */
+    const Implementation *implementation = nullptr;
+    bool is_repeated = false; /* there are more, which is said */
+};
+
+/* an item with the attribute that an #[eii] made */
+struct Implementation {
+    Implementable *of = nullptr;
+    Location at;
+    bool is_unsafe = false;  /* #[unsafe(name)] */
+    bool is_default = false; /* #[name(default)] */
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+};
+
 struct Function {
     bool is_default = false; /* an impl for less may replace it */
     /* no function, but a `type A = impl B`, whose opaque types are its */
@@ -1000,6 +1027,7 @@ struct Function {
     Constant *constant = nullptr;
     /* the next method or associated function of the same name */
     Function *same_name = nullptr;
+    const Implementable *implementable = nullptr;
 };
 
 struct FieldSyntax {
@@ -1140,6 +1168,8 @@ struct Constant {
     Function *function = nullptr;
     /* the next associated constant of the same name */
     Constant *same_name = nullptr;
+    const Implementable *implementable = nullptr;
+    bool is_unsafe = false; /* ... whose use is */
 };
 
 /* (also an impl's `type Name = T;`, and without its type a trait's) */

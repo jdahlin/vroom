@@ -373,6 +373,11 @@ Macros have `$$`, `${count(x)}` and the other expressions of RFC 3086, rules
 that are attributes and derives (`parse-attribute-macros.cpp`), and comments
 that document as `#[doc]`.  Fragments are matched by their edition's rules.
 
+`#[eii(name)]` on a function or static (`extern_item_impls`): an item marked with
+`#[name]`, of any crate, is its body or value (`parse-implementable.cpp`,
+`implementable.cpp`).  All crates are compiled together, so a call is of the
+implementation itself; in a library alone it is an undefined symbol.
+
 Refused with an error at the construct:
 `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place

@@ -103,6 +103,8 @@ struct MacroRules {
     MacroUse use = MacroUse::Call;
     List<Name> helpers;
     bool is_quote = false; /* proc_macro's (quote.cpp) */
+    /* no macro, but the attribute that an #[eii] made */
+    Implementable *implementable = nullptr;
 };
 
 /* #[macro_use] extern crate: the macros that the crate exports are known by

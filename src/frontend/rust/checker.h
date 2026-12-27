@@ -191,6 +191,9 @@ class Checker
     void check_inherent(const Impl &i, const Type &self);
     void check_header(Impl &i);
     void check_static(Constant &c);
+    void check_implementables();
+    void check_implementation(const Implementation &one);
+    void check_implementation_of_static(const Implementation &one);
     bool may_be_in_union(Type *t) const;
 
   private:

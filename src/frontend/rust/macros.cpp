@@ -491,7 +491,8 @@ const MacroRules *MacroSearch::exported(const Module *crate, Name name)
     if (d && d->macro && d->macro->is_exported) {
         /* (its own, or `pub use m as name;`) */
         bool is_public =
-            d->macro->name == name && d->macro->scope->root() == crate;
+            d->macro->scope == crate ||
+            (d->macro->name == name && d->macro->scope->root() == crate);
         for (const Import *i = crate->first_import; i; i = i->next_in_module)
             is_public =
                 is_public || (i->name == name && i->visibility.is_public());

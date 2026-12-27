@@ -694,6 +694,11 @@ void Parser::attribute(Attributes &given)
     bool wrapped = take(TokenKind::Unsafe);
     if (wrapped)
         expect(TokenKind::LeftParenthesis);
+    if (implements(given, wrapped)) {
+        if (wrapped)
+            expect(TokenKind::RightParenthesis);
+        return;
+    }
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
@@ -719,6 +724,11 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::CloseGroup);
     } else if (unit.is_named(name, "track_caller")) {
         given.is_tracked = true;
+    } else if (unit.is_named(name, "eii") ||
+               unit.is_named(name, "unsafe_eii")) {
+        declares_implementable(given, where, unit.is_named(name, "unsafe_eii"));
+    } else if (unit.is_named(name, "eii_declaration")) {
+        names_implementable(given, where);
     } else if ((unit.is_named(name, "requires") ||
                 unit.is_named(name, "ensures")) &&
                at(TokenKind::LeftParenthesis)) {
@@ -1017,6 +1027,10 @@ void Parser::attribute(Attributes &given)
             !is_helper(given, name)) {
             given.unknown = name;
             given.unknown_at = where;
+            while (take(TokenKind::PathSeparator)) {
+                given.is_unknown_path = true;
+                given.unknown = identifier();
+            }
         }
         skip_attribute_arguments();
     }
@@ -1051,6 +1065,8 @@ Attributes Parser::attributes(Around around)
         around != Around::Generic)
         keep_levels(given, given.begins, item_end());
     refuse_unknown(given);
+    if (around != Around::Generic)
+        refuse_implementable(given, around);
     if (!given.uses.empty())
         check_places(given, place_here(around));
     /* (nothing is wrong with those of what is not there, and those that a macro
@@ -1152,7 +1168,11 @@ void Parser::refuse_unknown(const Attributes &given)
     const std::string_view name(
         unit.text_of(given.unknown),
         static_cast<size_t>(unit.length_of(given.unknown)));
-    if (is_known_attribute(name))
+    if (given.is_unknown_path)
+        unit.error(given.unknown_at, "E0433",
+                   "cannot find `%.*s` in this attribute's path",
+                   unit.length_of(given.unknown), unit.text_of(given.unknown));
+    else if (is_known_attribute(name))
         unit.error(given.unknown_at, nullptr,
                    "the attribute `%.*s` is not supported yet",
                    unit.length_of(given.unknown), unit.text_of(given.unknown));
@@ -2575,6 +2595,13 @@ void Parser::constant(Visibility visible, const Attributes &given)
     expect(TokenKind::Colon);
     c->annotation = type_in("the types of constants");
     where_clause(own);
+    if (c->is_static)
+        c->implementable = implementable(given, nullptr, c);
+    if (c->implementable && take(TokenKind::Semicolon)) {
+        c->is_external = true;
+        unit.constants.push_back(c);
+        return;
+    }
     expect(TokenKind::Equal);
     const Location starts = current.at;
     value_of(c);
@@ -3768,12 +3795,13 @@ void Parser::known_item(const Attributes &given)
     }
     if (at(TokenKind::Fn)) {
         allows_conditional = is_constant;
-        Function *f = function(given.is_intrinsic);
+        Function *f = function(given.is_intrinsic || given.implementable.at.at);
         if (given.is_intrinsic)
             make_intrinsic(*f);
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
         f->is_constant = is_constant;
+        f->implementable = implementable(given, f, nullptr);
         /* (an intrinsic may be C's) */
         if (!given.is_intrinsic) {
             f->is_c = convention.is_c;
@@ -3835,9 +3863,17 @@ void Parser::known_item(const Attributes &given)
         enumeration(visible, given);
         return;
     case TokenKind::Const:
+        advance();
+        constant(visible, given);
+        return;
     case TokenKind::Static:
         advance();
         constant(visible, given);
+        if (is_unsafe && !given.implementable.at.at)
+            unit.error(unit.constants.back()->at, nullptr,
+                       "static items cannot be declared with `unsafe` safety "
+                       "qualifier outside of `extern` block");
+        unit.constants.back()->is_unsafe = is_unsafe;
         return;
     case TokenKind::Type:
         advance();
