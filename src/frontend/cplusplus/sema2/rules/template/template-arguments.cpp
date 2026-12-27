@@ -603,10 +603,7 @@ Checked TemplateArgumentRules::template_arguments(
     /* [temp.arg]/4: "When default template-arguments are used, a
        template-argument list can be empty" */
     uint32_t errors = context.errors();
-    auto complete = [&] {
-        ImmediateAccess immediate(context);
-        return templates.defaulted(of, *out);
-    }();
+    auto complete = templates.defaulted(of, *out);
     if (context.errors() != errors)
         context.note(context.location(at),
                      "in instantiation of default argument for '{}' required "

@@ -892,6 +892,10 @@ class TemplateRules
        at least as specialized as each other, the one whose pack alone was
        ignored is the less specialized */
     bool ignored_expansion = false;
+    /* [impl.clang], P3310: ... which matched L<T> of a template
+       template-parameter with a template-id of further arguments, the
+       defaults of the template deduced for L */
+    bool took_defaults = false;
     /* [temp.class.spec.match]: deducing a partial specialization's */
     bool matching_partial = false;
     Optional<Location> needed_at;

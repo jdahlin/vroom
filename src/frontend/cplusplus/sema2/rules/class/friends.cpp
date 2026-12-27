@@ -540,22 +540,30 @@ Failed FriendRules::unmatched(SyntaxElement id,
     return unmatched_friend(id, rules.declared_name(meaning, name));
 }
 
-/* whether the template-parameters of `a` and `b` are as many types, so that
-   the same arguments are converted alike for both */
-static bool same_types_taken(Template a, Template b)
+/* [temp.arg.explicit]/3: whether `count` explicit arguments may be a function
+   template's, one with fewer parameters being no candidate, and whether each
+   is a type parameter's, so that another such template converts them alike */
+struct ExplicitArgumentsTaken {
+    bool may = false;
+    bool types = true;
+};
+static ExplicitArgumentsTaken takes_arguments(Template of, uint32_t count)
 {
-    if (a.parameter_count() != b.parameter_count())
-        return false;
-    for (Template of : {a, b})
-        for (TemplateParameter p : of.parameters())
-            if (p.kind != TemplateParameterKind::Type || p.pack)
-                return false;
-    return true;
+    ExplicitArgumentsTaken taken{.may = of.parameter_count() >= count};
+    uint32_t i = 0;
+    for (TemplateParameter p : of.parameters()) {
+        if (i++ == count)
+            break;
+        if (p.pack)
+            return {.may = true, .types = false};
+        taken.types = taken.types && p.kind == TemplateParameterKind::Type;
+    }
+    return taken;
 }
 
 /* the explicit arguments of a friend's template-id in a class template,
-   converted for the parameters of the function templates of its name (one,
-   or several that take the same) */
+   converted for the parameters of the function templates of its name that
+   take as many (one, or several that take the same) */
 Checked FriendRules::friend_arguments(const DeclaratorMeaning &meaning,
                                       Scope region, bool dependent_class,
                                       OwnedArray<TemplateArgument> &given)
@@ -568,6 +576,7 @@ Checked FriendRules::friend_arguments(const DeclaratorMeaning &meaning,
         return done;
     Optional<Template> of;
     bool same = true;
+    bool types = true;
     if (!dependent_class) {
         EnteredScope in(context, region);
         auto found = NameLookup(context).unqualified(
@@ -577,7 +586,12 @@ Checked FriendRules::friend_arguments(const DeclaratorMeaning &meaning,
         for (Declaration d : *found)
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function) {
-                same = same && (!of || same_types_taken(*of, *t));
+                ExplicitArgumentsTaken taken =
+                    takes_arguments(*t, items.size());
+                if (!taken.may)
+                    continue;
+                same = same && (!of || (types && taken.types));
+                types = taken.types;
                 of = t;
             }
     }

@@ -1,0 +1,5 @@
+_ZN1MIilcEC2Ei weak comdat
+_ZN1SIicEC2Ei weak comdat
+_ZeqIicEbRK1SIT_T0_ES5_ weak comdat
+_ZeqIilcEbRK1MIT_T0_T1_ES6_ weak comdat
+main global

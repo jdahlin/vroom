@@ -1412,12 +1412,13 @@ inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
             break;
         if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
             !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
-              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
-            return !last.is_token() &&
-                           ParameterDeclaration::accepts(last.kind()) &&
-                           declares_pack(ParameterDeclaration(last))
-                       ? SyntaxElement()
-                       : e;
+              last.is(PreprocessingOpOrPunc::LeftParenthesis))) {
+            if (!last.is_token() &&
+                ParameterDeclaration::accepts(last.kind()) &&
+                declares_pack(ParameterDeclaration(last)))
+                return {};
+            return e;
+        }
         last = e;
     }
     if (last && !last.is_token() &&

@@ -1085,6 +1085,8 @@ class Lowering
     SymbolVisibilities visibilities;
     DebugInformation debug;
     void give_visibility(Symbol made, SymbolVisibility v);
+    void entity_visibility(Symbol made, Declaration entity,
+                           const SymbolAttributes &asked);
     void type_symbol_visibility(Symbol made, Type type);
     void declared_type_visibility(Symbol declared, Type type);
     void variant_visibility(Symbol made, Optional<Function> f, Class c);

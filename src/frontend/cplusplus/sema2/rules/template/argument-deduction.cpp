@@ -1394,7 +1394,14 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
         flatten(pattern, ps);
         flatten(*actual, as);
         /* ([impl.clang], P0522: A's further arguments are its template's
-           defaults) */
+           defaults; P3310: in partial ordering those written in A are the
+           deduced template's, L<T, U, V> at least as specialized as
+           L<T, U>) */
+        if (ordering && !ps.empty() && !ps[ps.size() - 1].expansion &&
+            as.size() > ps.size() && !as[as.size() - 1].expansion) {
+            as.truncate(ps.size());
+            took_defaults = true;
+        }
         if (!ps.empty() && !ps[ps.size() - 1].expansion)
             while (as.size() > ps.size() &&
                    as.size() <= actual->of().parameter_count() &&

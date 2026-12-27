@@ -2226,18 +2226,19 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
             context.pointer_to(Type::fundamental(FundamentalType::Void)),
             argument);
     if (auto c = type.as_class()) {
+        /* ([impl.clang]: nothing copies one that is not evaluated, a
+           volatile one that no constructor takes too) */
+        if (context.within.unevaluated)
+            return argument;
         SpecialMemberRules(context).prepare_calls(type);
         /* [impl.clang]: one with a non-trivial copy or move constructor or
-           destructor is an error, unless it is not evaluated */
-        if (c->is_nontrivially_copied().value_or(true)) {
-            if (context.within.unevaluated)
-                return argument;
+           destructor is an error */
+        if (c->is_nontrivially_copied().value_or(true))
             return context.ill_formed(
                 place, "expr.call",
                 "cannot pass object of non-trivial type '{}' through variadic "
                 "function; call will abort at runtime",
                 type);
-        }
         return initialization.copy_initialize(type.unqualified(), argument);
     }
     if (type.is_void())
