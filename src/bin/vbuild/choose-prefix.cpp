@@ -15,6 +15,7 @@
 // the server its reading; whether a compile may take the server's result is
 // decided for each compile, by what it reached (boundary-server.cpp).
 #include "vbuild.h"
+#include <atomic>
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -466,53 +467,52 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
                     found->second.compiles++;
             note_reached(scans[i], scans[i].known, names[i], project, &asked);
         }
-    // a round asks as many sources as there are jobs, each the one with the
-    // most headers that too few compiles have been asked about
-    size_t round = std::min(size_t(std::max(jobs, 1)), scans.size());
+    // the sources asked: each the one with the most headers that too few
+    // compiles have been asked about
+    std::vector<size_t> sources;
     for (;;) {
-        std::vector<size_t> sources;
-        while (sources.size() < round) {
-            size_t best = scans.size(), most = 0;
-            for (size_t i = 0; i < scans.size(); i++) {
-                size_t open = 0;
-                if (taken[i])
-                    continue;
-                for (const std::string &name : names[i]) {
-                    auto found = asked.find(name);
-                    open += found != asked.end() &&
-                            found->second.compiles < kAskedPerHeader;
-                }
-                if (open > most) {
-                    most = open;
-                    best = i;
-                }
+        size_t best = scans.size(), most = 0;
+        for (size_t i = 0; i < scans.size(); i++) {
+            size_t open = 0;
+            if (taken[i])
+                continue;
+            for (const std::string &name : names[i]) {
+                auto found = asked.find(name);
+                open += found != asked.end() &&
+                        found->second.compiles < kAskedPerHeader;
             }
-            if (best == scans.size())
-                break;
-            taken[best] = true;
-            sources.push_back(best);
-            for (const std::string &name : names[best])
-                if (auto found = asked.find(name); found != asked.end())
-                    found->second.compiles++;
+            if (open > most) {
+                most = open;
+                best = i;
+            }
         }
-        if (sources.empty())
+        if (best == scans.size())
             break;
-        std::vector<std::vector<std::string>> reached(sources.size());
-        std::vector<std::thread> workers;
-        for (size_t w = 0; w < sources.size(); w++)
-            workers.emplace_back([&, w]() {
-                reached_by_running(scans[sources[w]],
+        taken[best] = true;
+        sources.push_back(best);
+        for (const std::string &name : names[best])
+            if (auto found = asked.find(name); found != asked.end())
+                found->second.compiles++;
+    }
+    // (as many at a time as there are jobs)
+    std::vector<std::vector<std::string>> reached(sources.size());
+    std::vector<std::thread> workers;
+    std::atomic<size_t> next = 0;
+    size_t at_once = std::min(size_t(std::max(jobs, 1)), sources.size());
+    for (size_t w = 0; w < at_once; w++)
+        workers.emplace_back([&]() {
+            for (size_t k = next++; k < sources.size(); k = next++)
+                reached_by_running(scans[sources[k]],
                                    directory + "/scan-" +
                                        std::to_string(getpid()) + "-" +
-                                       std::to_string(w) + ".d",
-                                   &reached[w]);
-            });
-        for (std::thread &worker : workers)
-            worker.join();
-        for (size_t w = 0; w < sources.size(); w++)
-            note_reached(scans[sources[w]], reached[w], names[sources[w]],
-                         project, &asked);
-    }
+                                       std::to_string(k) + ".d",
+                                   &reached[k]);
+        });
+    for (std::thread &worker : workers)
+        worker.join();
+    for (size_t k = 0; k < sources.size(); k++)
+        note_reached(scans[sources[k]], reached[k], names[sources[k]], project,
+                     &asked);
 
     // those that ten sources have, or half of a smaller group, in the order
     // the sources reach them themselves: what a header declares only when
@@ -539,13 +539,14 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
     return path;
 }
 
-bool drop_prefix_line(const std::string &path, int line)
+bool drop_prefix_lines(const std::string &path, const LinesInError &lines)
 {
     std::ifstream file(path);
     std::string text, one;
     bool dropped = false;
     for (int k = 1; std::getline(file, one); k++) {
-        if (k == line && !one.empty()) {
+        bool in_error = std::count(lines.line, lines.line + lines.count, k) > 0;
+        if (in_error && !one.empty()) {
             one.clear();
             dropped = true;
         }

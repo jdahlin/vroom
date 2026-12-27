@@ -305,10 +305,16 @@ struct PrefixScan {
 // The file of the library headers the group's sources include, written under
 // `under`, or empty when they share none (choose-prefix.cpp); a few
 // sources without `known` are asked with -M, `jobs` at a time
+// The lines of a chosen file whose headers do not compile there
+struct LinesInError {
+    size_t count = 0;
+    int line[32] = {};
+};
+
 std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
                           const std::string &under);
 // Line `line` (from 1) of a chosen file is made empty; false when it is
-bool drop_prefix_line(const std::string &path, int line);
+bool drop_prefix_lines(const std::string &path, const LinesInError &lines);
 // what stands for a group's prefix until it is chosen
 inline const char *const prefix_to_choose = "<chosen>";
 

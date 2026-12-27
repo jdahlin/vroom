@@ -284,10 +284,10 @@ void become_job(Request &request, driver::BoundaryFiles *files)
 
 // argv: vbuild --compile-server COMPILER ARGS; the requests come on
 // descriptor 0
-// The added file does not compile: vbuild is told the line of it that the
-// first error comes from (choose-prefix.cpp, drop_prefix_line)
+// The added file does not compile: vbuild is told the lines of it that the
+// errors come from (choose-prefix.cpp, drop_prefix_lines)
 // The driver ends the process after a fatal error, so this is run at exit.
-static void tell_line_in_error()
+static void tell_lines_in_error()
 {
     const std::string &added = server.added_file;
     if (server.record >= 0 || added.empty())
@@ -298,14 +298,23 @@ static void tell_line_in_error()
     if (n < 0)
         return;
     // (a warning too: a compile without the file may not print it)
-    size_t report = std::min(printed.find("error:"), printed.find("warning:"));
-    size_t at = std::string::npos;
-    if (report != std::string::npos)
-        at = printed.rfind(added + ":", report);
-    if (at == std::string::npos)
-        return;
-    int line = std::atoi(printed.c_str() + at + added.size() + 1);
-    (void)!send(0, &line, sizeof line, MSG_NOSIGNAL);
+    LinesInError lines;
+    size_t report = 0;
+    while (lines.count < std::size(lines.line)) {
+        report = std::min(printed.find("error:", report),
+                          printed.find("warning:", report));
+        if (report == std::string::npos)
+            break;
+        size_t at = printed.rfind(added + ":", report);
+        report++;
+        if (at == std::string::npos)
+            continue;
+        int line = std::atoi(printed.c_str() + at + added.size() + 1);
+        if (lines.count == 0 || lines.line[lines.count - 1] != line)
+            lines.line[lines.count++] = line;
+    }
+    if (lines.count > 0)
+        (void)!send(0, &lines, sizeof lines, MSG_NOSIGNAL);
 }
 
 // driver::Environment::cxx_boundary.  In the server it returns never; in a
@@ -320,7 +329,7 @@ void at_boundary(void *, driver::BoundaryFiles *files)
     // (what an added file's compile printed, a compile without it does not
     // print: a warning in a file the unit may not include)
     if (server.added && lseek(server.printed, 0, SEEK_END) != 0) {
-        tell_line_in_error();
+        tell_lines_in_error();
         _exit(3);
     }
     for (size_t i = 0; i < files->read_count; i++) {
@@ -367,7 +376,7 @@ int compile_server(int argc, char **argv)
     if (std::strcmp(argv[1], "--compile-server-added") == 0 && argc > 3) {
         added = argv[2];
         server.added_file = added;
-        std::atexit(tell_line_in_error);
+        std::atexit(tell_lines_in_error);
         first = 3;
         server.added = true;
         env.cxx_prefix_watch = unit_watch(unit_missed);
@@ -696,24 +705,23 @@ SharedResult SharedGroup::ask(const std::vector<std::string> &argv,
 
 // (mu held) The server ended by itself.  One that never forked has nothing
 // to share, and no other is started for the group, unless the file is one
-// vbuild chose, which is tried without the header that does not compile
+// vbuild chose, which is tried without the headers that do not compile
 // there; after one that did, the next job starts another
 void SharedGroup::gone(pid_t served)
 {
     if (process != served)
         return;
-    int line = 0;
-    ssize_t got = recv(requests, &line, sizeof line, MSG_DONTWAIT);
+    LinesInError lines;
+    ssize_t got = recv(requests, &lines, sizeof lines, MSG_DONTWAIT);
     // (told once, before what is queued: it left a request unread)
     if (got < 0 && errno == ECONNRESET)
-        got = recv(requests, &line, sizeof line, MSG_DONTWAIT);
-    if (chosen && forked == 0 && got == sizeof line &&
-        drop_prefix_line(added, line))
+        got = recv(requests, &lines, sizeof lines, MSG_DONTWAIT);
+    bool again = chosen && forked == 0 && got == sizeof lines &&
+                 drop_prefix_lines(added, lines);
+    if (again)
         dropped++;
-    else
-        line = 0;
     end();
-    if (forked == 0 && !line)
+    if (forked == 0 && !again)
         disabled = true;
     forked = 0;
 }

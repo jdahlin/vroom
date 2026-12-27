@@ -1107,8 +1107,7 @@ struct Builder {
                 // compiles as it did)
                 SharedGroup *g = group(e);
                 // (chosen once a second compile of the group waits)
-                if (g && g->choose && g->waiting > 1 &&
-                    !choose(g, std::max(1, jobs - runner.running)))
+                if (g && g->choose && g->waiting > 1 && !choose(g, jobs))
                     g = nullptr;
                 if (g) {
                     g->waiting--;
