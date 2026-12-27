@@ -52,9 +52,10 @@ bool BackEnd::exceptions() const
     return cc::ast_builder_exceptions_enabled(&unit);
 }
 
-bool BackEnd::no_exceptions() const
+bool BackEnd::exceptions_are_ignored() const
 {
-    return cc::ast_builder_options(&unit)->no_exceptions != 0;
+    const auto *options = cc::ast_builder_options(&unit);
+    return options->no_exceptions || options->ignore_exceptions;
 }
 
 bool BackEnd::instruments_functions() const
@@ -561,9 +562,12 @@ void BackEnd::section(Symbol symbol, const char *name, size_t length)
     cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
 }
 
-void BackEnd::alias(Symbol symbol, const char *name, size_t length)
+void BackEnd::wasm_names(Symbol function, std::string_view import_module,
+                         std::string_view import_name,
+                         std::string_view export_name)
 {
-    cc::ast_builder_symbol_alias(&unit, symbol.reference(), name, length);
+    cc::ast_builder_symbol_wasm_names(&unit, function.reference(),
+                                      import_module, import_name, export_name);
 }
 
 void BackEnd::target_features(Symbol function, const char *features,

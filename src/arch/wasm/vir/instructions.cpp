@@ -157,14 +157,29 @@ static bool has_threads(const Lowering *lowering)
     return (lowering->features & ::wasm::FeatureAtomics) != 0;
 }
 
+/* one of the linker's globals of a thread's variables: where they are, of an
+   address's type and set by each thread, or their size or alignment */
+VPRIV void thread_global_declare(Lowering *lowering, const char *name)
+{
+    const bool is_base = !strcmp(name, "__tls_base");
+    const char *type = "";
+
+    if (lowering->is_32 && is_base)
+        type = ", i32";
+    else if (lowering->is_32)
+        type = ", i32, immutable";
+    else if (is_base)
+        type = ", i64";
+    else
+        type = ", i64, immutable";
+    declaration_add(lowering, "\t.globaltype\t", name, type);
+}
+
 /* before the symbol's constant, and after it */
 static void thread_local_begin(Lowering *lowering)
 {
     if (has_threads(lowering)) {
-        const char *global = ", i64";
-        if (lowering->is_32)
-            global = ", i32";
-        declaration_add(lowering, "\t.globaltype\t", "__tls_base", global);
+        thread_global_declare(lowering, "__tls_base");
         line(lowering, "global.get\t__tls_base");
     }
     common::buffer_format_append(lowering->out, "\t%s.const\t",

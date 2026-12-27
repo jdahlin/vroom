@@ -2669,6 +2669,16 @@ void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
         give_visibility(made, visibilities.of_implicit_member(c));
 }
 
+/* an attribute's string; none: null */
+std::string_view Lowering::spelled(Optional<Name> name) const
+{
+    if (!name)
+        return {};
+    size_t length = 0;
+    const char *text = context.spelling(*name, &length);
+    return {text, length};
+}
+
 /* what code is made for `made`, and where: a coroutine's parts are as it is */
 void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
 {
@@ -2725,6 +2735,11 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked.tls_model != ThreadModel::Unsaid)
         back_end.thread_model(made, asked.tls_model);
     code_attributes(asked, made);
+    if (context.is_wasm() &&
+        (asked.import_module || asked.import_name || asked.export_name))
+        back_end.wasm_names(made, spelled(asked.import_module),
+                            spelled(asked.import_name),
+                            spelled(asked.export_name));
     if (asked.always_inline)
         back_end.always_inline(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))

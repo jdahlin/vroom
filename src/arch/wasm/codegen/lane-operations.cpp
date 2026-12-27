@@ -654,6 +654,7 @@ static vir::Type result_type(char letter, uint32_t pointer_bytes)
 {
     switch (letter) {
     case 'i':
+    case ' ': /* (none: a value nobody reads) */
         return vir::Type::I32;
     case 'l':
         return vir::Type::I64;
@@ -685,6 +686,9 @@ Value WasmLaneOperations::builtin(const frontend::WasmBuiltin &row,
         arguments++;
         count--;
     }
+    std::string_view instruction = row.instruction;
+    if (row.form == Form::Throw)
+        instruction = frontend::wasm_throw_instructions[bytes[0]];
     std::array<Value, 3> x{};
     for (uint32_t k = 0; k < count; k++)
         x[k] = arguments[k];
@@ -701,7 +705,7 @@ Value WasmLaneOperations::builtin(const frontend::WasmBuiltin &row,
     for (uint32_t k = count; k < x.size(); k++)
         x[k] = b.integer(vir::Type::I32, 0);
     const uint32_t at =
-        ::wasm::operator_named(::wasm::effect_operators, row.instruction);
+        ::wasm::operator_named(::wasm::effect_operators, instruction);
     return b.wasm_effect(
         result_type(::wasm::effect_operators[at].result, b.pointer_size()),
         x[0], x[1], x[2], at);
@@ -716,7 +720,7 @@ static_assert(std::ranges::all_of(
                                           row.instruction) !=
                    ::wasm::vector_operator_none;
         return row.form == Form::Shuffle || row.form == Form::Select ||
-               row.form == Form::Half ||
+               row.form == Form::Half || row.form == Form::Throw ||
                ::wasm::operator_named(::wasm::effect_operators,
                                       row.instruction) !=
                    ::wasm::vector_operator_none;

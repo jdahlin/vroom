@@ -324,6 +324,12 @@ void ast_builder_symbol_comdat(cc::Unit *unit, uint32_t s, const char *name,
                                size_t length);
 void ast_builder_symbol_section(cc::Unit *unit, uint32_t s, const char *name,
                                 size_t length);
+/* WebAssembly's import_module, import_name and export_name of a function: a
+   null one is not said */
+void ast_builder_symbol_wasm_names(cc::Unit *unit, uint32_t s,
+                                   std::string_view import_module,
+                                   std::string_view import_name,
+                                   std::string_view export_name);
 /* GNU C's __attribute__((target(features))) on a function (x86-64): the
    instructions its code may use */
 void ast_builder_symbol_target(cc::Unit *unit, uint32_t s, const char *features,

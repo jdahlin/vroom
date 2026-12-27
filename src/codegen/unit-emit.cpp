@@ -45,7 +45,9 @@ namespace codegen
    the target_features section the linker checks objects against */
 static void wasm_unit_tail_append(cc::Unit *c, common::Buffer *tail)
 {
-    uint32_t count = 0;
+    /* (of the target, not an option of the unit's) */
+    const bool is_wide = c->o->target == pp::PpWasm64;
+    uint32_t count = is_wide;
 
     for (const auto &feature : ::wasm::feature_names)
         if (c->o->wasm_features & feature.bit)
@@ -59,6 +61,9 @@ static void wasm_unit_tail_append(cc::Unit *c, common::Buffer *tail)
             common::buffer_format_append(
                 tail, "\t.int8\t43\n\t.int8\t%u\n\t.ascii\t\"%s\"\n",
                 static_cast<unsigned>(strlen(feature.name)), feature.name);
+    if (is_wide)
+        common::vtext_string_append(
+            tail, "\t.int8\t43\n\t.int8\t8\n\t.ascii\t\"memory64\"\n");
 }
 
 VPRIV void *codegen_memory_reserve(size_t n)

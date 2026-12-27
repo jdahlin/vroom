@@ -535,7 +535,7 @@ void Lowering::rethrow(FunctionBuilder &b)
 void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 {
     /* (with -fno-exceptions a system header's is thrown all the same) */
-    if (!back_end.exceptions() && !back_end.no_exceptions()) {
+    if (!back_end.exceptions() && !back_end.exceptions_are_ignored()) {
         refuse(e.where(), "except.throw",
                "a throw-expression without exceptions enabled");
         return;
@@ -598,12 +598,12 @@ void Lowering::initialize_exception(Expression operand, Type type, Value object,
 
 /* [except.pre]: the body, whose exceptions unwind to the handlers; each
    handler's code, when something in the body may throw.  [impl.clang]
-   With -fno-exceptions nothing does, and clang emits the body alone (the
-   try blocks left are of system headers) */
+   With -fignore-exceptions nothing does, and clang emits the body alone; so
+   it does with -fno-exceptions, whose try blocks are of system headers */
 void Lowering::try_statement(Statement s, FunctionBuilder &b,
                              Optional<Function> whole, bool complete)
 {
-    bool disabled = back_end.no_exceptions();
+    bool disabled = back_end.exceptions_are_ignored();
     if (!disabled && !back_end.exceptions()) {
         refuse(s.where(), "except.pre", "a try block without exceptions");
         return;

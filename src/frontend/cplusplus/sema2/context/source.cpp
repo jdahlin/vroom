@@ -723,7 +723,7 @@ unsigned SourceReader::long_double_fraction_bits() const
 
 bool SourceReader::has_float128() const
 {
-    return tokens.files.behavior.long_double_fraction_bits == 63;
+    return tokens.files.behavior.long_double_fraction_bits == 63 || is_wasm();
 }
 
 bool SourceReader::vector_alignment_uncapped() const

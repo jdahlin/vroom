@@ -234,6 +234,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     /* For a debugger, Swift's or Objective-C's importer and the static
        analyzer */
     hint("artificial"),
+    hint("standalone_debug"),
     rule("preferred_name", AttributeMeaning::PreferredName, vendor, anything,
          "", "ext:clang_predefined_names", true),
     hint("preferred_type"),
@@ -402,9 +403,12 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions, global variables, Objective-C methods, and Objective-C "
          "properties",
          "ext:gnu_attributes", true),
-    rule("alias", AttributeMeaning::Alias, vendor,
-         function | subject_bit(AttributeSubject::Variable),
-         "functions and global variables", "ext:gnu_attributes", true),
+    rule("import_module", AttributeMeaning::ImportModule, vendor, function,
+         "functions", "ext:clang_wasm_names", true),
+    rule("import_name", AttributeMeaning::ImportName, vendor, function,
+         "functions", "ext:clang_wasm_names", true),
+    rule("export_name", AttributeMeaning::ExportName, vendor, function,
+         "functions", "ext:clang_wasm_names", true),
     rule("target", AttributeMeaning::Target, vendor, function, "functions",
          "ext:gnu_attributes", true),
     rule("gnu_inline", AttributeMeaning::GnuInline, vendor, function,
@@ -966,16 +970,20 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         effects.symbol.section = *name;
         return done;
     }
-    case AttributeMeaning::Alias: {
+    case AttributeMeaning::ImportModule:
+    case AttributeMeaning::ImportName:
+    case AttributeMeaning::ExportName: {
         auto name = string_argument(context, a);
         if (!name)
             return name.failure();
-        /* [impl.clang]: Mach-O has none (apple_layout: the target is Apple's) */
-        if (context.apple_layout())
-            return context.ill_formed(a.name, "ext:gnu_attributes",
-                                      "aliases are not supported on darwin");
-        effects.symbol.alias_of = *name;
-        context.has_alias = true;
+        if (r.meaning == AttributeMeaning::ImportModule)
+            effects.symbol.import_module = *name;
+        else if (r.meaning == AttributeMeaning::ImportName)
+            effects.symbol.import_name = *name;
+        else {
+            effects.symbol.export_name = *name;
+            effects.symbol.used = true; /* ([impl.clang]) */
+        }
         return done;
     }
     case AttributeMeaning::Target: {
@@ -1327,7 +1335,9 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
     case AttributeMeaning::Section:
-    case AttributeMeaning::Alias:
+    case AttributeMeaning::ImportModule:
+    case AttributeMeaning::ImportName:
+    case AttributeMeaning::ExportName:
     case AttributeMeaning::Visibility:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
@@ -1554,7 +1564,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
     case AttributeMeaning::Section:
-    case AttributeMeaning::Alias:
+    case AttributeMeaning::ImportModule:
+    case AttributeMeaning::ImportName:
+    case AttributeMeaning::ExportName:
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:

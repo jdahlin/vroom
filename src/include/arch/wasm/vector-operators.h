@@ -279,9 +279,9 @@ inline constexpr auto effect_operators = std::to_array<VectorOperator>({
     vector_operator("i32.trunc_f64_u", 'i', "d"),
     vector_operator("i64.trunc_f32_u", 'l', "f"),
     vector_operator("i64.trunc_f64_u", 'l', "d"),
-    vector_operator("memory.atomic.wait32", 'i', "pil"),
-    vector_operator("memory.atomic.wait64", 'i', "pll"),
-    vector_operator("memory.atomic.notify", 'i', "pi"),
+    vector_operator("memory.atomic.wait32\t0", 'i', "pil"),
+    vector_operator("memory.atomic.wait64\t0", 'i', "pll"),
+    vector_operator("memory.atomic.notify\t0", 'i', "pi"),
     vector_operator("memory.size\t0", 'n', ""),
     vector_operator("memory.grow\t0", 'n', "n"),
     vector_operator("global.get\t__tls_size", 'n', ""),
@@ -297,6 +297,8 @@ inline constexpr auto effect_operators = std::to_array<VectorOperator>({
     vector_operator("i64x2.relaxed_laneselect", 'v', "vvv"),
     vector_operator("i32x4.relaxed_dot_i8x16_i7x16_add_s", 'v', "vvv"),
     vector_operator("f32x4.relaxed_dot_bf16x8_add_f32", 'v', "vvv"),
+    vector_operator("throw\t__cpp_exception", ' ', "p"),
+    vector_operator("throw\t__c_longjmp", ' ', "p"),
 });
 
 /* the c of a `wasm` instruction: which, and the lane it takes */

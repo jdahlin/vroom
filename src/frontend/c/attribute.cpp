@@ -42,6 +42,9 @@ enum {
     CcAttributeVisibility,
     CcAttributeConstructor,
     CcAttributeDestructor,
+    CcAttributeImportModule, /* WebAssembly */
+    CcAttributeImportName,
+    CcAttributeExportName,
     CcAttributeCountedBy,
     CcAttributeVectorSize,
     CcAttributeCold,
@@ -157,6 +160,9 @@ static constexpr auto attribute_names =
          {cc::CcAttributeVectorcall, "vectorcall"},
          {cc::CcAttributePascal, "pascal"},
          {cc::CcAttributeRegcall, "regcall"},
+         {cc::CcAttributeImportModule, "import_module"},
+         {cc::CcAttributeImportName, "import_name"},
+         {cc::CcAttributeExportName, "export_name"},
          {cc::CcAttributeMusttail, "musttail"},
          {cc::CcAttributeDeprecated, "deprecated"},
          {cc::CcAttributeWur, "warn_unused_result"},
@@ -679,6 +685,9 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeSection:
             case cc::CcAttributeAlias:
             case cc::CcAttributeVisibility:
+            case cc::CcAttributeImportModule:
+            case cc::CcAttributeImportName:
+            case cc::CcAttributeExportName:
                 cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 {
                     uint32_t sloc2 = cc::tok(c)->loc;
@@ -697,7 +706,14 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                         a->section = s;
                     else if (an == cc::CcAttributeAlias)
                         a->alias = s;
-                    else
+                    else if (an == cc::CcAttributeImportModule)
+                        a->import_module = s;
+                    else if (an == cc::CcAttributeImportName)
+                        a->import_name = s;
+                    else if (an == cc::CcAttributeExportName) {
+                        a->export_name = s;
+                        a->used = 1; /* (as clang) */
+                    } else
                         a->visibility = s;
                 }
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
@@ -1220,6 +1236,12 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         to->section = from->section;
     if (from->alias)
         to->alias = from->alias;
+    if (from->import_module)
+        to->import_module = from->import_module;
+    if (from->import_name)
+        to->import_name = from->import_name;
+    if (from->export_name)
+        to->export_name = from->export_name;
     if (from->asmname)
         to->asmname = from->asmname;
     if (from->cleanup)

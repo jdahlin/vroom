@@ -188,6 +188,35 @@ VPRIV bool signatures_equal(const Signature &a, const Signature &b)
     return true;
 }
 
+/* a function's names outside the module, where it has attributes for them:
+   import_module, import_name, export_name */
+VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
+                                uint32_t reference)
+{
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return;
+    const Attrs *a =
+        codegen_symbol_attributes(c, CODEGEN_REFERENCE_INDEX(reference));
+    struct Named {
+        const char *directive;
+        uint32_t string;
+    };
+    for (const Named &one :
+         {Named{.directive = ".import_module", .string = a->import_module},
+          Named{.directive = ".import_name", .string = a->import_name},
+          Named{.directive = ".export_name", .string = a->export_name}}) {
+        if (!one.string)
+            continue;
+        common::vtext_char_append(b, '\t');
+        common::vtext_string_append(b, one.directive);
+        common::vtext_char_append(b, '\t');
+        codegen_reference_name_append(c, b, reference);
+        common::vtext_string_append(b, ", \"");
+        common::vtext_string_append(b, c->strs[one.string - 1].s);
+        common::vtext_string_append(b, "\"\n");
+    }
+}
+
 /* the .functype line of a function the body names, once */
 VPRIV void function_declare(Lowering *lowering, uint32_t reference,
                             const Signature &signature)
@@ -205,6 +234,7 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
     common::vtext_char_append(&text, ' ');
     signature_append(&text, signature);
     common::vtext_char_append(&text, '\n');
+    outside_names_append(lowering->unit, &text, reference);
     for (size_t i = 0; i < text.n; i++)
         lowering->declarations.push_back(text.p[i]);
 }
@@ -322,13 +352,24 @@ VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
 {
     wasm::Signature signature;
 
-    if (!wasm::unit_symbol_signature(c, reference, &signature))
-        return;
+    /* (one without a prototype, or, as clang, of a class not complete in this
+       unit, in a virtual table: no parameters) */
+    if (!wasm::unit_symbol_signature(c, reference, &signature)) {
+        if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+            return;
+        SymbolInfo symbol =
+            SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+        if (symbol.kind != cc::AstSymbolFunction ||
+            (!c->prebuilt_functions &&
+             KIND(c, symbol.type) != cc::AstTypeFunction))
+            return;
+    }
     common::vtext_string_append(b, "\t.functype\t");
     codegen_reference_name_append(c, b, reference);
     common::vtext_char_append(b, ' ');
     wasm::signature_append(b, signature);
     common::vtext_char_append(b, '\n');
+    wasm::outside_names_append(c, b, reference);
 }
 
 namespace wasm

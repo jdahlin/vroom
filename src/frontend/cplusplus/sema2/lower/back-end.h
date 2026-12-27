@@ -221,10 +221,7 @@ class BackEnd final : public codegen::gen::LaneTables
     /* [except]: exceptions unwind through this unit's functions */
     bool exceptions() const;
     /* -fno-exceptions: nothing throws into a try block of this unit */
-    bool no_exceptions() const;
-    /* -fmerge-all-constants: a constant object of automatic storage duration
-       need not have an address of its own */
-    bool merges_constants() const;
+    bool exceptions_are_ignored() const;
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
@@ -318,8 +315,9 @@ class BackEnd final : public codegen::gen::LaneTables
     void imported(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
-    /* `symbol` is another name of the one named `name` */
-    void alias(Symbol symbol, const char *name, size_t length);
+    /* WebAssembly's names of a function outside the module; null: unsaid */
+    void wasm_names(Symbol function, std::string_view import_module,
+                    std::string_view import_name, std::string_view export_name);
     void target_features(Symbol function, const char *features, size_t length);
     /* a call of `function` is replaced by its body at every level, or at
        none */

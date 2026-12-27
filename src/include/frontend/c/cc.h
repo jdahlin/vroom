@@ -718,7 +718,8 @@ struct
 				   ast_builder_exceptions_ready makes the run-time symbols they need */
     int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on (doc/PLAN-msvc.md, "Exceptions on the MSVC ABI") */
     int rtti; /* C++: -frtti (clang's default): the type_info objects of [abi:rtti] and the virtual tables' pointers to them */
-    int no_exceptions; /* C++: -fno-exceptions */
+    int no_exceptions;     /* C++: -fno-exceptions */
+    int ignore_exceptions; /* C++: -fignore-exceptions, and WebAssembly without -fwasm-exceptions: try and throw are accepted, nothing unwinds */
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */
     const char *dbg_dir,
         *dbg_name; /* the compilation directory and the main file, as named */

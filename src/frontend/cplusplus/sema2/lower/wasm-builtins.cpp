@@ -20,11 +20,13 @@ WasmBuiltins::Value WasmBuiltins::call(Expression e, Optional<Value> into)
         return b.integer(vir::Type::I32, 0);
     }
     for (Expression argument : e.arguments()) {
-        if (row.form == frontend::WasmBuiltinForm::Shuffle && operands == 2) {
+        if (frontend::wasm_builtin_takes_constant(row, operands + choices)) {
             auto choice = lowering.constant(argument);
-            if (!choice) {
+            if (!choice || (row.form == frontend::WasmBuiltinForm::Throw &&
+                            static_cast<uint64_t>(*choice) >=
+                                frontend::wasm_throw_instructions.size())) {
                 lowering.refuse(argument.where(), "expr.call",
-                                "a shuffle of a byte that is not a constant");
+                                "this argument, which has to be a constant");
                 return b.integer(vir::Type::I32, 0);
             }
             bytes[choices++] = static_cast<uint8_t>(*choice & 31);

@@ -1208,7 +1208,8 @@ done:
         }
         ds->ty = cc::type_basic(selected_2);
     } else if (base == cc::KW___float128) {
-        if (!CC_X86_64(c))
+        /* (WebAssembly's long double has the same format: taken for one) */
+        if (!CC_X86_64(c) && !CC_WASM(c))
             cc::report_error(c, ds->loc,
                              "__float128 is not supported on this target");
         ds->ty = cc::type_basic(CC_X86_64(c) ? cc::AstTypeFloat128

@@ -72,8 +72,19 @@ VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
         const char *a = argv[i];
         if (!strcmp(a, "-mllvm")) {
             /* emcc -sSUPPORT_LONGJMP=wasm: setjmp/longjmp through wasm exceptions */
-            if (i + 1 < argc && !strcmp(argv[i + 1], "-wasm-enable-sjlj"))
+            if (i + 1 < argc && !strcmp(argv[i + 1], "-wasm-enable-sjlj")) {
+                features |= wasm::FeatureExceptionHandling; /* (as clang) */
                 job->wasm_sjlj = 1;
+            }
+            /* emcc -fexceptions: calls through JavaScript's invoke_* */
+            if (i + 1 < argc &&
+                !strcmp(argv[i + 1], "-enable-emscripten-cxx-exceptions")) {
+                dprintf(job->errfd,
+                        "vcc: error: exceptions through JavaScript are not "
+                        "supported: use -fwasm-exceptions\n");
+                job->status = 1;
+                return 1;
+            }
             i++;
             continue;
         }

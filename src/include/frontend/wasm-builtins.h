@@ -27,6 +27,8 @@ enum class WasmBuiltinForm : uint8_t {
     Select,   /* the bits of the first operand where the third's are set */
     Half,     /* on half-precision lanes: known, and a call an error */
     Shuffle,  /* the bytes the last sixteen arguments number, constants */
+    Throw,    /* the second operand, with the tag the first one numbers: a
+                 constant, an index in wasm_throw_instructions */
 };
 
 struct WasmBuiltin {
@@ -36,6 +38,18 @@ struct WasmBuiltin {
     std::string_view instruction;
     uint32_t feature; /* it needs, 0: none */
 };
+
+/* C++'s exceptions and setjmp's (LLVM's WebAssembly::Tag).  Nothing after one
+   is reached */
+inline constexpr auto wasm_throw_instructions = std::to_array<std::string_view>(
+    {"throw\t__cpp_exception", "throw\t__c_longjmp"});
+
+/* argument K of a call is no operand: a constant of the instruction's */
+constexpr bool wasm_builtin_takes_constant(const WasmBuiltin &row, uint32_t k)
+{
+    return (row.form == WasmBuiltinForm::Shuffle && k >= 2) ||
+           (row.form == WasmBuiltinForm::Throw && k == 0);
+}
 
 inline constexpr auto wasm_builtins = std::to_array<WasmBuiltin>({
     {.name = "__builtin_wasm_abs_f16x8",
@@ -221,17 +235,17 @@ inline constexpr auto wasm_builtins = std::to_array<WasmBuiltin>({
     {.name = "__builtin_wasm_memory_atomic_notify",
      .signature = "u*iu",
      .form = WasmBuiltinForm::Effect,
-     .instruction = "memory.atomic.notify",
+     .instruction = "memory.atomic.notify\t0",
      .feature = ::wasm::FeatureAtomics},
     {.name = "__builtin_wasm_memory_atomic_wait32",
      .signature = "i*iiw",
      .form = WasmBuiltinForm::Effect,
-     .instruction = "memory.atomic.wait32",
+     .instruction = "memory.atomic.wait32\t0",
      .feature = ::wasm::FeatureAtomics},
     {.name = "__builtin_wasm_memory_atomic_wait64",
      .signature = "i*www",
      .form = WasmBuiltinForm::Effect,
-     .instruction = "memory.atomic.wait64",
+     .instruction = "memory.atomic.wait64\t0",
      .feature = ::wasm::FeatureAtomics},
     {.name = "__builtin_wasm_memory_grow",
      .signature = "LiL",
@@ -488,6 +502,11 @@ inline constexpr auto wasm_builtins = std::to_array<WasmBuiltin>({
      .form = WasmBuiltinForm::Operator,
      .instruction = "i8x16.swizzle",
      .feature = ::wasm::FeatureSimd128},
+    {.name = "__builtin_wasm_throw",
+     .signature = "vup",
+     .form = WasmBuiltinForm::Throw,
+     .instruction = "",
+     .feature = ::wasm::FeatureExceptionHandling},
     {.name = "__builtin_wasm_tls_align",
      .signature = "L",
      .form = WasmBuiltinForm::Effect,

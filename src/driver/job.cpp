@@ -554,11 +554,15 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .dbg_version = job->dwarf_version,
         .cfi = job->cfi > 0,
         /* (WebAssembly: its own exceptions, -fwasm-exceptions; no unwind tables) */
-        .eh = driver::exceptions(job) && !job->darwin && !job->target_win64 &&
+        .eh = driver::exceptions(job) && !job->ignore_exceptions &&
+              !job->darwin && !job->target_win64 &&
               (job->target_wasm ? job->wasm_exceptions != 0 : job->cfi > 0),
-        .ms_eh = driver::exceptions(job) && job->target_win64,
+        .ms_eh = driver::exceptions(job) && !job->ignore_exceptions &&
+                 job->target_win64,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,
+        .ignore_exceptions = job->ignore_exceptions ||
+                             (job->target_wasm && !job->wasm_exceptions),
         /* [ext:microsoft_seh] the exception handler is registered by the SEH tables: exceptions keep them */
         .no_seh =
             job->no_seh && !(driver::exceptions(job) && job->target_win64),

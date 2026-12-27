@@ -99,8 +99,7 @@ CC_PRIVATE bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
         return cc::reach_is_noreturn(f, AST_NODE(e)->a) ||
                cc::reach_is_noreturn(f, AST_NODE(e)->b);
     if (AST_NODE(e)->op == cc::AstNodeBuiltin)
-        return AST_NODE(e)->aux == cc::CcBuiltinUnreachable ||
-               AST_NODE(e)->aux == cc::CcBuiltinTrap;
+        return cc::builtin_is_noreturn(c, AST_NODE(e));
     if (AST_NODE(e)->op == cc::AstNodeCall) {
         uint32_t fn = AST_NODE(e)->a;
 

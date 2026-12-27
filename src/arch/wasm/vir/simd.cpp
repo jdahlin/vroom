@@ -355,6 +355,14 @@ void operator_push(Lowering *lowering, const vir::Insn *in)
                                       ::wasm::vector_operator_lane(in->c));
     }
     common::vtext_char_append(lowering->out, '\n');
+    if (op.result == ' ') { /* (throws) */
+        tag_declare(lowering, op.name.data() + strlen("throw\t"));
+        line(lowering, "unreachable");
+        return;
+    }
+    if (op.name.starts_with("global.get"))
+        thread_global_declare(lowering,
+                              op.name.data() + strlen("global.get\t"));
     char result = op.result;
     if (result == 'n')
         result = address_letter(lowering);

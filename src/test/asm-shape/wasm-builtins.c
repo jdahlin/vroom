@@ -5,13 +5,15 @@
  * Why: a wait or a grow must not be taken for a computation of its operands.
  *
  * TARGET: wasm32-unknown-emscripten
- * FLAGS: -msimd128 -mrelaxed-simd -matomics -mbulk-memory
+ * FLAGS: -msimd128 -mrelaxed-simd -matomics -mbulk-memory -mexception-handling
  * WITH: notify: memory\.atomic\.notify
  * WITH: wait: memory\.atomic\.wait32
  * WITH: wait_long: memory\.atomic\.wait64
  * TEXT: grows: memory\.grow(.|\n)*memory\.grow
  * TEXT: sizes: memory\.size(.|\n)*memory\.size
  * TEXT: thread: __tls_size(.|\n)*__tls_align
+ * TEXT: throws: throw.__cpp_exception
+ * TEXT: jumps: throw.__c_longjmp
  * WITH: madd: f32x4\.relaxed_madd
  * WITH: select: i8x16\.relaxed_laneselect
  * WITH: dot: i32x4\.relaxed_dot_i8x16_i7x16_add_s
@@ -61,4 +63,12 @@ I dot(B a, B b, I c)
 B swizzle(B a, B b)
 {
     return __builtin_wasm_relaxed_swizzle_i8x16(a, b);
+}
+__attribute__((noreturn)) void throws(void *p)
+{
+    __builtin_wasm_throw(0, p);
+}
+__attribute__((noreturn)) void jumps(void *p)
+{
+    __builtin_wasm_throw(1, p);
 }

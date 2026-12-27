@@ -820,6 +820,32 @@ static void body_lower(Lowering *lowering)
 
 } // namespace wasm
 
+/* as LLVM: `int main(void)`, named __main_void (symbol-name.cpp), has beside
+   it a main(argc, argv) that calls it: emcc exports and runs that one */
+static void main_wrapper_append(cc::Unit *c, common::Buffer *b, uint32_t s)
+{
+    const SymbolInfo symbol = SymbolInfo::of(c, s);
+    if (symbol.name_length != 4 || memcmp(symbol.name, "main", 4) != 0)
+        return;
+    constexpr std::string_view bare = "__main_void";
+    const size_t start = b->n;
+    codegen_symbol_name_append(c, b, s);
+    const bool is_bare = std::string_view(b->p + start, b->n - start) == bare;
+    b->n = start;
+    if (!is_bare)
+        return;
+    const char *address = "i64";
+    if (c->o->target == pp::PpWasm32)
+        address = "i32";
+    common::buffer_format_append(
+        b,
+        "\t.section\t.text.main,\"\",@\n\t.hidden\tmain\n\t.globl\tmain\n"
+        "\t.type\tmain,@function\nmain:\n"
+        "\t.functype\tmain (i32, %s) -> (i32)\n"
+        "\tcall\t__main_void\n\tend_function\n",
+        address);
+}
+
 VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
                                    const char **why)
 {
@@ -909,6 +935,8 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     common::vtext_char_append(b, ' ');
     wasm::signature_append(b, lowering.signature);
     common::vtext_char_append(b, '\n');
+    wasm::outside_names_append(
+        c, b, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s));
     if (!lowering.local_types.empty()) {
         common::vtext_string_append(b, "\t.local\t");
         for (uint32_t i = 0; i < lowering.local_types.size(); i++) {
@@ -932,6 +960,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         codegen_constructor_entry_append(c, b, s, false);
     if (attributes->destructor)
         codegen_constructor_entry_append(c, b, s, true);
+    main_wrapper_append(c, b, s);
     e->unit->function_total++;
     em_switch_values_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);

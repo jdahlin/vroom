@@ -124,6 +124,18 @@ CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
     return cc::builtin_node_new(c, cc::CcBuiltinWasm, rt, loc, args);
 }
 
+/* a builtin's node nothing after which is reached */
+CC_PRIVATE bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
+{
+    if (x->aux == cc::CcBuiltinWasm) {
+        const uint32_t row = c->lists[x->b + x->c - 1];
+        return frontend::wasm_builtins[static_cast<size_t>(
+                                           c->ipool[AST_NODE(row)->a])]
+                   .form == frontend::WasmBuiltinForm::Throw;
+    }
+    return x->aux == cc::CcBuiltinUnreachable || x->aux == cc::CcBuiltinTrap;
+}
+
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
    clang, reads of the tables the C runtime fills (frontend/c/cpu-supports.h) */
 bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out)

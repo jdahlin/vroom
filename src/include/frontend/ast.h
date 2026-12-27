@@ -91,6 +91,8 @@ struct Attrs { /* the attributes of one declaration */
     uint32_t x86_target; /* effective function target features are present */
     uint32_t aligned;    /* bytes; 0: none */
     uint32_t section, alias, asmname; /* string index + 1, 0: none */
+    /* WebAssembly: a function's import and export names; the same */
+    uint32_t import_module, import_name, export_name;
     uint32_t
         comdat; /* string index + 1: the COMDAT group's signature when not the symbol's own name (C++'s C5/D5), 0: none */
     uint32_t cleanup; /* sym */

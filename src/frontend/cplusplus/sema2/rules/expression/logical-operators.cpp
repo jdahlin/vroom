@@ -180,12 +180,13 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
         return *dependent;
     /* [impl.clang] -Wunused-value: a left operand that is a literal or
        names a variable or an enumerator (of the forms clang warns of, the
-       ones that are surely without effect) */
+       ones that are surely without effect; clang says nothing of a void
+       one, as libc++'s `decltype(f())()`) */
     Expression plain = *left;
     if (plain.kind() == ExpressionKind::LvalueToRvalue)
         plain = plain.operand();
     bool classes = left->type().as_class() || right->type().as_class();
-    if (!classes &&
+    if (!classes && !plain.type().is_void() &&
         (plain.kind() == ExpressionKind::Literal ||
          plain.kind() == ExpressionKind::Enumerator ||
          (plain.kind() == ExpressionKind::Name && !plain.type().is_volatile())))

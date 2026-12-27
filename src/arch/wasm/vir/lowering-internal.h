@@ -199,6 +199,9 @@ VPRIV void library_thread_local_push(Lowering *lowering, const char *name);
 VPRIV void thread_local_push(Lowering *lowering, uint32_t reference);
 VPRIV void declaration_add(Lowering *lowering, const char *directive,
                            const char *name, std::string_view rest);
+VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
+                                uint32_t reference);
+VPRIV void thread_global_declare(Lowering *lowering, const char *name);
 VPRIV void tag_declare(Lowering *lowering, const char *tag);
 VPRIV void library_call(Lowering *lowering, const char *name,
                         const char *parameters, char result);

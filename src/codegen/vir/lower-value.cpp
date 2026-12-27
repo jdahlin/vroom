@@ -2672,6 +2672,7 @@ VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
     std::array<gen::Value, 3> values{};
     std::array<uint8_t, 16> bytes{};
     uint32_t operands = 0;
+    uint32_t choices = 0;
 
     if (row.feature && !(c->o->wasm_features & row.feature))
         codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
@@ -2684,13 +2685,16 @@ VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
         const cc::AstQualifiedType type = N(arg[k])->ty;
         cc::Value constant;
 
-        if (row.form == frontend::WasmBuiltinForm::Shuffle && k >= 2) {
+        if (frontend::wasm_builtin_takes_constant(row, k)) {
             if (!cc::eval(c, arg[k], &constant) ||
-                constant.kind != cc::CcValueInteger)
+                constant.kind != cc::CcValueInteger ||
+                (row.form == frontend::WasmBuiltinForm::Throw &&
+                 static_cast<uint64_t>(constant.i) >=
+                     frontend::wasm_throw_instructions.size()))
                 codegen_fatal_report(
                     e, x->loc, "argument to '%s' must be a constant integer",
                     row.name);
-            bytes[k - 2] = static_cast<uint8_t>(constant.i & 31);
+            bytes[choices++] = static_cast<uint8_t>(constant.i & 31);
             continue;
         }
         CodegenValue v = virbuild_walk_value_emit(e, arg[k]);

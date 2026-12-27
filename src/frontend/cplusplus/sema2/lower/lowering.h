@@ -1017,6 +1017,7 @@ class Lowering
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;
+    std::string_view spelled(Optional<Name> name) const;
     void code_attributes(const SymbolAttributes &asked, Symbol made);
     void symbol_attributes(Declaration entity, Symbol made);
     /* [temp.explicit]/2: an explicit instantiation definition's

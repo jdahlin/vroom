@@ -1,0 +1,4 @@
+cxx_comma_void_operand.cpp:7:6: warning: left operand of comma operator has no effect [-Wunused-value]
+    7 |     (x, x++);
+      |      ^
+1 warning generated.

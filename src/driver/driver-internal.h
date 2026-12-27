@@ -141,6 +141,7 @@ struct Job {
     uint32_t wasm_features; /* wasm::Feature bits: -mcpu= and the -m switches */
     int wasm_threads;       /* -pthread: shared memory */
     int wasm_exceptions;    /* -fwasm-exceptions */
+    int ignore_exceptions;  /* -fignore-exceptions */
     int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int hosted, no_standard_includes, asm_mode, undefine_predefined,
         raw_assembler,

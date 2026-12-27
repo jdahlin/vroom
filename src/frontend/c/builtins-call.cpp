@@ -209,6 +209,9 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
              n = 0;
 
     c->syms[s].val = static_cast<uint32_t>(b - cc::builtin_table_get());
+    if (!strcmp(b->name, "__builtin_abort") ||
+        !strcmp(b->name, "__builtin_exit"))
+        c->syms[s].flags |= cc::AstSymbolFlagNoreturn;
     fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
     AST_NODE(fn)->a = s;
     n = cc::node_new(c, cc::AstNodeCall, rt, loc);

@@ -1,0 +1,4 @@
+builtin_abort_noreturn.c:4:70: warning: function declared 'noreturn' should not return [-Winvalid-noreturn]
+    4 | __attribute__((noreturn)) void returns(void) { __builtin_strlen(""); }
+      |                                                                      ^
+1 warning generated.

@@ -348,7 +348,8 @@ void webassembly()
     }
     write_text("w/include/c++/v1/vector", "#include_next <vector>\n#include <xlocale.h>\n");
     write_text("w/include/vector", "int vector_below;\n");
-    write_text("w/include/compat/xlocale.h", "int locale_below;\n");
+    write_text("w/include/compat/xlocale.h", "int locale_below;\n#include_next <xlocale.h>\n");
+    write_text("w/include/xlocale.h", "int plain_below;\n");
     write_text("w.cpp", "#include <vector>\n");
     write_text("w.s", "\t.functype\tin_w () -> ()\n\t.section\t.text.in_w,\"\",@\n"
                       "\t.globl\tin_w\n\t.type\tin_w,@function\nin_w:\n"
@@ -356,7 +357,7 @@ void webassembly()
     snprintf(option.data(), option.size(), "--sysroot=%s/w", directory);
     for (const char *target : {"--target=wasm32-unknown-emscripten", "--target=wasm64-unknown-emscripten"}) {
         CHECK(run({target, option.data(), "-c", "w.cpp", "-o", "x.o"}) == 0);
-        CHECK(contains("x.o", "vector_below") && contains("x.o", "locale_below"));
+        CHECK(contains("x.o", "vector_below") && contains("x.o", "locale_below") && contains("x.o", "plain_below"));
         CHECK(run({target, "-c", "w.s", "-o", "x.o"}) == 0);
         CHECK(contains("x.o", "asm") && contains("x.o", "in_w"));
     }

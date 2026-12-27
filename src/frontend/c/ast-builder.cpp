@@ -606,6 +606,25 @@ void ast_builder_symbol_section(cc::Unit *unit, uint32_t s, const char *name,
         ast_builder_attribute_string(c, name, length);
 }
 
+void ast_builder_symbol_wasm_names(cc::Unit *unit, uint32_t s,
+                                   std::string_view import_module,
+                                   std::string_view import_name,
+                                   std::string_view export_name)
+{
+    cc::Context *c = cc::context_of(unit);
+    Attrs *attributes = ast_builder_attributes(c, s);
+
+    if (import_module.data())
+        attributes->import_module = ast_builder_attribute_string(
+            c, import_module.data(), import_module.size());
+    if (import_name.data())
+        attributes->import_name = ast_builder_attribute_string(
+            c, import_name.data(), import_name.size());
+    if (export_name.data())
+        attributes->export_name = ast_builder_attribute_string(
+            c, export_name.data(), export_name.size());
+}
+
 void ast_builder_symbol_visibility(cc::Unit *unit, uint32_t s, const char *name,
                                    size_t length)
 {
