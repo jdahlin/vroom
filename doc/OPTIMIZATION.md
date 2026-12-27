@@ -186,6 +186,7 @@ last unmarked one changed the function.
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
 | `delete-loops-hoisted`, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
 | `hoist-loop-constants-again` | `-O1` | |
+| `unroll-left`, `simplify-left`* | `-O2`, not `-Os`, `-Oz` | full unrolling of the scalar loops of 9 to 16 rounds that the vectorizer did not take, up to 256 instructions |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `address-offsets-unrolled`* | `-O2` | the copies' `i + 1` as displacements |

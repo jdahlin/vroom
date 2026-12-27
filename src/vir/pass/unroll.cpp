@@ -23,6 +23,10 @@
  * On VIR the header's exit may be an edge block in front of the exit (the exit has parameters):
  * the exit is then the block behind it, and the loop's last copy passes its arguments.
  *
+ * With -fvectorize a scalar loop of more than eight rounds is left to the vectorizer, which runs
+ * later; `unroll-left`, behind it, unrolls those it did not take (Shootout/matrix: a row of ten
+ * times a column).
+ *
  * The copies go at the end of the entry block, rebuilt on the editing layer; what the loop
  * defined is its last copy's value after it; the loop's blocks are no longer reached.  After an
  * edit the function is made canonical and the search starts again from its end
@@ -46,6 +50,8 @@ namespace
 constexpr uint32_t UNROLL_TRIPS = 16;
 /* with the vectorizer, which runs later: a longer loop of scalars is its */
 constexpr uint32_t UNROLL_SCALAR_TRIPS_VECTORIZING = 8;
+/* instructions after unrolling, before they fold, of a loop that the vectorizer left */
+constexpr uint32_t UNROLL_LEFT_SIZE = 256;
 /* a local array of at most this many bytes, indexed by the counter, is unrolled whatever the
    vectorizer would do: its elements then have constant addresses, and promote-again makes them
    values */
@@ -80,6 +86,7 @@ struct LoopShape {
     uint32_t trips, size;
     bool tests_at_end; /* bottom_find's */
     bool vectorizing;  /* -fvectorize */
+    bool vectorized;   /* ... and the vectorizer has run (unroll-left) */
     bool has_vector;   /* the loop computes with vectors already */
     /* per block of the chain: the block its brif leaves the loop to (0: none, a br) */
     std::array<uint32_t, UNROLL_BLOCKS> side_exit;
@@ -725,6 +732,17 @@ bool indexes_small_slot(const vir::Function *f, const Loop *loop)
     return false;
 }
 
+/* whether a loop of these rounds is this row's to unroll, or the vectorizer's */
+bool trips_fit(const vir::Function *f, const Loop *loop)
+{
+    if (loop->vectorized)
+        return !loop->has_vector &&
+               loop->size * (loop->trips + 1) <= UNROLL_LEFT_SIZE;
+    return !loop->vectorizing || loop->has_vector ||
+           loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
+           indexes_small_slot(f, loop);
+}
+
 bool unroll_find(vir::Function *f, Loop *loop, uint32_t h)
 {
     const vir::Block *k = &f->blocks[h];
@@ -768,10 +786,7 @@ bool unroll_find(vir::Function *f, Loop *loop, uint32_t h)
         return (unroll_trips(f, loop, side == 0) ||
                 moving_trips(f, loop, f->insns[t].a, side == 0, 0) ||
                 float_trips(f, loop, f->insns[t].a, side == 0, 0)) &&
-               unroll_count(f, loop) &&
-               (!loop->vectorizing || loop->has_vector ||
-                loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
-                indexes_small_slot(f, loop)) &&
+               unroll_count(f, loop) && trips_fit(f, loop) &&
                loop->size * (loop->trips + 1) <= UNROLL_SIZE &&
                (!loop->side_exit_count || exit_uses(f, loop));
     }
@@ -826,10 +841,7 @@ bool bottom_find(vir::Function *f, Loop *loop, uint32_t h)
         return false;
     return (moving_trips(f, loop, f->insns[t].a, goes_back, 1) ||
             float_trips(f, loop, f->insns[t].a, goes_back, 1)) &&
-           unroll_count(f, loop) &&
-           (!loop->vectorizing || loop->has_vector ||
-            loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
-            indexes_small_slot(f, loop)) &&
+           unroll_count(f, loop) && trips_fit(f, loop) &&
            loop->size * loop->trips <= UNROLL_SIZE;
 }
 
@@ -1293,7 +1305,8 @@ bool batch_apply(vir::Function *f, Batch &batch, Loop *loop)
 namespace vir
 {
 
-bool unroll_run(vir::Function *f, vir::PassContext *ctx)
+static bool loops_unroll(vir::Function *f, vir::PassContext *ctx,
+                         bool vectorized)
 {
     vir::unrolling::Loop loop;
     bool changed = false;
@@ -1311,6 +1324,7 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx)
     if (!latch)
         return false;
     loop.vectorizing = !ctx->no_vectorize;
+    loop.vectorized = vectorized;
     /* inner loops come later in the order: a loop whose inner one is gone may then qualify */
     for (;;) {
         vir::unrolling::Batch batch;
@@ -1335,6 +1349,16 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx)
             return changed;
         changed = true;
     }
+}
+
+bool unroll_run(vir::Function *f, vir::PassContext *ctx)
+{
+    return loops_unroll(f, ctx, false);
+}
+
+bool unroll_left_run(vir::Function *f, vir::PassContext *ctx)
+{
+    return loops_unroll(f, ctx, true);
 }
 
 } // namespace vir
