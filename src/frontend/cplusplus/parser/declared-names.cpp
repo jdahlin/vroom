@@ -600,8 +600,7 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
     return result;
 }
 
-void DeclaredNames::define_class(ScopeIndex in, uint32_t name,
-                                 ScopeIndex region)
+void DeclaredNames::define_type(ScopeIndex in, uint32_t name, ScopeIndex region)
 {
     const Scope &s = scopes[in];
     size_t latest = latest_named(s, name);
