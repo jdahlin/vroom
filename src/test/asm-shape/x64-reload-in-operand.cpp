@@ -18,18 +18,11 @@ extern "C" void spilled(int *p, const int *n)
     int a = n[0], b = n[1], c = n[2], d = n[3], e = n[4], f = n[5], g = n[6],
         h = n[7];
     do {
-        step(p + a);
-        step(p + b);
-        step(p + c);
-        step(p + d);
-        step(p + e);
-        step(p + f);
+        *p += value(a) + value(b) + value(c) + value(d) + value(e) + value(f);
         if (g)
             step(p);
         if (value(1) < h)
             step(p + 1);
-        step(p + a + b);
-        step(p + c + d);
-        step(p + e + f);
+        *p += value(a) + value(b) + value(c) + value(d) + value(e) + value(f);
     } while (*p);
 }
