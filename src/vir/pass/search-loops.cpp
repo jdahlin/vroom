@@ -71,13 +71,16 @@ namespace
 
 constexpr uint32_t SEARCH_EDITS = 8;
 constexpr uint32_t SEARCH_ALIGNMENT = 32; /* bytes a round of V reads */
-constexpr uint32_t SEARCH_CHAIN = 3;      /* an address is at most ext, mul, ptradd */
+constexpr uint32_t SEARCH_CHAIN =
+    3; /* an address is at most ext, mul, ptradd */
 
 struct Search {
     uint32_t header, pre, work, latch;
     bool bounded;
-    vir::IntCondition more;  /* bounded: induction `more` n while the loop goes on */
-    vir::IntCondition match; /* the loop stops when load `match` key (operands as the icmp's) */
+    vir::IntCondition
+        more; /* bounded: induction `more` n while the loop goes on */
+    vir::IntCondition
+        match; /* the loop stops when load `match` key (operands as the icmp's) */
     uint32_t induction, bound, key, load, test, step; /* values */
     uint32_t width;       /* bytes of an element: 4, 2 or 1 */
     uint32_t chain_count; /* the address's instructions, in front of the load */
@@ -324,7 +327,8 @@ bool search_loop(const vir::Function *f, uint32_t h, Search *s)
     if (s->latch == h || s->latch == s->work || lb->predecessor_count != 1 ||
         lb->parameter_count || lb->insn_count != 2 || !lt ||
         f->insns[lt].op != vir::Op::Br || f->insns[lt].a != h ||
-        f->extra[f->insns[lt].c] != lb->first || !search_plain_block(f, s->latch))
+        f->extra[f->insns[lt].c] != lb->first ||
+        !search_plain_block(f, s->latch))
         return false;
     s->step = lb->first;
     if (!search_invariant(f, s, s->key) ||
@@ -364,13 +368,10 @@ struct Builder {
     uint32_t insn(vir::Op op, vir::Type type, uint16_t flags, uint32_t a,
                   uint32_t b, uint32_t c) const
     {
-        return ed.insert(vir::Insn{.op = op,
-                                   .type = type,
-                                   .flags = flags,
-                                   .a = a,
-                                   .b = b,
-                                   .c = c},
-                         at);
+        return ed.insert(
+            vir::Insn{
+                .op = op, .type = type, .flags = flags, .a = a, .b = b, .c = c},
+            at);
     }
     uint32_t constant(vir::Type type, uint64_t k) const
     {
@@ -379,8 +380,8 @@ struct Builder {
     }
     uint32_t compare(vir::IntCondition code, uint32_t a, uint32_t b) const
     {
-        return insn(vir::Op::Icmp, vir::Type::I32,
-                    static_cast<uint16_t>(code), a, b, 0);
+        return insn(vir::Op::Icmp, vir::Type::I32, static_cast<uint16_t>(code),
+                    a, b, 0);
     }
     /* br to block to with arguments x and, when it is not 0, y */
     void jump(uint32_t to, uint32_t x, uint32_t y) const
@@ -479,8 +480,10 @@ struct VectorTest {
 
             for (uint32_t loaded : {low_lanes, high_lanes}) {
                 uint32_t x = b.insn(vir::Op::Xor, lanes, 0, loaded, keys, 0);
-                uint32_t borrows = b.insn(vir::Op::Sub, lanes, 0, x, byte_ones, 0);
-                uint32_t inverse = b.insn(vir::Op::Xor, lanes, 0, x, all_ones, 0);
+                uint32_t borrows =
+                    b.insn(vir::Op::Sub, lanes, 0, x, byte_ones, 0);
+                uint32_t inverse =
+                    b.insn(vir::Op::Xor, lanes, 0, x, all_ones, 0);
                 uint32_t found =
                     b.insn(vir::Op::And, lanes, 0,
                            b.insn(vir::Op::And, lanes, 0, borrows, inverse, 0),
@@ -490,9 +493,9 @@ struct VectorTest {
                     found = b.insn(vir::Op::Or, lanes, 0, clean, found, 0);
                 clean = found;
             }
-            uint32_t zero_lanes =
-                b.insn(vir::Op::Vicmp, lanes,
-                       static_cast<uint16_t>(vir::IntCondition::Eq), clean, zeros, 0);
+            uint32_t zero_lanes = b.insn(
+                vir::Op::Vicmp, lanes,
+                static_cast<uint16_t>(vir::IntCondition::Eq), clean, zeros, 0);
 
             return b.compare(
                 vir::IntCondition::Ne,
@@ -504,10 +507,12 @@ struct VectorTest {
 
         if (key_first) {
             low_match = b.insn(vir::Op::Vicmp, lanes, code, keys, low_lanes, 0);
-            high_match = b.insn(vir::Op::Vicmp, lanes, code, keys, high_lanes, 0);
+            high_match =
+                b.insn(vir::Op::Vicmp, lanes, code, keys, high_lanes, 0);
         } else {
             low_match = b.insn(vir::Op::Vicmp, lanes, code, low_lanes, keys, 0);
-            high_match = b.insn(vir::Op::Vicmp, lanes, code, high_lanes, keys, 0);
+            high_match =
+                b.insn(vir::Op::Vicmp, lanes, code, high_lanes, keys, 0);
         }
         uint32_t any = b.insn(vir::Op::Or, lanes, 0, low_match, high_match, 0);
 
@@ -520,7 +525,6 @@ struct VectorTest {
                          b.constant(vir::Type::I32, 0));
     }
 };
-
 
 void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
 {
@@ -571,9 +575,9 @@ void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
                b.insn(vir::Op::P2i, vir::Type::I64, 0, address, 0, 0),
                b.constant(vir::Type::I64, SEARCH_ALIGNMENT - 1), 0);
 
-    b.branch(b.compare(vir::IntCondition::Eq, low,
-                       b.constant(vir::Type::I64, 0)),
-             enter_vector, peel_test);
+    b.branch(
+        b.compare(vir::IntCondition::Eq, low, b.constant(vir::Type::I64, 0)),
+        enter_vector, peel_test);
     ed.block_restart(peel_test);
     b.again(s->load, &renaming);
     uint32_t stop = b.again(s->load + 1, &renaming);
@@ -672,11 +676,13 @@ constexpr uint32_t ROUND_BLOCKS = 24, ROUND_VALUES = 48, ROUND_ELEMENTS = 8;
 
 struct Rounds {
     uint32_t header, pre;
-    uint32_t pointer, count;   /* h's parameters */
-    uint32_t pointer_position; /* which of h's parameters the pointer is: 0 or 1 */
-    uint32_t key, key_load;    /* the key: a value from outside, or a load of a slot */
+    uint32_t pointer, count; /* h's parameters */
+    uint32_t
+        pointer_position; /* which of h's parameters the pointer is: 0 or 1 */
+    uint32_t key,
+        key_load; /* the key: a value from outside, or a load of a slot */
     bool key_slot;
-    uint32_t load;             /* a load of an element */
+    uint32_t load;            /* a load of an element */
     uint32_t width, elements; /* W, K */
 };
 
@@ -726,7 +732,9 @@ bool round_instruction(const vir::Function *f, Rounds *r, RoundValues *known,
     switch (in->op) {
     case vir::Op::Ptradd:
         return in->a == r->pointer && search_constant(f, in->b, &k) &&
-               k < 4096 && known->add(v, RoundValue::Address, static_cast<uint32_t>(k), false);
+               k < 4096 &&
+               known->add(v, RoundValue::Address, static_cast<uint32_t>(k),
+                          false);
     case vir::Op::Sub:
         return in->a == r->count && search_constant(f, in->b, &k) && k == 1 &&
                known->add(v, RoundValue::CountLess, 0, false);
@@ -978,8 +986,8 @@ void rounds_apply(vir::Editor &ed, vir::Function *f, const Rounds *r)
     /* elements that lie in lanes */
     ed.block_restart(aligned);
     uint32_t address = b.insn(vir::Op::P2i, i64, 0, pointer, 0, 0);
-    uint32_t odd = b.insn(vir::Op::And, i64, 0, address,
-                          b.constant(i64, r->width - 1), 0);
+    uint32_t odd =
+        b.insn(vir::Op::And, i64, 0, address, b.constant(i64, r->width - 1), 0);
 
     b.branch(b.compare(vir::IntCondition::Eq, odd, b.constant(i64, 0)), prepare,
              as_it_was);
@@ -990,7 +998,8 @@ void rounds_apply(vir::Editor &ed, vir::Function *f, const Rounds *r)
     if (r->key_slot)
         key = ed.insert(f->insns[r->key_load], r->key_load);
     test.prepare(b, r->width, key);
-    uint32_t total = b.insn(vir::Op::Mul, i64, 0, count, b.constant(i64, bytes), 0);
+    uint32_t total =
+        b.insn(vir::Op::Mul, i64, 0, count, b.constant(i64, bytes), 0);
     uint32_t back = b.insn(vir::Op::And, i64, 0, address,
                            b.constant(i64, SEARCH_ALIGNMENT - 1), 0);
 
@@ -1000,7 +1009,8 @@ void rounds_apply(vir::Editor &ed, vir::Function *f, const Rounds *r)
     ed.block_restart(round);
     uint32_t d = b.insn(vir::Op::Bparam, i64, 0, 0, 0, 0);
 
-    b.branch(b.compare(vir::IntCondition::Slt, d, total), round_body, round_out);
+    b.branch(b.compare(vir::IntCondition::Slt, d, total), round_body,
+             round_out);
     ed.block_restart(round_body);
     uint32_t chunk = b.insn(vir::Op::Ptradd, vir::Type::Ptr, 0, pointer, d, 0);
 
@@ -1008,8 +1018,10 @@ void rounds_apply(vir::Editor &ed, vir::Function *f, const Rounds *r)
                         vir::IntCondition::Eq, false),
              round_out, round_step);
     ed.block_restart(round_step);
-    b.jump(round, b.insn(vir::Op::Add, i64, 0, d, b.constant(i64, SEARCH_ALIGNMENT), 0),
-           0);
+    b.jump(
+        round,
+        b.insn(vir::Op::Add, i64, 0, d, b.constant(i64, SEARCH_ALIGNMENT), 0),
+        0);
 
     /* the rounds in front of the chunk */
     ed.block_restart(round_out);
@@ -1020,10 +1032,11 @@ void rounds_apply(vir::Editor &ed, vir::Function *f, const Rounds *r)
                   b.constant(i64, 0), done);
     done = b.insn(vir::Op::Select, i64, 0,
                   b.compare(vir::IntCondition::Sgt, done, count), count, done);
-    to_header(b.insn(vir::Op::Ptradd, vir::Type::Ptr, 0, pointer,
-                     b.insn(vir::Op::Mul, i64, 0, done, b.constant(i64, bytes), 0),
-                     0),
-              b.insn(vir::Op::Sub, i64, 0, count, done, 0));
+    to_header(
+        b.insn(vir::Op::Ptradd, vir::Type::Ptr, 0, pointer,
+               b.insn(vir::Op::Mul, i64, 0, done, b.constant(i64, bytes), 0),
+               0),
+        b.insn(vir::Op::Sub, i64, 0, count, done, 0));
 }
 
 } // namespace

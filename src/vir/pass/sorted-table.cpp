@@ -66,12 +66,12 @@ constexpr uint64_t TABLE_LEAST = 8, TABLE_MOST = 1024;
 
 struct Table {
     uint32_t header, pre, body, latch;
-    uint32_t index;            /* h's parameter */
-    uint32_t symbol;           /* the symaddr */
-    uint32_t load, test;       /* the element's load and its icmp */
-    uint32_t width;            /* bytes of an element */
-    uint64_t first, count;     /* k and n = N - k */
-    bool goes_on_if_true;      /* the icmp's brif goes to the latch on true */
+    uint32_t index;        /* h's parameter */
+    uint32_t symbol;       /* the symaddr */
+    uint32_t load, test;   /* the element's load and its icmp */
+    uint32_t width;        /* bytes of an element */
+    uint64_t first, count; /* k and n = N - k */
+    bool goes_on_if_true;  /* the icmp's brif goes to the latch on true */
 };
 
 bool table_constant(const vir::Function *f, uint32_t v, uint64_t *k)
@@ -342,7 +342,8 @@ void table_apply(vir::Editor &ed, vir::Function *f, const Table *t)
     auto insn = [&](vir::Op op, vir::Type type, uint32_t a, uint32_t b,
                     uint32_t c) {
         return ed.insert(
-            vir::Insn{.op = op, .type = type, .flags = 0, .a = a, .b = b, .c = c},
+            vir::Insn{
+                .op = op, .type = type, .flags = 0, .a = a, .b = b, .c = c},
             t->load);
     };
     auto constant = [&](uint64_t k) {

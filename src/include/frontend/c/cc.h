@@ -562,7 +562,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
       1) /* VIR: an invariant address addition of a loop is made before it */   \
     X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
       1) /* VIR: a pointer that was accessed is not null */                     \
-    X(sorted_tables, "sorted-tables", 2) /* VIR: a loop over a sorted constant table is a binary search */ \
+    X(sorted_tables, "sorted-tables",                                           \
+      2) /* VIR: a loop over a sorted constant table is a binary search */      \
     X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */

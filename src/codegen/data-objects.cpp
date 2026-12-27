@@ -616,14 +616,16 @@ VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
     if (element_size < 8)
         mask = (1ull << (8 * element_size)) - 1;
     if (y.raw && !y.body) {
-        uint64_t start = first * element_size, end = start + count * element_size;
+        uint64_t start = first * element_size,
+                 end = start + count * element_size;
 
         if (end > y.raw->size)
             return false;
         for (uint32_t i = 0; i < y.raw->relocation_count; i++) {
             const cc::RawRelocation &r = y.raw->relocations[i];
 
-            if (r.offset < end && start < static_cast<uint64_t>(r.offset) + r.size)
+            if (r.offset < end &&
+                start < static_cast<uint64_t>(r.offset) + r.size)
                 return false;
         }
         for (uint64_t k = 0; k < count; k++) {
@@ -658,8 +660,8 @@ VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
             !cc::eval(c, v[3 * i + 2], &value) ||
             value.kind != cc::CcValueInteger)
             return false;
-        for (uint64_t k = std::max(low, first);
-             k <= high && k < first + count; k++)
+        for (uint64_t k = std::max(low, first); k <= high && k < first + count;
+             k++)
             out[k - first] = static_cast<uint64_t>(value.i) & mask;
     }
     return true;

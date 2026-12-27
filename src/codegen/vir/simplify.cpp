@@ -249,7 +249,8 @@ static bool virbuild_host_function_replaceable(const void *host,
 static bool virbuild_host_constant_integers(const void *host,
                                             uint32_t reference, uint64_t first,
                                             uint64_t count,
-                                            uint64_t element_size, uint64_t *out)
+                                            uint64_t element_size,
+                                            uint64_t *out)
 {
     auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
 
