@@ -1,3 +1,7 @@
+# What takes longer than a pull request can wait for, at three in the morning in Stockholm:
+#   asm-random   random programs, below
+#   packages     real projects through vcpkg (packages/tests.cmake), built by v++ and tested, a job each
+#
 # Random programs with new seeds every night (doc/PLAN-invariants.md IV4): vtest's asm-random suite, inline asm
 # constraint shapes that check themselves, native on x86-64 and on arm64, each level with VIR's verifier
 # after every pass (the allocation check is on in every compile).  A pull request runs 48 fixed programs per level.
@@ -9,7 +13,9 @@
 name: nightly
 on:
   schedule:
-    - cron: '17 2 * * *'
+    # (seven past: GitHub delays, and sometimes drops, what is due on the hour)
+    - cron: '7 3 * * *'
+      timezone: Europe/Stockholm
   workflow_dispatch:
     inputs:
       seed:
@@ -90,4 +96,118 @@ jobs:
         with:
           name: nightly-logs-${{ matrix.arch }}
           path: build/linux/ci-logs/
+          if-no-files-found: ignore
+
+  # vcc and its test list, once per architecture for the packages jobs
+  packages-build:
+    name: packages build ${{ matrix.arch }}
+    needs: image
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh
+      # (configuring lists the packages tests when it finds a vcpkg program; the jobs below fetch vcpkg itself)
+      - run: |
+          mkdir -p work/vcpkg
+          printf '#!/bin/sh\nexit 1\n' > work/vcpkg/vcpkg
+          chmod +x work/vcpkg/vcpkg
+          cd src && cmake --preset vcc && cmake --build --preset vcc
+          ../build/linux/src/vtest --tests --preset packages -N
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-build-${{ matrix.arch }}
+          path: build/linux/src
+          retention-days: 1
+
+  # One job per large project, so that a failure names it and stops no other; `libraries` is everything else in
+  # packages/tests.cmake, also what is added there later.  Not here: chromium, 4.3 hours on six processors, which
+  # is more than a job's six hours on these runners' four.  By hand: vtest --tests --preset packages -R NAME
+  packages:
+    name: ${{ matrix.project }} ${{ matrix.arch }}
+    needs: [image, packages-build]
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        project: [v8, skia, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libraries]
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      # (PostgreSQL's servers and WebKit's processes share memory; Docker gives 64 MB)
+      options: --shm-size=2g
+    timeout-minutes: 350
+    env:
+      PROJECT: ${{ matrix.project }}
+      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|chromium)[.]
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh
+      - name: what the ports take from the system
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex gettext \
+            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev nasm perl pkg-config python3-venv \
+            tzdata unzip zip
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-build-${{ matrix.arch }}
+          path: build/linux/src
+      - name: vcpkg at the registry commit packages/vcpkg.json pins
+        run: |
+          git config --global --add safe.directory '*'
+          chmod +x build/linux/src/*
+          commit=$(sed -n 's/.*"builtin-baseline": "\(.*\)".*/\1/p' packages/vcpkg.json)
+          git init -q work/vcpkg
+          git -C work/vcpkg fetch -q --depth 1 https://github.com/microsoft/vcpkg "$commit"
+          git -C work/vcpkg checkout -q FETCH_HEAD
+          work/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          # (initdb refuses to run as root)
+          useradd --create-home builder
+          chown -R builder .
+          df -h .
+      - name: build and test
+        shell: bash
+        run: |
+          [ "$(uname -m)" = x86_64 ] || export VCPKG_FORCE_SYSTEM_BINARIES=1
+          if [ "$PROJECT" = libraries ]; then
+            select=(-E "$LARGE")
+          else
+            select=(-R "^packages[.]${PROJECT}[.]")
+          fi
+          runuser -u builder -- env HOME=/home/builder VCPKG_MAX_CONCURRENCY="$(nproc)" \
+            build/linux/src/vtest --tests --preset packages "${select[@]}"
+      - if: always()
+        run: |
+          df -h .
+          du -sh build/linux/vcpkg/buildtrees/* | sort -h | tail -n 20 || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: packages-logs-${{ matrix.project }}-${{ matrix.arch }}
+          path: |
+            build/linux/src/vtest-tests-out/
+            build/linux/vcpkg/buildtrees/*/*.log
+            build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/regression.diffs
           if-no-files-found: ignore
