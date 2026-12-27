@@ -54,7 +54,10 @@ Substitution::substituted_argument(TemplateArgument written,
             auto found = argument(*position);
             if (!found)
                 return Result(written);
-            if (found->kind != TemplateArgumentKind::Template)
+            /* ([temp.alias]/2: an alias's parameter may stand for T::template X
+               of a T not known yet) */
+            if (found->kind != TemplateArgumentKind::Template &&
+                found->kind != TemplateArgumentKind::DependentTemplate)
                 return Result();
             TemplateArgument alone = *found;
             alone.expansion = false;

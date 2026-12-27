@@ -10,6 +10,7 @@
 #include "random.h"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1211,6 +1212,127 @@ struct Writer {
             values->add(type, carried);
     }
 
+    /* value is one of those the runs are compared by, whatever becomes of it */
+    void result_store(int value, size_t size)
+    {
+        fprintf(out, "  v%d:ptr = ptradd v0, %zu:i64\n  store.%zu v%d, v%d\n",
+                next_value, 512 + 8 * random.below(16), size, next_value,
+                value);
+        next_value++;
+    }
+    /* a loop to the first element that compares some way with a key, by an index or a pointer; one without a bound
+       finds the key, which is stored in front of it */
+    void search_loop(Values *values)
+    {
+        constexpr std::array<const char *, 6> misses = {"ne",  "ne",  "eq",
+                                                        "slt", "ugt", "sge"};
+        const size_t width = size_t{1} << random.below(3);
+        const size_t offset = width * random.below(16 / width + 1);
+        const bool pointer = chance(30), bounded = chance(75);
+        const size_t counter = random.below(2);
+        const char *type = types[counter].name, *sign = "u", *miss = "ne";
+        const char *stay = "ult";
+        Operand base = base_any();
+        if (!bounded) /* (the vectors read past the key: not to a slot's end) */
+            base = value_named(static_cast<int>(random.below(2)));
+        size_t bytes =
+            112; /* (rounds of 32 behind the first aligned element) */
+        if (base[0] == 'v')
+            bytes = 256;
+        const size_t most = bytes / width;
+        if (width == 4 && bounded)
+            miss = misses[random.below(misses.size())];
+        if (pointer)
+            type = "ptr";
+        if (pointer && chance(50))
+            stay = "ne";
+        /* (with no bound the index is a signed one that cannot wrap) */
+        if (!pointer && (!bounded || chance(50))) {
+            stay = "slt";
+            sign = "s";
+        }
+        const int head = block_make(), work = block_make(),
+                  latch = block_make(), after = block_make();
+        const int start = next_value++;
+        fprintf(out, "  v%d:ptr = ptradd %s, %zu:i64\n", start, base.data(),
+                offset);
+        const int key = compute("i:and %i, 255", *values);
+        if (!bounded || chance(80)) {
+            fprintf(out,
+                    "  v%d:ptr = ptradd v%d, %zu:i64\n  store.%zu v%d, v%d\n",
+                    next_value, start, width * random.below(most), width,
+                    next_value, key);
+            next_value++;
+        }
+        Operand bound = {};
+        snprintf(bound.data(), bound.size(), "%zu:%s", most, type);
+        if (pointer) {
+            bound = value_named(next_value);
+            fprintf(out, "  v%d:ptr = ptradd v%d, %zu:i64\n", next_value++,
+                    start, width * most);
+        } else if (chance(50)) { /* (one that is no constant) */
+            const Operand any = operand(counter, *values);
+            fprintf(out, "  v%d:%s = and %s, %zu:%s\n", next_value, type,
+                    any.data(), std::bit_floor(most) - 1, type);
+            bound = value_named(next_value++);
+        }
+        const int i = next_value++;
+        if (pointer)
+            fprintf(out, "  br b%d(v%d)\nb%d(v%d:ptr):\n", head, start, head,
+                    i);
+        else
+            fprintf(out, "  br b%d(0:%s)\nb%d(v%d:%s):\n", head, type, head, i,
+                    type);
+        if (bounded) {
+            fprintf(out,
+                    "  v%d:i32 = icmp.%s v%d, %s\n  brif v%d, b%d, b%d\nb%d:\n",
+                    next_value, stay, i, bound.data(), next_value, work, after,
+                    work);
+            next_value++;
+        }
+        int at = i;
+        if (!pointer) {
+            int index = i;
+            if (counter == I32) {
+                index = next_value++;
+                fprintf(out, "  v%d:i64 = ext.4%s v%d\n", index, sign, i);
+            }
+            if (width > 1) {
+                fprintf(out, "  v%d:i64 = mul v%d, %zu:i64\n", next_value,
+                        index, width);
+                index = next_value++;
+            }
+            at = next_value++;
+            fprintf(out, "  v%d:ptr = ptradd v%d, v%d\n", at, start, index);
+        }
+        const int element = next_value++, test = next_value++,
+                  next = next_value++;
+        fprintf(out,
+                "  v%d:i32 = load.%zuu v%d\n  v%d:i32 = icmp.%s v%d, v%d\n"
+                "  brif v%d, b%d, b%d\nb%d:\n",
+                element, width, at, test, miss, element, key, test, latch,
+                after, latch);
+        if (pointer)
+            fprintf(out, "  v%d:ptr = ptradd v%d, %zu:i64\n", next, i, width);
+        else
+            fprintf(out, "  v%d:%s = add v%d, 1:%s nsw\n", next, type, i, type);
+        fprintf(out, "  br b%d(v%d)\nb%d:\n", head, next, after);
+        if (!pointer) {
+            values->add(counter, i);
+            result_store(i, types[counter].size);
+            return;
+        }
+        /* (how far it went: an address is no result) */
+        fprintf(out,
+                "  v%d:i64 = p2i v%d\n  v%d:i64 = p2i v%d\n"
+                "  v%d:i64 = sub v%d, v%d\n",
+                next_value, i, next_value + 1, start, next_value + 2,
+                next_value, next_value + 1);
+        next_value += 3;
+        values->add(I64, next_value - 1);
+        result_store(next_value - 1, 8);
+    }
+
     void statements(int depth, size_t count, Values *values)
     {
         for (size_t k = 0; k < count && budget > 0; k++) {
@@ -1239,6 +1361,8 @@ struct Writer {
             } else if (what < 96 && depth < 3) {
                 if (!depth && chance(12))
                     wrapping_loop(values);
+                else if (chance(25))
+                    search_loop(values);
                 else
                     array_loop(values);
             } else if (floats && depth < 3) {

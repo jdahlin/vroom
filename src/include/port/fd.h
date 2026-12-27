@@ -16,6 +16,7 @@
  *   path_access, path_remove, path_rename (replaces), path_make_directory,
  *   path_real, path_current_directory, path_change_directory, path_is_separator
  *   Dir, CURRENT_DIR, dir_open, dir_close   a directory that paths are taken from
+ *   dir_absolute_path                   its path
  *   DirScan, dir_scan_open, dir_scan_next, dir_scan_close   the entry names of a directory
  *   file_temporary, file_temporary_close   a scratch file, with a path other opens can use
  *   NULL_DEVICE                         the path that discards writes and reads nothing

@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=its assembler names lack Mach-O's underscore
 /* cxx-run-flags: -std=c++20 */
 // [class.dtor]/12, [abi:vague-vtable]: deleting an object, or defining a virtual function that is not the key function,
 // makes no object: the destructor of a member whose class points to an incomplete one is not instantiated

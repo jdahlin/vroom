@@ -1837,14 +1837,5 @@ inline constexpr auto predef_order_darwin = std::to_array<const char *>({
 	"__STDC_EMBED_FOUND__",
 	"__STDC_EMBED_EMPTY__",
 });
-/* darwin's system include and framework directories */
-inline constexpr auto sysdirs_darwin = std::to_array<const char *>({
-	"/opt/homebrew/Cellar/llvm/23.1.6/lib/clang/23/include",
-	"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include",
-});
-inline constexpr auto fwdirs_darwin = std::to_array<const char *>({
-	"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks",
-	"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/SubFrameworks",
-});
 
 } // namespace driver

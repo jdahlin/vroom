@@ -1,4 +1,3 @@
-//% xfail when=os:darwin bug=T-darwin-vtest
 /* [bit.cast]/2 in constant evaluation: classes (members only), arrays,
    128-bit integers and long double (x87 80-bit or binary128) byte by byte,
    little-endian (llvm-libc's UInt<128> <-> __uint128_t and

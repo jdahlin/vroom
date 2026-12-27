@@ -51,7 +51,7 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 |---|---|---|---|
 | x86-64 Linux | yes | yes, against glibc and the system's C++ library | CI, and this review |
 | arm64 Linux | yes | no (`vlink` links it; the driver has no step) | CI |
-| arm64 macOS | yes; C++ without exceptions | no | CI: C programs only |
+| arm64 macOS | yes | yes, programs, dylibs and bundles against the SDK | CI: C, C++ and Rust programs, and `v++` building itself |
 | x86-64 Windows, MSVC | yes (R24-167 lists what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
 | x86-64 Windows, MinGW | C; no C++ | yes | by hand only |
 
@@ -67,7 +67,7 @@ What the first analysis did and this one does not is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md).
 
 **Missing:** importing a module or header unit and code for a module unit,
-contracts, reflection, C++ exceptions on macOS, and all C++ code for MinGW (only
+contracts, reflection, and all C++ code for MinGW (only
 `-fsyntax-only` works there).
 
 **Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are
@@ -122,7 +122,7 @@ confirmed.  First the ones that give a wrong result without a message:
 2. An object with 65,280 sections or more is wrong (R24-46).
 3. C++: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-4. C++ has no code for MinGW and gaps on Windows (R24-167), and no exceptions on macOS (R24-173); `v++` refuses these.
+4. C++ has no code for MinGW and gaps on Windows (R24-167); `v++` refuses these.
 
 Then valid programs that are refused, slow paths, and dead code.
 

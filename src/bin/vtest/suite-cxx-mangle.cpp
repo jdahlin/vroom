@@ -5,6 +5,7 @@
 // first line `TARGET FLAGS` (`@SUITE@` is the CodeGenCXX directory), then the sorted symbols.  A file
 // that stops passing is an error; a file that starts passing is added by writing its .expect.
 #include "check.h"
+#include "collect.h"
 #include "collector.h"
 #include "port/tree.h"
 #include <array>
@@ -112,6 +113,13 @@ char *judge_clang_mangle(void *, const Instance &instance)
             args.push_back(w);
         }
     }
+#ifdef __APPLE__
+    /* (the targets are Linux's, whose compiler headers a Mac has in clang's directory only) */
+    if (char *resource = clang_resource_find()) {
+        args.push_back(text_dup("-isystem"));
+        args.push_back(resource);
+    }
+#endif
     for (const char *f : std::array<const char *, 3>{"-O0", "-w", "-c"})
         args.push_back(text_dup(f));
     args.push_back(text_format("%s/%s", clang_mangle.sources, name));

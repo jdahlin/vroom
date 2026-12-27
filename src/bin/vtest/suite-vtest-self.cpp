@@ -2,7 +2,7 @@
  * The vtest-self suite: vtest itself (compile, vlink, run in one process each) on src/test/vtest, the old
  * src/scripts/vtest-test.py.  The first line of each case is a "vtest: STATUS CODE" comment, vtest's result for
  * it: exit through exit(), a signal, a timeout, a compile error.  Every case is built by one `vtest build`
- * and run by one `vtest run`, both children of this process (/proc/self/exe); x86-64 Linux hosts only.
+ * and run by one `vtest run`, both children of this process (its own file); x86-64 Linux hosts only.
  */
 #include "check.h"
 #include "collector.h"
@@ -71,7 +71,7 @@ char *judge(void *, const Instance &instance)
 {
     const Context *c = &instance.get(workspace);
     const Host &h = *c->host;
-    char *self = realpath("/proc/self/exe", nullptr);
+    char *self = own_executable();
     if (!self)
         return text_dup("cannot find the vtest executable");
     char *dir = text_format("%s/src/test/vtest", h.source_root);

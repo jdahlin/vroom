@@ -141,9 +141,14 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
                 codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
         cs_action[k] = codegen_eh_action_record(e, &e->eh_lsda, &chain);
     }
-    common::vtext_string_append(
-        b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
-    codegen_lsda_header_append(b, &e->eh_lsda, s);
+    bool darwin = CODEGEN_IS_DARWIN(c);
+    if (darwin)
+        common::vtext_string_append(
+            b, "\t.section\t\"__TEXT,__gcc_except_tab\",\"a\",@progbits\n");
+    else
+        common::vtext_string_append(
+            b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
+    codegen_lsda_header_append(b, &e->eh_lsda, s, darwin);
     /* every address of the function is in the table: C++'s personality
        routine terminates at a call in none.  Between the sites listed, one
        without a pad (a call that unwinds through, which is given no site) */
@@ -196,7 +201,10 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
     }
     gap(0);
     codegen_lsda_tables_append(b, c, &e->eh_lsda, s);
-    common::vtext_string_append(b, "\t.popsection\n");
+    if (darwin)
+        common::vtext_string_append(b, "\t.text\n");
+    else
+        common::vtext_string_append(b, "\t.popsection\n");
     free(seen), free(cs_action), free(landing_pads);
 }
 } // namespace codegen
