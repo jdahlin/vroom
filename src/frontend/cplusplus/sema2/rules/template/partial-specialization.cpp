@@ -494,12 +494,13 @@ static Checked parameters_deducible(
 }
 
 /* [basic.def.odr]/1: one definition of each partial specialization
-   (its template-id the same: its parameters are named by position) */
+   (its template-id the same: its parameters are named by position); one
+   that does not define it declares the earlier one again */
 static Analysed<Optional<Template>>
 earlier_partial(Context &context, SimpleTemplateId id, Template of,
                 Type specialized,
                 const ScratchFrame<TemplateParameter> &parameters,
-                const TemplateConstraints &constraints)
+                const TemplateConstraints &constraints, bool defines)
 {
     for (Optional<Template> earlier = of.first_partial(); earlier;
          earlier = earlier->next_partial())
@@ -517,7 +518,8 @@ earlier_partial(Context &context, SimpleTemplateId id, Template of,
                name each a parameter of no type yet) */
             if (!same_placeholders(context, *earlier, parameters.span()))
                 continue;
-            if (!earlier->pattern() || !earlier->pattern()->as_class())
+            if (!defines || !earlier->pattern() ||
+                !earlier->pattern()->as_class())
                 return earlier;
             Failed failed = context.ill_formed(
                 id, "basic.def.odr", "redefinition of '{}'", specialized);
@@ -533,7 +535,7 @@ earlier_partial(Context &context, SimpleTemplateId id, Template of,
 Analysed<Template> SpecializationRules::partial_specialization(
     Template of, SimpleTemplateId id,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints)
+    const TemplateConstraints &constraints, bool defines)
 {
     SyntaxElement name_written = id.template_id().name();
     const char *kind = "class";
@@ -607,8 +609,8 @@ Analysed<Template> SpecializationRules::partial_specialization(
                                                parameters, kind);
         !deduced)
         return deduced.failure();
-    auto earlier =
-        earlier_partial(context, id, of, specialized, parameters, constraints);
+    auto earlier = earlier_partial(context, id, of, specialized, parameters,
+                                   constraints, defines);
     if (!earlier)
         return earlier.failure();
     if (*earlier)

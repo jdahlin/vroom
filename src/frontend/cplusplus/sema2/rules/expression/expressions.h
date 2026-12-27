@@ -345,6 +345,12 @@ class ExpressionRules
             !of_current_instantiation(all[0].type()))
             dependent = dependent ||
                         (operands.type().is_instantiation_dependent() || ...);
+        /* [temp.dep.type]/9.4: "a nested class or enumeration that is a
+           dependent member of the current instantiation" is a dependent
+           type: an assignment to an object of one is the specialization's */
+        if (form == DependentForm::Assignment)
+            if (auto enumeration = all[0].type().as_enumeration())
+                dependent = dependent || Declaration(*enumeration).is_pattern();
         if (!dependent)
             return none_value;
         return made_dependent(

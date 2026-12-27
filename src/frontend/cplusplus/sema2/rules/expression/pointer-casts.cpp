@@ -503,8 +503,17 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
            temporary of an incomplete class) */
         if (binds_rvalue && !referred.as_array() &&
             !(referred.as_class() && !referred.is_complete()) &&
-            direct_binds(at, to, operand))
-            return direct_bound(at, to, operand);
+            direct_binds(at, to, operand)) {
+            /* ([expr.static.cast]/1: "If T is an lvalue reference type or an
+               rvalue reference to function type, the result is an lvalue":
+               the temporary's glvalue as one) */
+            auto bound = direct_bound(at, to, operand);
+            if (!bound || !to.is_lvalue() ||
+                bound->category() == ValueCategory::Lvalue)
+                return bound;
+            return glvalue_cast(at, to, *bound, ConversionKind::Identity,
+                                kinds);
+        }
         if (kinds == WrittenCast::Static)
             return no_reference_cast(at, kinds, operand, to);
     }

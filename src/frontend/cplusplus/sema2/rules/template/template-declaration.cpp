@@ -2316,7 +2316,7 @@ void TemplateDeclarationRules::declare_partial(
 {
     if (auto declared =
             SpecializationRules(rules, place)
-                .partial_specialization(of, id, parameters, constraints))
+                .partial_specialization(of, id, parameters, constraints, false))
         ClassRules(rules, place).note_displacement(id, *declared);
 }
 

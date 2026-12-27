@@ -578,6 +578,9 @@ by its effect, whoever found it and however sure it is.
   implemented yet") is fixed by 5c4f7abf33 (`src/test/cxx/run/enumeration-operator-declared-after-template.cpp`); the Stockfish
   sources were not rechecked since.  The Stockfish port still uses `-stdlib=libc++` (`packages/ports/stockfish/portfile.cmake`).
   *Validate:* remove the flag from packages/ports/stockfish/portfile.cmake and `vtest --tests -R packages.stockfish`.
+- [ ] **T-vlink-strip-all vlink's `-s` keeps the globals' `.symtab`.**  `-s`/`--strip-all` (b2 links its own
+  engine with it, `packages/ports/boost-tests`) drops the debug sections and the local symbols; lld drops
+  `.symtab` and `.strtab` whole.  *Validate:* a `vlink-opts` case, the loaded image and the section list as lld's.
 - [ ] **T-vtest-review Follow-ups from CodeRabbit on #1395 (vtest on macOS).**
   (1) `--failed` keeps earlier failures only when it selects them: a filtered
   run without it drops the others from `build/vtest-failed` (collect.cpp

@@ -327,7 +327,7 @@ Checked SpecializationRules::explicit_class_specialization(
         EnteredScope head(context, context.template_parameter_scope(none));
         if (written)
             return partial_class_specialization(*written, id, none, {}, among);
-        auto declared = partial_specialization(*of, id, none, {});
+        auto declared = partial_specialization(*of, id, none, {}, false);
         if (!declared)
             return declared.failure();
         return done;

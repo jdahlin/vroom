@@ -77,6 +77,24 @@ bool only_type_stands(Parser &p, unsigned ahead, unsigned after)
     }
     if (p.at_identifier(after))
         return true;
+    /* (the first parameter of a pointer to function's declarator,
+       void (*)(N::type) or void (*p)(N::type) of a p declared nowhere:
+       `(*)` and `(*p)` are no operands to call) */
+    if (first.index() >= 5 &&
+        is_operator(p.tokens[first - 1],
+                    PreprocessingOpOrPunc::LeftParenthesis) &&
+        is_operator(p.tokens[first - 2],
+                    PreprocessingOpOrPunc::RightParenthesis)) {
+        TokenIndex star = first - 3;
+        if (p.tokens[star].kind == TokenKind::Identifier &&
+            p.names.lookup_unqualified(p.tokens.identifier(star)) ==
+                NameKind::NotDeclared)
+            star = first - 4;
+        if (is_operator(p.tokens[star], PreprocessingOpOrPunc::Star) &&
+            is_operator(p.tokens[star - 1],
+                        PreprocessingOpOrPunc::LeftParenthesis))
+            return true;
+    }
     unsigned end = after;
     while (p.at(PreprocessingOpOrPunc::Star, end) ||
            p.at(PreprocessingOpOrPunc::Ampersand, end) ||
@@ -350,7 +368,8 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                no type without typename.  M<A, I>::initialize(x); is a call,
                not a declaration */
             if (class_name && class_known &&
-                p.names.has_dependent_base(scope)) {
+                (p.names.has_dependent_base(scope) ||
+                 p.names.derives_from_dependent(scope))) {
                 /* outside a template nothing is dependent, and a name where
                    only a type can stand (S::iterator it;, S::iterator *>,
                    const S::value_type) is one: the argument's base member,

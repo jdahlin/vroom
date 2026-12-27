@@ -54,7 +54,9 @@ Substitution::substituted_argument(TemplateArgument written,
             auto found = argument(*position);
             if (!found)
                 return Result(written);
-            if (found->kind != TemplateArgumentKind::Template)
+            /* ([temp.dep]: or T::template X of a T that is dependent still) */
+            if (found->kind != TemplateArgumentKind::Template &&
+                found->kind != TemplateArgumentKind::DependentTemplate)
                 return Result();
             TemplateArgument alone = *found;
             alone.expansion = false;
@@ -270,14 +272,18 @@ Analysed<bool> Substitution::substituted_complete_arguments(
     uint32_t from, Optional<Template> named)
 {
     Specialization of = context.specialization(written);
-    bool expanded = false;
+    bool rearranged = false;
+    /* ([temp.arg.template]/3: T::template X, the template it names now
+       matched with its parameter) */
     for (uint32_t i = from; i < of.argument_count(); i++)
-        expanded = expanded || of.argument(i).expansion;
+        rearranged =
+            rearranged || of.argument(i).expansion ||
+            of.argument(i).kind == TemplateArgumentKind::DependentTemplate;
     auto valid = each_argument(of, from, ArgumentMatching::Matched, made);
     if (!valid || !*valid)
         return valid;
     /* (a builtin template has no parameters to arrange them among) */
-    if ((!expanded && !named) ||
+    if ((!rearranged && !named) ||
         context.builtin_template_of(named.value_or(of.of())))
         return true;
     Template among = named.value_or(of.of());
