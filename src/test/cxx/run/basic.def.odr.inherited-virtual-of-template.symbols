@@ -1,0 +1,12 @@
+_ZN4Weak7acquireEv weak comdat
+_ZN6HelperIJ9InterfaceEE5countEv weak comdat
+_ZN6HelperIJ9InterfaceEE7acquireEv weak comdat
+_ZN8Document10overriddenEv weak comdat
+_ZN8DocumentC2Ev weak comdat
+_ZN8DocumentD0Ev weak comdat
+_ZN8DocumentD2Ev weak comdat
+_ZTV8Document weak comdat
+_ZThn16_N6HelperIJ9InterfaceEE7acquireEv weak comdat
+_ZThn24_N6HelperIJ9InterfaceEE5countEv weak comdat
+_ZThn24_N6HelperIJ9InterfaceEE7acquireEv weak comdat
+main global

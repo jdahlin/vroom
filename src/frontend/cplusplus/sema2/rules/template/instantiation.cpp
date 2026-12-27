@@ -38,6 +38,7 @@
 #include "templates.h"
 #include "../expression/lambda.h"
 #include "../../context/specializations.h"
+#include "../../context/overriders.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
 #include "../declaration/declarations.h"
@@ -154,6 +155,36 @@ Checked TemplateRules::define(Function used)
     return made;
 }
 
+/* [basic.def.odr]/7: the virtual functions of templates' instantiations that
+   the virtual tables of `most_derived` have from the base classes of `at` no
+   object is marked made of, their constructors being another unit's */
+static void inherited_virtual_functions(Class most_derived,
+                                        const SubobjectPlace &at,
+                                        VirtualBasesMet &met,
+                                        OwnedArray<Function> &out)
+{
+    for (BaseClass base : at.of.bases()) {
+        Class of = base.base;
+        if (!of.is_polymorphic() || (base.virtual_ && !met.insert(of.index())))
+            continue;
+        SubobjectPlace place = base_place(at, base);
+        if (!of.is_marked_constructed()) {
+            OwnedArray<VirtualMember> members;
+            virtual_members(place, members);
+            for (const VirtualMember &member : members) {
+                if (member.destructor || !member.function ||
+                    member.function->is_pure() ||
+                    !member.function->instantiated_from())
+                    continue;
+                auto last = final_overrider(most_derived, member);
+                if (last.function == member.function)
+                    out.append(*member.function);
+            }
+        }
+        inherited_virtual_functions(most_derived, place, met, out);
+    }
+}
+
 /* [temp.inst]/11: the destructors and virtual functions of the classes a
    program makes objects of, from the `next`th on */
 void TemplateRules::define_constructed_members(uint32_t &next)
@@ -164,6 +195,17 @@ void TemplateRules::define_constructed_members(uint32_t &next)
         /* [class.dtor]/16: its virtual destructor calls it */
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);
+        auto key = made.class_.key_function();
+        if (made.class_.is_polymorphic() && (!key || key->body())) {
+            VirtualBasesMet met;
+            OwnedArray<Function> inherited;
+            inherited_virtual_functions(
+                made.class_,
+                {.of = made.class_, .in = none_value, .within = 0}, met,
+                inherited);
+            for (Function f : inherited)
+                define_constructed_member(f, made.at);
+        }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
             if (!f || !f->instantiated_from())
@@ -173,17 +215,21 @@ void TemplateRules::define_constructed_members(uint32_t &next)
             bool used = f->is_virtual() && !f->is_pure();
             if (f->name().is_destructor())
                 used = made.use != ObjectUse::Made || f->is_virtual();
-            if (!used)
-                continue;
-            /* (a failure is reported, and the function's state) */
-            Checked defined = define(*f);
-            if (!defined && defined.failure().why == Failure::Diagnosed)
-                context.note(made.at,
-                             "in instantiation of member function '{}' "
-                             "requested here",
-                             d);
+            if (used)
+                define_constructed_member(*f, made.at);
         }
     }
+}
+
+void TemplateRules::define_constructed_member(Function member, Location at)
+{
+    /* (a failure is reported, and the function's state) */
+    Checked defined = define(member);
+    if (!defined && defined.failure().why == Failure::Diagnosed)
+        context.note(at,
+                     "in instantiation of member function '{}' "
+                     "requested here",
+                     Declaration(member));
 }
 
 Checked TemplateRules::instantiation_state(Instantiation state) const

@@ -3600,6 +3600,11 @@ bool Class::is_constructed_elsewhere() const
     return written;
 }
 
+bool Class::is_marked_constructed() const
+{
+    return record().constructed || record().destroyed;
+}
+
 bool Class::has_constexpr_destructor() const
 {
     return !record().nonconstexpr_destructor;

@@ -2,7 +2,6 @@
  * overriders.cpp: the final overriders of a class (overriders.h).
  */
 #include "overriders.h"
-#include "../model/index-set.h"
 #include "../model/lookup.h"
 #include "../storage/storage.h"
 
@@ -164,10 +163,6 @@ Optional<uint64_t> constant_return_offset(Function f, Function overridden)
     }
     return none_value;
 }
-
-/* the virtual base classes a walk of the subobjects has been in: each is
-   one subobject, however many paths lead to it ([class.mi]/4) */
-using VirtualBasesMet = IndexSet<DeclarationIndex>;
 
 /* the subobject at `inner` is in the one at `outer`, or is it */
 static bool contains(const SubobjectPlace &outer, const SubobjectPlace &inner,
