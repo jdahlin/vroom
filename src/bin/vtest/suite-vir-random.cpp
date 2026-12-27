@@ -31,6 +31,44 @@ constexpr int COMPARED_LEAST = 190; /* the rest: too many steps */
 constexpr int UNITS_MOST =
     40; /* looked through for functions that a pass changes */
 
+/* -O2's order as codegen/vir/pass-table.cpp has it (a copy: only that no pass is missing is checked) */
+constexpr const char *O2_ORDER =
+    "canon,tail-recursion,slot-copies,promote,trivial,math-calls,slot-f"
+    "orwarding,dead-stores,fold-constants,address-sink,unused-allocatio"
+    "ns,delete-loops,unroll,unroll-branches,simplify,loop-entry-fold,si"
+    "mplify,tested-values,unroll-branches,simplify,join-blocks,slot-cop"
+    "ies,aggregate-copy,vector-constants,vector-elements,slot-address-l"
+    "oads,slot-forwarding,dead-stores,overwritten-stores,slot-copies,me"
+    "rge-slot-stores,slot-copies,lane-moves,pair-loads,slot-halves,prom"
+    "ote,float-parameters,trivial,const-calls,simplify,tail-recursion,merge-"
+    "slot-st"
+    "ores,promote,simplify,dead-branc"
+    "hes,fill-loops,delete-loops,vector-constants,dead-stores,null-chec"
+    "ks,narrow-parameters,simplify,switch-values,condition-merge,thread"
+    "-branches,unread-stores,slot-halves,promote,simplify,if-conversion"
+    ",unroll,simplify,unroll,simplify,constant-division,sorted-table,vectorize,"
+    "vecto"
+    "rize-rest,search-loops,hoist-loop-constants,dead-params,join-blocks,lane-"
+    "moves,"
+    "simplify,dead-stores,vector-scalars,float-extremes,loop-pairs,floa"
+    "t-pairs,merge-stores,pair-stores,overwritten-stores,factor-sums,si"
+    "mplify,lane-moves,lane-division,address-clone,row-offsets,address-"
+    "offsets,carry-placement,separate-loops,guard-loops,hoist-loop-load"
+    "s,group-invariants,hoist-loop-values,sink-loop-stores,promote,trivial,"
+    "steady-parameters,simplify,"
+    "wide-stores,p"
+    "ointer-inductions,loop-bases,induction-offsets,dead-params,widen-counters,"
+    "common-values,hoist-loop-"
+    "constants,unroll-two,unroll-counted,address-offsets,hoist-loop-add"
+    "resses,hoist-loop-loads,rotate-loops,hoist-loop-loads,hoist-loop-v"
+    "alues,falling-indexes,loop-carried-loads,joined-loads,count-down,address-"
+    "sink,step-"
+    "compare,incr"
+    "ement-sink,float-extremes,pair-compares,branch-sink,load-sink,byte-swap,"
+    "rota"
+    "te-form,wide-products,compact,redundant-extensions,demanded-bytes,"
+    "dead-values,cold-blocks";
+
 /* passes of the registry that these functions do not test */
 struct Unreached {
     std::string_view pass;

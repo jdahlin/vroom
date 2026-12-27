@@ -2655,3 +2655,16 @@ Template:
   `export-section-bounds` fail without them.
 - **Class**: an attribute that one target's writer leaves out in silence.
 - **Structure**: one list of what a symbol's header says, which every target's writer answers.
+
+### 2026-12-27 WebAssembly: C++ passes a record of one int as an i64
+- **Symptom**: calls between C and C++, or with code clang compiled, had two types for one function: `unreachable` at the call.
+  A record whose only member is an integer of at most four bytes was an i64, one of a pointer (wasm32) an address, one of an
+  `__int128` an address.  wasm32 and wasm64, every level.
+- **Reduced**: `test/cxx/run/record-of-one.cpp`; found by the linker's warnings in Skia (wuffs is C with a C++ side).
+- **Root cause**: the size of a register group is rounded up to words, which on WebAssembly decides the type; and a pointer's
+  size was taken as 8.
+- **Why nothing caught it**: the C++ suites compile both sides with the same rules, and the C front end has its own.
+- **Fix and test**: `PassingRules::aggregate` gives the exact size, the target's pointer and the two words.  The test does not
+  load without it.  30 record shapes were compared with clang's `.functype` once, at both widths.
+- **Class**: two front ends with one ABI written twice.
+- **Structure**: one set of passing rules for C and C++; `cxx-run-units` with a C unit for each kind of record until then.

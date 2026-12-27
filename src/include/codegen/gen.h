@@ -125,6 +125,8 @@ struct Field {
     /* of SysV's MEMORY class, and so the whole aggregate: a vector of
        several __int128 */
     bool memory = false;
+    /* the first of an __int128's two words */
+    bool wide_integer = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */

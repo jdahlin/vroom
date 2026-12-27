@@ -56,7 +56,8 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     }
     /* (two words) */
     if (kind != WideKind::None) {
-        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append(
+            {.offset = base, .scalar = Scalar::I64, .wide_integer = true});
         out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }

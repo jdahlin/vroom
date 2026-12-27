@@ -513,8 +513,15 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
             out.simd = wasm_simd && only.scalar != Scalar::F64;
             return true;
         }
+        if (count == 2 && only.wide_integer && !only.offset && of.size == 16) {
+            out = general_registers(of.size, of.align);
+            return true;
+        }
+        uint32_t bytes = scalar_size(only.scalar);
+        if (only.scalar == Scalar::Ptr)
+            bytes = pointer_bytes(target);
         if (count != 1 || only.vector || only.x87 || only.memory || only.half ||
-            only.offset || scalar_size(only.scalar) != of.size)
+            only.offset || bytes != of.size)
             return true;
         uint8_t piece = vir::VirClassInt;
         if (only.scalar == Scalar::F32)
@@ -522,6 +529,8 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
         else if (only.scalar == Scalar::F64)
             piece = vir::VirClassF64;
         out = one_register(piece, of.size, of.align);
+        /* (an i32 for one of at most 4 bytes, as the scalar) */
+        out.exact_size = true;
         return true;
     }
     /* (what in_memory found is the answer until a register is) */

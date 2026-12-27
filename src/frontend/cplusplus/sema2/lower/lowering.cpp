@@ -2860,8 +2860,15 @@ void Lowering::note_signature(Function f, Symbol made, bool variant)
     shape.declare(f.parameters());
     AbiSignature abi;
     abi_signature(shape, abi);
-    if (abi.described == Described::Whole)
+    if (abi.described == Described::Whole) {
         back_end.signature_note(made, abi.signature);
+        return;
+    }
+    /* ([impl.clang]: a class it takes or returns is not complete, so nothing
+       here calls it; the linker looks at the type of a called function only,
+       and the address is of the definition) */
+    codegen::gen::Signature none;
+    back_end.signature_note(made, none);
 }
 
 /* a complete or deleting destructor's: the object, which a complete one
