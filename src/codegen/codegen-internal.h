@@ -1679,6 +1679,9 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t align);
 VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini);
+/* arch/a64/codegen/darwin.cpp */
+VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
+                                         const CodegenUnit &unit);
 /* data.c */
 VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s);
 VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i);

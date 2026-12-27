@@ -1141,6 +1141,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     c->eh_personality);
             common::vtext_string_append(
                 &tail, "\t.section\t\".note.GNU-stack\",\"\",@progbits\n");
+            if (CODEGEN_IS_DARWIN(c))
+                a64_darwin_start_table_append(c, &tail, unit);
             /* the linker may move, drop and replace each symbol's part */
             if (CODEGEN_IS_DARWIN(c))
                 common::vtext_string_append(&tail,

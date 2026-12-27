@@ -422,6 +422,8 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
+    if (CODEGEN_IS_DARWIN(c))
+        return; /* (a64_darwin_start_table_append's, of the whole unit) */
     if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
