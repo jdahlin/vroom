@@ -36,7 +36,7 @@ struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 9> unreached = {{
+constexpr std::array<Unreached, 10> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
@@ -44,6 +44,7 @@ constexpr std::array<Unreached, 9> unreached = {{
      .why = "no generated loop goes back to its header from two blocks; vir"},
     {.pass = "const-calls", .why = "no function calls floor or its like; vir"},
     {.pass = "byte-swap", .why = "no function reverses a value's bytes; vir"},
+    {.pass = "fused-chains", .why = "no function has a contracted fma; vir"},
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},
