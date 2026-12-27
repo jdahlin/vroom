@@ -129,7 +129,7 @@ struct PassContext {
     bool
         checked; /* -fvir-passes=verify or virtest: the pass may check its own invariants */
     bool
-        check_analyses; /* -fvir-passes=analyses: vir_pass_run checks the pass's `keeps` (checked asks for it too) */
+        check_analyses; /* -fvir-passes=analyses: vir::pass_run compares the analyses that an edit or the pass leaves with fresh ones (checked asks for it too) */
     /* vectorize's options (on unless turned off: virtest runs both) */
     bool no_vectorize;            /* -fno-vectorize */
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
@@ -191,7 +191,7 @@ struct PassInfo {
     uint8_t
         needs; /* VIR_VALID_*: the analyses it asks for (it calls the getters itself) */
     uint8_t
-        keeps; /* VIR_VALID_*: still valid after it if they were valid before */
+        keeps; /* VIR_VALID_*: still valid after it if they were valid before (what is checked is what f->valid says) */
     uint8_t flags; /* VIR_PASS_* */
 };
 
@@ -200,8 +200,8 @@ const vir::PassInfo *pass_find(const char *name,
 const vir::PassInfo *pass_list(uint32_t *n);
 
 /* Runs p on f.  Returns whether it changed f.  When ctx->checked or ctx->check_analyses, then
- * after the run every analysis in p->keeps that is still valid in f->valid is computed again and
- * compared with the one the pass left; on a mismatch *err names it (err has n bytes) and f is left as
+ * after the run every analysis still valid in f->valid is computed again and compared with the one
+ * the pass left, and so is what each vir::Editor::finish in it keeps; on a mismatch *err names it (err has n bytes) and f is left as
  * the pass made it.  *err is the empty string otherwise. */
 bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
               char *err, size_t n);

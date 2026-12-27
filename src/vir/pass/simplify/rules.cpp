@@ -363,7 +363,7 @@ static uint32_t float_of_double(State *state, uint32_t v, bool *widened)
     if (in.type != vir::Type::F64 || !state->is_constant(v) ||
         !vir::float_constant(state->f, v, &d) || !(d - d == 0))
         return 0;
-    const float narrow =
+    const auto narrow =
         static_cast<float>(common::softfloat_to_double(common::float_round(
             common::FloatFormat::Binary32, common::softfloat_of_double(d))));
     if (static_cast<double>(narrow) != d)

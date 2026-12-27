@@ -644,29 +644,6 @@ static void virbuild_vector_result(CodegenContext *e, vir::Op op, uint32_t code,
                          0);
 }
 
-/* *d = vpdpbusd of the vectors of type vt at r[0] (the sums), r[1] and r[2] */
-VPRIV void virbuild_vector_dot(CodegenContext *e, vir::Type vt, const int *r,
-                               const CodegenLvalue *d)
-{
-    std::array<uint32_t, 3> value;
-
-    for (int i = 0; i < 3; i++)
-        value[static_cast<size_t>(i)] =
-            virbuild_vector_load(e, vt, 8, r[static_cast<size_t>(i)], 0);
-    VirbuildContext *context = e->vir_builder;
-    uint32_t flags = virbuild_memory_flags_make(
-        static_cast<int>(vir::type_lane_size(vt)), 8, false);
-    uint32_t sum = virbuild_insn_append(e, vir::Op::X86Dot, vt, 0, value[0],
-                                        value[1], value[2]);
-    uint32_t slot = 0;
-    int64_t rel = 0;
-    uint32_t to = virbuild_address_make(e, d, vir::type_size(vt), &slot, &rel);
-
-    if (slot != VIRBUILD_BLOCK_NONE)
-        context->slots[slot].exposed = 1;
-    virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, flags, to, sum, 0);
-}
-
 /* *d = *ra op *rb, op a VIR operation on the vector type vt (code its third
    operand): the operands loaded as values, the result stored (a vector load or
    store moves 16 bytes and its width is the lane's, SPEC-vir 7.5.1).  rb < 0:
