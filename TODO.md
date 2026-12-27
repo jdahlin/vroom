@@ -347,6 +347,32 @@ by its effect, whoever found it and however sure it is.
   clang has "builtin functions must be directly called", and `int _alloca;` and C++'s `static void *_alloca(size_t)` are accepted (Microsoft's extensions);
   an `alloca` where a variable length array is in scope is refused in C++.  *Validate:* `diag/microsoft_alloca.c`,
   `diag/sema2-microsoft-alloca.cpp`; a `cxx/run` case with both.
+- [ ] **R24-187 [P] The name of a closure type in a template argument of an initializer differs from clang's.**  `cnt<decltype([](T) {})>()`
+  as the initializer of a variable template is `_Z3cntIUliE_Eiv`, local, in clang and `_Z3cntIN1vIiEMUliE_EEiv` here; of a data
+  member of a class template, `IN1BIiEUliE_EE` in clang and `IN1BIiE1mMUliE_EE` here, so objects of both do not share the
+  function.  A lambda-expression that is evaluated there has clang's name.  *Validate:* both in `src/test/cxx/mangle`.
+- [ ] **R24-188 [P] A closure type of a requires-expression in a function template takes a number.**  After
+  `bool b = requires(L<T> p) { p; };` or `requires { [](T) {}; }`, a closure type of the same signature in the function is `UliE0_`,
+  `UliE_` in clang, which counts none of a requires-expression; the mangler leaves out only those of a class's member declarations
+  (`in_requires_expression`).  One that is used all the same must not get the name of another.  *Validate:* `src/test/cxx/mangle`.
+- [ ] **R24-189 [P] A function template with a closure type in its signature is local, weak in clang.**  With
+  `template <class T> using L = decltype([](T) {});`, a static counter in `template <class T> int f(L<T> *)`, called twice in one file
+  and once in another, gives 2 and 3 with clang, 2 and 1 here; the names are the same (`_Z1fIiEiPDTL3$_0EE`).  *Validate:* a
+  program of two files in `src/test/cxx`.
+- [ ] **R24-190 [P] A closure type named through an alias template of an alias template is counted twice.**  With `LP<T>` for `L<T *>`,
+  `L` naming a lambda-expression, each `LP<T>` in a function template makes closure types also where the replaced type is checked to
+  be valid (`Substitution::type_requirement`, `requirement_implied`), so the next one is `UlPiE1_`, `UlPiE0_` in clang; it shows only
+  when objects of both are linked.  #1730 tried twice and was closed, both worse than this.  Not counting what the check made: a
+  typedef finds that closure type again, and other functions' bodies are instantiated by the check, so two had one name.  Dropping it
+  after the check: `using A = L<T>;` then has its closure type at the first use, numbered after lambda-expressions written before
+  that use (the names are clang's, the bodies swapped), of the class that use is in, or a crash where it is a lambda's parameter
+  type; and one never used is not counted, clang counts it.  The number and the scope belong to the typedef's declaration.
+  *Validate:* `temp.alias-checked-closure` (run), `closure-of-typedef` (mangle), and results, not only names, with one file from each compiler.
+- [ ] **R24-191 [P] A typedef of a closure type is another type inside a generic lambda.**  In a function template,
+  `using A = decltype([](T) {}); A a; [](auto p) { return same<A, decltype(p)>; }(a)` is false, true in clang.  *Validate:* `src/test/cxx/run`.
+- [ ] **R24-192 [P] Closure types in a function template's default arguments are local.**  Two in template arguments there,
+  `int a = cnt<decltype([](T *) {})>()`, are `$_0` and `$_1`, weak `UlPiE_` and `UlPiE0_` in clang, so two files do not share
+  what they instantiate.  *Validate:* `src/test/cxx/mangle`.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
