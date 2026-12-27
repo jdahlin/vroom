@@ -722,7 +722,7 @@ uint32_t innermost_delete(vir::Function *f)
     if (f->insn_count > VIR_MAX_INS - f->block_count || !vir::cfg_build(f) ||
         !vir::dominators_build(f))
         return 0;
-    common::vector<Loop> loops;
+    common::Owned<common::vector<Loop>> loops;
     uint32_t *mark = vir::context_get()->auxiliary, deleted = 0;
 
     loops_find(f, loops, mark, f->scratch);

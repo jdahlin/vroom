@@ -65,7 +65,8 @@ struct Calls {
     const uint8_t *uses = nullptr;
     uint32_t *same = nullptr;   /* per value: the one that it is */
     uint32_t *holder = nullptr; /* per call kept: its block */
-    common::HashIndex kept;     /* the calls kept, by callee and arguments */
+    common::Owned<common::HashIndex>
+        kept; /* the calls kept, by callee and arguments */
 
     uint64_t callee(const vir::Insn &call) const;
     bool is_const(uint32_t q) const;

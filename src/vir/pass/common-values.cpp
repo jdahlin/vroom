@@ -84,7 +84,8 @@ bool common_values_run(vir::Function *f, vir::PassContext *ctx)
 {
     uint32_t *same = f->scratch, *holder = vir::context_get()->auxiliary;
     uint32_t shared = 0;
-    common::HashIndex made_values; /* the values kept, by what they are */
+    common::Owned<common::HashIndex>
+        made_values; /* the values kept, by what they are */
 
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
