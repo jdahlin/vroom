@@ -23,6 +23,19 @@ struct LoopFinder {
         return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
     }
 
+    /* some block is a loop's header */
+    bool has_loops() const
+    {
+        for (uint32_t b = 0; b < f->block_count; b++) {
+            const vir::Block &k = f->blocks[b];
+
+            for (uint32_t i = 0; i < k.predecessor_count; i++)
+                if (dominates(b, f->extra[k.predecessor_first + i]))
+                    return true;
+        }
+        return false;
+    }
+
     /* the loop of header h: its blocks into queue, in_loop marked with a new stamp, the block in
        front of it in *pre; the count, 0: no loop to work on */
     uint32_t find(uint32_t h, uint32_t *pre)

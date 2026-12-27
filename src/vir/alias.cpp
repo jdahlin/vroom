@@ -93,6 +93,8 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped,
         f); /* const_cast: the iterator only reads */
     int64_t length = 0;
 
+    if (!f->slot_count)
+        return;
     memset(escaped, 0, f->slot_count);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &g->insns[i];
@@ -101,19 +103,13 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped,
                             vir::alias::memset_zero_length(f, in, &length);
         const bool copy =
             copies_followed && vir::alias::memcpy_length(f, in, &length);
-        vir::OperandIterator it;
-        uint32_t slot = 0;
-        int64_t offset = 0;
 
-        vir::operand_iterator_init(&it, g, in, false);
-        for (const uint32_t *p = nullptr;
-             (p = vir::operand_iterator_next(&it));) {
-            if ((address_only && it.pos == 0) || (copy && it.pos <= 1))
-                continue;
-            if (vir::alias::slot_address(f, *p, &slot, &offset) &&
-                slot < f->slot_count)
-                escaped[slot] = 1;
-        }
+        vir::value_operands_each(g, in, [&](uint32_t v, uint32_t position) {
+            if (v < f->insn_count && f->insns[v].op == vir::Op::Slotaddr &&
+                f->insns[v].a < f->slot_count &&
+                !(address_only && position == 0) && !(copy && position <= 1))
+                escaped[f->insns[v].a] = 1;
+        });
     }
 }
 
