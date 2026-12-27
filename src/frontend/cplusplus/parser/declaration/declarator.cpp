@@ -444,6 +444,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     return 0;
                 facts.has_parameters = true;
             } else {
+                /* ([basic.lookup.argdep]: T x(f(a)); with f a hidden friend,
+                   no type: an initializer; a member has none) */
+                if (!member_declarator_context && call_of_undeclared_name(1))
+                    break;
                 /* [dcl.ambig.res]/1: "the resolution is to consider any
                    construct that could possibly be a declaration a
                    declaration": parameters, unless they do not parse; then
