@@ -1523,9 +1523,17 @@ static bool has_same_metadata(Program &program, const Type &a, const Type &b)
     const Type *y = program.unsized_tail(b.element);
     if (!x || !y)
         return false;
-    /* (what stands for a parameter is checked for each instance) */
-    return x->is(Type::Kind::Parameter) || y->is(Type::Kind::Parameter) ||
-           x->is(Type::Kind::Object) == y->is(Type::Kind::Object);
+    if (x == y || x->has_unknown || y->has_unknown)
+        return true;
+    if (!x->is(Type::Kind::Object) || !y->is(Type::Kind::Object))
+        return (x->is(Type::Kind::Str) || x->is(Type::Kind::Slice)) &&
+               (y->is(Type::Kind::Str) || y->is(Type::Kind::Slice));
+    if (x->trait != y->trait || x->arguments.count != y->arguments.count)
+        return false;
+    for (uint32_t i = 0; i < x->arguments.count; i++)
+        if (x->arguments[i] != y->arguments[i])
+            return false;
+    return true;
 }
 
 /* reference.expressions.operator-expr.type-cast */
@@ -1539,7 +1547,7 @@ void Checker::finish_cast(Expression *e)
         const Type *wants = program.unsized_tail(to.element);
         /* (one of auto traits alone may become any other) */
         if (has && wants && has->is(Type::Kind::Object) && has->trait &&
-            wants->trait)
+            wants->trait == has->trait)
             for (const Trait *one : wants->autos)
                 if (!program.object_has(*has, *one)) {
                     unit.error(e->at, "E0804",
@@ -1561,14 +1569,13 @@ void Checker::finish_cast(Expression *e)
                (from.is(Type::Kind::Pointer) && is_thin_pointer(program, from));
     else if (to.is(Type::Kind::Character))
         good = from_integer && from.bits == 8 && !from.is_signed;
-    else if (to.is(Type::Kind::Pointer) && is_thin_pointer(program, to))
+    else if (to.is(Type::Kind::Pointer) && (is_thin_pointer(program, to) ||
+                                            program.is_said_sized(to.element)))
         good = from_integer || is_thin_pointer(program, from) ||
                from.is(Type::Kind::Pointer) || from.is(Type::Kind::Function) ||
                from.is(Type::Kind::Definition);
     else if (to.is(Type::Kind::Pointer) && from.is(Type::Kind::Pointer))
-        /* (what stands for a parameter is checked for each instance) */
-        good = to.element->is(Type::Kind::Parameter) ||
-               has_same_metadata(program, from, to);
+        good = has_same_metadata(program, from, to);
     /* (a reference's coercion to the pointer has been tried; one to an array is
        also cast to its elements' pointer) */
     if (from.is(Type::Kind::Adt))
