@@ -1277,7 +1277,9 @@ Value Lowering::variable_object(Variable v, FunctionBuilder &b)
    is a read-only object, which its name designates from now on */
 bool Lowering::merged_local(Variable v)
 {
-    if (!is_mergeable(v.type()) || is_elided(v))
+    /* ([ext:gnu_attributes]: a cleanup is given the object of its scope) */
+    if (!is_mergeable(v.type()) || is_elided(v) ||
+        v.symbol_attributes().cleanup)
         return false;
     /* (a constructor's body is lowered twice) */
     if (symbols[v.index()])

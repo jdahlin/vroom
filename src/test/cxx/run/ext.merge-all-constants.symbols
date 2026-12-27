@@ -3,12 +3,15 @@ _Z3owniPKii global
 _Z4keptI11ConstructedEPKT_S3_ weak comdat
 _Z4keptI4PairEPKT_S3_ weak comdat
 _Z4keptI5EmptyEPKT_S3_ weak comdat
+_Z4keptI7EmptiesEPKT_S3_ weak comdat
 _Z4keptI9DestroyedEPKT_S3_ weak comdat
 _Z4keptIiEPKT_S2_ weak comdat
 _Z4pairv global
 _Z5emptyv global
 _Z6resultb global
+_Z7emptiediPK7Empties global
 _Z7numbersv global
+_Z7writteniPK4Pair global
 _Z8capturedv global
 _Z8constantv global
 _Z8destroysv global

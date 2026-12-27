@@ -463,9 +463,10 @@ bool Lowering::is_mergeable(Type type)
     if (!back_end.merges_constants() || (!type.as_class() && !type.as_array()))
         return false;
     Type element = type.element_type();
+    if (auto c = element.as_class(); c && c->has_nontrivial_destructor())
+        return false;
     return !type.is_variably_sized() && element.is_const() &&
-           !element.is_volatile() && !has_mutable_member(type) &&
-           trivially_destructible(type);
+           !element.is_volatile() && !has_mutable_member(type);
 }
 
 /* ... the object that stands for it, when `initializer` folds */

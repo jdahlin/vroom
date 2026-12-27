@@ -105,10 +105,10 @@ template <class T> [[gnu::noinline]] const T *kept(const T *p)
     constexpr Constructed local(8);
     return kept(&local);
 }
-[[gnu::noinline]] const Pair *temporary()
+[[gnu::noinline]] const int *temporary()
 {
-    const Pair &local = {9, 10};
-    return kept(&local);
+    const int(&local)[2] = {9, 10};
+    return kept(local);
 }
 template <int N> [[gnu::noinline]] const int *instantiated()
 {
@@ -149,6 +149,33 @@ struct Derived : virtual Twice {};
     if (depth == 2)
         return local[0];
     return own(depth + 1, kept(local), runtime + 1) + changes.a;
+}
+/* a temporary of a type that is not const, bound to a reference to const, may
+   be written, and each is another's no more than a variable is */
+[[gnu::noinline]] int written(int depth, const Pair *outer)
+{
+    const Pair &local = Pair{1, 2};
+    if (outer == &local || local.a != 1)
+        return -1000;
+    const_cast<Pair &>(local).a = 3 + depth;
+    if (depth < 2 && written(depth + 1, kept(&local)) < 0)
+        return -1000;
+    return local.a;
+}
+/* one with a destructor to call, though that does nothing */
+struct Empties {
+    int a;
+    constexpr ~Empties() {}
+};
+[[gnu::noinline]] int emptied(int depth, const Empties *outer)
+{
+    const Empties local = {depth};
+    const Empties same = {7};
+    if (outer == &same)
+        return -1000;
+    if (depth < 2)
+        return emptied(depth + 1, kept(&same));
+    return local.a + same.a;
 }
 int destroys()
 {
@@ -202,14 +229,14 @@ int main()
     const Pair *p = pair();
     const int *n = numbers();
     const Constructed *c = constant();
-    const Pair *t = temporary();
+    const int *t = temporary();
     const int *i = instantiated<13>();
     Twice twice;
     Derived derived;
     overwrite();
     if (made.tracks.size() != 2 || strcmp(made.tracks.begin()[1], "video"))
         return 1;
-    if (p->a != 3 || p->b != 4 || n[2] != 7 || c->a != 8 || t->b != 10)
+    if (p->a != 3 || p->b != 4 || n[2] != 7 || c->a != 8 || t[1] != 10)
         return 2;
     if (i[1] != 14 || (unsigned long)i % 64 || twice.held[1] != 12 ||
         derived.held[0] != 11)
@@ -218,6 +245,8 @@ int main()
         return 9;
     if (own(0, nullptr, 40) != 42 + 1 + 2)
         return 4;
+    if (written(0, nullptr) != 3 || emptied(0, nullptr) != 9)
+        return 10;
     if (destroys() != 8)
         return 5;
     if (captured() != 23)

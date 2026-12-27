@@ -29,8 +29,14 @@ From the review of that change (#1734); clang 23 accepts or prints what is said 
 - [ ] **C++: `__PRETTY_FUNCTION__` and `source_location` names**: around a lambda `typename Tr<T>::t` and `decltype(T())` are
   written `int *` and `int`, clang's `typename Tr<int>::t` and `decltype(int())`; `template <> void f(int)` is `f(T)`; an
   unnamed struct's constructor; the location of the copy a `[=]` makes.
-- [ ] **C++: `-fmerge-all-constants` does not merge a list of a class whose constexpr constructor makes the elements**, and C
-  ignores the option.
+- [ ] **`-fmerge-all-constants` merges less than clang does**, which no valid program can tell: not a volatile const, a const
+  union, an array of vectors, a class object a reference binds to made from a list (`const P &r = {1, 2};`), a constexpr
+  variable with a constexpr destructor, nor a list of a class whose constexpr constructor makes the elements.  C ignores the
+  option.
+- [ ] **C++: `template <class T> int f(int = no<T>()); sizeof(f<int>())` is accepted** with an ill-formed body of `no<int>`; clang
+  instantiates it, as both do where `f` is no template (`diag/sema2-default-used-unevaluated`).
+- [ ] **C++: `constexpr int f(int); template <class U> class C { friend int f(U); }; C<int> a;` is accepted**; clang refuses the
+  friend without `constexpr` once it is instantiated.
 
 ## Left by Chromium's unit tests (2026-12-26)
 
