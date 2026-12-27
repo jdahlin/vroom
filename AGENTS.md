@@ -140,7 +140,7 @@ argument in the thread.
   behaviour): the reviewer may be wrong.
 - **Decline** with a one-line reply giving the reason: anything that goes
   against this file or `doc/` (C++ library headers outside
-  `vtest --check std-headers`'s allowlist, `?:`, an off switch for what
+  `vtest --check std-headers`'s allowlist, an off switch for what
   clang does, defensive checks of invariants the code already guarantees,
   diverging from clang's behaviour), style the formatter or `vtest --check lint`
   already decides, and speculative refactors.

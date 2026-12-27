@@ -14,14 +14,6 @@ repos:
         entry: '(^|[^_a-zA-Z0-9.>])(free|malloc|calloc|realloc|strdup|strndup)\s*\('
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h|inc)$
         exclude: ^src/include/frontend/cplusplus/owned\.h$
-      # ... and writes no conditional operator (?:): if/else, a switch, a table
-      # or a named helper instead (doc/PLAN-cxx-spec.md, Conventions).
-      - id: no-conditional-operator
-        name: C++ front end uses no conditional operator (?:)
-        language: system
-        entry: .github/ci/pre-commit-vtest-check.sh conditional-operator
-        files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
-        require_serial: true
       # The style checks of .clang-tidy (vtest --check lint) on the staged .cpp
       # files: no count above src/scripts/cxx-lint-baseline.json.  Only here,
       # not a test or CI unit (doc/PLAN-no-clang-in-tests.md); a header is

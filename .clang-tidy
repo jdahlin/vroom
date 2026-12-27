@@ -64,7 +64,6 @@ Checks: >
   modernize-unary-static-assert,
   modernize-use-bool-literals,
   modernize-redundant-void-arg,
-  custom-no-conditional-operator,
   custom-print-not-format,
   custom-sort-has-comparator,
   cppcoreguidelines-macro-usage,
@@ -144,13 +143,6 @@ CustomChecks:
     Diagnostic:
       - BindName: x
         Message: a class with every member public is a struct (STYLE.md "Language")
-        Level: Warning
-  - Name: no-conditional-operator
-    Query: |
-      match conditionalOperator().bind("x")
-    Diagnostic:
-      - BindName: x
-        Message: no conditional operator (doc/STYLE.md); if/else, a switch, a table or a named helper
         Level: Warning
   - Name: module-namespace-function
     Query: |

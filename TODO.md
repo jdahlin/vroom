@@ -1668,8 +1668,8 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 - cxx-lint baseline (found by T8, 2026-12-14): `vtest --check lint` reports 196
   entries above `src/scripts/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
   suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
-  the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
-  (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
+  the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays,
+  modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
   *Validate:* `vtest --check lint`.
 
 ## Constant evaluation left after long double (2026-12-18)

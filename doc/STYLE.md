@@ -113,8 +113,8 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
    type becomes a `class` in the change that gives it that invariant.
 2. **No exceptions, RTTI, `virtual` or multiple inheritance** without a
    decision.  No `goto` in new code.
-3. **No conditional operator**: `if`/`else`, a `switch`, a table or a named
-   helper.
+3. **The conditional operator** `a ? b : c` is allowed for choosing between two
+   values.  GNU's `a ?: b` is not (MSVC has none): `common::nonzero_or(a, b)`.
 4. **Casts** are named casts; `reinterpret_cast` only between integers and
    pointers.  Compiler builtins such as `__builtin_bit_cast` stay in
    `common/`, behind a named function.
