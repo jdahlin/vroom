@@ -673,7 +673,7 @@ by its effect, whoever found it and however sure it is.
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
   checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
   unknown import are exec'd, `VTEST_EXEC=1` execs all).  Every suite passes at
-  `-O2` (2026-12-27), clang's own tests (`sema2`, `cxx-mangle`) too, but `vir-random` (T-vir-random-passes); what does not
+  `-O2` (2026-12-27), clang's own tests (`sema2`, `cxx-mangle`) too; what does not
   apply says `skip when=os:darwin` in its source, and `NAME.darwin.expect` is what clang prints there.  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
   (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Two suites that compare against Linux output are xfail on that host as a whole (`darwin_gap`).
@@ -1684,12 +1684,6 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 - [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
   `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
   Validate: that test with the self-hosted `vtest`.
-
-## vir-random does not know two passes (2026-12-27)
-
-- [ ] **T-vir-random-passes `vtest vir-random` fails 6 cases, on any host:** `sorted-table` and `search-loops` are not in
-  its `O2_ORDER`, and its random functions have no loop either pass changes.  CI does not run the suite.  Validate: the
-  suite passes and is a CI step.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 

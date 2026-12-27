@@ -119,6 +119,7 @@ ci_test(generic sema2 "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$
 ci_test(generic vir-tests "" [=[    "$BUILD/vtest" vir -j "$J"]=])
 ci_test(generic vir-roundtrip "" [=["$BUILD/vtest" vir-roundtrip -j "$J"]=])
 ci_test(generic vir-shape "" [=[    "$BUILD/vtest" vir-shape -j "$J"]=])
+ci_test(generic vir-random "" [=[   "$BUILD/vtest" vir-random -j "$J"]=])
 ci_test(generic vir-roundtrip-x86 "" [=["$BUILD/vtest" vir-roundtrip-x86 -j "$J"]=])
 ci_test(generic asm-shape "" [=[   "$BUILD/vtest" asm-shape -j "$J"]=])
 ci_test(generic vir-vectorize "" [=["$BUILD/vtest" vir-vectorize -j "$J"]=])
