@@ -12,6 +12,25 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by Qt (2026-12-27)
+
+Qt Base 6.12.1, static, compiles with vcc (1215 files at `-O0`, `-O2` and
+`-O3`), and 441 of its test programs of one file give what clang's give.
+Validated by a run or diagnostic test each:
+- `using Base::Template;` in a class template whose dependent base alone
+  derives from `Base`: `Template<int>` is refused ("is not a template").
+- `template <class T, T... c> operator""_x` (GNU's string literal operator
+  template) is refused: "a choice among literal operator templates".
+- A variable template's specialization is initialized where it is first used,
+  not at the end of the translation unit, so its initializer cannot name a
+  class completed after that ([temp.point]/7).
+- A generic lambda's conversion function whose `noexcept` names the parameter
+  is mangled `fL0p_`, clang's is `fp_`.
+- `alias("f")` of a constructor or destructor, or with internal linkage, is
+  refused as not analysed yet.
+- An error in a member's initializer is reported without "in instantiation of
+  default member initializer ... requested here".
+
 ## Left by Blink's unit tests (2026-12-27)
 
 From the review of that change (#1734); clang 23 accepts or prints what is said here.
