@@ -227,8 +227,7 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
                                          f->extra[in->c + 1 + k]);
         }
         value_push(lowering, in->a);
-        if (!lowering->is_32)
-            line(lowering, "i32.wrap_i64");
+        line(lowering, "i32.wrap_i64");
         line_unsigned(lowering, "local.set", lowering->block_local);
         line_unsigned(lowering, "br",
                       f->block_count - 1 - lowering->block + lowering->nesting);
@@ -514,8 +513,6 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.has_indirect_branch = false;
     lowering.is_32 = c->o->target == pp::PpWasm32;
     lowering.features = c->o->wasm_features;
-    if (lowering.is_32)
-        wasm::fail(&lowering, "wasm32: VIR's addresses are 64 bits yet");
     if (lowering.function->flags & vir::VirFunctionFlagEh)
         wasm::fail(&lowering, "exceptions");
     e->top_symbol = s;

@@ -71,6 +71,27 @@ VPRIV void address_constant(Lowering *lowering, int64_t value)
     integer_constant(lowering, address_letter(lowering), value);
 }
 
+/* An address is a 64-bit value in VIR, a pointer's local an i64 whatever
+   the target; wasm32 narrows it where WebAssembly takes an address and
+   widens what WebAssembly gives as one. */
+VPRIV void address_narrow(Lowering *lowering)
+{
+    if (lowering->is_32)
+        line(lowering, "i32.wrap_i64");
+}
+
+VPRIV void address_widen(Lowering *lowering)
+{
+    if (lowering->is_32)
+        line(lowering, "i64.extend_i32_u");
+}
+
+VPRIV void address_push(Lowering *lowering, uint32_t value)
+{
+    value_push(lowering, value);
+    address_narrow(lowering);
+}
+
 VPRIV uint32_t local_new(Lowering *lowering, char letter)
 {
     lowering->local_types.push_back(letter);
@@ -159,6 +180,7 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
         common::vtext_string_append(out, ".const\t");
         codegen_reference_offset_append(lowering->unit, out, in->a, addend);
         common::vtext_char_append(out, '\n');
+        address_widen(lowering);
         return;
     }
     case vir::Op::Slotaddr: {
@@ -172,10 +194,11 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
             address_constant(lowering, offset);
             typed(lowering, address_letter(lowering), "add");
         }
+        address_widen(lowering);
         return;
     }
     case vir::Op::Labeladdr:
-        address_constant(lowering, in->a);
+        integer_constant(lowering, 'l', in->a);
         return;
     default:
         break;
@@ -303,7 +326,12 @@ static void load_lower(Lowering *lowering, const vir::Insn *in)
 
     if (!letter)
         fail(lowering, "a load of no WebAssembly type");
-    value_push(lowering, in->a);
+    address_push(lowering, in->a);
+    if (in->type == vir::Type::Ptr && lowering->is_32) {
+        memory_operand(lowering, "i32", "load", 2, align);
+        address_widen(lowering);
+        return;
+    }
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter == 'i' ? 2 : 3;
 
@@ -328,8 +356,14 @@ static void store_lower(Lowering *lowering, const vir::Insn *in)
     const uint32_t align = (in->flags >> 4) & 15;
     const char *operation = "store";
 
-    value_push(lowering, in->a);
+    address_push(lowering, in->a);
     value_push(lowering, in->b);
+    if (lowering->function->insns[in->b].type == vir::Type::Ptr &&
+        lowering->is_32) {
+        address_narrow(lowering);
+        memory_operand(lowering, "i32", "store", 2, align);
+        return;
+    }
     if (letter == 'i' || letter == 'l') {
         const uint32_t full = letter == 'i' ? 2 : 3;
 
@@ -519,8 +553,14 @@ static void block_operation(Lowering *lowering, const vir::Insn *in,
 {
     const char address = address_letter(lowering);
 
-    value_push(lowering, in->a);
-    value_push(lowering, in->b);
+    address_push(lowering, in->a);
+    if (is_copy) {
+        address_push(lowering, in->b);
+    } else { /* the byte, an i32 */
+        value_push(lowering, in->b);
+        if (letter_of(lowering, in->b) == 'l')
+            line(lowering, "i32.wrap_i64");
+    }
     value_push(lowering, in->c);
     if (letter_of(lowering, in->c) != address)
         line(lowering, address == 'i' ? "i32.wrap_i64" : "i64.extend_i32_u");
@@ -587,7 +627,7 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
         fail(lowering, "an atomic access of a vector");
     if (is_float && in->op != vir::Op::Astore)
         result = local_new(lowering, letter);
-    value_push(lowering, in->a);
+    address_push(lowering, in->a);
     switch (in->op) {
     case vir::Op::Aload:
         if (threads)
@@ -621,7 +661,7 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
                                      narrow, suffix, log2);
         line_unsigned(lowering, "local.set", result);
         finish();
-        value_push(lowering, in->a);
+        address_push(lowering, in->a);
         push(in->b);
         if (in->op == vir::Op::Axadd) {
             line_unsigned(lowering, "local.get", result);
@@ -650,7 +690,7 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
                                          type, narrow, suffix, log2);
             line_unsigned(lowering, "local.set", result);
             finish();
-            value_push(lowering, in->a);
+            address_push(lowering, in->a);
             push(in->c);
             line_unsigned(lowering, "local.get", result);
             line_unsigned(lowering, "local.get", result);
@@ -901,7 +941,7 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
     case vir::Op::VaStart:
         if (lowering->variadic_parameter == UINT32_MAX)
             fail(lowering, "va_start outside a variadic function");
-        value_push(lowering, in->a);
+        address_push(lowering, in->a);
         line_unsigned(lowering, "local.get", lowering->variadic_parameter);
         common::buffer_format_append(out, "\t%s.store\t0\n",
                                      address_type(lowering));
@@ -916,34 +956,43 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
                                      address_type(lowering));
         codegen_reference_name_append(lowering->unit, out, in->a);
         common::vtext_char_append(out, '\n');
+        address_widen(lowering);
         break;
     case vir::Op::Frameaddr:
-        if (in->a)
-            address_constant(lowering, 0);
-        else
+        if (in->a) {
+            integer_constant(lowering, 'l', 0);
+        } else {
             line_unsigned(lowering, "local.get", lowering->entry_stack_local);
+            address_widen(lowering);
+        }
         break;
     case vir::Op::Retaddr:
-        address_constant(lowering, 0);
+        integer_constant(lowering, 'l', 0);
         break;
-    case vir::Op::Alloca:
+    case vir::Op::Alloca: {
+        const char address = address_letter(lowering);
+
         line(lowering, "global.get\t__stack_pointer");
         value_push(lowering, in->a);
-        if (letter_of(lowering, in->a) != letter)
-            line(lowering, "i32.wrap_i64");
+        if (letter_of(lowering, in->a) != address)
+            line(lowering,
+                 address == 'i' ? "i32.wrap_i64" : "i64.extend_i32_u");
         address_constant(lowering, 15);
-        typed(lowering, letter, "add");
+        typed(lowering, address, "add");
         address_constant(lowering, -16);
-        typed(lowering, letter, "and");
-        typed(lowering, letter, "sub");
-        line_unsigned(lowering, "local.tee", lowering->locals[value]);
+        typed(lowering, address, "and");
+        typed(lowering, address, "sub");
         line(lowering, "global.set\t__stack_pointer");
-        return;
+        line(lowering, "global.get\t__stack_pointer");
+        address_widen(lowering);
+        break;
+    }
     case vir::Op::Stacksave:
         line(lowering, "global.get\t__stack_pointer");
+        address_widen(lowering);
         break;
     case vir::Op::Stackrestore:
-        value_push(lowering, in->a);
+        address_push(lowering, in->a);
         line(lowering, "global.set\t__stack_pointer");
         return;
     case vir::Op::Asm: {

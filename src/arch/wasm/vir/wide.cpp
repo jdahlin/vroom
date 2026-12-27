@@ -468,6 +468,7 @@ VPRIV void wide_address_push(Lowering *lowering, uint32_t value)
     base_push(lowering);
     address_constant(lowering, static_cast<int64_t>(place(lowering, value)));
     line(lowering, lowering->is_32 ? "i32.add" : "i64.add");
+    address_widen(lowering);
 }
 
 /* word `word` of the wide value, an i64 */
@@ -527,7 +528,7 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
         /* (the address once: a store of words may not be to a constant's) */
         for (uint32_t word = 0;
              word < type_wide_bytes(type_of(lowering, in->b)) / 8; word++) {
-            value_push(lowering, in->a);
+            address_push(lowering, in->a);
             wide_word_push(lowering, in->b, word);
             access(lowering, "i64.store", uint64_t{word} * 8);
         }
@@ -566,7 +567,7 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
     case vir::Op::Load:
         for (uint32_t word = 0; word < type_wide_bytes(in->type) / 8; word++) {
             base_push(lowering);
-            value_push(lowering, in->a);
+            address_push(lowering, in->a);
             access(lowering, "i64.load", uint64_t{word} * 8);
             access(lowering, "i64.store",
                    place(lowering, value) + uint64_t{word} * 8);

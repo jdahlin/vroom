@@ -29,8 +29,8 @@ VPRIV char type_letter(const Lowering *lowering, vir::Type type)
         return 'f';
     case vir::Type::F64:
         return 'd';
-    case vir::Type::Ptr:
-        return lowering->is_32 ? 'i' : 'l';
+    case vir::Type::Ptr: /* (wasm32 too: instructions.cpp, address_narrow) */
+        return 'l';
     /* (a vector is in the frame, wide.cpp) */
     default:
         break;
@@ -389,7 +389,7 @@ static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
                           uint64_t size)
 {
     frame_address_push(lowering, offset);
-    value_push(lowering, source);
+    address_push(lowering, source);
     address_constant(lowering, static_cast<int64_t>(size));
     if (lowering->features & ::wasm::FeatureBulkMemory) {
         line(lowering, "memory.copy\t0, 0");
@@ -449,11 +449,12 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         signature.parameters[1] = 'i';
     uint32_t pushed = 0;
     if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret) {
-        value_push(lowering, operands[next++]);
+        address_push(lowering, operands[next++]);
     } else if (result_is_by_address(words)) {
         if (!type_is_wide(call->type))
             fail(lowering, "a result in memory of a call of another type");
         wide_address_push(lowering, value);
+        address_narrow(lowering);
     }
     for (uint32_t g = 0; g < count; g++) {
         const uint32_t *group = words + 3 + 2 * g;
@@ -599,7 +600,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         codegen_reference_name_append(lowering->unit, out, callee->a);
         common::vtext_char_append(out, '\n');
     } else {
-        value_push(lowering, call->a);
+        address_push(lowering, call->a);
         common::vtext_string_append(
             out, "\tcall_indirect\t__indirect_function_table, ");
         signature_append(out, signature);
@@ -653,7 +654,7 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
         (void)zero;
     }
     /* the list's pointer, rounded up to the argument's alignment */
-    value_push(lowering, in->a);
+    address_push(lowering, in->a);
     common::buffer_format_append(out, "\t%s.load\t0\n", type);
     if (alignment > 4) {
         address_constant(lowering, alignment - 1);
@@ -661,14 +662,16 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
         address_constant(lowering, -static_cast<int64_t>(alignment));
         common::buffer_format_append(out, "\t%s.and\n", type);
     }
+    address_widen(lowering);
     value_pop(lowering, value);
-    value_push(lowering, in->a);
-    value_push(lowering, value);
+    address_push(lowering, in->a);
+    address_push(lowering, value);
     address_constant(lowering, static_cast<int64_t>(bytes));
     common::buffer_format_append(out, "\t%s.add\n\t%s.store\t0\n", type, type);
     if (by_address) {
-        value_push(lowering, value);
+        address_push(lowering, value);
         common::buffer_format_append(out, "\t%s.load\t0\n", type);
+        address_widen(lowering);
         value_pop(lowering, value);
     }
 }
