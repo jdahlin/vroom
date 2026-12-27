@@ -31,7 +31,7 @@ it no longer compiled.
 |---|---|
 | Assembler `arch/wasm/as/` (1 640) | Restored and ported (W1) |
 | Object writer `platform/wasm/wasm.cpp` (720) | Restored and ported (W1) |
-| Linker `ld/wasmld.cpp` (2 600) | Restored, ported to `ld`'s namespace and per-link context (W2) |
+| Linker `ld/wasmld.cpp` (2 600) | Rewritten after lld/wasm as `platform/wasm/wasm-linker*.cpp`, per-link context (W2) |
 | Driver, predefines, type table, `vasm`/`vlink` hooks (~60 files) | Redone from the removal diff; tables regenerated from clang 23 (W0) |
 | Code generator `arch/wasm/codegen/` (7 960) | **Not restored.** It walked the AST; the target is now a VIR lowering (W4-W6) |
 | Harnesses `bench/vcc-wasm*.py`, `contrib/wasm`, CI job (~1 700) | Not restored: the tests are vtest suites with a wasm target (W3) |
@@ -245,8 +245,8 @@ unchanged (the C and C++ suites at `-O0`..`-O3`, `ctest --preset vcc`).
 | # | Deliverable | Criterion |
 |---|---|---|
 | W0 | **Target identity and front ends, wasm64.** The triples, `PpWasm32/64`, `vir::Target`, predefines and `__has_*` for C and C++ from clang 23, the C type table and `va_list`, `ImplementationDefinedBehavior`, the `codegen/` predicate audit | `v++ -dM -E` = clang's for both triples, C and C++; `-fsyntax-only` layout claims checked by clang for wasm64; `-c` fails with "no code generator for wasm yet" |
-| W1 | **Assembler and object writer.** `arch/wasm/as/`, `platform/wasm/wasm.cpp` restored; `vasm --target=wasm32|wasm64` | `vtest suite vas-obj`: `wasm-*.s` objects = clang's (hashes checked in); corrupt-input cases fail cleanly |
-| W2 | **Linker.** `ld/wasmld.cpp` restored in `vlink` (`-m wasm32|wasm64`, wasm-ld's command line) | `vtest suite vlink-wasm`: objects of W1's sources linked, sections and exports against wasm-ld's recorded answers; `vlink-bad` cases for wasm objects under ASan |
+| W1 | **Assembler and object writer.** `arch/wasm/as/`, `platform/wasm/wasm.cpp` restored; `vasm --target=wasm32|wasm64` | `vtest vas-obj-wasm`: `src/test/vas-obj/wasm32-*.s`, `wasm64-*.s` objects = clang's (hashes checked in); a source clang refuses is refused |
+| W2 | **Linker.** `platform/wasm/wasm-linker*.cpp` in `vlink` (`-m wasm32|wasm64`, wasm-ld's command line) | `vtest vlink-wasm`: clang's objects linked, the module's SHA-256 or the messages against wasm-ld 24's recorded answers; its `bad-*` corrupt objects and archives fail cleanly, under ASan too |
 | W3 | **vtest target and runtime.** `--target wasm32|wasm64`, the sysroot fetch, the node launcher, shard running; clang-built objects stand in for vcc's | A clang-compiled hello and one test of each suite link with `vlink` and run under node at both widths; standalone-mode question answered |
 | W4 | **Lowering, straight-line and structured, wasm64, `-O0`.** Values and locals, integer and float operators, loads and stores, the frame, direct and indirect calls with clang's ABI, reducible control flow, data objects | `vtest suite vcc --target wasm64 -O 0`: every test passes or carries a marker with a reason |
 | W5 | **All of C's control flow and types, wasm64.** Irreducible flow, `br_table`, varargs, bit-fields, VLAs and `alloca`, `__int128` and `long double` through calls | `gcc`, `tcc`, `inline`, `alias`, `bitint`, `abi` suites, wasm64, `-O0` |
@@ -352,3 +352,62 @@ one pointer, and has the scope placement instead.
     A cleanup between `setjmp` and `longjmp` in one frame runs at the
     `longjmp` (wasm's `longjmp` is an exception): `setjmp-invoke-dtor`
     prints 2 with clang.
+- 2026-12-27, **W1: done.**  `arch/wasm/as/` and `platform/wasm/wasm.cpp`
+  write what LLVM MC writes, for both widths and for the emscripten and
+  `unknown` triples; `vasm --target=wasm32-...|wasm64-...`, and
+  `wasm::assemble_with` for the code generator.
+  - **Measured**: 11,088 of 11,088 objects byte-identical to `clang -c`
+    (clang 23.1.8's `-S` output of `test/vcc`, gcc-torture, `cxx-run` and
+    others in 21 variants: both widths, `-O0`/`-O2`/`-O3 -msimd128`, `-g`,
+    `-pthread`, both exception models, the `unknown` triple).  ASan+UBSan
+    over 2,400 corrupted sources: no report, exit 0 or 1 (one finding fixed,
+    an empty name in the line table).
+  - **Beyond MC**: `.set NAME, CONSTANT` and `NAME = CONSTANT` fold into
+    data directives and constant operands (llvm-mc refuses them), a
+    `.functype` may be repeated, and there is no type checker: an
+    instruction's feature and stack are not verified (clang needs
+    `-Wa,--no-type-check` and the `-m` feature flags for some of the test
+    sources; their first line says which).
+  - **Tests**: `vtest vas-obj-wasm`, 17 sources, < 0.05 s.
+- 2026-12-27, **W2: done.**  `platform/wasm/wasm-linker*.cpp` behind
+  `ld::ld_main` (`ld::wasm_link`, `ld::wasm_link_wanted`,
+  `ld::wasm_ld_main`): chosen by the name `wasm-ld`, `-m wasm32|wasm64` or a
+  WebAssembly first input.  As wasm-ld, wasm64 objects need `-m wasm64`.
+  So `--linker wasm-ld` in W3's line can go.
+  - **Has**: lazy archives, `--whole-archive`, `-L`/`-l`, comdat, weak and
+    weak-undefined stubs, `--gc-sections`, string merging (`-O1` and up),
+    `--no-entry`, `-e`, `-u`, the `--export*` family, `--allow-undefined`
+    and `--allow-undefined-file`, `--import-undefined`,
+    `--unresolved-symbols`, emscripten's stub libraries, `-z stack-size`,
+    `--stack-first`, `--global-base`, the memory and table options,
+    `--shared-memory` with passive segments and `__wasm_init_memory`, TLS
+    (`__wasm_init_tls`, `__tls_base`/`__tls_size`/`__tls_align`, GOT
+    globals), init functions by priority, tags, every relocation type,
+    DWARF sections with tombstones, `--strip-all`/`--strip-debug`, the
+    name, producers and target_features sections, `--features` and the
+    feature checks, wasm-ld's messages and its limit of 20.
+  - **Measured against LLD 24** (emscripten 6.0.5's wasm-ld, the one W3
+    links with; byte for byte): 86 of 86 option sets (43 at each width)
+    the same module or the same errors; each of the 11,088 objects of W1's
+    corpus alone with `--no-entry --allow-undefined --export-all`: 10,516
+    identical modules, 572 the same error (`-g` objects naming
+    `__stack_pointer`), 0 differences; emcc's own link lines replayed
+    through vlink for a C hello, a C++ program with iostream, containers,
+    `thread_local` and a global constructor (`-O0`, `-O2`, `-Oz`, `-g`,
+    `-fexceptions`, `-fwasm-exceptions`, `-sMEMORY64`, `-sSTANDALONE_WASM`,
+    custom memory, stack and global base, an export list) and a pthreads
+    program at both widths: identical modules, right output under node 26.
+    ASan+UBSan over 2,100 corrupted objects and archives: no report, no
+    hang.
+  - **Not there**: `-r`, `-shared`, `-pie` and `--experimental-pic` (not
+    needed for static programs), LTO bitcode inputs ("unknown file type"),
+    thin archives, thread-local data initialized with the address of a
+    symbol reached through the GOT (an error).  A function signature
+    mismatch is a warning; wasm-ld also makes a trapping stub.  The name
+    section's demangled names are `common/itanium-demangle.h`'s: where it
+    cannot demangle a name LLVM can (13 names of libc++ in the iostream
+    program) the section differs from wasm-ld's; with `--no-demangle` it
+    does not.  `-Map`, `--emit-relocs`, `--compress-relocations`, `--wrap`
+    and thread-count options are accepted and ignored.  Features in error
+    messages come in a different order than wasm-ld's hash table gives.
+  - **Tests**: `vtest vlink-wasm`, 55 links and 22 corrupt inputs, < 0.05 s.
