@@ -469,6 +469,8 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
             if (as::x64_condition(context->assembler, as::X64oSetcc,
                                   i->condition, 1, o))
                 return -1;
+            if (i->shift == X64SetccZeroed)
+                continue;
             dst_size = 4;
             op = as::X64oMovzx;
             sz = 1;

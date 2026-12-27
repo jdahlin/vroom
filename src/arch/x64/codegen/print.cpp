@@ -55,6 +55,30 @@ static constexpr auto x64_two_address_kind =
  * a commutative op whose result is its second operand swaps instead, and
  * a non-commutative one takes the second operand through r11.
  */
+/* A setcc writes one byte and waits for whatever made the rest of its register, which may be a
+   long time ago and slow (the last search of a tree, whose loads missed the cache).  Right behind
+   a compare that does not read the register, `xor r, r` in front of the compare breaks that and
+   leaves nothing to extend, as clang and gcc do.  Whether the last of the n records o is such a
+   compare; it is one further on then. */
+static bool x64_setcc_zero_first(const CodegenContext *e, Record *o, uint32_t n,
+                                 uint8_t result)
+{
+    if (!n)
+        return false;
+    const RecordEffects compare = x64_record_effects(e, &o[n - 1]);
+
+    if (compare.defines || compare.branch != RecordBranchNone ||
+        !(compare.flags & RecordEffectWritesFlags) ||
+        (compare.flags & (RecordEffectReadsFlags | RecordEffectBarrier)) ||
+        (compare.used & UINT64_C(1) << result))
+        return false;
+    o[n] = o[n - 1];
+    o[n - 1] =
+        VCC_LITERAL(Record, .opcode = X64OpXor, .size = 4,
+                    .registers = {result, result, result, X64RegisterNone});
+    return true;
+}
+
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
@@ -98,6 +122,13 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
                                   X64RegisterNone, X64RegisterNone});
             o[n] = *i;
             o[n++].registers[2] = i->registers[0];
+            continue;
+        }
+        if (copies && i->opcode == X64OpSetcc &&
+            x64_setcc_zero_first(e, o, n, i->registers[0])) {
+            n++;
+            o[n] = *i;
+            o[n++].shift = X64SetccZeroed;
             continue;
         }
         unsigned kind = x64_two_address_kind[i->opcode];
@@ -1506,6 +1537,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, x64_condition_names[i->condition]);
             common::vtext_char_append(b, '\t');
             x64_register_name_append(b, i->registers[0], 1);
+            if (i->shift == X64SetccZeroed)
+                break;
             common::vtext_string_append(b, "\n\tmovzbl\t");
             x64_register_name_append(b, i->registers[0], 1);
             common::vtext_string_append(b, ", ");
