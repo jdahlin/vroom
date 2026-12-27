@@ -100,7 +100,7 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
             cs_action[k] = 0;
         }
     }
-    codegen_lsda_header_append(b, &state->eh_lsda, f);
+    codegen_lsda_header_append(b, &state->eh_lsda, f, false);
     /* every address of the function is in the table: C++'s personality
        routine terminates at a call in none.  Between the sites listed, one
        without a pad (a throw outside every try, which the VIR lowering

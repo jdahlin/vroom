@@ -2,8 +2,10 @@
 
 `-g` writes line tables (`codegen/debug-rows.cpp`, the assembler) and one
 compile unit (`codegen/debug-unit.cpp`).  This plan adds what a debugger needs
-to name functions and print variables, one pull request per step.  **Status (2026-12-24)**: D1-D6 done, D7-D10 open.  ELF and
-COFF; Mach-O has no `-g` yet.
+to name functions and print variables, one pull request per step.  **Status (2026-12-24)**: D1-D6 done, D7-D10 open.  ELF,
+COFF and Mach-O.  In Mach-O a reference between debug sections is an offset the
+assembler writes, and the DWARF stays in the objects: vlink's symbol table has a
+debug map that leads lldb and dsymutil there (`platform/darwin/macho-debug-map.h`).
 
 ## Decision (2026-11-28)
 

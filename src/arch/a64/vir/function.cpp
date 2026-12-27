@@ -516,8 +516,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
     memset(&e->eh_lsda, 0, sizeof e->eh_lsda);
     e->eh_cleanup_limit = INT32_MAX;
-    e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
-                     e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
+    e->eh_function =
+        (f->flags & vir::VirFunctionFlagEh) && e->unit->options->cfi;
     /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))

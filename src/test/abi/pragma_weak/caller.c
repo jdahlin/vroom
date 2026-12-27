@@ -1,5 +1,3 @@
-/* vcc-xfail-host: macho.c: no MH_SUBSECTIONS_VIA_SYMBOLS (ld64 cannot drop a
-   weak definition of vcc's: "duplicate symbol _wdef") */
 #include <stdio.h>
 #include "pw.h"
 

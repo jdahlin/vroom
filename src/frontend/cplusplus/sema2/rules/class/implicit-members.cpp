@@ -337,6 +337,11 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
         found.trivial = false;
     if (of.has_virtual_bases())
         found.constexpr_ = false;
+    /* [class.copy.assign]/10: constexpr if "X is a literal type" (not said
+       since C++23) */
+    if (!constructor && !is_literal(Type::of_class(of)) &&
+        !context.has(LanguageFeature::ConstexprWithoutConstantResult))
+        found.constexpr_ = false;
     if (because)
         *because = first;
     return found;
@@ -933,10 +938,8 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
             what = spelled(*kind);
             Function::Defaulted found =
                 defaulted_copy(c, *kind, source_qualifiers(*f));
-            /* [class.copy.assign]/10: constexpr if "X is a literal type" */
-            bool literal = f->is_constructor() || is_literal(Type::of_class(c));
-            constant = (found.constexpr_ && literal) || found.refused ||
-                       found.defined_deleted;
+            constant =
+                found.constexpr_ || found.refused || found.defined_deleted;
         } else if (f->is_constructor()) {
             constant = uninitialized_subobject(c, {}, true).has_value() ||
                        c.has_constexpr_default_constructor();

@@ -16,7 +16,7 @@ macro(vcc_glob var)
 endmacro()
 set(AS_FILES arch/a64/as/enc.cpp arch/a64/as/sve.cpp platform/darwin/macho.cpp)
 set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
-  as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp
+  as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/compact-unwind.cpp as/variable-items.cpp
   as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp
   arch/a64/as/parse.cpp arch/x64/as/asm.cpp arch/x64/as/sys.cpp arch/x64/as/gpr.cpp
   arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp
@@ -81,5 +81,5 @@ if(NOT CMAKE_SCRIPT_MODE_FILE)
 endif()
 set(LD_PARTS ${ld_SRC})
 list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
-set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/win/pe-linker.cpp)
+set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/darwin/macho-library.cpp platform/darwin/macho-exports.cpp platform/darwin/macho-debug-map.cpp platform/darwin/unwind-info.cpp platform/win/pe-linker.cpp)
 

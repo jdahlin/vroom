@@ -790,6 +790,9 @@ CC_PRIVATE uint32_t flt_rounds_body_build(cc::Context *c,
 CC_PRIVATE uint32_t thread_pointer_body_build(cc::Context *c,
                                               cc::AstQualifiedType result,
                                               uint32_t loc);
+CC_PRIVATE uint32_t cycle_counter_body_build(cc::Context *c,
+                                             cc::AstQualifiedType result,
+                                             uint32_t loc);
 CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
                                             const cc::Builtin *b,
                                             const uint32_t *argv, uint32_t loc);

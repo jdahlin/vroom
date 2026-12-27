@@ -1,4 +1,4 @@
-//% xfail when=os:darwin bug=T-darwin-vtest
+//% skip when=os:darwin why=TPIDR_EL0 is not the thread's block there, and may be 0
 /* cxx-run-requires: os!=windows */
 /* (clang has no __builtin_thread_pointer on Windows) */
 /* [ext:clang_builtin_functions] __builtin_thread_pointer(): the thread

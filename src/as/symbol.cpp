@@ -92,10 +92,13 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
         case 'i':
             obj::elf_vis(a->object, y, obj::StvInternal);
             break;
+        case 'n':
+            s->no_dead_strip = true;
+            break;
         case 'e':
             break;
         }
-        if (what != 'e' && what != 'l')
+        if (what != 'e' && what != 'l' && what != 'n')
             s->flags &= ~obj::EsymTemp; /* .globl .Lx makes it real */
         p = as::whitespace_skip(p, e);
         if (p >= e)

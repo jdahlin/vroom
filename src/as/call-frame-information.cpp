@@ -18,6 +18,7 @@
  *   https://github.com/ARM-software/abi-aa/blob/main/aadwarf64/aadwarf64.rst */
 #include "port/strings.h"
 #include <array>
+#include <string_view>
 #include "common/literal.h"
 #include "as-internal.h"
 #include "common/dwarf.h"
@@ -27,25 +28,6 @@ namespace as
 {
 
 /* ---------------------------------------------------------------- CFI */
-
-/* the recorded directives, each named after its .cfi_ directive; eh_frame_emit picks the
-   DW_CFA_ instruction */
-enum {
-    AsCfiDefCfa,
-    AsCfiDefCfaOffset,
-    AsCfiDefCfaRegister,
-    AsCfiAdjust,
-    AsCfiOffset,
-    AsCfiRelOffset,
-    AsCfiRestore,
-    AsCfiUndefined,
-    AsCfiSame,
-    AsCfiRegister,
-    AsCfiRemember,
-    AsCfiRestoreState,
-    AsCfiEscape,
-    AsCfiNegateRa
-};
 
 /* a DWARF register: x0-x30/w0-w30, sp/wsp, fp, lr, v/b/h/s/d/q 0-31 (64+), or a number */
 /* x86-64's DWARF register numbers (the SysV psABI's)
@@ -235,7 +217,10 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         p = as::whitespace_skip(p + 1, e);
         if (as::expression_value_parse(a, &p, e, &v))
             return -1;
-        if ((enc & 0x7f) != (dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4))
+        bool wide = is_lsda && a->object->format == obj::ObjMachO &&
+                    enc == dwarf::DW_EH_PE_pcrel;
+        if (!wide &&
+            (enc & 0x7f) != (dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4))
             return as::error_report(
                 a, "unsupported pointer encoding (only pc-relative sdata4)");
         if (is_lsda)
@@ -351,6 +336,8 @@ VPRIV void eh_frame_emit(as::Context *a)
     if (a->frame_descriptions.empty())
         return;
     int x86 = o->machine == obj::EmX8664, coff = o->format == obj::ObjCoff;
+    /* Mach-O (MC): pc-relative pointers of 8 bytes, the personality routine's through the GOT */
+    bool macho = o->format == obj::ObjMachO;
     /* .cfi_sections .debug_frame (DWARF5 6.4.1, no 'z' augmentation: CIE_id 0xffffffff, version 4, absolute pointers) */
     int dbg = a->cfi_debug_frame_selected;
     if (dbg && (coff || !a->cfi_eh_frame_selected)) {
@@ -362,7 +349,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         return;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
     int data_alignment_factor;
-    if (x86 && !coff) {
+    if ((x86 && !coff) || macho) {
         data_alignment_factor = -8;
     } else {
         data_alignment_factor = -4;
@@ -375,6 +362,13 @@ VPRIV void eh_frame_emit(as::Context *a)
     } else if (coff) {
         sec = obj::coff_section(o, ".eh_frame", 9,
                                 obj::CoffScnInitData | obj::CoffScnRead, 0, 0);
+    } else if (macho) {
+        constexpr std::string_view name =
+            "__TEXT,__eh_frame,coalesced,"
+            "no_toc+strip_static_syms+live_support";
+        sec = obj::elf_section(
+            o, name.data(), static_cast<uint32_t>(name.size()),
+            static_cast<uint32_t>(obj::ShtProgbits), obj::ShfAlloc, 0, 0);
     } else {
         sec = obj::elf_section(o, ".eh_frame", 9,
                                x86 ? 0x70000001u /* SHT_X86_64_UNWIND */
@@ -394,6 +388,7 @@ VPRIV void eh_frame_emit(as::Context *a)
     struct {
         size_t off;
         as::Value v;
+        uint32_t size;
     } *ptrs = static_cast<decltype(ptrs)>(common::region_push(
         &a->definitions,
         sizeof *ptrs *
@@ -531,6 +526,7 @@ VPRIV void eh_frame_emit(as::Context *a)
                 if (f->has_personality) { /* P: its encoding, then the pointer */
                     b.p[b.n++] = f->personality_encoding;
                     ptrs[nptrs].off = b.n;
+                    ptrs[nptrs].size = 4;
                     ptrs[nptrs++].v = f->personality;
                     memset(b.p + b.n, 0, 4);
                     b.n += 4;
@@ -539,6 +535,8 @@ VPRIV void eh_frame_emit(as::Context *a)
                     b.p[b.n++] = f->lsda_encoding; /* L */
                 if (coff) { /* R: the encoding of initial_location */
                     b.p[b.n++] = dwarf::DW_EH_PE_absptr;
+                } else if (macho) {
+                    b.p[b.n++] = dwarf::DW_EH_PE_pcrel;
                 } else {
                     b.p[b.n++] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
                 }
@@ -575,26 +573,26 @@ VPRIV void eh_frame_emit(as::Context *a)
         b.n += 4;
         size_t pcb = b.n;
         size_t selected;
-        if (coff || dbg) {
+        if (coff || dbg || macho) {
             selected = 16;
         } else {
             selected = 8;
         }
         memset(b.p + b.n, 0, selected);
         b.n += selected; /* initial_location, address_range: fixups */
-        uint64_t selected_2;
-        if (f->has_lsda) {
+        uint64_t selected_2 = 0;
+        if (f->has_lsda && f->lsda_encoding == dwarf::DW_EH_PE_pcrel)
+            selected_2 = 8;
+        else if (f->has_lsda)
             selected_2 = 4;
-        } else {
-            selected_2 = 0;
-        }
         if (!dbg)
             as::leb128_unsigned_append(&b, selected_2);
         if (f->has_lsda) { /* the augmentation data: the LSDA's address */
             ptrs[nptrs].off = b.n;
+            ptrs[nptrs].size = static_cast<uint32_t>(selected_2);
             ptrs[nptrs++].v = f->lsda;
-            memset(b.p + b.n, 0, 4);
-            b.n += 4;
+            memset(b.p + b.n, 0, selected_2);
+            b.n += selected_2;
         }
         int64_t cfa;
         if (x86 && !f->is_simple) {
@@ -767,6 +765,37 @@ VPRIV void eh_frame_emit(as::Context *a)
                            VCC_LITERAL(as::Value, f->start, 0, 0));
             obj::elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8, RX866464,
                            VCC_LITERAL(as::Value, f->end, f->start, 0));
+        }
+        return;
+    }
+    if (macho) {
+        /* a pointer is a difference from the section's start, less its place;
+           a relocation names the start, so its symbol is in the symbol table
+           (`l`: a linker drops it) */
+        constexpr std::string_view start_name = "lvcc_eh_frame";
+        uint32_t start = obj::elf_sym(o, start_name.data(),
+                                      static_cast<uint32_t>(start_name.size()));
+        obj::elf_define(o, start, fr, 0);
+        for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
+            const as::FrameDescription *f = &a->frame_descriptions[i];
+            uint64_t place = at + pcbs[i];
+            obj::elf_fixup(o, fr, place, q + pcbs[i], RAarch64Abs64,
+                           {.add = f->start,
+                            .sub = start,
+                            .c = -static_cast<int64_t>(place)});
+            obj::elf_fixup(o, fr, place + 8, q + pcbs[i] + 8, RAarch64Abs64,
+                           {.add = f->end, .sub = f->start, .c = 0});
+        }
+        for (const auto &ptr : common::vspan(ptrs, nptrs)) {
+            uint64_t place = at + ptr.off;
+            uint32_t type = RAarch64Gotpcrel32; /* the personality routine */
+            as::Value v = ptr.v;
+            if (ptr.size == 8) {
+                type = RAarch64Abs64;
+                v.sub = start;
+                v.c -= static_cast<int64_t>(place);
+            }
+            obj::elf_fixup(o, fr, place, q + ptr.off, type, v);
         }
         return;
     }

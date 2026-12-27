@@ -9,4 +9,4 @@ int main(void)
 	if (floor(1.25) != 101.25 || floor(x) != 101.25) return 2;
 	return 0;
 }
-/* vcc-xfail-darwin: T-darwin-vtest, link: undefined symbol: custom_floor */
+/*% skip when=os:darwin why=its assembler names lack Mach-O's underscore */

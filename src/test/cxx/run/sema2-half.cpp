@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=libc++abi has no type_info of _Float16
 // std: c++20
 /* cxx-run-flags: -fexceptions */
 /* cxx-run-requires: os!=windows */

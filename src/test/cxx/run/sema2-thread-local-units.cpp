@@ -4,12 +4,14 @@
 /* [basic.stc.thread]: another translation unit's thread_local variables, by
    their wrappers */
 /* libstdc++'s, which the test run time has not */
+#ifndef __APPLE__ /* (dyld registers them: _tlv_atexit) */
 extern "C" int __cxa_thread_atexit_impl(void (*)(void *), void *, void *);
 extern "C" int __cxa_thread_atexit(void (*destructor)(void *), void *object,
                                    void *handle)
 {
     return __cxa_thread_atexit_impl(destructor, object, handle);
 }
+#endif
 
 static int n;
 int f()

@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=its assembler names lack Mach-O's underscore
 /* [ext:gnu_attributes], [impl.clang] #pragma GCC visibility, #pragma weak and
    #pragma redefine_extname: the symbols' visibility, binding and names */
 extern "C" int printf(const char *, ...);
