@@ -2012,6 +2012,7 @@ class Context : public Diagnostics
       public:
         struct Key {
             uint64_t generation = 0;
+            uint32_t findings = 0;
             Optional<uint32_t> element;
             uint32_t how = 0;
             StoredType pattern;
@@ -2020,6 +2021,16 @@ class Context : public Diagnostics
         uint64_t next_generation()
         {
             return ++generations;
+        }
+        /* a class is completed or a friend declared ([temp.inst]/3): an
+           expression in a type may be valid now, or find another function */
+        void found_otherwise()
+        {
+            findings++;
+        }
+        uint32_t current_findings() const
+        {
+            return findings;
         }
         Optional<StoredType> find(const Key &key) const
         {
@@ -2045,6 +2056,7 @@ class Context : public Diagnostics
                 (key.generation * 61 + key.pattern.hashed()) % count);
         }
         uint64_t generations = 0;
+        uint32_t findings = 0;
         std::array<Entry, count> entries;
     };
     SubstitutedTypes substituted_types;

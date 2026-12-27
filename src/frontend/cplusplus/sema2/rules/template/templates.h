@@ -1259,8 +1259,10 @@ class Substitution
        `generation` of this substitution, another once what a type made
        before may name has changed (0: not begun), and by how the type is
        asked for.  Not kept in this object, one of which each nested
-       instantiation has on the stack.  A declaration of the body made since
-       changes none: what was written before it does not name it */
+       instantiation has on the stack.  A declaration of the body itself
+       changes none: what was written before it does not name it.  A class
+       completed or a friend declared since may (SubstitutedTypes::
+       found_otherwise): none kept before that is used */
     uint64_t generation = 0;
     uint16_t generation_levels = 0;
     void forget_types()

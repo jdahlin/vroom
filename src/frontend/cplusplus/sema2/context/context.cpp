@@ -1185,6 +1185,7 @@ void Context::befriend(Class of, Declaration friend_)
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     c.friends = storage.friends.append(
         {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
+    substituted_types.found_otherwise();
 }
 
 Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
@@ -2723,6 +2724,7 @@ void Context::settle_vtable_slots(Class laid_out)
 
 void Context::define_class(Class defined)
 {
+    substituted_types.found_otherwise();
     storage.declarations[defined.index()].defined = true;
     get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */

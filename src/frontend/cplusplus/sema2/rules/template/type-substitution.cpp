@@ -100,20 +100,20 @@ Substituted<Type> Substitution::type(Type pattern)
         generation = context.substituted_types.next_generation();
         generation_levels = levels_around;
     }
-    Context::SubstitutedTypes::Key key{.generation = generation,
-                                       .element = element,
-                                       .how = how_asked(),
-                                       .pattern = pattern.stored()};
+    Context::SubstitutedTypes::Key key{
+        .generation = generation,
+        .findings = context.substituted_types.current_findings(),
+        .element = element,
+        .how = how_asked(),
+        .pattern = pattern.stored()};
     if (auto kept = context.substituted_types.find(key))
         return made(context.bound_type(*kept));
-    DeclarationIndex before = context.next_declaration();
     auto substituted = type_anew(pattern);
-    /* (unless what it instantiated added to this substitution, or it
-       declared something: [expr.prim.lambda.closure]/1, a lambda-expression
-       in it is of another type each time) */
+    /* (unless what it instantiated added to this substitution; one with a
+       lambda-expression ([expr.prim.lambda.closure]/1: of another type each
+       time) completed a class, its closure type, and is not found again) */
     if (substituted && *substituted && generation == key.generation &&
-        generation_levels == levels_around &&
-        context.next_declaration() == before)
+        generation_levels == levels_around)
         context.substituted_types.keep(key, (*substituted)->stored());
     return substituted;
 }
