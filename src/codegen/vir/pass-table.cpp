@@ -392,6 +392,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("tail-recursion", 14)},
+    /* the way out that is left passes the constant that joined the call's result (Shootout/fib2) */
+    {.name = "trivial-recursion",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)},
     /* a slot whose address was kept in one of the slots that are values now has got free: what a
        lambda captures by reference is known through the closure alone, and that was a slot */
     {.name = "merge-slot-stores-freed",
