@@ -157,7 +157,7 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.show_includes = job->show_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
-    job->target_linux = !job->darwin && !job->target_x64;
+    job->target_linux = !job->darwin && !job->target_x64 && !job->target_wasm;
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
@@ -307,7 +307,7 @@ static void job_defaults(driver::Job *job)
     /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
 	   unwind tables are SEH's, PLAN-win64.md WIN3), macOS the tables (compact unwind) */
     {
-        int hl = !job->darwin && !job->target_win64;
+        int hl = !job->darwin && !job->target_win64 && !job->target_wasm;
 
         /* Windows: SEH unless -fno-asynchronous-unwind-tables without -funwind-tables (clang) */
         job->no_seh =
@@ -457,6 +457,8 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .target = job->pp_options.target,
         .microsoft_abi = job->target_msvc,
         .unsigned_char = job->pp_options.unsigned_char,
+        .emscripten = job->target_wasm_os == driver::WasmOsEmscripten,
+        .wasm_features = job->wasm_features,
         .ms_anon = job->ms_anonymous_structs || ms_extensions,
         .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,

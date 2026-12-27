@@ -927,14 +927,17 @@ bool handle_target(Job *job, const char *, const char *triple)
         return false;
     }
     job->target_name = triple;
-    if (strstr(triple, "wasm")) {
+    job->target_wasm = 0;
+    if (strstr(triple, "wasm") && !driver::target_wasm_set(job, triple)) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
         job->status = 1;
         return false;
     }
-    job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
-    job->target_x64 = !job->darwin && (strstr(triple, "x86_64") ||
-                                       target_architecture_is(triple, "amd64"));
+    job->darwin = !job->target_wasm &&
+                  (strstr(triple, "darwin") || strstr(triple, "apple"));
+    job->target_x64 =
+        !job->target_wasm && !job->darwin &&
+        (strstr(triple, "x86_64") || target_architecture_is(triple, "amd64"));
     job->target_without_code = !driver::target_has_code(triple);
     job->target_win64 = job->target_x64 &&
                         (strstr(triple, "mingw32") ||

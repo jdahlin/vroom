@@ -1,0 +1,152 @@
+/*
+ * target-wasm.cpp: the WebAssembly targets' part of the command line
+ * (doc/PLAN-wasm.md W0): the triple, -mcpu=, the feature switches
+ * (-msimd128, -mno-bulk-memory, ...), -pthread and -fwasm-exceptions as
+ * clang's driver and WebAssembly.cpp read them, and the predefined macros
+ * they add to the tables of ppdata-wasm.inc.
+ */
+#include "arch/wasm/features.h"
+#include "driver-internal.h"
+
+namespace driver
+{
+
+/* the triple's width and OS; false when it is not a wasm triple */
+VPRIV bool target_wasm_set(driver::Job *job, const char *triple)
+{
+    if (strncmp(triple, "wasm32", 6) && strncmp(triple, "wasm64", 6))
+        return false;
+    job->target_wasm = triple[4] == '3' ? 32 : 64;
+    if (strstr(triple, "emscripten"))
+        job->target_wasm_os = WasmOsEmscripten;
+    else if (strstr(triple, "wasi"))
+        job->target_wasm_os = WasmOsWasi;
+    else
+        job->target_wasm_os = WasmOsNone;
+    return true;
+}
+
+static const wasm::FeatureName *wasm_feature_find(const char *name)
+{
+    for (const wasm::FeatureName &f : wasm::feature_names)
+        if (!strcmp(f.name, name))
+            return &f;
+    return nullptr;
+}
+
+/* 0 to go on; 1: the job ends (status and message set) */
+VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
+{
+    uint32_t features = wasm::features_generic;
+
+    /* the CPU first, whatever its place, then the switches in order (clang) */
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "-mllvm")) {
+            i++;
+            continue;
+        }
+        if (strncmp(a, "-mcpu=", 6))
+            continue;
+        const char *cpu = a + 6;
+        if (!strcmp(cpu, "generic"))
+            features = wasm::features_generic;
+        else if (!strcmp(cpu, "mvp"))
+            features = 0;
+        else if (!strcmp(cpu, "lime1"))
+            features = wasm::features_lime1;
+        else if (!strcmp(cpu, "bleeding-edge"))
+            features = wasm::features_bleeding_edge;
+        else {
+            dprintf(job->errfd,
+                    "vcc: error: unsupported WebAssembly target CPU '%s'\n",
+                    cpu);
+            job->status = 1;
+            return 1;
+        }
+    }
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "-mllvm")) {
+            /* emcc -sSUPPORT_LONGJMP=wasm: setjmp/longjmp through wasm exceptions */
+            if (i + 1 < argc && !strcmp(argv[i + 1], "-wasm-enable-sjlj"))
+                job->wasm_sjlj = 1;
+            i++;
+            continue;
+        }
+        if (!strcmp(a, "-pthread")) {
+            /* clang: shared memory needs atomics, bulk memory, mutable globals and sign extension */
+            features |= wasm::FeatureAtomics | wasm::FeatureBulkMemory |
+                        wasm::FeatureBulkMemoryOpt |
+                        wasm::FeatureMutableGlobals | wasm::FeatureSignExt;
+            job->wasm_threads = 1;
+            continue;
+        }
+        if (!strcmp(a, "-fwasm-exceptions")) {
+            features |= wasm::FeatureExceptionHandling;
+            job->wasm_exceptions = 1;
+            continue;
+        }
+        if (!strcmp(a, "-fno-wasm-exceptions")) {
+            job->wasm_exceptions = 0;
+            continue;
+        }
+        if (strncmp(a, "-m", 2) || !strncmp(a, "-mcpu=", 6))
+            continue;
+        bool off = !strncmp(a, "-mno-", 5);
+        const wasm::FeatureName *f = wasm_feature_find(a + (off ? 5 : 2));
+        if (!f)
+            continue; /* not a feature switch: the option table has it or reports it */
+        if (off)
+            features &= ~(f->bit | f->implied_by);
+        else
+            features |= f->bit | f->implies;
+    }
+    job->wasm_features = features;
+    return 0;
+}
+
+/* what the features and modes add to the base table (which is -mcpu=generic's) */
+VPRIV void target_wasm_predef_append(driver::Job *job)
+{
+    std::array<char, 128> line;
+
+    for (const wasm::FeatureName &f : wasm::feature_names) {
+        bool on = job->wasm_features & f.bit,
+             base = wasm::features_generic & f.bit;
+        if (on == base)
+            continue;
+        if (on)
+            snprintf(line.data(), line.size(), "#define __wasm_%s__ 1\n",
+                     f.macro);
+        else
+            snprintf(line.data(), line.size(), "#undef __wasm_%s__\n", f.macro);
+        common::buffer_string_append(&job->predefines, line.data());
+    }
+    /* C++: atomics make the implementation threaded (clang: ThreadModel posix) */
+    if (job->cxx && (job->wasm_features & wasm::FeatureAtomics))
+        common::buffer_string_append(
+            &job->predefines, "#define __STDCPP_THREADS__ 1\n"
+                              "#define __cpp_threadsafe_static_init 200806L\n");
+    if (job->wasm_exceptions)
+        common::buffer_string_append(&job->predefines,
+                                     "#define __WASM_EXCEPTIONS__ 1\n");
+    if (job->wasm_threads && job->target_wasm_os == WasmOsEmscripten)
+        common::buffer_string_append(&job->predefines,
+                                     "#define __EMSCRIPTEN_PTHREADS__ 1\n");
+    if (job->target_wasm_os != WasmOsEmscripten) {
+        common::buffer_string_append(&job->predefines,
+                                     "#undef __EMSCRIPTEN__\n#undef __unix\n"
+                                     "#undef __unix__\n#undef unix\n");
+        if (job->cxx) /* max_align_t is 16 bytes there, 8 on emscripten */
+            common::buffer_string_append(
+                &job->predefines,
+                "#undef __STDCPP_DEFAULT_NEW_ALIGNMENT__\n"
+                "#define __STDCPP_DEFAULT_NEW_ALIGNMENT__ 16UL\n");
+        if (job->target_wasm_os == WasmOsWasi)
+            common::buffer_string_append(
+                &job->predefines, "#define __wasi__ 1\n#define __wasip1__ 1\n");
+    }
+}
+
+} // namespace driver

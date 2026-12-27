@@ -136,8 +136,14 @@ struct Job {
         [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
-    int hosted, target_linux_gnu, no_standard_includes, asm_mode,
-        undefine_predefined, raw_assembler,
+    int target_wasm; /* 32 or 64: wasm32-* / wasm64-* (doc/PLAN-wasm.md); 0 otherwise */
+    int target_wasm_os;     /* WasmOs*: the triple's OS */
+    uint32_t wasm_features; /* wasm::Feature bits: -mcpu= and the -m switches */
+    int wasm_threads;       /* -pthread: shared memory */
+    int wasm_exceptions;    /* -fwasm-exceptions */
+    int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
+    int hosted, no_standard_includes, asm_mode, undefine_predefined,
+        raw_assembler,
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
     const char *
         debug_compilation_dir; /* -fdebug-compilation-dir=DIR: the compilation directory -g records (NULL: the job's directory) */
@@ -264,6 +270,11 @@ VPRIV void predef_build(driver::Job *job);
 /* target-a64.c, target-x64.c */
 VPRIV int target_lse_detect(const char *v, bool cpu);
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv);
+/* target-wasm.cpp */
+enum { WasmOsNone, WasmOsEmscripten, WasmOsWasi };
+VPRIV bool target_wasm_set(driver::Job *job, const char *triple);
+VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv);
+VPRIV void target_wasm_predef_append(driver::Job *job);
 /* input.c */
 VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 /* explain.c */

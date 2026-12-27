@@ -154,9 +154,12 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         if (k == cc::AstTypeLongDouble &&
             (o->target == pp::PpDarwin || o->microsoft_abi))
             t.size = 8, t.align = 8;
+        if (k == cc::AstTypeLongDouble && PP_IS_WASM(o->target) &&
+            o->emscripten)
+            t.align = 8; /* emscripten: binary128, 8-byte aligned */
         if ((k == cc::AstTypeLong || k == cc::AstTypeUnsignedLong) &&
-            o->target == pp::PpWin64)
-            t.size = 4, t.align = 4; /* LLP64 */
+            (o->target == pp::PpWin64 || o->target == pp::PpWasm32))
+            t.size = 4, t.align = 4; /* LLP64, ILP32 */
         c->types.ty[k] = t;
         c->types.ty[k].canon = static_cast<uint32_t>(k);
         c->types.nty++;
@@ -214,6 +217,8 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                 c,
                 cc::type_basic(
                     cc::AstTypeChar)); /* Windows x64: the Microsoft va_list */
+        } else if (PP_IS_WASM(o->target)) {
+            vl = cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
         } else if (o->target == pp::PpLinuxX8664) {
             /* System V: struct __va_list_tag { unsigned gp_offset, fp_offset; void *overflow_arg_area,
 			   *reg_save_area; } __builtin_va_list[1] */

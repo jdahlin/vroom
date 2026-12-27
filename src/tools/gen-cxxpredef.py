@@ -19,8 +19,9 @@ CLANG = sys.argv[1] if len(sys.argv) > 1 else "clang-23"
 CLANGXX = CLANG.replace("clang", "clang++", 1)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "driver", "predef-data-cxx.h")
 TARGETS = [("pp::PpLinuxX8664", "x86_64-linux-gnu"), ("pp::PpLinuxAarch64", "aarch64-linux-gnu"),
-           ("pp::PpDarwin", "arm64-apple-macos14"), ("pp::PpWin64", "x86_64-w64-mingw32"),
-           ("MsvcPredefTarget", "x86_64-pc-windows-msvc")]
+           ("pp::PpDarwin", "arm64-apple-darwin"), ("pp::PpWin64", "x86_64-w64-mingw32"),
+           ("MsvcPredefTarget", "x86_64-pc-windows-msvc"),
+           ("pp::PpWasm32", "wasm32-unknown-emscripten"), ("pp::PpWasm64", "wasm64-unknown-emscripten")]
 STDS = [98, 11, 14, 17, 20, 23, 26]
 PROLOGUE = """#pragma once
 #include <array>
@@ -30,7 +31,7 @@ namespace driver
 {
 
 /* x86_64-pc-windows-msvc as a target of the table, after pp.h's targets */
-inline constexpr int MsvcPredefTarget = 4;
+inline constexpr int MsvcPredefTarget = 100;
 /* clang++'s predefined macros for a target (pp::PpLinuxX8664, ..., MsvcPredefTarget), a C++ standard and
    -std=c++NN (gnu 0) or gnu++NN (gnu 1), as a difference from clang's C ones: #undef and #define lines;
    no_exceptions and no_rtti: what -fno-exceptions and -fno-rtti change in that */

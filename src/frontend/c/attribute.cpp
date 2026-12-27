@@ -11,6 +11,7 @@
 #include "attrnames.h"
 #include "attrnames-x86.h"
 #include "attrnames-win64.h"
+#include "attrnames-wasm.h"
 #include <string_view>
 #include "frontend/c/ast-builder.h"
 
@@ -339,6 +340,8 @@ static_assert(attribute_names_sorted(cc::attribute_gnu_x86_names));
 static_assert(attribute_names_sorted(cc::attribute_c_x86_names));
 static_assert(attribute_names_sorted(cc::attribute_gnu_win64_names));
 static_assert(attribute_names_sorted(cc::attribute_c_win64_names));
+static_assert(attribute_names_sorted(cc::attribute_gnu_wasm_names));
+static_assert(attribute_names_sorted(cc::attribute_c_wasm_names));
 
 /* x86-64: name in one of its sorted lists (gen-x86data.sh, gen-win64data.sh) */
 static bool attribute_x86_is_known(const char *const *tab, size_t n,
@@ -395,6 +398,10 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
 
         if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
+        if (CC_WASM(c))
+            return cc::attribute_x86_is_known(cc::attribute_c_wasm_names.data(),
+                                              cc::attribute_c_wasm_names.size(),
+                                              k.data(), static_cast<size_t>(l));
         if (CC_WIN64(c))
             return cc::attribute_x86_is_known(
                 cc::attribute_c_win64_names.data(),
@@ -417,6 +424,10 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         }
         return false;
     }
+    if (CC_WASM(c))
+        return cc::attribute_x86_is_known(cc::attribute_gnu_wasm_names.data(),
+                                          cc::attribute_gnu_wasm_names.size(),
+                                          s, n);
     if (CC_WIN64(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
                                           cc::attribute_gnu_win64_names.size(),

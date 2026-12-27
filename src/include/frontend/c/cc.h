@@ -653,6 +653,8 @@ struct
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_LINUX_X86_64 / PP_WIN64 */
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
+    int emscripten; /* a wasm target whose OS is emscripten (long double is 8-byte aligned) */
+    uint32_t wasm_features; /* wasm::Feature bits (arch/wasm/features.h) */
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
