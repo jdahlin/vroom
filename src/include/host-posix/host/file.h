@@ -235,6 +235,25 @@ inline char *path_current_directory(char *out, size_t cap)
 {
     return getcwd(out, cap);
 }
+/* DIR's own path in out: out, or nullptr */
+inline char *dir_absolute_path(Dir dir, char *out, size_t cap)
+{
+    if (dir.handle == AT_FDCWD)
+        return getcwd(out, cap);
+#ifdef F_GETPATH
+    if (cap < PATH_MAX || fcntl(dir.handle, F_GETPATH, out))
+        return nullptr;
+    return out;
+#else
+    std::array<char, 64> link = {};
+    snprintf(link.data(), link.size(), "/proc/self/fd/%d", dir.handle);
+    ssize_t n = readlink(link.data(), out, cap - 1);
+    if (n <= 0)
+        return nullptr;
+    out[n] = 0;
+    return out;
+#endif
+}
 inline int path_change_directory(const char *path)
 {
     return chdir(path);

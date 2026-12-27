@@ -1,4 +1,4 @@
-//% xfail when=os:darwin bug=T-darwin-vtest
+//% skip when=os:darwin why=Apple's layout of a base class's tail padding and of packed classes differs
 // [ext:gnu_attributes] packed on a class with bases: the bases keep their
 // alignment; a field whose class is no POD for layout stays unpacked
 // unless its class is packed itself (clang's layouts)

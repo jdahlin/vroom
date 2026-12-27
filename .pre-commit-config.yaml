@@ -26,11 +26,11 @@ repos:
       # files: no count above src/scripts/cxx-lint-baseline.json.  Only here,
       # not a test or CI unit (doc/PLAN-no-clang-in-tests.md); a header is
       # read through the staged .cpp files that include it.
-      # Needs clang-tidy 23 and run-clang-tidy on PATH.
+      # Needs clang-tidy 23 and run-clang-tidy (on PATH, or Homebrew's llvm@23).
       - id: cxx-lint
         name: cxx-lint (.clang-tidy style checks against the baseline)
         language: system
-        entry: build/linux/src/vtest --check lint
+        entry: .github/ci/pre-commit-vtest-check.sh lint
         files: ^src/.*\.cpp$
         exclude: ^src/(test|headers|runtime)/
         require_serial: true
@@ -41,7 +41,7 @@ repos:
       - id: syntax-audit
         name: syntax-audit (the front end's syntax views)
         language: system
-        entry: build/linux/src/vtest --check syntax-audit
+        entry: .github/ci/pre-commit-vtest-check.sh syntax-audit
         files: ^src/frontend/cplusplus/.*\.cpp$
         require_serial: true
       # One implementation of each data structure, in common/: arenas, arrays, buffers, hash
@@ -58,6 +58,6 @@ repos:
       - id: type-names
         name: types and enumerators are CamelCase
         language: system
-        entry: build/linux/src/vtest --check type-names
+        entry: .github/ci/pre-commit-vtest-check.sh type-names
         files: ^src/.*\.(cpp|h)$
         exclude: ^src/(test|headers|runtime)/

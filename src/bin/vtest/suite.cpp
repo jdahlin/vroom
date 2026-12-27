@@ -1484,14 +1484,9 @@ int suite_main(int argc, char **argv)
                     got[kept] = 0;
                     got_length = kept;
                 }
-                if (expect_arch && o.bless &&
-                    !strstr(c.expect_path, expect_arch)) {
-                    /* an arm64 run's expectation is NAME.aarch64.expect: the x86-64 run's stays */
-                    char *dot = strrchr(c.expect_path, '.');
-                    c.expect_path = text_format(
-                        "%.*s.%s.expect", static_cast<int>(dot - c.expect_path),
-                        c.expect_path, expect_arch);
-                }
+                /* (this host's own file: the x86-64 run's stays) */
+                if (o.bless)
+                    c.expect_path = expectation_own_path(c.expect_path);
                 int code = row->code;
                 /* a status is eight bits where the tests were written (a program returning -3 or 256); Windows keeps
                    all 32, except that 0xC.......-ish ones are exceptions, which stay whole */

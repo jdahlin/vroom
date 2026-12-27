@@ -487,6 +487,45 @@ typedef struct int32x4x2_t {
         __asm__("rev32 %0.8h, %1.8h" : "=w"(__r) : "w"(__a));                  \
         __r;                                                                   \
     })
+#define vrev32q_u8(a)                                                          \
+    ({                                                                         \
+        uint8x16_t __r, __a = (a);                                             \
+        __asm__("rev32 %0.16b, %1.16b" : "=w"(__r) : "w"(__a));                \
+        __r;                                                                   \
+    })
+/* the SHA-256 instructions */
+#define vsha256su0q_u32(a, b)                                                  \
+    ({                                                                         \
+        uint32x4_t __r = (a), __b = (b);                                       \
+        __asm__(".arch_extension sha2\n\tsha256su0 %0.4s, %1.4s"               \
+                : "+w"(__r)                                                    \
+                : "w"(__b));                                                   \
+        __r;                                                                   \
+    })
+#define vsha256su1q_u32(a, b, c)                                               \
+    ({                                                                         \
+        uint32x4_t __r = (a), __b = (b), __c = (c);                            \
+        __asm__(".arch_extension sha2\n\tsha256su1 %0.4s, %1.4s, %2.4s"        \
+                : "+w"(__r)                                                    \
+                : "w"(__b), "w"(__c));                                         \
+        __r;                                                                   \
+    })
+#define vsha256hq_u32(a, b, c)                                                 \
+    ({                                                                         \
+        uint32x4_t __r = (a), __b = (b), __c = (c);                            \
+        __asm__(".arch_extension sha2\n\tsha256h %q0, %q1, %2.4s"              \
+                : "+w"(__r)                                                    \
+                : "w"(__b), "w"(__c));                                         \
+        __r;                                                                   \
+    })
+#define vsha256h2q_u32(a, b, c)                                                \
+    ({                                                                         \
+        uint32x4_t __r = (a), __b = (b), __c = (c);                            \
+        __asm__(".arch_extension sha2\n\tsha256h2 %q0, %q1, %2.4s"             \
+                : "+w"(__r)                                                    \
+                : "w"(__b), "w"(__c));                                         \
+        __r;                                                                   \
+    })
 #define vshlq_n_u32(a, n)                                                      \
     ({                                                                         \
         uint32x4_t __r, __a = (a);                                             \
@@ -615,6 +654,7 @@ typedef struct int32x4x2_t {
 #undef vaddv_u8
 #undef vaddvq_u64
 #undef vrev32q_u16
+#undef vrev32q_u8
 #undef vshlq_n_u32
 #undef vsriq_n_u32
 #undef vtrn1q_u32
@@ -734,6 +774,7 @@ typedef struct int32x4x2_t {
 #define vtrn1q_u64(a, b) __VCC_L2(uint64x2_t, 2, a, b, __k ? __b[0] : __a[0])
 #define vtrn2q_u64(a, b) __VCC_L2(uint64x2_t, 2, a, b, __k ? __b[1] : __a[1])
 #define vrev32q_u16(a) __VCC_L1(uint16x8_t, 8, a, __a[__k ^ 1])
+#define vrev32q_u8(a) __VCC_L1(uint8x16_t, 16, a, __a[__k ^ 3])
 #define vcntq_u8(a) __VCC_L1(uint8x16_t, 16, a, __VCC_POP8(__a[__k]))
 #define vcnt_u8(a) __VCC_L1(uint8x8_t, 8, a, __VCC_POP8(__a[__k]))
 #define vpaddlq_u8(a)                                                          \

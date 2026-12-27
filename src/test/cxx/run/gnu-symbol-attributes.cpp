@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=its assembler names lack Mach-O's underscore
 /* [ext:gnu_attributes], [ext:gnu_asm_label]: what a declaration's
    attributes ask of its symbol, wherever they are written */
 int order;

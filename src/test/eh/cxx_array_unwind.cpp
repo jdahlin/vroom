@@ -84,5 +84,9 @@ int main()
     run([] { delete[] new Dflt[3]; H z; });
     run([] { static H s[3]; H z; });
     printf("%llu leaked %d\n", hash, leaked);
+#ifdef __APPLE__ // its cookies are 16 bytes: other sizes noted
+    return !(hash == 6652586825955307458ull && leaked == 2);
+#else
     return !(hash == 3592730288607640906ull && leaked == 2);
+#endif
 }

@@ -467,6 +467,7 @@ __builtin_powl	0	LdLdLd	c
 __builtin_prefetch	0	vP.	v
 __builtin_printf	0	iS.	v
 __builtin_puts	0	iS	v
+__builtin_readcyclecounter	0	W	v
 __builtin_realloc	0	ppz	v
 __builtin_reduce_add	1	i.	v
 __builtin_reduce_and	1	i.	v

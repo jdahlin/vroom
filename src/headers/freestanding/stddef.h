@@ -20,7 +20,11 @@ typedef __WCHAR_TYPE__ wchar_t;
 #endif
 #endif
 #define offsetof(type, member) __builtin_offsetof(type, member)
-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#if defined(__APPLE__) && defined(__aarch64__) &&                              \
+    ((defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L) ||             \
+     (defined(__cplusplus) && __cplusplus >= 201103L))
+typedef long double max_align_t;
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 typedef struct {
     long long __ll __attribute__((__aligned__(__alignof__(long long))));
     long double __ld __attribute__((__aligned__(__alignof__(long double))));

@@ -1,5 +1,8 @@
 /* vcc's <stdint.h> for the freestanding targets, from the predefined macros. */
-#ifndef _VCC_STDINT_H
+#if defined(__APPLE__) && __STDC_HOSTED__ && __has_include_next(<stdint.h>)
+/* (as clang's: a hosted program's types are the C library's) */
+#include_next <stdint.h>
+#elif !defined(_VCC_STDINT_H)
 #define _VCC_STDINT_H
 typedef __INT8_TYPE__ int8_t;
 typedef __UINT8_TYPE__ uint8_t;

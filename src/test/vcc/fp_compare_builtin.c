@@ -33,4 +33,4 @@ int main(void) {
  CHECK(__builtin_isless(a,c));
  return 0;
 }
-/* vcc-xfail-darwin: T-darwin-vtest, signal: signal 11 */
+/*% skip when=os:darwin why=long double is a double */

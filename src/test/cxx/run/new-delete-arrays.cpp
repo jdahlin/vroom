@@ -1,4 +1,3 @@
-//% xfail when=os:darwin bug=T-darwin-vtest
 // arrays of classes allocated by new[] and freed by delete[]: each element
 // constructed in order ([expr.new]/22) and destroyed in reverse order
 // ([expr.delete]/6); [abi:array-cookies]: the count stored before the
@@ -8,6 +7,13 @@
 #include <stdlib.h>
 
 typedef __SIZE_TYPE__ size_t;
+
+#if defined(__APPLE__) && defined(__aarch64__)
+/* [abi:array-cookies] ARM's: the element's size before the count */
+static const size_t cookie_size = 2 * sizeof(size_t);
+#else
+static const size_t cookie_size = sizeof(size_t);
+#endif
 
 static size_t last_new, last_delete;
 void *operator new(size_t n) { return malloc(n); }
@@ -82,18 +88,18 @@ int main()
     int failures = 0;
     size_t n = count(4);
     Tracked *t = new Tracked[n];
-    failures += last_new != 4 * sizeof(Tracked) + sizeof(size_t);
+    failures += last_new != 4 * sizeof(Tracked) + cookie_size;
     failures += cookie(t) != 4;
     for (int i = 0; i < 4; i++)
         failures += t[i].id != i;
     delete[] t;
-    failures += last_delete != 4 * sizeof(Tracked) + sizeof(size_t);
+    failures += last_delete != 4 * sizeof(Tracked) + cookie_size;
     failures += noted != 4;
     for (int i = 0; i < 4; i++)
         failures += order[i] != 3 - i;
 
     Tracked *k = new Tracked[3]; // a constant count
-    failures += last_new != 3 * sizeof(Tracked) + sizeof(size_t);
+    failures += last_new != 3 * sizeof(Tracked) + cookie_size;
     failures += k[2].id != 6;
     delete[] k;
     failures += noted != 7 || order[4] != 6 || order[6] != 4;
@@ -104,7 +110,7 @@ int main()
     delete[] b;
 
     Only *o = new Only[count(2)];
-    failures += last_new != 2 * sizeof(Only) + sizeof(size_t);
+    failures += last_new != 2 * sizeof(Only) + cookie_size;
     delete[] o;
     failures += gone != 2;
 

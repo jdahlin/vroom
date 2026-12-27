@@ -506,12 +506,17 @@ static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
     va_end(ap);
 }
 
-/* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), else ELF */
+/* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), Mach-O, else ELF */
 static void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj,
                          CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
-    obj::set_format(obj, CODEGEN_IS_WIN64(c) ? obj::ObjCoff : obj::ObjElf);
+    if (CODEGEN_IS_WIN64(c))
+        obj::set_format(obj, obj::ObjCoff);
+    else if (CODEGEN_IS_DARWIN(c))
+        obj::set_format(obj, obj::ObjMachO);
+    else
+        obj::set_format(obj, obj::ObjElf);
     obj::set_coff_msvc(obj, c->o->microsoft_abi);
 }
 
@@ -819,10 +824,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     unit.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     unit.object_text = getenv("VCC_OBJ_TEXT") != nullptr;
     /* -g: the line table is the assembler's, from the printer's .loc */
-    if (o->debug && !CODEGEN_IS_DARWIN(c) && !CODEGEN_IS_X64(c))
+    if (o->debug && !CODEGEN_IS_X64(c))
         unit.object_text = true;
     /* unwind tables: .eh_frame is the assembler's, from the printer's .cfi_* */
-    if (o->cfi && !CODEGEN_IS_DARWIN(c) && !CODEGEN_IS_X64(c))
+    if (o->cfi && !CODEGEN_IS_X64(c))
         unit.object_text = true;
     /* Lazy walks own only their function's automatic variables. Globals and
 	   static objects can be modified by other functions (including ones not
@@ -940,7 +945,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                   "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
-    bool dbg = o->debug && !CODEGEN_IS_DARWIN(c);
+    bool dbg = o->debug;
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
@@ -1127,7 +1132,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         else {
             /* exceptions: the word holding the personality routine's address, the operand of
                .cfi_personality 155 (arch/x64/codegen/print.cpp) */
-            if (c->eh_personality)
+            if (c->eh_personality && !CODEGEN_IS_DARWIN(c))
                 common::buffer_format_append(
                     &tail,
                     "\t.section\t.data.rel.ro,\"aw\",@progbits\n"
@@ -1136,6 +1141,12 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     c->eh_personality);
             common::vtext_string_append(
                 &tail, "\t.section\t\".note.GNU-stack\",\"\",@progbits\n");
+            if (CODEGEN_IS_DARWIN(c))
+                a64_darwin_start_table_append(c, &tail, unit);
+            /* the linker may move, drop and replace each symbol's part */
+            if (CODEGEN_IS_DARWIN(c))
+                common::vtext_string_append(&tail,
+                                            "\t.subsections_via_symbols\n");
         }
         iov[k++] = VCC_LITERAL(port::FileChunk, hdr.p, hdr.n);
         for (uint32_t i = 0; i < unit.chunk_count; i++)

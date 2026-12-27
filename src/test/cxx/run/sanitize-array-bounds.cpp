@@ -169,6 +169,15 @@ void handle_traps() { AddVectoredExceptionHandler(1, on_exception); }
 /* longjmp unwinds up to the frame that is the buffer's first word, and only
    restores the registers where that is 0; trapped has no caller to unwind to */
 void jump_without_unwinding() { *reinterpret_cast<void **>(&back) = nullptr; }
+#elif defined(__APPLE__)
+/* (setjmp keeps the signal mask) */
+extern "C" void (*signal(int, void (*)(int)))(int);
+void handle_traps()
+{
+    signal(4, trapped); /* SIGILL */
+    signal(5, trapped); /* SIGTRAP */
+}
+void jump_without_unwinding() {}
 #else
 /* rt_sigaction, which the tests' runtime does not have: `signal` calls
    trapped, not blocked meanwhile (SA_NODEFER), for it does not return */

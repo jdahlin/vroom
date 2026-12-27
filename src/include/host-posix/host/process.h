@@ -3,10 +3,12 @@
 /* port::process_run for POSIX. */
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -188,9 +190,14 @@ inline void process_kill(ChildProcess *child)
 inline ptrdiff_t process_executable(char *out, size_t cap)
 {
 #ifdef __APPLE__
-    uint32_t size = static_cast<uint32_t>(cap);
-    if (_NSGetExecutablePath(out, &size) != 0)
+    std::array<char, PATH_MAX> path{}, resolved{};
+    uint32_t size = path.size();
+    /* (the file itself, as Linux's link says: not a symbolic link to it) */
+    if (_NSGetExecutablePath(path.data(), &size) != 0 ||
+        !realpath(path.data(), resolved.data()) ||
+        strlen(resolved.data()) >= cap)
         return -1;
+    memcpy(out, resolved.data(), strlen(resolved.data()) + 1);
     return static_cast<ptrdiff_t>(strlen(out));
 #else
     ssize_t n = readlink("/proc/self/exe", out, cap - 1);
