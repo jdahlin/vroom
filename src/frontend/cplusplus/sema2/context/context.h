@@ -504,6 +504,10 @@ class Context : public Diagnostics
         /* ... whose nested-name-specifier is read, after these
            template-heads */
         Optional<const TemplateHeads &> member_heads;
+        /* ... or that nested-name-specifier, while a template-head after
+           them is read: the templates it names are the classes defined, not
+           each that has the parameters for arguments */
+        SyntaxElement member_qualifier;
     };
     Nesting nesting;
     /* [dcl.constexpr]/3: a goto or label of the constexpr function whose body

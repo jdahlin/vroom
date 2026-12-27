@@ -136,8 +136,13 @@ void TemplateDeclarationRules::template_declaration(
     Optional<Declaration> around_defined = context.nesting.member_defined;
     Restore<Optional<Declaration>> member_defined(
         context.nesting.member_defined, around_defined);
-    if (place.heads)
+    Restore<SyntaxElement> member_qualifier(context.nesting.member_qualifier,
+                                            context.nesting.member_qualifier);
+    if (place.heads) {
         context.nesting.member_heads = place.heads;
+        context.nesting.member_qualifier =
+            declared_qualifier(context, declared);
+    }
     if (!TemplateParameterRules(rules).template_head(written.template_head(),
                                                      &parameters))
         return;
@@ -166,6 +171,7 @@ void TemplateDeclarationRules::template_declaration(
         return;
     access.collected();
     context.nesting.member_heads = none_value;
+    context.nesting.member_qualifier = {};
     context.nesting.member_defined = around_defined;
     AbbreviatedHead invents{.clause = *clause,
                             .placeholders = placeholders,

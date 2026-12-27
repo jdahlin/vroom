@@ -9,6 +9,11 @@
 namespace cplusplus::sema2
 {
 
+/* the nested-name-specifier of what `declaration` declares: its declarator,
+   or its class or enumeration (none: a name of the scope it is in) */
+NestedNameSpecifier declared_qualifier(Context &context,
+                                       SyntaxElement declaration);
+
 class TemplateDeclarationRules
 {
   public:

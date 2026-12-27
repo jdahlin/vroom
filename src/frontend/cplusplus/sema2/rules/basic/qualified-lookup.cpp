@@ -571,6 +571,23 @@ Checked QualifierNames::not_found(const Component &c)
                               "use of undeclared identifier '{}'", c.name);
 }
 
+/* [temp.dep.type]/1: whether a template-id of the template-name `name` may be
+   the class whose member is defined: one its declarator-id names, where a
+   template-head before that is read */
+static bool names_class_defined(Context &context, Name name)
+{
+    SyntaxElement qualifier = context.nesting.member_qualifier;
+    if (!qualifier)
+        return true;
+    ScratchFrame<SyntaxElement> names(context.scratch);
+    syntax::nested_name_components(SyntaxRef(qualifier), &names);
+    for (SyntaxElement each : names)
+        if (!each.is_token() && SimpleTemplateId::accepts(each.kind()) &&
+            context.name(SimpleTemplateId(each).template_id().name()) == name)
+            return true;
+    return false;
+}
+
 /* [temp.names]/1: a simple-template-id, whose template-name names `found` */
 Checked
 QualifierNames::template_component(const Component &c, Declaration found,
@@ -591,7 +608,8 @@ QualifierNames::template_component(const Component &c, Declaration found,
     /* [temp.dep.type]/9.6: a template-id with a dependent
        argument names a dependent type */
     if (named->is_dependent()) {
-        if (context.nesting.member_heads)
+        if (context.nesting.member_heads &&
+            names_class_defined(context, c.name))
             if (auto defined = TemplateRules(context).defined_class(*named)) {
                 result.region = QualifiedRegion::of_class(*defined);
                 context.nesting.member_defined = *defined;
