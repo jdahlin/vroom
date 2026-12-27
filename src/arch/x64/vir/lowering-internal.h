@@ -191,6 +191,7 @@ namespace codegen
 {
 VPRIV int x64_vir_register_number(uint8_t r);
 VPRIV int x64_vir_type_size(vir::Type t);
+VPRIV void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v);
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i);
 /* finds the places of the function's own parameters, once */
 VPRIV void x64_vir_parameters_place(VirbuildContext *builder,

@@ -224,8 +224,8 @@ static void x64_vir_invoke_finish(X64VirContext *context, uint32_t b,
 
         if (vir::register_class(in->type))
             from = Xmm0;
-        if (d != from)
-            x64_mov(context->context, d, from);
+        x64_vir_value_move(context, d, from,
+                           static_cast<uint32_t>(in - f->insns));
     }
     /* (spilled at its definition: stored here, on the normal path, not after the branch) */
     auto v = static_cast<uint32_t>(in - f->insns);
