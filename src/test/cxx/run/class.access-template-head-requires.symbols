@@ -1,0 +1,8 @@
+_Z10befriendedIN1C6HiddenEQ4SameIT_S1_EEiS2_ weak comdat
+_ZN1C11constrainedITk4SameINS_6HiddenEES2_EEiT_ weak comdat
+_ZN1C3allIJNS_6HiddenES1_EQaagesZT_Li2Efraa4SameIT_S1_EEEiDpS2_ weak comdat
+_ZN1C3runEv global
+_ZN1C6HiddenC2Ev weak comdat
+_ZN1C6NestedINS_6HiddenEE5innerINS1_5InnerEQ4SameITL0__S4_EEEiT_ weak comdat
+_ZN1C6numberILi1EQeqL_ZNS_3oneEET_EEiv weak comdat
+main global
