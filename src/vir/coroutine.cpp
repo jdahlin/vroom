@@ -958,8 +958,7 @@ void CoroutineSplit::place_slots()
         const uint32_t s = placed[i];
         slot_at[s] = place(s, from);
         frame.size = std::max(frame.size, slot_at[s] + f->slot[s].size);
-        frame.align =
-            std::max(frame.align, static_cast<uint32_t>(f->slot[s].align));
+        frame.align = std::max(frame.align, f->slot[s].align);
     }
 }
 
