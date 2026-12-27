@@ -256,12 +256,22 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
 
+    const size_t directive = b->n;
+
     if (a->section) {
         common::vtext_string_append(b, "\t.section\t");
         common::vtext_string_append(b, c->strs[a->section - 1].s);
         common::vtext_string_append(b, ",\"\",@\n");
     } else {
         codegen_wasm_section_append(c, b, defsec, s, nullptr);
+    }
+    /* [ext:gnu_attributes] used and retain: the linker keeps the section and
+       the symbol, as clang (Emscripten's EM_JS is such an array) */
+    if (a->used || (a->flags & CcAttributeFlagRetain)) {
+        section_retain(b, directive);
+        common::vtext_string_append(b, "\t.no_dead_strip\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
     }
     if (global) {
         int visibility = codegen_symbol_visibility(c, s);

@@ -304,7 +304,7 @@ int wasm_link_run(int argc, char **argv, const driver::Environment *env,
         } else if (a.size() > 1 && a[0] == '-' && !a.starts_with("-l")) {
             if (driver::option_takes_value(argv[i]))
                 i++;
-        } else if (a[0] != '-' &&
+        } else if (!a.starts_with("-l") &&
                    (language || driver::link_is_source(argv[i]))) {
             status = job.compile_source(argv[i], language, out);
         } else {

@@ -1947,6 +1947,16 @@ void custom_sections_calculate(Link *l)
     }
 }
 
+/* (__start_NAME and __stop_NAME are defined after the live symbols were
+   marked: an option that exports one is its only use) */
+static void exported_symbol_mark(Link *l, uint32_t symbol)
+{
+    Symbol *s = &l->symbols[symbol];
+    s->force_export = true;
+    if (s->chunk == none && s->element == none)
+        s->referenced = true;
+}
+
 void layout_run(Link *l)
 {
     Known *k = &l->known;
@@ -1956,7 +1966,7 @@ void layout_run(Link *l)
     for (Text name : l->options.exports) {
         uint32_t symbol = symbol_find(l, name);
         if (symbol != none && symbol_is_defined(l->symbols[symbol]))
-            l->symbols[symbol].force_export = true;
+            exported_symbol_mark(l, symbol);
     }
     for (Text name : l->options.required_exports) {
         uint32_t symbol = symbol_find(l, name);

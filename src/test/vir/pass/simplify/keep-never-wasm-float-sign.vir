@@ -1,0 +1,25 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; f64.promote_f32 may give a NaN any sign: the negation stays behind it
+vir 1
+target wasm32
+sig %f = (f32) -> f64
+func @f %f{
+b0:
+  v0:f32 = param 0.0
+  v1:f64 = fext v0
+  v2:f64 = fneg v1
+  ret v2
+}
+; ---
+vir 1
+target wasm32
+sig %s0 = (f32) -> f64
+
+func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f64 = fext v0
+  v2:f64 = fneg v1
+  ret v2
+}

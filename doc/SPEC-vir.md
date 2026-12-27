@@ -426,7 +426,7 @@ other than to equal values, must clear its UB flags (R2).
 | 40 | `fneg` | f32 f64 | v:T | - | - | P | Sign bit flipped |
 | 41 | `fabs` | f32 f64 | v:T | - | - | P | Sign bit cleared |
 | 42 | `fsqrt` | f32 f64 | v:T | - | - | P/F | IEEE square root |
-| 43 | `fext` | f64 | v:f32 | - | - | P/F | Exact widening |
+| 43 | `fext` | f64 | v:f32 | - | - | P/F | Exact widening; a quiet NaN keeps its sign, but on WebAssembly may lose it |
 | 44 | `ftrunc` | f32 | v:f64 | - | - | P/F | Rounded narrowing |
 | 98 | `hext` | f32/f64 | v:i32 | - | - | P/F | A half's bits (low 16) widened exactly (7.6) |
 | 99 | `htrunc` | i32 | v:f32/f64 | - | - | P/F | Rounded to a half, its bits zero-extended (7.6) |

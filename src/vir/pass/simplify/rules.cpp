@@ -417,14 +417,16 @@ static bool float_compare_narrow(State *state, uint32_t q)
 
 /* q, the magnitude or the negation of an extended float that nothing else reads, is the extension
    of the float's: a compare or a conversion back then does without the double.  The two
-   instructions trade places. */
+   instructions trade places.  Not on WebAssembly, whose f64.promote_f32 may give a NaN any
+   sign: made last, the sign the program asked for is lost. */
 static bool float_sign_narrow(State *state, uint32_t q)
 {
     vir::Insn &in = state->f->insns[q];
     vir::Insn &wide = state->f->insns[in.a];
 
-    if (in.type != vir::Type::F64 || wide.op != vir::Op::Fext ||
-        wide.type != vir::Type::F64 || state->use_counts[in.a] != 1)
+    if (vir::target_is_wasm(state->f->target) || in.type != vir::Type::F64 ||
+        wide.op != vir::Op::Fext || wide.type != vir::Type::F64 ||
+        state->use_counts[in.a] != 1)
         return false;
     debug_values_forget(state, in.a);
     wide = vir::Insn{.op = in.op, .type = vir::Type::F32, .a = wide.a};
@@ -536,9 +538,17 @@ void float_conversion_fold(State *state, const vir::Insn &in, uint32_t *r)
     if (in.op == vir::Op::Fext) {
         memcpy(&fl, &fb, 4);
         d = fl;
-        if (d != d)
-            return; /* (a NaN's payload: left to the instruction) */
-        memcpy(&bits, &d, 8);
+        if (d != d) {
+            /* a quiet NaN keeps its sign and its payload and raises nothing;
+               a signalling one is left to the instruction */
+            if (!(fb & 0x00400000u))
+                return;
+            bits = static_cast<uint64_t>(fb & 0x80000000u) << 32 |
+                   UINT64_C(0x7ff) << 52 |
+                   static_cast<uint64_t>(fb & 0x007fffffu) << 29;
+        } else {
+            memcpy(&bits, &d, 8);
+        }
         *r = constant_float(state, vir::Type::F64, bits);
     } else {
         memcpy(&d, &bits, 8);

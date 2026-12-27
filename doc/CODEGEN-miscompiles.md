@@ -2632,3 +2632,26 @@ Template:
 - **Class**: a failure that is not said.
 - **Structure**: the reason `emitter_error` is given by the function that reports the error alone; `unit-emit.cpp` is now its
   only user.
+
+### 2026-12-27 WebAssembly: a widened NaN loses its sign
+- **Symptom**: `float("-nan")` was positive in CPython.  wasm32 and wasm64, -O2 and -O3.
+- **Reduced**: `test/vcc/nan_negated.c`; found by `test_float` and `test_decimal`.
+- **Root cause**: `simplify` makes the negation of a widened float the widening of the negated float.  WebAssembly gives the NaN
+  that `f64.promote_f32` makes any sign, so the negation has to be the last of the two.
+- **Why nothing caught it**: the VIR interpreter, which the pass is compared in, widens as the hosts do.
+- **Fix and test**: `float_sign_narrow` leaves WebAssembly alone, and a quiet NaN's widening is folded with its sign and
+  payload on every target.  The test exits with 1 without it.
+- **Class**: an operation of VIR whose result a target leaves open.
+- **Structure**: SPEC-vir.md says of each operation what it does with a NaN's sign; `fext` keeping it is what the pass assumed.
+
+### 2026-12-27 WebAssembly: a used array is dropped by the linker
+- **Symptom**: a function written with Emscripten's `EM_JS` was an undefined symbol of the link.
+- **Reduced**: `test/driver/link-wasm.c`; found by CPython.
+- **Root cause**: two.  `__attribute__((used))` on WebAssembly has to mark the section and the symbol for the linker, as clang
+  does; the header writer of that target did not look at it.  And `vlink` defines `__start_NAME` after it has marked the live
+  symbols, so one that only the command line exports was not live.
+- **Why nothing caught it**: no suite links a symbol that nothing names, and `vlink`'s cases had no section with such a name.
+- **Fix and test**: `sym_header_wasm` and `exported_symbol_mark`; `driver-link-wasm32-run` and `vlink-wasm`'s
+  `export-section-bounds` fail without them.
+- **Class**: an attribute that one target's writer leaves out in silence.
+- **Structure**: one list of what a symbol's header says, which every target's writer answers.

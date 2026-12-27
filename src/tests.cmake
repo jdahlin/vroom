@@ -140,14 +140,14 @@ vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 find_program(VCC_NODE node HINTS "${SRC}/../work/node/bin")
 foreach(width 32 64)
   vcc_add_test(NAME driver-link-wasm${width} COMMAND ${OUT}/v++ -v -target wasm${width}-unknown-unknown -O2 -nostdlib -s
-    -Wl,--no-entry ${SRC}/test/driver/link-wasm.c ${SRC}/test/driver/link-wasm-twice.c -o ${OUT}/link-wasm${width}.wasm)
+    -Wl,--no-entry,--export-if-defined=__start_notes,--export-if-defined=__stop_notes ${SRC}/test/driver/link-wasm.c ${SRC}/test/driver/link-wasm-twice.c -o ${OUT}/link-wasm${width}.wasm)
   vcc_test_properties(driver-link-wasm${width} PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-wasm${width}
-    PASS_REGULAR_EXPRESSION "wasm-ld -m wasm${width} --strip-all -L/lib --no-entry [^ ]*vcc-0.o [^ ]*vcc-1.o -o")
+    PASS_REGULAR_EXPRESSION "wasm-ld -m wasm${width} --strip-all -L/lib --no-entry .*vcc-0.o [^ ]*vcc-1.o -o")
   if(VCC_NODE)
     vcc_add_test(NAME driver-link-wasm${width}-run COMMAND ${VCC_NODE} -e
-      "WebAssembly.instantiate(require('fs').readFileSync('${OUT}/link-wasm${width}.wasm')).then(m => console.log('answer', m.instance.exports.answer()))")
+      "WebAssembly.instantiate(require('fs').readFileSync('${OUT}/link-wasm${width}.wasm')).then(m => { const e = m.instance.exports; console.log('answer', e.answer(), Number(e.__stop_notes.value) - Number(e.__start_notes.value)) })")
     vcc_test_properties(driver-link-wasm${width}-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-wasm${width}
-      PASS_REGULAR_EXPRESSION "answer 42")
+      PASS_REGULAR_EXPRESSION "answer 42 4")
   endif()
 endforeach()
 # a target v++ has no link step for: an error, not some other output

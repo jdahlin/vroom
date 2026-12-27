@@ -58,3 +58,4 @@ archive-64: -m wasm64 usearch64.o lib64.a --allow-undefined
 tls-shared-64: -m wasm64 tls64.o --shared-memory --no-entry --export-all
 table-import-64: -m wasm64 a64.o b64.o --import-table --import-memory
 width-unset: a64.o b64.o
+export-section-bounds: -m wasm32 section32.o --no-entry --export-if-defined=__start_notes --export-if-defined=__stop_notes
