@@ -358,13 +358,12 @@ bool Unit::written_level(Lint lint, Location at, LintLevel &level) const
 /* whether something asks for an error of it, somewhere */
 bool Unit::may_deny(Lint lint) const
 {
+    bool may = false;
     for (const LintRange &r : lint_ranges)
-        if (r.lint == lint && r.level >= LintLevel::Deny)
-            return true;
+        may = may || (r.lint == lint && r.level >= LintLevel::Deny);
     for (const CommandLevel &given : command_levels)
-        if (given.lint == lint && given.level >= LintLevel::Deny)
-            return true;
-    return false;
+        may = may || (given.lint == lint && given.level >= LintLevel::Deny);
+    return may;
 }
 
 LintLevel Unit::level_of(Lint lint, Location at) const
@@ -456,12 +455,14 @@ static const char *level_name(LintLevel level)
    the one that is reported */
 bool Unit::is_changed_before(const LintRange &r) const
 {
+    bool is_changed = false;
     for (const LintRange &before : lint_ranges)
-        if (before.lint == r.lint && before.level < LintLevel::Deny &&
-            before.expansion == r.expansion && before.from == r.from &&
-            before.to == r.to && before.at.at < r.at.at)
-            return true;
-    return false;
+        is_changed =
+            is_changed ||
+            (before.lint == r.lint && before.level < LintLevel::Deny &&
+             before.expansion == r.expansion && before.from == r.from &&
+             before.to == r.to && before.at.at < r.at.at);
+    return is_changed;
 }
 
 /* `allow` and the like, where something around it says `forbid` */

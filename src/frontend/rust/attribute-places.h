@@ -5,11 +5,8 @@
  */
 #include <stdint.h>
 
-namespace rust
-{
-
 /* what an attribute is on, one bit each */
-namespace place
+namespace rust::place
 {
 constexpr uint64_t bit(uint32_t n)
 {
@@ -67,8 +64,6 @@ constexpr uint64_t ForeignItems =
     ForeignFunctions | ForeignStatics | ForeignTypes;
 /* where one was let through until rustc looked at them all */
 constexpr uint64_t Loose = Arms | Fields | MacroCalls | Macros;
-} // namespace place
-
-} // namespace rust
+} // namespace rust::place
 
 #endif

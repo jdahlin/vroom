@@ -3,6 +3,8 @@
  * a `let _` drops, a pointer into a temporary, a map() that nobody iterates
  * over, and a `for` over an Option.
  */
+#include <array>
+
 #include "flow.h"
 #include "lints.h"
 #include "unit.h"
@@ -161,13 +163,13 @@ bool Discarded::owns_what_is_lent(Type *t) const
         return inner->is(Type::Kind::Slice) || inner->is(Type::Kind::Str) ||
                is_library(inner, "CStr") || owns_what_is_lent(t->arguments[0]);
     }
-    static constexpr const char *owners[] = {
-        "CString", "String",      "Vec",        "Cell",
-        "RefCell", "MaybeUninit", "UnsafeCell", "SyncUnsafeCell"};
+    static constexpr auto owners = std::to_array<const char *>(
+        {"CString", "String", "Vec", "Cell", "RefCell", "MaybeUninit",
+         "UnsafeCell", "SyncUnsafeCell"});
+    bool owns = false;
     for (const char *owner : owners)
-        if (is_library(t, owner))
-            return true;
-    return false;
+        owns = owns || is_library(t, owner);
+    return owns;
 }
 
 static bool is_temporary(const Expression &e)

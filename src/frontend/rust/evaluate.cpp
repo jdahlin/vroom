@@ -217,7 +217,7 @@ uint32_t CrateLowering::noted_place(Location at)
     if (noted_places.empty() || noted_places.back().at != at.at ||
         noted_places.back().expansion != at.expansion)
         noted_places.push_back(at);
-    return static_cast<uint32_t>(noted_places.size());
+    return noted_places.size();
 }
 
 const Function *CrateLowering::own_of_constants(Symbol symbol) const

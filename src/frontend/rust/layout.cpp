@@ -693,7 +693,7 @@ bool Program::fill_niche(Type *t, Layout &made,
     OwnedArray<Placed> parts;
     const uint64_t tag_size = codegen::gen::scalar_size(a.tag);
     uint64_t tagged_size = tag_size;
-    uint32_t tagged_align = static_cast<uint32_t>(tag_size);
+    auto tagged_align = static_cast<uint32_t>(tag_size);
     uint32_t first_align = UINT32_MAX;
     for (const Variant &v : a.variants) {
         if (v.value != v.index)

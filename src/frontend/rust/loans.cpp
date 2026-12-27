@@ -691,10 +691,11 @@ bool LoanCheck::is_own(uint32_t place) const
         return !root.is_promoted;
     if (root.step != Step::Variable)
         return false;
+    bool is_lent = false;
     for (const Capture &c : closure->closure->captures)
-        if (c.is_reference && (root.local == c.local || root.local == c.held))
-            return false;
-    return true;
+        is_lent = is_lent || (c.is_reference &&
+                              (root.local == c.local || root.local == c.held));
+    return !is_lent;
 }
 
 /* a coroutine that may move stops before the event: nothing in it is lent */

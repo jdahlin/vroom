@@ -198,28 +198,27 @@ void collect_rust_macros(const Host &h, const Options &o, Collected *out)
     for (char *flag : o.vflags)
         if (!strncmp(flag, "--sysroot=", strlen("--sysroot=")))
             sysroot = flag;
-    if (!sysroot ||
-        access(text_format("%s/lib/rustlib/src/rust/library/vendor/"
-                           "hashbrown-0.17.1/src/lib.rs",
-                           sysroot + strlen("--sysroot=")),
-               R_OK)) {
+    if (!sysroot || access(text_format("%s/lib/rustlib/src/rust/library/vendor/"
+                                       "hashbrown-0.17.1/src/lib.rs",
+                                       sysroot + strlen("--sysroot=")),
+                           R_OK)) {
         collector.drop(text_dup("makers: needs the library of 1.97"));
     } else {
         Test &test = collector.test("makers")
                          .source(text_format("%s/uses.rs", dir))
                          .directory(dir);
-        test.probe({.argv = {"v++", o.level, sysroot, "--edition=2018",
-                             "--crate-type=proc-macro", "makers.rs", "-o",
-                             "@OBJECT@"},
-                    .expectation = "",
-                    .checks = check_silent,
-                    .link = true});
-        test.probe({.argv = {"v++", o.level, sysroot, "--edition=2024", "-c",
-                             "uses.rs", "-o", "@ALT_OBJECT@", "--extern",
-                             "makers=@OBJECT@", "--extern-edition",
-                             "makers=2018"},
-                    .expectation = "",
-                    .checks = check_silent});
+        test.probe(
+            {.argv = {"v++", o.level, sysroot, "--edition=2018",
+                      "--crate-type=proc-macro", "makers.rs", "-o", "@OBJECT@"},
+             .expectation = "",
+             .checks = check_silent,
+             .link = true});
+        test.probe(
+            {.argv = {"v++", o.level, sysroot, "--edition=2024", "-c",
+                      "uses.rs", "-o", "@ALT_OBJECT@", "--extern",
+                      "makers=@OBJECT@", "--extern-edition", "makers=2018"},
+             .expectation = "",
+             .checks = check_silent});
     }
     collector_cases("rust-macros", collector, h, o, out);
 }

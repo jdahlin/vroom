@@ -3,6 +3,7 @@
  * argument whose type has the parameter that the bound is of, as rustc's
  * adjust_fulfillment_error_for_expr_obligation finds it.
  */
+#include <array>
 #include <utility>
 
 #include "checker.h"
@@ -28,7 +29,7 @@ static void find_blamed(Unit &unit, const Function &f, const Unmet &missing,
         out.push_back(unit.intern("Self"));
         return;
     }
-    List<Generic> all[2] = {f.generics, {}};
+    std::array<List<Generic>, 2> all = {f.generics, {}};
     if (f.impl)
         all[1] = f.impl->generics;
     else if (f.trait)

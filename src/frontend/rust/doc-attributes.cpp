@@ -28,11 +28,12 @@ bool Parser::check_doc_alias(const Token &text)
         char letter;
         const char *spelling;
     };
-    for (const Escape &e : std::to_array<Escape>({{'"', "'\"'"},
-                                                  {'\'', "'\\''"},
-                                                  {'\n', "'\\n'"},
-                                                  {'\r', "'\\r'"},
-                                                  {'\t', "'\\t'"}}))
+    for (const Escape &e :
+         std::to_array<Escape>({{.letter = '"', .spelling = "'\"'"},
+                                {.letter = '\'', .spelling = "'\\''"},
+                                {.letter = '\n', .spelling = "'\\n'"},
+                                {.letter = '\r', .spelling = "'\\r'"},
+                                {.letter = '\t', .spelling = "'\\t'"}}))
         if (alias.contains(e.letter)) {
             refuse(text.at, nullptr,
                    unit.joined("", e.spelling,

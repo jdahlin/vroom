@@ -79,7 +79,7 @@ struct CompileOptions {
     bool checks_contracts = false; /* requires and ensures */
     bool has_ub_checks = false;    /* cfg!(ub_checks) */
     DebugFormat debug_format = DebugFormat::Full;
-    bool is_msvc = false;          /* cfg(target_env = "msvc") */
+    bool is_msvc = false; /* cfg(target_env = "msvc") */
     int errfd = 2;
 };
 

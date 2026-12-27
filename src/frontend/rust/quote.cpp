@@ -27,7 +27,7 @@ class Quoter
   private:
     void write(std::string_view piece);
     void write_number(uint32_t number);
-    void write_string(std::string_view text);
+    void write_string(std::string_view from);
     void variable(const Token &t);
     void begin(std::string_view kind);
     void punctuation(char c, bool is_joint);

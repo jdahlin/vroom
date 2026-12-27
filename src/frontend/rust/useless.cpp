@@ -38,13 +38,11 @@ static bool says_something(Operator op, Bits value, Bits least, Bits greatest)
 {
     switch (op) {
     case Operator::Less:
-        return value > least && value <= greatest;
-    case Operator::LessEqual:
-        return value >= least && value < greatest;
-    case Operator::Greater:
-        return value >= least && value < greatest;
     case Operator::GreaterEqual:
         return value > least && value <= greatest;
+    case Operator::LessEqual:
+    case Operator::Greater:
+        return value >= least && value < greatest;
     default:
         return value >= least && value <= greatest;
     }
@@ -162,11 +160,12 @@ static bool is_refusal(const Unit &unit, const MacroRule &rule)
 
 static bool is_imported(const Unit &unit, const MacroRules &m)
 {
+    bool is_one = false;
     for (const Import *i : unit.imports)
-        if (!i->in->in_core && i->path && i->path->segments.count &&
-            i->path->last().name == m.name)
-            return true;
-    return false;
+        is_one =
+            is_one || (!i->in->in_core && i->path && i->path->segments.count &&
+                       i->path->last().name == m.name);
+    return is_one;
 }
 
 static bool is_used(const Unit &unit, const MacroRule &rule)

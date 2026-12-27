@@ -129,10 +129,10 @@ struct RunPlace {
         Symbol, /* symbol's data or function, offset bytes on */
         Frame,  /* a slot of the function that is run, of size bytes */
     };
-    Kind kind;
-    uint32_t symbol;
-    uint64_t offset;
-    uint64_t size;
+    Kind kind = Kind::None;
+    uint32_t symbol = 0;
+    uint64_t offset = 0;
+    uint64_t size = 0;
     uint32_t align = 1; /* Heap's */
 };
 

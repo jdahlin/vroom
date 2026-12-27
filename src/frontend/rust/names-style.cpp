@@ -152,8 +152,7 @@ bool is_snake_case(std::string_view name)
     while (name.starts_with('\''))
         name.remove_prefix(1);
     name = without_underscores(name);
-    return name.find("__") == std::string_view::npos &&
-           !has_other(name, Case::Lower);
+    return !name.contains("__") && !has_other(name, Case::Lower);
 }
 
 class StyleCheck

@@ -542,10 +542,10 @@ const std::string_view *lint_feature(std::string_view name)
 
 bool is_lint_known(std::string_view name)
 {
+    bool is_known = false;
     for (const std::string_view one : known)
-        if (one == name)
-            return true;
-    return false;
+        is_known = is_known || one == name;
+    return is_known;
 }
 
 } // namespace rust

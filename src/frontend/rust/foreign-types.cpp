@@ -75,10 +75,10 @@ bool ForeignTypes::is_empty(Type *t, uint32_t depth) const
     if (depth > deepest)
         return false;
     if (t->is(Type::Kind::Tuple)) {
+        bool are_empty = true;
         for (Type *element : t->arguments)
-            if (!is_empty(element, depth + 1))
-                return false;
-        return true;
+            are_empty = are_empty && is_empty(element, depth + 1);
+        return are_empty;
     }
     if (!t->is(Type::Kind::Adt))
         return false;
@@ -98,10 +98,10 @@ bool names_generic(const Adt &a, const TypeSyntax &written)
     if (written.kind != TypeSyntax::Kind::Path || !written.path ||
         written.path->segments.count != 1)
         return false;
+    bool is_one = false;
     for (const Generic &g : a.generics)
-        if (g.name == written.path->segments[0].name)
-            return true;
-    return false;
+        is_one = is_one || g.name == written.path->segments[0].name;
+    return is_one;
 }
 
 /* a transparent type's only field with something in it; null: there is none */

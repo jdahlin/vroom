@@ -2435,9 +2435,9 @@ bool Machine::pass_unnamed(const vir::Function &caller, const vir::Insn *in)
     const uint32_t first = caller.extra[in->c] - count;
     for (uint32_t k = 0; k < count; k++)
         for (uint32_t i = 0; i < 8; i++)
-            byte_write(unnamed_ + uint64_t{8} * k + i,
-                       static_cast<uint8_t>(arguments_[first + k].lo >>
-                                            (8 * i)));
+            byte_write(
+                unnamed_ + uint64_t{8} * k + i,
+                static_cast<uint8_t>(arguments_[first + k].lo >> (8 * i)));
     /* (what is read behind the last is in no frame) */
     stack_ += 16;
     return true;
@@ -2460,8 +2460,7 @@ bool Machine::start_list(uint64_t list)
     if (!check(list, size))
         return false;
     for (uint64_t i = 0; i < size; i++)
-        byte_write(list + i,
-                   static_cast<uint8_t>(words[i / 8] >> (i % 8 * 8)));
+        byte_write(list + i, static_cast<uint8_t>(words[i / 8] >> (i % 8 * 8)));
     return true;
 }
 
@@ -2493,8 +2492,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     /* (the interpreter's own stack: a frame of it is small) */
     constexpr uint32_t deepest = 2000;
     if (depth_ >= deepest) {
-        fail(vir::RunStatus::Ub, "calls nested more than %u deep",
-             deepest);
+        fail(vir::RunStatus::Ub, "calls nested more than %u deep", deepest);
         return false;
     }
     /* (a copy: the host's functions may move when it makes another) */
@@ -2764,12 +2762,12 @@ vir::RunPlace Machine::place(uint64_t address)
                 .offset = address & (most_symbol_bytes - 1),
                 .size = 0};
     if (const Block *block = block_at(address)) {
-        vir::RunPlace found{.kind = vir::RunPlace::Kind::Lost,
-                            .symbol = static_cast<uint32_t>(
-                                (address - HEAP_BASE) >> 32),
-                            .offset = address & UINT32_MAX,
-                            .size = block->size,
-                            .align = block->align};
+        vir::RunPlace found{
+            .kind = vir::RunPlace::Kind::Lost,
+            .symbol = static_cast<uint32_t>((address - HEAP_BASE) >> 32),
+            .offset = address & UINT32_MAX,
+            .size = block->size,
+            .align = block->align};
         if (block->is_global && !block->is_gone)
             found.kind = vir::RunPlace::Kind::Heap;
         return found;

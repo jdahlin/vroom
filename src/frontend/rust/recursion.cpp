@@ -46,12 +46,14 @@ bool RecursionSearch::ends(uint32_t block)
 {
     if (flow.blocks[block].is_panic)
         return true;
+    const FlowCall *found = nullptr;
     for (const FlowCall &call : flow.own_calls)
-        if (call.block == block) {
-            is_called = is_called || !call.is_tail;
-            return true;
-        }
-    return false;
+        if (!found && call.block == block)
+            found = &call;
+    if (!found)
+        return false;
+    is_called = is_called || !found->is_tail;
+    return true;
 }
 
 bool RecursionSearch::may_return(uint32_t start)

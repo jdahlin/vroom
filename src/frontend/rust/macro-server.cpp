@@ -152,9 +152,7 @@ namespace
 {
 
 /* a message that is written */
-class Writer
-{
-  public:
+struct Writer {
     OwnedArray<uint8_t> bytes;
 
     void byte(uint8_t value)

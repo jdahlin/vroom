@@ -234,10 +234,13 @@ void TokenPrinter::run(const Token *tokens, uint32_t count)
             /* (what a fragment ends with is not what is before t) */
             Token fragment;
             fragment.kind = TokenKind::CloseGroup;
-            if (ends_fragment && has_space_between(fragment, t))
-                add(Piece::Kind::Break);
-            else if (!ends_fragment && !touches(*before, t) &&
-                     has_space_between(*before, t))
+            bool is_apart = false;
+            if (ends_fragment)
+                is_apart = has_space_between(fragment, t);
+            else
+                is_apart =
+                    !touches(*before, t) && has_space_between(*before, t);
+            if (is_apart)
                 add(Piece::Kind::Break);
         }
         if (begins && is_brace)
