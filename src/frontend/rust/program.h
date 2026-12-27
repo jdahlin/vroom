@@ -109,6 +109,13 @@ struct Bound {
    several */
 enum class Match : uint8_t { None, One, Several };
 
+/* what is asked that several impls may answer.  is_inner: by the impl that
+   answers another question */
+struct OpenQuestion {
+    TraitRef asked;
+    bool is_inner = false;
+};
+
 /* an associated type's name and its own arguments: Item, Item<T>
    (reference.items.associated.type.generics) */
 struct Associated {
@@ -488,12 +495,15 @@ class Program
     /* asking whether a type has a trait took more steps than are allowed:
        reported, and what is found from then on is not to be used */
     bool has_overflowed = false;
+    /* what a bound asks that several impls may answer; no trait: nothing */
+    OpenQuestion undecided(const Generics &generics, uint32_t first,
+                           const Environment &in, uint32_t nested = 0);
+    OpenQuestion undecided(const Path &bound, Type *of, const Environment &in,
+                           uint32_t nested);
+    OpenQuestion undecided(const TraitRef &asked, uint32_t nested);
     /* whether a bound of the generics does not hold, whose arguments are
        in.arguments from the first-th on: the first such, if it is `missing`;
        what the bounds say of unknown arguments is found */
-    bool is_undecided(const Generics &generics, uint32_t first,
-                      const Environment &in);
-    bool is_undecided(const Path &bound, Type *of, const Environment &in);
     bool fails(const Generics &generics, uint32_t first, const Environment &in,
                Unmet &missing);
     bool bound_holds(const Path &bound, Type *of, const Environment &in,

@@ -2910,8 +2910,8 @@ void Checker::finish_known()
 }
 
 /* the function that e is or calls, where whether its bounds hold is not known
-   (E0283); null: they are */
-const Type *Checker::open_question(const Expression &e) const
+   (E0283); null: they are.  about: what is asked */
+const Type *Checker::open_question(const Expression &e, TraitRef &about) const
 {
     Type *of = e.callee;
     if (!of && e.type->is(Type::Kind::Definition))
@@ -2923,41 +2923,54 @@ const Type *Checker::open_question(const Expression &e) const
     const Generics *outer = nullptr;
     if (f.impl)
         outer = &f.impl->generics;
-    if ((f.trait && program.satisfies(in.trait, false) == Match::Several) ||
-        (outer && program.is_undecided(*outer, 0, in)) ||
-        program.is_undecided(f.generics, in.outer.count, in))
-        return of;
-    return nullptr;
+    OpenQuestion found;
+    if (f.trait)
+        found = program.undecided(in.trait, 0);
+    if (!found.asked && outer)
+        found = program.undecided(*outer, 0, in);
+    if (!found.asked)
+        found = program.undecided(f.generics, in.outer.count, in);
+    about = found.asked;
+    if (!about)
+        return nullptr;
+    /* (f(Vec::new()): the argument is what the type is not known of) */
+    Type *self = TypeTable::known(about.self());
+    if (found.is_inner && self->is(Type::Kind::Unknown))
+        for (Type *parameter : program.signature_of(of).parameters)
+            if (types.contains(parameter, self))
+                return nullptr;
+    return of;
 }
 
-/* f::<_>() of `fn f<const N: usize>()` */
-static bool lacks_constant(const Expression &e)
+/* what is not said of a type, once all else is known */
+void Checker::refuse_first_unknown(Location at, Type *of)
 {
-    const Type *of = e.callee;
-    if (!of)
-        of = e.type;
-    if (!of->is(Type::Kind::Definition))
-        return false;
-    const Function &f = *of->function;
-    bool found = false;
-    const uint32_t first = of->arguments.count - f.generics.count;
-    for (uint32_t i = 0; i < f.generics.count; i++)
-        found = found || (f.generics[i].constant &&
-                          of->arguments[first + i]->has_unknown);
-    return found;
+    bool is_constant = false;
+    Type *unknown = first_unknown(of, is_constant);
+    const char *code = "E0282";
+    if (is_constant)
+        code = "E0284";
+    /* ([a; _]: whether a may be copied is asked before how many there are) */
+    for (const Expression *e : expressions)
+        if (e->kind == Expression::Kind::Repeat && unknown &&
+            e->left->kind != Expression::Kind::Constant &&
+            types.contains(e->type, unknown))
+            code = "E0282";
+    refuse_unknown(at, code, unknown);
 }
 
 void Checker::refuse_open_question(const Expression &e)
 {
-    const Function &f = *open_question(e)->function;
+    TraitRef about;
+    const Type *of = open_question(e, about);
+    const Function &f = *of->function;
     const Expression *named = &e;
     if (e.kind == Expression::Kind::Call)
         named = e.left;
     /* Trait::f, whose Self or arguments nothing says */
-    const bool names_trait = f.trait && named->kind == Expression::Kind::Path &&
-                             !named->path->of &&
-                             named->path->segments.count > 1 &&
-                             open_question(e)->arguments[0]->has_unknown;
+    const bool names_trait =
+        f.trait && named->kind == Expression::Kind::Path && !named->path->of &&
+        named->path->segments.count > 1 && of->arguments[0]->has_unknown;
     const char *how = "call", *what = "function";
     if (f.constant) {
         how = "refer to the";
@@ -2968,28 +2981,31 @@ void Checker::refuse_open_question(const Expression &e)
                    "cannot %s associated %s on trait without specifying the "
                    "corresponding `impl` type",
                    how, what);
-    else if (!program.projections.empty())
-        unit.error(e.at, "E0284", "type annotations needed");
-    else
-        unit.error(e.at, "E0283", "type annotations needed");
+    if (names_trait)
+        return;
+    Type *unknown = nullptr;
+    for (Type *argument : about.arguments)
+        if (!unknown && types.resolve(argument, false)->has_unknown)
+            unknown = argument;
+    const char *code = "E0283";
+    if (!program.projections.empty())
+        code = "E0284";
+    refuse_unknown(e.at, code, unknown);
 }
 
 /* something is asked of a type that nothing before `at` says.  (What was wrong
    before may be why) */
-void Checker::needs_annotation(Location at)
+void Checker::needs_annotation(Location at, Type *unknown)
 {
     if (unit.failures() == began)
-        unit.error(at, "E0282", "type annotations needed");
+        refuse_unknown(at, "E0282", unknown);
     else
         unit.hushed++;
 }
 
 void Checker::needs_annotation(const Expression &e)
 {
-    Location at = e.at;
-    if (e.local && TypeTable::known(e.local->type)->is(Type::Kind::Unknown))
-        at = e.local->at;
-    needs_annotation(at);
+    needs_annotation(e.at, e.type);
 }
 
 bool Checker::finish(uint32_t errors_before)
@@ -3019,6 +3035,8 @@ bool Checker::finish(uint32_t errors_before)
         return false;
     }
     const Expression *open = nullptr, *asked = nullptr;
+    /* (each that is of a known type is said) */
+    OwnedArray<const Expression *> also_asked;
     for (Expression *e : expressions) {
         e->type = revealed(e->type);
         if (e->adjusted)
@@ -3036,8 +3054,13 @@ bool Checker::finish(uint32_t errors_before)
                        (e->callee && e->callee->has_unknown);
         if (is_open && !open)
             open = e;
-        if (is_open && !asked && open_question(*e))
+        TraitRef about;
+        if (!is_open || !open_question(*e, about))
+            continue;
+        if (!asked)
             asked = e;
+        else if (e->callee && !types.resolve(about.self(), false)->has_unknown)
+            also_asked.push_back(e);
     }
     for (Pattern *p : patterns) {
         p->type = revealed(p->type);
@@ -3056,23 +3079,26 @@ bool Checker::finish(uint32_t errors_before)
             asked = nullptr;
     if (asked && !may_be_open && !is_wrong) {
         refuse_open_question(*asked);
+        for (const Expression *e : also_asked)
+            refuse_open_question(*e);
         return false;
     }
     for (Local *local : locals) {
         local->type = revealed(local->type);
         if (local->type->has_unknown && !may_be_open && !is_wrong) {
-            unit.error(local->at, "E0282", "type annotations needed for `%.*s`",
-                       unit.length_of(local->name), unit.text_of(local->name));
+            refuse_first_unknown(local->at, local->type);
             return false;
         }
     }
     if (open && !may_be_open && is_wrong)
         return false;
     if (open && !may_be_open) {
-        const char *code = "E0282";
-        if (lacks_constant(*open))
-            code = "E0284";
-        unit.error(open->at, code, "type annotations needed");
+        Type *of = open->type;
+        if (open->callee && open->callee->has_unknown)
+            of = open->callee;
+        else if (!of->has_unknown)
+            of = open->adjusted;
+        refuse_first_unknown(open->at, of);
         return false;
     }
     find_captures();

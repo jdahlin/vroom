@@ -175,7 +175,9 @@ void Checker::check_statement(Statement &s)
             t = written_type(*s.annotation);
         destructured.push_back({.pattern = s.pattern});
         pattern_scope = scope.size();
+        is_in_let = true;
         check_whole_pattern(s.pattern, t);
+        is_in_let = false;
         for (size_t i = pattern_scope; i < scope.size(); i++)
             scope[i]->is_late = true;
         return;
@@ -209,7 +211,9 @@ void Checker::check_statement(Statement &s)
                             .value = s.value,
                             .may_fail = s.otherwise != nullptr});
     pattern_scope = scope.size();
+    is_in_let = !s.otherwise;
     check_matched(s.value, s.pattern, t);
+    is_in_let = false;
     for (size_t i = pattern_scope; i < scope.size(); i++)
         scope[i]->is_doubtful = unit.failures() != failures;
 }

@@ -1178,6 +1178,17 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
         settle();
         of = peel(written, count = 0);
     }
+    /* (`tyvar_behind_raw_pointer`, in the edition 2015) */
+    if (of->is(Type::Kind::Pointer) &&
+        settled(of->element)->is(Type::Kind::Unknown) &&
+        settled(of->element)->unknown == Type::Unknown::Any &&
+        unit.edition_at(e->at, *environment.module) >= 2018 &&
+        !environment.module->in_core) {
+        for (Expression *item : e->items)
+            check(item, nullptr);
+        needs_annotation(e->left->at, of->element);
+        return types.unknown();
+    }
     Type *found = nullptr;
     bool is_open = of->is(Type::Kind::Unknown);
     out_of_scope = nullptr;

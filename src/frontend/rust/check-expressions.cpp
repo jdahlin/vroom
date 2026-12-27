@@ -1286,6 +1286,15 @@ Type *Checker::check_try(Expression *e)
     const Adt *of_result = program.lang_adt("result_type");
     const bool is_known =
         t->is(Type::Kind::Adt) && (t->adt == option || t->adt == of_result);
+    if (t->is(Type::Kind::Unknown) && t->unknown == Type::Unknown::Any &&
+        unit.failures() == began) {
+        TraitRef about;
+        if (open_question(*e->left, about))
+            refuse_open_question(*e->left);
+        else
+            needs_annotation(*e->left);
+        return types.unknown();
+    }
     if (!is_known &&
         (!program.try_trait || t->is(Type::Kind::Unknown) ||
          program.satisfies(program.standard_ref(*program.try_trait, t),

@@ -468,9 +468,9 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     for (const FieldPattern &f : p->fields)
         if (f.is_rest)
             count--;
-    /* ([a, b] of what is not known is an array of two) */
+    /* (let [a, b] = ... of what is not known is an array of two) */
     const bool is_unknown =
-        type->is(Type::Kind::Unknown) ||
+        (type->is(Type::Kind::Unknown) && (is_in_let || p->is_assigned)) ||
         (type->is(Type::Kind::Array) && settled(type->arguments[0])->is_open());
     if (is_unknown && !p->has_rest &&
         types.unify(type, types.array(types.unknown(), count)))
@@ -484,7 +484,7 @@ void Checker::check_slice_pattern(Pattern *p, Type *type, Binding mode)
     } else if (!is_array) {
         Spelled spelled(types, type);
         if (type->is_open())
-            needs_annotation(p->at);
+            needs_annotation(p->at, type);
         else
             unit.error(p->at, "E0529", "expected an array or slice, found `%s`",
                        spelled.c_str());
@@ -800,7 +800,7 @@ void Checker::check_pattern(Pattern *p, Type *type, Binding mode)
                     (p->fields.count == count ||
                      (p->has_rest && p->fields.count < count));
         if (type->is_open()) {
-            needs_annotation(p->at);
+            needs_annotation(p->at, type);
         } else if (!fits) {
             Spelled spelled(types, type);
             unit.error(p->at, "E0308",

@@ -28,7 +28,7 @@ closures.rs:47:5: error: cannot borrow `f` as mutable, as it is not declared as 
 closures.rs:51:20: error: `break` or `continue` outside of a loop [E0267]
    51 |         let f = || break;
       |                    ^
-closures.rs:56:14: error: type annotations needed for `x` [E0282]
+closures.rs:56:14: error: type annotations needed [E0282]
    56 |     let f = |x| ();
       |              ^
 closures.rs:60:9: error: mismatched types: expected `{closure@closures.rs:59:17}`, found `{closure@closures.rs:60:9}` [E0308]

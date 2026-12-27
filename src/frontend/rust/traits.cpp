@@ -2105,29 +2105,52 @@ bool Program::fails(const Generics &generics, uint32_t first,
 
 /* whether more than one impl may be what a bound asks for, as nothing says what
    its type is, or an argument of its trait */
-bool Program::is_undecided(const Generics &generics, uint32_t first,
-                           const Environment &in)
+OpenQuestion Program::undecided(const Generics &generics, uint32_t first,
+                                const Environment &in, uint32_t nested)
 {
-    bool found = false;
+    OpenQuestion found;
     for (uint32_t i = 0; i < generics.count; i++)
         for (const Path *bound : generics[i].bounds)
-            found = found || is_undecided(*bound, in.arguments[first + i], in);
+            if (!found.asked)
+                found = undecided(*bound, in.arguments[first + i], in, nested);
     for (const Predicate &p : generics.predicates)
         for (const Path *bound : p.bounds)
-            found = found || is_undecided(*bound, convert(*p.type, in), in);
+            if (!found.asked)
+                found = undecided(*bound, convert(*p.type, in), in, nested);
     return found;
 }
 
-bool Program::is_undecided(const Path &bound, Type *of, const Environment &in)
+OpenQuestion Program::undecided(const Path &bound, Type *of,
+                                const Environment &in, uint32_t nested)
 {
     const TraitRef asked = convert_trait(bound, of, in, false);
     if (!asked || asked.trait == sized_trait)
-        return false;
+        return {};
+    return undecided(asked, nested);
+}
+
+/* (what the impl that has it asks is a question too) */
+OpenQuestion Program::undecided(const TraitRef &asked, uint32_t nested)
+{
+    constexpr uint32_t deepest = 8;
     bool is_open = false;
     for (Type *argument : asked.arguments)
-        is_open =
-            is_open || TypeTable::known(argument)->is(Type::Kind::Unknown);
-    return is_open && satisfies(asked, false) == Match::Several;
+        is_open = is_open || types.resolve(argument, false)->has_unknown;
+    if (!is_open || nested > deepest)
+        return {};
+    const Match match = satisfies(asked, false);
+    if (match == Match::Several)
+        return {.asked = asked, .is_inner = nested > 0};
+    const Bound *by = nullptr;
+    FoundImpl found;
+    if (match == Match::None || match_bounds(asked, false, by) != Match::None ||
+        find_impl(asked, false, found) != Match::One || !found.impl)
+        return {};
+    const Environment in = {.outer = found.impl->generics,
+                            .arguments = found.arguments,
+                            .self = asked.self(),
+                            .module = found.impl->module};
+    return undecided(found.impl->generics, 0, in, nested + 1);
 }
 
 } // namespace rust

@@ -367,12 +367,15 @@ take otherwise: names and paths (`editions.cpp`) and what a closure captures
 (`newer-captures.cpp`).  Of a name that rustc has and vroom has not nothing is said; those that
 rustc renamed, removed or never had are lints of their own (`lint-names.cpp`).
 
+A type that nothing says is an error where it is best written: `annotations.cpp` weighs the
+`let`s, parameters, results and generic arguments that have it, as rustc does.
+
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3611 of 3876 pass, and 106 are for
+with 1.97's library: 3616 of 3876 pass, and 106 are for
 other targets or for LLVM.
 
 Of the 11478 cases, a test for each of its revisions, that are to be refused, 6516 give

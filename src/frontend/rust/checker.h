@@ -81,6 +81,14 @@ void find_moves(Program &program, Expression *e, const Block *block,
 Local *place_of(Program &program, const Expression &e, uint32_t peeled,
                 OwnedArray<PlaceStep> &steps);
 
+/* where a type that nothing says is best written (annotations.cpp).  type: of
+   the variable, parameter or result that it is written for */
+struct AnnotationSource {
+    bool is_found = false;
+    Location at;
+    Type *type = nullptr;
+};
+
 /* newer-captures.cpp: `now` is what a closure of an earlier edition has, and
    `newer` what it would have from 2021 on */
 void check_newer_captures(Program &program, const Expression &made,
@@ -513,10 +521,14 @@ class Checker
     Constness called_from = Constness::Never;
     /* how many of `scope` a `const { }` is inside, and may not use */
     size_t outside_constant = 0;
-    const Type *open_question(const Expression &e) const;
+    const Type *open_question(const Expression &e, TraitRef &about) const;
     void refuse_open_question(const Expression &e);
     uint32_t began = 0; /* the errors before what is checked now */
-    void needs_annotation(Location at);
+    void needs_annotation(Location at, Type *unknown);
+    static Type *first_unknown(Type *t, bool &is_constant);
+    AnnotationSource annotation_source(Type *unknown) const;
+    void refuse_first_unknown(Location at, Type *of);
+    void refuse_unknown(Location at, const char *code, Type *unknown);
     void needs_annotation(const Expression &e);
     /* the closure whose body is being checked, or null */
     Type *closure = nullptr;
@@ -549,6 +561,7 @@ class Checker
     uint32_t supertraits_depth = 0;
     OwnedArray<Local *> locals;
     /* a let's, parameter's or for's: they must match every value */
+    bool is_in_let = false; /* the pattern of a `let` without an `else` */
     struct Destructured {
         Pattern *pattern = nullptr;
         const Expression *value = nullptr;
