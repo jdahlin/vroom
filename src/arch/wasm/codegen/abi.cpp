@@ -108,6 +108,7 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         }
         /* (the member's bytes are the record's: its slot is read as it is) */
         t = element;
+        a->is_single_element = true;
     }
     int k = KIND(c, t);
     if (codegen_type_is_array(c, t) || codegen_type_is_bitint_big(c, t) ||
