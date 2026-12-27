@@ -109,6 +109,12 @@ struct SimplifyHost {
     /* the linker may replace the function's definition (weak, outside the one definition's
        copies): a call of itself may reach another body (nullptr: no host) */
     bool (*function_replaceable)(const void *host, uint32_t reference);
+    /* elements first .. first+count-1, zero-extended, of the array of element_size-byte
+       integers that symbol reference names, when the unit defines it with them and it is
+       constant: no other contents can be there (nullptr: no host) */
+    bool (*constant_integers)(const void *host, uint32_t reference,
+                              uint64_t first, uint64_t count,
+                              uint64_t element_size, uint64_t *out);
     /* what `width` bytes at `offset` of read-only data defined here hold: another symbol's
        address (*is_address: *reference and the addend in *value) or a number; false: unknown
        (nullptr: no host) */
@@ -310,6 +316,12 @@ bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_counted_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that looks for the first element equal to a key reads two aligned vectors a round
+   (vir/pass/search-loops.cpp) */
+bool search_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that walks a sorted constant table to the first element that ends it becomes a
+   binary search without branches (vir/pass/sorted-table.cpp) */
+bool sorted_table_run(vir::Function *f, vir::PassContext *ctx);
 /* a self call returned as it is becomes a jump to the start (vir/pass/tail-recursion.cpp) */
 bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx);

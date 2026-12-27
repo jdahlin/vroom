@@ -687,8 +687,12 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 host.callee(host.context, f->insns[in.a].a);
             if (!g)
                 continue;
-            if ((size > host.caller_max ||
-                 !sizes.fits(g, host.caller_max - size)) &&
+            /* (an always_inline call is left only where the function would grow
+               without end: it is a wrapper that its caller's speed counts on) */
+            uint32_t most = host.caller_max;
+            if (host.always && host.always(host.context, f->insns[in.a].a))
+                most = host.caller_always_max;
+            if ((size > most || !sizes.fits(g, most - size)) &&
                 (size > SMALL_CALLER_FACTOR * host.caller_max ||
                  !is_small_leaf(g)))
                 continue;

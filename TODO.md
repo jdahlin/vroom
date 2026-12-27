@@ -12,6 +12,29 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by Daniel Lemire's 13 libraries (2026-12-27)
+
+The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
+
+- [ ] **C++ has no -Wuninitialized**: C's is `frontend/c/uninitialized.cpp`, over C's tree; sema2 has no flow
+  analysis to put it on.  simdjson's `iterate_char_star_should_not_compile` is a program that only this warning
+  (`-Wall -Werror`) refuses, so its port fails with 179 of 180 tests passing.
+  *Validate:* `cxx/diag` cases against clang; `packages.simdjson` passes.
+- [ ] **AVX-512 masks**: what is still a stencil is in PLAN-x86-vir.md: masked arithmetic, the 128- and 256-bit forms, the `k` operations in C.
+  *Validate:* `vtest x86-intrinsics`; the libraries' speed against GCC's.
+- [ ] **-Wshift-count-overflow in the untaken arm of a constant `?:`**: `64 == 64 ? ~0ull : (1ull << 64) - 1` warns in
+  C++; clang does not evaluate that arm and says nothing.
+  *Validate:* a `cxx/diag` case.
+
+- [ ] **fast_float's from_chars takes 1.4 times GCC's time** (311 instructions a number, GCC 191): no hot spot; values
+  spilled round the eight-digit steps, the parsed-number struct passed through memory, `from_chars` left a call.
+  *Validate:* the port `fast-float`'s benchmark, instructions a float.
+
+- [ ] **Run time left against GCC in these libraries**: simdjson's on-demand parsing 1.9 to 2.1 times, its DOM parsing 1.4
+  to 1.6, ada's `url` 1.5, CRoaring 1.23 (geometric mean; `cardinality64` and `and_cardinality` over 2), EWAHBoolArray
+  1.24, FastPFOR 1.3 over its whole program.  Not profiled yet.
+  *Validate:* the libraries' own benchmarks, GCC and v++ side by side.
+
 ## Left by Blink's unit tests (2026-12-27)
 
 From the review of that change (#1734); clang 23 accepts or prints what is said here.
@@ -649,8 +672,8 @@ by its effect, whoever found it and however sure it is.
   left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
   checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
-  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Every suite that needs no fetched corpus passes at
-  `-O2` (2026-12-27); of clang's own tests 11 of 1,017 in `sema2` and 1 of 15 in `cxx-mangle` fail; what does not
+  unknown import are exec'd, `VTEST_EXEC=1` execs all).  Every suite passes at
+  `-O2` (2026-12-27), clang's own tests (`sema2`, `cxx-mangle`) too, but `vir-random` (T-vir-random-passes); what does not
   apply says `skip when=os:darwin` in its source, and `NAME.darwin.expect` is what clang prints there.  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
   (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Two suites that compare against Linux output are xfail on that host as a whole (`darwin_gap`).
@@ -1658,6 +1681,12 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 - [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
   `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
   Validate: that test with the self-hosted `vtest`.
+
+## vir-random does not know two passes (2026-12-27)
+
+- [ ] **T-vir-random-passes `vtest vir-random` fails 6 cases, on any host:** `sorted-table` and `search-loops` are not in
+  its `O2_ORDER`, and its random functions have no loop either pass changes.  CI does not run the suite.  Validate: the
+  suite passes and is a CI step.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 

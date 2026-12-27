@@ -188,6 +188,8 @@ constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
 constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
 constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 constexpr uint32_t INLINE_CALLER_MAX = 40000;
+/* ... for always_inline calls */
+constexpr uint32_t INLINE_CALLER_ALWAYS_MAX = 1000000;
 constexpr uint32_t INLINE_ROUNDS = 64;
 
 static bool virbuild_inline_always(void *context, uint32_t s)
@@ -405,6 +407,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
                                 .caller_max = INLINE_CALLER_MAX,
+                                .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
                                 .rounds = INLINE_ROUNDS};
         uint32_t inlined = vir::inline_calls(&context->f, host);
         if (vir::is_failed()) {

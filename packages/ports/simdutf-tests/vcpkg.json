@@ -1,0 +1,14 @@
+{
+  "name": "simdutf-tests",
+  "version-date": "2026-12-26",
+  "description": "The test suite of simdutf, Unicode and base64 conversions: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/simdutf/simdutf",
+  "license": "Apache-2.0 OR MIT",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

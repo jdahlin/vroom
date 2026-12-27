@@ -7,67 +7,189 @@
 <p align="center">
   <a href="https://github.com/jdahlin/vroom/actions/workflows/premerge.yml?query=branch%3Amain"><img alt="premerge" src="https://github.com/jdahlin/vroom/actions/workflows/premerge.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml"><img alt="nightly" src="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml/badge.svg"></a>
-  <a href="https://github.com/jdahlin/vroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/jdahlin/vroom?include_prereleases&sort=semver"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/jdahlin/vroom"></a>
   <img alt="C++23" src="https://img.shields.io/badge/built%20with-C%2B%2B23-blue">
   <img alt="platforms" src="https://img.shields.io/badge/targets-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
 </p>
 
 <p align="center">
-  <a href="#-build-and-try-it">Build</a> ·
-  <a href="#compiler-status">Status</a> ·
+  <a href="#status">Status</a> ·
+  <a href="#compared-with-clang">Compared with clang</a> ·
+  <a href="#optimization">Optimization</a> ·
+  <a href="#build-and-try-it">Build</a> ·
   <a href="#continuous-integration">CI</a> ·
   <a href="doc/TESTING.md">Testing</a> ·
   <a href="doc/README.md">Docs</a> ·
   <a href="doc/PLAN-release.md">Road to 1.0</a>
 </p>
 
-The compiler driver is `v++`: one compile job per process, clang's command line. GNU make drives make-based builds; `vbuild` is meant to replace ninja for Ninja-generated ones and does not support `dyndep` yet.
+vroom has its own compiler, assembler and linker. It does not use LLVM's libraries, and needs no clang when it runs. The compiler driver is `v++`. It takes clang's command line, and clang is the reference for how it should behave.
 
-## ⏱️ Compile times
+It is **not released yet**. On x86-64 Linux it builds large real programs, Chromium's `headless_shell`, V8, WebKit and PostgreSQL among them. Other platforms are further behind; the tables below say how far.
 
-| Workload | Clang `-O2` | vcc `-O2` | Compile speedup |
+## Status
+
+As of 2026-12-27. Checked by compiling for each target with `main`, and against that day's [CI run](https://github.com/jdahlin/vroom/actions/runs/52112273960), where every job passed.
+
+### Platforms
+
+| Target | C | C++ | Exceptions in C++ | `v++` links | Tested in CI |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **Linux x86-64** | ✅ | ✅ | ✅ | ✅ | all suites, plus ASan and TSan |
+| **Linux arm64** | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run natively |
+| **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C, C++ and Rust programs, run natively, and `v++` building itself |
+| **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
+| **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
+
+Where `v++` does not link, compile with `-c` and use the platform's linker.
+
+- **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
+- **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It builds itself, and the result builds identical objects. Not yet: debug information (`-g` is accepted and gives none) and making dylibs or bundles; link those with Apple's `ld`.
+- **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
+
+vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
+
+### C++ standards
+
+Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an error.
+
+| Standard | Works | Does not work yet |
+| --- | --- | --- |
+| **C++11** | ✅ lambdas, `auto`, move semantics, variadic templates, `constexpr`, `thread_local`, exceptions, user-defined literals | |
+| **C++14** | ✅ generic lambdas, return type deduction, variable templates, loops in `constexpr` | ❌ defining a function with `throw(int)` (C++14 and older) |
+| **C++17** | ✅ structured bindings, `if constexpr`, fold expressions, class template argument deduction, guaranteed elision, inline variables | |
+| **C++20** | ✅ concepts, `<=>`, coroutines, `consteval`, `constinit`, class-type template parameters, `std::vector` in `constexpr`, `<ranges>`, `<format>` | ❌ modules and header units |
+| **C++23** | ✅ explicit object parameters, `if consteval`, multidimensional `[]`, static `operator()`, `auto(x)`, `[[assume]]`, `<expected>`, `<print>`, `<generator>` | ❌ `import std` |
+| **C++26** | ✅ pack indexing, structured binding packs, `= delete("reason")`, `constexpr` placement new, `#embed` | ❌ `_` as a placeholder, structured bindings as conditions, expansion statements, contracts, reflection |
+
+- **How this was checked:** one or more small programs per row, run at `-O0` and `-O2` next to clang 23. They show that a feature works, not that every corner of it does. Contracts and reflection fail in clang 23 too.
+- **Against clang's own tests:** all 1,017 of its C++20 conformance test runs that we use (`CXX`, `SemaCXX`, `SemaTemplate`) agree with clang on which lines are errors.
+- **Older editions:** C++98 to C++17 are accepted, but where their rules differ from C++20's, only some of the differences are followed.
+- **Standard library:** `v++` uses the system's. Of 81 headers tried with libstdc++ 15 and libc++ 23, every one that clang compiles works in C++17, C++20 and C++23. In C++26 mode, `<ranges>` and headers that include it fail.
+
+### Other languages
+
+| Language | State |
+| --- | --- |
+| **C** | C89 to C23, with most GNU extensions |
+| **Rust** | Experimental. Small programs compile and run on Linux and macOS with a small built-in library. The real `core`, `alloc` and `std` need their sources and `--sysroot`. |
+
+What `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
+
+### Programs it builds
+
+Each is a [vcpkg](https://vcpkg.io) port built by `v++` on x86-64 Linux. The results are from the pull request that recorded them. These builds are slow, so CI does not run them.
+
+| Program | Result | Recorded |
+| --- | --- | --- |
+| Chromium 159, `headless_shell` | builds in full, without source patches (with some of LLVM's binary tools), and loads a test page | [2026-12-26](https://github.com/jdahlin/vroom/pull/1700) |
+| Chromium's unit tests: base, net and six smaller | 48,495 pass, 33 fail; 32 of those need IPv6, which the test machine had off | [2026-12-26](https://github.com/jdahlin/vroom/pull/1710) |
+| Chromium's `blink_unittests` | 33,970 of 34,146 pass; 88 of the 93 failures are attributed to dictionaries missing from the source archive | [2026-12-27](https://github.com/jdahlin/vroom/pull/1734) |
+| WebKit (WPE 2.54.6) | the engine shows a page; JavaScriptCore runs a script | [2026-12-25](https://github.com/jdahlin/vroom/pull/1609) |
+| PostgreSQL 18.6 | 663 regression and isolation tests pass, none fail | 2026-12-24 |
+| Skia | 2,205 unit tests and 1,064 drawings pass, none fail | 2026-12-24 |
+| V8 15.9 (`d8`) | 9,415 of 9,416 `mjsunit` tests pass | [2026-12-23](https://github.com/jdahlin/vroom/pull/1556) |
+| FFmpeg 9.1 | 3,001 of 3,002 sample-free tests pass; the last fails with clang too | [2026-12-18](https://github.com/jdahlin/vroom/pull/1462) |
+| QEMU 11.1.4, user mode | 118 tests pass | [2026-12-18](https://github.com/jdahlin/vroom/pull/1460) |
+
+The package tests also cover SQLite, Stockfish, OpenTTD, nlohmann/json's tests, zlib, libpng, liblzma and lzo. See [packages/](packages/).
+
+The arm64 Linux kernel compiled and booted Debian in November 2026. That has not been repeated with the current compiler.
+
+### In progress
+
+Open pull requests, not in `main`:
+
+- **Faster code:** closing the gap to clang at `-O1` ([#1736](https://github.com/jdahlin/vroom/pull/1736)), and AVX-512 and VNNI instructions ([#1738](https://github.com/jdahlin/vroom/pull/1738), [#1739](https://github.com/jdahlin/vroom/pull/1739))
+- **Faster compiles:** less repeated analysis in the optimizer ([#1735](https://github.com/jdahlin/vroom/pull/1735)). Sharing analysed headers between C++ files is being worked on too, with no pull request yet.
+- **More programs:** 13 of Daniel Lemire's libraries, simdjson and simdutf among them ([#1739](https://github.com/jdahlin/vroom/pull/1739)), and Boost's own tests, most of which still fail ([#1715](https://github.com/jdahlin/vroom/pull/1715), draft)
+- **Rust:** procedural macros, lints and error recovery ([#1733](https://github.com/jdahlin/vroom/pull/1733), [#1737](https://github.com/jdahlin/vroom/pull/1737))
+- **WebAssembly:** a plan so far, no code ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft)
+
+[TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
+
+## Compared with clang
+
+Against clang 23.1.6 on x86-64 Linux.
+
+### Compile time
+
+CPU seconds on one core:
+
+| Input | Level | clang | `v++` | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| SQLite 3.50.4 (C, one file) | `-O0` | 0.68 | 0.38 | **1.8×** |
+| | `-O2` | 10.67 | 1.49 | **7.2×** |
+| Stockfish 17.1 (C++, 23 files) | `-O0` | 21.9 | 8.8 | **2.5×** |
+| | `-O2` | 25.3 | 9.2 | **2.8×** |
+
+### The compiled programs
+
+1.00 is the same as clang at the same level; lower is better.
+
+| | `-O0` | `-O1` | `-O2` |
 | --- | ---: | ---: | ---: |
-| SQLite 3.50.4, compile `sqlite3.c` for x86-64 Windows | 12.9 s | 0.60 s | **22×** |
-| Linux 7.4-rc2, compile 36,269 arm64 kernel and module objects (compiler CPU time) | 14,304 s | 503 s | **28×** |
+| **Run time**, average of llvm-test-suite programs | 1.00 | 1.16 | 1.22 |
+| **Run time**, the middle program | 1.00 | 1.06 | 1.10 |
+| Programs within 10% of clang, or faster | 63 of 70 | 59 of 94 | 48 of 95 |
+| **Code size**, SQLite | 1.07 | 1.34 | 1.29 |
+| **Code size**, Stockfish | 0.99 | 1.94 | 1.83 |
 
-**SQLite.** Both builds produced the same verification hash in SQLite’s `speedtest1`. Under Wine, the vcc binary took 1.15× as long to run that test as the Clang binary (2026-11-14).
+At `-O2` the largest gaps are in matrix and stencil loops, 3 to 4 times slower, and one constant-folding benchmark is 13 times slower. SQLite's `speedtest1` takes about 6% longer than clang's build. Stockfish (SSE4.1) searches roughly 8 to 20% fewer positions per second.
 
-**Linux.** On a Ryzen 7 9700X, six vcc workers compiled the same object jobs Clang built from an arm64 configuration derived from `allmodconfig`. The vcc batch took 84 s of wall time. This run ended at object emission.
+### Compatibility of the binaries
 
-Both were measured on 2026-11-15. Code generation has changed a lot since, and neither run is recorded again.
+The objects are not byte for byte clang's, but they behave the same and can be linked with clang's.
 
-For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1 Pro and booted Debian.
+| | Result |
+| --- | --- |
+| **Same results** | every benchmark program that both compile prints the same output at all three levels (one prints its own timings, which vary) |
+| **Same symbols** | SQLite exports the same 273 symbols, and Stockfish the same 234 non-inline functions |
+| **Mixed objects** | Stockfish linked half from `v++` and half from clang objects searches the same number of positions |
+| **ABI** | Itanium C++ ABI on Linux and macOS, Microsoft's for the MSVC target |
+| **Debug info** | DWARF 2 to 5 with `-g`, not on macOS |
 
-## 🔧 Build and try it
+<sub>Measured 2026-12-27 on a Ryzen 7 9700X shared with other work, with the `release` preset. Compile times are the best of 5 runs for SQLite and of 2 for Stockfish. Benchmarks are llvm-test-suite's `SingleSource/Benchmarks`, one run each, in CPU cycles: programs that clang's build finishes within 2 seconds, the average is geometric, and very short ones are not timed. Two C++ programs that `v++` refuses are left out; [#1736](https://github.com/jdahlin/vroom/pull/1736) fixes both.</sub>
 
-[doc/BUILDING.md](doc/BUILDING.md) describes the CMake presets, options and tests.
+## Optimization
 
-Build with clang on Apple Silicon or Linux (arm64 or x86-64). To compile and run a C program on x86-64 Linux:
+All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has 72 passes. Some run more than once, and some only on x86-64.
+
+| Area | What it does | From |
+| --- | --- | :---: |
+| **Inlining** | small functions; wider limits at `-O2` | `-O1` |
+| **Memory** | variables into registers, loads and stores forwarded, merged or removed | `-O1` |
+| **Simplification** | constant folding, algebraic rules, value numbering, division by constants as multiplication | `-O1` |
+| **Control flow** | branches into conditional moves, jump threading, merged conditions, tail recursion into loops, cold code moved away | `-O1` |
+| **Loops** | full unrolling, moving constants, values and loads out, simpler counters, rotation, removing loops without effect | `-O1` |
+| **Partial unrolling** | several rounds at a time | `-O2` |
+| **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), and pairs of floats | `-O2` |
+| **Registers** | allocation with every result checked at compile time, at every level | `-O0` |
+
+- **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
+- **Missing:** link-time and profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
+- **Accepted but without effect:** `-flto` and `-fsanitize=address`.
+
+[doc/OPTIMIZATION.md](doc/OPTIMIZATION.md) lists every pass and its option.
+
+## Build and try it
+
+You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
 
 ```sh
 (cd src && cmake --preset vcc && cmake --build --preset vcc)
 export PATH="$PWD/build/linux/src:$PATH"   # build/src on macOS
-echo 'int main(void) { return 0; }' > foo.c
-v++ -o main foo.c
-./main
 ```
 
-`v++` links by itself, with `vlink`, on x86-64 Linux (against the host's glibc development files), on arm64 macOS (against the installed SDK) and for MinGW-w64. For the other targets it makes objects (`-c`); link those with the platform's linker. Run `v++ --help` for compiler options.
+On x86-64 Linux and arm64 macOS, compile and run a program:
 
-### macOS on Apple Silicon
+```sh
+echo 'int main(void) { return 0; }' > foo.c
+v++ -O2 foo.c -o foo
+./foo
+```
 
-`v++ hello.cpp -o hello` compiles against the SDK's headers and libc++ and links with `vlink`, without clang or Apple's `ld` (the Command Line Tools or Xcode supply the SDK). Libraries (`-l`, `-L`), frameworks (`-framework`), static archives and `-rpath` work, and CMake accepts `v++` as its compiler.
-
-| | arm64 macOS |
-| --- | --- |
-| C and C++ programs, exceptions, threads, `thread_local` | supported; the suites CI runs pass natively |
-| Self-hosting | vcc builds itself with `v++` and `vlink`, and the result builds the same objects again |
-| Debug information (`-g`) | accepted, not written yet |
-| Dylibs, bundles and `-r` in `vlink` | not yet; link those with Apple's `ld` |
-| x86-64 macOS | not supported |
-
-What is left is in [TODO.md](TODO.md), "macOS, what is left".
+On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
 
 ### Building on Windows
 
@@ -94,25 +216,6 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 No LLVM, clang or Linux build is needed.  `cmake --workflow --preset windows` is what the premerge job runs
 (`.github/workflows/windows.yml`); the status of the Windows host port is `doc/PLAN-msvc-host.md`.
 
-For the kernel benchmark, set up the kernel tree under `work/linux` using the [build environment](src/scripts/env/), then build and boot the image:
-
-```sh
-python3 src/scripts/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60
-```
-
-
-## Compiler status
-
-The targets are arm64 and x86-64 Linux (ELF), macOS arm64 (Mach-O) and Windows x64: `x86_64-pc-windows-msvc` ([doc/PLAN-msvc.md](doc/PLAN-msvc.md)), and MinGW-w64, whose CI jobs run by hand only ([doc/PLAN-win64.md](doc/PLAN-win64.md)).
-
-What is implemented, module by module, with test numbers and known gaps: **[doc/STATUS.md](doc/STATUS.md)**.
-
-- **C++.** The main focus. C++20 is the default edition and the one the analysis is written for; C++11 to C++17 work less well. What the front end does not handle yet is a compile error that says why.
-- **C.** Maintained. The preprocessor is compared with clang token for token on the kernel's translation units.
-- **Code generation.** Every optimization level goes through VIR, vcc's SSA intermediate representation, with its own register allocator and loop vectorizer ([specification](doc/SPEC-vir.md), [levels and passes](doc/OPTIMIZATION.md)).
-- **Programs that build.** Real projects are vcpkg ports in [packages/](packages/), built by `v++` and running their own tests: SQLite, FFmpeg, Stockfish, OpenTTD, V8, PostgreSQL, Skia, WebKit and libraries they need.
-- **Diagnostics.** vcc supports clang-compatible locations and flags, JSON, SARIF and HTML output, plus `--fix` and `--explain ID`.
-
 ## Tests
 
 How to run, select and write tests: **[doc/TESTING.md](doc/TESTING.md)**.
@@ -138,7 +241,7 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job but the macOS ones is a required check on `main`.
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones and `msvc / judge`.
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -147,7 +250,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
-| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target; off today |
+| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |
 | [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).
@@ -157,7 +260,7 @@ Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [
 | Path | What |
 |---|---|
 | [src/](src/) | the toolchain, laid out after PostgreSQL's tree |
-| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C) |
+| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C), `rust/` (Rust) |
 | `src/codegen/`, `src/vir/` | code generation from the AST, and VIR, the SSA IR every level goes through |
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
 | `src/diag/` | the diagnostics engine |

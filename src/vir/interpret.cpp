@@ -590,6 +590,8 @@ bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
         return false;
     if (!report_.literal && in_literal(addr))
         report_.literal = true;
+    if (addr >= SYMBOL_BASE && addr < ARGUMENT_BASE)
+        report_.symbols = true;
     for (uint64_t i = 0; i < n; i++)
         out[i] = byte_read(addr + i);
     return true;

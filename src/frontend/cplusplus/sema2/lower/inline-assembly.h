@@ -88,6 +88,7 @@ class AssemblyLowering
     uint32_t record();
     bool clobber(const AssemblyPart &part);
     bool in_one_register(const Operand &operand);
+    bool fits_general_register(const Operand &operand);
     bool constraint_classes(const char *constraint, Operand &made,
                             Classes &classes);
     bool constrain(const AssemblyPart &part);

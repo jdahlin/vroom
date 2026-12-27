@@ -1,0 +1,4 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../../library-tests.cmake")
+library_tests(REPO fast-pack/SIMDCompressionAndIntersection REF b809f38b57fa65384166c7c1d83056395a1ff3e5
+    SHA512 34f298521ab07005c6baf50bb47f1a77fbcde6c5a229cadc773be2a9710b52cc254540d0a111ac04c15c46beab688c8d08d86933612a20c6774c42c855911214
+    OPTIONS -DSIMDCOMP_BUILD_TESTS=ON)

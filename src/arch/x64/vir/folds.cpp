@@ -52,6 +52,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::X86:
     case vir::Op::X86Gather:
     case vir::Op::X86GatherMask:
+    case vir::Op::X86MaskLoad:
+    case vir::Op::X86MaskStore:
     case vir::Op::X87:
         return true;
     case vir::Op::Acas:

@@ -155,7 +155,8 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
   ([PLAN-msvc.md](PLAN-msvc.md)).
 - **Sanitizers:** `cmake --build --preset vcc-asan` (or `vcc-tsan`), then the
   same vtest from `build/linux/src-asan/`.
-- **Real projects** (SQLite, Stockfish, OpenTTD, V8, PostgreSQL, Skia): always through
+- **Real projects** (SQLite, Stockfish, OpenTTD, V8, PostgreSQL, Skia, and Lemire's 13 SIMD
+  libraries, `packages/library-tests.cmake`): always through
   vcpkg, `vtest --tests --preset packages`.  Each is a port in `packages/ports/`
   that builds with `v++` and runs the project's own tests.  There are no per-project
   build scripts and no hand-made trees; a project without a port gets one

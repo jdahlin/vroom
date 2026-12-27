@@ -469,6 +469,8 @@ other than to equal values, must clear its UB flags (R2).
 | 96 | `prefetch` | void | v:ptr | # which | - | U | x86-64: prefetch the line at `a`; writes nothing, so loads forward past it |
 | 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | - | R,U | x86-64: the lanes at `b + a[i] * scale`. Flags: the scale's log2 in the low two bits, 4 lanes of 8 bytes, 8 the instruction of floats |
 | 120 | `x86gathermask` | `i64x4` | v | v:ptr | v:T mask | R,U | x86-64: `x86gather` of the lanes whose sign bit in `c` is set, the others zero |
+| 123 | `x86maskload` | vectors | v:ptr | v:T | v:int mask | R,U | x86-64: the lanes of the vector at `a` that the bits of `c` name, `b`'s in the others; flags bits 8-9 the lanes as `x86dot`'s; 2048 (`vpexpand`): the named lanes are next to each other in memory |
+| 124 | `x86maskstore` | `void` | v:ptr | v | v:int mask | W,U | x86-64: the lanes of `b` that the bits of `c` name stored at `a`, no other byte written; flags as `x86maskload`'s, 1024 (`vpcompress`): next to each other |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
@@ -519,13 +521,18 @@ registers).  Its lanes are the instruction's business.
 `i64x8` is the same at 512 bits, x86-64 with AVX-512BW (the EVEX form on
 `zmm` registers; a byte or word compare writes a mask register, whose bits
 the lowering spreads back to the lanes).  `x86` with a scalar `i32` result
-and two `i64x8` operands is a dword compare's mask bits.  `x86` may also
+and two `i64x8` operands is a compare's mask bits, `i64` for bytes.  `x86` may also
 have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
 (`i64x8`, AVX-512 VNNI; `i64x4`, that with VL or AVX-VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
 Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
 `c`, one after the other, that the low 5 bits of `a`'s name.
+Its flag 128 is `vpternlogd`: each bit is the bit of the table in flags bits 8 to 15
+that the bits of `a`, `b` and `c` number, `a`'s the highest.  Flags 1024 and 2048 are
+`vpcompress` and `vpexpand` of `b` into `a` by the mask in the integer `c`.  With
+those, the masked blend and `vpermi2`, bits 8 and 9 are the lanes: 0 dwords, 1 bytes,
+2 words, 3 qwords.  A byte mask has 64 lanes, so its integer is an `i64`.
 `prefetch a, b` (x86-64) prefetches the line at `a`; `b` is 0 to 3 for
 `prefetchnta`, `t2`, `t1`, `t0`, 4 for `prefetchw`.  It writes nothing and
 is never removed.
@@ -1140,7 +1147,7 @@ change is inconclusive).
   under `nullinvalid`.
 - `unsupported`: `asm`, `asmgoto`, `va_start`, `va_arg`, `setjmp`,
   `longjmp`, `frameaddr`, `retaddr`, `fpcontrol`, `debugtrap`, `htrunc`, the
-  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x86gathermask`, `x87`, the
+  exception instructions (8.8), `x86`, `x86dot`, `x86gather`, `x86gathermask`, `x86maskload`, `x86maskstore`, `x87`, the
   512-bit vector type, and of the 256-bit one all but `load`, `store`, `vjoin`,
   `vhalf` and block parameters.
 - The step limit defaults to 10^6.

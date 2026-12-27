@@ -239,6 +239,47 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   is the narrowing itself).  An index `off + i` of 32-bit
   unsigned values counts as linear, behind a run-time test that it does not
   wrap in the vector iterations.
+- **Sorted tables** (`vir/pass/sorted-table.cpp`, the `sorted-table` row in
+  front of the vectorizer, `-fsorted-tables`): a loop with a constant bound
+  that compares a value with the elements of a constant array (`<`, `<=`, `>`,
+  `>=`, signed or unsigned, either way round) and leaves at the first one the
+  comparison fails for.  When the 8 to 1024 elements the loop can reach are in
+  the order that makes the comparison hold for the first of them and fail from
+  there on, `ceil(log2 n) + 1` loads, compares and selects compute the index
+  the loop ends with; the loop is then entered there, where its own tests end
+  it, and its latch is a trap.  The elements come from the compiler
+  (`vir::SimplifyHost::constant_integers`: an array the unit defines, const,
+  not weak, integer constants).  48 limits, 60 million random keys: 1.67 s
+  before, 0.24 s after; clang 18 `-O2` 0.92 s, gcc 13 `-O2` 1.47 s.  A loop
+  that usually ends at its first elements was faster as it was (8 elements is
+  the least taken).  Not yet: a search for an equal element, a record's field,
+  a table reached through a pointer.
+- **Search loops** (`vir/pass/search-loops.cpp`, the `search-loops` row, after
+  the vectorizer and under `-fvectorize`): a loop that stops at the first
+  element that compares some way with a key (`for (i = k; i < n; i++) if (a[i]
+  == key) break;`) reads two 16-byte vectors a round.  The loop reads nothing
+  after its first match, so the vector loop starts once the element's address
+  is a multiple of 32 (an aligned load stays in the page of its first element)
+  and leaves to the loop as it was, at the round's first index, when a lane
+  matches or less than a round is left.  Taken: 4-byte elements with any
+  comparison, 2- and 1-byte elements with `==` (bytes in 32-bit lanes: a lane
+  holds the key when `x - 0x01010101 & ~x & 0x80808080` is not 0, x the lane
+  xor the key in each byte); an index of 32 or 64 bits or a
+  pointer that walks; a bound (`<`, `!=`) or none (a sentinel).  4096
+  elements, the key at a random index, seconds before and after, clang 18 and
+  gcc 13 at `-O2`: long index 0.24, 0.14 (0.15, 0.26); pointer 0.26, 0.11
+  (0.17, 0.25); `short` 0.26, 0.08 (0.16, 0.26); bytes 0.26,
+  0.06 (0.17, 0.27); `int` index with a return
+  0.27, 0.11 (0.17, 0.25).  A loop of rounds (K
+  elements tested one after the other, a count of rounds: libstdc++'s
+  `std::find` has four a round) walks the aligned 32-byte chunks from the one
+  its first element is in and returns to the loop as after the rounds in front
+  of the chunk it stopped at; the key may be a load of a slot (the C++ path
+  leaves `std::find`'s there).  `std::find` over 4096 ints and 4096 shorts:
+  0.34, 0.15 (clang 0.32, gcc 0.35; the loop written out in C).  Not yet: 8-byte elements, 256-bit
+  vectors, a record's field, a key that is converted inside the loop (arm64, a
+  `short` key), a round whose bytes are no power of two, two conditions a
+  round (`strchr`).
 - **Loop constants** (`vir/pass/hoist-loop-constants.cpp`): in an innermost loop
   without calls, up to six constants that cost instructions each round (a
   symbol's address, a floating-point constant, an operand of a compare or of integer
@@ -267,6 +308,7 @@ up.  An option overrides the level whatever their order.
 | `-fhoist-loop-loads` | `-O1` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, or one that cannot reach the bytes: one of the two in the function's own frame and the other from a parameter or a global, or one of them the function's result, whose address goes nowhere else (`vir/alias.h`, `pointers_distinct`); a store through another pointer stops it |
 | `-fcarry-flags` | `-O1` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 | `-fredundant-extensions` | `-O1` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
+| `-fsorted-tables` | `-O2` | VIR: a loop that walks a sorted constant table of integers to the first element that ends it (`for (i = 0; i < N; i++) if (v <= table[i]) break;`) is a binary search of selects in front of the loop (`vir/pass/sorted-table.cpp`) |
 | `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |
 
 Besides these, the options clang has: `-fno-jump-tables`,

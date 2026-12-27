@@ -237,6 +237,8 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         case vir::Op::Vbitsel:
         case vir::Op::X86Gather:
         case vir::Op::X86GatherMask:
+        case vir::Op::X86MaskLoad:
+        case vir::Op::X86MaskStore:
         case vir::Op::X86:
         case vir::Op::Param:
         case vir::Op::Call:

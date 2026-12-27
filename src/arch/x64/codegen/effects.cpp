@@ -316,6 +316,9 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         i->opcode != X64OpLdx && i->opcode != X64OpExt &&
         i->opcode != X64OpSetcc && i->opcode != X64OpFsetcc)
         f.used |= x64_effect_register_mask(i->registers[0]);
+    /* (the byte joins the zero in front of the compare) */
+    if (i->opcode == X64OpSetcc && i->shift == X64SetccZeroed)
+        f.used |= x64_effect_register_mask(i->registers[0]);
     if ((i->opcode == X64OpLd || i->opcode == X64OpSt ||
          i->opcode == X64OpSti || i->opcode == X64OpLdx ||
          i->opcode == X64OpStx || i->opcode == X64OpStxi ||

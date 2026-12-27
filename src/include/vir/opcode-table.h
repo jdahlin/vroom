@@ -366,14 +366,22 @@ inline constexpr std::array opcode_rows{
                    vir::VirInsnFlagGatherScale | vir::VirInsnFlagGatherQwords |
                        vir::VirInsnFlagGatherFloats,
                    vir::VirEffectR | vir::VirEffectU),
-    VIR_OPCODE_ROW(vir::Op::X86Dot, "x86dot", vir::VirFormStd,
-                   vir::VirTypeMaskWide, T, T, Any,
-                   vir::VirInsnFlagDotFma | vir::VirInsnFlagDotBlend |
-                       vir::VirInsnFlagDotMaskBlendPs |
-                       vir::VirInsnFlagDotMaskBlendD |
-                       vir::VirInsnFlagDotPermi2pd |
-                       vir::VirInsnFlagDotPermi2d | vir::VirInsnFlagDotBlendPd,
-                   vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::X86MaskLoad, "x86maskload", vir::VirFormStd,
+                   vir::VirTypeMaskVec | vir::VirTypeMaskWide, Ptr, T, I,
+                   vir::VirInsnFlagDotLanes | vir::VirInsnFlagDotExpand,
+                   vir::VirEffectR | vir::VirEffectU),
+    VIR_OPCODE_ROW(vir::Op::X86MaskStore, "x86maskstore", vir::VirFormStd,
+                   vir::VirTypeMaskV, Ptr, Any, I,
+                   vir::VirInsnFlagDotLanes | vir::VirInsnFlagDotCompress,
+                   vir::VirEffectW | vir::VirEffectU),
+    VIR_OPCODE_ROW(
+        vir::Op::X86Dot, "x86dot", vir::VirFormStd, vir::VirTypeMaskWide, T, T,
+        Any,
+        vir::VirInsnFlagDotFma | vir::VirInsnFlagDotBlend |
+            vir::VirInsnFlagDotMaskBlendPs | vir::VirInsnFlagDotMaskBlendD |
+            vir::VirInsnFlagDotPermi2pd | vir::VirInsnFlagDotPermi2d |
+            vir::VirInsnFlagDotBlendPd | vir::VirInsnFlagDotTernary | 0xff00,
+        vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Vreduce, "vreduce", vir::VirFormStd,
                    vir::VirTypeMaskI, Vred, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Br, "br", vir::VirFormBr, vir::VirTypeMaskV, Blk,

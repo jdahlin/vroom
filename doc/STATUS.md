@@ -51,8 +51,8 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 |---|---|---|---|
 | x86-64 Linux | yes | yes, against glibc and the system's C++ library | CI, and this review |
 | arm64 Linux | yes | no (`vlink` links it; the driver has no step) | CI |
-| arm64 macOS | C; no C++ | no | CI (not a required check) |
-| x86-64 Windows, MSVC | C; no C++ | no (`vlink` takes link.exe's command line) | only a header check in CI; the build and run jobs are off |
+| arm64 macOS | yes; no debug information | yes, executables against the SDK | CI: C, C++ and Rust programs, and `v++` building itself |
+| x86-64 Windows, MSVC | yes (R24-167 lists what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
 | x86-64 Windows, MinGW | C; no C++ | yes | by hand only |
 
 ## Languages
@@ -67,7 +67,7 @@ What the first analysis did and this one does not is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md).
 
 **Missing:** importing a module or header unit and code for a module unit,
-contracts, reflection, and all C++ code for macOS and Windows (only
+contracts, reflection, and all C++ code for MinGW (only
 `-fsyntax-only` works there).
 
 **Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are
@@ -109,6 +109,7 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 | V8 15.9.135 | all 2,079 C++ files; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
 | WebKit (WPE 2.54.6) | JavaScriptCore alone and the whole engine; `jsc` runs a script and a headless view shows a page; web-platform-tests started, not yet compared with a clang build (T13a) (2026-12-25) |
 | SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json | ports exist; not rerun for this review |
+| Daniel Lemire's 13 libraries (simdjson, simdutf, ada, fast_float, CRoaring, ...) | their own tests pass (CRoaring 27, ada 463, simdutf 95), simdjson's but one of 180: it wants `-Wuninitialized`, which C++ does not have (2026-12-27) |
 | Skia 2026-11-11 | its `dm` on the CPU: 2,205 unit tests and 1,064 drawings pass (2026-12-24).  Speed against clang at the same level, 485 benchmarks, cycles: 1.07 times at `-O1`; an earlier round gave 0.90 at `-O0` and 1.46 at `-O2` (#1574) |
 
 ## What is most wrong
@@ -121,7 +122,7 @@ confirmed.  First the ones that give a wrong result without a message:
 2. An object with 65,280 sections or more is wrong (R24-46).
 3. C++: a template can see private members that only its user may name (R24-108), and
    `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-4. C++ has no code for Windows (R24-167); `v++` refuses it.
+4. C++ has no code for MinGW and gaps on Windows (R24-167); `v++` refuses these.
 
 Then valid programs that are refused, slow paths, and dead code.
 

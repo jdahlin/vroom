@@ -15,7 +15,7 @@
  * MATCH: shift_each: vpsllvd\s+%zmm1, %zmm0, %zmm0
  * MATCH: negated: vpxorq\s
  * MATCH: scaled: vbroadcastss\s+%xmm\d+, %zmm
- * MATCH: widened: vpmovzxwd\s+%ymm0, %zmm0
+ * MATCH: widened: vpmovzxbd\s+%xmm0, %zmm0
  * MATCH: narrowed: vpmovdb\s+%zmm0, %xmm0
  * MATCH: least: vpminud\s+%zmm1, %zmm0, %zmm0
  * NO-MATCH: add: %rsp
