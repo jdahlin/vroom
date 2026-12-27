@@ -1,0 +1,43 @@
+; FORMAT: diff
+-; PASSES: canon,unroll
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; a counter from a constant: do { x = x * 3 } while (++i < 5)
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+-  br b1(0:i64, v1)
+-b1(v3:i64, v4:i64):
+-  v5:i64 = mul v4, 3
++  v2:i64 = mul v1, 3
++  v3:i64 = add 0, 1
++  v4:i32 = icmp.slt v3, 5
++  v5:i64 = mul v2, 3
+  v6:i64 = add v3, 1
+  v7:i32 = icmp.slt v6, 5
+-  brif v7, b2, b3
+-b2:
+-  br b1(v6, v5)
+-b3:
+-  ret v5
++  v8:i64 = mul v5, 3
++  v9:i64 = add v6, 1
++  v10:i32 = icmp.slt v9, 5
++  v11:i64 = mul v8, 3
++  v12:i64 = add v9, 1
++  v13:i32 = icmp.slt v12, 5
++  v14:i64 = mul v11, 3
++  v15:i64 = add v12, 1
++  v16:i32 = icmp.slt v15, 5
++  br b1
++b1:
++  ret v14
+}
++; pass unroll @f: changed, 15 instructions

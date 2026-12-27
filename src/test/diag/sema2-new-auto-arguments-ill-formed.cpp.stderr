@@ -1,0 +1,10 @@
+sema2-new-auto-arguments-ill-formed.cpp:3:29: error: new expression for type 'auto' contains multiple constructor arguments [dcl.type.auto.deduct]
+    3 | auto *several = new auto(1, 2);
+      |                             ^
+sema2-new-auto-arguments-ill-formed.cpp:4:28: error: new expression for type 'auto' contains multiple constructor arguments [dcl.type.auto.deduct]
+    4 | auto *braced = new auto{1, 2};
+      |                            ^
+sema2-new-auto-arguments-ill-formed.cpp:5:18: error: new expression for type 'auto' requires a constructor argument [dcl.type.auto.deduct]
+    5 | auto *none = new auto();
+      |                  ^
+3 errors generated.

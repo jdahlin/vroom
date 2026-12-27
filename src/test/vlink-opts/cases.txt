@@ -77,3 +77,42 @@ undefined-un3-o-sp-o|err|un3.o sp.o
 undefined-nope1-o-nope2-o|err|nope1.o nope2.o
 undefined-long-o-e-f|err|long.o -e f
 version|ver|--version
+help|ver|--help
+ifunc-with-script|err|-T ../rt/link.ld ifunc-x64.o
+static-shared-object|imgmsg|-static a.o x.o shared.so
+Bstatic-shared-object|imgmsg|a.o x.o -Bstatic shared.so -Bdynamic
+sysroot-script|img|--sysroot=sysroot a.o sysroot/lib/libscript.so
+sysroot-script-library|img|--sysroot=sysroot -Lsysroot/lib a.o -lscript
+add-section|add|--add-section .added=outer.rsp --add-section .added2=inner.rsp
+add-section-stripped|add|-S --add-section .added=outer.rsp
+add-section-replaced|add|--remove-section .added --add-section .added=inner.rsp
+add-gnu-debuglink|add|--add-gnu-debuglink=outer.rsp
+dyn-export-pie|dyn|-pie dyn/prog.o dyn/comdat.o dyn/lib.so
+dyn-export-no-pie|dyn|dyn/prog.o dyn/comdat.o dyn/lib.so
+dyn-export-library-first|dyn|-pie dyn/lib.so dyn/prog.o dyn/comdat.o
+dyn-export-no-library|dyn|-pie dyn/start.o dyn/comdat.o
+dyn-export-as-needed-used|dyn|dyn/prog.o --as-needed dyn/lib.so
+dyn-export-as-needed-dropped|dyn|dyn/start.o dyn/comdat.o --as-needed dyn/lib.so
+dyn-export-gc|dyn|-pie --gc-sections dyn/prog.o dyn/comdat.o dyn/lib.so
+dyn-export-version-local|dyn|-pie --version-script=dyn/local.map --gc-sections dyn/prog.o dyn/comdat.o dyn/lib.so
+dyn-export-version-one|dyn|-pie --version-script=dyn/one.map dyn/prog.o dyn/comdat.o dyn/lib.so
+dyn-export-dynamic-list|dyn|-pie --dynamic-list=dyn/dynamic.list --gc-sections dyn/prog.o dyn/lib.so
+dyn-export-bsymbolic|dyn|-pie -Bsymbolic dyn/prog.o dyn/lib.so
+dyn-export-all|dyn|-pie -E dyn/prog.o dyn/lib.so
+dyn-export-versioned|dyn|-pie dyn/prog.o dyn/lib.so dyn/libver.so
+dyn-export-versioned-reference|dyn|-pie dyn/prog.o dyn/lib.so dyn/needsver.so
+dyn-export-archive-then-library|dyn|-pie dyn/start.o dyn/libdef.a dyn/lib.so dyn/usedef.o
+dyn-export-archive-extracted|dyn|-pie dyn/start.o dyn/usedef.o dyn/libdef.a dyn/lib.so
+dyn-export-archive-for-library|dyn|-pie dyn/start.o dyn/libref.so dyn/libarref.a
+dyn-export-archive-for-library-before|dyn|-pie --gc-sections dyn/start.o dyn/libarref.a dyn/libref.so
+dyn-archive-library-strong-object-weak|dyn|-pie --gc-sections dyn/start.o dyn/libref.so dyn/weakref.o dyn/libarref.a
+dyn-archive-object-weak-library-strong|dyn|-pie --gc-sections dyn/start.o dyn/weakref.o dyn/libref.so dyn/libarref.a
+dyn-archive-library-weak-library-strong|dyn|-pie dyn/start.o dyn/librefweak.so dyn/libref.so dyn/libarref.a
+dyn-archive-library-strong-library-weak|dyn|-pie dyn/start.o dyn/libref.so dyn/librefweak.so dyn/libarref.a
+dyn-archive-definitions-first|dyn|-pie -E dyn/start.o dyn/libpair.a dyn/pair.o
+dyn-hidden-reference-library|dyn|-pie dyn/start.o dyn/hiddenref.o dyn/lib.so
+dyn-hidden-reference-archive-first|dyn|-pie dyn/start.o dyn/libdef.a dyn/lib.so dyn/hiddenref.o
+dyn-hidden-reference-library-then-archive|dyn|-pie dyn/start.o dyn/hiddenref.o dyn/lib.so dyn/libdef.a
+dyn-hidden-reference-archive-last|dyn|-pie dyn/start.o dyn/lib.so dyn/hiddenref.o dyn/libdef.a
+dyn-archive-library-twice|dyn|-pie --gc-sections dyn/start.o dyn/libref.so dyn/weakref.o dyn/libarref.a dyn/libref.so
+dyn-as-needed-library-twice|dyn|-pie dyn/start.o --as-needed dyn/lib.so --no-as-needed dyn/lib.so

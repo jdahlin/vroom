@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: cannot use an empty string literal in 'asm'

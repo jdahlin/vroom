@@ -1,0 +1,6 @@
+vtest-expect exit=0
+22 7 4
+"a" 7
+2
+4
+hi!

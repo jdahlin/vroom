@@ -1,6 +1,5 @@
 /* [basic.start.static]/2, [class.union]/2: a constant union is data, its
    active member's value (std::optional's; V8's instance-type-inl.h). */
-/* cxx-run-symbols-differ: clang drops an unused constant */
 union U { char n; int i; long l; constexpr U() : n() {} constexpr U(int v) : i(v) {} };
 struct Opt { U u; bool has; constexpr Opt() : u(), has(false) {} constexpr Opt(int v) : u(v), has(true) {} };
 constexpr Opt make(int v) { if (v) return Opt(v); return Opt(); }

@@ -1,0 +1,19 @@
+vtest-expect exit=0
+20 jobs
+190
+[Some("w0"), Some("w1"), Some("w2")]
+[0, 1, 1, 2, 2, 3] true
+got 3
+[1]
+[1, 2]
+i32 5 string x str ?
+false
+Some(8)
+Hello, world!
+0:"one" 1:"two" 2:"" 3:"last" 
+[55, 97] Err(UnexpectedEof)
+true 6.01s
+locked 1.2345e3
+bytes
+[0, 1] Ok(2)
+Err(Disconnected)

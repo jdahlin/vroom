@@ -303,6 +303,9 @@ NodeIndex Parser::capture()
         initializer();
         if (failed())
             return 0;
+        /* (an ellipsis after the initializer: analysis says where it goes) */
+        if (at(PreprocessingOpOrPunc::Ellipsis))
+            add_token();
         names.declare(name, NameKind::Other);
         return finish_node(SyntaxKind::InitCapture, mark, first);
     }
@@ -333,6 +336,8 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
         {
             /* [temp.res]/5: a parameter-declaration in a lambda-declarator */
             FlagSet implicit(parameters_implicit_typename, true);
+            /* C++23's explicit object parameter, this auto self */
+            explicit_object_clause = true;
             parameter_declaration_clause();
         }
         if (failed())

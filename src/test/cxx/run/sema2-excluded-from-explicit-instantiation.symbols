@@ -1,0 +1,10 @@
+_Z3useR1AIlE global
+_Z4use2R1AIiE global
+_ZN1AIiE1M1gEv weak comdat
+_ZN1AIiE4keptEv weak comdat
+_ZN1AIiE4usedEv weak comdat
+_ZN1AIiE4virtEv weak comdat
+_ZN1AIiEC2Ev weak comdat
+_ZN1AIlE4usedEv weak comdat
+_ZTV1AIiE weak comdat
+main global

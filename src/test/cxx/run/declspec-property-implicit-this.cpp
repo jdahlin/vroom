@@ -1,6 +1,6 @@
 // [ext:microsoft_declspec] a property named alone in a member function is
 // this->property: a read calls get= on *this, an assignment put=.
-/* cxx-run-flags: -fms-extensions */
+//% flags -fms-extensions
 #include <stdio.h>
 struct Box {
     __declspec(property(get = get_value, put = set_value)) int value;

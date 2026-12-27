@@ -1,0 +1,13 @@
+vtest-expect exit=0
+dep 22 28
+i 13 0
+d 150 0
+i 15 0
+i 17 0
+i 7 0
+i 9 0
+d 250 0
+i 12 0
+i 18 0
+i 11 0
+i 3 0

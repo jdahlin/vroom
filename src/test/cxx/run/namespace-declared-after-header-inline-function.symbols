@@ -1,0 +1,4 @@
+_ZN5outer8compiler3cpp3HasEPKli weak comdat
+_ZN5outer8internal3cpp5VisitIZNS_8compiler3cpp3HasEPKliEUlS6_E_EEDTclfp0_fp_EES6_T_ weak comdat
+_ZZN5outer8compiler3cpp3HasEPKliENKUlS3_E_clES3_ weak comdat
+main global

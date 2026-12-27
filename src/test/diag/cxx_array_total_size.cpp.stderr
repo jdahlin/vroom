@@ -1,4 +1,4 @@
-cxx_array_total_size.cpp:3:17: error: an array of this many bytes is too large ([dcl.array])
+cxx_array_total_size.cpp:3:17: error: array is too large (1'099'511'627'776 elements) [dcl.array]
     3 | typedef int big[1L << 40][1L << 40];
       |                 ^
 1 error generated.

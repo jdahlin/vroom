@@ -1,34 +1,22 @@
-; PASSES: canon,address-offsets
-; CHANGES: yes
-; (the constant of an index is the displacement: the addition becomes the indexed pointer)
+; FORMAT: diff
+-; PASSES: canon,address-offsets
+-; CHANGES: yes
+-; (the constant of an index is the displacement: the addition becomes the indexed pointer)
 vir 1
 target x86_64-linux
 sig %s0 = (int, int) -> int
++
 func @f %s0 {
 b0:
   v0:ptr = param 0.0
   v1:i64 = param 1.0
   v2:i64 = mul v1, 4
-  v3:i64 = add v2, 4
-  v4:ptr = ptradd v0, v3
+-  v3:i64 = add v2, 4
+-  v4:ptr = ptradd v0, v3
++  v3:ptr = ptradd v0, v2
++  v4:ptr = ptradd v3, 4
   v5:i32 = load.4u v4 align 4 tag 3
   v6:i64 = ext.4u v5
   ret v6
 }
-; ---
-vir 1
-target x86_64-linux
-sig %s0 = (int, int) -> int
-
-func @f %s0 {
-b0:
-  v0:ptr = param 0.0
-  v1:i64 = param 1.0
-  v2:i64 = mul v1, 4
-  v3:ptr = ptradd v0, v2
-  v4:ptr = ptradd v3, 4
-  v5:i32 = load.4u v4 align 4 tag 3
-  v6:i64 = ext.4u v5
-  ret v6
-}
-; pass address-offsets @f: changed, 0 instructions
++; pass address-offsets @f: changed, 0 instructions

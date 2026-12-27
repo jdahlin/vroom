@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ctests_lib.py: what the arm64 bare-metal helper scripts share (flags, tests() discovery, qemu, link, runtime build).
-The suite runner that was here is `vtest suite` (doc/PLAN-tests.md T6/T9)."""
+The suite runner that was here is `vtest suite`."""
 import difflib, hashlib, json, os, re, shutil, subprocess, sys, time
 from collections import Counter, defaultdict
 from multiprocessing import Pool

@@ -1,0 +1,39 @@
+; FORMAT: diff
+-; PASSES: canon,loop-carried-loads
+-; CHANGES: yes
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
+-; what is stored is a constant
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  br b1(0, 0)
+-  b1(v4:i32, v9:i32):
+-  v10:i32 = load.4u v0
++  v4:i32 = load.4u v0
++  br b1(0, 0, v4)
++b1(v5:i32, v6:i32, v7:i32):
+  store.4 v0, 7:i32
+-  v30:i32 = add v4, 1
+-  v5:i32 = icmp.slt v30, v3
+-  brif v5, b2, b3
+-  b2:
+-  br b1(v30, v10)
+-  b3:
++  v8:i32 = add v5, 1
++  v9:i32 = icmp.slt v8, v3
++  brif v9, b2, b3
++b2:
++  br b1(v8, v7, 7)
++b3:
+  ret
+}
++; pass loop-carried-loads @f: changed, 17 instructions

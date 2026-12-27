@@ -4,6 +4,8 @@
  * a register there.  hoist-loop-constants (scalar loops) and the vectorizer (its vector loops) share them.
  */
 #pragma once
+#include <bit>
+
 #include "vir/vir.h"
 
 namespace vir
@@ -36,15 +38,23 @@ inline uint32_t pinnable_operands(const vir::Insn &in)
             return 6;
         return 0;
     case vir::Op::Icmp:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
         return 2;
     default:
         return 0;
     }
 }
 
-/* constant c, read by user, is worth a register: a symbol's address, a float but +0, a compare's
-   bound that is no immediate (x86-64: a 32-bit one; arm64: add and sub take 12 bits, or 12 shifted
-   by 12) */
+/* constant c, read by user, is worth a register: a symbol's address, a float but +0, a number that
+   is no immediate of user (x86-64: a 32-bit one,
+   and 2^31 where it is added or subtracted.  arm64: compares, additions and subtractions
+   take 12 bits, or 12 shifted by 12; a multiplier is made by movz, so one of more than 16 bits
+   costs two; the bitwise ones' immediates are repeated runs of ones, not looked at here) */
 inline bool constant_is_pinned(bool x64, const vir::Insn &user,
                                const vir::Insn &c)
 {
@@ -61,10 +71,18 @@ inline bool constant_is_pinned(bool x64, const vir::Insn &user,
 
         if (static_cast<int64_t>(u) < 0)
             a = 0 - u;
+        if (c.type == vir::Type::Ptr)
+            return false;
+        /* (2^31 added is -2^31 subtracted: x86-operators) */
+        if (x64 && u == uint64_t{1} << 31 &&
+            (user.op == vir::Op::Add || user.op == vir::Op::Sub))
+            return false;
         if (x64)
-            return user.op == vir::Op::Icmp && c.type != vir::Type::Ptr &&
-                   u != static_cast<uint64_t>(static_cast<int32_t>(u));
-        return user.op == vir::Op::Icmp && c.type != vir::Type::Ptr &&
+            return u != static_cast<uint64_t>(static_cast<int32_t>(u));
+        if (user.op == vir::Op::Mul)
+            return u & ~0xffffull && !std::has_single_bit(u);
+        return (user.op == vir::Op::Icmp || user.op == vir::Op::Add ||
+                user.op == vir::Op::Sub) &&
                (a & ~0xfffull) && (a & ~0xfff000ull);
     }
     if (c.op == vir::Op::Fconst)

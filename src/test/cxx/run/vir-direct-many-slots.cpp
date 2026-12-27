@@ -1,5 +1,5 @@
-/* cxx-run-vflags: -fvir-cxx=only */
-/* doc/PLAN-cxx-vir.md: a function built as VIR from the analysis with more
+//% flags -fvir-cxx=only
+/* a function built as VIR from the analysis with more
    than 1024 slots, past which the frame's slot colouring keeps each alone:
    every slot its own bytes (a proposed offset of 0 put them all at one) */
 #define V2(c) volatile int v##c = c;

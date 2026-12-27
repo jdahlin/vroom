@@ -1,5 +1,5 @@
 // Initializers and constant expressions S1b finds ill-formed, one per line,
-// and their near misses that are well-formed: vtest suite cxx-sema compares
+// and their near misses that are well-formed: vtest cxx-sema compares
 // each verdict with clang's.
 int counter;
 const int one = 1;

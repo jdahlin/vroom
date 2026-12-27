@@ -16,6 +16,7 @@
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/checked-arithmetic.h"
+#include "vir/byte-shuffle.h"
 
 namespace vir
 {
@@ -28,6 +29,7 @@ struct VerifyState {
     uint32_t
         *value_blocks; /* value -> its block (VIR_BLOCK_NONE: a constant) */
     bool is_stopped;   /* phase 1 found what makes the graph unusable */
+    bool has_suspends; /* it is before coroutine_split() */
 };
 
 static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
@@ -56,7 +58,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
 
 const char *function_name(const vir::Unit *u, const vir::Function *f)
 {
-    if (u && f->symbol < u->symbol_count) {
+    if (u && f->symbol < u->symbols.size()) {
         return u->symbols[f->symbol].name;
     }
     return "?";
@@ -109,12 +111,23 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
         return ty == vir::Type::F32 || ty == vir::Type::F64;
     case vir::VirOperandKindVi:
         return vir::type_is_vector(rty) && ty == vir::type_vector_integer(rty);
+    case vir::VirOperandKindI16x8:
+        return ty == vir::Type::I16x8;
     case vir::VirOperandKindVf:
         return vir::type_is_vector(rty) && ty == vir::type_vector_float(rty);
     case vir::VirOperandKindVlanes:
-        return vir::type_is_vector(ty) && vir::type_element(ty) == rty;
+        /* (i16x8's element type is the i32 that vsplat takes: no lane of it is a scalar) */
+        return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
+               vir::type_lane_size(ty) == vir::type_size(rty);
+    case vir::VirOperandKindVnarrow:
+        return vir::type_is_vector(ty) &&
+               2 * vir::type_size(ty) == vir::type_size(rty);
+    case vir::VirOperandKindVwide:
+        return vir::type_is_vector(ty) &&
+               vir::type_size(ty) == 2 * vir::type_size(rty);
     case vir::VirOperandKindVred:
         return vir::type_is_vector(ty) && vir::type_element(ty) == rty &&
+               vir::type_lane_size(ty) == vir::type_size(rty) &&
                ty == vir::type_vector_integer(ty);
     case vir::VirOperandKindElem:
         return vir::type_is_vector(rty) && ty == vir::type_element(rty);
@@ -156,6 +169,8 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
                 if ((i < n) != (VIR_GROUP_CLASS(w0, i) != vir::VirClassNone) ||
                     VIR_GROUP_CLASS(w0, i) > vir::VirClassV512)
                     return "the piece classes do not match the piece count";
+            if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD) && n != 1)
+                return "a second word is one piece";
         } else if (k == vir::VirGroupMem) {
             if (n || VIR_GROUP_SIZE(w1) == 0)
                 return "a memory group has a size and no pieces";
@@ -457,10 +472,30 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 1 + f->extra[in->c] > ne;
         break;
+    case vir::Op::Suspend: /* the slots */
+        vir_alloc_check_failure_add =
+            in->b == 0 || in->b >= ne ||
+            static_cast<uint64_t>(in->b) + 1 + f->extra[in->b] > ne;
+        for (uint32_t k = 0;
+             !vir_alloc_check_failure_add && k < f->extra[in->b]; k++)
+            vir_alloc_check_failure_add =
+                f->extra[in->b + 1 + k] >= f->slot_count;
+        break;
     case vir::Op::Invoke: /* the values, then the normal and the unwind block */
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > ne;
+        break;
+    case vir::Op::Vshuffle: /* the choices */
+        vir_alloc_check_failure_add = in->c == 0 || uint64_t{in->c} + 4 > ne;
+        for (uint32_t k = 0; !vir_alloc_check_failure_add && k < 16; k++)
+            vir_alloc_check_failure_add =
+                (f->extra[in->c + k / 4] >> (k % 4 * 8) & 0xff) >
+                vir::BYTE_SHUFFLE_ZERO;
+        break;
+    case vir::Op::Vconst: /* the vector's words */
+        vir_alloc_check_failure_add =
+            in->a == 0 || uint64_t{in->a} + vir::type_size(in->type) / 4 > ne;
         break;
     case vir::Op::Landingpad: /* flags, the clause count, the clauses */
         vir_alloc_check_failure_add =
@@ -586,7 +621,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         (op == vir::Op::Vextract &&
          in->b >= (in->type == vir::Type::I32 || in->type == vir::Type::F32
                        ? 4u
-                       : 2u))) {
+                       : 2u)) ||
+        (op == vir::Op::Vhalf && in->b > 1)) {
         vir::verify_fail(v, "T2", b, i, "%s: lane index out of range",
                          oi->name);
         return;
@@ -631,6 +667,14 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                          static_cast<unsigned>(in->flags & 15));
         return;
     }
+    if ((op == vir::Op::Shl || op == vir::Op::Lshr || op == vir::Op::Ashr) &&
+        vir::type_is_vector(in->type) &&
+        f->insns[in->b].op != vir::Op::Iconst) {
+        vir::verify_fail(v, "T2", b, i,
+                         "%s: the count of a vector's shift is not a constant",
+                         oi->name);
+        return;
+    }
     /* T4: widths */
     {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
@@ -645,10 +689,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         else if (op == vir::Op::Ext)
             vt = opty[0], vir_alloc_checker = true;
         if (vir_alloc_checker) {
-            uint32_t sz = vir::type_size(
-                vir::type_element(vt)); /* (a vector's width is its lanes') */
-            if (vt == vir::Type::I16x8)
-                sz = 2;
+            const uint32_t sz =
+                vir::type_lane_size(vt); /* (a vector's width is its lanes') */
             bool fp = vt == vir::Type::F32 || vt == vir::Type::F64 ||
                       vt == vir::Type::Ptr || vir::type_is_vector(vt);
 
@@ -715,6 +757,14 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                                  vir::verify_type_name(in->type));
                 return;
             }
+        } else if (pr->op == vir::Op::Umulwide) {
+            if (in->b >= 2 || in->type != vir::Type::I64) {
+                vir::verify_fail(
+                    v, "T6", b, i,
+                    "proj: a umulwide has 2 pieces of i64, no piece %u of %s",
+                    in->b, vir::verify_type_name(in->type));
+                return;
+            }
         } else if (pr->op == vir::Op::Call || pr->op == vir::Op::Invoke) {
             uint32_t off = pr->b;
             const char *e = vir::verify_signature_check(f, off);
@@ -777,7 +827,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 
     if (!v->unit)
         return;
-    if (in->a >= v->unit->asm_count) {
+    if (in->a >= v->unit->asms.size()) {
         vir::verify_fail(v, "A4", b, i, "asm template !%u does not exist",
                          in->a);
         return;
@@ -1004,6 +1054,18 @@ static uint32_t verify_invoke_target(const vir::Function *f,
     return f->extra[in->c + 1 + f->extra[in->c] + k];
 }
 
+/* whether its first parameter is an address */
+static bool verify_has_frame(const vir::Function *f)
+{
+    const vir::Block &start = f->blocks[0];
+    for (uint32_t i = start.first; i < start.first + start.insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+        if (in.op == vir::Op::Param && !in.a && !in.b)
+            return in.type == vir::Type::Ptr;
+    }
+    return false;
+}
+
 /* E1-E4 (8.8): exceptions */
 static void verify_exceptions_check(vir::VerifyState *v)
 {
@@ -1039,6 +1101,15 @@ static void verify_exceptions_check(vir::VerifyState *v)
 
             if (vir::opcode_is_constant(op))
                 continue;
+            if (op == vir::Op::Suspend && v->has_suspends &&
+                !vir::verify_has_frame(f))
+                vir::verify_fail(v, "C8", b, i,
+                                 "a suspend without the address of a frame in "
+                                 "param 0.0");
+            if (op == vir::Op::Suspend && !v->has_suspends)
+                vir::verify_fail(v, "C8", b, i,
+                                 "a suspend that coroutine_split has not "
+                                 "taken away");
             if (!eh && (op == vir::Op::Invoke || op == vir::Op::Landingpad ||
                         op == vir::Op::Resume || op == vir::Op::Ehtypeid))
                 vir::verify_fail(v, "E1", b, i,
@@ -1282,7 +1353,7 @@ static void verify_graph_check(vir::VerifyState *v)
             /* C4, C5, C6, C7 */
             if (x.op == vir::Op::Brif || x.op == vir::Op::Switch ||
                 x.op == vir::Op::Ibr || x.op == vir::Op::Asmgoto ||
-                x.op == vir::Op::Invoke) {
+                x.op == vir::Op::Invoke || x.op == vir::Op::Suspend) {
                 vir::operand_iterator_init(&it, f, &x, true);
                 while ((p = vir::operand_iterator_next(&it)))
                     if (*p < f->block_count && f->blocks[*p].parameter_count) {
@@ -1500,7 +1571,7 @@ static void verify_canonical_check(vir::VerifyState *v)
 }
 
 uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
-                uint32_t max)
+                uint32_t max, bool has_suspends)
 {
     vir::VerifyState v = {.function = f,
                           .unit = u,
@@ -1508,7 +1579,8 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                           .error_maximum = max,
                           .error_count = 0,
                           .value_blocks = f->scratch,
-                          .is_stopped = false};
+                          .is_stopped = false,
+                          .has_suspends = has_suspends};
     bool tiled = true;
     uint32_t expect = 0;
 
@@ -1536,10 +1608,9 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         return v.error_count;
     }
     /* S2: the constant region */
-    vir::constant_table_reset(vir::context_get());
+    vir::context_get()->constants.clear();
     for (uint32_t i = 1; i < f->constant_count; i++) {
         const vir::Insn *c = &f->insns[i];
-        uint32_t slot = 0;
         const char *why = nullptr;
 
         if (!vir::opcode_is_constant(c->op)) {
@@ -1577,7 +1648,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         case vir::Op::Symaddr:
             if (c->type != vir::Type::Ptr)
                 why = "symaddr has type ptr";
-            else if (u && c->a >= u->symbol_count)
+            else if (u && c->a >= u->symbols.size())
                 why = "the symbol does not exist";
             break;
         case vir::Op::Slotaddr:
@@ -1606,16 +1677,12 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             continue;
         }
         if (vir::constant_find(vir::context_get(), f, c->op, c->type, c->a,
-                               c->b, c->c, &slot)) {
+                               c->b, c->c)) {
             vir::verify_fail(&v, "S2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                              "constant %u (%s) is a duplicate", i,
                              vir::opcode_info(c->op).name);
         } else {
-            vir::Context *x = vir::context_get();
-
-            x->ctab[slot].gen = x->gen;
-            x->ctab[slot].val = i;
-            x->ncon++; /* what makes the table grow */
+            vir::constant_enter(vir::context_get(), *c, i);
         }
     }
     vir::constant_table_rebuild(f);

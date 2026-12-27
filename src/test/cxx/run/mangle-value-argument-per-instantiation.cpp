@@ -1,7 +1,7 @@
 /* [temp.over.link]/5, [abi:expressions]: an argument naming a member alias or
    a pack of the enclosing class template is another one in each instantiation
    of the class (two std::variant's emplace) */
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 template <bool B, class T = void> struct en {};
 template <class T> struct en<true, T> { using type = T; };
 template <bool B, class T = void> using en_t = typename en<B, T>::type;

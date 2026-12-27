@@ -1,0 +1,3 @@
+clang: reject
+vcc: accept
+verdict: we-accept

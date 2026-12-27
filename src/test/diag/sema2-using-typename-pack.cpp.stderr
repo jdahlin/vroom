@@ -1,0 +1,19 @@
+sema2-using-typename-pack.cpp:4:63: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    4 | template <class... Ts> struct S2 : Ts... { using typename Ts::x...; x mem() { return x(1); } };
+      |                                                               ^ conflicting declaration
+    5 | struct F1 { typedef int x; }; struct F2 { typedef int x; }; struct F3 { typedef long x; };
+      |                                                                                      - target of using declaration
+    6 | S2<F1> a; S2<F1, F2> b; int i = a.mem() + b.mem();
+    7 | S2<F1, F3> c;
+      |            - in instantiation of template class 'S2<F1, F3>' requested here
+sema2-using-typename-pack.cpp:5:86: note: target of using declaration
+sema2-using-typename-pack.cpp:4:63: note: conflicting declaration
+sema2-using-typename-pack.cpp:7:12: note: in instantiation of template class 'S2<F1, F3>' requested here
+sema2-using-typename-pack.cpp:4:71: error: a member function's type invalid with the template's arguments [temp.inst]
+    4 | template <class... Ts> struct S2 : Ts... { using typename Ts::x...; x mem() { return x(1); } };
+      |                                                                       ^
+  ...
+    8 | S2<> d;
+      |      - in instantiation of template class 'S2<>' requested here
+sema2-using-typename-pack.cpp:8:6: note: in instantiation of template class 'S2<>' requested here
+2 errors generated.

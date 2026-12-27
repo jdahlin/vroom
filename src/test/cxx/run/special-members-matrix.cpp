@@ -3,7 +3,7 @@
 // each way to declare some of them (the rows) and each kind of member or base
 // class M (the columns).  The masks, one bit for each trait of facts(), are
 // clang's.
-/* cxx-run-flags: -std=c++20 -w */
+//% flags -std=c++20 -w
 struct Triv {
     int i;
 };

@@ -24,14 +24,16 @@
  *     clang-type-transformation:
  *         clang-type-transformation-keyword ( type-id )
  *
- * The keywords are extension-keywords.inc's type_trait and
- * type_transformation rows.  Most traits take type-ids; __array_extent's
+ * The keywords are extension-keywords.h's TypeTrait and
+ * TypeTransformation rows.  Most traits take type-ids; __array_extent's
  * second argument is an expression: an argument is a type-id when the
  * tokens can be one ([dcl.ambig.res]/2's rule).  __is_lvalue_expr and
  * __is_rvalue_expr take one expression, never a type-id.  How many arguments each takes is not
  * grammar.  With clang_type_trait_names the keyword is an identifier when
  * no '(' follows (parse/token-stream.cpp).
  */
+#include <string_view>
+
 #include "../../../cplusplus-internal.h"
 
 namespace cplusplus
@@ -50,6 +52,11 @@ NodeIndex Parser::clang_type_trait_expression()
        __is_rvalue_expr(int(C())) as a cast) */
     OwnedBuffer written;
     tokens.spelling(first, written.get());
+    /* [temp.res]/5: the arguments are types, but a dimension's number and
+       what __builtin_vectorelements asks of */
+    std::string_view name(written.data(), written.size());
+    bool takes_types =
+        name != "__array_extent" && name != "__builtin_vectorelements";
     if (written.size() == 16 &&
         (!memcmp(written.data(), "__is_lvalue_expr", 16) ||
          !memcmp(written.data(), "__is_rvalue_expr", 16))) {
@@ -61,6 +68,7 @@ NodeIndex Parser::clang_type_trait_expression()
             bool type = false;
             {
                 TentativeParse attempt(*this);
+                FlagSet only(type_id_only, takes_types);
                 type_id();
                 if (!failed() && (at(PreprocessingOpOrPunc::Comma) ||
                                   at(PreprocessingOpOrPunc::RightParenthesis) ||
@@ -92,6 +100,7 @@ NodeIndex Parser::clang_type_transformation()
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after the type transformation", "ext.clang");
     FlagSet greater(greater_is_operator, true);
+    FlagSet only(type_id_only, true);
     type_id();
     if (failed())
         return 0;

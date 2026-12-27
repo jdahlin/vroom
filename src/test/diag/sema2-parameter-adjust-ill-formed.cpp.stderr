@@ -1,0 +1,19 @@
+sema2-parameter-adjust-ill-formed.cpp:5:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    5 | void a(const int);             /* [over.load]: the same parameters */
+      |      ^
+sema2-parameter-adjust-ill-formed.cpp:7:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    7 | void b(int *);
+      |      ^
+sema2-parameter-adjust-ill-formed.cpp:9:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+    9 | void c(int *);
+      |      ^
+sema2-parameter-adjust-ill-formed.cpp:12:5: error: functions that differ only in their return type cannot be overloaded [over.load]
+   12 | int d(const int *p);
+      |     ^
+sema2-parameter-adjust-ill-formed.cpp:14:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+   14 | void e(int [][3]);
+      |      ^
+sema2-parameter-adjust-ill-formed.cpp:15:24: error: two parameters of one name [basic.scope.declarative]
+   15 | int f(int a, const int a);     /* [basic.scope.declarative]/4 */
+      |                        ^
+6 errors generated.

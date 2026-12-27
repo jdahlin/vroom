@@ -1,3 +1,4 @@
+/*% xfail when=os:darwin bug=T-darwin-vtest */
 extern int write (int fd, void *buf, int len);
 
 static void __attribute__ ((constructor))

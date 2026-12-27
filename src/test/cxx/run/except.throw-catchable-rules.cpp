@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 // A thrown object is caught as the rules of [except.handle] say: an over-aligned object stays
 // aligned, a pointer takes a handler that adds const, a private base takes none, and an ambiguous base
 // takes none.

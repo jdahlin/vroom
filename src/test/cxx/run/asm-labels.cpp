@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // [ext:gnu_asm_labels]: an asm label is the symbol of a function or
 // variable; a redeclaration may leave it out
 extern "C" int printf(const char *, ...);

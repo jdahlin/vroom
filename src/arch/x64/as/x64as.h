@@ -11,6 +11,8 @@
 #include "../../../as/as-internal.h"
 
 #include "operand.h"
+#include "common/span.h"
+#include <string_view>
 
 namespace as
 {
@@ -27,6 +29,7 @@ struct XForm {
     int nop;
     int reg;           /* ModRM.reg (0..15) */
     const as::XOp *rm; /* register or memory */
+    int segment;       /* without rm: the segment override */
     int rex8;          /* an 8-bit register operand that needs REX (spl ...) */
     int64_t imm;
     int isz;
@@ -58,6 +61,17 @@ VPRIV int x64_raw(as::Context *a, const uint8_t *b, int n);
 VPRIV int x64_cc(const char *s);
 VPRIV int sfxsize(char c);
 VPRIV int opsize(const as::XOp *o);
+/* the refusal of operands an instruction has no form for */
+VPRIV int x64_operands_refused(as::Context *a);
+/* whether o is a general register of that many bytes */
+VPRIV bool x64_is_general(const as::XOp *o, int size);
+/* ... or memory: o as a ModRM.rm operand (a bare expression is an address) */
+VPRIV bool x64_general_or_memory(as::XOp *o, int size);
+/* whether o is a register of an SSE instruction: an mm register for cls XrMm,
+   for XrXmm an xmm one, or a ymm one where a VEX form is derived from it */
+VPRIV bool x64_is_sse_register(const as::Context *a, const as::XOp *o, int cls);
+/* ... or memory */
+VPRIV bool x64_sse_or_memory(const as::Context *a, as::XOp *o, int cls);
 VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k);
 VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d);
 VPRIV int rex8(const as::XOp *o);
@@ -70,6 +84,12 @@ VPRIV int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m);
 VPRIV int x64_x87r(as::Context *a, int op, int base, int i);
 /* a register's name without its %: 0 and *o filled, -1 for none */
 VPRIV int x64_regname(const char *s, size_t n, as::XOp *o);
+/* a register at p, after its %, "st(3)" too: its end, or null with an error */
+VPRIV const char *x64_reg(as::Context *a, const char *p, const char *e,
+                          as::XOp *o);
+/* an expression with an optional @MOD: [p, e) up to a top-level ( or , */
+VPRIV int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
+                   uint8_t *mod);
 /* one Intel syntax (noprefix) operand; memory_size: its "ptr" size, or 0 */
 /* where the decorations at the end of an operand's text p..e begin,
    {%k1}{z} or {1to16} (Intel: {k1}{z}); e when it has none */
@@ -80,6 +100,11 @@ VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
 VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
                             as::XOp *o, int *memory_size);
 /* parsed Intel operands (destination first) as the AT&T mnemonic and order */
+VPRIV char x64_intel_suffix(int bytes);
+VPRIV bool x64_string_name(std::string_view name);
+VPRIV int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
+                                 common::VspanRange<const as::XOp> operands,
+                                 int bytes);
 VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
                             as::XOp *o, int nops, int memory_size);
 

@@ -1,0 +1,7 @@
+cxx_using_enum_access_first_base.cpp:15:13: error: 'a' is a private member of 'A' [class.access]
+   15 | auto x = D::a;
+      |             ^
+cxx_using_enum_access_first_base.cpp:9:14: note: implicitly declared private here
+    9 |   using enum E;
+      |              ^
+1 error generated.

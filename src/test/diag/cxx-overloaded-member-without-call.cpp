@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++98 */
+//% flags -x c++ -std=c++98
 /* diag-differs: vcc's wording (clang: "reference to non-static member function must be called") */
 struct C {
   C &m();

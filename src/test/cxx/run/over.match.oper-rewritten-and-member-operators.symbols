@@ -1,0 +1,22 @@
+_Z5applyI3BoxI6NumberEEiT_i weak comdat
+_Z9differentI6NumberEbRKT_S3_ weak comdat
+_ZN3BoxI6NumberEixEi weak comdat
+_ZN3BoxI6NumberEptEv weak comdat
+_ZN5OuterptEv weak comdat
+_ZN6TaggedC2Ev weak comdat
+_ZN6TaggedaSE3Ptr weak comdat
+_ZN7SmallerC2Ev weak comdat
+_ZNK3BoxI6NumberEclEii weak comdat
+_ZNK3BoxI6NumberEclIiEEiPT_ weak comdat
+_ZNK3BoxI6NumberEeqIS0_EEbRKS_IT_E weak comdat
+_ZNK3BoxI6NumberEixEl weak comdat
+_ZNK6NumbereqERKS_ weak comdat
+_ZNK6NumbereqEi weak comdat
+_ZNK6NumberssEi weak comdat
+_ZeqRK4LeftRK5Right global
+_Zgt5Orderi weak comdat
+_Zgti5Order weak comdat
+_Zlt5Orderi weak comdat
+_Zlti5Order weak comdat
+_ZneRK4LeftRK5Right global
+main global

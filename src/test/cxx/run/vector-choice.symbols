@@ -1,0 +1,13 @@
+_Z10mask_firstIDv4_fDv4_iET0_S2_S2_S2_ weak comdat
+_Z10read_againIDv4_fDv4_iET0_S2_S2_S2_ weak comdat
+_Z10set_secondIDv4_fDv4_iET0_S2_S2_S2_S2_ weak comdat
+_Z11clear_firstIDv4_fDv4_iET0_S2_S2_S2_ weak comdat
+_Z3runIDv4_fDv4_iEvv weak comdat
+_Z4showIDv4_iEvPKcT_ weak comdat
+_Z7smallerIDv4_fDv4_iET_S2_S2_ weak comdat
+_Z8positiveIDv4_fDv4_iET_S2_ weak comdat
+_Z9one_valueIDv4_fDv4_iET0_S2_S2_ weak comdat
+_Z9same_maskIDv4_fDv4_iET0_S2_S2_S2_ weak comdat
+_Z9set_firstIDv4_fDv4_iET0_S2_S2_S2_ weak comdat
+_Z9two_masksIDv4_fDv4_iET0_S2_S2_S2_S2_ weak comdat
+main global

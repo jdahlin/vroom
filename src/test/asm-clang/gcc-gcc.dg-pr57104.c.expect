@@ -1,0 +1,4 @@
+gcc: accept
+vcc: reject
+verdict: we-reject
+error: register 'r14' unsuitable for global register variables on this target

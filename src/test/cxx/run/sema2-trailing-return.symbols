@@ -1,0 +1,9 @@
+_Z5identIiET_S0_ weak comdat
+_Z5twicei global
+_Z6S_makev global
+_Z7pointerIiEPT_S1_ weak comdat
+_ZN1S4noneEv weak comdat
+_ZN1S4sameIiEET_S1_ weak comdat
+_ZN1SC2Ev weak comdat
+_ZNK1S3getEv weak comdat
+main global

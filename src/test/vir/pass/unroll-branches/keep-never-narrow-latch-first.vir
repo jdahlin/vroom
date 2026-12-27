@@ -1,0 +1,59 @@
+; PASSES: canon,unroll-branches
+; CHANGES: no
+; EQUIV: @f 0 ; @f 1 ; @f 2 ; @f 3
+; one latch steps the counter as a byte, the first one, and the other as an int: from 254 to 257
+; is three rounds by ints and 256 more once 255 became 0
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  br b1(254, 0)
+b1(v10:i32, v11:i32):
+  v12:i32 = icmp.eq v10, 257
+  brif v12, b6, b2
+b2:
+  v13:i32 = add v11, 1
+  v14:i32 = icmp.eq v13, v1
+  brif v14, b3, b4
+b3:
+  v20:i32 = add v10, 1
+  v21:i32 = ext.1u v20
+  br b1(v21, v13)
+b4:
+  v22:i32 = add v10, 1
+  br b1(v22, v13)
+b6:
+  v23:i64 = ext.4u v11
+  ret v23
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  br b1(254, 0)
+b1(v2:i32, v3:i32):
+  v4:i32 = icmp.eq v2, 257
+  brif v4, b5, b2
+b2:
+  v5:i32 = add v3, 1
+  v6:i32 = icmp.eq v5, v1
+  brif v6, b3, b4
+b3:
+  v7:i32 = add v2, 1
+  v8:i32 = ext.1u v7
+  br b1(v8, v5)
+b4:
+  v9:i32 = add v2, 1
+  br b1(v9, v5)
+b5:
+  v10:i64 = ext.4u v3
+  ret v10
+}

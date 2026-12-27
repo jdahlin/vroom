@@ -2,7 +2,7 @@
    named where the function's own scope does not see it: in the namespace of
    the alias template that writes it, or in a base class (libstdc++'s
    path::operator= and allocator_traits::construct) */
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 template <bool B, class T = void> struct en {};
 template <class T> struct en<true, T> { using type = T; };
 template <bool B, class T = void> using en_t = typename en<B, T>::type;

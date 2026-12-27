@@ -1,0 +1,19 @@
+; FORMAT: diff
+-; PASSES: canon,redundant-extensions
+-; CHANGES: no
+-; EQUIV: @f 200 ; @f 7
+-; extended without its sign, read with it
+vir 1
+target x86_64-linux
+-sig %p = (int) -> int
+-func @f %p {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0 byte
+  v1:i32 = trunc v0
+  v2:i32 = ext.1s v1
+  v3:i64 = ext.4u v2
+  ret v3
+}

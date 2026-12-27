@@ -1,0 +1,54 @@
+sema2-late-immediate-ill-formed.cpp:17:5: error: call to consteval function 'takes_address' is not a constant expression [expr.const]
+   16 |     int a = 1;
+      |         - declared here
+   17 |     takes_address<int>(a);
+      |     ^                  - read of non-const variable 'a' is not allowed in a constant expression
+sema2-late-immediate-ill-formed.cpp:17:24: note: read of non-const variable 'a' is not allowed in a constant expression
+sema2-late-immediate-ill-formed.cpp:16:9: note: declared here
+sema2-late-immediate-ill-formed.cpp:18:5: error: call to consteval function 'aggregate' is not a constant expression [expr.const]
+   18 |     aggregate(0);
+      |     ^
+sema2-late-immediate-ill-formed.cpp:11:25: note: undefined function 'undefined' cannot be used in a constant expression
+   11 | struct Member { int x = undefined(42); };
+      |                         ^
+sema2-late-immediate-ill-formed.cpp:5:15: note: declared here
+    5 | consteval int undefined(int);
+      |               ^
+sema2-late-immediate-ill-formed.cpp:24:10: error: call to consteval function 'Inherits' is not a constant expression [expr.const]
+   21 | struct Immediate { consteval Immediate(int); };
+      |                              - declared here
+   22 | struct Simple { constexpr Simple(int) {} };
+   23 | struct Inherits : Simple { int y = 10; Immediate x = y; using Simple::Simple; };
+      |                                                      - undefined function 'Immediate' cannot be used in a constant expression
+   24 | Inherits inherits(0);
+      |          ^
+sema2-late-immediate-ill-formed.cpp:23:54: note: undefined function 'Immediate' cannot be used in a constant expression
+sema2-late-immediate-ill-formed.cpp:21:30: note: declared here
+sema2-late-immediate-ill-formed.cpp:29:25: error: variable 's' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+   28 |     Object s;
+      |            - 's' declared here
+   29 |     auto l = []<int I = s.get()>() { return I; };
+      |              -          ^
+      |              |
+      |              lambda expression begins here
+sema2-late-immediate-ill-formed.cpp:28:12: note: 's' declared here
+sema2-late-immediate-ill-formed.cpp:29:14: note: lambda expression begins here
+sema2-late-immediate-ill-formed.cpp:34:28: error: argument to __builtin_verbose_trap must be a pointer to a constant string [ext:builtins]
+   34 |     __builtin_verbose_trap(text, "reason");
+      |                            ^
+sema2-late-immediate-ill-formed.cpp:35:28: error: argument to __builtin_verbose_trap must not contain $ [ext:builtins]
+   35 |     __builtin_verbose_trap("a$b", "reason");
+      |                            ^
+sema2-late-immediate-ill-formed.cpp:38:7: error: 'assume' attribute cannot be applied to a declaration [ext:clang_later_edition_features]
+   38 |     [[assume(x > 0)]] int y = 1;
+      |       ^
+sema2-late-immediate-ill-formed.cpp:40:42: error: cannot allocate function type 'void ()' with new [expr.new]
+   40 | void function_type() { using F = void(); new F; }
+      |                                          ^
+sema2-late-immediate-ill-formed.cpp:41:6: error: blocks support disabled - compile with -fblocks or pick a deployment target that supports them [ext:clang_blocks]
+   41 | int (^block)(int);
+      |      ^
+sema2-late-immediate-ill-formed.cpp:8:17: error: immediate function 'forward' used before it is defined [expr.const]
+    8 | auto address = &forward<int>;
+      |                 ^
+10 errors generated.

@@ -14,38 +14,39 @@ macro(vcc_glob var)
   endif()
   list(SORT ${var})
 endmacro()
-set(AS_FILES arch/a64/as/enc.cpp platform/darwin/macho.cpp)
+set(AS_FILES arch/a64/as/enc.cpp arch/a64/as/sve.cpp platform/darwin/macho.cpp)
 set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
   as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/variable-items.cpp
   as/dwarf-line-table.cpp as/coff-directives.cpp platform/darwin/apple-dialect-translate.cpp
   arch/a64/as/parse.cpp arch/x64/as/asm.cpp arch/x64/as/sys.cpp arch/x64/as/gpr.cpp
-  arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp)
+  arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp
+  arch/x64/as/intel-memory-width.cpp)
 set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
-  common/fail.cpp common/response-files.cpp
-  common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp)
-set(port_SRC port/reserve.cpp port/page-snapshot.cpp port/image-zone.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
+  common/fail.cpp
+  common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-md5.cpp common/digest-sha256.cpp
+  common/itanium-demangle.cpp)
+set(port_SRC port/failure.cpp port/intern.cpp port/response-files.cpp port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/phase-times.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
 if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
-set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
-set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
+set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/keywords.cpp)
+set(PP_SRC frontend/pp/dircache.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
-set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
+  vir/slot-colouring.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
+set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp)
 vcc_glob(cc_SRC frontend/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/c/keywords.cpp frontend/c/replay.cpp)
+list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
 list(APPEND cc_SRC frontend/c/replay.cpp)
 vcc_glob(driver_SRC driver/*.cpp)
-list(REMOVE_ITEM driver_SRC driver/declaration-cache.cpp)
 vcc_glob(pp_files frontend/pp/*.cpp)
 list(REMOVE_ITEM pp_files frontend/pp/dircache.cpp)
-vcc_glob(diag_files diag/*.cpp)
-set(pp_SRC ${pp_files} ${diag_files})
+set(pp_SRC ${pp_files})
+vcc_glob(diag_SRC diag/*.cpp)
 set(codegen_globs codegen/*.cpp codegen/opt/*.cpp codegen/rec/*.cpp codegen/flow/*.cpp
   arch/a64/codegen/*.cpp arch/a64/vir/*.cpp)
 list(APPEND codegen_globs codegen/walk/*.cpp arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
@@ -56,20 +57,14 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
-# the C emitter (CEmitter: symbols, definitions, vtables, static storage), built apart
-set(cxxlower_SRC "")
-foreach(f definitions.cpp exceptions.cpp initialization.cpp psabi.cpp statements.cpp static-storage.cpp symbols.cpp typeinfo.cpp values.cpp virtual-bases.cpp vtables.cpp)
-  list(APPEND cxxlower_SRC frontend/cplusplus/emit/${f})
-endforeach()
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
-          frontend/cplusplus/sema/*/*.cpp
-          frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
-          frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
+          frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
+          frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
-list(REMOVE_ITEM cplusplus_SRC ${cxxlower_SRC})
+vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")
 set(ld_SRC "")

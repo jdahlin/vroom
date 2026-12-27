@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.param]/4: a type-constraint C names a concept whose later
    parameters have default template-arguments (three_way_comparable<T,
    Cat = partially_ordered>): C<T> is C<T, default>. */

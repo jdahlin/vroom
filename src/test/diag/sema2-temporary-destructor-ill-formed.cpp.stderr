@@ -1,0 +1,37 @@
+sema2-temporary-destructor-ill-formed.cpp:13:13: error: attempt to use a deleted function [dcl.fct.def.delete]
+   13 |     int n = X();
+      |             ^
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-temporary-destructor-ill-formed.cpp:16:14: error: attempt to use a deleted function [dcl.fct.def.delete]
+   16 |     int n = (X());
+      |              ^
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-temporary-destructor-ill-formed.cpp:19:11: error: attempt to use a deleted function [dcl.fct.def.delete]
+   19 |     X x = X();
+      |           ^
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-temporary-destructor-ill-formed.cpp:22:12: error: attempt to use a deleted function [dcl.fct.def.delete]
+   22 |     X x = (X{});
+      |            ^
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-temporary-destructor-ill-formed.cpp:24:23: error: attempt to use a deleted function [dcl.fct.def.delete]
+   24 | using Cast = decltype(X());
+      |                       ^
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-temporary-destructor-ill-formed.cpp:25:34: error: attempt to use a deleted function [dcl.fct.def.delete]
+   25 | constexpr bool thrown = noexcept(X());
+      |                                  ^
+sema2-temporary-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+6 errors generated.

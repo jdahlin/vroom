@@ -1,0 +1,13 @@
+vtest-expect exit=0
+1 2 100
+1 2 104
+2 3
+10 20
+1 1
+2 1
+storage copy
+7
+1 2 3 4
+destroy
+storage destroy
+storage destroy

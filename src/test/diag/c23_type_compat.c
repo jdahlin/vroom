@@ -1,4 +1,4 @@
-/* diag-flags: -std=c23 */
+//% flags -std=c23
 [[]];
 int *[[]] const pointer;
 _Static_assert(!__builtin_types_compatible_p(void(), void(int)), "prototype");

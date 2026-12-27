@@ -1,0 +1,71 @@
+; FORMAT: diff
+-; PASSES: canon,unroll-counted
+-; CHANGES: yes
+-; EQUIV: @f 5 -2147483648 ; @f 4 -2147483648 ; @f 2 7 ; @f 0 7
+-; s += 0x30000000 (nsw) goes from the least int over 0: no step wraps, but three and four of them
+-; are no int, and those sums are not nsw; one and two are
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+-  br b1(0, v3, 1)
+-b1(v10:i32, v11:i32, v12:i32):
+-  v13:i32 = icmp.slt v10, v2
+-  brif v13, b2, b3
++  v4:i32 = add v2, -3
++  v5:i32 = icmp.slt v4, v2
++  brif v5, b2, b1
++b1:
++  br b6(0, v3, 1)
+b2:
+-  v20:i32 = mul v12, 3
+-  v21:i32 = add v20, v11
+-  v22:i32 = add v11, 805306368 nsw
+-  v23:i32 = add v10, 1 nsw
+-  br b1(v23, v22, v21)
+-b3:
+-  v30:i64 = ext.4u v12
+-  ret v30
++  br b3(0, v3, 1)
++b3(v6:i32, v7:i32, v8:i32):
++  v9:i32 = icmp.slt v6, v4
++  brif v9, b4, b5
++b4:
++  v10:i32 = mul v8, 3
++  v11:i32 = add v10, v7
++  v12:i32 = add v7, 805306368 nsw
++  v13:i32 = mul v11, 3
++  v14:i32 = add v13, v12
++  v15:i32 = add v7, 1610612736 nsw
++  v16:i32 = mul v14, 3
++  v17:i32 = add v16, v15
++  v18:i32 = add v7, -1879048192
++  v19:i32 = mul v17, 3
++  v20:i32 = add v19, v18
++  v21:i32 = add v7, -1073741824
++  v22:i32 = add v6, 4 nsw
++  br b3(v22, v21, v20)
++b5:
++  br b6(v6, v7, v8)
++b6(v23:i32, v24:i32, v25:i32) short:
++  v26:i32 = icmp.slt v23, v2
++  brif v26, b7, b8
++b7:
++  v27:i32 = mul v25, 3
++  v28:i32 = add v27, v24
++  v29:i32 = add v24, 805306368 nsw
++  v30:i32 = add v23, 1 nsw
++  br b6(v30, v29, v28)
++b8:
++  v31:i64 = ext.4u v25
++  ret v31
+}
++; pass unroll-counted @f: changed, 45 instructions

@@ -1,0 +1,12 @@
+range-operands.rs:5:15: error: no implementation for `{integer} + RangeTo<{integer}>` [E0277]
+    5 |     let c = 1 + ..0;
+      |               ^
+range-operands.rs:7:13: error: type `RangeToInclusive<{integer}>` cannot be dereferenced [E0614]
+    7 |     let e = *..=1;
+      |             ^
+range-operands.rs:3:13: error: operator `-` cannot be applied to type `RangeTo<i32>` [E0600]
+    3 |     let a = -..0;
+      |             ^
+range-operands.rs:6:13: error: operator `!` cannot be applied to type `RangeFull` [E0600]
+    6 |     let d = !..;
+      |             ^

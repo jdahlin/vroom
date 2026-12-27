@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 // [expr.type.conv]/1 (C++23): auto(x) is a prvalue copy of x, decayed.
 struct S { int v; S(int x) : v(x) {} S(const S &o) : v(o.v + 100) {} };
 template <class T>

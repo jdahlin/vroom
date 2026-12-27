@@ -1,3 +1,4 @@
+/*% xfail stage=link why=__builtin_va_arg_pack, a GCC builtin clang does not have either */
 /* __builtin_va_arg_pack () builtin tests.  */
 
 #include <stdarg.h>

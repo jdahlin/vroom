@@ -1,0 +1,8 @@
+_ZN4NextIiE1fEi weak comdat
+_ZN5CountILi1EE4takeERA2_i weak comdat
+_ZN5CountILi1EE4takeERA3_i weak comdat
+_ZN5CountILi1EEC2ERA1_i weak comdat
+_ZN5CountILi1EEC2ERK4WeakILi1EE weak comdat
+_ZN5CountILi1EEC2ERK4WeakILi1EEi weak comdat
+_ZNK5CountILi1EE2ofE4WeakILi1EE weak comdat
+main global

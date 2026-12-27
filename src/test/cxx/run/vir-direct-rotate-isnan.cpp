@@ -1,5 +1,5 @@
 /* rotates and __builtin_isnan built directly */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 __attribute__((noinline)) unsigned left(unsigned v, unsigned n)
 {
     return __builtin_rotateleft32(v, n);

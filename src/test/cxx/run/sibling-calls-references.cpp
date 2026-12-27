@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 // sibling calls after a callee was passed the address of a local: a jump when the callee provably
 // drops it before returning (the neg_ functions below must keep their call: each hands the address
 // on, and reads it after the callee has used the stack, which a jump would have overwritten)
@@ -8,7 +8,7 @@ extern "C" void *memcpy(void *, const void *, decltype(sizeof 0));
 #ifdef __OPTIMIZE__
 constexpr long depth = 3000000;
 #else
-constexpr long depth = 3000;
+constexpr long depth = 1000; // (Windows: a stack of 1 MB)
 #endif
 #define NOINLINE __attribute__((noinline))
 #define SI __attribute__((always_inline)) static inline

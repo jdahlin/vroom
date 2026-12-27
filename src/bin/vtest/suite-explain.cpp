@@ -1,12 +1,13 @@
 /*
  * The explain suite: the `vcc --explain` pages (doc/diag/ID.md, the old src/scripts/vcc-explain.py).  For every
- * page: ID is a diagnostic id vcc has (diag/diagnostic-ids.inc, or a string the C front end passes); the
+ * page: ID is a diagnostic id vcc has (diag/diagnostic-ids.h, or a string the C front end passes); the
  * page has one `c wrong` and one `c fixed` example; v++ gives the wrong one a diagnostic with that id
  * (-fdiagnostics-show-id) and the fixed one none with it, and no error; `v++ --explain ID` prints the
  * page (the compiled-in table, src/tools/gen-explain.py, is up to date).  Both examples use the page's
  * `<!-- flags: ... -->` options.
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
@@ -19,13 +20,29 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the work directory and the table of ids the pages are checked against */
 struct Context {
     char *root = nullptr, *work = nullptr, *ids = nullptr;
     size_t ids_size = 0;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &context)
+{
+    const Host &h = suite_host;
+    context.root = text_dup(h.source_root);
+    context.work = text_format("%s/build/vtest-explain", h.source_root);
+    mkdir(text_format("%s/build", h.source_root), 0777);
+    mkdir(context.work, 0777);
+    context.ids =
+        file_text(text_format("%s/src/diag/diagnostic-ids.h", h.source_root),
+                  &context.ids_size);
+    if (!context.ids)
+        context.ids = text_dup("");
+    return nullptr;
+}
 
 bool word_char(char c)
 {
@@ -47,14 +64,14 @@ bool has_word(const char *text, const char *prefix, const char *word)
 /* the ids the code sets itself are strings of the C front end's files */
 bool known_id(const Context *c, const char *id)
 {
-    if (has_word(c->ids, "DID(", id))
+    if (has_word(c->ids, "{.name = \"", id))
         return true;
     static constexpr std::array<const char *, 2> suffixes = {".c", ".cpp"};
     char *dir = text_format("%s/src/frontend/c", c->root);
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(dir, suffixes.data(), 2, &files);
     char *quoted = text_format("\"%s\"", id);
-    for (int i = 0; i < files.n; i++) {
+    for (int i = 0; i < std::ssize(files); i++) {
         size_t n = 0;
         char *text = file_text(text_format("%s/%s", dir, files[i]), &n);
         bool found = text && strstr(text, quoted);
@@ -91,10 +108,10 @@ bool shows_id(const char *err, const char *id)
     return false;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    const char *id = c->cases.names[index];
+    const Context *c = &instance.get(workspace);
+    const char *id = instance.id;
     char *path = text_format("%s/doc/diag/%s.md", c->root, id);
     size_t length = 0;
     char *page = file_text(path, &length);
@@ -103,7 +120,7 @@ char *judge(void *ctx, int index)
     char *why = nullptr;
     if (!known_id(c, id))
         why = text_dup("not an id vcc gives");
-    Array<char *> flags;
+    common::vector<char *> flags;
     const char *f = strstr(page, "<!--");
     if (f) {
         f += 4;
@@ -116,7 +133,7 @@ char *judge(void *ctx, int index)
                     text_format("%.*s", static_cast<int>(close - f - 6), f + 6);
                 for (char *w = strtok(list, " \t\n"); w;
                      w = strtok(nullptr, " \t\n"))
-                    flags.add() = text_dup(w);
+                    flags.push_back(text_dup(w));
             }
         }
     }
@@ -137,16 +154,17 @@ char *judge(void *ctx, int index)
             return text_dup("cannot write the example");
         fputs(body, out);
         fclose(out);
-        Array<char *> a;
-        a.add() = text_dup("--target=aarch64-linux-gnu");
-        a.add() = text_dup("-fsyntax-only");
-        a.add() = text_dup("-fno-color-diagnostics");
-        a.add() = text_dup("-fdiagnostics-show-id");
-        for (int i = 0; i < flags.n; i++)
-            a.add() = flags[i];
-        a.add() = source;
+        common::vector<char *> a;
+        a.push_back(text_dup("--target=aarch64-linux-gnu"));
+        a.push_back(text_dup("-fsyntax-only"));
+        a.push_back(text_dup("-fno-color-diagnostics"));
+        a.push_back(text_dup("-fdiagnostics-show-id"));
+        for (int i = 0; i < std::ssize(flags); i++)
+            a.push_back(flags[i]);
+        a.push_back(source);
         char *err = nullptr;
-        compile_capture(c->work, a.v, a.n, &err, nullptr);
+        compile_capture(c->work, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr);
         bool has = shows_id(text_or_empty(err), id);
         if (!strcmp(kind, "wrong") && !has)
             why = text_format("%sthe wrong example does not give it; ",
@@ -161,11 +179,12 @@ char *judge(void *ctx, int index)
                                   text_or_empty(why));
         }
     }
-    Array<char *> a;
-    a.add() = text_dup("--explain");
-    a.add() = text_dup(id);
+    common::vector<char *> a;
+    a.push_back(text_dup("--explain"));
+    a.push_back(text_dup(id));
     char *err = nullptr, *printed = nullptr;
-    int status = compile_capture(c->work, a.v, a.n, &err, &printed);
+    int status = compile_capture(c->work, a.data(), static_cast<int>(a.size()),
+                                 &err, &printed);
     if (status || !printed || strcmp(printed, page))
         why = text_format("%svpp --explain does not print it (run "
                           "src/tools/gen-explain.py); ",
@@ -175,37 +194,28 @@ char *judge(void *ctx, int index)
 
 int run_suite(const Host &h, const Options &o)
 {
-    context.root = text_dup(h.source_root);
-    context.work = text_format("%s/build/vtest-explain", h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    mkdir(context.work, 0777);
-    context.ids =
-        file_text(text_format("%s/src/diag/diagnostic-ids.inc", h.source_root),
-                  &context.ids_size);
-    if (!context.ids)
-        context.ids = text_dup("");
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
     char *dir = text_format("%s/doc/diag", h.source_root);
     static constexpr std::array<const char *, 1> suffixes = {".md"};
-    Array<char *> pages;
+    common::vector<char *> pages;
     files_below(dir, suffixes.data(), 1, &pages);
-    CheckCases &k = context.cases;
-    k.suite = "explain";
-    for (int i = 0; i < pages.n; i++) {
+    for (int i = 0; i < std::ssize(pages); i++) {
         char *name = pages[i];
         size_t n = strlen(name);
         if (n < 4 || strchr(name, '/') ||
             !islower(static_cast<unsigned char>(name[0])))
             continue;
         name[n - 3] = 0;
-        k.names.add() = name;
+        collector.test(name).uses({workspace});
     }
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    return collector_run("explain", collector, judge, nullptr, o, true);
 }
 
 Suite explain_suite = {.name = "explain",
+                       .covers = "src/diag",
                        .about = "the `vcc --explain` pages: wrong example "
                                 "gives the id, fixed one nothing",
                        .run = run_suite};

@@ -1,0 +1,10 @@
+_Z6localsIlEii weak comdat
+_Z6localsIsEii weak comdat
+_ZL2onPKvm local
+_ZL3gnu local
+_ZNK4Wide4sizeEv weak comdat
+_ZNK8Trailing4sizeEv weak comdat
+bytes global
+main global
+pad global
+scalar global

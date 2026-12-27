@@ -1,13 +1,27 @@
-cxx_missing_exception_specification.cpp:5:5: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+cxx_missing_exception_specification.cpp:5:5: error: 'f' is missing exception specification 'noexcept' [except.spec]
+    4 | int f(int) noexcept;
+      |     - previous declaration is here
     5 | int f(int);
       |     ^
-cxx_missing_exception_specification.cpp:9:9: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+cxx_missing_exception_specification.cpp:4:5: note: previous declaration is here
+cxx_missing_exception_specification.cpp:9:9: error: 'h' is missing exception specification 'noexcept' [except.spec]
+    6 | int h(int) noexcept;
+      |     - previous declaration is here
+  ...
     9 |     int h(int);
       |         ^
-cxx_missing_exception_specification.cpp:20:17: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+cxx_missing_exception_specification.cpp:6:5: note: previous declaration is here
+cxx_missing_exception_specification.cpp:20:17: error: 'c_function' is missing exception specification 'noexcept' [except.spec]
+   19 | extern "C" void c_function(int) noexcept;
+      |                 - previous declaration is here
    20 | extern "C" void c_function(int);
       |                 ^
-cxx_missing_exception_specification.cpp:24:10: error: all declarations of a function shall have a compatible exception specification ([except.spec])
+cxx_missing_exception_specification.cpp:19:17: note: previous declaration is here
+cxx_missing_exception_specification.cpp:24:10: error: 'c_hidden' is missing exception specification 'noexcept' [except.spec]
+   21 | extern "C" void c_hidden(int) noexcept;
+      |                 - previous declaration is here
+  ...
    24 |     void c_hidden(int);
       |          ^
+cxx_missing_exception_specification.cpp:21:17: note: previous declaration is here
 4 errors generated.

@@ -1,4 +1,4 @@
-/* diag-flags: -std=c23 */
+//% flags -std=c23
 #define A 1
 #ifdef A junk
 #endif junk

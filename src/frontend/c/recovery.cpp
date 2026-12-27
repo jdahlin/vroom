@@ -84,19 +84,19 @@ CC_PRIVATE void report_delayed_bug(cc::Context *c, uint32_t loc,
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
 CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 {
-    pp::DiagRecord *d = nullptr;
+    diag::Record *d = nullptr;
 
     if (!c->dbug || c->errors || pp::error_count(c->p))
         return;
-    d = pp::diag_record_begin(
-        c->p, pp::DiagLevelError, c->dbug_loc,
+    d = diag::record_begin(
+        pp::diagnostics(c->p), diag::LevelError, c->dbug_loc,
         "internal error: %s (vcc stopped short here, expecting an error)",
         c->dbug);
     d->id = "vcc_internal_delayed_bug";
-    pp::diag_record_help_set(c->p, d,
-                             "this is a bug in vcc, not in your code: please "
-                             "report it with this file (vcc -E output)");
-    pp::diag_record_emit(c->p, d);
+    diag::record_help_set(pp::diagnostics(c->p), d,
+                          "this is a bug in vcc, not in your code: please "
+                          "report it with this file (vcc -E output)");
+    diag::record_emit(pp::diagnostics(c->p), d);
     c->errors++;
 }
 
@@ -105,7 +105,7 @@ CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
 {
     r->prev = c->rec;
-    r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->ncase,
+    r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->cases.size(),
     r->case_base = c->case_base;
     r->dead = c->dead, r->fn = c->fn, r->constexpr_init = c->constexpr_init;
     r->in_loop = c->in_loop, r->in_switch = c->in_switch,
@@ -115,6 +115,7 @@ CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
     r->switch_cases = c->switch_cases, r->switch_ty = c->switch_ty;
     r->sw_default = c->sw_default, r->has_pend = c->has_pend,
     r->for_head = c->for_head;
+    r->fp_state = c->fp_state, r->open_tags = c->open_tags;
     r->again = UINT32_MAX;
     c->rec = r;
 }
@@ -219,12 +220,13 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
 
     while (c->depth > r->depth)
         cc::scope_close(c);
-    c->ndops = r->ndops, c->ncase = r->ncase, c->case_base = r->case_base;
+    c->ndops = r->ndops, c->cases.resize(r->ncase), c->case_base = r->case_base;
     c->dead = r->dead, c->fn = r->fn, c->constexpr_init = r->constexpr_init;
     c->in_loop = r->in_loop, c->in_switch = r->in_switch,
     c->in_stmtexpr = r->in_stmtexpr;
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
+    c->fp_state = r->fp_state, c->open_tags = r->open_tags;
     int open = 0;
     if (cc::token_is(c, lex::LexTokenSemicolon)) {
         open = 0;
@@ -252,8 +254,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
         }
     }
     c->decl_name = 0;
-    driver::declaration_cache_kill(
-        c); /* no declaration snapshots after an error */
+    cc::declaration_cache_kill(c); /* no declaration snapshots after an error */
     if (cc::tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
         if (cc::token_is(c, lex::LexTokenEof))

@@ -1,0 +1,39 @@
+; FORMAT: diff
+-; PASSES: canon,merge-slot-stores,slot-copies
+-; CHANGES: no
+-; EQUIV: @f 3 7 ; @f -1 65535
+-; one lane is read by itself: the stores are not merged, and sixteen fields of 2 bytes are not copied one by one
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 32 align 32
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+-  store.2 $0+0, v1
++  store.2 $0, v1
+  store.2 $0+2, v1
+  store.2 $0+4, v1
+  store.2 $0+6, v1
+  store.2 $0+8, v1
+  store.2 $0+10, v1
+  store.2 $0+12, v1
+  store.2 $0+14, v1
+  store.2 $0+16, v1
+  store.2 $0+18, v1
+  store.2 $0+20, v1
+  store.2 $0+22, v1
+  store.2 $0+24, v1
+  store.2 $0+26, v1
+  store.2 $0+28, v1
+  store.2 $0+30, v1
+  v2:i64 = load.2u $0+6
+  store.8 v0, v2
+  v3:ptr = ptradd v0, 8
+  memcpy v3, $0, 32
+  ret
+}

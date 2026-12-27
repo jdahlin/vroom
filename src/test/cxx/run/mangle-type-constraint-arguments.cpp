@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [abi:mangle.template-arg] [impl.clang] a type-parameter whose type-constraint has template
 // arguments: Tk, the concept's name and its arguments after the first (template<D<int>>: Tk1DIiE)
 // (clang's CodeGenCXX/mangle-concept.cpp test4)

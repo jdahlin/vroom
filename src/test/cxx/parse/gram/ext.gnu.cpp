@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -std=gnu++17 %s
-// [ext.gnu] GCC's extensions that clang accepts (doc/PLAN-cxx-parse.md P9;
+// [ext.gnu] GCC's extensions that clang accepts (
 // src/frontend/cplusplus/ext/gnu/): attributes (GCC manual 6.39), asm
 // labels (6.47.4), __restrict__ (7.3), __extension__ and the alternate
 // keywords (6.48).

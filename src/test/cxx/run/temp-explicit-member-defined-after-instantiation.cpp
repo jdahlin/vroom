@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [temp.explicit]/12: a member defined after the class's explicit
    instantiation definition is not instantiated by it, but by its use */
 template <typename T> struct A {

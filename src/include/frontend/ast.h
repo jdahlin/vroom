@@ -8,10 +8,11 @@
  * in frontend/c/cc.h; here are the side tables and struct ast, the tables
  * and the few TU-wide values codegen/ and arch/<cpu>/codegen/ read.  A
  * front end owns a struct ast and fills it; the C front end embeds it as the
- * first member of struct cc (ccint.h), which the layout measurement
- * (doc/quality/MEASURE-ast-split.md) requires: the per-node tables first, o
+ * base of cc::Unit (frontend/c/unit.h), which the layout measurement
+ * of 2026-11 requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
+#include "common/hash-table.h"
 #include "common/int128.h"
 #include <stddef.h>
 #include "frontend/c/cc.h"
@@ -36,6 +37,22 @@ struct Label {
     uint8_t addr_taken;
 };
 
+namespace cc
+{
+/* a table's memory from the translation unit's heap, never given back */
+struct HeapTableAllocator {
+    cc::Unit *context;
+    void *allocate(size_t bytes) const;
+    void *allocate_zeroed(size_t bytes) const;
+    static void release(void *p, size_t bytes)
+    {
+        common::region_memory_release(p, bytes);
+    }
+};
+using HeapIndex =
+    common::BasicHashIndex<common::IndexSlot, cc::HeapTableAllocator>;
+} // namespace cc
+
 /* Call-site restrictions kept with declaration attributes, including redeclarations. */
 enum {
     CcAttributeFlagTailReturnsTwice = 1u << 0,
@@ -45,6 +62,8 @@ enum {
         << 3, /* currently prevents the new sibling-call transformation */
     CcAttributeFlagNodebug = 1u
         << 4, /* clang's nodebug (AstSymbolFlagNodebug) */
+    CcAttributeFlagRetain = 1u
+        << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
 };
 
 /*
@@ -58,6 +77,9 @@ enum {
     AstPreserveNothing,
     AstPreserveMost,
     AstPreserveAll,
+    /* [impl.clang] cxx_fast_tlscc on Apple's arm64: x1-x8, x10-x14 and
+       d0-d31, of a thread_local variable's wrapper */
+    AstPreserveThread,
 };
 using AstPreserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
@@ -111,8 +133,10 @@ struct Attrs { /* the attributes of one declaration */
     uint8_t pure; /* 1: pure, 2: const (-Wunused-value) */
     uint8_t
         unavail; /* unavailable("msg"): depr/deprmsg say where and why, uses are errors */
-    uint8_t fmtarg;   /* format_arg(i) */
-    uint16_t prio;    /* constructor(N)/destructor(N), 0: none (65535) */
+    uint8_t fmtarg; /* format_arg(i) */
+    uint8_t
+        enable_if; /* how many enable_if(...) attributes: clang prefers the overload with more (glibc's fortify) */
+    uint16_t prio; /* constructor(N)/destructor(N), 0: none (65535) */
     uint8_t tlsmodel; /* tls_model(): VCC_TLS_*, 0: none */
     uint32_t
         debug_name; /* string index: C++'s source identifier, for -g (0: none) */
@@ -121,6 +145,8 @@ struct Attrs { /* the attributes of one declaration */
     uint32_t debug_type;  /* the type -g says in place of C's (0: C's) */
     uint32_t debug_class; /* a class's member: the class's struct, for -g */
     uint32_t debug_owner; /* a static local: its function's symbol, for -g */
+    uint32_t
+        emit_owner; /* a symbol emitted only with this function's (a static local, its guard) */
 };
 
 struct AstAsmOperand {
@@ -169,48 +195,43 @@ struct AstTypeTable {
 
 /*
  * The fields, in this order (the measurement's): the per-node tables first.
- * A macro so that struct cc can hold them both as a named member (c->ast)
- * and as an anonymous one (c->syms) with one layout.
+ * cc::Unit (frontend/c/unit.h), what code generation is given, derives from it.
  */
-#define AST_FIELDS                                                                              \
-    pp::Context *p; /* diagnostics */                                                           \
-    const cc::Options *o;                                                                       \
-    cc::AstTypeTable                                                                            \
-        types; /* the types, their parameter lists and the records */                           \
-    cc::Sym *syms;                                                                              \
-    uint32_t nsym;                                                                              \
-    cc::Node *nodes;                                                                            \
-    uint32_t nnode;                                                                             \
-    uint32_t *lists;                                                                            \
-    uint32_t nlist;                                                                             \
-    I128 *ipool;                                                                                \
-    uint32_t nipool;                                                                            \
-    double *                                                                                    \
-        fpool; /* a 16-byte long double: its double, then its binary128 bits in the next two */ \
-    uint32_t nfpool;                                                                            \
-    Cstr *strs;                                                                                 \
-    uint32_t nstr;                                                                              \
-    uint32_t *                                                                                  \
-        str_table; /* the literals of ast_builder_string_data by content: index + 1 */          \
-    uint32_t str_table_size;                                                                    \
-    Label *labels;                                                                              \
-    uint32_t nlabel;                                                                            \
-    Attrs *attr;                                                                                \
-    uint32_t nattr;                                                                             \
-    AstAsmStatement *asms;                                                                      \
-    uint32_t nasm;                                                                              \
-    cc::AstQualifiedType t_size, t_ptrdiff, t_wchar, t_char16, t_char32,                        \
-        t_valist; /* the TU's builtin types */                                                  \
-    uint32_t ntoplevel;                                                                         \
-    uint32_t *toplevel; /* file-scope syms in declaration order */                              \
-    uint32_t                                                                                    \
-        *tlasm; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */                     \
-    uint32_t ntlasm;                                                                            \
-    cc::UnitSymbol                                                                              \
-        *usyms; /* the unit symbol table (0: the unit's are c->syms) */                         \
-    uint32_t nusym;
-
 struct Ast {
-    AST_FIELDS
+    pp::Context *p{}; /* diagnostics */
+    const cc::Options *o{};
+    cc::AstTypeTable
+        types{}; /* the types, their parameter lists and the records */
+    cc::Sym *syms{};
+    uint32_t nsym{};
+    cc::Node *nodes{};
+    uint32_t nnode{};
+    uint32_t *lists{};
+    uint32_t nlist{};
+    I128 *ipool{};
+    uint32_t nipool{};
+    double *
+        fpool{}; /* a 16-byte long double: its double, then its binary128 bits in the next two */
+    uint32_t nfpool{};
+    Cstr *strs{};
+    uint32_t nstr{};
+    cc::HeapIndex
+        string_index; /* the literals of ast_builder_string_data by content */
+    Label *labels{};
+    uint32_t nlabel{};
+    Attrs *attr{};
+    uint32_t nattr{};
+    AstAsmStatement *asms{};
+    uint32_t nasm{};
+    cc::AstQualifiedType t_size{}, t_ptrdiff{}, t_wchar{}, t_char16{},
+        t_char32{}, t_valist{}; /* the TU's builtin types */
+    uint32_t ntoplevel{};
+    uint32_t *toplevel{}; /* file-scope syms in declaration order */
+    uint32_t
+        *tlasm{}; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */
+    uint32_t ntlasm{};
+    cc::UnitSymbol
+        *usyms{}; /* the unit symbol table (0: the unit's are c->syms) */
+    uint32_t nusym{};
 };
 #endif

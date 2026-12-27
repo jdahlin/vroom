@@ -1,0 +1,99 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; ... bytes, of the high halves
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+  slot $2 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v9:ptr = ptradd v0, 16
+-  v2:i64x2 = load.8 v0
+-  v3:i64x2 = load.8 v9
+-  store.8 $0, v2
+-  store.8 $1, v3
+-  v20:i64 = load.1u $0+8
+-  store.1 $2, v20
+-  v21:i64 = load.1u $1+8
+-  store.1 $2+1, v21
+-  v22:i64 = load.1u $0+9
+-  store.1 $2+2, v22
+-  v23:i64 = load.1u $1+9
+-  store.1 $2+3, v23
+-  v24:i64 = load.1u $0+10
+-  store.1 $2+4, v24
+-  v25:i64 = load.1u $1+10
+-  store.1 $2+5, v25
+-  v26:i64 = load.1u $0+11
+-  store.1 $2+6, v26
+-  v27:i64 = load.1u $1+11
+-  store.1 $2+7, v27
+-  v28:i64 = load.1u $0+12
+-  store.1 $2+8, v28
+-  v29:i64 = load.1u $1+12
+-  store.1 $2+9, v29
+-  v30:i64 = load.1u $0+13
+-  store.1 $2+10, v30
+-  v31:i64 = load.1u $1+13
+-  store.1 $2+11, v31
+-  v32:i64 = load.1u $0+14
+-  store.1 $2+12, v32
+-  v33:i64 = load.1u $1+14
+-  store.1 $2+13, v33
+-  v34:i64 = load.1u $0+15
+-  store.1 $2+14, v34
+-  v35:i64 = load.1u $1+15
+-  store.1 $2+15, v35
+-  v90:i64x2 = load.8 $2
+-  store.8 v1, v90
++  v2:ptr = ptradd v0, 16
++  v3:i64x2 = load.8 v0
++  v4:i64x2 = load.8 v2
++  store.8 $0, v3
++  store.8 $1, v4
++  v5:i64 = load.1u $0+8
++  store.1 $2, v5
++  v6:i64 = load.1u $1+8
++  store.1 $2+1, v6
++  v7:i64 = load.1u $0+9
++  store.1 $2+2, v7
++  v8:i64 = load.1u $1+9
++  store.1 $2+3, v8
++  v9:i64 = load.1u $0+10
++  store.1 $2+4, v9
++  v10:i64 = load.1u $1+10
++  store.1 $2+5, v10
++  v11:i64 = load.1u $0+11
++  store.1 $2+6, v11
++  v12:i64 = load.1u $1+11
++  store.1 $2+7, v12
++  v13:i64 = load.1u $0+12
++  store.1 $2+8, v13
++  v14:i64 = load.1u $1+12
++  store.1 $2+9, v14
++  v15:i64 = load.1u $0+13
++  store.1 $2+10, v15
++  v16:i64 = load.1u $1+13
++  store.1 $2+11, v16
++  v17:i64 = load.1u $0+14
++  store.1 $2+12, v17
++  v18:i64 = load.1u $1+14
++  store.1 $2+13, v18
++  v19:i64 = load.1u $0+15
++  store.1 $2+14, v19
++  v20:i64 = load.1u $1+15
++  store.1 $2+15, v20
++  v21:i64x2 = vshuffle v3, v4, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31
++  store.8 v1, v21
+  ret
+}
++; pass lane-moves @f: changed, 1 instructions

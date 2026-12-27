@@ -99,6 +99,7 @@ NodeIndex Parser::new_type_id()
     TokenIndex first = position;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
+    specifiers.leading_attributes = true;
     /* [temp.res]/5: "a type-id in a new-expression" */
     specifiers.implicit_typename =
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);

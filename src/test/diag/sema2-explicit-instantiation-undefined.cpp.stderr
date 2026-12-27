@@ -1,0 +1,40 @@
+sema2-explicit-instantiation-undefined.cpp:10:10: error: explicit instantiation of undefined member class 'N' of class template 'S<int>' [temp.explicit]
+    7 | template<class T> struct S { void m(); static int s; struct N; enum class E; template<class U> void t(U); };
+      |                                                             - explicit instantiation refers here
+  ...
+   10 | template struct S<int>::N;
+      |          ^
+sema2-explicit-instantiation-undefined.cpp:7:61: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:14:10: error: explicit instantiation of undefined template 'U<int>' [temp.explicit]
+   13 | template<class T> struct U;
+      |                          - explicit instantiation refers here
+   14 | template struct U<int>;
+      |          ^
+sema2-explicit-instantiation-undefined.cpp:13:26: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:8:23: error: explicit instantiation of undefined member function 'm' of class template 'S<int>' [temp.explicit]
+    7 | template<class T> struct S { void m(); static int s; struct N; enum class E; template<class U> void t(U); };
+      |                                   - explicit instantiation refers here
+    8 | template void S<int>::m();
+      |                       ^
+sema2-explicit-instantiation-undefined.cpp:7:35: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:9:22: error: explicit instantiation of undefined static data member 's' of class template 'S<int>' [temp.explicit]
+    7 | template<class T> struct S { void m(); static int s; struct N; enum class E; template<class U> void t(U); };
+      |                                                   - explicit instantiation refers here
+    8 | template void S<int>::m();
+    9 | template int S<int>::s;
+      |                      ^
+sema2-explicit-instantiation-undefined.cpp:7:51: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:11:23: error: explicit instantiation of undefined function template 't' [temp.explicit]
+    7 | template<class T> struct S { void m(); static int s; struct N; enum class E; template<class U> void t(U); };
+      |                                                                                                     - explicit instantiation refers here
+  ...
+   11 | template void S<int>::t(int);
+      |                       ^
+sema2-explicit-instantiation-undefined.cpp:7:101: note: explicit instantiation refers here
+sema2-explicit-instantiation-undefined.cpp:19:15: error: explicit instantiation of undefined function template 'f2' [temp.explicit]
+   18 | template<class T> void f2(T);
+      |                        - explicit instantiation refers here
+   19 | template void f2(int);
+      |               ^
+sema2-explicit-instantiation-undefined.cpp:18:24: note: explicit instantiation refers here
+6 errors generated.

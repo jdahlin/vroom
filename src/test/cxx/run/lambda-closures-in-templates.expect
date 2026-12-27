@@ -1,0 +1,10 @@
+vtest-expect exit=0
+f1 44 49
+n 10 0
+go 7345 0
+dep 7 8
+apply 27 12
+cst 10 13
+mk 12 10
+obj 7 8
+lam -9 15

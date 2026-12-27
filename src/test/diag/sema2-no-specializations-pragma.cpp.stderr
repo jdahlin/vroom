@@ -1,0 +1,7 @@
+sema2-no-specializations-pragma.cpp:14:20: error: 'enable_if' cannot be specialized: not yours [-Winvalid-specialization]
+   14 | template <> struct enable_if<false, int> {};
+      |                    ^
+sema2-no-specializations-pragma.cpp:16:20: warning: 'enable_if' cannot be specialized: not yours [-Winvalid-specialization]
+   16 | template <> struct enable_if<false, long> {
+      |                    ^
+1 warning and 1 error generated.

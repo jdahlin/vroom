@@ -1,0 +1,36 @@
+; FORMAT: diff
+-; PASSES: canon,unroll
+-; CHANGES: no
+-; the end is in another slot: how far apart they are is not known here
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  br b1(0, $0)
+-b1(v3:i64, v4:ptr):
+-  v5:i32 = icmp.ne v4, $1+16
+-  brif v5, b2, b3
++b1(v2:i64, v3:ptr):
++  v4:i32 = icmp.ne v3, $1+16
++  brif v4, b2, b3
+b2:
+-  v6:i64 = load.4u v4
+-  v7:i64 = add v3, v6
+-  v12:ptr = ptradd v4, 4
+-  br b1(v7, v12)
++  v5:i64 = load.4u v3
++  v6:i64 = add v2, v5
++  v7:ptr = ptradd v3, 4
++  br b1(v6, v7)
+b3:
+-  ret v3
++  ret v2
+}

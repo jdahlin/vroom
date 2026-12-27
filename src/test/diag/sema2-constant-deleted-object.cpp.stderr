@@ -1,0 +1,101 @@
+sema2-constant-deleted-object.cpp:5:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    5 | constexpr int a1() { int *p = new int(1); delete p; *p = 1; return 1; }
+      |               ^                                        - read of heap allocated object that has been deleted
+sema2-constant-deleted-object.cpp:5:56: note: read of heap allocated object that has been deleted
+sema2-constant-deleted-object.cpp:6:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+    6 | constexpr int a2() { int *p = new int(1); delete p; return *p; }
+      |               ^                                            - read of heap allocated object that has been deleted
+sema2-constant-deleted-object.cpp:6:60: note: read of heap allocated object that has been deleted
+sema2-constant-deleted-object.cpp:10:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   10 | constexpr int a6() { int *p = new int(1); delete p; delete p; return 1; }
+      |               ^                                     - delete of pointer that has already been deleted
+sema2-constant-deleted-object.cpp:10:53: note: delete of pointer that has already been deleted
+sema2-constant-deleted-object.cpp:13:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   13 | constexpr int a9() { int *p = new int(1); int &r = *p; delete p; r++; return 1; }
+      |               ^                                                   - read of heap allocated object that has been deleted
+sema2-constant-deleted-object.cpp:13:67: note: read of heap allocated object that has been deleted
+sema2-constant-deleted-object.cpp:18:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   18 | static_assert(a1());
+      |               ^ in call to 'a1()'
+sema2-constant-deleted-object.cpp:5:56: note: read of heap allocated object that has been deleted
+    5 | constexpr int a1() { int *p = new int(1); delete p; *p = 1; return 1; }
+      |                                                        ^
+sema2-constant-deleted-object.cpp:18:15: note: in call to 'a1()'
+sema2-constant-deleted-object.cpp:19:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   19 | static_assert(a2());
+      |               ^ in call to 'a2()'
+sema2-constant-deleted-object.cpp:6:60: note: read of heap allocated object that has been deleted
+    6 | constexpr int a2() { int *p = new int(1); delete p; return *p; }
+      |                                                            ^
+sema2-constant-deleted-object.cpp:19:15: note: in call to 'a2()'
+sema2-constant-deleted-object.cpp:20:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   20 | static_assert(a3());
+      |               ^ in call to 'a3()'
+sema2-constant-deleted-object.cpp:7:49: note: member call on heap allocated object that has been deleted
+    7 | constexpr int a3() { X *p = new X; delete p; p->f(); return 1; }
+      |                                                 ^
+sema2-constant-deleted-object.cpp:20:15: note: in call to 'a3()'
+sema2-constant-deleted-object.cpp:21:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   21 | static_assert(a4());
+      |               ^ in call to 'a4()'
+sema2-constant-deleted-object.cpp:8:46: note: destruction of heap allocated object that has been deleted
+    8 | constexpr int a4() { X *p = new X; delete p; p->~X(); return 1; }
+      |                                              ^
+sema2-constant-deleted-object.cpp:21:15: note: in call to 'a4()'
+sema2-constant-deleted-object.cpp:22:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   22 | static_assert(a5());
+      |               ^ in call to 'a5()'
+sema2-constant-deleted-object.cpp:9:53: note: read of heap allocated object that has been deleted
+    9 | constexpr int a5() { X *p = new X; delete p; return p->n; }
+      |                                                     ^
+sema2-constant-deleted-object.cpp:22:15: note: in call to 'a5()'
+sema2-constant-deleted-object.cpp:23:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   23 | static_assert(a6());
+      |               ^ in call to 'a6()'
+sema2-constant-deleted-object.cpp:10:53: note: delete of pointer that has already been deleted
+   10 | constexpr int a6() { int *p = new int(1); delete p; delete p; return 1; }
+      |                                                     ^
+sema2-constant-deleted-object.cpp:23:15: note: in call to 'a6()'
+sema2-constant-deleted-object.cpp:24:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   24 | static_assert(a7());
+      |               ^ in call to 'a7()'
+sema2-constant-deleted-object.cpp:11:63: note: read of heap allocated object that has been deleted
+   11 | constexpr int a7() { X *p = new X; X &r = *p; delete p; X c = r; return 1; }
+      |                                                               ^
+sema2-constant-deleted-object.cpp:24:15: note: in call to 'a7()'
+sema2-constant-deleted-object.cpp:26:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   26 | static_assert(a9());
+      |               ^ in call to 'a9()'
+sema2-constant-deleted-object.cpp:13:67: note: read of heap allocated object that has been deleted
+   13 | constexpr int a9() { int *p = new int(1); int &r = *p; delete p; r++; return 1; }
+      |                                                                   ^
+sema2-constant-deleted-object.cpp:26:15: note: in call to 'a9()'
+sema2-constant-deleted-object.cpp:27:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   27 | static_assert(b1());
+      |               ^ in call to 'b1()'
+sema2-constant-deleted-object.cpp:14:70: note: read of object outside its lifetime is not allowed in a constant expression
+   14 | constexpr int b1() { int *p = nullptr; { int n = 1; p = &n; } return *p; }
+      |                                                                      ^
+sema2-constant-deleted-object.cpp:27:15: note: in call to 'b1()'
+sema2-constant-deleted-object.cpp:28:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   28 | static_assert(b2());
+      |               ^ in call to 'b2()'
+sema2-constant-deleted-object.cpp:15:58: note: member call on object outside its lifetime is not allowed in a constant expression
+   15 | constexpr int b2() { X *p = nullptr; { X n; p = &n; } p->f(); return 1; }
+      |                                                          ^
+sema2-constant-deleted-object.cpp:28:15: note: in call to 'b2()'
+sema2-constant-deleted-object.cpp:29:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   29 | static_assert(b3());
+      |               ^ in call to 'b3()'
+sema2-constant-deleted-object.cpp:16:55: note: destruction of object outside its lifetime is not allowed in a constant expression
+   16 | constexpr int b3() { X *p = nullptr; { X n; p = &n; } p->~X(); return 1; }
+      |                                                       ^
+sema2-constant-deleted-object.cpp:29:15: note: in call to 'b3()'
+sema2-constant-deleted-object.cpp:30:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   30 | static_assert(b4());
+      |               ^ in call to 'b4()'
+sema2-constant-deleted-object.cpp:17:66: note: assignment to object outside its lifetime is not allowed in a constant expression
+   17 | constexpr int b4() { int *p = nullptr; { int n = 1; p = &n; } *p = 1; return 1; }
+      |                                                                  ^
+sema2-constant-deleted-object.cpp:30:15: note: in call to 'b4()'
+16 errors generated.

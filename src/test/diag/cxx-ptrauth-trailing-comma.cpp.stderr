@@ -1,0 +1,4 @@
+cxx-ptrauth-trailing-comma.cpp:5:63: error: expected expression [ext:clang_ptrauth_vtable_pointer]
+    5 |                                        no_extra_discrimination, )]] A {
+      |                                                               ^
+1 error generated.

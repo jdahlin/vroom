@@ -1,0 +1,153 @@
+sema2-kept-specializations.cpp:7:23: error: class template specialization of 'C' not in class 'A' or an enclosing namespace [temp.expl.spec]
+    3 |   template<typename T> struct C;
+      |                               - explicitly specialized declaration is here
+  ...
+    7 |     template<> struct C<float>;
+      |                       ^
+sema2-kept-specializations.cpp:3:31: note: explicitly specialized declaration is here
+sema2-kept-specializations.cpp:8:21: error: no function template matches function template specialization 'f' [temp.expl.spec]
+    8 |     template<> void f<float>();
+      |                     ^
+sema2-kept-specializations.cpp:9:20: error: variable template specialization of 'N' not in class 'A' or an enclosing namespace [temp.expl.spec]
+    5 |   template<typename T> static int N;
+      |                                   - explicitly specialized declaration is here
+  ...
+    9 |     template<> int N<float>;
+      |                    ^
+sema2-kept-specializations.cpp:5:35: note: explicitly specialized declaration is here
+sema2-kept-specializations.cpp:10:33: error: class template partial specialization of 'C' not in class 'A' or an enclosing namespace [temp.expl.spec]
+   10 |     template<typename T> struct C<T**>;
+      |                                 ^
+sema2-kept-specializations.cpp:3:31: note: explicitly specialized declaration is here
+    3 |   template<typename T> struct C;
+      |                               ^
+sema2-kept-specializations.cpp:11:37: error: variable template partial specialization of 'N' not in class 'A' or an enclosing namespace [temp.expl.spec]
+   11 |     template<typename T> static int N<T**>;
+      |                                     ^
+sema2-kept-specializations.cpp:5:35: note: explicitly specialized declaration is here
+    5 |   template<typename T> static int N;
+      |                                   ^
+sema2-kept-specializations.cpp:12:26: error: non-friend class member 'C' cannot have a qualified name [dcl.meaning]
+   12 |     template<> struct A::C<double>;
+      |                          ^
+sema2-kept-specializations.cpp:13:21: error: non-friend class member 'f' cannot have a qualified name [dcl.meaning]
+   13 |     template<> void A::f<double>();
+      |                     ^
+sema2-kept-specializations.cpp:14:20: error: non-friend class member 'N' cannot have a qualified name [dcl.meaning]
+   14 |     template<> int A::N<double>;
+      |                    ^
+sema2-kept-specializations.cpp:15:36: error: non-friend class member 'C' cannot have a qualified name [dcl.meaning]
+   15 |     template<typename T> struct A::C<T***>;
+      |                                    ^
+sema2-kept-specializations.cpp:16:37: error: non-friend class member 'N' cannot have a qualified name [dcl.meaning]
+   16 |     template<typename T> static int A::N<T***>;
+      |                                     ^
+sema2-kept-specializations.cpp:21:48: error: redefinition of a template [basic.def.odr]
+   21 |   template <> template <class> struct E<char>::F {};
+      |                                                ^
+sema2-kept-specializations.cpp:26:34: error: class template partial specialization of 'C' not in class 'A' or an enclosing namespace [temp.class.spec]
+   26 |   template<typename T> struct A::C<T*****>;
+      |                                  ^
+sema2-kept-specializations.cpp:27:31: error: cannot define or redeclare 'N' here because namespace 'C' does not enclose namespace 'A' [namespace.memdef]
+   27 |   template<typename T> int A::N<T*****>;
+      |                               ^
+sema2-kept-specializations.cpp:29:78: error: no candidate function template was found for dependent member function template specialization [temp.expl.spec]
+   29 | template<typename> struct F { template<typename> struct F2 { template<> void f<void>() {} }; };
+      |                                                                              ^
+sema2-kept-specializations.cpp:30:22: error: destructor cannot be declared consteval [dcl.constexpr]
+   30 | struct s { consteval ~s() {} };
+      |                      ^
+sema2-kept-specializations.cpp:33:16: error: constexpr variable 'q3' must be initialized by a constant expression [dcl.constexpr]
+   33 | constexpr int *q3 = &*(p+0);
+      |                ^     - dereferencing a null pointer is not allowed in a constant expression
+sema2-kept-specializations.cpp:33:22: note: dereferencing a null pointer is not allowed in a constant expression
+sema2-kept-specializations.cpp:34:16: error: constexpr variable 'q4' must be initialized by a constant expression [dcl.constexpr]
+   34 | constexpr int *q4 = &p[1];
+      |                ^      - cannot perform pointer arithmetic on null pointer
+sema2-kept-specializations.cpp:34:23: note: cannot perform pointer arithmetic on null pointer
+sema2-kept-specializations.cpp:37:16: error: constexpr variable 'q5' must be initialized by a constant expression [dcl.constexpr]
+   37 | constexpr int *q5 = &y[0].b;
+      |                ^          - cannot access field of null pointer or of one past the end of an object
+sema2-kept-specializations.cpp:37:27: note: cannot access field of null pointer or of one past the end of an object
+sema2-kept-specializations.cpp:38:16: error: constexpr variable 'q6' must be initialized by a constant expression [dcl.constexpr]
+   38 | constexpr int *q6 = &y->a;
+      |                ^     - dereferencing a null pointer is not allowed in a constant expression
+sema2-kept-specializations.cpp:38:22: note: dereferencing a null pointer is not allowed in a constant expression
+sema2-kept-specializations.cpp:41:50: error: static data member 'u' already has an initializer [class.static.data]
+   39 | template<int> struct Constant { template<int> static const int u = 1; template<> const int u<0> = 2; };
+      |                                                                                            - previous initialization is here
+   40 | template<> template<int> constexpr int Constant<0>::u = 3;
+   41 | template<> template<> constexpr int Constant<0>::u<0> = 4;
+      |                                                  ^
+sema2-kept-specializations.cpp:39:92: note: previous initialization is here
+sema2-kept-specializations.cpp:48:21: error: duplicate member 'v1' [class.mem]
+   47 |     template <> int v1<T>;
+      |                     - previous declaration is here
+   48 |     template <> int v1<U>;
+      |                     ^
+sema2-kept-specializations.cpp:47:21: note: previous declaration is here
+sema2-kept-specializations.cpp:51:24: error: redefinition of 'Collision::S2<int>' [basic.def.odr]
+   50 |     template <> struct S2<T> {};
+      |                        - previous definition is here
+   51 |     template <> struct S2<U> {};
+      |                        ^
+   52 | };
+   53 | Collision<int, int> collision;
+      |                     - in instantiation of template class 'Collision<int, int>' requested here
+sema2-kept-specializations.cpp:50:24: note: previous definition is here
+sema2-kept-specializations.cpp:53:21: note: in instantiation of template class 'Collision<int, int>' requested here
+sema2-kept-specializations.cpp:56:31: error: explicit specialization cannot have a trailing requires clause unless it declares a function template [dcl.decl]
+   56 |     template <> void f<int>() requires true;
+      |                               ^
+sema2-kept-specializations.cpp:59:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   59 | template<> static void h<int>();
+      |            ^
+sema2-kept-specializations.cpp:60:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   60 | template<> static void h<char>() {}
+      |            ^
+sema2-kept-specializations.cpp:61:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   61 | template<> extern void h<long>();
+      |            ^
+sema2-kept-specializations.cpp:62:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   62 | template<> extern void h<short>() {}
+      |            ^
+sema2-kept-specializations.cpp:64:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   64 | template<> extern int Storage::x<int>;
+      |            ^
+sema2-kept-specializations.cpp:64:12: error: static data member definition cannot specify a storage class [dcl.stc]
+   64 | template<> extern int Storage::x<int>;
+      |            ^
+sema2-kept-specializations.cpp:65:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   65 | template<> extern int Storage::x<char> = 1;
+      |            ^
+sema2-kept-specializations.cpp:65:12: error: static data member definition cannot specify a storage class [dcl.stc]
+   65 | template<> extern int Storage::x<char> = 1;
+      |            ^
+sema2-kept-specializations.cpp:66:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   66 | template<> extern void Storage::g<char>();
+      |            ^
+sema2-kept-specializations.cpp:67:19: error: static data member definition cannot specify a storage class [dcl.stc]
+   67 | template<class T> extern int Storage::x<T*>;
+      |                   ^
+sema2-kept-specializations.cpp:68:19: error: static data member definition cannot specify a storage class [dcl.stc]
+   68 | template<class T> extern int Storage::x;
+      |                   ^
+sema2-kept-specializations.cpp:71:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   71 | template<> extern int Generic<int>::x;
+      |            ^
+sema2-kept-specializations.cpp:71:12: error: static data member definition cannot specify a storage class [dcl.stc]
+   71 | template<> extern int Generic<int>::x;
+      |            ^
+sema2-kept-specializations.cpp:72:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   72 | template<> extern int Generic<char>::x=1;
+      |            ^
+sema2-kept-specializations.cpp:72:12: error: static data member definition cannot specify a storage class [dcl.stc]
+   72 | template<> extern int Generic<char>::x=1;
+      |            ^
+sema2-kept-specializations.cpp:73:12: warning: explicit specialization cannot have a storage class [-Wexplicit-specialization-storage-class]
+   73 | template<> extern void Generic<int>::g();template<class T> extern void Generic<T>::g(){}
+      |            ^
+sema2-kept-specializations.cpp:74:19: error: static data member definition cannot specify a storage class [dcl.stc]
+   74 | template<class T> extern int Generic<T>::x;
+      |                   ^
+10 warnings and 30 errors generated.

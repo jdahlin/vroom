@@ -1,0 +1,151 @@
+; FORMAT: diff
+-; PASSES: canon,promote
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; nine slots filled in turn
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 8
+  slot $1 size 16 align 8
+  slot $2 size 16 align 8
+  slot $3 size 16 align 8
+  slot $4 size 16 align 8
+  slot $5 size 16 align 8
+  slot $6 size 16 align 8
+  slot $7 size 16 align 8
+  slot $8 size 16 align 8
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v5:f64 = load.8 v0
+-  v6:f64 = load.8 v1
+-  store.8 $0, v5
+-  store.8 $1, v5
+-  store.8 $2, v5
+-  store.8 $3, v5
+-  store.8 $4, v5
+-  store.8 $5, v5
+-  store.8 $6, v5
+-  store.8 $7, v5
+-  store.8 $8, v5
+-  store.8 $0+8, v6
+-  store.8 $1+8, v6
+-  store.8 $2+8, v6
+-  store.8 $3+8, v6
+-  store.8 $4+8, v6
+-  store.8 $5+8, v6
+-  store.8 $6+8, v6
+-  store.8 $7+8, v6
+-  store.8 $8+8, v6
++  v2:i32x4 = vsplat 0
++  v3:f32x4 = bitcast v2
++  v4:i32x4 = vsplat 0
++  v5:f32x4 = bitcast v4
++  v6:i32x4 = vsplat 0
++  v7:f32x4 = bitcast v6
++  v8:i32x4 = vsplat 0
++  v9:f32x4 = bitcast v8
++  v10:i32x4 = vsplat 0
++  v11:f32x4 = bitcast v10
++  v12:i32x4 = vsplat 0
++  v13:f32x4 = bitcast v12
++  v14:i32x4 = vsplat 0
++  v15:f32x4 = bitcast v14
++  v16:i32x4 = vsplat 0
++  v17:f32x4 = bitcast v16
++  v18:i32x4 = vsplat 0
++  v19:f32x4 = bitcast v18
++  v20:f64 = load.8 v0
++  v21:f64 = load.8 v1
++  v22:f64x2 = bitcast v3
++  v23:f64x2 = vinsert v22, v20, 0
++  v24:f32x4 = bitcast v23
++  v25:f64x2 = bitcast v5
++  v26:f64x2 = vinsert v25, v20, 0
++  v27:f32x4 = bitcast v26
++  v28:f64x2 = bitcast v7
++  v29:f64x2 = vinsert v28, v20, 0
++  v30:f32x4 = bitcast v29
++  v31:f64x2 = bitcast v9
++  v32:f64x2 = vinsert v31, v20, 0
++  v33:f32x4 = bitcast v32
++  v34:f64x2 = bitcast v11
++  v35:f64x2 = vinsert v34, v20, 0
++  v36:f32x4 = bitcast v35
++  v37:f64x2 = bitcast v13
++  v38:f64x2 = vinsert v37, v20, 0
++  v39:f32x4 = bitcast v38
++  v40:f64x2 = bitcast v15
++  v41:f64x2 = vinsert v40, v20, 0
++  v42:f32x4 = bitcast v41
++  v43:f64x2 = bitcast v17
++  v44:f64x2 = vinsert v43, v20, 0
++  v45:f32x4 = bitcast v44
++  v46:f64x2 = bitcast v19
++  v47:f64x2 = vinsert v46, v20, 0
++  v48:f32x4 = bitcast v47
++  v49:f64x2 = bitcast v24
++  v50:f64x2 = vinsert v49, v21, 1
++  v51:f32x4 = bitcast v50
++  v52:f64x2 = bitcast v27
++  v53:f64x2 = vinsert v52, v21, 1
++  v54:f32x4 = bitcast v53
++  v55:f64x2 = bitcast v30
++  v56:f64x2 = vinsert v55, v21, 1
++  v57:f32x4 = bitcast v56
++  v58:f64x2 = bitcast v33
++  v59:f64x2 = vinsert v58, v21, 1
++  v60:f32x4 = bitcast v59
++  v61:f64x2 = bitcast v36
++  v62:f64x2 = vinsert v61, v21, 1
++  v63:f32x4 = bitcast v62
++  v64:f64x2 = bitcast v39
++  v65:f64x2 = vinsert v64, v21, 1
++  v66:f32x4 = bitcast v65
++  v67:f64x2 = bitcast v42
++  v68:f64x2 = vinsert v67, v21, 1
++  v69:f32x4 = bitcast v68
++  v70:f64x2 = bitcast v45
++  v71:f64x2 = vinsert v70, v21, 1
++  v72:f32x4 = bitcast v71
++  v73:f64x2 = bitcast v48
++  v74:f64x2 = vinsert v73, v21, 1
++  v75:f32x4 = bitcast v74
+  br b1
+-  b1:
+-  v10:f32x4 = load.4 $0
+-  store.4 v1, v10 volatile
+-  v11:f32x4 = load.4 $1
+-  store.4 v1, v11 volatile
+-  v12:f32x4 = load.4 $2
+-  store.4 v1, v12 volatile
+-  v13:f32x4 = load.4 $3
+-  store.4 v1, v13 volatile
+-  v14:f32x4 = load.4 $4
+-  store.4 v1, v14 volatile
+-  v15:f32x4 = load.4 $5
+-  store.4 v1, v15 volatile
+-  v16:f32x4 = load.4 $6
+-  store.4 v1, v16 volatile
+-  v17:f32x4 = load.4 $7
+-  store.4 v1, v17 volatile
+-  v18:f32x4 = load.4 $8
+-  store.4 v1, v18 volatile
++b1:
++  store.4 v1, v51 volatile
++  store.4 v1, v54 volatile
++  store.4 v1, v57 volatile
++  store.4 v1, v60 volatile
++  store.4 v1, v63 volatile
++  store.4 v1, v66 volatile
++  store.4 v1, v69 volatile
++  store.4 v1, v72 volatile
++  store.4 v1, v75 volatile
+  ret
+}
++; pass promote @f: changed, 27 instructions

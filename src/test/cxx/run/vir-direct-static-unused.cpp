@@ -1,6 +1,6 @@
 // [stmt.dcl]/3 a static local never referred to is still initialized, once,
 // the first time control passes its declaration
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 static int constructed;
 
 struct Counted {

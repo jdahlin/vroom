@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (trivial_abi for Microsoft's ABI is refused) */
 // [dcl.attr.grammar], [temp.class]/1: class template with an attribute
 // without effect (e.g. [[clang::trivial_abi]]) in its class-head.
 template <typename T>

@@ -1,0 +1,30 @@
+_ZN5case11gEv weak comdat
+_ZN5case13runEv global
+_ZN5case21gEv weak comdat
+_ZN5case23runEv global
+_ZN5case31gEv weak comdat
+_ZN5case31kENS_1RILi4EEE weak comdat
+_ZN5case33runEv global
+_ZN5case41gEv global
+_ZN5case43runEv global
+_ZN5case51gEv global
+_ZN5case53runEv global
+_ZN5case61gEv weak comdat
+_ZN5case63runEv global
+_ZN5case71gIiEEiT_ weak comdat
+_ZN5case73runEv global
+_ZN5case81gENS_1RILi4EEE weak comdat
+_ZN5case81gENS_1RILi5EEE weak comdat
+_ZN5case83runEv global
+_ZN5case91RILi6EEC2Ev weak comdat
+_ZN5case91gEv weak comdat
+_ZN5case91rE global
+_ZN5case93runEv global
+_ZN6case101gEi weak comdat
+_ZN6case101rE global
+_ZN6case103runEv global
+_ZN6case111gEi weak comdat
+_ZN6case111rE global
+_ZN6case113runEv global
+_ZZN6case111gEiE1s weak comdat
+main global

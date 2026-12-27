@@ -14,6 +14,7 @@
  *         __builtin_FILE ( )
  *         __builtin_FILE_NAME ( )
  *         __builtin_FUNCTION ( )
+ *         __builtin_FUNCSIG ( )
  *         __builtin_LINE ( )
  *         __builtin_COLUMN ( )
  *

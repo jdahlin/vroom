@@ -1,0 +1,8 @@
+vtest-expect exit=0
+[2, 3, 4]
+4 [1, 2, 3, 4, 5, 6] [1, 2] [1, 2, 3]
+[1, 2, 3] Some([1, 2, 3, 4])
+[1, 2, 3, 4, 50, 6]
+hé llo wörld h héllo wörld
+None Some("hé")
+héllo |wörld

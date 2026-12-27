@@ -1,0 +1,24 @@
+; FORMAT: diff
+-; PASSES: canon,float-extremes
+-; CHANGES: no
+-; EQUIV: @f 12
+-; a >= b likewise
+vir 1
+target x86_64-linux
+-sig %s = (f32, f32, int) -> none
+-func @f %s {
++sig %s0 = (f32, f32, int) -> none
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = param 1.0
+  v2:ptr = param 2.0
+-  v8:i32 = fcmp.oge v0, v1
+-  v9:f32 = select v8, v0, v1
+-  store.4 v2, v9
++  v3:i32 = fcmp.oge v0, v1
++  v4:f32 = select v3, v0, v1
++  store.4 v2, v4
+  ret
+}

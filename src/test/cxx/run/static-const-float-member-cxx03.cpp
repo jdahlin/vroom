@@ -1,6 +1,6 @@
 /* [ext:gnu_static_float_init] before C++11 a const static data member
    of floating-point type initialized in its class */
-/* cxx-run-flags: -std=c++98 -Wno-gnu-static-float-init */
+//% flags -std=c++98 -Wno-gnu-static-float-init
 struct A {
     static const float x = 5.0f;
     static const double y = 0.25;

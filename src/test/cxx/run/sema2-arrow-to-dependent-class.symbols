@@ -1,0 +1,7 @@
+_ZNK3MapIilE2atEi weak comdat
+_ZNK3MapIilE7orderedEv weak comdat
+_ZNK3MapIilE8includesIZ4mainE3$_0EEbRKS0_RKT_ local
+_ZNK3MapIilE8iteratorptEv weak comdat
+_ZZ4mainENK3$_0clEll local
+_ZZNK3MapIilE8includesIZ4mainE3$_0EEbRKS0_RKT_ENKUlOS5_E_clIiEEDaS8_ local
+main global

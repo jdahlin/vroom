@@ -1,6 +1,6 @@
 /*
  * vcc code generator: machine records shared by the CPUs that use the
- * walker (codegen/walk/) and the passes over records (PLAN-x86.md, layer 3).
+ * walker (codegen/walk/) and the passes over records (layer 3).
  *
  * A record is arm64's struct ins with its register fields on fixed
  * places: r[0] the result, r[1..3] the operands, so that a pass can ask a

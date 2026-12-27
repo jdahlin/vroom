@@ -1,0 +1,7 @@
+kept weak
+kept_object weak
+main global
+replaced weak
+replaced_object weak
+strong_first global
+through global

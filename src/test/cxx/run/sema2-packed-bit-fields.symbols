@@ -1,0 +1,8 @@
+_Z5bytesI7GuardedEvPKcRKT_ weak comdat
+_Z5bytesI7LimitedEvPKcRKT_ weak comdat
+_Z6changeR5Wholey global
+_Z6passed4Madej global
+_ZL8constant local
+_ZZ4mainE1g local
+_ZZ4mainE1l local
+main global

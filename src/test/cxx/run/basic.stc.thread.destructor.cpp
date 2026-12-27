@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (the Itanium ABI's functions and names) */
 // [basic.stc.thread]: block-scope thread_local variable with user destructor.
 
 static void (*registered_dtor)(void *) = nullptr;

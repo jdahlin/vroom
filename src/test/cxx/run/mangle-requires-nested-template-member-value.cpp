@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [abi:expressions]: a trailing requires-clause naming Traits<Class>::template Member<Obj>::value: Qsr8v_traitsIS9_E29implicitly_constructible_fromIS6_EE5value (V8 turboshaft AssemblerOpInterface::LoadField). */
 template <class T> struct v_traits { template <class U> struct implicitly_constructible_from { static constexpr bool value = true; }; };
 template <class T> struct V {};

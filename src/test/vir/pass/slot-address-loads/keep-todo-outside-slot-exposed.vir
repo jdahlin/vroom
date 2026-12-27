@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; PASSES: canon,slot-address-loads
+-; CHANGES: no
+-; EQUIV: @f 3 ; @f 40
+-; the slot is passed to a call later: it stays in memory whichever way this is read
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
++extern @g
++sig %s0 = (int, int) -> none
+sig %s1 = (int) -> none
+-extern @g
+-func @f %s {
++
++func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = load.4u v1
+  store.4 $0, v2
+  v3:i32 = load.4u v0
+  v4:i32 = icmp.slt v3, v2
+  v5:ptr = select v4, $0, v0
+  v6:i32 = load.4u v5
+  call @g %s1 ($0:ptr)
+  store.4 v1, v6
+  ret
+}

@@ -1,5 +1,3 @@
-/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
-/* cxx-run-xfail-levels: 0 */
 // [class.dtor]/15, [basic.start.term]/1: a static data member of a class
 // template's specialization, or an inline one of a class, has static
 // storage duration and is destroyed at the program's end.  Its destructor,

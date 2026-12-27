@@ -1,0 +1,26 @@
+_ZL10table_callPPFiP5HooksiElS0_ local
+_ZL10table_keptPPFiP5HooksiElS0_ local
+_ZL13store_betweenP5HooksPFiS0_iE local
+_ZL15tail_after_callP5Hooksi local
+_ZL3addP5Hooksi local
+_ZL3subP5Hooksi local
+_ZL5raiseP5Hooksi local
+_ZL7guardedP5Hooks local
+_ZL7rotatediiiiiP4Base local
+_ZL7swappediiP4Base local
+_ZN4Base3oneEii weak comdat
+_ZN4Base3sixEiiiii weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN7Derived3oneEii weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTI4Base weak comdat
+_ZTI7Derived weak comdat
+_ZTS4Base weak comdat
+_ZTS7Derived weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+main global

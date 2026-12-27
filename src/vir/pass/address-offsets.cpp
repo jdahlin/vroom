@@ -72,6 +72,7 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
                 (base >= first && base >= i) ||
                 f->insns[base].op == vir::Op::Slotaddr)
                 continue;
+            vir::debug_values_forget(f, i);
             f->insns[i] = vir::Insn{.op = vir::Op::Ptradd,
                                     .type = vir::Type::Ptr,
                                     .flags = 0,

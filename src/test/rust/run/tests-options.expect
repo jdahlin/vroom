@@ -1,0 +1,21 @@
+vtest-expect exit=0
+
+running 15 tests
+test fails::another_panic ... ignored
+test fails::compares ... ignored
+test fails::no_panic ... ignored
+test fails::place_is_no_message ... ignored
+test failures ... ok
+test filters ... ok
+test ignored ... ok
+test list ... ok
+test output ... ok
+test part::bad ... ignored, it fails
+test part::good ... ok
+test part::good_too ... ok
+test part::number ... ok
+test part::thread ... ok
+test refused ... ok
+
+test result: ok. 10 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out
+

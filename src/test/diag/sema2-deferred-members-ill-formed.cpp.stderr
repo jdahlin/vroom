@@ -1,0 +1,7 @@
+sema2-deferred-members-ill-formed.cpp:6:25: error: use of undeclared identifier 'absent' [basic.lookup.unqual]
+    6 |         int bad(int n = absent);
+      |                         ^
+sema2-deferred-members-ill-formed.cpp:5:21: error: use of undeclared identifier 'missing' [basic.lookup.unqual]
+    5 |         int wrong = missing;
+      |                     ^
+2 errors generated.

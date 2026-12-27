@@ -1,4 +1,7 @@
-cxx_copy_constructor_by_value_default.cpp:4:12: error: a constructor for a class X is ill-formed if its only parameter is of type cv X ([class.copy.ctor])
+cxx_copy_constructor_by_value_default.cpp:4:29: error: no matching constructor for initialization of 'A' [over.match.viable]
     4 | struct A { A(A, const A & = A()); };
-      |            ^
+      |            -                ^
+      |            |
+      |            candidate constructor not viable: requires at least 1 argument, but 0 were provided
+cxx_copy_constructor_by_value_default.cpp:4:12: note: candidate constructor not viable: requires at least 1 argument, but 0 were provided
 1 error generated.

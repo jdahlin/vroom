@@ -1,0 +1,10 @@
+_ZN6Reader5countIcEEiT_ weak comdat
+_ZN6Reader5countIiEEiT_ weak comdat
+_ZN6ReaderC2IcEET_ weak comdat
+_ZNK6Reader4readIcEEiT_ weak comdat
+_ZNK6Reader4readIiEEiT_ weak comdat
+_ZNK6Reader4readIlEEiT_ global
+_ZNK6Reader4readIsEEiT_ global
+_ZNK7GenericIiE4readIcEEiT_ weak comdat
+_ZNK7GenericIiE4readIiEEiT_ weak comdat
+main global

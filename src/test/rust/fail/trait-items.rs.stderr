@@ -1,0 +1,9 @@
+trait-items.rs:14:10: error: type `More` is not a member of trait `Named` [E0437]
+   14 |     type More = ();
+      |          ^
+trait-items.rs:12:11: error: const `OTHER` is not a member of trait `Named` [E0438]
+   12 |     const OTHER: u32 = 3;
+      |           ^
+trait-items.rs:11:6: error: not all trait items implemented, missing: `NAME` [E0046]
+   11 | impl Named for B {
+      |      ^

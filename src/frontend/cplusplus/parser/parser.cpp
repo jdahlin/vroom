@@ -4,7 +4,10 @@
  * parts of the grammar that are not written yet (doc/PLAN-cxx-parse.md).
  */
 #include <array>
+#include <string_view>
 #include "../cplusplus-internal.h"
+#include "../lexer/keyword.h"
+#include "ext/extension-keywords.h"
 
 namespace cplusplus
 {
@@ -12,29 +15,12 @@ namespace cplusplus
 namespace
 {
 
-/* the lexer's keyword table, in its order (keyword.cpp's
-   keyword_descriptions: the same rows), for finding a spelling's entry at
-   compile time */
-constexpr auto lexer_keywords = std::to_array<const char *>({
-#define KEYWORD(spelling, clang_name, flags) spelling,
-#include "../lexer/keyword.inc"
-#undef KEYWORD
-});
-
-/* a and b are the same string */
-consteval bool same_spelling(const char *a, const char *b)
+/* the entry of the lexer's keyword table (lexer/keyword.h) spelled so, -1 if
+   none: found at compile time */
+consteval int keyword_entry(std::string_view spelling)
 {
-    for (; *a == *b; a++, b++)
-        if (*a == '\0')
-            return true;
-    return false;
-}
-
-/* the entry of the lexer's table spelled so, -1 if none */
-consteval int keyword_entry(const char *spelling)
-{
-    for (size_t i = 0; i < lexer_keywords.size(); i++)
-        if (same_spelling(lexer_keywords[i], spelling))
+    for (size_t i = 0; i < keyword_descriptions.size(); i++)
+        if (keyword_descriptions[i].spelling == spelling)
             return static_cast<int>(i);
     return -1;
 }
@@ -55,56 +41,26 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                DiagnosticConsumer &diagnostics)
     : tokens(tokens), tree(tree), names(names), diagnostics(diagnostics)
 {
+    names.dependent_bases_last = tokens.files.behavior.microsoft_compatibility;
     /* each entry of the lexer's keyword table as the standard's keyword it
-       is, or an extension's */
-    struct Named {
-        const char *spelling;
-        StandardKeyword keyword;
-    };
-    static constexpr auto standard = std::to_array<Named>({
-#define STANDARD_KEYWORD(name, spelling) {spelling, StandardKeyword::name},
-#include "keywords.inc"
-#undef STANDARD_KEYWORD
-    });
-    /* ... and an extension's keywords, when the extension is on */
-    struct Alternate {
-        const char *spelling;
-        StandardKeyword keyword;
-        Extension from;
-    };
-    static constexpr auto alternates = std::to_array<Alternate>({
-#define ALTERNATE_KEYWORD(spelling, keyword, extension_)                       \
-    {spelling, StandardKeyword::keyword, Extension::extension_},
-#include "ext/extension-keywords.inc"
-    });
-    struct Own {
-        const char *spelling;
-        ExtensionKeyword keyword;
-        Extension from;
-    };
-    static constexpr auto owns = std::to_array<Own>({
-#define EXTENSION_KEYWORD(name, spelling, extension_)                          \
-    {spelling, ExtensionKeyword::name, Extension::extension_},
-#include "ext/extension-keywords.inc"
-    });
+       is (standard_keywords), or an extension's, when the extension is on
+       (ext/extension-keywords.h) */
     /* the standard's rows whatever the extensions, found at compile time;
        a later row of the same spelling wins, as the rows' order says */
     static constexpr auto standard_kinds = [] {
-        std::array<StandardKeyword, lexer_keywords.size()> kinds = {};
+        std::array<StandardKeyword, keyword_descriptions.size()> kinds = {};
         for (StandardKeyword &k : kinds)
             k = StandardKeyword::Extension;
-        for (const Named &n : standard)
+        for (const StandardKeywordDescription &n : standard_keywords)
             if (int i = keyword_entry(n.spelling); i >= 0)
                 kinds[static_cast<size_t>(i)] = n.keyword;
         return kinds;
     }();
-    static constexpr auto alternate_entries = keyword_entries(alternates);
-    static constexpr auto own_entries = keyword_entries(owns);
+    static constexpr auto alternate_entries =
+        keyword_entries(alternate_keywords);
+    static constexpr auto own_entries = keyword_entries(extension_keywords);
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     size_t size = standard_kinds.size();
-    /* (keyword.cpp's table is made from the same rows) */
-    if (static_cast<size_t>(keyword_table_size()) != size)
-        VBUG("the parser's and the lexer's keyword tables differ");
     keyword_kinds.resize(size);
     extension_kinds.resize(size);
     for (size_t i = 0; i < size; i++) {
@@ -112,15 +68,15 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         extension_kinds[i] = ExtensionKeyword::None;
     }
     /* ... and the rows of the extensions that are on */
-    for (size_t k = 0; k < alternates.size(); k++)
-        if (alternate_entries[k] >= 0 && behavior.has(alternates[k].from))
+    for (size_t k = 0; k < alternate_keywords.size(); k++)
+        if (alternate_entries[k] >= 0 &&
+            behavior.has(alternate_keywords[k].from))
             keyword_kinds[static_cast<size_t>(alternate_entries[k])] =
-                alternates[k].keyword;
-    fp16_keyword = keyword_entry("__fp16");
-    for (size_t k = 0; k < owns.size(); k++)
-        if (own_entries[k] >= 0 && behavior.has(owns[k].from))
+                alternate_keywords[k].keyword;
+    for (size_t k = 0; k < extension_keywords.size(); k++)
+        if (own_entries[k] >= 0 && behavior.has(extension_keywords[k].from))
             extension_kinds[static_cast<size_t>(own_entries[k])] =
-                owns[k].keyword;
+                extension_keywords[k].keyword;
     /* [ext:clang_type_trait_names]: the token stream makes a trait's
        keyword an identifier when no '(' follows */
     if (behavior.has(Extension::ClangTypeTraitNames)) {
@@ -136,7 +92,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     static constexpr char va_list_name[] = "__builtin_va_list";
     names.declare_in(
         DeclaredNames::global_namespace,
-        tokens.pp.identifier(va_list_name, sizeof va_list_name - 1) + 1,
+        tokens.files.identifiers.intern(va_list_name, sizeof va_list_name - 1) +
+            1,
         NameKind::TypeName);
     /* [impl.clang] clang's predeclared typedef-names of __int128 and
        unsigned __int128 (<mach/arm/_structs.h> uses __uint128_t) */
@@ -144,7 +101,13 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         std::to_array<const char *const>({"__int128_t", "__uint128_t"});
     for (const char *name : int128_names)
         names.declare_in(DeclaredNames::global_namespace,
-                         tokens.pp.identifier(name, strlen(name)) + 1,
+                         tokens.files.identifiers.intern(name, strlen(name)) +
+                             1,
+                         NameKind::TypeName);
+    /* ... and of -fms-compatibility, as MSVC's */
+    if (behavior.microsoft_compatibility)
+        names.declare_in(DeclaredNames::global_namespace,
+                         tokens.files.identifiers.intern("size_t", 6) + 1,
                          NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
@@ -154,21 +117,9 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
          "__builtin_dedup_pack"});
     for (const char *name : builtin_templates)
         names.declare_in(DeclaredNames::global_namespace,
-                         tokens.pp.identifier(name, strlen(name)) + 1,
+                         tokens.files.identifiers.intern(name, strlen(name)) +
+                             1,
                          NameKind::TemplateName);
-}
-
-ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
-{
-    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
-        static_cast<size_t>(t.keyword) >= extension_kinds.size())
-        return ExtensionKeyword::None;
-    /* __fp16 is a type of its own that promotes to float, which is not
-       analysed: <f16cintrin.h> only casts bits to it, where _Float16 gives
-       the same value, so only a system header has it */
-    if (t.keyword == fp16_keyword && !tokens.files.in_system_header(t.location))
-        return ExtensionKeyword::None;
-    return extension_kinds[static_cast<size_t>(t.keyword)];
 }
 
 bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
@@ -178,11 +129,6 @@ bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
         return false;
     extension_diagnosed_at = at;
     return true;
-}
-
-bool Parser::at(ExtensionKeyword k, unsigned ahead)
-{
-    return extension_keyword_of(peek(ahead)) == k;
 }
 
 /* whether the current token is an extension's keyword that only an
@@ -196,37 +142,16 @@ bool Parser::at_expression_extension_keyword()
     case ExtensionKeyword::VaArg:
     case ExtensionKeyword::BitCast:
     case ExtensionKeyword::Convertvector:
+    case ExtensionKeyword::GenericSelection:
     case ExtensionKeyword::Datasizeof:
     case ExtensionKeyword::SourceLocation:
     case ExtensionKeyword::SourceLocationValue:
     case ExtensionKeyword::PredefinedName:
+    case ExtensionKeyword::Uuidof:
         return true;
     default:
         return false;
     }
-}
-
-StandardKeyword Parser::keyword_of(const Token &t) const
-{
-    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
-        static_cast<size_t>(t.keyword) >= keyword_kinds.size())
-        return StandardKeyword::None;
-    return keyword_kinds[static_cast<size_t>(t.keyword)];
-}
-
-bool Parser::at(PreprocessingOpOrPunc op, unsigned ahead)
-{
-    return is_operator(peek(ahead), op);
-}
-
-bool Parser::at(StandardKeyword k, unsigned ahead)
-{
-    return keyword_of(peek(ahead)) == k;
-}
-
-bool Parser::at_identifier(unsigned ahead)
-{
-    return peek(ahead).kind == TokenKind::Identifier;
 }
 
 bool Parser::accept(PreprocessingOpOrPunc op)
@@ -277,6 +202,12 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
     return 0;
 }
 
+void Parser::violation(const char *rule, const char *subclause, TokenIndex at)
+{
+    diagnostics.issue(DiagnosticId::ParseViolation, tokens.location(at))
+        << rule << subclause;
+}
+
 NodeIndex Parser::violates_whatever_the_names(const char *rule,
                                               const char *subclause,
                                               TokenIndex at)
@@ -284,6 +215,42 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
     if (!failure.failed)
         failure.whatever_the_names = true;
     return violates(rule, subclause, at);
+}
+
+NodeIndex Parser::auto_type_misplaced(TokenIndex at)
+{
+    return violates_whatever_the_names("__auto_type only as the type of a "
+                                       "variable",
+                                       "ext.gnu", at);
+}
+
+/* [temp.names]/4: a dependent name before a '<' names a template only with
+   the keyword template; whether the '<' here starts a
+   template-argument-list whatever the name is: its first argument is
+   certainly a type ([impl.clang] sema says that the keyword is missing) */
+bool Parser::type_argument_follows()
+{
+    bool type = at(PreprocessingOpOrPunc::Greater, 1);
+    bool certainly = type;
+    if (peek(1).kind == TokenKind::Identifier) {
+        NameKind kind =
+            names.lookup_unqualified(tokens.identifier(position + 1));
+        type = kind == NameKind::TypeName;
+    } else {
+        StandardKeyword k = keyword_of(peek(1));
+        if (k == StandardKeyword::Const || k == StandardKeyword::Volatile ||
+            k == StandardKeyword::Class || k == StandardKeyword::Struct ||
+            k == StandardKeyword::Union || k == StandardKeyword::Enum)
+            certainly = true;
+        type = type || is_simple_type_keyword(k);
+    }
+    if (!certainly && (!type || at(PreprocessingOpOrPunc::LeftParenthesis, 2) ||
+                       at(PreprocessingOpOrPunc::LeftBrace, 2) ||
+                       at(PreprocessingOpOrPunc::ColonColon, 2)))
+        return false;
+    /* (the scan to its end last: `a.n < b` is common) */
+    unsigned end = angle_group_end(0);
+    return end && !at(PreprocessingOpOrPunc::ColonColon, end);
 }
 
 /*
@@ -306,7 +273,7 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
                                     bool type_name)
 {
     /* (the scan of the tree's unparsed declarations last: it costs a
-       pass over the tree) */
+       pass over their tokens) */
     if ((!type_name && collecting_members && !deferring) ||
         lookup_in_member_scope ||
         (!type_name && names.within_class_template_member()) ||
@@ -324,14 +291,44 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
            NameKind::NotDeclared;
 }
 
+/* [temp.names]/2: whether unqualified lookup finds nothing for `name`, before
+   a <.  [temp.dep]/4: "In the definition of a class or class template, the
+   scope of a dependent base class ([temp.dep.type]) is not examined during
+   unqualified name lookup" */
+bool Parser::undeclared_before_less(uint32_t name)
+{
+    return undeclared_for_certain(name, true) ||
+           (names.within_class_template_member() &&
+            (!collecting_members || deferring) &&
+            undeclared_for_certain(name, true, true));
+}
+
+bool Parser::names_dependent_base_member(uint32_t name)
+{
+    return tokens.files.behavior.microsoft_compatibility &&
+           names.within_class_template_member() &&
+           undeclared_for_certain(name, true, true);
+}
+
+/* the reserved identifiers ([lex.name]/3) the implementations use for their
+   extensions: __attribute__, __builtin_va_list */
+bool Parser::is_reserved(TokenIndex identifier) const
+{
+    OwnedBuffer spelling;
+    tokens.spelling(identifier, spelling.get());
+    const char *s = spelling.data();
+    return spelling.size() >= 2 && s[0] == '_' &&
+           (s[1] == '_' || (s[1] >= 'A' && s[1] <= 'Z'));
+}
+
 bool Parser::unparsed_may_declare(uint32_t name) const
 {
     /* (a few, as an erroneous translation unit has: each is looked
        through) */
     if (tree.count(SyntaxKind::Unparsed) > 32)
         return true;
-    for (uint32_t i = 1; i < tree.size(); i++) {
-        const SyntaxNode &s = tree[NodeIndex(i)];
+    for (NodeIndex node : tree.unparsed()) {
+        const SyntaxNode &s = tree[node];
         if (s.kind != SyntaxKind::Unparsed)
             continue;
         for (TokenIndex t = s.first_token; t < s.end_token; t++) {
@@ -379,11 +376,11 @@ NodeIndex Parser::beyond_this_step(const char *where)
 }
 
 NodeIndex Parser::finish_node(SyntaxKind kind, size_t mark,
-                              TokenIndex first_token)
+                              TokenIndex first_token, SyntaxFacts facts)
 {
     NodeIndex n =
         tree.make(kind, {pending.data() + mark, pending.size() - mark},
-                  first_token, position);
+                  first_token, position, facts);
     pending.resize(mark);
     pending.append(SyntaxChild::node(n));
     return n;
@@ -502,9 +499,8 @@ unsigned Parser::group_end(unsigned ahead)
 }
 
 /*
- * Scaffolding (doc/PLAN-cxx-parse.md, "opaque"): the tokens of one
- * declaration, kept as an unparsed node until the step that owns its
- * grammar is written.  Where the declaration ends is found without parsing
+ * Scaffolding: the tokens of one declaration, kept as an unparsed node
+ * until its grammar is written.  Where the declaration ends is found without parsing
  * it: brackets are balanced as in [dcl.attr.grammar]'s
  *
  *     balanced-token:
@@ -566,7 +562,7 @@ NodeIndex Parser::unparsed_declaration()
                 erroneous = true;
             } else if (position > first) {
                 diagnostics.issue(DiagnosticId::ParseExpectedEndOfDeclaration,
-                                  tokens.location(position));
+                                  tokens.location(position - 1));
                 erroneous = true;
             }
             break;
@@ -622,7 +618,7 @@ NodeIndex Parser::unparsed_declaration()
                 if (position > first && !erroneous) {
                     diagnostics.issue(
                         DiagnosticId::ParseExpectedEndOfDeclaration,
-                        tokens.location(position));
+                        tokens.location(position - 1));
                     erroneous = true;
                 }
                 break;
@@ -642,6 +638,10 @@ NodeIndex Parser::unparsed_declaration()
                    inside a declaration, the declaration still ends at its
                    ';' */
                 if (alone)
+                    break;
+                /* (a '}' that closes nothing is where the next declaration
+                   starts, as in clang) */
+                if (closing == PreprocessingOpOrPunc::RightBrace)
                     break;
                 continue;
             }

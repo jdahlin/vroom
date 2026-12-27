@@ -1,0 +1,4 @@
+gcc: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'foo': VIR: inline asm: a register output of this type

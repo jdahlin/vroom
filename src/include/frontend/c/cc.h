@@ -117,7 +117,7 @@ struct Ctype {
 /*
  * x86-64 calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
  * on Linux, Microsoft x64 on Windows) or the other one, written as ms_abi or sysv_abi; it is part of
- * the type (clang: incompatible function pointer types).  cc_func_abi (ccint.h) gives the effective
+ * the type (clang: incompatible function pointer types).  cc::func_abi (unit.h) gives the effective
  * one.  The va_list kinds: __builtin_va_list (System V: struct __va_list_tag[1]; Windows: char *) and
  * __builtin_ms_va_list (char *, every x86-64 OS); cc_valist_is_ms tells them apart.
  */
@@ -309,6 +309,10 @@ struct RawData {
     uint32_t size;
     const cc::RawRelocation *relocations;
     uint32_t relocation_count;
+    /* Windows: the reference (0: none) whose address is in the 8 bytes before
+       the symbol, which are no part of the object: what a virtual function
+       table of Microsoft's C++ ABI has there */
+    uint32_t before;
 };
 
 /* A function a front end defines and builds apart from the AST (as VIR),
@@ -354,7 +358,7 @@ struct Sym {
 
 /*
  * A symbol as the back end reads it, for a unit another front end built
- * (ast_builder_emit; doc/PLAN-cxx-emit.md U2c): the unit symbol table, one
+ * (ast_builder_unit_symbols_build): the unit symbol table, one
  * entry per symbol of the unit, same numbering as c->syms.  The back end
  * reads a C++ unit's symbols here and never in c->syms, which stays the C
  * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.
@@ -480,6 +484,14 @@ enum { AstCallMusttail = 1 };
 /* AST_NODE_COMMA result facts, attached by semantic lowering. NaNs are permitted. */
 enum { AstNodeCommaFpNonnegative = 1 };
 
+/* flags of a function's body block: what #pragma STDC said in it (C11 7.12.2, 7.6.1) */
+/* FP_CONTRACT OFF, somewhere in the body */
+inline constexpr uint8_t AstBodyFlagNoContraction = 1;
+/* FP_CONTRACT ON at each statement of the body (over -ffp-contract=off) */
+inline constexpr uint8_t AstBodyFlagContraction = 2;
+/* FENV_ACCESS ON */
+inline constexpr uint8_t AstBodyFlagFenvAccess = 4;
+
 struct Node {
     uint8_t op, flags;
     uint16_t aux;
@@ -514,7 +526,7 @@ static inline int tls_model_parse(const char *m)
     return 0;
 }
 
-enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
+enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
 
 /*
  * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is
@@ -523,30 +535,35 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
  * what each row does and what else a level contains.  Every function goes through VIR
  * (codegen/vir/) at every level.
  */
-#define CC_OPTIMIZATIONS(X)                                                    \
-    X(rotate_loops, "rotate-loops",                                            \
-      1) /* the lowering puts a loop's test at its end */                      \
-    X(shrink_wrap, "shrink-wrap",                                              \
-      2) /* arm64: the prologue moves to the paths that need a frame */        \
-    X(vectorize, "vectorize",                                                  \
-      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
-    X(hoist_loop_constants, "hoist-loop-constants",                            \
-      1) /* a loop's constants are made once in front of it */                 \
-    X(address_clone, "address-clone",                                          \
-      1) /* x86-64: a constant offset several accesses use is added at each */ \
-    X(carry_flags, "carry-flags",                                              \
-      1) /* an unsigned carry or borrow test reads the addition's flags */     \
-    X(redundant_extensions, "redundant-extensions",                            \
-      1) /* VIR: an extension or mask of a value that already fits goes */     \
-    X(sink_increments, "sink-increments",                                      \
-      1) /* VIR: an addition of a constant moves behind its base's last use */ \
-    X(hoist_loop_loads, "hoist-loop-loads",                                    \
-      1) /* VIR: a load nothing in the loop writes moves in front of it */     \
-    X(hoist_loop_addresses, "hoist-loop-addresses",                            \
-      1) /* VIR: an invariant address addition of a loop is made before it */  \
-    X(sorted_tables, "sorted-tables",                                          \
-      2) /* VIR: a loop over a sorted constant table is a binary search */     \
-    X(strict_aliasing, "strict-aliasing",                                      \
+#define CC_OPTIMIZATIONS(X)                                                     \
+    X(rotate_loops, "rotate-loops",                                             \
+      1) /* the lowering puts a loop's test at its end */                       \
+    X(shrink_wrap, "shrink-wrap",                                               \
+      1) /* the prologue moves to the paths that need a frame */                \
+    X(vectorize, "vectorize",                                                   \
+      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                     \
+    X(unroll_loops, "unroll-loops",                                             \
+      2) /* VIR: small counted loops run several rounds at a time */            \
+    X(hoist_loop_constants, "hoist-loop-constants",                             \
+      1) /* a loop's constants are made once in front of it */                  \
+    X(address_clone, "address-clone",                                           \
+      1) /* x86-64: a constant offset several accesses use is added at each */  \
+    X(carry_flags, "carry-flags",                                               \
+      1) /* an unsigned carry or borrow test reads the addition's flags */      \
+    X(redundant_extensions, "redundant-extensions",                             \
+      1) /* VIR: an extension or mask of a value that already fits goes */      \
+    X(sink_increments, "sink-increments",                                       \
+      1) /* VIR: an addition of a constant moves behind its base's last use */  \
+    X(hoist_loop_loads, "hoist-loop-loads",                                     \
+      1) /* VIR: a load nothing in the loop writes moves in front of it */      \
+    X(hoist_loop_values, "hoist-loop-values",                                   \
+      1) /* VIR: what a loop computes from values it keeps is made before it */ \
+    X(hoist_loop_addresses, "hoist-loop-addresses",                             \
+      1) /* VIR: an invariant address addition of a loop is made before it */   \
+    X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
+      1) /* VIR: a pointer that was accessed is not null */                     \
+    X(sorted_tables, "sorted-tables", 2) /* VIR: a loop over a sorted constant table is a binary search */ \
+    X(strict_aliasing, "strict-aliasing",                                       \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */
 
@@ -629,7 +646,9 @@ struct
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
+    int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
+    int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */
     int std;          /* -std=: 89, 99, 11, 17, 23 (0: gnu17) */
@@ -641,9 +660,13 @@ struct
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     int x86_features_set; /* explicitly resolved by the driver; zero uses x86-64 */
+    int strict_align; /* -mstrict-align: no unaligned access is made of aligned ones */
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
     int no_red_zone; /* -mno-red-zone: an x86-64 leaf's locals stay above the stack pointer */
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
+    /* -frounding-math, -ftrapping-math: the rounding mode may be another one, or the
+       exceptions raised are looked at */
+    bool fp_environment;
     int no_math_errno;  /* -fno-math-errno: sqrt of a negative sets no errno */
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
@@ -664,6 +687,7 @@ struct
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
+    int minimum_size; /* -Oz: no instruction that only saves time */
     cc::Optimizations
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
     cc::VirAids vir_aid; /* -fvir-*: the developer's aids */
@@ -677,13 +701,14 @@ struct
     int eh; /* exceptions (C++ unless -fno-exceptions, C with -fexceptions; x86-64 ELF, cfi): cleanup
 				   variables run when an exception unwinds their scope (landing pads, .gcc_except_table);
 				   ast_builder_exceptions_ready makes the run-time symbols they need */
-    int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on: throw-expressions are lowered (doc/PLAN-msvc.md EW1); try-blocks and unwinding are not yet */
+    int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on (doc/PLAN-msvc.md, "Exceptions on the MSVC ABI") */
     int rtti; /* C++: -frtti (clang's default): the type_info objects of [abi:rtti] and the virtual tables' pointers to them */
     int no_exceptions; /* C++: -fno-exceptions */
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */
     const char *dbg_dir,
         *dbg_name; /* the compilation directory and the main file, as named */
-    int tlsmodel;  /* -ftls-model=: VCC_TLS_*, 0: the default */
+    const char *fail_walk; /* -fvcc-fail-walk=NAME (tests), or null */
+    int tlsmodel;          /* -ftls-model=: VCC_TLS_*, 0: the default */
     int pic; /* ELF: 0 none (-fno-pic), 1 PIE (-fpie, the hosted default), 2 PIC (-fpic) */
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
@@ -708,10 +733,17 @@ struct
 
 void builtin_disable(uint64_t *bits, const char *name);
 
-struct Context;
+struct Unit;
 
-/* parse and analyse the whole TU; returns the number of errors */
-int translation_unit_run(pp::Context *p, const cc::Options *o);
+/* generates code for an analysed TU; returns the number of errors (codegen_unit_emit) */
+using UnitEmit = int(cc::Unit *c, const cc::Options *o);
+
+/* parse and analyse the whole TU and, when o->emit is set and it has no error, call emit;
+   returns the number of errors */
+int translation_unit_run(pp::Context *p, const cc::Options *o,
+                         cc::UnitEmit *emit);
+/* the declaration cache's counters (all TUs of the process) */
+void declaration_cache_statistics_format(char *buf, size_t n);
 /* lazy bodies kept and parsed so far (all TUs of the process) */
 void lazy_body_statistics(char *buf, size_t n);
 /* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */

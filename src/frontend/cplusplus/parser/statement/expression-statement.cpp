@@ -21,6 +21,9 @@ NodeIndex Parser::expression_statement()
         if (failed())
             return 0;
     }
+    /* (Parser::statement reported that it is missing) */
+    if (without_semicolon == position && position > first)
+        return finish_node(SyntaxKind::ExpressionStatement, mark, first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the expression", "stmt.expr");
     return finish_node(SyntaxKind::ExpressionStatement, mark, first);

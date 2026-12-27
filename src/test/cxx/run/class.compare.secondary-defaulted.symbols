@@ -1,0 +1,16 @@
+_ZNK1AleERKS_ weak comdat
+_ZNK1AltERKS_ weak comdat
+_ZNK1AssERKS_ weak comdat
+_ZNSt15strong_ordering4lessE weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZNSt15strong_ordering7greaterE weak comdat
+_ZStgeSt15strong_orderingi weak comdat
+_ZStgtSt15strong_orderingi weak comdat
+_ZStleSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZStneSt15strong_orderingi weak comdat
+_Zge1AS_ weak comdat
+_ZgtRK1AS1_ weak comdat
+_Zlt1TS_ weak comdat
+_Zss1TS_ weak comdat
+main global

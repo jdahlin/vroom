@@ -1,11 +1,7 @@
 _GLOBAL__sub_I_basic.start.static_constexpr_before_dynamic.cpp local
 _ZGRN1WILi7EE5partsE_ weak comdat
-_ZGVN1WILi7EE5partsE weak
 _ZL2w1 local
 _ZL5descs local
-_ZN1WILi7EE5partsE weak comdat
 _ZN4DescC2ESt16initializer_listI4PartE weak comdat
 __cxx_global_var_init local
-__cxx_global_var_init.1 local
-__cxx_global_var_init.2 local
 main global

@@ -1,6 +1,5 @@
 /*
- * The thread pool and the CPU budget behind task.h; the design and its
- * reasons are doc/quality/WORK-scheduler.md.
+ * The thread pool and the CPU budget behind task.h.
  *
  * One mutex guards everything that decides who runs: the open loops that
  * still want helpers, the job queue, the idle stack, the running count.  It
@@ -47,10 +46,13 @@ struct TaskLoop {
        VTASK_CLAIM_NS of them (one atomic add per item was 42% of linking
        V8's mksnapshot, its threads contending for the index) */
     size_t chunk;
-    int want;                  /* helpers still wanted (under mu) */
-    int active;                /* helpers assigned and not done (under mu) */
-    port::Cond done;           /* active reached 0 */
-    port::TaskLoop *next_open; /* in open_loops while want > 0 */
+    int want;                 /* helpers still wanted (under mu) */
+    int active;               /* helpers assigned and not done (under mu) */
+    port::Cond done;          /* active reached 0 */
+    common::JobContext job;   /* the caller's, exit null outside a job */
+    std::atomic<bool> failed; /* an item left through the job's exit */
+    std::atomic<bool> internal_error; /* ... in a VBUG */
+    port::TaskLoop *next_open;        /* in open_loops while want > 0 */
 };
 
 struct TaskThread {
@@ -233,8 +235,9 @@ static void dispatch_locked()
     }
 }
 
-static void loop_run(port::TaskLoop *l)
+static void loop_items_run(void *arg)
 {
+    auto *l = static_cast<port::TaskLoop *>(arg);
     size_t i = 0;
 
     while ((i = std::atomic_fetch_add_explicit(
@@ -245,6 +248,30 @@ static void loop_run(port::TaskLoop *l)
         for (; i < end; i++)
             l->fn(l->arg, i);
     }
+}
+
+/* the items as a part of the caller's job: a failure ends the loop, not the
+   thread, and task_parallel_for fails when every thread is out of it */
+static void loop_run(port::TaskLoop *l)
+{
+    if (!l->job.exit) {
+        loop_items_run(l);
+        return;
+    }
+    const common::JobContext own = common::job_context_get();
+    const int depth = blocking_depth;
+
+    common::job_context_set(l->job);
+    if (!common::job_try(loop_items_run, l)) {
+        while (blocking_depth > depth)
+            port::task_blocking_end();
+        if (common::job_internal_error)
+            std::atomic_store(&l->internal_error, true);
+        common::job_internal_error = false;
+        std::atomic_store(&l->failed, true);
+        std::atomic_store(&l->next, l->n);
+    }
+    common::job_context_set(own);
 }
 
 static void *thread_main(void *arg)
@@ -365,6 +392,10 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     std::atomic_store_explicit(&l.next, i, std::memory_order_relaxed);
     l.want = helpers;
     l.active = 0;
+    l.job = common::job_context_get();
+    std::atomic_store_explicit(&l.failed, false, std::memory_order_relaxed);
+    std::atomic_store_explicit(&l.internal_error, false,
+                               std::memory_order_relaxed);
     port::cond_init(&l.done);
     port::mutex_lock(&mu);
     outside = !counted;
@@ -397,6 +428,10 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     }
     port::mutex_unlock(&mu);
     port::cond_destroy(&l.done);
+    if (std::atomic_load(&l.failed)) {
+        common::job_internal_error = std::atomic_load(&l.internal_error);
+        common::job_leave();
+    }
 }
 
 /* ---------------- jobs ---------------- */

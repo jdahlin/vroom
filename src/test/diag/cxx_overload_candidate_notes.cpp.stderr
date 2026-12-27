@@ -1,0 +1,10 @@
+cxx_overload_candidate_notes.cpp:7:24: error: no matching member function for call to 'f' [over.match.viable]
+    5 |     void f(int);
+      |          - candidate function not viable: no known conversion from 'A' to 'int' for 1st argument
+    6 |     void f(int, int);
+      |          - candidate function not viable: requires 2 arguments, but 1 was provided
+    7 |     void call() { A a; f(a); }
+      |                        ^
+cxx_overload_candidate_notes.cpp:5:10: note: candidate function not viable: no known conversion from 'A' to 'int' for 1st argument
+cxx_overload_candidate_notes.cpp:6:10: note: candidate function not viable: requires 2 arguments, but 1 was provided
+1 error generated.

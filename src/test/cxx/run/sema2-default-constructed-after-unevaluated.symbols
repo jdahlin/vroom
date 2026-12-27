@@ -1,0 +1,4 @@
+_ZN5Table4makeEv weak comdat
+_ZN5Table5EntryC2Ev weak comdat
+_ZN7PointerC2IiEEv weak comdat
+main global

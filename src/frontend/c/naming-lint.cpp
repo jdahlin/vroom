@@ -126,15 +126,15 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {
-            pp::DiagSpan r = {.b = at, .e = pp::token_end_find(c->p, at)};
-            pp::DiagInfo d = {.what = "warning",
-                              .loc = at,
-                              .r = &r,
-                              .nr = 1,
-                              .fx = nullptr,
-                              .nfx = 0,
-                              .ms = name,
-                              .mlen = nlen};
+            diag::Span r = {.b = at, .e = pp::token_end_find(c->p, at)};
+            diag::Info d = {.what = "warning",
+                            .loc = at,
+                            .r = &r,
+                            .nr = 1,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = name,
+                            .mlen = nlen};
             char want[64] = "";
 
             for (int k = 0; k < 3 && m->prefix[k]; k++)
@@ -142,13 +142,13 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
                          "%s%s", k ? "' or '" : "",
                          m->prefix[k][1] ? m->prefix[k] : "v<facility>_");
             if (fn)
-                pp::diag_warning_report(
-                    c->p, "vcc-lint-naming", true, g, &d,
+                diag::warning_report(
+                    pp::diagnostics(c->p), "vcc-lint-naming", true, g, &d,
                     "function '%.*s' should be named '%s...' (module src/%s)",
                     static_cast<int>(nlen), name, want, m->dir);
             else
-                pp::diag_warning_report(
-                    c->p, "vcc-lint-naming", true, g, &d,
+                diag::warning_report(
+                    pp::diagnostics(c->p), "vcc-lint-naming", true, g, &d,
                     "global variable '%.*s' should be named "
                     "'%s...' (module src/%s)",
                     static_cast<int>(nlen), name, want, m->dir);

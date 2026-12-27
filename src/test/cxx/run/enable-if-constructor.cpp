@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (Microsoft's names have no condition: overloads that differ in one alone are refused) */
 // [class.mem], clang's enable_if: a constructor with a condition on its
 // parameter overloads one of the same type without it (abseil's SpinLock)
 extern "C" int printf(const char *, ...);

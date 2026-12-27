@@ -1,0 +1,12 @@
+_Z11constrainedI4KeptEiT_IiE weak comdat
+_Z12with_defaultIcEiiT_7Options weak comdat
+_Z12with_defaultIiEiiT_7Options weak comdat
+_Z3anyIiEiT_ global
+_Z4area7OptionsiRKS_ global
+_Z5plainITtTyE4KeptiEiT_IT0_E weak comdat
+_Z6lookedIcEi6HandleT_ weak comdat
+_Z7tighterITtTk4TinyE4KeptEiT_IcE weak comdat
+_Z9only_longl global
+_ZN3BoxIiE3putEi weak comdat
+_ZN6Handle2ofEc weak comdat
+main global

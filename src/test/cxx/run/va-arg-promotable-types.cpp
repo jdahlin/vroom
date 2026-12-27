@@ -2,8 +2,8 @@
 // change is undefined (clang warns and traps); vcc reads the promoted
 // type, as the caller passed it.  Only the read itself is checked here,
 // on vcc's side: clang's trap makes the program fail.
-/* cxx-run-flags: -w */
-/* cxx-run-vflags: -DVCC_SIDE */
+//% flags -w
+//% flags -DVCC_SIDE
 typedef __builtin_va_list va_list;
 enum Small : char { Five = 5 };
 static int sum(int n, ...) {

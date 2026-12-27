@@ -1,25 +1,15 @@
-; PASSES: canon,overwritten-stores
-; CHANGES: no
-; a 16-byte vector store followed by an 8-byte store to the same address: the scalar overwrites
-; half of it, so the vector store stays (both have width flag 3: one lane's, not the whole size)
+; FORMAT: diff
+-; PASSES: canon,overwritten-stores
+-; CHANGES: no
+-; a 16-byte vector store followed by an 8-byte store to the same address: the scalar overwrites
+-; half of it, so the vector store stays (both have width flag 3: one lane's, not the whole size)
 vir 1
 target arm64-linux
-sig %s = (int, int) -> none
-func @f %s {
-b0:
-  v0:ptr = param 0.0
-  v1:i64 = param 1.0
-  v2:i64x2 = vsplat v1
-  store.8 v0, v2
-  store.8 v0, v1
-  ret
-}
-; ---
-vir 1
-target arm64-linux
-sig %s0 = (int, int) -> none
-
-func @f %s0 {
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
 b0:
   v0:ptr = param 0.0
   v1:i64 = param 1.0

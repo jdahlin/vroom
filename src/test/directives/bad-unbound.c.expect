@@ -1,0 +1,1 @@
+error: bad-unbound.c:3: unbound parameter in '-DT=${tpye}'

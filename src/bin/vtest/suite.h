@@ -1,8 +1,8 @@
 /*
- * vtest suite: collection apart from execution (doc/PLAN-tests.md).
+ * vtest suite: collection apart from execution.
  *
- *   vtest collect SUITE [options]   the cases this host can run, one per line (--why: the dropped ones)
- *   vtest suite SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),
+ *   vtest SUITE --collect-only [options]   the cases this host can run, one per line (--why: the dropped ones)
+ *   vtest SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),
  *                                   judge against the expectation files, report, exit 1 on a failure
  *
  * A suite names where its tests are and how each is built; the host probe
@@ -12,44 +12,63 @@
 #ifndef VCC_BIN_VTEST_SUITE_H
 #define VCC_BIN_VTEST_SUITE_H
 
+#include "common/cmdlib.h"
 #include <array>
 #include <stddef.h>
 #include "common/attributes.h"
+#include "common/buffer.h"
+#include "common/vector.h"
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 namespace vtest_suite
 {
 
-/* an array that grows by doubling */
-template <class T> struct Array {
-    T *v = nullptr;
-    int n = 0, cap = 0;
-    T &add()
-    {
-        if (n == cap) {
-            cap *= 2;
-            if (cap == 0)
-                cap = 16;
-            v = static_cast<T *>(realloc(static_cast<void *>(v),
-                                         static_cast<size_t>(cap) * sizeof(T)));
-            if (!v)
-                abort();
-        }
-        T *item = &v[n++];
-        *item = T{};
-        return *item;
-    }
-    T &operator[](int i)
-    {
-        return v[i];
-    }
-    const T &operator[](int i) const
-    {
-        return v[i];
-    }
+/* the options of a suite process, `vtest --help`'s list: one table (cli.cpp) for parsing, operands and the help */
+enum class Opt {
+    ProgressFile = 1,
+    Jobs,
+    Node,
+    Markers,
+    Keyword,
+    Level,
+    Vflags,
+    CaseTimeout,
+    Timeout,
+    OutDir,
+    Record,
+    Junit,
+    CpuMask,
+    CpuClaim,
+    Break,
+    Pie,
+    Pic,
+    Why,
+    Bless,
+    MsvcRoot,
+    Keep,
+    Full,
+    Isolate,
+    Progress,
+    Verbose,
+    Compiler,
+    Program,
+    Set,
+    Coverage,
+    Replay,
+    Order,
+    Quiet,
+    StopFirst,
+    Report,
+    NoCapture,
+    Durations,
+    MaxFail,
+    Failed,
+    Inventory
 };
+const common::CmdlibOption *option_table();
 
 /* what the host can run: answered once, at collection */
 struct Host {
@@ -87,6 +106,8 @@ char *tool_path(
         name); /* LLVM's tool NAME (newest /usr/lib/llvm-N/bin, else PATH) or null */
 char *
 command_output(const char *command); /* standard output of a shell command */
+/* what is left of a stream, a NUL after it, its size in *length (may be null) */
+char *stream_text(FILE *f, size_t *length = nullptr);
 void host_probe(Host *h, const char *argv0, const char *msvc_root);
 extern const char *
     expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
@@ -150,8 +171,9 @@ constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
 /* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
 struct Probe {
     Compile compile;
-    Compile alternative;       /* check_same_as_alternative */
-    Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
+    Compile alternative; /* check_same_as_alternative */
+    common::vector<char *>
+        environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
     bool skip_if_fails =
         false; /* the case is dropped (not a failure) when this compile fails: the file does not build with this suite's flags */
@@ -182,21 +204,26 @@ struct Probe {
 };
 
 struct Case {
-    Array<Probe> probes;  /* snapshot suites: these instead of sources */
+    common::vector<Probe>
+        probes;           /* snapshot suites: these instead of sources */
     char *id = nullptr;   /* names the files in the output directory: no '/' */
     char *name = nullptr; /* what a person calls it: suite/NAME */
     char *cwd = nullptr;
     char *path = nullptr;        /* the main source */
     char *expect_path = nullptr; /* where its expectation is (or would be) */
-    Array<Compile> sources;
+    common::vector<Compile> sources;
     char *symbols_path =
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
-    char *xfail = nullptr;        /* a known failure: the TODO.md item */
+    char *xfail = nullptr; /* a known failure: the TODO.md item */
+    char *xfail_stage =
+        nullptr; /* `xfail@STAGE` in the skip table: only a failure at that stage is expected (null: any but a signal, a timeout and a lost run) */
     int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
     enum class Build { Run, LinkOnly, CompileOnly } build = Build::Run;
-    bool output_free = false;   /* only the exit status is checked */
-    char *stdin_text = nullptr; /* what the program reads on standard input */
-    Array<char *> args;         /* its arguments after argv[0] */
+    bool output_free = false; /* only the exit status is checked */
+    bool needs_process =
+        false; /* `vcc-require: program=process`: linked for the system's loader, run in a process of its own */
+    char *stdin_text = nullptr;  /* what the program reads on standard input */
+    common::vector<char *> args; /* its arguments after argv[0] */
     Expectation expect;
 };
 
@@ -229,24 +256,43 @@ struct Options {
     const char *pic =
         "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
-    Array<char *> vflags;      /* more flags for vcc alone */
-    Array<char *> filters;     /* substring of a case's name; none: all */
+    common::vector<char *> vflags; /* more flags for vcc alone */
+    common::vector<char *>
+        nodes; /* --node ID: exact ids (pytest's path::id); none: all */
+    char *markers = nullptr;        /* the one -m expression; null: all */
+    common::vector<char *> filters; /* the one -k expression; none: all */
     int jobs = 0;
     int timeout_milliseconds = 20000;
+    int case_deadline_milliseconds =
+        -1; /* --case-timeout overrides the test marker, 0 disables */
     bool why = false, list = false, bless = false, keep = false, quiet = false;
+    const char *inventory =
+        nullptr; /* --inventory DIR: sema2's refusals (sema2-inventory.h) */
     const char *junit = nullptr;
+    const char *record =
+        nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */
     /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
     const char *msvc_root = nullptr;
+    const char *report = nullptr; /* -r LETTERS: the short summary */
+    int durations =
+        -1; /* --durations N: the N slowest cases (0: all); -1: none */
+    int max_failures =
+        0; /* --maxfail N (-x is 1): stop judging after N failures */
     bool first =
         false; /* -x: report the first failure only (and stop judging after it where cases are judged one by one) */
     bool failed_only =
         false; /* --failed: only the cases that failed in the last run of this suite and level */
-    Array<char *> failed_names;        /* those cases, read from failed_file */
+    common::vector<char *>
+        failed_names;                  /* those cases, read from failed_file */
     const char *failed_file = nullptr; /* build/vtest-failed/SUITE-LEVEL.txt */
     const char *build_directory =
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
     bool full =
         false; /* --full: every source of a suite that runs a coverage-minimal corpus */
+    const char *compiler =
+        "auto"; /* --compiler auto|inprocess|process: compile in a reusable worker, or give every case a fresh process (a build process each; a check case judged in a forked worker of its own) */
+    const char *program =
+        "auto"; /* --program auto|inprocess|process: where a built program runs (a reusable shard of this tool's loader, or a fresh OS process); a forced inprocess never falls back */
     bool isolate =
         false; /* --isolate: each case in a process of its own, where a suite can run them in this one */
     const char *cpu_mask =
@@ -263,14 +309,20 @@ struct Options {
         nullptr; /* --replay FILE: run only the cases in FILE, in that exact order */
 };
 
+class Collector;
 struct Collected {
-    Array<Case> cases;
-    Array<Dropped> dropped;
+    common::vector<Case> cases;
+    common::vector<Dropped> dropped;
+    /* the same declarations as tests of a Collector (collector.h): case_add and case_drop make them, so that a duplicate
+       name is a collection error where it is declared and `--collect-only` lists what the run would */
+    Collector *tests = nullptr;
 };
 
 /* a suite: where its tests are, how each is built */
 struct Suite {
     const char *name = nullptr;
+    /* the directories its tests are in and the implementation they cover, separated by spaces: `vtest PATH` selects it */
+    const char *covers = "";
     const char *about = nullptr;
     void (*collect)(const Host &, const Options &, Collected *) = nullptr;
     bool snapshot =
@@ -280,6 +332,10 @@ struct Suite {
     bool link_atomic = false; /* also links libatomic (wide atomics call it) */
     /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
     int (*run)(const Host &, const Options &) = nullptr;
+    bool probe =
+        false; /* a child of another suite's test (s1-acceptance): `vtest` leaves it out */
+    /* why every case fails on macOS (a TODO.md item), where the suite compares against Linux's output */
+    const char *darwin_gap = nullptr;
     Suite *next = nullptr;
 };
 
@@ -313,24 +369,42 @@ char *file_text(
 void case_drop(Collected *c, const char *name, const char *why);
 /* whether -k and --failed select a case */
 bool case_selected(const Options &o, const char *name);
+/* -k EXPRESSION (pytest's: and, or, not, parentheses, case-insensitive substrings of the id) */
+const char *select_error(const char *expression);
+/* -m EXPRESSION: the same grammar over markers, a word being a marker (a `//% tags` word) of the case, exactly */
+const char *marker_error(const char *expression);
+void case_tag_add(
+    const char *test,
+    const char *tag); /* the cases of TEST (and TEST[rows]) carry TAG */
+bool select_matches(const char *expression, const char *name);
 /* remember the failures of this run for --failed: SELECTED are the cases this run covered, FAILED those that failed;
    the failures of cases it did not cover stay */
-void failures_record(const Options &o, const Array<char *> &selected,
-                     const Array<char *> &failed);
+/* the verdict of one case: "pass", "fail", "xfail" or "xpass".  A case with no result (its shard ended early:
+   `infrastructure`) is a failure whatever its expectation says: a declared failure cannot cover a lost run. */
+const char *outcome_kind(bool passed, bool xfail, bool infrastructure);
+/* does a marker declared for DECLARED (null: any stage) cover a failure at STAGE?  A crash, a timeout or a lost run
+   is covered only by a marker that names that stage. */
+bool xfail_covers(const char *declared, const char *stage);
+/* the stage an xfail directive names after its item, `ITEM, signal: signal 4`,
+   where that is one an xfail without a stage does not cover; else null */
+const char *xfail_stage_named(const char *bug);
+
+void failures_record(const Options &o, const common::vector<char *> &selected,
+                     const common::vector<char *> &failed);
 Case &case_add(Collected *c, const char *suite, const char *name,
                const char *path, const Options &o, bool plain_ok = false,
                bool read_expect = true);
 void compile_add(Case *c, const char *const *argv, int argc);
 
 /* run a snapshot suite's probes in this process on the pool and judge them */
-int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
-                 int dropped, double started);
+int snapshot_run(const Suite &suite, const Options &o,
+                 common::vector<Case> &cases, int dropped, double started);
 Probe &probe_add(Case *c, const char *const *argv, int argc,
                  const char *expect_path);
 
 int suite_main(int argc, char **argv);
 int all_main(int argc, char **argv);
-/* vtest snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
+/* vtest --snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
 int eh_lsda_snapshot(const char *root);
 
 } // namespace vtest_suite

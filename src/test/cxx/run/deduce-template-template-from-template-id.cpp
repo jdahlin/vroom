@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.deduct.type]/8: TT is deduced from a parameter TT<int>, whose
    arguments name no template-parameter: in a call, in constructor
    templates, in a member template of a class template and in a

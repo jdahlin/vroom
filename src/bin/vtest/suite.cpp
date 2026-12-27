@@ -7,6 +7,9 @@
  * the expectation files).  No other compiler is run.
  */
 #include "collect.h"
+#include "option.h"
+#include "run-record.h"
+#include "collector.h"
 #include "port/clock.h"
 #include "port/task.h"
 #include <algorithm>
@@ -20,6 +23,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/utsname.h>
+#include <unistd.h>
+#endif
 
 namespace vtest_suite
 {
@@ -37,8 +44,78 @@ Suite *suite_first()
     return suite_head;
 }
 
+const char *outcome_kind(bool passed, bool xfail, bool infrastructure)
+{
+    if (infrastructure)
+        return "fail";
+    if (passed && xfail)
+        return "xpass";
+    if (passed)
+        return "pass";
+    if (xfail)
+        return "xfail";
+    return "fail";
+}
+
+bool xfail_covers(const char *declared, const char *stage)
+{
+    if (!declared)
+        return strcmp(stage, "lost") != 0 && strcmp(stage, "signal") != 0 &&
+               strcmp(stage, "timeout") != 0;
+    return !strcmp(declared, stage);
+}
+
+const char *xfail_stage_named(const char *bug)
+{
+    if (strstr(bug, ", signal: "))
+        return "signal";
+    if (strstr(bug, ", timeout: "))
+        return "timeout";
+    return nullptr;
+}
+
 namespace
 {
+
+/* the archive's name of a verdict kind; a failure's stage says CRASH, TIMEOUT or ERROR (no result at all) */
+const char *outcome_label(const char *kind, const char *stage)
+{
+    if (!strcmp(kind, "fail")) {
+        if (!strcmp(stage, "signal"))
+            return "CRASH";
+        if (!strcmp(stage, "timeout"))
+            return "TIMEOUT";
+        if (!strcmp(stage, "lost"))
+            return "ERROR";
+        if (!strcmp(stage, "unsupported"))
+            return "UNSUPPORTED";
+    }
+    if (!strcmp(kind, "pass"))
+        return "PASS";
+    if (!strcmp(kind, "xfail"))
+        return "XFAIL";
+    if (!strcmp(kind, "xpass"))
+        return "XPASS";
+    return "FAIL";
+}
+
+/* a passing case has no failing stage */
+const char *stage_of(const char *kind, const char *stage)
+{
+    if (!strcmp(kind, "pass"))
+        return nullptr;
+    return stage;
+}
+
+/* the machine state of a faulted run (ID.fault, written by the in-process loader), or nothing */
+const char *fault_evidence_of(const char *out_dir, const char *id)
+{
+    size_t length = 0;
+    char *text = file_text(text_format("%s/%s.fault", out_dir, id), &length);
+    if (!text || !length)
+        return nullptr;
+    return text;
+}
 
 struct Outcome {
     const char *kind; /* pass, fail, xfail, xpass */
@@ -91,29 +168,101 @@ int wait_for(port::ChildProcess child)
 }
 
 /* vtest run -d DIR --timeout MS --shard K/N [--wine PROG] [--resume] [--isolate] */
+/* the build stage: one `vtest build` process for every case (the compiler's driver library and its pool reused), or with
+   --compiler process one process per case, o.jobs of them at a time, each with a manifest of its own and its own
+   results file, merged into build.tsv in the manifest's order */
+int build_stage(const Options &o, common::vector<char *> &build_args,
+                const char *manifest, int case_count, const char *out_dir)
+{
+    if (strcmp(o.compiler, "process"))
+        return wait_for(spawn(build_args.data()));
+    size_t length = 0;
+    char *text = file_text(manifest, &length);
+    if (!text)
+        return 2;
+    common::vector<char *> lines;
+    for (char *line = text; *line;) {
+        char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        *end = 0;
+        lines.push_back(line);
+        line = end + 1;
+    }
+    int rc = 0;
+    int width = std::max(1, o.jobs);
+    for (int first = 0; first < std::ssize(lines); first += width) {
+        common::vector<port::ChildProcess> children;
+        for (int i = first; i < std::ssize(lines) && i < first + width; i++) {
+            char *own = text_format("%s/manifest-%d", out_dir, i);
+            if (FILE *f = fopen(own, "w")) {
+                fprintf(f, "%s\n", lines[i]);
+                fclose(f);
+            }
+            common::vector<char *> args;
+            for (int k = 0; k < std::ssize(build_args) && build_args[k]; k++) {
+                if (k == 3)
+                    args.push_back(own);
+                else if (k == 7)
+                    args.push_back(text_dup(
+                        "1")); /* (the -j value: this process compiles one case) */
+                else
+                    args.push_back(build_args[k]);
+            }
+            args.push_back(text_dup("--results"));
+            args.push_back(text_format("build-%d.tsv", i));
+            args.push_back(nullptr);
+            children.push_back(spawn(args.data()));
+        }
+        for (int k = 0; k < std::ssize(children); k++)
+            rc |= wait_for(children[k]);
+    }
+    /* build.tsv: the children's lines in the manifest's order */
+    char *merged = text_format("%s/build.tsv", out_dir);
+    FILE *out = fopen(merged, "w");
+    if (!out)
+        rc |= 1;
+    for (int i = 0; i < std::ssize(lines) && out; i++) {
+        size_t n = 0;
+        char *part = file_text(text_format("%s/build-%d.tsv", out_dir, i), &n);
+        if (part) {
+            if (fwrite(part, 1, n, out) != n)
+                rc |= 1;
+        } else
+            rc |= 2;
+    }
+    if (out && fclose(out) != 0)
+        rc |= 1;
+    (void)case_count;
+    return rc;
+}
+
 port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
                                int shards, bool resume, bool isolate,
-                               const char *wine)
+                               const char *wine, const char *program)
 {
-    Array<char *> args;
-    args.add() = text_dup("vtest");
-    args.add() = text_dup("run");
-    args.add() = text_dup("-d");
-    args.add() = text_dup(out_dir);
-    args.add() = text_dup("--timeout");
-    args.add() = text_dup(timeout);
-    args.add() = text_dup("--shard");
-    args.add() = text_format("%d/%d", k, shards);
+    common::vector<char *> args;
+    args.push_back(text_dup("vtest"));
+    args.push_back(text_dup("--internal"));
+    args.push_back(text_dup("run"));
+    args.push_back(text_dup("-d"));
+    args.push_back(text_dup(out_dir));
+    args.push_back(text_dup("--timeout"));
+    args.push_back(text_dup(timeout));
+    args.push_back(text_dup("--shard"));
+    args.push_back(text_format("%d/%d", k, shards));
     if (wine) {
-        args.add() = text_dup("--wine");
-        args.add() = text_dup(wine);
+        args.push_back(text_dup("--wine"));
+        args.push_back(text_dup(wine));
     }
     if (resume)
-        args.add() = text_dup("--resume");
+        args.push_back(text_dup("--resume"));
     if (isolate)
-        args.add() = text_dup("--isolate");
-    args.add() = nullptr;
-    return spawn(args.v);
+        args.push_back(text_dup("--isolate"));
+    args.push_back(text_dup("--program"));
+    args.push_back(text_dup(program));
+    args.push_back(nullptr);
+    return spawn(args.data());
 }
 
 char *first_line_of_errors(const char *path)
@@ -185,7 +334,7 @@ struct Row {
 };
 
 /* ID STATUS CODE MS lines of a results file, added to rows (a later file wins) */
-void rows_read(const char *path, Array<Row> *rows)
+void rows_read(const char *path, common::vector<Row> *rows)
 {
     size_t n = 0;
     char *text = file_text(path, &n);
@@ -206,7 +355,7 @@ void rows_read(const char *path, Array<Row> *rows)
             if (line)
                 r.milliseconds = atof(line);
         }
-        rows->add() = r;
+        rows->push_back(r);
         line = end + 1;
     }
 }
@@ -216,8 +365,9 @@ bool matches_filter(const Options &o, const char *name)
     return case_selected(o, name);
 }
 
-void junit_write(const Options &o, const char *suite, Array<Case> &cases,
-                 Array<Outcome> &out, double seconds)
+void junit_write(const Options &o, const char *suite,
+                 common::vector<Case> &cases, common::vector<Outcome> &out,
+                 double seconds)
 {
     FILE *f = fopen(o.junit, "w");
     if (!f) {
@@ -225,14 +375,14 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
         return;
     }
     int failures = 0;
-    for (int i = 0; i < out.n; i++)
+    for (int i = 0; i < std::ssize(out); i++)
         failures +=
             !strcmp(out[i].kind, "fail") || !strcmp(out[i].kind, "xpass");
     fprintf(f, R"(<?xml version="1.0"?>
 <testsuite name="%s" tests="%d" failures="%d" time="%.3f">
 )",
-            suite, cases.n, failures, seconds);
-    for (int i = 0; i < cases.n; i++) {
+            suite, static_cast<int>(cases.size()), failures, seconds);
+    for (int i = 0; i < std::ssize(cases); i++) {
         fprintf(f, R"(<testcase name="%s" time="%.3f")", cases[i].name,
                 out[i].milliseconds / 1000);
         if (!strcmp(out[i].kind, "pass"))
@@ -269,22 +419,8 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 
 void usage()
 {
-    fprintf(
-        stderr,
-        "usage: vtest all [-j N] [-O L] [--vflags F]   every suite this host "
-        "can run\n       vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
-        "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
-        "[--timeout MS] [-d OUTDIR]\n"
-        "                         [--junit FILE] [--bless] [--keep] [--full] "
-        "[--isolate] [--coverage FILE] [-q] "
-        "[--pie|--pic]\n"
-        "                         [--msvc-root DIR]  the Windows target, run "
-        "by Wine\n"
-        "                         [-x] [--failed]    -x: report the first "
-        "failure only;\n"
-        "                         --failed: only the cases that failed "
-        "last time\n"
-        "suites:");
+    fprintf(stderr,
+            "usage: vtest [OPTIONS] [SUITE[::ID]...]  (vtest --help)\nsuites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
     fprintf(stderr, "\n");
@@ -292,7 +428,7 @@ void usage()
 
 } // namespace
 
-/* `vtest all [-j N] [OPTIONS]`: every suite this host can run, as `vtest suite NAME -j 1 OPTIONS` children, N of
+/* `vtest all [-j N] [OPTIONS]`: every suite this host can run, as `vtest NAME -j 1 OPTIONS` children, N of
    them at a time (the slowest of the last run first, so that they overlap with the rest), each suite's log in
    build/vtest-all/NAME.txt and its time in NAME.time.  What a suite says it needs (another host, a corpus
    fetch-testsuites.sh brings) is skipped, not failed.  The exit status is 1 when a suite failed. */
@@ -306,62 +442,102 @@ struct AllSuite {
     port::ChildProcess child;
     bool running; /* (the suite process started) */
     double started;
+    char *dots_file;
+    long dots_read; /* how much of its progress file the parent has printed */
 };
 
 } // namespace
 
-/* the known gaps of the arm64-apple-macos target (TODO.md T-darwin-vtest): a failure there counts as xfail, a pass is an
-   error, so the fix removes the row; whole suites that compare against Linux or clang output are in darwin_suite_gaps */
-struct DarwinGap {
-    const char *name;
-    const char *why;
+namespace
+{
+
+/* the number before WORD (" passed", " failed", ...) in the last line of TEXT that has " passed,"; 0 when there is none */
+int count_in_summary(const char *text, const char *word)
+{
+    const char *line = nullptr;
+    for (const char *p = text; (p = strstr(p, " passed,")); p++)
+        line = p;
+    if (!line)
+        return 0;
+    const char *start = line;
+    while (start > text && start[-1] != '\n')
+        start--;
+    std::array<char, 64> key = {};
+    snprintf(key.data(), key.size(), " %s", word);
+    const char *at = strstr(start, key.data());
+    const char *end = strchr(start, '\n');
+    if (!at || (end && at > end))
+        return 0;
+    const char *digits = at;
+    while (digits > start && digits[-1] >= '0' && digits[-1] <= '9')
+        digits--;
+    return atoi(digits);
+}
+
+void rule(const char *title, char fill)
+{
+    int width = 80;
+    int length = static_cast<int>(strlen(title));
+    int left = (width - length - 2) / 2;
+    for (int i = 0; i < left; i++)
+        putchar(fill);
+    printf(" %s ", title);
+    for (int i = left + length + 2; i < width; i++)
+        putchar(fill);
+    putchar('\n');
+}
+
+} // namespace
+
+/* one progress character per test, filled across the whole terminal width, the count of tests so far at the end of each
+   row (the reserved columns are the room for " [123456]") */
+namespace
+{
+
+struct DotPrinter {
+    int width = 80;
+    int column = 0;
+    int total = 0;
+    long expected =
+        0; /* the tests of the last run (0: unknown, the running count is shown instead) */
 };
-constexpr std::array darwin_gaps = std::to_array<DarwinGap>({
-    {.name = "cxx-run/array-cookies-sized", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/asm-labels", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/bit.cast-constant-class-array-wide",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/expr.new-array-value-initialized",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/ext-clang-builtin-thread-pointer",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/ext.gnu-inline-overloadable-address",
-     .why = "T-darwin-vtest"},
-    {.name = "cxx-run/file-scope-asm", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/gnu-complex-types", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/gnu-constructor-destructor", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/member-function-section", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/new-delete-arrays", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/old-literals-auto-arrays", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/packed-bases", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/packed-non-pod-layout", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/sizeof-contexts", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/sizeof-types", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vector-comparison-char-lanes", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vir-direct-builtin-leftovers", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vir-direct-fallbacks-types", .why = "T-darwin-vtest"},
-    {.name = "cxx-run/vir-direct-wide-arithmetic", .why = "T-darwin-vtest"},
-    {.name = "gcc/pr92904", .why = "T-darwin-vtest: signal 11"},
-    {.name = "tcc/108_constructor",
-     .why = "T-darwin-vtest: constructor order output"},
-    {.name = "tcc/73_arm64", .why = "T-darwin-vtest: signal 11"},
-    {.name = "tcc/85_asm-outside-function",
-     .why = "T-darwin-vtest: asm labels do not link"},
-    {.name = "inline/gcc/gcc.dg-ipa-ipa-pta-19",
-     .why = "T-darwin-vtest: signal 6"},
-    {.name = "abi/bitfield_layout",
-     .why =
-         "T-darwin-vtest: bit-field layout differs from the Linux expectation"},
-});
-constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
-    {.name = "eh-lsda",
-     .why = "T-darwin-vtest: compares ELF .gcc_except_table"},
-    {.name = "cxx-debug-lines",
-     .why = "T-darwin-vtest: line rows of the Mach-O object"},
-    {.name = "cxx-depfile",
-     .why =
-         "T-darwin-vtest: the depfile text differs from clang's on this host"},
-});
+
+/* " [ 70%]" at the end of a row of dots: the share of the last run's tests done; the count while none is known */
+char *row_end(const DotPrinter &p)
+{
+    if (p.expected > 0)
+        return text_format(" [%3d%%]", static_cast<int>(std::min<long>(
+                                           100, p.total * 100L / p.expected)));
+    return text_format(" [%6d]", p.total);
+}
+
+void dot_print(DotPrinter *p, char symbol)
+{
+    fputc(symbol, stderr);
+    p->column++;
+    p->total++;
+    if (p->column >= p->width - 9) {
+        fprintf(stderr, "%s\n", row_end(*p));
+        p->column = 0;
+    }
+}
+
+/* the characters the suite has written since the last call */
+void dots_drain(AllSuite *a, DotPrinter *p)
+{
+    FILE *f = fopen(a->dots_file, "rb");
+    if (!f)
+        return;
+    fseek(f, a->dots_read, SEEK_SET);
+    for (int c = 0; (c = fgetc(f)) != EOF;) {
+        dot_print(p, static_cast<char>(c));
+        a->dots_read++;
+    }
+    fclose(f);
+    fflush(stderr);
+}
+
+} // namespace
 
 int all_main(int argc, char **argv)
 {
@@ -373,9 +549,14 @@ int all_main(int argc, char **argv)
     int slots =
         port::task_jobs_from_environment(port::task_cpus_probe().granted);
     Options::Order order = Options::Order::Lpt;
-    Array<char *> passed_on;
+    common::vector<char *> passed_on;
+    const char *record_root = nullptr;
+    common::vector<char *>
+        only_names; /* the suites named on the command line (none: every suite) */
     for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "-j") && i + 1 < argc)
+        if (!strcmp(argv[i], "--only") && i + 1 < argc)
+            only_names.push_back(argv[++i]);
+        else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             slots = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--order") && i + 1 < argc) {
             const char *ord = argv[++i];
@@ -384,79 +565,205 @@ int all_main(int argc, char **argv)
             else if (!strcmp(ord, "lpt"))
                 order = Options::Order::Lpt;
             else {
-                passed_on.add() = argv[i - 1];
-                passed_on.add() = argv[i];
+                passed_on.push_back(argv[i - 1]);
+                passed_on.push_back(argv[i]);
             }
+        } else if (!strcmp(argv[i], "--record") && i + 1 < argc) {
+            record_root = argv
+                [++i]; /* (each suite's child gets a directory of its own below it) */
         } else if (!strcmp(argv[i], "-d")) {
             /* (every suite would reset the same directory) */
             fprintf(stderr, "vtest all: -d is for one suite\n");
             return 2;
         } else
-            passed_on.add() = argv[i];
+            passed_on.push_back(argv[i]);
     }
     slots = std::max(slots, 1);
     make_directories("build/vtest-all");
-    Array<AllSuite> suites;
+    common::vector<AllSuite> suites;
     for (const Suite *s = suite_first(); s; s = s->next) {
-        AllSuite &a = suites.add();
+        bool named = false;
+        for (int i = 0; i < std::ssize(only_names); i++)
+            if (!strcmp(only_names[i], s->name))
+                named = true;
+        if (!only_names.empty() && !named)
+            continue;
+        if (only_names.empty() && s->probe)
+            continue;
+        AllSuite &a = suites.emplace_back();
         a.name = s->name;
         a.log = text_format("build/vtest-all/%s.txt", s->name);
+        a.dots_file = text_format("build/vtest-all/%s.dots", s->name);
         char *times = text_format("build/vtest-all/%s.time", s->name);
         size_t length = 0;
         if (char *text = file_text(times, &length))
             a.last_time = atof(text);
     }
-    std::sort(suites.v, suites.v + suites.n,
+    std::sort(suites.begin(), suites.end(),
               [order](const AllSuite &a, const AllSuite &b) {
                   if (order == Options::Order::Lpt &&
                       a.last_time != b.last_time)
                       return a.last_time > b.last_time;
                   return strcmp(a.name, b.name) < 0;
               });
-    int passed = 0, skipped = 0, failed = 0, next = 0, running_slots = 0;
-    Array<int> active;
-    Array<int> active_jobs;
-    Array<const char *> failures;
+    bool usage_error = false;
+    int passed = 0, skipped = 0, failed = 0, deselected = 0, next = 0,
+        running_slots = 0;
+    bool selecting =
+        false; /* -k: a suite none of whose cases match is deselected, as pytest does, not skipped */
+    for (int i = 0; i < std::ssize(passed_on); i++)
+        if (!strcmp(passed_on[i], "-k") || !strcmp(passed_on[i], "-m") ||
+            !strcmp(passed_on[i], "--node"))
+            selecting = true;
+    double total_time = 0;
+    for (int i = 0; i < std::ssize(suites); i++)
+        total_time += suites[i].last_time;
+    DotPrinter dots;
+    dots.width = terminal_width();
+    int cases_passed = 0, cases_failed = 0, cases_xfail = 0, cases_dropped = 0;
+    common::vector<const char *> skips;
+    common::vector<int> active;
+    common::vector<int> active_jobs;
+    common::vector<const char *> failures;
     double t0 = port::clock_seconds();
-    while (next < suites.n || active.n) {
-        while (next < suites.n && running_slots < slots) {
+    rule("vtest session starts", '=');
+    {
+        port::TaskCpus cpus = port::task_cpus_probe();
+        char *model = host_cpu_model();
+        std::array<char, 256> directory = {};
+        if (!getcwd(directory.data(), directory.size()))
+            directory[0] = 0;
+        std::array<char, 128> system = {};
+#ifndef _WIN32
+        utsname names = {};
+        if (uname(&names) == 0)
+            snprintf(system.data(), system.size(), "%s %s", names.sysname,
+                     names.machine);
+#endif
+        printf("platform %s, %s, %d CPUs granted\n", system.data(), model,
+               cpus.granted);
+        printf("rootdir: %s\n", directory.data());
+        printf("run: %d suites at a time, order %s", slots,
+               choose_text(order == Options::Order::Lpt, "slowest first",
+                           "by name"));
+        for (int i = 0; i < std::ssize(passed_on); i++)
+            printf(" %s", passed_on[i]);
+        printf("\n");
+        printf("collecting ... ");
+        fflush(stdout);
+        /* every suite lists its tests (`vtest NAME --collect-only`, a few at a time): the total is known before the first runs */
+        for (int base = 0; base < std::ssize(suites); base += slots) {
+            int count = std::min(slots, static_cast<int>(suites.size()) - base);
+            common::vector<port::ChildProcess> kids;
+            common::vector<bool> started;
+            for (int i = 0; i < count; i++) {
+                AllSuite &a = suites[base + i];
+                common::vector<char *> args;
+                args.push_back(self.data());
+                args.push_back(text_dup("--internal"));
+                args.push_back(text_dup("collect"));
+                args.push_back(const_cast<char *>(a.name));
+                for (int k = 0; k < std::ssize(passed_on); k++)
+                    args.push_back(passed_on[k]);
+                args.push_back(nullptr);
+                int fd = port::file_create(
+                    text_format("build/vtest-all/%s.collect", a.name));
+                port::ChildProcess &child = kids.emplace_back();
+                started.push_back(port::process_start(self.data(), args.data(),
+                                                      &child, ".", -1, fd, fd));
+                if (fd >= 0)
+                    port::file_close(fd);
+            }
+            for (int i = 0; i < count; i++) {
+                port::ChildExit ignored{};
+                if (started[i])
+                    while (!port::process_wait(&kids[i], 20, &ignored)) {
+                    }
+            }
+        }
+        for (int i = 0; i < std::ssize(suites); i++) {
+            size_t length = 0;
+            char *text = file_text(
+                text_format("build/vtest-all/%s.collect", suites[i].name),
+                &length);
+            const char *at = nullptr;
+            if (text)
+                at = strstr(text, " collected");
+            if (!at)
+                continue;
+            const char *digits = at;
+            while (digits > text && digits[-1] >= '0' && digits[-1] <= '9')
+                digits--;
+            dots.expected += atol(digits);
+        }
+        printf("collected %ld tests in %d suites\n", dots.expected,
+               static_cast<int>(suites.size()));
+        printf("running ...\n");
+        fflush(stdout);
+    }
+    while (next < std::ssize(suites) || !active.empty()) {
+        while (next < std::ssize(suites) && running_slots < slots) {
             AllSuite &a = suites[next];
-            int remaining = suites.n - next;
+            int remaining = static_cast<int>(suites.size()) - next;
             int free_slots = slots - running_slots;
             int suite_jobs = 1;
             if (remaining < free_slots)
                 suite_jobs = std::max(1, free_slots / remaining);
-            Array<char *> args;
-            args.add() = self.data();
-            args.add() = text_dup("suite");
-            args.add() = const_cast<char *>(a.name);
-            args.add() = text_dup("-j");
-            args.add() = text_format("%d", suite_jobs);
-            for (int i = 0; i < passed_on.n; i++)
-                args.add() = passed_on[i];
-            args.add() = nullptr;
+            /* a suite that took a large share of the last run gets that share of the slots (rounded up), so that the
+               few long ones, which set the length of the run, are not each held to one job */
+            if (total_time > 0 && a.last_time > 0) {
+                double exact = a.last_time * slots / total_time;
+                int share = static_cast<int>(exact);
+                if (share < exact)
+                    share++;
+                suite_jobs = std::max(suite_jobs, std::min(share, free_slots));
+            }
+            common::vector<char *> args;
+            args.push_back(self.data());
+            args.push_back(text_dup("--internal"));
+            args.push_back(text_dup("suite"));
+            args.push_back(const_cast<char *>(a.name));
+            args.push_back(text_dup("-j"));
+            args.push_back(text_format("%d", suite_jobs));
+            args.push_back(text_dup("--progress-file"));
+            args.push_back(a.dots_file);
+            for (int i = 0; i < std::ssize(passed_on); i++)
+                args.push_back(passed_on[i]);
+            if (record_root) {
+                args.push_back(text_dup("--record"));
+                args.push_back(text_format("%s/%s", record_root, a.name));
+            }
+            args.push_back(nullptr);
             int fd = port::file_create(a.log);
             a.started = port::clock_seconds();
-            a.running = port::process_start(self.data(), args.v, &a.child, ".",
-                                            -1, fd, fd);
+            a.running = port::process_start(self.data(), args.data(), &a.child,
+                                            ".", -1, fd, fd);
             if (fd >= 0)
                 port::file_close(fd);
-            active.add() = next++;
-            active_jobs.add() = suite_jobs;
+            active.push_back(next++);
+            active_jobs.push_back(suite_jobs);
             running_slots += suite_jobs;
         }
         int finished_k = -1;
         port::ChildExit how{};
 #ifndef _WIN32
-        if (active.n > 0) {
+        if (!active.empty()) {
             int st = 0;
-            pid_t done = waitpid(-1, &st, 0);
+            pid_t done = 0;
+            while (done == 0) {
+                done = waitpid(-1, &st, WNOHANG);
+                if (done == 0) {
+                    for (int k = 0; k < std::ssize(active); k++)
+                        dots_drain(&suites[active[k]], &dots);
+                    usleep(5000);
+                }
+            }
             if (done > 0) {
                 if (WIFSIGNALED(st))
                     how.signal = WTERMSIG(st);
                 else
                     how.code = WEXITSTATUS(st);
-                for (int k = 0; k < active.n; k++) {
+                for (int k = 0; k < std::ssize(active); k++) {
                     if (suites[active[k]].running &&
                         suites[active[k]].child.pid == done) {
                         finished_k = k;
@@ -466,7 +773,7 @@ int all_main(int argc, char **argv)
             }
         }
 #endif
-        for (int k = 0; k < active.n; k++) {
+        for (int k = 0; k < std::ssize(active); k++) {
             AllSuite &a = suites[active[k]];
 #ifndef _WIN32
             if (a.running && k != finished_k)
@@ -475,6 +782,7 @@ int all_main(int argc, char **argv)
             if (a.running && !port::process_wait(&a.child, 2, &how))
                 continue;
 #endif
+            dots_drain(&a, &dots);
             double t = port::clock_seconds() - a.started;
             int status = 1;
             if (a.running)
@@ -492,37 +800,54 @@ int all_main(int argc, char **argv)
                     last--;
                 needs = strstr(text, "fetch-testsuites") ||
                         strstr(last, "needs ") ||
-                        strstr(last, "no case collected");
+                        strstr(text, ": no case collected (");
             }
-            const char *verdict = "pass";
-            if (status != 0 && !needs) {
-                verdict = "FAIL";
+            if (needs && selecting && strstr(text, ": no case collected (")) {
+                deselected++;
+            } else if (status != 0 && !needs) {
+                if (status == 4)
+                    usage_error = true; /* a child refused its arguments */
                 failed++;
-                failures.add() = a.name;
+                failures.push_back(a.name);
             } else if (needs) {
-                verdict = "skip";
                 skipped++;
+                skips.push_back(text_format("%s: %s", a.name, last));
             } else {
                 passed++;
+            }
+            if (text && length) {
+                cases_passed += count_in_summary(text, "passed");
+                cases_failed += count_in_summary(text, "failed");
+                cases_xfail += count_in_summary(text, "xfail");
+                cases_dropped += count_in_summary(text, "dropped");
             }
             if (FILE *f = fopen(text_format("build/vtest-all/%s.time", a.name),
                                 "w")) {
                 fprintf(f, "%.2f\n", t);
                 fclose(f);
             }
-            printf("%-4s %-24s %5.1fs  %.100s\n", verdict, a.name, t, last);
-            fflush(stdout);
             running_slots -= active_jobs[k];
-            active[k] = active[--active.n];
-            active_jobs[k] = active_jobs[--active_jobs.n];
+            active[k] = active.back();
+            active.pop_back();
+            active_jobs[k] = active_jobs.back();
+            active_jobs.pop_back();
             k--;
+            /* (the suite swapped into slot k+1 is still running: it must not be taken for the one that ended) */
+            finished_k = -1;
         }
     }
-    printf("\n%d passed, %d skipped, %d failed (%.0f s, %d at a time)\n",
-           passed, skipped, failed, port::clock_seconds() - t0, slots);
-    for (int i = 0; i < failures.n; i++) {
-        printf("  failed: %s  (build/vtest-all/%s.txt)\n", failures[i],
-               failures[i]);
+    double elapsed = port::clock_seconds() - t0;
+    if (dots.column > 0) {
+        dots.expected = dots.total; /* (the run is over: it is all of it) */
+        fprintf(stderr, "%s\n", row_end(dots));
+        fflush(stderr);
+    }
+    if (!failures.empty()) {
+        printf("\n");
+        rule("FAILURES", '=');
+    }
+    for (int i = 0; i < std::ssize(failures); i++) {
+        rule(failures[i], '_');
         /* the end of its log, so a CI run shows why without the artifact */
         size_t length = 0;
         char *text = file_text(
@@ -531,21 +856,59 @@ int all_main(int argc, char **argv)
             char *end = text + length;
             int lines = 0;
             char *from = end;
-            while (from > text && lines < 12) {
+            while (from > text && lines < option_int("report.tail-lines")) {
                 from--;
                 if (*from == '\n' && from + 1 < end)
                     lines++;
             }
-            printf("%s\n", from);
+            /* its own "N passed, 0 failed" line says nothing about why it failed */
+            for (char *line = from; line && *line;) {
+                char *eol = strchr(line, '\n');
+                if (eol)
+                    *eol = 0;
+                if (!(strstr(line, " passed, ") && strstr(line, ", 0 failed")))
+                    printf("%s\n", line);
+                if (!eol)
+                    break;
+                line = eol + 1;
+            }
         } else {
-            printf("    (the log is empty: the suite was killed or hung)\n");
+            printf("(the log is empty: the suite was killed or hung)\n");
         }
     }
+    if (!failures.empty() || !skips.empty()) {
+        printf("\n");
+        rule("short test summary", '=');
+        for (int i = 0; i < std::ssize(failures); i++)
+            printf("FAILED  %s\n", failures[i]);
+        for (int i = 0; i < std::ssize(skips); i++)
+            printf("SKIPPED %s\n",
+                   skips[i]); /* name and the reason the suite gave */
+    }
+    printf("\n");
+    char *tally = text_format("%d passed", passed);
+    if (failed)
+        tally = text_format("%d failed, %s", failed, tally);
+    if (skipped)
+        tally = text_format("%s, %d skipped", tally, skipped);
+    if (deselected)
+        tally = text_format("%s, %d deselected", tally, deselected);
+    tally = text_format("%s in %.2fs", tally, elapsed);
+    rule(tally, '=');
+    printf("%d suites; cases: %d passed, %d failed, %d xfail, %d dropped\n",
+           static_cast<int>(suites.size()), cases_passed, cases_failed,
+           cases_xfail, cases_dropped);
+    if (usage_error)
+        return 4;
+    if (selecting && deselected && !passed && !failed && !skipped)
+        return 5; /* every suite collected nothing: pytest's no tests collected */
     return failed != 0;
 }
 
 int suite_main(int argc, char **argv)
 {
+    run_record_command(argc,
+                       argv); /* the archive records how to run this again */
     bool collect_only = !strcmp(argv[1], "collect");
     if (argc < 3) {
         usage();
@@ -560,80 +923,212 @@ int suite_main(int argc, char **argv)
         return 2;
     }
     Options o;
+    const char *progress_mode_name = "dots";
+    bool progress_verbose = false;
     o.jobs = port::task_jobs_from_environment(port::task_cpus_probe().granted);
-    for (int i = 3; i < argc; i++) {
-        if (!strcmp(argv[i], "-j") && i + 1 < argc)
-            o.jobs = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "-k") && i + 1 < argc)
-            o.filters.add() = argv[++i];
-        else if (!strcmp(argv[i], "-O") && i + 1 < argc) {
-            const char *l = argv[++i];
-            o.level = l;
-            if (l[0] != '-')
-                o.level = text_format("-O%s", l);
-        } else if (!strcmp(argv[i], "--vflags") && i + 1 < argc) {
-            char *copy = text_dup(argv[++i]);
+    const common::CmdlibOption *table = option_table();
+    for (int i = 3; i < argc;) {
+        const char *value = nullptr;
+        int id = common::cmdlib_match(table, argc - i, argv + i, &value);
+        if (!id) {
+            for (const common::CmdlibOption *c = table; c->spelling; c++)
+                if (c->metavar && !c->attached &&
+                    !strcmp(argv[i], c->spelling)) {
+                    fprintf(stderr, "vtest: %s needs a value\n", argv[i]);
+                    return 4;
+                }
+            fprintf(stderr, "vtest: unknown option %s (vtest --help)\n",
+                    argv[i]);
+            return 4;
+        }
+        i++;
+        if (value && i < argc && value == argv[i])
+            i++; /* the operand was the next argument */
+        switch (static_cast<Opt>(id)) {
+        case Opt::ProgressFile:
+            progress_file_set(value);
+            break;
+        case Opt::Jobs:
+            o.jobs = atoi(value);
+            break;
+        case Opt::Node: {
+            /* SUITE::ID names one suite's case: another suite's is not this one's, and an id is matched whole */
+            const char *colons = strstr(value, "::");
+            if (!colons)
+                o.nodes.push_back(const_cast<char *>(value));
+            else if (!strncmp(value, suite->name, strlen(suite->name)) &&
+                     colons == value + strlen(suite->name)) {
+                o.nodes.push_back(text_format("\x01%s", colons + 2));
+                o.nodes.push_back(
+                    text_format("\x01%s/%s", suite->name, colons + 2));
+            }
+            break;
+        }
+        case Opt::Markers:
+            if (const char *why = marker_error(value)) {
+                fprintf(stderr, "vtest: -m '%s': %s\n", value, why);
+                return 4;
+            }
+            o.markers = const_cast<char *>(value);
+            break;
+        case Opt::Keyword:
+            if (!o.filters.empty()) {
+                fprintf(stderr, "vtest: one -k expression, as pytest's: "
+                                "-k 'a or b'\n");
+                return 4;
+            }
+            if (const char *why = select_error(value)) {
+                fprintf(stderr, "vtest: -k '%s': %s\n", value, why);
+                return 4;
+            }
+            o.filters.push_back(const_cast<char *>(value));
+            break;
+        case Opt::Level:
+            o.level = value;
+            if (value[0] != '-')
+                o.level = text_format("-O%s", value);
+            break;
+        case Opt::Vflags: {
+            char *copy = text_dup(value);
             for (char *rest = copy, *w = nullptr; (w = strsep(&rest, " \t"));)
                 if (*w)
-                    o.vflags.add() = w;
-        } else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
-            o.timeout_milliseconds = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "-d") && i + 1 < argc)
-            o.out_directory = argv[++i];
-        else if (!strcmp(argv[i], "--junit") && i + 1 < argc)
-            o.junit = argv[++i];
-        else if (!strcmp(argv[i], "--cpu-mask") && i + 1 < argc)
-            o.cpu_mask = argv[++i];
-        else if (!strcmp(argv[i], "--cpu-claim") && i + 1 < argc)
-            o.cpu_claim = argv[++i];
-        else if (!strcmp(argv[i], "--break") && i + 1 < argc)
-            o.break_how = argv[++i];
-        else if (!strcmp(argv[i], "--pie"))
+                    o.vflags.push_back(w);
+            break;
+        }
+        case Opt::CaseTimeout:
+            o.case_deadline_milliseconds = std::max(0, atoi(value));
+            break;
+        case Opt::Timeout:
+            o.timeout_milliseconds = atoi(value);
+            break;
+        case Opt::OutDir:
+            o.out_directory = value;
+            break;
+        case Opt::Record:
+            o.record = value;
+            break;
+        case Opt::Junit:
+            o.junit = value;
+            break;
+        case Opt::CpuMask:
+            o.cpu_mask = value;
+            break;
+        case Opt::CpuClaim:
+            o.cpu_claim = value;
+            break;
+        case Opt::Break:
+            o.break_how = value;
+            break;
+        case Opt::Pie:
             o.pic = "-fPIE";
-        else if (!strcmp(argv[i], "--pic"))
+            break;
+        case Opt::Pic:
             o.pic = "-fPIC";
-        else if (!strcmp(argv[i], "--why"))
+            break;
+        case Opt::Inventory:
+            o.inventory = value;
+            break;
+        case Opt::Why:
             o.why = true;
-        else if (!strcmp(argv[i], "--bless"))
+            break;
+        case Opt::Bless:
             o.bless = true;
-        else if (!strcmp(argv[i], "--msvc-root") && i + 1 < argc)
-            o.msvc_root = argv[++i];
-        else if (!strcmp(argv[i], "--keep"))
+            break;
+        case Opt::MsvcRoot:
+            o.msvc_root = value;
+            break;
+        case Opt::Keep:
             o.keep = true;
-        else if (!strcmp(argv[i], "--full"))
+            break;
+        case Opt::Full:
             o.full = true;
-        else if (!strcmp(argv[i], "--isolate"))
+            break;
+        case Opt::Isolate:
             o.isolate = true;
-        else if (!strcmp(argv[i], "--coverage") && i + 1 < argc)
-            o.coverage = argv[++i];
-        else if (!strcmp(argv[i], "--replay") && i + 1 < argc)
-            o.replay = argv[++i];
-        else if (!strcmp(argv[i], "--order") && i + 1 < argc) {
-            const char *ord = argv[++i];
-            if (!strcmp(ord, "canonical"))
+            break;
+        case Opt::Progress:
+            progress_mode_name = value;
+            break;
+        case Opt::Verbose:
+            progress_verbose = true;
+            break;
+        case Opt::Compiler:
+        case Opt::Program: {
+            const char *name = "compiler";
+            if (static_cast<Opt>(id) == Opt::Program)
+                name = "program";
+            if (strcmp(value, "auto") && strcmp(value, "inprocess") &&
+                strcmp(value, "process")) {
+                fprintf(stderr,
+                        "vtest: --%s takes auto, inprocess or process, "
+                        "not %s\n",
+                        name, value);
+                return 2;
+            }
+            if (static_cast<Opt>(id) == Opt::Program)
+                o.program = value;
+            else
+                o.compiler = value;
+            break;
+        }
+        case Opt::Set:
+            break; /* (validated and kept by options_apply in main) */
+        case Opt::Coverage:
+            o.coverage = value;
+            break;
+        case Opt::Replay:
+            o.replay = value;
+            break;
+        case Opt::Order:
+            if (!strcmp(value, "canonical"))
                 o.order = Options::Order::Canonical;
-            else if (!strcmp(ord, "lpt"))
+            else if (!strcmp(value, "lpt"))
                 o.order = Options::Order::Lpt;
-            else if (!strncmp(ord, "seed:", 5)) {
+            else if (!strncmp(value, "seed:", 5)) {
                 o.order = Options::Order::Seed;
-                o.seed = strtoull(ord + 5, nullptr, 10);
+                o.seed = strtoull(value + 5, nullptr, 10);
             } else {
                 usage();
                 return 2;
             }
-        } else if (!strcmp(argv[i], "-q"))
+            break;
+        case Opt::Quiet:
             o.quiet = true;
-        else if (!strcmp(argv[i], "-x"))
+            break;
+        case Opt::StopFirst:
             o.first = true;
-        else if (!strcmp(argv[i], "--failed"))
+            o.max_failures = 1;
+            break;
+        case Opt::Report:
+            if (!*value) {
+                fprintf(stderr, "vtest: -r needs a value\n");
+                return 4;
+            }
+            o.report = value;
+            break;
+        case Opt::NoCapture:
+            break; /* pytest's no-capture: accepted, see SEP-3 */
+        case Opt::Durations:
+            o.durations = atoi(value);
+            break;
+        case Opt::MaxFail:
+            o.max_failures = atoi(value);
+            o.first = o.max_failures > 0;
+            break;
+        case Opt::Failed:
             o.failed_only = true;
-        else {
-            usage();
-            return 2;
+            break;
         }
     }
     if (o.coverage) /* (the lists are built in order, from state the workers would share) */
         o.jobs = 1;
+    if (!progress_configure(progress_mode_name, progress_verbose)) {
+        fprintf(stderr,
+                "vtest: --progress takes none or dots (live is not built), not "
+                "%s\n",
+                progress_mode_name);
+        return 2;
+    }
     double t0 = port::clock_seconds();
     o.failed_file =
         text_format("build/vtest-failed/%s%s.txt", suite->name, o.level);
@@ -642,7 +1137,7 @@ int suite_main(int argc, char **argv)
         char *text = file_text(o.failed_file, &length);
         for (char *rest = text; rest && (text = strsep(&rest, "\n"));)
             if (*text)
-                o.failed_names.add() = text;
+                o.failed_names.push_back(text);
     }
     Host host = {};
     host_probe(&host, argv[0], o.msvc_root);
@@ -683,60 +1178,77 @@ int suite_main(int argc, char **argv)
             "libc, libgcc ...)");
     else
         suite->collect(host, o, &all);
-    if (!strcmp(host.os, "darwin")) {
-        for (int i = 0; i < all.cases.n; i++) {
-            Case &c = all.cases[i];
-            if (c.xfail)
-                continue;
-            for (const DarwinGap &g : darwin_gaps)
-                if (!strcmp(g.name, c.name))
-                    c.xfail = text_dup(g.why);
-            for (const DarwinGap &g : darwin_suite_gaps)
-                if (!strcmp(g.name, suite->name))
-                    c.xfail = text_dup(g.why);
-        }
-    }
-    Array<Case> cases;
-    for (int i = 0; i < all.cases.n; i++) {
+    if (suite->darwin_gap && !strcmp(host.os, "darwin"))
+        for (Case &c : all.cases)
+            if (!c.xfail)
+                c.xfail = text_dup(suite->darwin_gap);
+    /* the suite's cases are the tests of a Collector like any other suite's: one declaration of each id (a duplicate is a
+       collection error), the same expansion that `--collect-only` and the run archive list */
+    common::vector<Instance> instances;
+    common::vector<char *> collector_dropped;
+    if (all.tests)
+        all.tests->expand(&instances, &collector_dropped);
+    common::vector<Case> cases;
+    /* (a test without axes has one instance, in declaration order: instance k is case k) */
+    for (int i = 0; i < std::ssize(instances) && i < std::ssize(all.cases); i++)
         if (matches_filter(o, all.cases[i].name))
-            cases.add() = all.cases[i];
-    }
+            cases.push_back(all.cases[i]);
     double collected = port::clock_seconds();
+    RunRecord record;
+    /* (a snapshot suite opens its archive itself, once: a second open would truncate the first's selection) */
+    if (o.record && !suite->snapshot && !collect_only &&
+        !cases
+             .empty()) { /* (listing or an empty selection leaves an existing archive alone) */
+        if (!run_record_open(&record, o.record, suite->name, o.level, o.seed)) {
+            fprintf(stderr, "%s: cannot write %s/run.jsonl\n", suite->name,
+                    o.record);
+            return 2;
+        }
+        for (int i = 0; i < std::ssize(cases); i++)
+            run_record_case(&record, cases[i].name);
+        fflush(record.file); /* the selection is on disk before anything runs */
+    }
     if (collect_only) {
-        for (int i = 0; i < cases.n; i++)
+        for (int i = 0; i < std::ssize(cases); i++)
             printf("%s\n", cases[i].name);
         if (o.why)
-            for (int i = 0; i < all.dropped.n; i++)
+            for (int i = 0; i < std::ssize(all.dropped); i++)
                 printf("dropped %s: %s\n", all.dropped[i].name,
                        all.dropped[i].why);
-        fprintf(stderr, "%s: %d collected, %d dropped\n", suite->name, cases.n,
-                all.dropped.n);
+        fprintf(stderr, "%s: %d collected, %d dropped\n", suite->name,
+                static_cast<int>(cases.size()),
+                static_cast<int>(all.dropped.size()));
+        if (cases.empty())
+            return 5; /* pytest's: no tests were collected */
         return 0;
     }
-    if (!cases.n) {
+    if (cases.empty()) {
         const char *hint = "";
-        if (all.dropped.n)
+        if (!all.dropped.empty())
             hint = "; `vtest collect --why` says why";
         fprintf(stderr, "%s: no case collected (%d dropped%s)\n", suite->name,
-                all.dropped.n, hint);
-        return 2;
+                static_cast<int>(all.dropped.size()), hint);
+        return 5; /* pytest's: no tests were collected */
     }
     if (suite->snapshot)
-        return snapshot_run(*suite, o, cases, all.dropped.n, t0);
+        return snapshot_run(*suite, o, cases,
+                            static_cast<int>(all.dropped.size()), t0);
     out_dir = realpath(o.out_directory, nullptr);
     /* the manifest of vtest build: ID, cwd, the arguments, "--and" between sources */
     char *manifest = text_format("%s/manifest", out_dir);
     FILE *m = fopen(manifest, "w");
-    for (int i = 0; i < cases.n; i++) {
+    for (int i = 0; i < std::ssize(cases); i++) {
         Case &c = cases[i];
         fprintf(m, "%s\x1f%s", c.id, c.cwd);
         if (c.build == Case::Build::CompileOnly)
             fprintf(m, "\x1f--vtest-compile-only");
         if (c.build == Case::Build::LinkOnly)
             fprintf(m, "\x1f--vtest-link-only");
+        if (c.needs_process)
+            fprintf(m, "\x1f--vtest-native");
         if (c.timeout_milliseconds)
             fprintf(m, "\x1f--vtest-timeout\x1f%d", c.timeout_milliseconds);
-        for (int s = 0; s < c.sources.n; s++) {
+        for (int s = 0; s < std::ssize(c.sources); s++) {
             if (s)
                 fprintf(m, "\x1f--and");
             for (int a = 0; a < c.sources[s].argc; a++)
@@ -746,12 +1258,12 @@ int suite_main(int argc, char **argv)
     }
     fclose(m);
     /* what a run needs beside the image: arguments, standard input, a longer limit */
-    for (int i = 0; i < cases.n; i++) {
+    for (int i = 0; i < std::ssize(cases); i++) {
         Case &c = cases[i];
-        if (c.args.n) {
+        if (!c.args.empty()) {
             char *file = text_format("%s/%s.args", out_dir, c.id);
             if (FILE *f = fopen(file, "w")) {
-                for (int a = 0; a < c.args.n; a++)
+                for (int a = 0; a < std::ssize(c.args); a++)
                     fprintf(f, "%s\n", c.args[a]);
                 fclose(f);
             }
@@ -775,91 +1287,123 @@ int suite_main(int argc, char **argv)
         }
     }
     char *jobs = text_format("%d", o.jobs);
-    Array<char *> build_args;
-    build_args.add() = text_dup("vtest");
-    build_args.add() = text_dup("build");
-    build_args.add() = manifest;
-    build_args.add() = text_dup("-d");
-    build_args.add() = out_dir;
-    build_args.add() = text_dup("-j");
-    build_args.add() = jobs;
+    common::vector<char *> build_args;
+    build_args.push_back(text_dup("vtest"));
+    build_args.push_back(text_dup("--internal"));
+    build_args.push_back(text_dup("build"));
+    build_args.push_back(manifest);
+    build_args.push_back(text_dup("-d"));
+    build_args.push_back(out_dir);
+    build_args.push_back(text_dup("-j"));
+    build_args.push_back(jobs);
     if (suite->native_c && !strcmp(host.os, "windows")) {
         /* COFF objects linked as link.exe would, against the MSVC libraries on LIB */
-        build_args.add() = text_dup("--msvc");
+        build_args.push_back(text_dup("--msvc"));
         /* (the helpers a compiler for the target calls are vccrt.lib, a default library of vlink) */
         for (const char *l : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
                               "kernel32.lib", "legacy_stdio_definitions.lib"}) {
-            build_args.add() = text_dup("--link");
-            build_args.add() = text_dup(l);
+            build_args.push_back(text_dup("--link"));
+            build_args.push_back(text_dup(l));
         }
     } else if (suite->native_c && !strcmp(host.os, "darwin")) {
         /* a Mach-O program: vlink picks the format from the objects, libSystem is -lc */
-        build_args.add() = text_dup("--link");
-        build_args.add() = text_dup("-lc");
+        build_args.push_back(text_dup("--link"));
+        build_args.push_back(text_dup("-lc"));
     } else if (suite->native_c) {
-        if (!strcmp(host.cpu, "aarch64")) {
+        /* --program process: every image is a program of the system's loader, as arm64's always are */
+        if (!strcmp(host.cpu, "aarch64") || !strcmp(o.program, "process")) {
             /* every case is a program of the system's loader (or qemu's), linked by vlink; VTEST_LINKER=PROG (ld.lld) links with another linker, as the arm64 results were first taken */
             if (const char *other = getenv("VTEST_LINKER")) {
                 char *found = tool_path(other);
                 if (!found)
                     found = text_dup(other);
-                build_args.add() = text_dup("--linker");
-                build_args.add() = found;
+                build_args.push_back(text_dup("--linker"));
+                build_args.push_back(found);
             }
-            build_args.add() = text_dup("--native-all");
-            build_args.add() = text_dup("--dynamic-linker");
-            build_args.add() = text_dup(host.dynamic_linker);
+            build_args.push_back(text_dup("--native-all"));
+            build_args.push_back(text_dup("--dynamic-linker"));
+            build_args.push_back(text_dup(host.dynamic_linker));
         }
         const std::array<const char *, 4> libs = {host.libgcc, host.libgcc_s,
                                                   host.libm, host.libc};
         for (const char *l : libs) {
-            build_args.add() = text_dup("--link");
-            build_args.add() = text_dup(l);
+            build_args.push_back(text_dup("--link"));
+            build_args.push_back(text_dup(l));
         }
         if (suite->link_atomic && host.libatomic) {
-            build_args.add() = text_dup("--link");
-            build_args.add() = text_dup(host.libatomic);
+            build_args.push_back(text_dup("--link"));
+            build_args.push_back(text_dup(host.libatomic));
         }
         const std::array<const char *, 3> pre = {host.crt1, host.crti,
                                                  host.crtbegin};
         for (const char *l : pre) {
-            build_args.add() = text_dup("--exe-pre");
-            build_args.add() = text_dup(l);
+            build_args.push_back(text_dup("--exe-pre"));
+            build_args.push_back(text_dup(l));
         }
         const std::array<const char *, 3> post = {host.libc_nonshared,
                                                   host.crtend, host.crtn};
         for (const char *l : post) {
-            build_args.add() = text_dup("--exe-post");
-            build_args.add() = text_dup(l);
+            build_args.push_back(text_dup("--exe-post"));
+            build_args.push_back(text_dup(l));
         }
     }
-    build_args.add() = nullptr;
-    int rc = wait_for(spawn(build_args.v));
+    build_args.push_back(nullptr);
+    if (o.break_how && !strcmp(o.break_how, "build-crash")) {
+        /* the test of the next block: the build process dies of a signal (--break build-crash) */
+        build_args.clear();
+        build_args.push_back(text_dup("vtest"));
+        build_args.push_back(text_dup("--internal"));
+        build_args.push_back(text_dup("build"));
+        build_args.push_back(text_dup("--break-crash"));
+        build_args.push_back(nullptr);
+    }
+    int rc = build_stage(o, build_args, manifest,
+                         static_cast<int>(cases.size()), out_dir);
     if (rc) {
         fprintf(stderr, "vtest: build failed (exit %d)\n", rc);
+        /* the build is one process for every case: nothing says which one it was on, so each case is ERROR against one
+           incident (no case is NOT-RUN: whether it started is unknown) and the run ends incomplete */
+        char *cause = text_format("the build process ended with %d", rc);
+        std::array<char, 40> signal_evidence = {};
+        if (rc > 128)
+            snprintf(signal_evidence.data(), signal_evidence.size(),
+                     R"j("signal":%d)j", rc - 128);
+        const char *evidence = nullptr;
+        if (signal_evidence[0])
+            evidence = signal_evidence.data();
+        if (record.file)
+            run_record_incident(&record, cause, evidence);
+        int incident = record.incidents;
+        for (int i = 0; i < std::ssize(cases) && record.file; i++) {
+            record.pending_incident = incident;
+            run_record_result(&record, cases[i].name, "ERROR", "build", 0,
+                              "the build process died; whether this case was "
+                              "compiled is not known");
+        }
+        run_record_end(&record, false);
         return 2;
     }
     double built = port::clock_seconds();
     /* run: one process per shard */
-    int shards = std::max(1, std::min(o.jobs, cases.n));
+    int shards = std::max(1, std::min(o.jobs, static_cast<int>(cases.size())));
     char *timeout = text_format("%d", o.timeout_milliseconds);
-    Array<port::ChildProcess> children;
+    common::vector<port::ChildProcess> children;
     for (int k = 0; k < shards; k++)
-        children.add() = shard_spawn(out_dir, timeout, k, shards, false,
-                                     o.isolate, host.wine);
+        children.push_back(shard_spawn(out_dir, timeout, k, shards, false,
+                                       o.isolate, host.wine, o.program));
     for (int k = 0; k < shards; k++) {
         int code = wait_for(children[k]);
         /* 3: a test damaged stdout or stderr; the shard saved its results and goes on */
         while (code == 3)
             code = wait_for(shard_spawn(out_dir, timeout, k, shards, true,
-                                        o.isolate, host.wine));
+                                        o.isolate, host.wine, o.program));
         if (code)
             fprintf(stderr, "vtest: shard %d/%d ended with %d\n", k, shards,
                     code);
     }
     double ran = port::clock_seconds();
     /* judge */
-    Array<Row> rows;
+    common::vector<Row> rows;
     char *path = text_format("%s/build.tsv", out_dir);
     rows_read(path, &rows);
     for (int k = 0; k < shards; k++) {
@@ -868,25 +1412,26 @@ int suite_main(int argc, char **argv)
         path = text_format("%s/results-shard%d.tsv", out_dir, k);
         if (shards == 1) /* (a lone shard writes results.tsv) */
             path = text_format("%s/results.tsv", out_dir);
-        Array<Row> mine;
+        common::vector<Row> mine;
         rows_read(path, &mine);
-        for (int i = k; i < mine.n && i < rows.n; i += shards)
+        for (int i = k; i < std::ssize(mine) && i < std::ssize(rows);
+             i += shards)
             rows[i] = mine[i];
     }
-    Array<Outcome> outcomes;
+    common::vector<Outcome> outcomes;
     int pass = 0, fail = 0, xfail = 0, xpass = 0;
-    for (int i = 0; i < cases.n; i++) {
+    for (int i = 0; i < std::ssize(cases); i++) {
         Case &c = cases[i];
-        Outcome &r = outcomes.add();
+        Outcome &r = outcomes.emplace_back();
         r.kind = "fail";
         r.stage = "run";
         r.detail = text_dup("");
         r.milliseconds = 0;
         Row *row = nullptr;
-        if (i < rows.n && !strcmp(rows[i].id, c.id))
+        if (i < std::ssize(rows) && !strcmp(rows[i].id, c.id))
             row = &rows[i];
         else {
-            for (int k = 0; k < rows.n; k++)
+            for (int k = 0; k < std::ssize(rows); k++)
                 if (!strcmp(rows[k].id, c.id)) {
                     row = &rows[k];
                     break;
@@ -894,7 +1439,7 @@ int suite_main(int argc, char **argv)
         }
         bool passed = false;
         if (!row) {
-            r.stage = "run";
+            r.stage = "lost";
             r.detail = text_dup("no result: its shard ended early");
         } else {
             r.milliseconds = row->milliseconds;
@@ -908,8 +1453,12 @@ int suite_main(int argc, char **argv)
                        (!strcmp(row->status, "linked") &&
                         c.build == Case::Build::LinkOnly)) {
                 passed = true;
-            } else if (!strcmp(row->status, "load") ||
-                       !strcmp(row->status, "unsupported")) {
+            } else if (!strcmp(row->status, "unsupported")) {
+                /* the host or the requested mode cannot run the case (a forced --program=inprocess of a program
+                   that needs the system's loader): not a failure of the program */
+                r.stage = "unsupported";
+                r.detail = first_line_of_errors(errfile);
+            } else if (!strcmp(row->status, "load")) {
                 r.stage = "load";
                 r.detail = first_line_of_errors(errfile);
             } else if (!strcmp(row->status, "timeout")) {
@@ -957,6 +1506,11 @@ int suite_main(int argc, char **argv)
                            (got_length != c.expect.length ||
                             memcmp(got, c.expect.output, got_length))) {
                     r.stage = "output";
+                    run_record_attach(&record, c.name, "expected",
+                                      c.expect.output, c.expect.length,
+                                      c.expect_path);
+                    run_record_attach(&record, c.name, "actual", got,
+                                      got_length, c.expect_path);
                     r.detail = text_format(
                         "the output differs from %s (%zu bytes, expected %zu)",
                         c.expect_path, got_length, c.expect.length);
@@ -976,6 +1530,14 @@ int suite_main(int argc, char **argv)
                 }
                 free(got);
                 free(outfile);
+            } else if (!strcmp(row->status, "built") ||
+                       !strcmp(row->status, "native")) {
+                /* the row says the image was made but not that it ran: the shard died before it wrote this case's result, so
+                   the result is lost (an xfail does not cover that) */
+                r.stage = "lost";
+                r.detail = text_format(
+                    "no result: the shard ended after building it (status %s)",
+                    row->status);
             } else {
                 r.stage = "run";
                 r.detail = text_format("status %s", row->status);
@@ -1019,18 +1581,34 @@ int suite_main(int argc, char **argv)
             free(want);
             free(object);
         }
-        r.kind = "fail";
-        if (c.xfail)
-            r.kind = "xfail";
-        if (passed && c.xfail)
-            r.kind = "xpass";
-        if (passed && !c.xfail)
-            r.kind = "pass";
+        size_t where_length = 0;
+        bool uncovered = !row;
+        if (!passed && c.xfail && !xfail_covers(c.xfail_stage, r.stage)) {
+            uncovered = true;
+            r.detail =
+                text_format("%s (the xfail covers stage %s, not %s)", r.detail,
+                            text_or_empty(c.xfail_stage), r.stage);
+        }
+        r.kind = outcome_kind(passed, c.xfail != nullptr, uncovered);
+        if (!strcmp(r.kind, "fail") &&
+            (!strcmp(r.stage, "signal") || !strcmp(r.stage, "timeout") ||
+             !strcmp(r.stage, "lost")))
+            run_record_incident(&record, r.detail,
+                                fault_evidence_of(out_dir, c.id));
+        char *where = file_text(text_format("%s/%s.program", out_dir, c.id),
+                                &where_length);
+        record.program = nullptr;
+        if (where && !strcmp(where, "process"))
+            record.program = "process";
+        else if (where && !strcmp(where, "inprocess"))
+            record.program = "inprocess";
+        run_record_result(&record, c.name, outcome_label(r.kind, r.stage),
+                          stage_of(r.kind, r.stage), r.milliseconds, r.detail);
         pass += !strcmp(r.kind, "pass");
         fail += !strcmp(r.kind, "fail");
         xfail += !strcmp(r.kind, "xfail");
         xpass += !strcmp(r.kind, "xpass");
-        if (!o.quiet && (!o.first || fail + xpass <= 1) &&
+        if (!o.quiet && (!o.first || fail + xpass <= o.max_failures) &&
             (!strcmp(r.kind, "fail") || !strcmp(r.kind, "xpass"))) {
             const char *label = "XPASS";
             if (!strcmp(r.kind, "fail"))
@@ -1039,25 +1617,28 @@ int suite_main(int argc, char **argv)
         }
     }
     double judged = port::clock_seconds();
-    Array<char *> selected, failed_now;
-    for (int i = 0; i < cases.n; i++) {
-        selected.add() = cases[i].name;
+    common::vector<char *> selected, failed_now;
+    for (int i = 0; i < std::ssize(cases); i++) {
+        selected.push_back(cases[i].name);
         if (!strcmp(outcomes[i].kind, "fail") ||
             !strcmp(outcomes[i].kind, "xpass"))
-            failed_now.add() = cases[i].name;
+            failed_now.push_back(cases[i].name);
     }
     failures_record(o, selected, failed_now);
     if (o.junit)
         junit_write(o, suite->name, cases, outcomes, judged - t0);
+    progress_finish();
     printf("%s%s: %d passed, %d failed, %d xfail, %d xpass, %d dropped  (%.1f "
            "s: collect %.2f, build %.2f, run %.2f, "
            "judge %.2f)\n",
-           suite->name, o.level, pass, fail, xfail, xpass, all.dropped.n,
-           judged - t0, collected - t0, built - collected, ran - built,
-           judged - ran);
+           suite->name, o.level, pass, fail, xfail, xpass,
+           static_cast<int>(all.dropped.size()), judged - t0, collected - t0,
+           built - collected, ran - built, judged - ran);
     if (!o.keep && !fail && !xpass) {
         /* nothing to look at: the images are the bulk */
     }
+    if (!run_record_end(&record, true))
+        return 2;
     if (fail || xpass)
         return 1;
     return 0;

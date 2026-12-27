@@ -1,0 +1,15 @@
+vtest-expect exit=0
+in 0
+drop 100
+drop 101
+drop 102
+drop 7
+drop 12
+drop 1
+Some(15)
+drop 6
+drop 5
+Some(5)
+drop 7
+drop 6
+None

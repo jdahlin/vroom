@@ -1,0 +1,37 @@
+; FORMAT: diff
+-; PASSES: canon,switch-values
+-; CHANGES: yes
+-; EQUIV: @f 0 5 ; @f 1 5 ; @f 2 6 ; @f 3 7 ; @f 4 7 ; @f 5 1 ; @f 6 2 ; @f 7 2 ; @f 4294967295 3
+-; cases that return
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+-  switch v2, b5 [0: b1, 1: b2, 2: b3, 3: b4]
++  v3:i32 = icmp.ule v2, 3
++  brif v3, b2, b1
+b1:
+-  ret 1:i64
++  ret 9:i64
+b2:
+-  ret 3:i64
+-b3:
+-  ret 0:i64
+-b4:
+-  ret 2:i64
+-b5:
+-  ret 9:i64
++  v4:i32 = shl v2, 1
++  v5:i32 = lshr 141, v4
++  v6:i32 = and v5, 3
++  v7:i64 = ext.4u v6
++  ret v7
+}
++; pass switch-values @f: changed, 14 instructions

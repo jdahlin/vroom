@@ -1,0 +1,24 @@
+trait-uses.rs:41:27: error: mismatched types: expected `f64`, found `Vector` [E0308]
+   41 |     let v = Vector(1.0) * Vector(2.0);
+      |                           ^
+trait-uses.rs:42:27: error: mismatched types: expected `f64`, found `{integer}` [E0308]
+   42 |     let w = Vector(1.0) * 2;
+      |                           ^
+trait-uses.rs:43:16: error: no variant, function or constant named `SIDES` found for type `A` [E0599]
+   43 |     let s = A::SIDES;
+      |                ^
+trait-uses.rs:44:27: error: no variant, function or constant named `FULL` found for type `Holder<u8>` [E0599]
+   44 |     let t = Holder::<u8>::FULL;
+      |                           ^
+trait-uses.rs:45:27: error: cannot find `CORNERS` in trait `Sided` [E0576]
+   45 |     let x = <A as Sided>::CORNERS;
+      |                           ^
+trait-uses.rs:46:19: error: `Convert` takes 1 generic arguments but 2 were supplied [E0107]
+   46 |     let y = <A as Convert<i32, i32>>::convert(&A);
+      |                   ^
+trait-uses.rs:47:19: error: cannot find trait `Missing` [E0405]
+   47 |     let z = <A as Missing>::convert(&A);
+      |                   ^
+trait-uses.rs:48:26: error: mismatched types: expected `Half`, found `{float}` [E0308]
+   48 |     let o = Half(1.0) == 1.0;
+      |                          ^

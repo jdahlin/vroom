@@ -3,7 +3,6 @@
    constexpr constructors holds its value before any dynamic initialization
    of an earlier variable (V8's `const Info T<X>::info = Info(sizeof(X))`).
    A mutable member keeps a const object writable. */
-/* cxx-run-symbols-differ: clang folds what vcc does not */
 struct Info {
     unsigned long size;
     constexpr Info(unsigned long s)

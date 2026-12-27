@@ -1,0 +1,12 @@
+_ZN4FullIiLi1EE4selfEv weak comdat
+_ZN4FullIiLi1EEC2Ev weak comdat
+_ZN6AroundIiE2InC2Ev weak comdat
+_ZN6HolderIPiLi1EE4selfEv weak comdat
+_ZN6HolderIPiLi1EEC2ES0_ weak comdat
+_ZN6HolderIPiLi1EED2Ev weak comdat
+_ZN6HolderIiLi7EE7destroyEv weak comdat
+_ZN6HolderIiLi7EEC2Ev weak comdat
+_ZNK6HolderIPiLi1EE4kindEv weak comdat
+_ZNK6HolderIiLi1EE4kindEv weak comdat
+_ZNK6HolderIiLi7EE4kindEv weak comdat
+main global

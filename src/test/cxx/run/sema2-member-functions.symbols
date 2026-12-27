@@ -1,0 +1,11 @@
+_Z3useRK1S global
+_ZN1S3getEv weak comdat
+_ZN1S3setEi weak comdat
+_ZN1S3twoEi weak comdat
+_ZN1S4overEi weak comdat
+_ZN1S4overEl weak comdat
+_ZN1S4selfEv weak comdat
+_ZN1S5twiceEv weak comdat
+_ZNK1S3sumEv weak comdat
+_ZNK1S3twoEi weak comdat
+main global

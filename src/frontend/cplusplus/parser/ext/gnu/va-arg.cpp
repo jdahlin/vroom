@@ -28,6 +28,7 @@ NodeIndex Parser::gnu_va_arg_expression()
         return 0;
     if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the va_list", "ext.gnu");
+    FlagSet only(type_id_only, true);
     type_id();
     if (failed())
         return 0;

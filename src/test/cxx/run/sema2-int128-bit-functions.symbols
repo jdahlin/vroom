@@ -1,0 +1,7 @@
+_Z3allInEoT_i weak comdat
+_Z3allIoEoT_i weak comdat
+_ZL1po local
+_ZL4hash local
+_ZZ3allInEoT_iENKUloE_clEo weak comdat
+_ZZ3allIoEoT_iENKUloE_clEo weak comdat
+main global

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -Wno-error=address-of-temporary */
+//% flags -Wno-error=address-of-temporary
 // [impl.clang] the address of a class temporary is a warning in clang: the
 // pointer is to the temporary, alive to the end of the full-expression
 struct X {

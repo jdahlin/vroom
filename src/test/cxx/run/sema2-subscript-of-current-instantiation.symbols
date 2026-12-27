@@ -1,0 +1,7 @@
+_ZN5HeadsIcE4readEv weak comdat
+_ZN5HeadsIcE4sizeIcQeqstTL0__Li1EEEiT_ weak comdat
+_ZN5HeadsIiE4readEv weak comdat
+_ZN5HeadsIiE4sizeIiQnestTL0__Li1EEEiT_ weak comdat
+_ZN7DeducedIiE4readEv weak comdat
+_ZN7DeducedIiEixIiEEDaT_ weak comdat
+main global

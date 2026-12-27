@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 /* [dcl.fct]/2, [temp.inst]: a function template with a trailing return type
    (libstdc++'s __and_fn) named by a member's noexcept-specifier, which a
    member of a class template specialization has analysed again for its

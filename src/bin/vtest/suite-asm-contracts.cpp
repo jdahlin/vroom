@@ -9,9 +9,10 @@
  *                    unread store (a mutant of the probe without it must be rejected by the contract)
  *   opt-rules-compile  the 26 probes of the former vcc-opt-rules.py compile at -O0..3 for both targets (the shape
  *                    checks of that script were off since the direct emitter went; the programs run in suite vcc)
- * The programs of these probes also run in `vtest suite vcc`.
+ * The programs of these probes also run in `vtest vcc`.
  */
 #include "check.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
@@ -25,10 +26,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the checkout the sources are read from */
 struct Contracts {
     char *root = nullptr;
-    CheckCases cases = {};
 };
+
+Host suite_host;
+FixtureRef<Contracts> workspace;
+
+const char *workspace_up(FixtureFrame &, Contracts &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    return nullptr;
+}
 
 const std::array<const char *, 2> targets = {"x86_64-linux-gnu",
                                              "aarch64-linux-gnu"};
@@ -42,17 +52,18 @@ bool is_arm(const char *target)
 char *assemble(const Contracts *c, const char *target, int level,
                const char *source, char **why)
 {
-    Array<char *> args;
-    args.add() = text_format("--target=%s", target);
-    args.add() = text_format("-O%d", level);
-    args.add() = text_dup("-ffreestanding");
-    args.add() = text_dup("-fno-stack-protector");
-    args.add() = text_dup("-S");
-    args.add() = text_dup(source);
-    args.add() = text_dup("-o");
-    args.add() = text_dup("-");
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", target));
+    args.push_back(text_format("-O%d", level));
+    args.push_back(text_dup("-ffreestanding"));
+    args.push_back(text_dup("-fno-stack-protector"));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup(source));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup("-"));
     char *diagnostics = nullptr, *assembly = nullptr;
-    if (compile_capture(c->root, args.v, args.n, &diagnostics, &assembly)) {
+    if (compile_capture(c->root, args.data(), static_cast<int>(args.size()),
+                        &diagnostics, &assembly)) {
         *why = text_format("does not compile:\n%.800s", diagnostics);
         return nullptr;
     }
@@ -97,12 +108,13 @@ long label_position(const char *text, const char *label)
 
 /* ---- switch-bitsets ---- */
 
-const std::array<const char *, 12> bitset_positive = {
-    "bs32",     "bs64",          "bs_negative", "bs_min",
-    "bs_umax",  "bs_u32",        "bs_ranges",   "bs_reverse",
-    "bs_first", "bs_no_default", "bs_selector", "bs_fallthrough"};
-const std::array<const char *, 5> bitset_negative = {
-    "bs_few", "bs_nonstacked", "bs_dense", "bs_wide", "bs_shared_default"};
+const std::array<const char *, 13> bitset_positive = {
+    "bs32",         "bs64",          "bs_negative", "bs_min",
+    "bs_umax",      "bs_u32",        "bs_ranges",   "bs_reverse",
+    "bs_first",     "bs_no_default", "bs_selector", "bs_fallthrough",
+    "bs_nonstacked"};
+const std::array<const char *, 4> bitset_negative = {
+    "bs_few", "bs_dense", "bs_wide", "bs_shared_default"};
 
 /* loop rotation can branch into the in-range arm instead of past it: that target before the shift and an
    out-of-range fallthrough ending in a return or a jump past the shift */
@@ -295,25 +307,25 @@ struct Access {
 };
 
 struct Decoder {
-    Array<Reg> regs;
-    Array<Access> accesses;
+    common::vector<Reg> regs;
+    common::vector<Access> accesses;
     bool arm = false;
 
     Val get(const char *name)
     {
-        for (int i = 0; i < regs.n; i++)
+        for (int i = 0; i < std::ssize(regs); i++)
             if (!strcmp(regs[i].name.data(), name))
                 return regs[i].value;
         return {};
     }
     void set(const char *name, Val v)
     {
-        for (int i = 0; i < regs.n; i++)
+        for (int i = 0; i < std::ssize(regs); i++)
             if (!strcmp(regs[i].name.data(), name)) {
                 regs[i].value = v;
                 return;
             }
-        Reg &r = regs.add();
+        Reg &r = regs.emplace_back();
         snprintf(r.name.data(), r.name.size(), "%s", name);
         r.value = v;
     }
@@ -498,7 +510,7 @@ void access_note(Decoder *d, bool store, Val location, Val value)
 {
     if (location.kind != 2)
         return;
-    Access &a = d->accesses.add();
+    Access &a = d->accesses.emplace_back();
     a.store = store;
     a.where = location.where;
     a.offset = location.n;
@@ -512,7 +524,7 @@ bool word_char(char c)
 }
 
 /* fields of an operand list: x86 split on every comma; arm on commas with no `]` before the next `[` */
-void split_fields(bool arm, const char *operands, Array<char *> *out)
+void split_fields(bool arm, const char *operands, common::vector<char *> *out)
 {
     size_t length = strlen(operands);
     size_t start = 0;
@@ -533,7 +545,7 @@ void split_fields(bool arm, const char *operands, Array<char *> *out)
         }
         if (!cut)
             continue;
-        out->add() = stripped(operands + start, i - start);
+        out->push_back(stripped(operands + start, i - start));
         start = i + 1;
         if (arm)
             while (start < length &&
@@ -584,11 +596,11 @@ void decode(Decoder *d, const char *text)
             op[q - p] = 0;
             while (*q == ' ' || *q == '\t')
                 q++;
-            Array<char *> fields;
+            common::vector<char *> fields;
             split_fields(false, q, &fields);
             if (!strcmp(op, "pushq"))
                 d->set("rsp", add_values(d->get("rsp"), integer(-8)));
-            if (fields.n == 2) {
+            if (std::ssize(fields) == 2) {
                 const char *src = fields[0], *dst = fields[1];
                 if (!strcmp(op, "movl")) {
                     access_note(d, false, address_of(d, src), {});
@@ -648,11 +660,11 @@ void decode(Decoder *d, const char *text)
             while (*q == ' ' || *q == '\t')
                 q++;
             const char *operands = q;
-            Array<char *> fields;
+            common::vector<char *> fields;
             split_fields(true, operands, &fields);
             bool memory_op = !strcmp(op, "str") || !strcmp(op, "stur") ||
                              !strcmp(op, "ldr") || !strcmp(op, "ldur");
-            if (memory_op && fields.n == 2) {
+            if (memory_op && std::ssize(fields) == 2) {
                 const char *r = fields[0];
                 bool load = op[0] == 'l';
                 if (r[0] == 'w')
@@ -662,22 +674,22 @@ void decode(Decoder *d, const char *text)
                     d->set(reg_key(true, r).data(), {});
             } else if ((!strcmp(op, "mov") || !strcmp(op, "add") ||
                         !strcmp(op, "sub")) &&
-                       fields.n >= 2) {
+                       std::ssize(fields) >= 2) {
                 auto dst = reg_key(true, fields[0]);
                 if (!strcmp(op, "mov"))
                     d->set(dst.data(), value_of(d, fields[1]));
-                else if (fields.n == 3) {
+                else if (std::ssize(fields) == 3) {
                     Val amount = value_of(d, fields[2]);
                     if (!strcmp(op, "sub") && amount.kind == 1)
                         amount.n = -amount.n;
                     d->set(dst.data(),
                            add_values(value_of(d, fields[1]), amount));
                 }
-            } else if (!strcmp(op, "stp") && fields.n &&
+            } else if (!strcmp(op, "stp") && !fields.empty() &&
                        !strcmp(fields[0], "x29") &&
                        strstr(operands, "[sp, #-16]!")) {
                 d->set("sp", add_values(d->get("sp"), integer(-16)));
-            } else if (fields.n &&
+            } else if (!fields.empty() &&
                        (fields[0][0] == 'x' || fields[0][0] == 'w') &&
                        fields[0][1] >= '0' && fields[0][1] <= '9') {
                 bool all = true;
@@ -695,7 +707,7 @@ void decode(Decoder *d, const char *text)
 int count_of(Decoder &d, bool store, int where, long long offset)
 {
     int n = 0;
-    for (int i = 0; i < d.accesses.n; i++)
+    for (int i = 0; i < std::ssize(d.accesses); i++)
         if (d.accesses[i].store == store && d.accesses[i].where == where &&
             d.accesses[i].offset == offset)
             n++;
@@ -713,7 +725,7 @@ char *check_observable(const char *text, bool arm)
     decode(&v, volatile_body);
     int candidates = 0;
     long long second = 0;
-    for (int i = 0; i < v.accesses.n; i++)
+    for (int i = 0; i < std::ssize(v.accesses); i++)
         if (v.accesses[i].store && v.accesses[i].where == 0 &&
             v.accesses[i].value.kind == 1 && v.accesses[i].value.n == 43) {
             candidates++;
@@ -736,7 +748,7 @@ char *check_observable(const char *text, bool arm)
     a.arm = arm;
     decode(&a, atomic_body);
     bool kept = false;
-    for (int i = 0; i < a.accesses.n; i++) {
+    for (int i = 0; i < std::ssize(a.accesses); i++) {
         if (a.accesses[i].where != 0)
             continue;
         long long off = a.accesses[i].offset;
@@ -750,12 +762,10 @@ char *check_observable(const char *text, bool arm)
 
 /* ---- the cases ---- */
 
-Contracts contracts;
-
-char *judge_contract(void *context, int index)
+char *judge_contract(void *, const Instance &instance)
 {
-    auto *c = static_cast<Contracts *>(context);
-    char *name = text_dup(c->cases.names[index]);
+    Contracts *c = &instance.get(workspace);
+    char *name = text_dup(instance.test);
     char *kind = strsep(&name, ":");
     char *target = strsep(&name, ":");
     char *variant = strsep(&name, ":");
@@ -845,42 +855,45 @@ const std::array<const char *, 26> opt_sources = {
     "local_value_reuse.c",   "integer_cmp_zero.c",
     "postfix_eval.c",        "unused_scalar_init.c"};
 
+/* one case of the family: a test of its own that needs the workspace */
+void declare(Collector &collector, char *id)
+{
+    collector.test(id).uses({workspace});
+}
+
 int run_contract(const Host &h, const Options &o, const char *name,
                  bool want_opt, bool want_bitsets, bool want_control,
                  bool want_observable)
 {
-    contracts.cases = {};
-    contracts.cases.suite = name;
-    contracts.root = text_dup(h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Contracts, workspace_up>("workspace",
+                                                                  FixtureSuite);
     for (const char *target : targets) {
         if (want_opt)
             for (const char *source : opt_sources)
                 for (int level = 0; level < 4; level++)
-                    contracts.cases.names.add() = text_format(
-                        "opt-rules:%s:%s@%d", target, source, level);
+                    declare(collector, text_format("opt-rules:%s:%s@%d", target,
+                                                   source, level));
         if (want_bitsets) {
             for (int level = 0; level < 4; level++)
-                contracts.cases.names.add() =
-                    text_format("switch-bitsets:%s:O%d", target, level);
-            contracts.cases.names.add() =
-                text_format("switch-bitsets:%s:noopt", target);
+                declare(collector,
+                        text_format("switch-bitsets:%s:O%d", target, level));
+            declare(collector, text_format("switch-bitsets:%s:noopt", target));
         }
         if (want_control)
             for (int level = 0; level < 4; level++)
-                contracts.cases.names.add() =
-                    text_format("constant-control:%s:O%d", target, level);
+                declare(collector,
+                        text_format("constant-control:%s:O%d", target, level));
         if (want_observable)
             for (int level = 0; level < 4; level++) {
-                contracts.cases.names.add() =
-                    text_format("slot-observable:%s:O%d", target, level);
-                contracts.cases.names.add() =
-                    text_format("slot-observable:%s:mutantO%d", target, level);
+                declare(collector,
+                        text_format("slot-observable:%s:O%d", target, level));
+                declare(collector, text_format("slot-observable:%s:mutantO%d",
+                                               target, level));
             }
     }
-    contracts.cases.judge = judge_contract;
-    contracts.cases.context = &contracts;
-    contracts.cases.forked = true;
-    return check_run(&contracts.cases, o);
+    return collector_run(name, collector, judge_contract, nullptr, o, true);
 }
 
 int run_bitsets(const Host &h, const Options &o)

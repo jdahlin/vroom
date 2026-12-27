@@ -1,0 +1,35 @@
+sema2-overriding-exception-specification.cpp:14:10: error: exception specification of overriding function is more lax than base version [except.spec]
+   14 |     void f() override;
+      |          ^
+sema2-overriding-exception-specification.cpp:7:18: note: overridden virtual function is here
+    7 |     virtual void f() noexcept;
+      |                  ^
+sema2-overriding-exception-specification.cpp:16:10: error: exception specification of overriding function is more lax than base version [except.spec]
+   16 |     void h() noexcept(sizeof(int) == 1) override;
+      |          ^
+sema2-overriding-exception-specification.cpp:9:18: note: overridden virtual function is here
+    9 |     virtual void h() noexcept(sizeof(int) != 1);
+      |                  ^
+sema2-overriding-exception-specification.cpp:18:5: error: exception specification of overriding function is more lax than base version [except.spec]
+   18 |     ~Derived() noexcept(false);
+      |     ^
+sema2-overriding-exception-specification.cpp:11:13: note: overridden virtual function is here
+   11 |     virtual ~Base();
+      |             ^
+sema2-overriding-exception-specification.cpp:26:14: error: exception specification of overriding function is more lax than base version [except.spec]
+   26 |         void f() noexcept(sizeof(Outer) == 0) override;
+      |              ^
+sema2-overriding-exception-specification.cpp:7:18: note: overridden virtual function is here
+    7 |     virtual void f() noexcept;
+      |                  ^
+sema2-overriding-exception-specification.cpp:30:10: error: exception specification of overriding function is more lax than base version [except.spec]
+   30 |     void f() noexcept(sizeof(T) == 1) override;
+      |          ^
+  ...
+   33 | Holder<int> weak;
+      |             - in instantiation of template class 'Holder<int>' requested here
+sema2-overriding-exception-specification.cpp:7:18: note: overridden virtual function is here
+    7 |     virtual void f() noexcept;
+      |                  ^
+sema2-overriding-exception-specification.cpp:33:13: note: in instantiation of template class 'Holder<int>' requested here
+5 errors generated.

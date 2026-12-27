@@ -1,0 +1,10 @@
+sema2-designated-braces-explicit.cpp:8:9: error: chosen constructor is explicit in copy-initialization [over.match.list]
+    8 | options b{.one = {1}};
+      |         ^
+sema2-designated-braces-explicit.cpp:9:9: error: no viable conversion from 'int' to 'handle' [dcl.init]
+    9 | options c{.one = 1};
+      |         ^
+sema2-designated-braces-explicit.cpp:10:9: error: chosen constructor is explicit in copy-initialization [over.match.list]
+   10 | several d{.all{{1}}};
+      |         ^
+3 errors generated.

@@ -1,0 +1,3 @@
+slice-pattern-rests.rs:4:17: error: expected `]`, found `..`
+    4 |         [.., 1, ..] => {}
+      |                 ^

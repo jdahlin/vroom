@@ -10,7 +10,7 @@ namespace codegen
 {
 
 /* an SVE operand's load or store (descriptor d) as text */
-VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d)
+VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -29,7 +29,7 @@ VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d)
 
 /* a 16-byte register operand's pair (descriptor d: its first register in
    bits 27 and up) loaded or stored at its address */
-VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d)
+VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -45,7 +45,7 @@ VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d)
 }
 
 /* between descriptor d's stand-in and the register the template names */
-static void a64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
+static void a64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 {
     int from = vir_asm_template_register(d),
         to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
@@ -53,11 +53,37 @@ static void a64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
     if (load)
         std::swap(from, to);
     common::vtext_string_append(rb, "mov\t");
-    a64_register_name_append(rb, to, 1);
-    common::vtext_string_append(rb, ", ");
-    a64_register_name_append(rb, from, 1);
+    if (vir_asm_descriptor_kind(d) == A64AsmOperandVectorRegister) {
+        common::vtext_char_append(rb, 'v');
+        common::vtext_signed_append(rb, to);
+        common::vtext_string_append(rb, ".16b, v");
+        common::vtext_signed_append(rb, from);
+        common::vtext_string_append(rb, ".16b");
+    } else {
+        a64_register_name_append(rb, to, 1);
+        common::vtext_string_append(rb, ", ");
+        a64_register_name_append(rb, from, 1);
+    }
     if (load)
         common::vtext_string_append(rb, "\n\t");
+}
+
+/* flag outputs ("=@cc<cond>"): the condition into the output's register, on
+   each way out of the statement before anything changes the flags */
+static void a64_vir_flag_outputs(cc::Unit *c, common::Buffer *rb,
+                                 const AstAsmStatement *a,
+                                 const A64AsmOperand *op)
+{
+    for (uint32_t k = 0; k < a->nout; k++) {
+        const char *flag = strstr(c->strs[a->ops[k].constraint - 1].s, "@cc");
+
+        if (!flag)
+            continue;
+        common::vtext_string_append(rb, "\n\tcset\t");
+        a64_register_name_append(rb, op[k].register_number, 0);
+        common::vtext_string_append(rb, ", ");
+        common::vtext_string_append(rb, flag + 3);
+    }
 }
 
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
@@ -67,7 +93,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
@@ -182,7 +208,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
             a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         }
     }
-    common::Tbuf *rb = &e->raw;
+    common::Buffer *rb = &e->raw;
     size_t start = rb->n;
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
@@ -209,6 +235,8 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
     for (uint32_t k = 0; k < nstand; k++)
         a64_vir_stand_in_move(rb, true, stand_ins[k]);
     a64_asm_template_append(e, rb, a, e->current_location, op, trampolines);
+    if (!leaves)
+        a64_vir_flag_outputs(c, rb, a, op);
     for (uint32_t k = 0; k < no; k++) {
         uint32_t d = f->extra[in->b + 2 + k];
 
@@ -231,6 +259,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
             a64_print_label(rb, e->top_symbol, trampolines[k - 1]);
             common::vtext_char_append(rb, ':');
         }
+        a64_vir_flag_outputs(c, rb, a, op);
         for (uint32_t s = 0; s < nslot; s++) {
             common::vtext_string_append(rb, "\n\tstr\t");
             if (slot_prefixes[s] == 'x') {
@@ -283,6 +312,12 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
             a64_label_edge_add(e, labels[k]);
             e->label_reference_counts[labels[k]]++;
         }
+        /* What follows is a block of its own to the record passes (codegen/opt.cpp), as behind an
+           invoke: a store there does not make one in front of the asm dead, which its labels may
+           read. */
+        const uint32_t behind = a64_label_new(e);
+        e->label_reference_counts[behind] |= CODEGEN_LABEL_EXTERNAL;
+        a64_record_emit(e, A64OpLabel)->label = behind;
         if (a64_vir_edge_is_plain(context, b, 0))
             a64_vir_goto_emit(context, b, a64_vir_block_chase(context, fall));
         else

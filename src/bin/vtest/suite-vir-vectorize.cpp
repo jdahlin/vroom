@@ -5,6 +5,7 @@
  * vectorized when its VIR has a vector type (i32x4, f64x2, ...).  One case per file and target.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,50 +54,56 @@ bool has_vector_type(const char *line)
     return false;
 }
 
-VectorSuite vector_context;
-CheckCases vector_cases;
+Host suite_host;
+FixtureRef<VectorSuite> workspace;
 
-char *judge_vector(void *context, int index)
+const char *workspace_up(FixtureFrame &, VectorSuite &s)
 {
-    auto *s = static_cast<VectorSuite *>(context);
-    char *name = text_dup(vector_cases.names[index]); /* FILE:TARGET */
-    char *colon = strchr(name, ':');
-    *colon = 0;
-    const char *target = colon + 1;
+    s.root = text_dup(suite_host.source_root);
+    s.directory = text_format("%s/src/test/vectorize", suite_host.source_root);
+    return nullptr;
+}
+
+char *judge_vector(void *, const Instance &instance)
+{
+    const VectorSuite *s = &instance.get(workspace);
+    char *name = text_dup(instance.test);
+    const char *target = instance.value("target");
     char *path = text_format("%s/%s", s->directory, name);
     size_t length = 0;
     char *text = file_text(path, &length);
     if (!text)
         return text_format("cannot read %s", path);
-    Array<char *> args;
-    args.add() = text_format("--target=%s-linux-gnu", target);
-    args.add() = text_dup("-O3");
-    args.add() = text_dup("-fvir-dump");
-    args.add() = text_dup("-S");
-    args.add() = text_dup(path);
-    args.add() = text_dup("-o");
-    args.add() = text_dup(port::NULL_DEVICE);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s-linux-gnu", target));
+    args.push_back(text_dup("-O3"));
+    args.push_back(text_dup("-fvir-dump"));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup(path));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup(port::NULL_DEVICE));
     Capture capture;
     capture_begin(&capture);
     char *diagnostics = nullptr;
-    int status = compile_capture(s->root, args.v, args.n, &diagnostics);
+    int status = compile_capture(s->root, args.data(),
+                                 static_cast<int>(args.size()), &diagnostics);
     char *out = nullptr, *dump = nullptr;
     size_t out_length = 0, dump_length = 0;
     capture_end(&capture, &out, &out_length, &dump, &dump_length);
     if (status)
         return text_format("%s: does not compile:\n%s", name, diagnostics);
     /* the functions found: `; NAME` starts one, a vector type in a later line marks it */
-    Array<char *> names;
-    Array<bool> vectors;
+    common::vector<char *> names;
+    common::vector<bool> vectors;
     for (char *line = dump; *line;) {
         char *end = strchr(line, '\n');
         if (end)
             *end = 0;
         if (line[0] == ';' && line[1] == ' ') {
-            names.add() = line + 2;
-            vectors.add() = false;
-        } else if (names.n && has_vector_type(line))
-            vectors[vectors.n - 1] = true;
+            names.push_back(line + 2);
+            vectors.push_back(false);
+        } else if (!names.empty() && has_vector_type(line))
+            vectors.back() = true;
         if (!end)
             break;
         line = end + 1;
@@ -118,7 +125,7 @@ char *judge_vector(void *context, int index)
             if (kind[0] != 'X')
                 function = line + 11;
             int found = -1;
-            for (int i = 0; i < names.n; i++)
+            for (int i = 0; i < std::ssize(names); i++)
                 if (!strcmp(names[i], function))
                     found = i;
             const char *why = nullptr;
@@ -150,24 +157,24 @@ char *judge_vector(void *context, int index)
 
 int run_vector(const Host &h, const Options &o)
 {
-    vector_cases.suite = "vir-vectorize";
-    vector_context.root = text_dup(h.source_root);
-    vector_context.directory =
-        text_format("%s/src/test/vectorize", h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<VectorSuite, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/vectorize", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
-    files_below(vector_context.directory, suffixes.data(), 1, &files);
-    for (int i = 0; i < files.n; i++) {
-        vector_cases.names.add() = text_format("%s:x86_64", files[i]);
-        vector_cases.names.add() = text_format("%s:aarch64", files[i]);
-    }
-    vector_cases.judge = judge_vector;
-    vector_cases.context = &vector_context;
-    vector_cases.forked = true;
-    return check_run(&vector_cases, o);
+    common::vector<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    for (char *file : files)
+        collector.test(file)
+            .parametrize("target", {"x86_64", "aarch64"})
+            .uses({workspace});
+    return collector_run("vir-vectorize", collector, judge_vector, nullptr, o,
+                         true);
 }
 
 Suite vector_suite = {.name = "vir-vectorize",
+                      .covers = "src/test/vectorize src/vir",
                       .about = "the loop vectorizer: functions that must "
                                "(VECTOR) or must not (SCALAR) vectorize",
                       .run = run_vector};

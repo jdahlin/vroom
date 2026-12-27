@@ -1,0 +1,50 @@
+; FORMAT: diff
+-; PASSES: canon,induction-offsets
+-; CHANGES: yes
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5 ; @f 0 0 4294967291
+-; a constant bound so large that only nsw says the add does not wrap
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  br b1(0)
+-  b1(v4:i32):
+-  v5:i32 = icmp.sle v4, 2147483647:i32
+-  brif v5, b2, b3
+-  b2:
+-  v8:i64 = ext.4s v4
+-  v9:i32 = icmp.sgt v4, 3
+-  brif v9, b3, b4
+-  b4:
+-  v60:i64 = mul v8, 32:i64
+-  v61:ptr = ptradd v0, v60
+-  store.4 v61, v3
+-  
+-  v30:i32 = add v4, 1 nsw
+-  br b1(v30)
+-  b3:
++  br b1(0, 0)
++b1(v4:i32, v5:i64):
++  v6:i32 = icmp.sle v4, 2147483647
++  brif v6, b2, b4
++b2:
++  v7:i32 = icmp.sgt v4, 3
++  brif v7, b4, b3
++b3:
++  v8:ptr = ptradd v0, v5
++  store.4 v8, v3
++  v9:i32 = add v4, 1 nsw
++  v10:i64 = add v5, 32
++  br b1(v9, v10)
++b4:
+  ret
+}
++; pass induction-offsets @f: changed, 17 instructions

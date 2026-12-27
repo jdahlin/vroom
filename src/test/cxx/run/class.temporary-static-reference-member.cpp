@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [class.temporary]/6: a temporary bound to a reference member in the
    braced initializer of a static variable lives as long as it */
 extern "C" int printf(const char *, ...);

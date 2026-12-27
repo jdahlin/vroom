@@ -1,0 +1,52 @@
+embed_parameters.c:4:35: error: expected value in expression
+    4 | #embed "embed_parameters.c" limit(
+      |                                   ^
+embed_parameters.c:6:35: error: expected value in expression
+    6 | #embed "embed_parameters.c" limit()
+      |                                   ^
+embed_parameters.c:8:37: error: invalid value '-1'; must be positive
+    8 | #embed "embed_parameters.c" limit(-1)
+      |                                     ^
+embed_parameters.c:10:36: error: expected ')'
+   10 | #embed "embed_parameters.c" limit(1
+      |                                    ^
+embed_parameters.c:12:38: error: expected ')'
+   12 | #embed "embed_parameters.c" prefix(1,
+      |                                      ^
+embed_parameters.c:14:34: error: expected '('
+   14 | #embed "embed_parameters.c" limit
+      |                                  ^
+embed_parameters.c:16:43: error: cannot specify parameter 'limit' twice in the same '#embed' directive
+   16 | #embed "embed_parameters.c" limit(1) limit(2)
+      |                                           ^
+embed_parameters.c:17:5: error: expected '}'
+   17 |     7,
+      |     ^
+embed_parameters.c:3:24: note: to match this '{'
+    3 | static const int a[] = {
+      |                        ^
+embed_parameters.c:18:29: error: unknown embed preprocessor parameter 'nothing'
+   18 | #embed "embed_parameters.c" nothing(1)
+      |                             ^
+embed_parameters.c:20:37: error: token is not a valid binary operator in a preprocessor subexpression
+   20 | #embed "embed_parameters.c" limit(1 2)
+      |                                   ~ ^
+embed_parameters.c:22:38: error: expected ']'
+   22 | #embed "embed_parameters.c" prefix([1})
+      |                                      ^
+embed_parameters.c:24:35: error: 'defined' cannot appear within this context
+   24 | #embed "embed_parameters.c" limit(defined X)
+      |                                   ^
+embed_parameters.c:26:36: error: expected identifier
+   26 | #embed "embed_parameters.c" clang::
+      |                                    ^
+embed_parameters.c:28:36: error: expected ')'
+   28 | #embed "embed_parameters.c" limit(1,2)
+      |                                    ^
+embed_parameters.c:40:45: error: expected ')'
+   40 | #if __has_embed("embed_parameters.c" limit(1, 2))
+      |                                             ^
+embed_parameters.c:40:49: error: token is not a valid binary operator in a preprocessor subexpression
+   40 | #if __has_embed("embed_parameters.c" limit(1, 2))
+      |     ~~~~~~~~~~~                                 ^
+16 errors generated.

@@ -1,0 +1,36 @@
+; expect unknown: a counterexample, where an exposed slot is anyone's memory
+; function f after canon
+; slots
+vir 1
+target x86_64-linux
+extern @ext
+extern @g
+sig %s0 = (mem 8 align 8) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+sig %s3 = (int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  store.8 v0, 1:i64 align 8
+  call @ext %s3 (v0)
+  ret 0:i64
+}
+; function f after dead-stores
+; slots
+vir 1
+target x86_64-linux
+extern @ext
+extern @g
+sig %s0 = (mem 8 align 8) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+sig %s3 = (int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  call @ext %s3 (v0)
+  ret 0:i64
+}

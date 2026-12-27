@@ -1,0 +1,28 @@
+; FORMAT: diff
+-; PASSES: canon,load-sink
+-; CHANGES: yes
+-; EQUIV: @f 3 4
+-; addq (mem), %reg and the like: the load next to its add
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v10:i64 = load.8u v0
+-  v11:i64 = load.8u v1
+-  v13:i64 = mul v11, v11
+-  v20:i64 = add v13, v10
+-  store.8 v1, v20
++  v2:i64 = load.8u v1
++  v3:i64 = mul v2, v2
++  v4:i64 = load.8u v0
++  v5:i64 = add v3, v4
++  store.8 v1, v5
+  ret
+}
++; pass load-sink @f: changed, 8 instructions

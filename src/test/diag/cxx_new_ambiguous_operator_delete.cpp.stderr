@@ -1,4 +1,10 @@
-cxx_new_ambiguous_operator_delete.cpp:16:5: error: the allocation or deallocation function's name is ambiguous in the class ([class.member.lookup])
+cxx_new_ambiguous_operator_delete.cpp:16:5: error: member 'operator delete' found in multiple base classes of different types [class.member.lookup]
    16 |     new C();
       |     ^
+cxx_new_ambiguous_operator_delete.cpp:6:17: note: member found by ambiguous name lookup
+    6 |     static void operator delete(void *);
+      |                 ^
+cxx_new_ambiguous_operator_delete.cpp:9:17: note: member found by ambiguous name lookup
+    9 |     static void operator delete(void *);
+      |                 ^
 1 error generated.

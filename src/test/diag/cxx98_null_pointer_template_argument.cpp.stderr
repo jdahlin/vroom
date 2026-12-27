@@ -1,7 +1,0 @@
-cxx98_null_pointer_template_argument.cpp:6:1: error: the argument of a pointer or reference parameter shall name an object or function ([temp.arg.nontype])
-    6 | ptr<(int*)0> p1;
-      | ^
-cxx98_null_pointer_template_argument.cpp:9:1: error: the argument of a pointer to member parameter shall be a pointer to member written as &C::m ([temp.arg.nontype])
-    9 | ptr_mem<(int S::*)0> m1;
-      | ^
-2 errors generated.

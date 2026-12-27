@@ -1,5 +1,3 @@
-/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
-/* cxx-run-xfail-levels: 0 */
 /* [basic.stc.thread] [impl.clang] _ZTW for each exported namespace-scope
    thread_local, constant-initialized ones too, and a reference's wrapper
    returning what it refers to */

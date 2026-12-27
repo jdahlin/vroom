@@ -37,4 +37,4 @@ struct S {
     template <class T>
     int m(T) const requires __is_same(decltype(this), const S *) { return 0; }
 };
-int use(const S &s) { return s.m(1); }
+int use(const S &s) { return sizeof(s.m(1)); }

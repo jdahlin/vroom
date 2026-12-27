@@ -23,8 +23,8 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
      * then NaN and infinity, and finally distinguish normal/subnormal.
      * A class code is evaluated as its corresponding test is reached. */
     cc::IdList unary;
-    cc::id_list_init(&unary);
-    cc::id_list_append(c, &unary, cc::node_rvalue(c, saved[5]));
+    cc::id_list_init(c, &unary);
+    cc::id_list_append(&unary, cc::node_rvalue(c, saved[5]));
     uint32_t n = cc::conditional_build(
         c,
         cc::builtin_node_new(c, cc::CcBuiltinIsnormal,
@@ -56,17 +56,17 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     I128 mask = 0;
     uint32_t pre = 0;
     cc::IdList args;
-    cc::id_list_init(&args);
-    cc::id_list_append(c, &args, argv[0]);
-    cc::id_list_append(c, &args, argv[1]);
-    if (!cc::type_is_float(c, AST_NODE(args.v[0])->ty)) {
-        cc::report_error(c, AST_NODE(args.v[0])->loc,
+    cc::id_list_init(c, &args);
+    cc::id_list_append(&args, argv[0]);
+    cc::id_list_append(&args, argv[1]);
+    if (!cc::type_is_float(c, AST_NODE(args[0])->ty)) {
+        cc::report_error(c, AST_NODE(args[0])->loc,
                          "floating point classification requires argument "
                          "of floating point type (passed in '%s')",
-                         cc::tyname(c, AST_NODE(args.v[0])->ty));
+                         cc::tyname(c, AST_NODE(args[0])->ty));
         return cc::node_error_new(c, loc);
     }
-    if (!cc::constant_integer(c, args.v[1], &mask)) {
+    if (!cc::constant_integer(c, args[1], &mask)) {
         cc::report_error(c, loc, "argument to '%s' must be a constant integer",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -77,10 +77,10 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
             static_cast<long long>(mask));
         return cc::node_error_new(c, loc);
     }
-    uint32_t a = cc::lowering_once(c, cc::node_rvalue(c, args.v[0]), &pre);
+    uint32_t a = cc::lowering_once(c, cc::node_rvalue(c, args[0]), &pre);
     cc::IdList unary;
-    cc::id_list_init(&unary);
-    cc::id_list_append(c, &unary, cc::node_rvalue(c, a));
+    cc::id_list_init(c, &unary);
+    cc::id_list_append(&unary, cc::node_rvalue(c, a));
     uint32_t sign = cc::builtin_node_new(
         c, cc::CcBuiltinSignbit, cc::type_basic(cc::AstTypeInt), loc, &unary);
     /* Each pair is the negative/positive membership bit, except NaNs,
@@ -129,27 +129,27 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
         unsigned nargs = 2;
 
         cc::builtin_arguments_parse(c, &args);
-        if (args.n != nargs) {
+        if (args.size() != nargs) {
             cc::builtin_arity_check(c, loc, nargs, &args);
             return cc::node_error_new(c, loc);
         }
-        return cc::builtin_isfpclass_build(c, b, args.v, loc);
+        return cc::builtin_isfpclass_build(c, b, args.data(), loc);
     }
     case cc::CcBuiltinFpclassify: {
         *handled = true;
         cc::builtin_arguments_parse(c, &args);
-        if (args.n != 6) {
+        if (args.size() != 6) {
             cc::builtin_arity_check(c, loc, 6, &args);
             return cc::node_error_new(c, loc);
         }
-        if (!cc::type_is_float(c, AST_NODE(args.v[5])->ty)) {
-            cc::report_error(c, AST_NODE(args.v[5])->loc,
+        if (!cc::type_is_float(c, AST_NODE(args[5])->ty)) {
+            cc::report_error(c, AST_NODE(args[5])->loc,
                              "floating point classification requires argument "
                              "of floating point type (passed in '%s')",
-                             cc::tyname(c, AST_NODE(args.v[5])->ty));
+                             cc::tyname(c, AST_NODE(args[5])->ty));
             return cc::node_error_new(c, loc);
         }
-        return cc::fpclassify_build(c, args.v, loc);
+        return cc::fpclassify_build(c, args.data(), loc);
     }
     default:
         return 0;
@@ -185,89 +185,6 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
                                      cc::conditional_build(c, lt, neg, x, loc));
     }
     return 0;
-}
-
-/* [sqrt, fmin, fmax] of float or double computed here, as clang does when
-   optimizing: call is the library call already built, name the function it
-   calls.  sqrt keeps it for a negative argument, which sets errno; 0 if the
-   call is not one of these */
-CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
-                                              size_t length, uint32_t call,
-                                              uint32_t loc)
-{
-    if (!c->o->opt || c->o->general_regs_only ||
-        (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64) ||
-        AST_NODE(call)->op != cc::AstNodeCall)
-        return 0;
-    bool single = length && name[length - 1] == 'f';
-    size_t stem = length - static_cast<size_t>(single);
-    bool root = stem == 4 && !memcmp(name, "sqrt", 4);
-    bool low = stem == 4 && !memcmp(name, "fmin", 4);
-    bool high = stem == 4 && !memcmp(name, "fmax", 4);
-    uint32_t count = 2;
-
-    if (root)
-        count = 1;
-    if ((!root && !low && !high) || AST_NODE(call)->c != count)
-        return 0;
-    int kind = cc::AstTypeDouble;
-
-    if (single)
-        kind = cc::AstTypeFloat;
-    cc::AstQualifiedType t = cc::type_basic(kind),
-                         truth = cc::type_basic(cc::AstTypeInt);
-    uint32_t first = AST_NODE(call)->b;
-    std::array<uint32_t, 2> arg = {0, 0};
-
-    if (AST_TYPE_KIND(c, AST_NODE(call)->ty) != kind)
-        return 0;
-    for (uint32_t i = 0; i < count; i++) {
-        arg[i] = c->lists[first + i];
-        if (AST_TYPE_KIND(c, AST_NODE(arg[i])->ty) != kind)
-            return 0;
-    }
-    cc::Value constant;
-
-    if (root) {
-        /* (a constant argument stays a call, which constant evaluation
-           folds) */
-        if (cc::eval(c, arg[0], &constant))
-            return 0;
-        uint32_t pre = 0, x = cc::lowering_once(c, arg[0], &pre);
-        cc::IdList one;
-
-        cc::id_list_init(&one);
-        cc::id_list_append(c, &one, x);
-        uint32_t result =
-            cc::builtin_node_new(c, cc::CcBuiltinFastSqrt, t, loc, &one);
-
-        if (!c->o->no_math_errno) {
-            c->lists[first] = x;
-            uint32_t negative =
-                cc::node_binary_new(c, lex::LexTokenLess, truth, x,
-                                    cc::node_float_new(c, 0.0, t, loc), loc);
-
-            result = cc::conditional_build(c, negative, call, result, loc);
-        }
-        return cc::lowering_sequence(c, pre, result);
-    }
-    /* a NaN argument gives the other one:
-       x != x ? y : y < x ? y : x (fmax: y > x) */
-    uint32_t pre_x = 0, pre_y = 0, x = cc::lowering_once(c, arg[0], &pre_x),
-             y = cc::lowering_once(c, arg[1], &pre_y);
-    int better = lex::LexTokenLess;
-
-    if (high)
-        better = lex::LexTokenGreater;
-    uint32_t pick = cc::conditional_build(
-        c, cc::node_binary_new(c, better, truth, y, x, loc), y, x, loc);
-    uint32_t result = cc::conditional_build(
-        c,
-        cc::node_binary_new(c, lex::LexTokenExclamationEqual, truth, x, x, loc),
-        y, pick, loc);
-
-    return cc::lowering_sequence(c, pre_x,
-                                 cc::lowering_sequence(c, pre_y, result));
 }
 
 } // namespace cc

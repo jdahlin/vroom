@@ -11,8 +11,7 @@
 namespace codegen
 {
 
-VPRIV bool codegen_type_is_pointer_to_vla(cc::Context *c,
-                                          cc::AstQualifiedType ptr)
+VPRIV bool codegen_type_is_pointer_to_vla(cc::Unit *c, cc::AstQualifiedType ptr)
 {
     const cc::Ctype *b = T(c, T(c, ptr)->base);
 
@@ -20,7 +19,7 @@ VPRIV bool codegen_type_is_pointer_to_vla(cc::Context *c,
 }
 
 /* the callee sym of a direct call, or 0 */
-VPRIV uint32_t codegen_call_direct_callee(cc::Context *c, uint32_t fn,
+VPRIV uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
                                           uint32_t *ref)
 {
     const cc::Node *f = N(fn);

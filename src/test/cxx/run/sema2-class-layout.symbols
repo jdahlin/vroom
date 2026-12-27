@@ -1,0 +1,3 @@
+_ZN1FC2Ev weak comdat
+_ZN6NonPodC2Ev weak comdat
+main global

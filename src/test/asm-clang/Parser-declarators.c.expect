@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: expected parameter declarator
+reference lines: 9 10 31 34 39 45 46 54 55 60 67 68 69 74 86 91 96 98 100 102 107 110 113 124 130 136 142 148
+our lines: 9 34 39 45 46 54 55 67 68 69 74 86 91 96 98 100

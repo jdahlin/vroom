@@ -1,0 +1,75 @@
+vtest-expect exit=0
+A {
+  Base {
+    VB {
+      int v = 5
+    }
+    long l = -4
+    unsigned char uc = 200
+    char c = 99
+    bool b = 1
+    float f = 1.500000
+    double d = 2.250000
+    long double ld = 3.500000
+    const char * s = "text"
+    void * vp = 0000000000000000
+  }
+  Bits bits = {
+    int x : 3 = -2
+    long long ll : 40 = -14
+  }
+  unsigned int u = 7
+  E e = 0
+  EC ec = 3
+  CC cc = q
+  U u2 = {
+    int a = 9
+    unsigned int b = 9
+  }
+  int q = 11
+  float r = 0.000000
+  struct (unnamed) un = {
+    int z = 12
+  }
+  const wchar_t * w = "wide"
+  unsigned long ul = 13
+}
+A {
+  Base {
+    VB {
+      int v = 5
+    }
+    long l = -4
+    unsigned char uc = 200
+    char c = 99
+    bool b = 1
+    float f = 1.500000
+    double d = 2.250000
+    long double ld = 3.500000
+    const char * s = "text"
+    void * vp = 0000000000000000
+  }
+  Bits bits = {
+    int x : 3 = -2
+    long long ll : 40 = -14
+  }
+  unsigned int u = 7
+  E e = 0
+  EC ec = 3
+  CC cc = q
+  U u2 = {
+    int a = 9
+    unsigned int b = 9
+  }
+  int q = 11
+  float r = 0.000000
+  struct (unnamed) un = {
+    int z = 12
+  }
+  const wchar_t * w = "wide"
+  unsigned long ul = 13
+}
+VB {
+  int v = 3
+}
+4 calls

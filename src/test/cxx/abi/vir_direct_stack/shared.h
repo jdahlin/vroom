@@ -1,5 +1,5 @@
 /* Scalar arguments past the argument registers, built by the direct VIR
-   builder (doc/PLAN-cxx-vir.md): each takes the stack slot of its size and
+   builder: each takes the stack slot of its size and
    alignment (x86-64: eight bytes each; Apple's arm64 packs them). */
 #ifndef SHARED_H
 #define SHARED_H

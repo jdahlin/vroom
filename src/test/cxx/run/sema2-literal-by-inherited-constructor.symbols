@@ -1,0 +1,5 @@
+_ZN5Plain4noneEv weak comdat
+_ZN6HolderI5PlainEC2Ev weak comdat
+_ZN6MiddleI5PlainEC2Ev weak comdat
+_ZN7StorageI5PlainEC2Ev weak comdat
+main global

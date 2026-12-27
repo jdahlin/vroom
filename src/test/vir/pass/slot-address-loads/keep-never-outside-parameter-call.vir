@@ -1,0 +1,37 @@
+; FORMAT: diff
+-; CHANGES: no
+-; EQUIV: @f 3 ; @f 40
+-; the call may not return, and the load after it not happen
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
++extern @g
++sig %s0 = (int, int) -> none
+sig %s1 = (int) -> none
+-extern @g
+-func @f %s {
++
++func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = load.4u v1
+  store.4 $0, v2
+-  v4:i32 = icmp.slt 5, v2
+-  brif v4, b1, b2
++  v3:i32 = icmp.slt 5, v2
++  brif v3, b1, b2
+b1:
+  br b3($0)
+b2:
+  br b3(v0)
+-b3(v5:ptr):
++b3(v4:ptr):
+  call @g %s1 (v0)
+-  v6:i32 = load.4u v5
+-  store.4 v1, v6
++  v5:i32 = load.4u v4
++  store.4 v1, v5
+  ret
+}

@@ -1,0 +1,21 @@
+; FORMAT: diff
+-; PASSES: canon,overwritten-stores
+-; CHANGES: no
+-; EQUIV: @f 3
+-; the copy into the slot reads the stored bytes first
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
++
+func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  store.8 $0, 1:i64
+  memcpy $0+8, $0, 8
+  memcpy $0, $0+8, 8
+  v2:i64x2 = load.8 $0 align 16
+  store.8 v1, v2
+  ret
+}

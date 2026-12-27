@@ -1,0 +1,20 @@
+_Z3depI1HEiT_ weak comdat
+_Z4plusii global
+_Z5applyI3AddiEDaT_T0_ weak comdat
+_Z5applyIPFiiiEiEDaT_T0_ weak comdat
+_Z5call0I3AddEDaRT_ weak comdat
+_ZL1PPKcii local
+_ZL6numberi local
+_ZN1H2goIiEEiT_ weak comdat
+_ZN1VIiE2stEi weak comdat
+_ZN1VIiE2tmIiEET_S2_ weak comdat
+_ZN1VIiE3depEi weak comdat
+_ZN1VIiE6helperEi weak comdat
+_ZN1VIlE2stEl weak comdat
+_ZN1VIlE2tmIlEET_S2_ weak comdat
+_ZN1VIlE3depEl weak comdat
+_ZN1VIlE6helperEl weak comdat
+_ZN3AddclEd weak comdat
+_ZNK3AddclEii weak comdat
+_ZNK3AddclIiEET_PS1_ weak comdat
+main global

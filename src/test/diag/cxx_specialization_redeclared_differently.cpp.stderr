@@ -1,4 +1,8 @@
-cxx_specialization_redeclared_differently.cpp:4:1: error: an explicit specialization redeclared differently ([temp.expl.spec])
+cxx_specialization_redeclared_differently.cpp:4:18: error: 'f' is missing exception specification 'noexcept' [except.spec]
+    2 | template <class T> void f(T) throw();
+      |                         - previous declaration is here
+    3 | template <> void f(int) throw();
     4 | template <> void f(int);
-      | ^
+      |                  ^
+cxx_specialization_redeclared_differently.cpp:2:25: note: previous declaration is here
 1 error generated.

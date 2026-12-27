@@ -1,6 +1,6 @@
 // -fvir-cxx=only: a function defined with an ellipsis built directly, called
 // with more arguments than it names ([dcl.fct]/2)
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 [[gnu::noinline]] int named(int a, double b, ...)
 {
     return a + static_cast<int>(b);

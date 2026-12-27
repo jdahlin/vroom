@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -Wno-unused-value */
+//% flags -std=c++23 -Wno-unused-value
 // [dcl.constinit]/2: a constinit reference's binding is checked as a
 // constexpr one's: bound to a variable of static storage duration (through
 // a comma whose left operand is a reference of unknown referent, P2280R4).

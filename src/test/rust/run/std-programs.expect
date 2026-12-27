@@ -1,0 +1,16 @@
+vtest-expect exit=0
+1 + 2 * 3 = 7
+(1+2)*-3/4 = -2.25
+2 $ 3: unexpected '$' at 2
+1 +: end of input
+): unexpected ')' at 1
+2 2 1
+drop root (1)
+drop mid (1)
+0
+{1: 0, 2: 7, 3: 9, 4: 20, 5: 20, 6: 11}
+[("the", 3), ("brown", 1), ("dog", 1)]
+[0, 1, 2, 3, 4] [4, 2, 0]
+26
+The Quick Brown Fox Jumps Over The Lazy Dog The End    42|3.142   |   mid   |0b00000101
+drop leaf (2)

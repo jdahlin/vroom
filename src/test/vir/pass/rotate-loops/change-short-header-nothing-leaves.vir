@@ -1,0 +1,54 @@
+; FORMAT: diff
+-; PASSES: canon,rotate-loops
+-; CHANGES: yes
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
+-; the address is another one each round: no load leaves, but a short test
+-; is made twice all the same: the loop is entered without a jump, and 0 < n is a test of n
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  br b1(0)
+-  b1(v4:i32):
+-  v5:i32 = icmp.slt v4, v3
+-  brif v5, b2, b3
+-  b2:
+-  v8:i64 = ext.4s v4
+-  v9:ptr = ptradd v0, v8
+-  v13:ptr = ptradd v9, 1:i64
+-  v10:i32 = load.1u v9
+-  store.1 v13, v10
+-  v30:i32 = add v4, 1
+-  br b1(v30)
+-  b3:
++  v4:i32 = icmp.sgt v3, 0
++  brif v4, b2, b1
++b1:
++  br b6
++b2:
++  br b3(0)
++b3(v5:i32):
++  v6:i64 = ext.4s v5
++  v7:ptr = ptradd v0, v6
++  v8:ptr = ptradd v7, 1
++  v9:i32 = load.1u v7
++  store.1 v8, v9
++  v10:i32 = add v5, 1
++  v11:i32 = icmp.slt v10, v3
++  brif v11, b4, b5
++b4:
++  br b3(v10)
++b5:
++  br b6
++b6:
+  ret
+}
++; pass rotate-loops @f: changed, 23 instructions

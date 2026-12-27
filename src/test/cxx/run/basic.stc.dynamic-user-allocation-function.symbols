@@ -1,0 +1,8 @@
+_Z9use_earlyv global
+_ZL11allocations local
+_ZL4used local
+_ZL5arena local
+_ZL8releases local
+_ZdlPv global
+_Znwm global
+main global

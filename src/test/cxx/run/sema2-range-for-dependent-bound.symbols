@@ -1,0 +1,11 @@
+_Z5localILi3EEiv weak comdat
+_Z8constantIiLi3EEiRK6FilledIT_XT0_EE weak comdat
+_ZN6FilledIiLi3EE12through_thisEv weak comdat
+_ZN6FilledIiLi3EE8referredEv weak comdat
+_ZN6FilledIiLi3EEC2Ei weak comdat
+_ZN6FilledIsLi5EEC2Es weak comdat
+_ZNK6FilledIiLi3EE3sumEv weak comdat
+_ZNK6FilledIiLi3EE5countEv weak comdat
+_ZNK6FilledIsLi5EE3sumEv weak comdat
+_ZNK6FilledIsLi5EE5countEv weak comdat
+main global

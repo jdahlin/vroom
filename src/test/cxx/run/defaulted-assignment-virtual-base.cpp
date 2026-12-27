@@ -1,7 +1,7 @@
 /* [class.copy.assign]/12: an assignment operator defaulted after its
    first declaration in a class with a virtual base assigns the direct
    bases, the virtual one too, then the members. */
-/* cxx-run-flags: -Wno-c++11-extensions */
+//% flags -Wno-c++11-extensions
 struct A {
     int a;
     A &operator=(const A &o)

@@ -2,6 +2,8 @@
 #include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
+#include "frontend/c/cpu-supports.h"
+#include "frontend/x86-instructions.h"
 #include "common/span.h"
 
 namespace cc
@@ -21,7 +23,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
                          b->name);
         return cc::node_error_new(c, loc);
     }
-    if (args->n != 4) {
+    if (args->size() != 4) {
         cc::builtin_arity_check(c, loc, 4, args);
         return cc::node_error_new(c, loc);
     }
@@ -29,7 +31,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
         c->cv_arg = i;
         c->cv_callee = loc;
         uint32_t arg = cc::conversion_apply_as(
-            c, cc::conversion_decay(c, args->v[i]),
+            c, cc::conversion_decay(c, (*args)[i]),
             cc::builtin_signature_type(c, b->sig[i + 1]),
             cc::CcConversionContextArgument, loc);
         if (AST_NODE_IS_ERROR(arg))
@@ -68,18 +70,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
         c, pre, cc::lowering_sequence(c, store, cc::node_rvalue(c, carry)));
 }
 
-struct X86InstructionName {
-    const char *name, *signature;
-};
-
-static constexpr X86InstructionName x86_instruction_names[] = {
-#define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
-    {name, signature},
-#include "frontend/x86-instructions.inc"
-#undef X86_INSTRUCTION
-};
-
-/* a builtin of frontend/x86-instructions.inc: the node keeps its arguments and
+/* a builtin of frontend/x86-instructions.h: the node keeps its arguments and
    its row; code generation checks the feature and emits the instruction */
 CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                                   const cc::Builtin *b,
@@ -88,10 +79,9 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                                   uint32_t loc)
 {
     unsigned row = 0;
-    unsigned count =
-        sizeof x86_instruction_names / sizeof *x86_instruction_names;
+    auto count = static_cast<unsigned>(frontend::x86_instructions.size());
 
-    while (row < count && strcmp(x86_instruction_names[row].name, b->name))
+    while (row < count && strcmp(frontend::x86_instructions[row].name, b->name))
         row++;
     if (!CC_X86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
@@ -101,45 +91,29 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
     /* one instruction without a row (the registry declares them beside the
        table): an asm body, as the header's intrinsic */
     if (row == count) {
-        uint32_t body = cc::x86_header_call_build(c, b->name, strlen(b->name),
-                                                  args->v, args->n, loc);
+        uint32_t body = cc::x86_header_call_build(
+            c, b->name, strlen(b->name), args->data(), args->size(), loc);
 
         if (body)
             return body;
     }
     if (row == count ||
-        args->n + 1 != strlen(x86_instruction_names[row].signature))
+        args->size() + 1 != strlen(frontend::x86_instructions[row].signature))
         return cc::node_error_new(c, loc);
-    cc::id_list_append(
-        c, args,
-        cc::node_integer_new(c, row, cc::type_basic(cc::AstTypeInt), loc));
+    cc::id_list_append(args, cc::node_integer_new(
+                                 c, row, cc::type_basic(cc::AstTypeInt), loc));
     return cc::builtin_node_new(c, cc::CcBuiltinX86Instruction, rt, loc, args);
 }
 
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
-   clang, reads of the tables the C runtime fills (libgcc, compiler-rt) */
-static const struct X86CpuQuery {
-    const char *name;
-    bool is; /* __builtin_cpu_is: the word compared with value */
-    const char *table;
-    int word, value;
-} x86_cpu_queries[] = {
-#define CPU_FEATURE(name, table, word, bit) {name, false, table, word, bit},
-#define CPU_IS(name, table, word, value) {name, true, table, word, value},
-#include "frontend/c/cpu-supports.inc"
-#undef CPU_FEATURE
-#undef CPU_IS
-};
-
+   clang, reads of the tables the C runtime fills (frontend/c/cpu-supports.h) */
 bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out)
 {
-    for (const X86CpuQuery &entry : x86_cpu_queries)
-        if (entry.is == is && !strcmp(entry.name, name)) {
-            *out = {
-                .table = entry.table, .word = entry.word, .value = entry.value};
-            return true;
-        }
-    return false;
+    const X86CpuQuery *entry = x86_cpu_query(name, is);
+    if (!entry)
+        return false;
+    *out = {.table = entry->table, .word = entry->word, .value = entry->value};
+    return true;
 }
 
 /* the file's declaration of a runtime table of n words, or of the function
@@ -149,7 +123,7 @@ static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,
 {
     std::array<char, 48> padded = {};
     snprintf(padded.data(), sizeof padded - 16, "%s", name);
-    uint32_t id = common::intern_copy(padded.data(), strlen(padded.data()));
+    uint32_t id = port::intern_copy(padded.data(), strlen(padded.data()));
     uint32_t s = cc::library_implicit_declare(c, id, loc, t);
     uint32_t n = cc::node_new(c, cc::AstNodeVariable, c->syms[s].ty, loc);
     AST_NODE(n)->a = s;
@@ -179,8 +153,8 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
         return call;
     }
     uint32_t m = 0;
-    if (args->n == 1)
-        m = args->v[0];
+    if (args->size() == 1)
+        m = (*args)[0];
     while (m && (AST_NODE(m)->op == cc::AstNodeCast ||
                  AST_NODE(m)->op == cc::AstNodeAddress))
         m = AST_NODE(m)->a;
@@ -190,10 +164,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
     }
     const Cstr *text = &c->strs[AST_NODE(m)->a];
     bool is = b->id == cc::CcBuiltinCpuIs;
-    const X86CpuQuery *q = nullptr;
-    for (const X86CpuQuery &entry : x86_cpu_queries)
-        if (entry.is == is && !strcmp(entry.name, text->s))
-            q = &entry;
+    const X86CpuQuery *q = x86_cpu_query(text->s, is);
     if (!q) {
         cc::report_error(c, loc, "invalid cpu feature string for builtin");
         return cc::node_error_new(c, loc);
@@ -223,7 +194,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
     return cc::conversion_apply(c, value, i);
 }
 
-/* a builtin of frontend/x86-stencil-names.inc: as above, its code the
+/* a builtin of frontend/x86-stencil-names.h: as above, its code the
    stencil of its row */
 CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
                                               const cc::Builtin *b,
@@ -237,44 +208,42 @@ CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
         return cc::node_error_new(c, loc);
     }
     /* (a wrong number of arguments: the call has reported it) */
-    if (args->n != AST_TYPE(c, cc::builtin_type(c, b))->n)
+    if (args->size() != AST_TYPE(c, cc::builtin_type(c, b))->n)
         return cc::node_error_new(c, loc);
     /* (one whose instruction is a body of builtin-body.cpp: that body) */
     uint32_t body = cc::x86_header_call_build(c, b->name, strlen(b->name),
-                                              args->v, args->n, loc);
+                                              args->data(), args->size(), loc);
     if (body)
         return body;
-    cc::id_list_append(c, args,
-                       cc::node_integer_new(c, cc::builtin_stencil_row(b),
-                                            cc::type_basic(cc::AstTypeInt),
-                                            loc));
+    cc::id_list_append(
+        args, cc::node_integer_new(c, cc::builtin_stencil_row(b),
+                                   cc::type_basic(cc::AstTypeInt), loc));
     return cc::builtin_node_new(c, cc::CcBuiltinX86Stencil, rt, loc, args);
 }
 
-/* clang's type-generic vector builtins that are stencils of x86-64 here
-   (tools/gen-x86stencils.py, GENERIC): the row is that of the first operand's
-   shape; the result is of its type, a reduction's of its element's */
-CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
-                                      const uint32_t *values, uint32_t n,
-                                      uint32_t loc)
+/* clang's type-generic vector builtins: on x86-64 a stencil
+   (tools/gen-x86stencils.py, GENERIC), whose row is that of the first
+   operand's shape, else a scalar operation per lane; the result is of the
+   first operand's type, a reduction's of its element's */
+CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
+                                       const uint32_t *values, uint32_t n,
+                                       uint32_t loc)
 {
     cc::IdList args;
-    cc::id_list_init(&args);
-    if (!CC_X86_64(c) || !n) {
-        cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
-                         name);
+    cc::id_list_init(c, &args);
+    if (!n) {
+        cc::builtin_arity_check(c, loc, 1, &args);
         return cc::node_error_new(c, loc);
     }
     /* the operands in their own types: no integer promotion */
     for (auto value : common::vspan(values, n)) {
         uint32_t a = cc::conversion_decay(c, value);
         cc::id_list_append(
-            c, &args,
-            cc::conversion_apply(
-                c, a, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty)));
+            &args, cc::conversion_apply(
+                       c, a, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty)));
     }
     cc::AstQualifiedType t =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(args.v[0])->ty);
+        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(args[0])->ty);
     cc::AstQualifiedType element = t;
     unsigned width = 0;
     if (cc::type_is_vector(c, t)) {
@@ -288,31 +257,45 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);
 
-    /* (an integer operation x86-64 has no lane instruction for: lane by
-       lane) */
-    if (width && kind == 'i') {
-        auto bytes = static_cast<unsigned>(cc::type_size(c, element));
-        cc::AstQualifiedType lanes_result = t;
+    bool integer = kind == 'i';
+    if (!integer && !cc::type_is_float(c, element)) {
+        const char *wanted = "a scalar or vector of integer types";
         if (strstr(name, "reduce"))
-            lanes_result = element;
-        uint32_t body =
-            cc::x86_lanes_body_build(c, name + 10, args.v, args.n,
-                                     width / bytes, bytes, lanes_result, loc);
-        if (body)
-            return body;
+            wanted = "a vector of integer types";
+        else if (strstr(name, "sqrt") || strstr(name, "fma"))
+            wanted = "a scalar or vector of floating-point types";
+        cc::report_error(c, loc, "1st argument must be %s (was '%s')", wanted,
+                         cc::tyname(c, t));
+        return cc::node_error_new(c, loc);
     }
-    const cc::Builtin *found = cc::builtin_stencil_named(shaped.data());
+    auto bytes = static_cast<unsigned>(cc::type_size(c, element));
+    const cc::Builtin *found = nullptr;
+    if (CC_X86_64(c))
+        found = cc::builtin_stencil_named(shaped.data());
     /* a scalar's square root with no stencil (x87's long double:
        llvm-libc's fputil::sqrt<long double> in V8): the target's own square
        root instruction, as clang's fsqrt; it sets no errno, as the builtin
        does not */
     if (!found && !width && n == 1 &&
         !strcmp(name, "__builtin_elementwise_sqrt") &&
-        cc::type_is_float(c, t) && AST_TYPE_KIND(c, t) != cc::AstTypeFloat128) {
+        cc::type_is_float(c, t) && (CC_X86_64(c) || bytes < 16) &&
+        AST_TYPE_KIND(c, t) != cc::AstTypeFloat128) {
         cc::IdList one;
-        cc::id_list_init(&one);
-        cc::id_list_append(c, &one, args.v[0]);
+        cc::id_list_init(c, &one);
+        cc::id_list_append(&one, args[0]);
         return cc::builtin_node_new(c, cc::CcBuiltinFastSqrt, t, loc, &one);
+    }
+    /* (no stencil, or an integer operation x86-64 has no lane instruction
+       for) */
+    if (!found || (width && integer)) {
+        cc::AstQualifiedType lanes_result = t;
+        if (strstr(name, "reduce"))
+            lanes_result = element;
+        uint32_t body = cc::lanes_body_build(c, name + 10, args.data(),
+                                             args.size(), width / bytes, bytes,
+                                             integer, lanes_result, loc);
+        if (body)
+            return body;
     }
     if (!found) {
         cc::report_error(c, loc, "'%s' of this operand type is not supported",
@@ -322,10 +305,9 @@ CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
     cc::AstQualifiedType result = t;
     if (strstr(name, "reduce"))
         result = element;
-    cc::id_list_append(c, &args,
-                       cc::node_integer_new(c, cc::builtin_stencil_row(found),
-                                            cc::type_basic(cc::AstTypeInt),
-                                            loc));
+    cc::id_list_append(
+        &args, cc::node_integer_new(c, cc::builtin_stencil_row(found),
+                                    cc::type_basic(cc::AstTypeInt), loc));
     return cc::builtin_node_new(c, cc::CcBuiltinX86Stencil, result, loc, &args);
 }
 
@@ -349,10 +331,10 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
         cc::report_error(c, loc, "'%s' requires an x86-64 target", b->name);
         return cc::node_error_new(c, loc);
     }
-    if (args->n != count)
+    if (args->size() != count)
         return cc::node_error_new(c, loc);
-    if (cc::expression_has_side_effects(c, args->v[count - 1]) ||
-        !cc::constant_integer(c, args->v[count - 1], &imm)) {
+    if (cc::expression_has_side_effects(c, (*args)[count - 1]) ||
+        !cc::constant_integer(c, (*args)[count - 1], &imm)) {
         cc::report_error(c, loc, "argument to '%s' must be a constant integer",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -377,8 +359,8 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
     if (explicit_length)
         kind |= 8;
     return cc::x86_pcmpstr_body_build(
-        c, kind, static_cast<unsigned>(static_cast<uint8_t>(imm)), args->v, rt,
-        loc);
+        c, kind, static_cast<unsigned>(static_cast<uint8_t>(imm)), args->data(),
+        rt, loc);
 }
 
 CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
@@ -394,7 +376,7 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
     }
     if (!strcmp(name, "shufps")) {
         I128 imm = 0;
-        if (args->n != 3 || !cc::constant_integer(c, args->v[2], &imm) ||
+        if (args->size() != 3 || !cc::constant_integer(c, (*args)[2], &imm) ||
             imm < 0 || imm > 255) {
             cc::report_error(
                 c, loc,
@@ -403,11 +385,11 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
             return cc::node_error_new(c, loc);
         }
         cc::IdList lanes;
-        cc::id_list_init(&lanes);
-        cc::id_list_append(c, &lanes, args->v[0]);
-        cc::id_list_append(c, &lanes, args->v[1]);
+        cc::id_list_init(c, &lanes);
+        cc::id_list_append(&lanes, (*args)[0]);
+        cc::id_list_append(&lanes, (*args)[1]);
         for (unsigned i = 0; i < 4; i++)
-            cc::id_list_append(c, &lanes,
+            cc::id_list_append(&lanes,
                                cc::node_integer_new(
                                    c,
                                    (static_cast<unsigned>(imm) >> (2 * i) & 3) +
@@ -416,7 +398,7 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
         return cc::builtin_node_new(c, cc::CcBuiltinShufflevector, rt, loc,
                                     &lanes);
     }
-    if (args->n != 2)
+    if (args->size() != 2)
         return cc::node_error_new(c, loc);
     bool shift = name[0] == 'p', cmp = name[0] == 'c';
     cc::AstQualifiedType et = 0;
@@ -431,14 +413,14 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
     std::array<uint32_t, 2> saved;
     std::array<uint32_t, 2> pre;
     for (unsigned i = 0; i < 2; i++) {
-        cc::AstQualifiedType t = AST_NODE(args->v[i])->ty;
+        cc::AstQualifiedType t = AST_NODE((*args)[i])->ty;
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
         c->syms[sym].sc = cc::AstStorageAuto;
         saved[i] = cc::node_new(c, cc::AstNodeVariable, t, loc);
         AST_NODE(saved[i])->a = sym;
         AST_NODE(saved[i])->flags = cc::AstNodeFlagLvalue;
         pre[i] = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, saved[i],
-                                       args->v[i]);
+                                       (*args)[i]);
     }
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, vt, loc);
     c->syms[sym].sc = cc::AstStorageAuto;

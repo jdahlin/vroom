@@ -8,6 +8,7 @@
  * absolute pointer in .rodata prevents a PIE link.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,18 +20,19 @@ namespace vtest_suite
 namespace
 {
 
-void words_split(Array<char *> *out, const char *text)
+void words_split(common::vector<char *> *out, const char *text)
 {
     char *copy = text_dup(text);
     char *rest = copy;
     for (char *w = nullptr; (w = strsep(&rest, " "));)
         if (*w)
-            out->add() = text_dup(w);
+            out->push_back(text_dup(w));
 }
 
 void collect_pic(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/pic", h.source_root);
+    Collector collector;
     const std::array<const char *, 4> visibilities = {"hidden", "protected",
                                                       "default", "internal"};
     const std::array<const char *, 3> bases = {"-fPIC", "-fPIE", "-fno-pic"};
@@ -45,90 +47,93 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
         for (int i = 0; i < n; i++) {
             bool cxx = pass != 0;
             char *path = text_format("%s/%s", dir, names[i]);
-            Case &c = case_add(out, "pic", names[i], path, o, true);
-            for (char *p = c.id; *p; p++)
-                if (*p == '.')
-                    *p = '_';
-            Array<char *> modes;
+            Test &test = collector.test(names[i]).source(path);
+            common::vector<char *> modes;
             for (const char *m :
                  {"-fno-pic", "-fPIE", "-fPIC", "-fpie", "-fpic", ""})
-                modes.add() = text_dup(m);
+                modes.push_back(text_dup(m));
             if (strstr(names[i], "tls")) {
                 for (const char *b : {"-fPIC", "-fno-pic"})
                     for (const char *m : tls_models)
-                        modes.add() = text_format("%s -ftls-model=%s", b, m);
+                        modes.push_back(text_format("%s -ftls-model=%s", b, m));
             } else if (cxx || !strncmp(names[i], "visibility", 10)) {
                 for (const char *b : bases)
                     for (const char *v : visibilities)
-                        modes.add() = text_format("%s -fvisibility=%s", b, v);
+                        modes.push_back(
+                            text_format("%s -fvisibility=%s", b, v));
                 if (cxx) {
                     for (const char *b : {"-fPIC", "-fno-pic"})
                         for (const char *v :
                              {"", " -fvisibility=hidden",
                               " -fno-visibility-inlines-hidden"})
-                            modes.add() = text_format(
-                                "%s -fvisibility-inlines-hidden%s", b, v);
+                            modes.push_back(text_format(
+                                "%s -fvisibility-inlines-hidden%s", b, v));
                 }
             }
-            for (int m = 0; m < modes.n; m++) {
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
+            for (int m = 0; m < std::ssize(modes); m++) {
+                common::vector<char *> argv;
                 if (cxx) {
-                    argv.add() = text_dup("-x");
-                    argv.add() = text_dup("c++");
+                    argv.push_back(text_dup("-x"));
+                    argv.push_back(text_dup("c++"));
                 }
-                argv.add() = text_dup("--target=aarch64-linux-gnu");
+                argv.push_back(text_dup("--target=aarch64-linux-gnu"));
                 if (cxx)
-                    argv.add() = text_dup("-O0");
+                    argv.push_back(text_dup("-O0"));
                 else
-                    argv.add() = text_dup("-O2");
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup(names[i]);
+                    argv.push_back(text_dup("-O2"));
+                argv.push_back(text_dup("-c"));
+                argv.push_back(text_dup(names[i]));
                 words_split(&argv, modes[m]);
                 if (cxx)
-                    argv.add() = text_dup("-std=c++20");
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup("@OBJECT@");
-                Probe &p = probe_add(&c, argv.v, argv.n, c.expect_path);
-                p.format = ProbeFormat::ElfSummary;
-                p.output_file = text_dup("@OBJECT@");
-                if (*modes[m])
-                    p.section = text_dup(modes[m]);
-                else
-                    p.section = text_dup("(default)");
+                    argv.push_back(text_dup("-std=c++20"));
+                argv.push_back(text_dup("-o"));
+                argv.push_back(text_dup("@OBJECT@"));
+                const char *section = modes[m];
+                if (!*section)
+                    section = "(default)";
+                test.probe({.argv = {},
+                            .format = ProbeFormat::ElfSummary,
+                            .output_file = "@OBJECT@",
+                            .section = section});
+                test.probe_argument("v++");
+                for (char *a : argv)
+                    test.probe_argument(a);
             }
         }
     }
     /* the section of each data symbol of const-reloc.c: both targets, each model, with and without -fdata-sections */
     char *source = text_format("%s/const-reloc.c", dir);
     char *expect = text_format("%s/const-reloc.sections", dir);
-    Case &c = case_add(out, "pic", "const-reloc.c/sections", source, o, true);
-    c.id = text_dup("pic__const-reloc_sections");
-    c.expect_path = expect;
+    Test &sections = collector.test("const-reloc.c/sections")
+                         .source(source)
+                         .expectation(expect);
     for (const char *target : {"aarch64-linux-gnu", "x86_64-linux-gnu"})
         for (const char *model : {"-fno-pic", "-fPIE", "-fPIC"})
             for (int data = 0; data < 2; data++) {
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
-                argv.add() = text_format("--target=%s", target);
-                argv.add() = text_dup("-O2");
-                argv.add() = text_dup(model);
+                common::vector<char *> argv;
+                argv.push_back(text_dup("v++"));
+                argv.push_back(text_format("--target=%s", target));
+                argv.push_back(text_dup("-O2"));
+                argv.push_back(text_dup(model));
                 if (data)
-                    argv.add() = text_dup("-fdata-sections");
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup("const-reloc.c");
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup("@OBJECT@");
-                Probe &p = probe_add(&c, argv.v, argv.n, expect);
-                p.format = ProbeFormat::ObjectSections;
-                p.output_file = text_dup("@OBJECT@");
-                p.section = text_format("%s %s %d", target, model, data);
+                    argv.push_back(text_dup("-fdata-sections"));
+                for (const char *a : {"-c", "const-reloc.c", "-o", "@OBJECT@"})
+                    argv.push_back(text_dup(a));
+                sections.probe(
+                    {.argv = {},
+                     .format = ProbeFormat::ObjectSections,
+                     .output_file = "@OBJECT@",
+                     .section = text_format("%s %s %d", target, model, data)});
+                for (char *a : argv)
+                    sections.probe_argument(a);
             }
+    collector_cases("pic", collector, h, o, out);
     free(dir);
 }
 
 Suite pic_suite = {
     .name = "pic",
+    .covers = "src/ld src/test/pic",
     .about =
         "GOT and TLS relocations and symbols per code model (src/test/pic)",
     .collect = collect_pic,

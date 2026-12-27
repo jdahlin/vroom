@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [class.free]/1: a class with an allocation function template beside
    its usual operator delete; a template is never a usual deallocation
    function */

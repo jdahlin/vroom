@@ -1,0 +1,3 @@
+vtest-expect exit=0
+part whole
+[2, 3] [7, 8]

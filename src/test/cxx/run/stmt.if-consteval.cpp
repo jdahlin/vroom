@@ -1,7 +1,7 @@
 /* P1938R3 (C++23), [stmt.if]: if consteval: its substatement is taken when
    the context is manifestly constant-evaluated ([expr.const]/14) and is an
    immediate function context; if !consteval swaps the two */
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 consteval int twice(int x){ return 2*x; }
 constexpr int f(int x){ if consteval { return twice(x); } else { return x+1; } }
 constexpr int g(int x){ if !consteval { return x+10; } return x+20; }

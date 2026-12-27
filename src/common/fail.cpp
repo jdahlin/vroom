@@ -2,7 +2,6 @@
  * How a job, or a tool, stops (common/fail.h): the message, then the job's
  * jump buffer or exit.  The only exit() of the library; nothing aborts.
  */
-#include "port/fd.h"
 #include <array>
 #include <errno.h>
 #include <stdio.h>
@@ -13,6 +12,25 @@
 
 namespace common
 {
+
+static void print_nothing(int, const char *, const char *)
+{
+}
+static int no_locks_held()
+{
+    return 0;
+}
+static void release_no_locks(int)
+{
+}
+static constinit FailureHost failure_host = {.print = print_nothing,
+                                             .locks_held = no_locks_held,
+                                             .locks_release = release_no_locks};
+
+void failure_host_set(const FailureHost &host)
+{
+    failure_host = host;
+}
 
 thread_local jmp_buf *job_jb;
 thread_local int job_fail_fd = 2;
@@ -27,11 +45,51 @@ int job_failure_status()
     return internal_error_status;
 }
 
+JobContext job_context_get()
+{
+    return {.exit = job_jb, .fail_fd = job_fail_fd, .name = job_name};
+}
+
+void job_context_set(const JobContext &context)
+{
+    job_jb = context.exit;
+    job_fail_fd = context.fail_fd;
+    job_name = context.name;
+}
+
+bool job_try(JobPart *part, void *arg)
+{
+    jmp_buf *const outer = job_jb;
+    const int held = failure_host.locks_held();
+    jmp_buf here;
+
+    if (!outer) {
+        part(arg);
+        return true;
+    }
+    if (setjmp(here)) {
+        failure_host.locks_release(held);
+        job_jb = outer;
+        return false;
+    }
+    job_jb = &here;
+    part(arg);
+    job_jb = outer;
+    return true;
+}
+
+void job_leave()
+{
+    if (job_jb)
+        longjmp(*job_jb, 1);
+    exit(job_failure_status());
+}
+
 void job_fail(const char *message)
 {
-    dprintf(common::job_fail_fd, "vcc: error: %s\n", message);
+    failure_host.print(common::job_fail_fd, "vcc: error: ", message);
     if (common::job_fail_fd != 2) /* (the server's log too) */
-        fprintf(stderr, "vcc: error: %s\n", message);
+        failure_host.print(2, "vcc: error: ", message);
     if (common::job_jb)
         longjmp(*common::job_jb, 1);
     exit(1);
@@ -61,14 +119,13 @@ void vbug(const char *file, int line, const char *message)
 
     if (job_name)
         snprintf(text.data(), text.size(),
-                 "vcc: internal error: %s:%d: %s (compiling %s; this is a bug "
-                 "in vcc, not in the program)\n",
+                 "%s:%d: %s (compiling %s; this is a bug "
+                 "in vcc, not in the program)",
                  file, line, message, job_name);
     else
-        snprintf(text.data(), text.size(),
-                 "vcc: internal error: %s:%d: %s (this is a bug in vcc)\n",
+        snprintf(text.data(), text.size(), "%s:%d: %s (this is a bug in vcc)",
                  file, line, message);
-    dprintf(job_fail_fd, "%s", text.data());
+    failure_host.print(job_fail_fd, "vcc: internal error: ", text.data());
     if (job_jb) {
         job_internal_error = true;
         longjmp(*job_jb, 1);

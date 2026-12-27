@@ -22,6 +22,15 @@
       }
     },
     {
+      "name": "release",
+      "inherits": "vcc",
+      "displayName": "The tools as released, and as benchmarked: ThinLTO",
+      "cacheVariables": {
+        "VCC_LTO": "-flto=thin",
+        "VCC_OUT": "${sourceDir}/../build/release/src"
+      }
+    },
+    {
       "name": "aarch64-linux-gnu",
       "inherits": "vcc",
       "displayName": "Cross build for arm64 Linux",
@@ -86,6 +95,13 @@
       ]
     },
     {
+      "name": "release",
+      "configurePreset": "release",
+      "targets": [
+        "vcc"
+      ]
+    },
+    {
       "name": "vcc-asan",
       "configurePreset": "vcc-asan"
     },
@@ -108,231 +124,104 @@
         "vcc",
         "unit-tests"
       ]
-    }
-  ],
-  "testPresets": [
+    },
     {
-      "name": "vcc",
+      "name": "tests-vcc",
       "configurePreset": "vcc",
-      "execution": {
-        "jobs": 4
-      },
-      "output": {
-        "outputOnFailure": true
-      },
-      "filter": {
-        "exclude": {
-          "label": "^(arm64|generic|asan|tsan|musl|macos|msvc|gcc|apple-clang|packages)$"
-        }
-      }
+      "targets": [
+        "vtest-vcc"
+      ]
     },
     {
-      "name": "gcc",
-      "configurePreset": "vcc-gcc",
-      "output": {
-        "outputOnFailure": true
-      },
-      "filter": {
-        "include": {
-          "label": "^gcc$"
-        }
-      }
-    },
-    {
-      "name": "apple-clang",
-      "configurePreset": "vcc-apple-clang",
-      "output": {
-        "outputOnFailure": true
-      },
-      "filter": {
-        "include": {
-          "label": "^apple-clang$"
-        }
-      }
-    },
-    {
-      "name": "windows",
+      "name": "tests-arm64",
       "configurePreset": "vcc",
-      "execution": {
-        "jobs": 4
-      },
-      "output": {
-        "outputOnFailure": true
-      },
-      "filter": {
-        "exclude": {
-          "label": "^(asan|tsan|musl|macos|msvc)$"
-        }
-      }
+      "targets": [
+        "vtest-arm64"
+      ]
     },
     {
-      "name": "x86",
-      "inherits": "vcc",
-      "filter": {
-        "include": {
-          "label": "x86"
-        }
-      },
+      "name": "tests-generic",
       "configurePreset": "vcc",
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-generic"
+      ]
     },
     {
-      "name": "vtest",
-      "inherits": "vcc",
-      "filter": {
-        "include": {
-          "label": "vtest"
-        }
-      }
-    },
-    {
-      "name": "vir",
-      "inherits": "vcc",
-      "filter": {
-        "include": {
-          "label": "vir"
-        }
-      }
-    },
-    {
-      "name": "arm64",
-      "inherits": "vcc",
+      "name": "tests-musl",
       "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^arm64$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-musl"
+      ]
     },
     {
-      "name": "generic",
-      "inherits": "vcc",
+      "name": "tests-msvc",
       "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^generic$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-msvc"
+      ]
     },
     {
-      "name": "checks",
-      "inherits": "vcc",
+      "name": "tests-macos",
       "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^checks$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-macos"
+      ]
     },
     {
-      "name": "passes",
-      "inherits": "vcc",
+      "name": "tests-x86",
       "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^passes$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-x86"
+      ]
     },
     {
-      "name": "musl",
-      "inherits": "vcc",
+      "name": "tests-checks",
       "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^musl$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-checks"
+      ]
     },
     {
-      "name": "msvc",
-      "inherits": "vcc",
+      "name": "tests-passes",
       "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^msvc$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-passes"
+      ]
     },
     {
-      "name": "macos",
-      "inherits": "vcc",
-      "configurePreset": "vcc",
-      "filter": {
-        "include": {
-          "label": "^macos$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "asan",
-      "inherits": "vcc",
+      "name": "tests-asan",
       "configurePreset": "vcc-asan",
-      "filter": {
-        "include": {
-          "label": "^asan$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-asan"
+      ]
     },
     {
-      "name": "tsan",
-      "inherits": "vcc",
+      "name": "tests-tsan",
       "configurePreset": "vcc-tsan",
-      "filter": {
-        "include": {
-          "label": "^tsan$"
-        },
-        "exclude": {
-          "label": "^no-such-label$"
-        }
-      },
-      "output": {
-        "outputOnFailure": true
-      }
+      "targets": [
+        "vtest-tsan"
+      ]
+    },
+    {
+      "name": "tests-windows",
+      "configurePreset": "vcc",
+      "targets": [
+        "vtest-windows"
+      ]
+    },
+    {
+      "name": "tests-gcc",
+      "configurePreset": "vcc-gcc",
+      "targets": [
+        "vtest-gcc"
+      ]
+    },
+    {
+      "name": "tests-apple-clang",
+      "configurePreset": "vcc-apple-clang",
+      "targets": [
+        "vtest-apple-clang"
+      ]
     }
   ],
   "workflowPresets": [
@@ -348,8 +237,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "arm64"
+          "type": "build",
+          "name": "tests-arm64"
         }
       ]
     },
@@ -365,8 +254,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "generic"
+          "type": "build",
+          "name": "tests-generic"
         }
       ]
     },
@@ -382,8 +271,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "musl"
+          "type": "build",
+          "name": "tests-musl"
         }
       ]
     },
@@ -399,8 +288,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "msvc"
+          "type": "build",
+          "name": "tests-msvc"
         }
       ]
     },
@@ -416,8 +305,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "macos"
+          "type": "build",
+          "name": "tests-macos"
         }
       ]
     },
@@ -433,8 +322,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "x86"
+          "type": "build",
+          "name": "tests-x86"
         }
       ]
     },
@@ -450,8 +339,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "checks"
+          "type": "build",
+          "name": "tests-checks"
         }
       ]
     },
@@ -467,8 +356,8 @@
           "name": "vcc"
         },
         {
-          "type": "test",
-          "name": "passes"
+          "type": "build",
+          "name": "tests-passes"
         }
       ]
     },
@@ -484,8 +373,8 @@
           "name": "vcc-asan"
         },
         {
-          "type": "test",
-          "name": "asan"
+          "type": "build",
+          "name": "tests-asan"
         }
       ]
     },
@@ -501,8 +390,8 @@
           "name": "vcc-tsan"
         },
         {
-          "type": "test",
-          "name": "tsan"
+          "type": "build",
+          "name": "tests-tsan"
         }
       ]
     },
@@ -518,8 +407,8 @@
           "name": "windows"
         },
         {
-          "type": "test",
-          "name": "windows"
+          "type": "build",
+          "name": "tests-windows"
         }
       ]
     },
@@ -535,8 +424,8 @@
           "name": "vcc-gcc"
         },
         {
-          "type": "test",
-          "name": "gcc"
+          "type": "build",
+          "name": "tests-gcc"
         }
       ]
     },
@@ -552,8 +441,8 @@
           "name": "vcc-apple-clang"
         },
         {
-          "type": "test",
-          "name": "apple-clang"
+          "type": "build",
+          "name": "tests-apple-clang"
         }
       ]
     }

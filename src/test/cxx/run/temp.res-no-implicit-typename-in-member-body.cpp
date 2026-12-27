@@ -1,4 +1,4 @@
-/* [temp.res.general]/4, [dcl.ambig.res]/1: in a member function's body,
+/* [temp.res]/4, [dcl.ambig.res]/1: in a member function's body,
    E e(UP::f()); with UP a dependent base is a variable: UP::f is no type
    without typename there (only a member-declaration's own parameters
    assume it; llvm-libc's FPRepImpl::get_explicit_exponent in V8) */

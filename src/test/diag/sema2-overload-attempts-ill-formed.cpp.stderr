@@ -1,0 +1,57 @@
+sema2-overload-attempts-ill-formed.cpp:20:11: error: call to deleted function 'operator new' [dcl.fct.def.delete]
+   20 |     (void)new Deleted;
+      |           ^
+sema2-overload-attempts-ill-formed.cpp:10:18: note: candidate function has been explicitly deleted
+   10 |     static void *operator new(size_t, std::align_val_t) = delete;
+      |                  ^
+sema2-overload-attempts-ill-formed.cpp:11:18: note: candidate function not viable: requires 1 argument, but 2 were provided
+   11 |     static void *operator new(size_t);
+      |                  ^
+sema2-overload-attempts-ill-formed.cpp:21:11: error: call to 'operator new' is ambiguous [over.match.best]
+   21 |     (void)new (1, 1) Ambiguous;
+      |           ^
+sema2-overload-attempts-ill-formed.cpp:14:18: note: candidate function
+   14 |     static void *operator new(size_t, std::align_val_t, int, long);
+      |                  ^
+sema2-overload-attempts-ill-formed.cpp:15:18: note: candidate function
+   15 |     static void *operator new(size_t, std::align_val_t, long, int);
+      |                  ^
+sema2-overload-attempts-ill-formed.cpp:36:5: error: no matching function for call to 'f' [over.match.viable]
+   31 | void f(void *);
+      |      - candidate function not viable: requires 1 argument, but 3 were provided
+   32 | void f(int) __attribute__((enable_if(false, "never")));
+      |      - candidate function not viable: requires 1 argument, but 3 were provided
+   33 | void f(short) = delete;
+      |      - candidate function not viable: requires 1 argument, but 3 were provided
+  ...
+   36 |     f(&call, 1, 2);
+      |     ^
+sema2-overload-attempts-ill-formed.cpp:26:6: note: candidate function not viable: requires 2 arguments, but 3 were provided
+   26 | void f(int, int);
+      |      ^
+sema2-overload-attempts-ill-formed.cpp:27:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+   27 | void f(S);
+      |      ^
+sema2-overload-attempts-ill-formed.cpp:31:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:32:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:33:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:37:5: error: call to deleted function 'f' [dcl.fct.def.delete]
+   32 | void f(int) __attribute__((enable_if(false, "never")));
+      |      - candidate disabled: never
+   33 | void f(short) = delete;
+      |      - candidate function has been explicitly deleted
+  ...
+   37 |     f(s);
+      |     ^
+sema2-overload-attempts-ill-formed.cpp:33:6: note: candidate function has been explicitly deleted
+sema2-overload-attempts-ill-formed.cpp:27:6: note: candidate function not viable: no known conversion from 'short' to 'S' for 1st argument
+   27 | void f(S);
+      |      ^
+sema2-overload-attempts-ill-formed.cpp:31:6: note: candidate function not viable: no known conversion from 'short' to 'void *' for 1st argument
+   31 | void f(void *);
+      |      ^
+sema2-overload-attempts-ill-formed.cpp:32:6: note: candidate disabled: never
+sema2-overload-attempts-ill-formed.cpp:26:6: note: candidate function not viable: requires 2 arguments, but 1 was provided
+   26 | void f(int, int);
+      |      ^
+4 errors generated.

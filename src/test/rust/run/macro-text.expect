@@ -1,0 +1,7 @@
+vtest-expect exit=0
+["doc = r#\" One \"quoted\" line\"#", "doc = r\" and a block \"", "inline"]
+~ a ~b r#fn 'r
+if true | if let Some(x) = y && x == 1
+tokens value
+tokens value
+1

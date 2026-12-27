@@ -1,0 +1,49 @@
+sema2-defaulted-comparison-rules.cpp:6:10: error: defaulted comparison function must not be volatile [class.compare.default]
+    6 |     bool operator==(const Qualified &) const volatile = default;
+      |          ^
+sema2-defaulted-comparison-rules.cpp:7:10: error: ref-qualifier '&&' is not allowed on a defaulted comparison operator [class.compare.default]
+    7 |     bool operator!=(const Qualified &) const && = default;
+      |          ^
+sema2-defaulted-comparison-rules.cpp:10:59: error: comparison operator template cannot be defaulted [class.compare.default]
+   10 |     template <class T> bool operator==(const T &) const = default;
+      |                                                           ^
+sema2-defaulted-comparison-rules.cpp:13:20: error: deduced return type for defaulted three-way comparison operator must be 'auto', not 'decltype(auto)' [class.spaceship]
+   13 |     decltype(auto) operator<=>(const Placeholder &) const = default;
+      |                    ^
+sema2-defaulted-comparison-rules.cpp:18:6: error: equality comparison operator is not a friend of 'Stranger' [class.compare.default]
+   18 | bool operator==(const Stranger &, const Stranger &) = default;
+      |      ^
+sema2-defaulted-comparison-rules.cpp:22:10: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+   22 |     bool operator==(const Refers &) const = default;
+      |          ^
+sema2-defaulted-comparison-rules.cpp:26:17: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+   26 |     friend bool operator==(const Either &, const Either &) = default;
+      |                 ^
+sema2-defaulted-comparison-rules.cpp:33:10: warning: explicitly defaulted equality comparison operator is implicitly deleted [-Wdefaulted-function-deleted]
+   33 |     bool operator==(const Variant &) const = default;
+      |          ^
+sema2-defaulted-comparison-rules.cpp:37:14: error: object of type 'Refers' cannot be compared because its 'operator==' is implicitly deleted [class.compare.default]
+   37 |     (void)(r == r);
+      |              ^
+sema2-defaulted-comparison-rules.cpp:22:10: note: explicitly defaulted function was implicitly deleted here
+   22 |     bool operator==(const Refers &) const = default;
+      |          ^
+sema2-defaulted-comparison-rules.cpp:38:14: error: overload resolution selected deleted operator '==' [dcl.fct.def.delete]
+   38 |     (void)(e == e);
+      |              ^
+sema2-defaulted-comparison-rules.cpp:26:17: note: candidate function has been explicitly deleted
+   26 |     friend bool operator==(const Either &, const Either &) = default;
+      |                 ^
+sema2-defaulted-comparison-rules.cpp:18:6: note: candidate function not viable: no known conversion from 'Either' to 'const Stranger &' for 1st argument
+   18 | bool operator==(const Stranger &, const Stranger &) = default;
+      |      ^
+sema2-defaulted-comparison-rules.cpp:18:6: note: candidate function not viable: no known conversion from 'Either' to 'const Stranger &' for 1st argument
+   18 | bool operator==(const Stranger &, const Stranger &) = default;
+      |      ^
+sema2-defaulted-comparison-rules.cpp:39:14: error: object of type 'Variant' cannot be compared because its 'operator==' is implicitly deleted [class.compare.default]
+   39 |     (void)(v == v);
+      |              ^
+sema2-defaulted-comparison-rules.cpp:33:10: note: explicitly defaulted function was implicitly deleted here
+   33 |     bool operator==(const Variant &) const = default;
+      |          ^
+3 warnings and 8 errors generated.

@@ -1,0 +1,23 @@
+_Z4zeroIiEN9enable_ifIXgtstT_Li0EEvE4typeEPS1_ weak comdat
+_ZN1AIiE3addEv weak comdat
+_ZN1AIiE9fetch_addEii weak comdat
+_ZN1DIiEC2Eii weak comdat
+_ZN1DIiEC2Ev weak comdat
+_ZN1HIlE3useEv weak comdat
+_ZN1HIlE6rehashEl weak comdat
+_ZN1HIlEC2Ev weak comdat
+_ZN3SubIiE4SizeILb0EiEC2Ei weak comdat
+_ZN3SubIiE4SizeILb1EiEC2Ei weak comdat
+_ZN3SubIiEC2Ev weak comdat
+_ZN5Facet6c_nameEv weak comdat
+_ZN6ByNameIcE1wEv weak comdat
+_ZN6ByNameIcEC2Ev weak comdat
+_ZN6StringIcE10set_lengthEm weak comdat
+_ZN6StringIcE6resizeIZ4mainE3$_0EEvmT_ local
+_ZN6StringIcEC2Ev weak comdat
+_ZNK6StringIcE4sizeEv weak comdat
+_ZNV1AIiE12add_volatileEv weak comdat
+_ZNV1AIiE9fetch_addEii weak comdat
+_ZZ4mainENK3$_0clEm local
+_ZZN6StringIcE6resizeIZ4mainE3$_0EEvmT_EN10TerminatorD2Ev local
+main global

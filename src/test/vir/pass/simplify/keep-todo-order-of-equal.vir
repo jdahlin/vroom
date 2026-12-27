@@ -1,0 +1,24 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; x == y ? 0 : x < y ? -1 : 1 (clang makes the same two setcc of it)
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v0, v1
+  v3:i32 = icmp.slt v0, v1
+  v4:i32 = select v3, -1, 1
+-  v8:i32 = select v2, 0, v4
+-  v9:i64 = ext.4u v8
+-  ret v9
++  v5:i32 = select v2, 0, v4
++  v6:i64 = ext.4u v5
++  ret v6
+}

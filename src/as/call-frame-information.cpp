@@ -5,7 +5,7 @@
  * The directives only record instructions and frame descriptions in the context; the section is
  * written once, by as_cfi_frame_emit from as_end, after variable items are relaxed, because FDE
  * ranges are label differences that need the final layout.  Errors (an unfinished .cfi_startproc,
- * CFI across sections, more than 8 distinct CIEs, .debug_frame) fail the assembly.  DWARF register
+ * CFI across sections, more than 8 distinct CIEs, .debug_frame with COFF or with .eh_frame) fail the assembly.  DWARF register
  * numbers follow the object's machine (arm64 or x86-64).
  *
  * The directives: https://sourceware.org/binutils/docs/as/CFI-directives.html
@@ -151,26 +151,10 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
 
 static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
 {
-    if (a->cfi_instruction_count == a->cfi_instruction_capacity) {
-        uint32_t nc;
-        if (a->cfi_instruction_capacity) {
-            nc = a->cfi_instruction_capacity * 2;
-        } else {
-            nc = 256;
-        }
-        auto *t = static_cast<as::CfiInstruction *>(
-            as::region_alloc(&a->definitions, sizeof(as::CfiInstruction) * nc));
-        if (a->cfi_instruction_count)
-            memcpy(t, a->cfi_instructions,
-                   sizeof *t * a->cfi_instruction_count);
-        a->cfi_instructions = t;
-        a->cfi_instruction_capacity = nc;
-    }
-    as::CfiInstruction *c = &a->cfi_instructions[a->cfi_instruction_count++];
-    memset(c, 0, sizeof *c);
+    as::CfiInstruction *c = &a->cfi_instructions.emplace_back();
     c->operation = op;
     c->label = as::label_temporary_define(a);
-    a->frame_descriptions[a->frame_description_count - 1].instruction_count++;
+    a->frame_descriptions.back().instruction_count++;
     return c;
 }
 
@@ -196,8 +180,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             if (p < e && *p == ',')
                 p = as::whitespace_skip(p + 1, e);
         }
-        if (dbg)
-            return as::error_report(a, ".debug_frame is not supported");
+        /* selecting .debug_frame is accepted; a frame described while it is selected is the error (eh_frame_emit) */
+        a->cfi_debug_frame_selected = dbg;
         a->cfi_eh_frame_selected = !eh;
         return 0;
     }
@@ -205,24 +189,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         if (a->in_frame_description)
             return as::error_report(
                 a, "starting new .cfi frame before finishing the previous one");
-        if (a->frame_description_count == a->frame_description_capacity) {
-            uint32_t nc;
-            if (a->frame_description_capacity) {
-                nc = a->frame_description_capacity * 2;
-            } else {
-                nc = 64;
-            }
-            auto *t = static_cast<as::FrameDescription *>(as::region_alloc(
-                &a->definitions, sizeof(as::FrameDescription) * nc));
-            if (a->frame_description_count)
-                memcpy(t, a->frame_descriptions,
-                       sizeof *t * a->frame_description_count);
-            a->frame_descriptions = t;
-            a->frame_description_capacity = nc;
-        }
-        as::FrameDescription *f =
-            &a->frame_descriptions[a->frame_description_count++];
-        memset(f, 0, sizeof *f);
+        as::FrameDescription *f = &a->frame_descriptions.emplace_back();
         as::Text t = as::text_trim(p, e);
         if (t.length) {
             if (!as::text_equals(t, "simple"))
@@ -230,7 +197,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             f->is_simple = 1;
         }
         f->start = as::label_temporary_define(a);
-        f->first_instruction = a->cfi_instruction_count;
+        f->first_instruction = a->cfi_instructions.size();
         if (a->object->machine == obj::EmX8664) {
             f->return_address_register = 16;
         } else {
@@ -243,8 +210,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return as::error_report(a,
                                 "this directive must appear between "
                                 ".cfi_startproc and .cfi_endproc directives");
-    as::FrameDescription *f =
-        &a->frame_descriptions[a->frame_description_count - 1];
+    as::FrameDescription *f = &a->frame_descriptions.back();
     if (AS_CFI_DIRECTIVE_IS("cfi_endproc")) {
         f->end = as::label_temporary_define(a);
         a->in_frame_description = 0;
@@ -301,8 +267,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
-        auto *b = static_cast<uint8_t *>(
-            as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
+        auto *b = static_cast<uint8_t *>(common::region_push(
+            &a->definitions, static_cast<size_t>(e - p) + 1, 8));
         uint32_t n = 0;
         while (p < e) {
             int64_t v;
@@ -382,9 +348,18 @@ VPRIV void eh_frame_emit(as::Context *a)
         as::error_report(a, "unfinished frame");
         return;
     }
-    if (!a->frame_description_count || a->cfi_eh_frame_selected)
+    if (a->frame_descriptions.empty())
         return;
     int x86 = o->machine == obj::EmX8664, coff = o->format == obj::ObjCoff;
+    /* .cfi_sections .debug_frame (DWARF5 6.4.1, no 'z' augmentation: CIE_id 0xffffffff, version 4, absolute pointers) */
+    int dbg = a->cfi_debug_frame_selected;
+    if (dbg && (coff || !a->cfi_eh_frame_selected)) {
+        as::error_report(
+            a, "only .debug_frame alone is supported, and not for COFF");
+        return;
+    }
+    if (a->cfi_eh_frame_selected && !dbg)
+        return;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
     int data_alignment_factor;
     if (x86 && !coff) {
@@ -393,7 +368,11 @@ VPRIV void eh_frame_emit(as::Context *a)
         data_alignment_factor = -4;
     }
     uint32_t sec;
-    if (coff) {
+    if (dbg) {
+        sec =
+            obj::elf_section(o, ".debug_frame", 12,
+                             static_cast<uint32_t>(obj::ShtProgbits), 0, 0, 0);
+    } else if (coff) {
         sec = obj::coff_section(o, ".eh_frame", 9,
                                 obj::CoffScnInitData | obj::CoffScnRead, 0, 0);
     } else {
@@ -415,42 +394,48 @@ VPRIV void eh_frame_emit(as::Context *a)
     struct {
         size_t off;
         as::Value v;
-    } *ptrs = static_cast<decltype(ptrs)>(as::region_alloc(
+    } *ptrs = static_cast<decltype(ptrs)>(common::region_push(
         &a->definitions,
         sizeof *ptrs *
-            (2 * static_cast<size_t>(a->frame_description_count) + 8)));
+            (2 * static_cast<size_t>(a->frame_descriptions.size()) + 8),
+        8));
     uint32_t nptrs = 0;
     size_t cap = 64;
-    for (uint32_t i = 0; i < a->frame_description_count; i++) {
+    for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
         cap += 80 + 16 * static_cast<size_t>(
                              a->frame_descriptions[i].instruction_count);
-        if (coff && (a->frame_descriptions[i].has_personality ||
-                     a->frame_descriptions[i].has_lsda)) {
-            as::error_report(
-                a, ".cfi_personality and .cfi_lsda are not supported for COFF");
+        if ((coff || dbg) && (a->frame_descriptions[i].has_personality ||
+                              a->frame_descriptions[i].has_lsda)) {
+            as::error_report(a, ".cfi_personality and .cfi_lsda are not "
+                                "supported for COFF or .debug_frame");
             return;
         }
     }
-    for (const auto &cfi_instruction :
-         common::vspan(a->cfi_instructions, a->cfi_instruction_count))
+    for (const auto &cfi_instruction : a->cfi_instructions)
         if (cfi_instruction.operation == as::AsCfiEscape)
             cap += static_cast<size_t>(cfi_instruction.offset);
-    as::ByteSpan b = {
-        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
-        .n = 0};
-    auto *pcbs = static_cast<size_t *>(as::region_alloc(
-        &a->definitions, sizeof(size_t) * a->frame_description_count));
+    as::ByteSpan b = {.p = static_cast<uint8_t *>(
+                          common::region_push(&a->definitions, cap, 8)),
+                      .n = 0};
+    auto *pcbs = static_cast<size_t *>(common::region_push(
+        &a->definitions, sizeof(size_t) * a->frame_descriptions.size(), 8));
+    auto *fde_cie = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
+    /* MC pads to the pointer size in .debug_frame */
+    uint32_t cie_alignment_mask = 3;
+    if (dbg)
+        cie_alignment_mask = 7;
     /* MC stable-sorts the FDEs by CIE key: personality (none first), its
        encoding, the LSDA's encoding, signal frame, simple, RA column, B key.
        MC orders two personalities by symbol address; here they keep the
        order they first appear in */
-    auto *ord = static_cast<uint32_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint32_t) * a->frame_description_count));
-    auto *rank = static_cast<uint64_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint64_t) * a->frame_description_count));
+    auto *ord = static_cast<uint32_t *>(common::region_push(
+        &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
+    auto *rank = static_cast<uint64_t *>(common::region_push(
+        &a->definitions, sizeof(uint64_t) * a->frame_descriptions.size(), 8));
     decltype(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
-    for (uint32_t i = 0; i < a->frame_description_count; i++) {
+    for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
         as::FrameDescription *f = &a->frame_descriptions[i];
         /* 0 none, else 1 + the personality's index among the distinct ones
            (at most 8: one CIE each) */
@@ -479,7 +464,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         }
         ord[k] = i;
     }
-    for (uint32_t oi = 0; oi < a->frame_description_count; oi++) {
+    for (uint32_t oi = 0; oi < a->frame_descriptions.size(); oi++) {
         uint32_t i = ord[oi];
         as::FrameDescription *f = &a->frame_descriptions[i];
         uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
@@ -513,39 +498,50 @@ VPRIV void eh_frame_emit(as::Context *a)
             size_t st = b.n;
             b.n += 4;
             memset(b.p + b.n, 0, 4);
-            b.n += 4;       /* CIE_id: 0 in .eh_frame */
-            b.p[b.n++] = 1; /* version */
-            b.p[b.n++] = 'z';
-            if (f->has_personality)
-                b.p[b.n++] = 'P';
-            if (f->has_lsda)
-                b.p[b.n++] = 'L';
-            b.p[b.n++] = 'R';
-            if (f->is_signal)
-                b.p[b.n++] = 'S';
-            if (f->uses_b_key)
-                b.p[b.n++] = 'B';
-            b.p[b.n++] = 0;
+            b.n += 4; /* CIE_id: 0 in .eh_frame */
+            if (dbg) {
+                memset(b.p + b.n - 4, 0xff, 4); /* 0xffffffff in .debug_frame */
+                b.p[b.n++] = 4;                 /* version */
+                b.p[b.n++] = 0;                 /* no augmentation */
+                b.p[b.n++] = 8;                 /* address_size */
+                b.p[b.n++] = 0;                 /* segment_selector_size */
+            } else {
+                b.p[b.n++] = 1; /* version */
+                b.p[b.n++] = 'z';
+                if (f->has_personality)
+                    b.p[b.n++] = 'P';
+                if (f->has_lsda)
+                    b.p[b.n++] = 'L';
+                b.p[b.n++] = 'R';
+                if (f->is_signal)
+                    b.p[b.n++] = 'S';
+                if (f->uses_b_key)
+                    b.p[b.n++] = 'B';
+                b.p[b.n++] = 0;
+            }
             as::leb128_unsigned_append(&b, 1); /* code_alignment_factor */
             as::leb128_signed_append(&b, data_alignment_factor);
             /* return_address_register */
             b.p[b.n++] = static_cast<uint8_t>(f->return_address_register);
-            /* augmentation_data_length, augmentation_data */
-            as::leb128_unsigned_append(&b, 1u + (f->has_personality ? 5 : 0) +
+            if (!dbg) {
+                /* augmentation_data_length, augmentation_data */
+                as::leb128_unsigned_append(&b,
+                                           1u + (f->has_personality ? 5 : 0) +
                                                (f->has_lsda ? 1 : 0));
-            if (f->has_personality) { /* P: its encoding, then the pointer */
-                b.p[b.n++] = f->personality_encoding;
-                ptrs[nptrs].off = b.n;
-                ptrs[nptrs++].v = f->personality;
-                memset(b.p + b.n, 0, 4);
-                b.n += 4;
-            }
-            if (f->has_lsda)
-                b.p[b.n++] = f->lsda_encoding; /* L */
-            if (coff) { /* R: the encoding of initial_location */
-                b.p[b.n++] = dwarf::DW_EH_PE_absptr;
-            } else {
-                b.p[b.n++] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
+                if (f->has_personality) { /* P: its encoding, then the pointer */
+                    b.p[b.n++] = f->personality_encoding;
+                    ptrs[nptrs].off = b.n;
+                    ptrs[nptrs++].v = f->personality;
+                    memset(b.p + b.n, 0, 4);
+                    b.n += 4;
+                }
+                if (f->has_lsda)
+                    b.p[b.n++] = f->lsda_encoding; /* L */
+                if (coff) { /* R: the encoding of initial_location */
+                    b.p[b.n++] = dwarf::DW_EH_PE_absptr;
+                } else {
+                    b.p[b.n++] = dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4;
+                }
             }
             /* initial_instructions */
             if (!f->is_simple &&
@@ -561,38 +557,39 @@ VPRIV void eh_frame_emit(as::Context *a)
                 as::leb128_unsigned_append(&b, 31);
                 as::leb128_unsigned_append(&b, 0);
             }
-            while ((b.n - st) & 3)
+            while ((b.n - st) & cie_alignment_mask)
                 b.p[b.n++] = dwarf::DW_CFA_nop;
             auto len = static_cast<uint32_t>(b.n - st - 4);
             memcpy(b.p + st, &len, 4);
         }
+        fde_cie[i] = cies[ci].off;
         /* the FDE: length, CIE_pointer, initial_location, address_range,
            augmentation_data, instructions */
         size_t st = b.n;
         b.n += 4;
+        /* .eh_frame: the distance back to the CIE; .debug_frame: its offset, a fixup */
         auto cie_pointer = static_cast<uint32_t>(b.n - cies[ci].off);
+        if (dbg)
+            cie_pointer = 0;
         memcpy(b.p + b.n, &cie_pointer, 4);
         b.n += 4;
         size_t pcb = b.n;
         size_t selected;
-        if (coff) {
+        if (coff || dbg) {
             selected = 16;
         } else {
             selected = 8;
         }
         memset(b.p + b.n, 0, selected);
-        if (coff) {
-            b.n += 16;
-        } else {
-            b.n += 8;
-        } /* initial_location, address_range: fixups */
+        b.n += selected; /* initial_location, address_range: fixups */
         uint64_t selected_2;
         if (f->has_lsda) {
             selected_2 = 4;
         } else {
             selected_2 = 0;
         }
-        as::leb128_unsigned_append(&b, selected_2);
+        if (!dbg)
+            as::leb128_unsigned_append(&b, selected_2);
         if (f->has_lsda) { /* the augmentation data: the LSDA's address */
             ptrs[nptrs].off = b.n;
             ptrs[nptrs++].v = f->lsda;
@@ -728,9 +725,9 @@ VPRIV void eh_frame_emit(as::Context *a)
                 break;
             }
         }
-        while ((b.n - st) & 3)
+        while ((b.n - st) & cie_alignment_mask)
             b.p[b.n++] = dwarf::DW_CFA_nop;
-        if (oi == a->frame_description_count - 1)
+        if (oi == a->frame_descriptions.size() - 1)
             while (b.n & 7)
                 b.p[b.n++] = 0; /* the section ends 8-aligned (MC) */
         auto len = static_cast<uint32_t>(b.n - st - 4);
@@ -740,8 +737,30 @@ VPRIV void eh_frame_emit(as::Context *a)
     uint64_t at = obj::elf_frag(o, fr)->size;
     uint8_t *q = obj::elf_grow(o, fr, b.n);
     memcpy(q, b.p, b.n);
+    if (dbg) {
+        /* CIE_pointer: the CIE's offset in this section (a section symbol + addend, as MC); initial_location;
+           address_range is a constant */
+        uint32_t abs32 = RAarch64Abs32, abs64 = RAarch64Abs64;
+        if (x86) {
+            abs32 = RX866432;
+            abs64 = RX866464;
+        }
+        for (auto entry : common::vspan(ord, a->frame_descriptions.size())) {
+            uint32_t i = entry;
+            as::FrameDescription *f = &a->frame_descriptions[i];
+            uint32_t cie_label = as::symbol_temporary(a);
+            obj::elf_define(o, cie_label, fr, at + fde_cie[i]);
+            obj::elf_fixup(o, fr, at + pcbs[i] - 4, q + pcbs[i] - 4, abs32,
+                           VCC_LITERAL(as::Value, cie_label, 0, 0));
+            obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], abs64,
+                           VCC_LITERAL(as::Value, f->start, 0, 0));
+            obj::elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8, abs64,
+                           VCC_LITERAL(as::Value, f->end, f->start, 0));
+        }
+        return;
+    }
     if (coff) {
-        for (auto entry : common::vspan(ord, a->frame_description_count)) {
+        for (auto entry : common::vspan(ord, a->frame_descriptions.size())) {
             uint32_t i = entry;
             as::FrameDescription *f = &a->frame_descriptions[i];
             obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], RX866464,
@@ -754,16 +773,16 @@ VPRIV void eh_frame_emit(as::Context *a)
     /* the fixups in the order of their places (ld.bfd reads .rela.eh_frame that way): the FDEs' and the
 	   personality and LSDA pointers' */
     {
-        uint32_t nfix = 2 * a->frame_description_count + nptrs, n = 0;
+        uint32_t nfix = 2 * a->frame_descriptions.size() + nptrs, n = 0;
         struct {
             size_t off;
             uint32_t type;
             as::Value v;
-        } *fix = static_cast<decltype(fix)>(
-              as::region_alloc(&a->definitions, sizeof *fix * (nfix + 1))),
+        } *fix = static_cast<decltype(fix)>(common::region_push(
+              &a->definitions, sizeof *fix * (nfix + 1), 8)),
           t;
 
-        for (uint32_t i = 0; i < a->frame_description_count; i++) {
+        for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
             fix[n].type = x86 ? static_cast<uint32_t>(RX8664Pc32)

@@ -1,5 +1,5 @@
 // [class.friend] and [temp.friend]: the standard's examples and their near
-// misses, one declaration per rule: vtest suite cxx-sema compares each
+// misses, one declaration per rule: vtest cxx-sema compares each
 // verdict with clang's.
 
 // /1: a friend is not a member, but may use private names

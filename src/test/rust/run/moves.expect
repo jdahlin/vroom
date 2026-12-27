@@ -1,0 +1,103 @@
+vtest-expect exit=0
+takes a
+drop a
+b b
+takes pa
+drop pa
+n 3
+drop pb
+x t0
+drop t0
+drop t1
+drop u1
+x u0
+drop u0
+drop eb
+drop ea
+drop eb
+drop ea
+pair p1
+drop p1
+drop p2
+drop p0
+takes maybe
+drop maybe
+end maybe
+end maybe
+drop maybe
+make temp
+drop temp
+after temp
+make wild
+drop wild
+after wild
+make y
+make arg
+3
+drop arg
+q q
+drop q
+drop two
+drop two2
+make op1
+drop op1
+make op1
+drop op1
+drop op2
+drop m1
+assigned
+make m3
+drop m2
+one e1
+drop e1
+next
+two e3
+drop e3
+next
+drop e2
+none
+next
+g g0
+drop g0
+drop g1
+drop g2
+late
+in cap
+in cap
+drop cap
+f gone
+takes once
+drop once
+once done
+iflet
+drop iflet
+drop own
+else
+make ext
+r ext
+drop ba
+s 7
+old k0
+w
+drop k0
+old k1
+drop k1
+old k2
+w
+drop k2
+v loop
+5 m0
+drop m0
+still
+end letelse
+drop letelse
+drop z
+drop loop
+drop k3
+drop sa
+drop bb
+drop ext
+drop late
+drop m3
+drop y
+drop b

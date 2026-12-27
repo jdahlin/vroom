@@ -1,0 +1,25 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; EQUIV: @f 4607182418800017408 4613937818241073152
+-; fesetround between the two: the function is marked (-frounding-math, FENV_ACCESS)
+vir 1
+target x86_64-linux
+extern @g
+-sig %q = () -> none
+-sig %p = (f64, f64) -> f64
+-func @f %p fenv {
++sig %s0 = () -> none
++sig %s1 = (f64, f64) -> f64
++
++func @f %s1 fenv {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fdiv v0, v1
+-  call @g %q ()
++  call @g %s0 ()
+  v3:f64 = fdiv v0, v1
+  v4:f64 = fsub v2, v3
+  ret v4
+}

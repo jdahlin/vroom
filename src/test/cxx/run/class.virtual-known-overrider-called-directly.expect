@@ -1,0 +1,11 @@
+vtest-expect exit=0
+count 3 kind 2
+~Counted
+deleted: count 3 kind 2
+3 20 320
+3 7 307
+3 7
+3 3
+3 20 20
+7 20 720
+41 42

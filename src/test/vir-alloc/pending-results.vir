@@ -66,9 +66,9 @@ b1:
   ; store ss2 <- r1 (v8)
   ; move r1 <- r2 (v7)
   v9:i64 = call @h %s2 (v8, v7)         ; -, r0, r1 -> r0
-  ; reload r1 <- v4 (ss1)
+  ; reload r1 <- v4 (ss1), dies
   v10:i64 = add v9, v4                  ; r0, r1 -> r0
-  ; reload r1 <- v8 (ss2)
+  ; reload r1 <- v8 (ss2), dies
   v11:i64 = add v10, v8                 ; r0, r1 -> r0
   v12:i64 = add v11, v1                 ; r0, r4 -> r0
   ret v12                               ; r0
@@ -82,9 +82,9 @@ b2 lpad:
   ; move r1 <- r2 (v16)
   v18:i64 = call @h %s2 (v17, v16)      ; -, r0, r1 -> r0
   v19:i64 = add v18, v17                ; r0, r4 -> r0
-  ; reload r2 <- v2 (ss0)
+  ; reload r2 <- v2 (ss0), dies
   v20:i64 = add v19, v2                 ; r0, r2 -> r0
-  ; reload r4 <- v4 (ss1)
+  ; reload r4 <- v4 (ss1), dies
   v21:i64 = add v20, v4                 ; r0, r4 -> r0
   ret v21                               ; r0
 }

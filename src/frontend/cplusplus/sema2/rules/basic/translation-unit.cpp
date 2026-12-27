@@ -1,0 +1,77 @@
+/*
+ * translation-unit.cpp: [basic.link] Program and linkage.
+ *
+ *     translation-unit:
+ *         declaration-seq_opt
+ *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
+ */
+#include "../declaration/symbol-pragmas.h"
+#include "../expression/constant-expression.h"
+#include "../module/modules.h"
+#include "linkage.h"
+#include "translation-unit.h"
+#include "../declaration/declarations.h"
+#include "../template/templates.h"
+
+namespace cplusplus::sema2
+{
+
+/* [impl.clang]: with -fms-compatibility every translation unit starts with a
+   declaration of ::size_t, as MSVC's */
+static void predeclare_size_t(Context &context, syntax::TranslationUnit written)
+{
+    if (context.microsoft_compatible())
+        context.declare_type_alias(context.location(written),
+                                   context.name_of("size_t"),
+                                   Type::fundamental(context.size_type()));
+}
+
+/* [basic.link]/1: one declaration of the translation unit's sequence; the
+   syntax before the next one is not read again (Context::keeps_syntax) */
+static void sequence_declaration(Context &context,
+                                 DeclarationRules &declarations,
+                                 syntax::Declaration d)
+{
+    context.analysed_declaration = d;
+    declarations.declaration(d);
+    context.declaration_analysed();
+}
+
+void analyse_translation_unit(Context &context, syntax::TranslationUnit written)
+{
+    predeclare_size_t(context, written);
+    DeclarationRules declarations(context);
+    /* [module.global.frag]/1: its declarations are attached to the global
+       module; the module-declaration it needs is after it (clang's words) */
+    if (GlobalModuleFragment fragment = written.global_module_fragment()) {
+        if (!written.module_declaration())
+            context.ill_formed(fragment, "module.global.frag",
+                               "missing 'module' declaration at end of global "
+                               "module fragment introduced here");
+        for (syntax::Declaration d : fragment.declaration_seq().declarations())
+            sequence_declaration(context, declarations, d);
+    }
+    /* [module.unit]/1: a module unit is one with a module-declaration */
+    if (ModuleDeclaration module = written.module_declaration())
+        ModuleRules(context).purview(module);
+    /* [basic.link]/1: "A translation unit consists of a sequence of
+       declarations." */
+    for (syntax::Declaration d : written.declaration_seq().declarations())
+        sequence_declaration(context, declarations, d);
+    if (PrivateModuleFragment fragment = written.private_module_fragment()) {
+        ModuleRules(context).private_fragment(fragment);
+        for (syntax::Declaration d : fragment.declaration_seq().declarations())
+            sequence_declaration(context, declarations, d);
+    }
+}
+
+void end_of_translation_unit(Context &context)
+{
+    SymbolPragmaRules(context).finish();
+    TemplateRules(context).define_used();
+    (void)ConstantExpressionRules(context).check_addressed(none_value);
+    ConstantExpressionRules(context).check_awaited();
+    LinkageRules(context).check_used();
+}
+
+} // namespace cplusplus::sema2

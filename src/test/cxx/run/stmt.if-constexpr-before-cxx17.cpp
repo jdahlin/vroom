@@ -1,7 +1,7 @@
 /* [ext:clang_later_edition_features] C++17's if constexpr, fold-expressions
    and init-statements of if and switch in C++14, as clang accepts them
    (libc++'s headers use them in every mode) */
-/* cxx-run-flags: -std=gnu++14 -w */
+//% flags -std=gnu++14 -w
 template <class... A> int sum(A... a) { return (a + ... + 0); }
 template <class... A> bool all(A... a) { return (... && a); }
 template <class T> int kind(T)

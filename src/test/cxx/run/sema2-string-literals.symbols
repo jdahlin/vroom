@@ -1,0 +1,15 @@
+_Z3sumPiPKi global
+_Z4nextv global
+_Z4sizeIrPiEiPT_ weak comdat
+_Z5firstPKc global
+_Z5firstPKv global
+_Z5firstPKw global
+_Z5thirdRA4_Kc global
+_Z7throughPrPiPrKS_ global
+_ZZ4nextvE4text local
+greeting global
+main global
+utf16 global
+utf32 global
+utf8 global
+wide global

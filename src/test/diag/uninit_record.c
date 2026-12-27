@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 struct P { int a, b; };
 void use(struct P);
 struct P r1(void) { struct P p; return p; }

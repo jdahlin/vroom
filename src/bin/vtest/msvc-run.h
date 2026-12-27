@@ -25,7 +25,7 @@ MsvcSelection msvc_run_select(const char *root, int count);
    report (the failures and a summary) goes to *report, malloc'ed; the result is the exit status */
 int msvc_run_judge(const char *results, char **report);
 
-/* vtest msvc-run emit TGZ [-n N] | judge RESULTS */
+/* vtest --msvc-run emit TGZ [-n N] | judge RESULTS */
 int msvc_run_main(int argc, char **argv);
 
 } // namespace vtest_suite

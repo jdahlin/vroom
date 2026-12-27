@@ -1,0 +1,6 @@
+vtest-expect exit=0
+3 7 5
+5 15 9
+10
+none, one, two, const two
+T, T in two

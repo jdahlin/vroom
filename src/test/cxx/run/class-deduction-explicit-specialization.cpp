@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [over.match.class.deduct]/1.1: the implicit guide of a primary template's
 // constructor names a member type (value_type); for arguments that select an
 // explicit specialization (std::vector<bool>) the guide's parameter types

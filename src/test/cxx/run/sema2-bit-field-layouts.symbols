@@ -1,0 +1,34 @@
+_Z4dumpI3OwnEvPKcRKT_ weak comdat
+_Z4dumpI4BothEvPKcRKT_ weak comdat
+_Z4dumpI4SameEvPKcRKT_ weak comdat
+_Z4dumpI5EnumsEvPKcRKT_ weak comdat
+_Z4dumpI5MixedEvPKcRKT_ weak comdat
+_Z4dumpI5SplitEvPKcRKT_ weak comdat
+_Z4dumpI6PaddedEvPKcRKT_ weak comdat
+_Z4dumpI7AlignedEvPKcRKT_ weak comdat
+_Z4dumpI7DerivedEvPKcRKT_ weak comdat
+_Z4dumpI7Packed1EvPKcRKT_ weak comdat
+_Z4dumpI7Packed2EvPKcRKT_ weak comdat
+_Z4dumpI8OverlaidEvPKcRKT_ weak comdat
+_Z4dumpI9TemplatedIiLi3EEEvPKcRKT_ weak comdat
+_Z4dumpI9TemplatedIxLi7EEEvPKcRKT_ weak comdat
+_ZL5readsv local
+_ZZ4mainE7storage local
+_ZZ4mainE7storage_0 local
+_ZZ4mainE7storage_1 local
+_ZZ4mainE7storage_2 local
+_ZZ4mainE7storage_3 local
+_ZZ4mainE7storage_4 local
+_ZZ4mainE7storage_5 local
+_ZZ4mainE7storage_6 local
+_ZZ4mainE7storage_7 local
+_ZZ4mainE7storage_8 local
+_ZZ4mainE7storage_9 local
+_ZZ4mainE7storage__10_ local
+_ZZ4mainE7storage__11_ local
+_ZZ4mainE7storage__12_ local
+_ZZ4mainE7storage__13_ local
+_ZZ4mainE7storage__14_ local
+initialized global
+made global
+main global

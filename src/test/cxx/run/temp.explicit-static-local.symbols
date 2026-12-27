@@ -1,0 +1,10 @@
+_Z6numberIsERiv weak comdat
+_Z6objectIsER7Countedv weak comdat
+_ZGVZ6objectIsER7CountedvE1c weak comdat
+_ZN3BoxIiE3getEv weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZZ6numberIsERivE1n weak comdat
+_ZZ6objectIsER7CountedvE1c weak comdat
+_ZZN3BoxIiE3getEvE4kept weak comdat
+main global

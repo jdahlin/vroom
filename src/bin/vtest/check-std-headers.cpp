@@ -1,5 +1,5 @@
 /*
- * vtest check std-headers: the C++ library headers vcc's sources may include (vtest check std-headers
+ * vtest --check std-headers: the C++ library headers vcc's sources may include (vtest --check std-headers
  * before it): every `#include <name>` without a '.' is one, and only ALLOWED may be included;
  * the inserters and stream iterators, and the compiler builtins that are expressions of
  * their own (clang-query has no matcher for them), stay out of the sources.
@@ -15,16 +15,20 @@ namespace vtest_check
 namespace
 {
 
-constexpr std::array<const char *, 13> allowed_headers = {
-    "utility",          "bit",      "type_traits",    "concepts", "limits",
-    "initializer_list", "cstdint",  "cstddef",        "array",    "algorithm",
-    "atomic",           "optional", "source_location"};
+constexpr std::array<const char *, 16> allowed_headers = {
+    "utility",         "bit",     "type_traits",
+    "concepts",        "limits",  "initializer_list",
+    "cstdint",         "cstddef", "array",
+    "algorithm",       "atomic",  "optional",
+    "source_location", "ranges",  "string_view",
+    "variant"};
 
 /* directories whose files are not part of vcc: test inputs, the compiled program's headers and
-   run-time library, the host-only tools that link clang, and vbuild */
-constexpr std::array<const char *, 5> exempt = {
-    "src/test/", "src/headers/", "src/runtime/", "src/tools/clang-builtins/",
-    "src/bin/vbuild/"};
+   run-time library, the host-only tools that link clang or Alive2, and vbuild */
+constexpr std::array<const char *, 6> exempt = {
+    "src/test/",       "src/headers/",
+    "src/runtime/",    "src/tools/clang-builtins/",
+    "src/bin/vbuild/", "src/bin/virprove/"};
 
 constexpr std::array<const char *, 5> suffixes = {".c", ".cpp", ".h", ".hpp",
                                                   ".inc"};
@@ -156,11 +160,12 @@ void includes_of(Context &c, const SourceFile &f, int *bad, bool list)
                                     static_cast<int>(last - first), first);
                         if (!header_allowed(
                                 first, static_cast<size_t>(last - first))) {
-                            c.print("%s:%d: <%.*s> is not an allowed C++ "
-                                    "library header (vtest check std-headers, "
-                                    "doc/RESEARCH-std-freestanding.md)",
-                                    f.path, line,
-                                    static_cast<int>(last - first), first);
+                            c.print(
+                                "%s:%d: <%.*s> is not an allowed C++ "
+                                "library header (vtest --check std-headers, "
+                                "doc/RESEARCH-std-freestanding.md)",
+                                f.path, line, static_cast<int>(last - first),
+                                first);
                             (*bad)++;
                         }
                     }
@@ -186,7 +191,7 @@ int run_std_headers(Context &c)
                 .skips = exempt.data(),
                 .skip_count = exempt.size()};
     int bad = 0;
-    for (int i = 0; i < c.tree.n; i++) {
+    for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         if (!selected(s, f.path))
             continue;

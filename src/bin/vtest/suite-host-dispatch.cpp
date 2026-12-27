@@ -6,6 +6,7 @@
  * emulated baseline CPUs of the Python's --qemu are not run.)
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -22,7 +23,7 @@ namespace
 
 const char *const probe_source = R"VPROBE(
 #include "port/crc32c.h"
-#include "common/intern.h"
+#include "port/intern.h"
 #include <assert.h>
 #include <stdio.h>
 static unsigned ref(unsigned h, unsigned long long w, int n) {
@@ -45,16 +46,28 @@ int main(void) {
         assert(vcrc32c_two(h,x,~x)==ref(ref(h,x,8),~x,8));
     }
     char text[544]; for (int i=0;i<544;i++) text[i]=(char)(i*13);
-    for (int n=0;n<=512;n++) printf("%08x\n",common::intern_hash(text,n));
+    for (int n=0;n<=512;n++) printf("%08x\n",port::intern_hash(text,n));
 }
 )VPROBE";
 
+/* the fixture: the work directory of the compiled probes */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &context)
+{
+    context.host = suite_host;
+    context.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", context.root), 0777);
+    context.work = text_format("%s/build/vtest-host-dispatch", context.root);
+    mkdir(context.work, 0777);
+    return nullptr;
+}
 
 char *write_file(const char *path, const char *text, size_t n)
 {
@@ -67,17 +80,17 @@ char *write_file(const char *path, const char *text, size_t n)
 }
 
 /* libc++'s headers (what the C++ front end compiles against), then the C library's */
-void add_system_includes(Array<char *> *a)
+void add_system_includes(common::vector<char *> *a)
 {
     if (file_exists("/usr/include/c++/v1")) {
-        a->add() = text_dup("-nostdinc++");
-        a->add() = text_dup("-isystem");
-        a->add() = text_dup("/usr/include/c++/v1");
+        a->push_back(text_dup("-nostdinc++"));
+        a->push_back(text_dup("-isystem"));
+        a->push_back(text_dup("/usr/include/c++/v1"));
     }
-    a->add() = text_dup("-isystem");
-    a->add() = text_dup("/usr/include/x86_64-linux-gnu");
-    a->add() = text_dup("-isystem");
-    a->add() = text_dup("/usr/include");
+    a->push_back(text_dup("-isystem"));
+    a->push_back(text_dup("/usr/include/x86_64-linux-gnu"));
+    a->push_back(text_dup("-isystem"));
+    a->push_back(text_dup("/usr/include"));
 }
 
 char *repeated(int n, char c)
@@ -91,19 +104,19 @@ char *repeated(int n, char c)
 /* the probe's input: comments and strings of lengths around every SIMD block size */
 char *input_text()
 {
-    Array<char> out;
+    common::vector<char> out;
     const std::array<int, 12> lengths = {15, 16, 17, 31,  32,  33,
                                          63, 64, 65, 127, 128, 129};
     for (int n : lengths) {
         char *line = text_format("/*%s*/\nconst char *s%d=\"%s\\\"\";\n",
                                  repeated(n, 'x'), n, repeated(n, 'y'));
         for (const char *p = line; *p; p++)
-            out.add() = *p;
+            out.push_back(*p);
     }
     const char *tail = "int f(int x) { return x * 7 + (x >> 2); }\n";
     for (const char *p = tail; *p; p++)
-        out.add() = *p;
-    out.add() = 0;
+        out.push_back(*p);
+    out.push_back(0);
     return text_dup(&out[0]);
 }
 
@@ -111,27 +124,28 @@ char *input_text()
 char *compile_source(const Context *c, const char *mode, const char *source,
                      const char *output, bool cxx, char **diagnostics)
 {
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
     if (cxx) {
-        a.add() = text_dup("-O2");
-        a.add() = text_dup("-D_GNU_SOURCE");
-        a.add() = text_format("-I%s/src/include", c->root);
-        a.add() = text_format("-I%s/src/include/host-posix", c->root);
-        a.add() = text_dup("-isystem");
-        a.add() = text_dup(c->host.headers);
+        a.push_back(text_dup("-O2"));
+        a.push_back(text_dup("-D_GNU_SOURCE"));
+        a.push_back(text_format("-I%s/src/include", c->root));
+        a.push_back(text_format("-I%s/src/include/host-posix", c->root));
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_dup(c->host.headers));
         add_system_includes(&a);
-        a.add() = text_dup("-x");
-        a.add() = text_dup("c++");
-        a.add() = text_dup("-std=gnu++20");
-        a.add() = text_dup("-fno-exceptions");
+        a.push_back(text_dup("-x"));
+        a.push_back(text_dup("c++"));
+        a.push_back(text_dup("-std=gnu++23"));
+        a.push_back(text_dup("-fno-exceptions"));
     }
-    a.add() = text_dup(mode);
-    a.add() = text_dup(source);
-    a.add() = text_dup("-o");
-    a.add() = text_dup(output);
+    a.push_back(text_dup(mode));
+    a.push_back(text_dup(source));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_dup(output));
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s %s: %.600s", mode, source, text_or_empty(err));
     if (diagnostics)
         *diagnostics = err;
@@ -149,22 +163,24 @@ char *compile_source(const Context *c, const char *mode, const char *source,
     NativeResult r;
     native_run(image, crc_out, &r);
     int status = r.exit_code;
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
-    a.add() = text_dup("-E");
-    a.add() = text_dup("-P");
-    a.add() = text_dup(input);
-    a.add() = text_dup("-o");
-    a.add() = text_format("%s-pp", prefix);
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
+    a.push_back(text_dup("-E"));
+    a.push_back(text_dup("-P"));
+    a.push_back(text_dup(input));
+    a.push_back(text_dup("-o"));
+    a.push_back(text_format("%s-pp", prefix));
     char *err = nullptr;
-    status |= compile_capture(c->root, a.v, a.n, &err, nullptr);
-    Array<char *> b;
-    b.add() = text_dup("--target=x86_64-linux-gnu");
-    b.add() = text_dup("-c");
-    b.add() = text_dup(input);
-    b.add() = text_dup("-o");
-    b.add() = text_format("%s-object", prefix);
-    status |= compile_capture(c->root, b.v, b.n, &err, nullptr);
+    status |= compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                              &err, nullptr);
+    common::vector<char *> b;
+    b.push_back(text_dup("--target=x86_64-linux-gnu"));
+    b.push_back(text_dup("-c"));
+    b.push_back(text_dup(input));
+    b.push_back(text_dup("-o"));
+    b.push_back(text_format("%s-object", prefix));
+    status |= compile_capture(c->root, b.data(), static_cast<int>(b.size()),
+                              &err, nullptr);
     _exit(status != 0);
 }
 
@@ -176,9 +192,9 @@ bool same_file(const char *x, const char *y)
     return tx && ty && nx == ny && !memcmp(tx, ty, nx);
 }
 
-char *judge(void *ctx, int)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    const Context *c = &instance.get(workspace);
     char *why = nullptr;
     /* CRC word helpers: spill-free, both updates inline in crc_pair_hw */
     char *crc_source = text_format("%s/src/port/crc32c.cpp", c->root);
@@ -187,27 +203,28 @@ char *judge(void *ctx, int)
     capture_begin(&cap);
     char *compiled_why = nullptr;
     {
-        Array<char *> a;
-        a.add() = text_dup("--target=x86_64-linux-gnu");
-        a.add() = text_dup("-O2");
-        a.add() = text_dup("-fvir-report");
-        a.add() = text_dup("-fvir-check");
-        a.add() = text_dup("-D_GNU_SOURCE");
-        a.add() = text_format("-I%s/src/include", c->root);
-        a.add() = text_format("-I%s/src/include/host-posix", c->root);
-        a.add() = text_dup("-isystem");
-        a.add() = text_dup(c->host.headers);
+        common::vector<char *> a;
+        a.push_back(text_dup("--target=x86_64-linux-gnu"));
+        a.push_back(text_dup("-O2"));
+        a.push_back(text_dup("-fvir-report"));
+        a.push_back(text_dup("-fvir-check"));
+        a.push_back(text_dup("-D_GNU_SOURCE"));
+        a.push_back(text_format("-I%s/src/include", c->root));
+        a.push_back(text_format("-I%s/src/include/host-posix", c->root));
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_dup(c->host.headers));
         add_system_includes(&a);
-        a.add() = text_dup("-x");
-        a.add() = text_dup("c++");
-        a.add() = text_dup("-std=gnu++20");
-        a.add() = text_dup("-fno-exceptions");
-        a.add() = text_dup("-S");
-        a.add() = crc_source;
-        a.add() = text_dup("-o");
-        a.add() = asm_path;
+        a.push_back(text_dup("-x"));
+        a.push_back(text_dup("c++"));
+        a.push_back(text_dup("-std=gnu++23"));
+        a.push_back(text_dup("-fno-exceptions"));
+        a.push_back(text_dup("-S"));
+        a.push_back(crc_source);
+        a.push_back(text_dup("-o"));
+        a.push_back(asm_path);
         char *err = nullptr;
-        if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+        if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                            nullptr))
             compiled_why =
                 text_format("crc32c.cpp: %.600s", text_or_empty(err));
     }
@@ -236,28 +253,29 @@ char *judge(void *ctx, int)
     char *probe = text_format("%s/crc.cpp", c->work);
     if ((why = write_file(probe, probe_source, strlen(probe_source))))
         return why;
-    Array<char *> objects;
-    const std::array<const char *, 4> others = {
-        "src/common/intern.cpp", "src/common/fail.cpp",
+    common::vector<char *> objects;
+    const std::array<const char *, 5> others = {
+        "src/port/intern.cpp", "src/common/fail.cpp", "src/port/failure.cpp",
         "src/port/job-regions.cpp", "src/port/reserve.cpp"};
     char *o0 = text_format("%s/crc32c.o", c->work);
     if ((why = compile_source(c, "-c", asm_path, o0, false, nullptr)))
         return why;
-    objects.add() = o0;
+    objects.push_back(o0);
     char *p0 = text_format("%s/probe.o", c->work);
     if ((why = compile_source(c, "-c", probe, p0, true, nullptr)))
         return why;
-    objects.add() = p0;
-    for (int i = 0; i < 4; i++) {
+    objects.push_back(p0);
+    for (int i = 0; i < 5; i++) {
         char *src =
             text_format("%s/%s", c->root, others[static_cast<size_t>(i)]);
         char *o = text_format("%s/dep%d.o", c->work, i);
         if ((why = compile_source(c, "-c", src, o, true, nullptr)))
             return why;
-        objects.add() = o;
+        objects.push_back(o);
     }
-    NativeResult r = native_link_and_run(c->host, c->work, "crc", objects.v,
-                                         objects.n, nullptr, 0, false);
+    NativeResult r = native_link_and_run(
+        c->host, c->work, "crc", objects.data(),
+        static_cast<int>(objects.size()), nullptr, 0, false);
     if (r.why)
         return r.why;
     if (r.exit_code)
@@ -299,18 +317,12 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "host-dispatch: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-host-dispatch", h.source_root);
-    mkdir(context.work, 0777);
-    static CheckCases cases;
-    cases.suite = "host-dispatch";
-    cases.names.add() = text_dup("crc-and-lexer-combinations");
-    cases.judge = judge;
-    cases.context = &context;
-    cases.forked = true;
-    return check_run(&cases, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("crc-and-lexer-combinations").uses({workspace});
+    return collector_run("host-dispatch", collector, judge, nullptr, o, true);
 }
 
 Suite dispatch_suite = {.name = "host-dispatch",

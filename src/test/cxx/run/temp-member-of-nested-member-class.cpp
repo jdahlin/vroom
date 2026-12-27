@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [temp.mem.func]/1, [temp.static]/1: members of a member class of a
    member class of a class template, defined outside the classes */
 template<typename T> struct A {

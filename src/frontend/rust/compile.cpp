@@ -1,0 +1,518 @@
+/*
+ * compile.cpp: one crate through the front end: read, parsed, checked and
+ * lowered (lower.h), then compiled (frontend/c/ast-builder.h).
+ */
+#include "frontend/rust/compile.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "codegen/emit.h"
+#include "common/span.h"
+#include "lower.h"
+
+namespace rust
+{
+
+/* the sources of Rust's library in the sysroot (rustup's rust-src) */
+struct Sources {
+    bool has_core = false; /* and alloc */
+    bool has_standard = false;
+    bool is_newer = false; /* 1.97's, not 1.49's */
+    /* where `library/core` and the like are, ended by a slash */
+    const char *directory = "";
+};
+
+/* the crates that std is made of, beside core and alloc: rust-src leaves them
+   out (src/scripts/fetch-testsuites.sh rust-src) */
+struct Vendored {
+    const char *name;
+    std::string_view path;
+    uint32_t edition = 2018;
+};
+static constexpr auto vendored = std::to_array<Vendored>({
+    {.name = "cfg_if", .path = "vendor/cfg-if/src/lib.rs"},
+    {.name = "libc", .path = "vendor/libc/src/lib.rs", .edition = 2015},
+    {.name = "hashbrown", .path = "vendor/hashbrown/src/lib.rs"},
+});
+
+static constexpr const char *unwinding = "panic_unwind";
+static constexpr auto newer_vendored = std::to_array<Vendored>({
+    {.name = "libc",
+     .path = "library/vendor/libc-0.2.185/src/lib.rs",
+     .edition = 2021},
+    {.name = "hashbrown",
+     .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
+     .edition = 2024},
+    {.name = "unwind", .path = "library/unwind/src/lib.rs", .edition = 2021},
+    {.name = unwinding,
+     .path = "library/panic_unwind/src/lib.rs",
+     .edition = 2021},
+});
+/* ... in its place with -Cpanic=abort */
+static constexpr Vendored aborting = {.name = "panic_abort",
+                                      .path = "library/panic_abort/src/lib.rs",
+                                      .edition = 2021};
+/* those that are read if the program names them, each after what it uses */
+static constexpr auto on_demand = std::to_array<Vendored>({
+    {.name = "getopts",
+     .path = "library/vendor/getopts-0.2.24/src/lib.rs",
+     .edition = 2021},
+    {.name = "test", .path = "library/test/src/lib.rs", .edition = 2024},
+});
+
+static common::VspanRange<const Vendored> crates_of(const Sources &sources)
+{
+    if (sources.is_newer)
+        return newer_vendored;
+    return vendored;
+}
+
+static const char *file_of(Unit &unit, const Sources &sources,
+                           std::string_view path)
+{
+    return unit.pool.text(sources.directory, strlen(sources.directory),
+                          path.data(), path.size(), "");
+}
+
+static Sources find_library(Unit &unit, const CompileOptions &options)
+{
+    constexpr std::string_view directory = "/lib/rustlib/src/rust/";
+    Sources found;
+    if (!options.sysroot)
+        return found;
+    found.directory = unit.pool.text(options.sysroot, strlen(options.sysroot),
+                                     directory.data(), directory.size(), "");
+    found.has_core =
+        unit.is_readable(file_of(unit, found, "library/core/src/lib.rs"));
+    found.is_newer =
+        unit.is_readable(file_of(unit, found, "library/core/src/range.rs"));
+    found.has_standard = found.has_core;
+    for (const Vendored &crate : crates_of(found))
+        found.has_standard = found.has_standard &&
+                             unit.is_readable(file_of(unit, found, crate.path));
+    return found;
+}
+
+/* the library's own */
+static uint32_t edition_of(const Sources &sources)
+{
+    if (sources.is_newer)
+        return 2024;
+    return 2018;
+}
+
+static Module *library_crate(Unit &unit, uint32_t edition)
+{
+    auto *root = unit.pool.make<Module>();
+    root->in_core = true;
+    root->edition = edition;
+    return root;
+}
+
+/* a crate's name, known to the library's crates or to all others */
+static void define_crate(Unit &unit, Module *among, const char *name,
+                         Module *root)
+{
+    unit.define(among, unit.intern(name))->submodule = root;
+}
+
+static bool parse_file(Unit &unit, const CompileOptions &options,
+                       const char *path, Module *root, uint32_t &source)
+{
+    if (!unit.load(path, source)) {
+        dprintf(options.errfd, "error: couldn't read `%s`: %s\n", path,
+                strerror(errno));
+        return false;
+    }
+    parse_crate(unit, source, root);
+    return true;
+}
+
+/* the methods called name of the types' own that the module has */
+static void leave_out(Unit &unit, const Module *of, const char *name)
+{
+    for (Impl *i : unit.impls) {
+        if (i->module != of || i->trait_path)
+            continue;
+        OwnedArray<Function *> kept;
+        for (Function *f : i->functions)
+            if (!unit.is_named(f->name, name))
+                kept.push_back(f);
+        i->functions = unit.pool.list(kept);
+    }
+}
+
+/* what the modules of core or alloc that are there have in later versions */
+static void read_newer(Unit &unit, const Sources &sources, Module *crate)
+{
+    if (sources.is_newer)
+        return;
+    for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {
+        Module *into = nullptr;
+        for (Module *m : unit.modules)
+            if (m->parent == crate && unit.is_named(m->name, newer.module))
+                into = m;
+        if (into && newer.replaced)
+            leave_out(unit, into, newer.replaced);
+        if (into)
+            parse_crate(unit,
+                        unit.add_source(
+                            file_of(unit, sources, "library/core/src/<newer>"),
+                            newer.text.data(), newer.text.size()),
+                        into);
+    }
+}
+
+/* alloc, std and the crates std needs */
+static bool read_library(Unit &unit, const CompileOptions &options,
+                         const Sources &sources)
+{
+    uint32_t source = 0;
+    if (!parse_file(unit, options,
+                    file_of(unit, sources, "library/alloc/src/lib.rs"),
+                    unit.alloc, source))
+        return false;
+    read_newer(unit, sources, unit.alloc);
+    if (sources.has_standard)
+        for (Vendored crate : crates_of(sources)) {
+            if (options.panic_aborts && crate.name == unwinding)
+                crate = aborting;
+            Module *root = library_crate(unit, crate.edition);
+            define_crate(unit, unit.library_externs, crate.name, root);
+            if (!parse_file(unit, options, file_of(unit, sources, crate.path),
+                            root, source))
+                return false;
+        }
+    const StandardSource standard =
+        standard_source(sources.has_standard, sources.is_newer);
+    for (const std::string_view text : standard)
+        if (!text.empty())
+            parse_crate(
+                unit,
+                unit.add_source(file_of(unit, sources, "library/std/src/<std>"),
+                                text.data(), text.size()),
+                unit.standard);
+    return true;
+}
+
+Module *crate_on_demand(Unit &unit, Name name)
+{
+    const Definitions *known = unit.definitions(unit.library_externs, name);
+    if (known)
+        return known->submodule;
+    bool is_listed = false;
+    for (const Vendored &crate : on_demand)
+        is_listed = is_listed || unit.is_named(name, crate.name);
+    if (!is_listed || !unit.library_directory)
+        return nullptr;
+    const Sources sources{.directory = unit.library_directory};
+    for (const Vendored &crate : on_demand) {
+        const Name own = unit.intern(crate.name);
+        if (!unit.definitions(unit.library_externs, own)) {
+            Module *root = library_crate(unit, crate.edition);
+            define_crate(unit, unit.library_externs, crate.name, root);
+            uint32_t source = 0;
+            if (!unit.load(file_of(unit, sources, crate.path), source))
+                return nullptr;
+            parse_crate(unit, source, root);
+        }
+        if (own == name)
+            break;
+    }
+    return unit.definitions(unit.library_externs, name)->submodule;
+}
+
+/* the words of one --cfg, read as Rust: an identifier, which = and a string may
+   follow */
+static void read_condition(Unit &unit, std::string_view words,
+                           OwnedArray<Condition> &out)
+{
+    const uint32_t source =
+        unit.add_source("--cfg", words.data(), words.size());
+    OwnedArray<Token> tokens;
+    const SourceText text = unit.sources[source];
+    tokenize(unit, text, tokens);
+    /* (the last is End) */
+    const bool has_value = tokens.size() == 4;
+    if ((tokens.size() != 2 && !has_value) ||
+        tokens[0].kind != TokenKind::Identifier ||
+        (has_value && (tokens[1].kind != TokenKind::Equal ||
+                       tokens[2].kind != TokenKind::String))) {
+        unit.error({.at = text.base}, nullptr,
+                   "invalid `--cfg` argument: `%s` (expected `key` or "
+                   "`key=\"value\"`)",
+                   text.text);
+        return;
+    }
+    Condition made{.name = tokens[0].name, .has_value = has_value};
+    if (has_value)
+        made.value = tokens[2].text;
+    out.push_back(made);
+}
+
+/* the next of texts that each end in a NUL */
+static std::string_view next_text(std::string_view &from)
+{
+    const std::string_view text(from.data(), from.find('\0'));
+    from.remove_prefix(text.size() + 1);
+    return text;
+}
+
+static bool read_conditions(Unit &unit, std::string_view words)
+{
+    OwnedArray<Condition> found;
+    while (!words.empty())
+        read_condition(unit, next_text(words), found);
+    if (unit.is_test)
+        found.push_back({.name = unit.intern("test")});
+    unit.root->conditions = unit.pool.list(found);
+    return !unit.errors;
+}
+
+/* a crate that --extern names */
+struct External {
+    Name name;
+    const char *path = nullptr;
+    Module *root = nullptr;
+};
+
+bool is_crate_name(std::string_view text)
+{
+    bool is_name = !text.empty() && (text[0] < '0' || text[0] > '9');
+    for (const char c : text)
+        is_name =
+            is_name && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '_');
+    return is_name;
+}
+
+/* the crates of --extern, and what --extern-edition and --extern-cfg say of
+   them; the caller reads them */
+static bool find_externals(Unit &unit, const CompileOptions &options,
+                           OwnedArray<External> &found)
+{
+    std::string_view rest = options.externals;
+    while (!rest.empty()) {
+        const char *option = rest.data();
+        const auto kind = static_cast<ExternalOption>(*option);
+        std::string_view text = next_text(rest);
+        text.remove_prefix(1);
+        std::string_view name = text;
+        if (const size_t end = text.find('='); end != std::string_view::npos)
+            name.remove_suffix(text.size() - end);
+        const char *value = text.data() + name.size();
+        if (*value)
+            value++;
+        const Name id =
+            unit.intern(unit.pool.text(name.data(), name.size(), "", 0, ""));
+        External *known = nullptr;
+        for (External &e : found)
+            if (e.name == id)
+                known = &e;
+        const char *problem = nullptr;
+        OwnedArray<Condition> conditions;
+        switch (kind) {
+        case ExternalOption::Path:
+            if (!is_crate_name(name) ||
+                !std::string_view(value).ends_with(".rs"))
+                problem = "expected `NAME=FILE.rs`, a crate's root file";
+            else if (known)
+                problem = "the crate is given twice";
+            else
+                found.push_back({.name = id,
+                                 .path = value,
+                                 .root = unit.pool.make<Module>()});
+            if (problem)
+                break;
+            known = &found[found.size() - 1];
+            known->root->name = id;
+            known->root->edition = options.edition;
+            /* (what cargo asks for in a crate that is not the user's) */
+            known->root->allows_overflow = true;
+            break;
+        case ExternalOption::Edition:
+            if (!known)
+                problem = "no `--extern` before it names the crate";
+            else if (strlen(value) != 4 || !is_edition(atoi(value)))
+                problem = "expected `NAME=EDITION`";
+            else
+                known->root->edition = static_cast<uint32_t>(atoi(value));
+            break;
+        case ExternalOption::Condition:
+            if (!known) {
+                problem = "no `--extern` before it names the crate";
+                break;
+            }
+            for (const Condition &c : known->root->conditions)
+                conditions.push_back(c);
+            read_condition(unit, value, conditions);
+            known->root->conditions = unit.pool.list(conditions);
+            break;
+        }
+        if (problem) {
+            dprintf(options.errfd,
+                    "error: invalid `--extern` argument: `%.*s` "
+                    "(%s)\n",
+                    static_cast<int>(text.size()), text.data(), problem);
+            unit.errors++;
+        }
+    }
+    return !unit.errors;
+}
+
+/* the crates of --extern in their order: a macro is known where it is called */
+static bool read_externals(Unit &unit, const CompileOptions &options,
+                           const OwnedArray<External> &externals)
+{
+    for (const External &e : externals)
+        unit.define(unit.externs, e.name)->submodule = e.root;
+    for (const External &e : externals) {
+        uint32_t source = 0;
+        if (!parse_file(unit, options, e.path, e.root, source) || unit.errors)
+            return false;
+    }
+    return true;
+}
+
+/* core and the crate as modules, parsed, and their names bound */
+static bool read_crates(Unit &unit, const CompileOptions &options)
+{
+    intern_keywords(unit);
+    unit.root = unit.pool.make<Module>();
+    unit.root->edition = options.edition;
+    OwnedArray<External> externals;
+    if (!read_conditions(unit, options.configuration) ||
+        !find_externals(unit, options, externals))
+        return false;
+    unit.nestings.push_back(0);
+    unit.externs = unit.pool.make<Module>();
+    unit.library_externs = unit.pool.make<Module>();
+    const Sources sources = find_library(unit, options);
+    const uint32_t edition = edition_of(sources);
+    unit.core = library_crate(unit, edition);
+    Module *standard = unit.core;
+    const char *path = "<core>";
+    if (sources.has_core) {
+        unit.alloc = library_crate(unit, edition);
+        standard = unit.standard = library_crate(unit, edition);
+        define_crate(unit, unit.externs, "alloc", unit.alloc);
+        define_crate(unit, unit.library_externs, "alloc", unit.alloc);
+        define_crate(unit, unit.library_externs, "alloc_crate", unit.alloc);
+        path = file_of(unit, sources, "library/core/src/<core>");
+    }
+    for (Module *among : {unit.externs, unit.library_externs}) {
+        define_crate(unit, among, "core", unit.core);
+        define_crate(unit, among, "std", standard);
+    }
+    unit.has_library = sources.has_core;
+    unit.has_newer_library = sources.is_newer;
+    unit.unwinds =
+        sources.is_newer && sources.has_standard && !options.panic_aborts;
+    if (unit.has_newer_library)
+        unit.library_directory = sources.directory;
+    const std::string_view text =
+        prelude_source(unit.pool, sources.has_core, sources.is_newer);
+    parse_crate(unit, unit.add_source(path, text.data(), text.size()),
+                unit.core);
+    const std::string_view arch = arch_source(unit.architecture() == "aarch64");
+    parse_crate(
+        unit,
+        unit.add_source(file_of(unit, sources, "library/core/src/<arch>"),
+                        arch.data(), arch.size()),
+        unit.core);
+    read_newer(unit, sources, unit.core);
+    if (sources.has_core && !read_library(unit, options, sources))
+        return false;
+    if (unit.errors)
+        return false;
+    for (Module *m : unit.modules) {
+        if (m->parent == standard && unit.is_named(m->name, "prelude"))
+            unit.std_prelude = m;
+        /* (std's own files) */
+        if (m->parent == standard && unit.is_named(m->name, "__prelude"))
+            unit.std_prelude = m;
+        if (m->parent == unit.core && unit.is_named(m->name, "__library"))
+            unit.library = m;
+    }
+    VCHECK(unit.std_prelude && unit.library);
+    if (unit.is_test) {
+        const std::string_view tests = testing_source();
+        parse_crate(
+            unit,
+            unit.add_source(file_of(unit, sources, "library/core/src/<test>"),
+                            tests.data(), tests.size()),
+            unit.library);
+    }
+    unit.first_source = unit.sources.size();
+    if (!read_externals(unit, options, externals))
+        return false;
+    uint32_t &source = unit.main_source;
+    bool is_there = true;
+    for (std::string_view left = options.attributes; !left.empty();) {
+        const size_t end = left.find('\0');
+        is_there =
+            parse_crate_attribute(unit, left.substr(0, end), unit.root) &&
+            is_there;
+        left.remove_prefix(end + 1);
+    }
+    if (!is_there) {
+        source = unit.add_source(options.path, "", 0);
+        parse_crate(unit, source, unit.root);
+    } else if (options.text) {
+        source =
+            unit.add_source(options.path, options.text, options.text_length);
+        parse_crate(unit, source, unit.root);
+    } else if (!parse_file(unit, options, options.path, unit.root, source)) {
+        return false;
+    }
+    if (unit.errors)
+        return false;
+    const bool is_right = collect_items(unit);
+    check_ambiguous(unit);
+    return is_right;
+}
+
+int compile(const CompileOptions &options, pp::Context *p,
+            const cc::Options *code)
+{
+    Unit unit;
+    unit.directory = options.directory;
+    unit.target = code->target;
+    unit.is_msvc = options.is_msvc;
+    unit.is_library = options.is_library;
+    unit.is_test = options.is_test;
+    unit.has_debug_assertions = options.has_debug_assertions;
+    unit.checks_overflow = options.checks_overflow;
+    unit.checks_contracts = options.checks_contracts;
+    unit.errfd = options.errfd;
+    bool is_read = read_crates(unit, options);
+    /* (-MD: its modules' files; the root is the job's main file) */
+    for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
+        if (i != unit.main_source)
+            pp::dependency_note(p, unit.sources[i].path, 0);
+    if (!is_read) {
+        unit.report_gates();
+        return 1;
+    }
+    Program program(unit);
+    cc::Unit *c = cc::ast_builder_open(p, code);
+    ObjectUnit object(*c);
+    bool is_lowered = CrateLowering(program, object).run();
+    unit.report_gates();
+    unit.report_lints();
+    is_lowered = is_lowered && !unit.errors;
+    int failed = 1;
+    if (is_lowered) {
+        failed = 0;
+        /* (-fsyntax-only: checked as it was lowered) */
+        if (code->emit && codegen::codegen_built_unit_emit(c))
+            failed = 1;
+    }
+    codegen::codegen_built_unit_close(c);
+    return failed;
+}
+
+} // namespace rust

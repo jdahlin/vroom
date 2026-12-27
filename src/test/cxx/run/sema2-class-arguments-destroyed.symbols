@@ -1,0 +1,20 @@
+_ZN1AC2ERKS_ weak comdat
+_ZN1AC2Ei weak comdat
+_ZN1AD2Ev weak comdat
+_ZN1EC2Ev weak comdat
+_ZN1MC2Ei weak comdat
+_ZN1Q3getEv weak comdat
+_ZN1Q3setEi weak comdat
+_ZN1UC2Ei weak comdat
+f global
+g global
+main global
+make global
+maked global
+makee global
+makef global
+makep global
+makeq global
+makeu global
+un global
+up global

@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: expected a string-literal ([dcl.asm])
+reference lines: 51 52
+our lines: 21 30 33 43 51

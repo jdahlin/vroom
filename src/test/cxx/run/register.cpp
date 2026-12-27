@@ -1,6 +1,6 @@
 // [diff.cpp14.dcl.dcl]/1: register, a storage class of block variables and
 // parameters until C++17.
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 typedef int T;
 static int add(register int a, register T b)
 {

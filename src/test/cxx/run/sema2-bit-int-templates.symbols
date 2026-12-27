@@ -1,0 +1,15 @@
+_Z5timesIDB65_ET_S1_S1_ weak comdat
+_Z5timesIDB7_ET_S1_S1_ weak comdat
+_Z5whichDB7_ global
+_Z5whichd global
+_Z5whichi global
+_Z5whichx global
+_Z5widthILi100EEiDUT__ weak comdat
+_Z5widthILi65EEiDBT__ weak comdat
+_Z5widthILi7EEiDBT__ weak comdat
+_Z5widthILi7EEiDUT__ weak comdat
+_Z7doubledILi7EEDBT__S0_ weak comdat
+_ZN4WideILDU100_39614081257132168796771975168EE3getEv weak comdat
+_ZN6NarrowILDB7_60EE3getEv weak comdat
+_ZN6NarrowILDB7_n3EE3getEv weak comdat
+main global

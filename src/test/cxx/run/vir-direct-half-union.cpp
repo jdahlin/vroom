@@ -1,6 +1,6 @@
 // [abi:calls] SysV x86-64: a union of a __bf16 and its bits is INTEGER class,
 // halves beside each other SSE (Highway's bfloat16_t)
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 #ifdef __x86_64__
 struct Bits {
     union {

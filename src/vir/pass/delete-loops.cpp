@@ -256,24 +256,6 @@ bool ends(vir::IntCondition stay, int64_t step, uint16_t flags)
     }
 }
 
-vir::IntCondition inverse(vir::IntCondition c)
-{
-    using enum vir::IntCondition;
-    static constexpr std::array table = {Ne,  Eq,  Sge, Sgt, Sle,
-                                         Slt, Uge, Ugt, Ule, Ult};
-
-    return table[std::to_underlying(c)];
-}
-
-vir::IntCondition swapped(vir::IntCondition c)
-{
-    using enum vir::IntCondition;
-    static constexpr std::array table = {Eq,  Ne,  Sgt, Sge, Slt,
-                                         Sle, Ugt, Uge, Ult, Ule};
-
-    return table[std::to_underlying(c)];
-}
-
 /* whether the branch that ends b leaves the loop sooner or later */
 bool exit_is_reached(const vir::Function *f, const Loop *loop, uint32_t b)
 {
@@ -290,7 +272,7 @@ bool exit_is_reached(const vir::Function *f, const Loop *loop, uint32_t b)
     vir::IntCondition stay = vir::int_condition(&compare);
 
     if (loop->mark[branch.b] == OUTSIDE)
-        stay = inverse(stay);
+        stay = vir::int_condition_inverted(stay);
     const vir::Block &header = f->blocks[loop->header];
     const vir::Insn &latch = f->insns[vir::block_terminator(f, loop->latch)];
 
@@ -299,7 +281,8 @@ bool exit_is_reached(const vir::Function *f, const Loop *loop, uint32_t b)
         vir::IntCondition c = stay;
 
         if (side)
-            x = compare.b, bound = compare.a, c = swapped(stay);
+            x = compare.b, bound = compare.a,
+            c = vir::int_condition_swapped(stay);
         if (in_loop(f, loop, bound))
             continue;
         for (uint32_t i = 0; i < header.parameter_count; i++) {
@@ -379,7 +362,7 @@ bool finals_computable(vir::Function *f, Loop *loop)
     loop->bound = compare.b;
     loop->stay = vir::int_condition(&compare);
     if (loop->mark[branch.b] == OUTSIDE)
-        loop->stay = inverse(loop->stay);
+        loop->stay = vir::int_condition_inverted(loop->stay);
     Final counter = {};
 
     if (!round_addend(f, loop, loop->counter, &counter) ||

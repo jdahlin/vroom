@@ -18,7 +18,7 @@ change is not checked by clang again; NOCACHE=1 checks all.
 
 --bin-dir DIR (or VCC_BIN=DIR) picks the v++ binary, as in vcc-diff.py.
 """
-import hashlib, os, re, subprocess, sys, tempfile, time
+import atexit, hashlib, os, re, shutil, subprocess, sys, tempfile, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib.util
@@ -26,6 +26,10 @@ spec = importlib.util.spec_from_file_location('vd', os.path.join(os.path.dirname
 vd = importlib.util.module_from_spec(spec); spec.loader.exec_module(vd)
 B, CL, VXX = vd.B, vd.CL, vd.VXX
 TMP = tempfile.mkdtemp(prefix='vcc-sema-')
+OWNER = os.getpid()
+@atexit.register
+def tmp_remove():	# not in the pool's workers
+    if os.getpid() == OWNER: shutil.rmtree(TMP, ignore_errors=True)
 LCACHE = f'{vd.BIN}/layout-ok'
 
 def c_tus(pat):
@@ -95,7 +99,6 @@ if __name__ == '__main__':
     ts = c_tus(pat)
     if '--kernel' in sys.argv: ts = [t for t in ts if not t[0].startswith('scripts/')]
     if not ts:
-        os.rmdir(TMP)
         sys.exit(f'No C translation units matched {pat!r} in {B}')
     if mode == 'batch':
         jf = f'{TMP}/jobs'
@@ -103,7 +106,7 @@ if __name__ == '__main__':
             for obj, a in ts: f.write('\x1f'.join(['-', '-fsyntax-only'] + a) + '\n')
         r = subprocess.run([VXX, '--batch', jf, '-j', str(j), '-C', B], stdout=subprocess.PIPE, text=True)
         print(r.stdout, end='' if r.stdout.endswith('\n') else '\n')
-        os.unlink(jf); os.rmdir(TMP); sys.exit(r.returncode)
+        sys.exit(r.returncode)
     with Pool(j) as pool:
         res = pool.map(run if mode == 'run' else warn if mode == 'warn' else layout, ts, chunksize=2)
     bad = [r for r in res if r[1]]
@@ -130,4 +133,3 @@ if __name__ == '__main__':
             for k, v in h.most_common(int(os.environ.get('HIST'))): print(f'{v:7d}  {k}')
     else:
         print(f'{len(res) - len(bad)}/{len(res)} ok; {sum(r[3] for r in res)} checks')
-    os.rmdir(TMP)

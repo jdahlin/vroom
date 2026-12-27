@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 // [stmt.dcl]/3: a static local whose initializer throws is not initialized; the next
 // call tries again (the guard is released by an abort when the exception leaves).
 extern "C" int printf(const char *, ...);

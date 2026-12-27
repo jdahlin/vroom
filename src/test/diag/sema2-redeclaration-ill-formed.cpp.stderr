@@ -1,0 +1,19 @@
+sema2-redeclaration-ill-formed.cpp:4:12: error: a variable redeclared with another type [basic.link]
+    4 | extern int e[2];               /* [basic.link]/11 */
+      |            ^
+sema2-redeclaration-ill-formed.cpp:6:14: error: a variable redeclared with another type [basic.link]
+    6 | extern long *f;
+      |              ^
+sema2-redeclaration-ill-formed.cpp:9:5: error: redefinition of a variable [basic.def.odr]
+    9 | int h[3];                      /* [basic.def.odr]: h[] defined it */
+      |     ^
+sema2-redeclaration-ill-formed.cpp:11:5: error: a variable redeclared with another type [basic.link]
+   11 | int i[4];
+      |     ^
+sema2-redeclaration-ill-formed.cpp:13:5: error: definition of variable with array type needs an explicit size or an initializer [dcl.array]
+   13 | int l[];                       /* another element: no bound taken */
+      |     ^
+sema2-redeclaration-ill-formed.cpp:15:6: error: functions that differ only in their return type cannot be overloaded [over.load]
+   15 | long k(int *);                 /* [over.load] */
+      |      ^
+6 errors generated.

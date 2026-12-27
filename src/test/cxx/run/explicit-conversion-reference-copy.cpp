@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.copy]/(1.2): T(x) copies what an explicit conversion function
    of x returns by reference; T an aggregate with and
    without default member initializers */

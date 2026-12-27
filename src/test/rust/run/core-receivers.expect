@@ -1,0 +1,16 @@
+vtest-expect exit=0
+1
+2 35
+true
+7 1
+6 7 8
+ran 1
+2 1
+8 16
+true None
+Some(5) false
+Some(5)
+true false
+true
+-0 -1 -2 -3 [10, 12, 13]
+-10 -12 -13 

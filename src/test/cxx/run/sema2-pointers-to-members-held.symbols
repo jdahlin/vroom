@@ -1,0 +1,26 @@
+_Z4readI1ATnMT_iXadL_ZNS0_1jEEEEiRS1_ weak comdat
+_Z5givedb global
+_Z5givesb global
+_Z5takesM1AFivEM1TFiiEMS_iRS_RS2_ global
+_ZN1A1fEv weak comdat
+_ZN1B1hEi weak comdat
+_ZN1T4bothEv weak comdat
+_ZN1V1zEv weak comdat
+_ZN1VC2Ev weak comdat
+_ZN1W1wEv weak comdat
+_ZN1WC2Ev weak comdat
+_ZNK1A1gEv weak comdat
+_ZTV1V weak comdat
+_ZTV1W weak comdat
+_ZZ4mainENK3$_0clEv local
+gb global
+gd global
+gf global
+gh global
+gh0 global
+gn global
+gt global
+gv global
+gv2 global
+gz global
+main global

@@ -1,0 +1,11 @@
+{
+  "name": "postgresql",
+  "version": "18.6",
+  "description": "The PostgreSQL server, client programs and contrib modules, built with their own configure and make; the port runs the project's regression suites (`make check-world`) inside the install.  vcpkg's own port, libpq, builds the client library and tools only",
+  "homepage": "https://www.postgresql.org",
+  "license": "PostgreSQL",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "zlib"
+  ]
+}

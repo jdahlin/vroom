@@ -1,0 +1,8 @@
+_Z8by_value1S global
+_ZN1SC2Eii weak comdat
+_ZN1SC2IcEET_ weak comdat
+_ZN1SC2IiEET_ weak comdat
+_ZN3BoxIlEC2IcEET_ weak comdat
+_ZN3BoxIlEC2IiiEET_T0_ weak comdat
+_ZN4PairIilEC2IciEERKT_RKT0_ weak comdat
+main global

@@ -1,16 +1,30 @@
-cxx_friend_default_argument.cpp:7:3: error: a friend declaration specifying a default argument shall be the only declaration of the function ([dcl.fct.default])
+cxx_friend_default_argument.cpp:7:15: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
+    5 | void f(int, int, int = 0);
+      |      - previous declaration is here
+    6 | struct A {
     7 |   friend void f(int, int = 0, int);
-      |   ^
-cxx_friend_default_argument.cpp:8:3: error: a friend declaration specifying a default argument shall be a definition ([dcl.fct.default])
+      |               ^
+cxx_friend_default_argument.cpp:5:6: note: previous declaration is here
+cxx_friend_default_argument.cpp:8:15: error: friend declaration specifying a default argument must be a definition [dcl.fct.default]
     8 |   friend void h(int, int, int = 0);
-      |   ^
-cxx_friend_default_argument.cpp:12:6: error: a friend declaration specifying a default argument shall be the only declaration of the function ([dcl.fct.default])
+      |               ^
+cxx_friend_default_argument.cpp:12:6: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
+    9 |   friend void i(int, int, int = 0) {}
+      |               - previous declaration is here
+  ...
    12 | void i(int, int, int);
       |      ^
-cxx_friend_default_argument.cpp:15:12: error: a friend declaration specifying a default argument shall be the only declaration of the function ([dcl.fct.default])
+cxx_friend_default_argument.cpp:9:15: note: previous declaration is here
+cxx_friend_default_argument.cpp:15:24: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
+   14 | struct K { friend void k(int = 0) {} };
+      |                        - previous declaration is here
    15 | struct L { friend void k(int); };
-      |            ^
-cxx_friend_default_argument.cpp:16:36: error: a friend declaration specifying a default argument shall be a definition ([dcl.fct.default])
+      |                        ^
+cxx_friend_default_argument.cpp:14:24: note: previous declaration is here
+cxx_friend_default_argument.cpp:16:48: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
    16 | void g() { void m(int); struct M { friend void m(int = 0); }; }
-      |                                    ^
+      |                 -                              ^
+      |                 |
+      |                 previous declaration is here
+cxx_friend_default_argument.cpp:16:17: note: previous declaration is here
 5 errors generated.

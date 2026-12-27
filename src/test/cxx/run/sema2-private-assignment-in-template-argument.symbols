@@ -1,0 +1,6 @@
+_ZN4ZoneC2Ev weak comdat
+_ZN4ZoneaSERKS_ weak comdat
+_ZN5State5splitERKS_ weak comdat
+_ZN5StateC2Ev weak comdat
+_ZN5StateaSERKS_ weak comdat
+main global

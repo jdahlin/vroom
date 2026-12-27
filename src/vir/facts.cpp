@@ -18,6 +18,19 @@
 namespace vir
 {
 
+bool argument_is_word(const vir::Function *f, const vir::Insn &call, uint32_t k)
+{
+    const uint32_t *signature = &f->extra[call.b];
+    const uint32_t group = signature[3 + 2 * k],
+                   size = VIR_GROUP_SIZE(signature[4 + 2 * k]);
+
+    /* (every group one value, none of them variable) */
+    return VIR_SIGNATURE_GROUP_COUNT(signature[0]) == f->extra[call.c] &&
+           VIR_GROUP_KIND(group) == vir::VirGroupReg &&
+           VIR_GROUP_PIECE_COUNT(group) == 1 &&
+           VIR_GROUP_CLASS(group, 0) == vir::VirClassInt && size && size <= 4;
+}
+
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
 {
     memset(low32, 1, f->insn_count);
@@ -54,20 +67,10 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                 if (x.op ==
                     vir::Op::
                         Call) { /* an integer argument of 4 bytes or less: its upper half is unspecified */
-                    uint32_t n = f->extra[x.c], hdr = f->extra[x.b];
+                    for (uint32_t k = 0; k < f->extra[x.c]; k++) {
+                        uint32_t a = f->extra[x.c + 1 + k];
 
-                    for (uint32_t k = 0; k < n; k++) {
-                        uint32_t a = f->extra[x.c + 1 + k],
-                                 w0 = f->extra[x.b + 3 + 2 * k],
-                                 w1 = f->extra[x.b + 4 + 2 * k];
-
-                        if (VIR_SIGNATURE_GROUP_COUNT(hdr) == n &&
-                            VIR_GROUP_KIND(w0) == vir::VirGroupReg &&
-                            VIR_GROUP_PIECE_COUNT(w0) == 1 &&
-                            VIR_GROUP_CLASS(w0, 0) == vir::VirClassInt &&
-                            VIR_GROUP_SIZE(w1) <= 4)
-                            continue;
-                        if (low32[a])
+                        if (!vir::argument_is_word(f, x, k) && low32[a])
                             low32[a] = 0, ch = true;
                     }
                     if (low32[x.a])

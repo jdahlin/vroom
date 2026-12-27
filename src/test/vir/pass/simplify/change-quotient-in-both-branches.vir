@@ -1,0 +1,33 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 1069547520 4611686018427387904 ; @f 1082130432 4607182418800017408
+-; floating point is shared over blocks as well
+vir 1
+target x86_64-linux
+-sig %p = (f32, f64) -> f64
+-func @f %p {
++sig %s0 = (f32, f64) -> f64
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fext v0
+  v3:f64 = fmul v2, v1
+-  v7:f64 = fdiv v3, v2
+-  v4:i32 = fcmp.ogt v3, 0x1p+1
+-  brif v4, b1, b2
++  v4:f64 = fdiv v3, v2
++  v5:i32 = fcmp.ogt v3, 0x1p+1
++  brif v5, b1, b2
+b1:
+-  v5:f64 = fdiv v3, v2
+-  ret v5
++  ret v4
+b2:
+-  v6:f64 = fadd v7, v1
++  v6:f64 = fadd v4, v1
+  ret v6
+}
++; pass simplify @f: changed, 1 instructions

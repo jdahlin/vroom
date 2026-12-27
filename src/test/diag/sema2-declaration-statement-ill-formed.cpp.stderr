@@ -1,0 +1,27 @@
+sema2-declaration-statement-ill-formed.cpp:7:9: error: redefinition of 'a' [basic.scope.block]
+    5 | int f(int a)
+      |           - previous definition is here
+    6 | {
+    7 |     int a = 1;              /* [basic.scope.block]/2 */
+      |         ^
+sema2-declaration-statement-ill-formed.cpp:5:11: note: previous definition is here
+sema2-declaration-statement-ill-formed.cpp:13:9: error: redefinition of 'b' [basic.def.odr]
+   12 |     int b;
+      |         - previous definition is here
+   13 |     int b;                  /* [basic.def.odr]/1 */
+      |         ^
+sema2-declaration-statement-ill-formed.cpp:12:9: note: previous definition is here
+sema2-declaration-statement-ill-formed.cpp:18:7: error: variable has incomplete type 'S' [basic.def]
+   18 |     S s;                    /* [basic.def]/5 */
+      |       ^
+sema2-declaration-statement-ill-formed.cpp:23:18: error: redefinition of 'c' [basic.scope.block]
+   21 | int k(int c)
+      |           - previous definition is here
+   22 | {
+   23 |     typedef long c;         /* [basic.scope.block]/2 */
+      |                  ^
+sema2-declaration-statement-ill-formed.cpp:21:11: note: previous definition is here
+sema2-declaration-statement-ill-formed.cpp:28:19: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
+   28 |     constexpr int d;        /* [dcl.constexpr]/10 */
+      |                   ^
+5 errors generated.

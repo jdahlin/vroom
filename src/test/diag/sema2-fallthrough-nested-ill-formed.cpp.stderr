@@ -1,0 +1,4 @@
+sema2-fallthrough-nested-ill-formed.cpp:9:9: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]
+    9 |         [[fallthrough]];
+      |         ^
+1 error generated.

@@ -11,8 +11,7 @@
 namespace codegen
 {
 
-VPRIV bool em_divpow2(cc::Context *c, cc::AstQualifiedType ty, int *op,
-                      I128 *rhs)
+VPRIV bool em_divpow2(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
 {
     uint64_t d = 0;
 

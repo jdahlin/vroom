@@ -1,0 +1,13 @@
+sema2-indirect-calls.cpp:10:22: error: too few arguments to function call, expected 2, have 1 [over.match.viable]
+   10 | int t1() { return p(1); }
+      |                      ^
+sema2-indirect-calls.cpp:11:27: error: too many arguments to function call, expected 2, have 3 [over.match.viable]
+   11 | int t2() { return p(1, 2, 3); }
+      |                           ^
+sema2-indirect-calls.cpp:12:22: error: too few arguments to function call, expected at least 1, have 0 [over.match.viable]
+   12 | int t3() { return pv(); }
+      |                      ^
+sema2-indirect-calls.cpp:13:20: error: called object type 'int' is not a function or function pointer [expr.call]
+   13 | int t4() { return i(1); }
+      |                    ^
+4 errors generated.

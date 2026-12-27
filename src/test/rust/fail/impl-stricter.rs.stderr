@@ -1,0 +1,27 @@
+impl-stricter.rs:25:15: error: impl has stricter requirements than trait [E0276]
+   25 |     fn one<P: Debug>(&self, p: P) {}
+      |               ^
+impl-stricter.rs:26:37: error: impl has stricter requirements than trait [E0276]
+   26 |     fn two<P>(&self, p: P) where P: 't {}
+      |                                     ^
+impl-stricter.rs:27:49: error: impl has stricter requirements than trait [E0276]
+   27 |     fn three<P>(&self, p: P) where P: Clone, Y: Clone {}
+      |                                                 ^
+impl-stricter.rs:29:8: error: lifetime parameters or bounds on method `five` do not match the trait declaration [E0195]
+   29 |     fn five<'a: 'b, 'b>(&self, x: &'a u8, y: &'b u8) {}
+      |        ^
+impl-stricter.rs:32:32: error: impl has stricter requirements than trait [E0276]
+   32 |     fn nine(&self) where S<Y>: Copy {}
+      |                                ^
+impl-stricter.rs:21:43: error: impl has stricter requirements than trait [E0276]
+   21 |     type T<'a, P> = u8 where Self: 'a, P: 'a;
+      |                                           ^
+impl-stricter.rs:22:15: error: impl has stricter requirements than trait [E0276]
+   22 |     type U<P: Copy> = u8;
+      |               ^
+impl-stricter.rs:23:10: error: lifetime parameters or bounds on associated type `V` do not match the trait declaration [E0195]
+   23 |     type V = u8;
+      |          ^
+impl-stricter.rs:24:10: error: associated type `W` has 1 generic parameters but its trait declaration has 0 [E0049]
+   24 |     type W<Q> = u8;
+      |          ^

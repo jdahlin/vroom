@@ -1,8 +1,6 @@
 // a constrained friend definition keeps its default argument; a default
 // argument that completes a specialization with friend defaults of its own
-/* cxx-run-flags: -std=c++20 */
-/* cxx-run-symbols-differ: vcc mangles a constrained friend without its
-   befriending class (TODO.md) */
+//% flags -std=c++20
 template <class T>
 struct A {
     friend int f(A, int n = 7)

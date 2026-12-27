@@ -29,6 +29,7 @@ NodeIndex Parser::gnu_offsetof_expression()
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after __builtin_offsetof", "ext.gnu");
     FlagSet greater(greater_is_operator, true);
+    FlagSet only(type_id_only, true);
     type_id();
     if (failed())
         return 0;

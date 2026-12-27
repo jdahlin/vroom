@@ -1,0 +1,118 @@
+/*
+ * fundamental-types.h: [basic.fundamental]: the fundamental types, by their
+ * name in analysis and their spelling in a declaration.
+ */
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+#include "frontend/cplusplus/enum-array.h"
+
+namespace cplusplus
+{
+
+/* the ones a literal can have first */
+enum class FundamentalType : uint16_t {
+    None,
+    Bool,
+    Char,
+    Char8T,
+    Char16T,
+    Char32T,
+    WcharT,
+    Int,
+    UnsignedInt,
+    LongInt,
+    UnsignedLongInt,
+    LongLongInt,
+    UnsignedLongLongInt,
+    Float,
+    Double,
+    LongDouble,
+    StdNullptrT,
+    Float16,
+    Bfloat16,
+    Fp16,
+    BitPreciseInt,
+    UnsignedBitPreciseInt,
+    Void,
+    SignedChar,
+    UnsignedChar,
+    ShortInt,
+    UnsignedShortInt,
+    Int128,
+    UnsignedInt128,
+    Float128,
+    BuiltinVaList,
+    BuiltinVaListTag,
+    Count
+};
+
+struct FundamentalTypeDescription {
+    FundamentalType type;
+    const char *spelling;
+};
+
+// clang-format off
+inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescription>({
+    {.type = FundamentalType::None, .spelling = ""},
+    {.type = FundamentalType::Bool, .spelling = "bool"},
+    {.type = FundamentalType::Char, .spelling = "char"},
+    {.type = FundamentalType::Char8T, .spelling = "char8_t"},
+    {.type = FundamentalType::Char16T, .spelling = "char16_t"},
+    {.type = FundamentalType::Char32T, .spelling = "char32_t"},
+    {.type = FundamentalType::WcharT, .spelling = "wchar_t"},
+    {.type = FundamentalType::Int, .spelling = "int"},
+    {.type = FundamentalType::UnsignedInt, .spelling = "unsigned int"},
+    {.type = FundamentalType::LongInt, .spelling = "long"},
+    {.type = FundamentalType::UnsignedLongInt, .spelling = "unsigned long"},
+    {.type = FundamentalType::LongLongInt, .spelling = "long long"},
+    {.type = FundamentalType::UnsignedLongLongInt, .spelling = "unsigned long long"},
+    {.type = FundamentalType::Float, .spelling = "float"},
+    {.type = FundamentalType::Double, .spelling = "double"},
+    {.type = FundamentalType::LongDouble, .spelling = "long double"},
+    {.type = FundamentalType::StdNullptrT, .spelling = "decltype(nullptr)"},
+    /* an extended floating-point type ([basic.fundamental]/12): _Float16 */
+    {.type = FundamentalType::Float16, .spelling = "_Float16"},
+    /* [ext:clang_float16] clang's __bf16, brain floating point: a type that
+       no arithmetic is analysed for */
+    {.type = FundamentalType::Bfloat16, .spelling = "__bf16"},
+    /* [ext:clang_float16] ACLE's __fp16: _Float16's format, which promotes to float */
+    {.type = FundamentalType::Fp16, .spelling = "__fp16"},
+    /* an extended integer type ([basic.fundamental]/5): C23's _BitInt(N),
+       clang's extension in C++; N is in the token */
+    {.type = FundamentalType::BitPreciseInt, .spelling = "_BitInt"},
+    {.type = FundamentalType::UnsignedBitPreciseInt, .spelling = "unsigned _BitInt"},
+    /* the rest of [basic.fundamental], which no literal has */
+    {.type = FundamentalType::Void, .spelling = "void"},
+    {.type = FundamentalType::SignedChar, .spelling = "signed char"},
+    {.type = FundamentalType::UnsignedChar, .spelling = "unsigned char"},
+    {.type = FundamentalType::ShortInt, .spelling = "short"},
+    {.type = FundamentalType::UnsignedShortInt, .spelling = "unsigned short"},
+    /* an extended signed integer type and its unsigned one
+       ([basic.fundamental]/2): GCC's __int128 */
+    {.type = FundamentalType::Int128, .spelling = "__int128"},
+    {.type = FundamentalType::UnsignedInt128, .spelling = "unsigned __int128"},
+    /* [ext:gnu_float128] GCC's __float128: IEEE binary128, a type of its
+       own that no arithmetic is analysed for */
+    {.type = FundamentalType::Float128, .spelling = "__float128"},
+    /* [impl.clang] the type of clang's predeclared typedef-name
+       __builtin_va_list, <stdarg.h>'s va_list: on aarch64 Linux AAPCS64's
+       struct std::__va_list (B.3: __stack, __gr_top, __vr_top, __gr_offs,
+       __vr_offs), 32 bytes aligned to 8; no arithmetic type */
+    {.type = FundamentalType::BuiltinVaList, .spelling = "__builtin_va_list"},
+    /* [impl.clang] x86-64 System V's struct __va_list_tag (psABI 3.5.7:
+       gp_offset, fp_offset, overflow_arg_area, reg_save_area), 24 bytes
+       aligned to 8; there __builtin_va_list is an array of one of them
+       (implementation_defined_behavior::va_list_is_array), so a va_list
+       parameter is a pointer to it */
+    {.type = FundamentalType::BuiltinVaListTag, .spelling = "__va_list_tag"},
+});
+// clang-format on
+
+static_assert(rows_follow_enumerators(fundamental_types,
+                                      &FundamentalTypeDescription::type),
+              "fundamental_types has a row per FundamentalType, in its order");
+
+} // namespace cplusplus

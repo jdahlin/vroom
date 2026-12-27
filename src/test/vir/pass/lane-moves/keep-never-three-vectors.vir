@@ -1,0 +1,31 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: no
+-; EQUIV: @f 1 2 3 4
+-; a shuffle has two vectors, here are three
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = param 2.0
+  v3:ptr = param 3.0
+  v4:i64x2 = load.8 v1
+  v5:i64x2 = load.8 v2
+-  v10:i64x2 = load.8 v3
+-  v6:i64x2 = vshuffle v4, v5, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+-  v7:i64 = vextract v10, 0
+-  v20:i64x2 = vinsert v6, v7, 1
+-  store.8 v0, v20
++  v6:i64x2 = load.8 v3
++  v7:i64x2 = vshuffle v4, v5, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
++  v8:i64 = vextract v6, 0
++  v9:i64x2 = vinsert v7, v8, 1
++  store.8 v0, v9
+  ret
+}

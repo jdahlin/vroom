@@ -2,7 +2,7 @@
 // parameter takes part in deduction by its conversion; elems(v, v + 2) must
 // not pick the (const T *, size_t) template, whose size_t does not take a
 // pointer (gmock's ElementsAreArray overloads).
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 template <class T> struct matcher {
     const T *a, *b;

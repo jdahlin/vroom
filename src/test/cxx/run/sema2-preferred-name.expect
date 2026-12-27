@@ -1,0 +1,11 @@
+vtest-expect exit=0
+void f() [T = b::B<int>]
+void f() [T = a::name]
+void f() [T = other::c_int]
+void f() [T = d::D_int]
+void f() [T = d::D_char]
+void f() [T = d::D<long>]
+void d::D<char>::m() [T = char]
+void f() [T = d::D_int *]
+void f() [T = a::A<a::name>]
+void f() [T = e::S<int>]

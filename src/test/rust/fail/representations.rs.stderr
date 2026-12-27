@@ -1,0 +1,6 @@
+representations.rs:5:10: error: `#[derive(Default)]` on enum with no `#[default]` [E0665]
+    5 | #[derive(Default)]
+      |          ^
+representations.rs:1:14: error: invalid `repr(align)` attribute: not a power of two [E0589]
+    1 | #[repr(align(3))]
+      |              ^

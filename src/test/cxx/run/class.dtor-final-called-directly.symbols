@@ -1,0 +1,34 @@
+_Z18with_table_of_baseI10FinalClassEPT_S2_ weak comdat
+_Z18with_table_of_baseI15FinalDestructorIlEEPT_S3_ weak comdat
+_ZN10FinalClassC2Ev weak comdat
+_ZN10FinalClassD0Ev weak comdat
+_ZN10FinalClassD2Ev weak comdat
+_ZN10FinalClassdlEPvm weak comdat
+_ZN15FinalDestructorIlEC2Ev weak comdat
+_ZN15FinalDestructorIlED0Ev weak comdat
+_ZN15FinalDestructorIlED2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4OpenC2Ev weak comdat
+_ZN4OpenD0Ev weak comdat
+_ZN4OpenD2Ev weak comdat
+_ZN6MemberIiEC2Ev weak comdat
+_ZN6MemberIiED2Ev weak comdat
+_ZN6MemberIlEC2Ev weak comdat
+_ZN6MemberIlED2Ev weak comdat
+_ZN6MemberIsEC2Ev weak comdat
+_ZN6MemberIsED2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTV10FinalClass weak comdat
+_ZTV15FinalDestructorIlE weak comdat
+_ZTV4Base weak comdat
+_ZTV4Open weak comdat
+_ZTV7Derived weak comdat
+_ZdlPv global
+_ZdlPvm global
+_Znwm global
+_ZnwmPv global
+main global

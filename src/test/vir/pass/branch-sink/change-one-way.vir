@@ -1,0 +1,35 @@
+; FORMAT: diff
+-; PASSES: canon,branch-sink
+-; CHANGES: yes
+-; EQUIV: @f 3 4 ; @f 300 -5 ; @f -7 9 ; @f 0 0
+-; a count is made 64 bits in front of the early return that does not read it
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:i64 = param 0.0
+-  v2:i64 = param 1.0
+-  v3:i32 = trunc v2
+-  v4:i64 = ext.4s v3
+-  v5:i32 = icmp.ult v3, 256
+-  brif v5, b1, b2
++  v0:i64 = param 0.0
++  v1:i64 = param 1.0
++  v2:i32 = trunc v1
++  v3:i32 = icmp.ult v2, 256
++  brif v3, b1, b2
+b1:
+-  ret v1
++  ret v0
+b2:
+-  v6:i64 = add v1, v4
+-  ret v6
++  v4:i64 = ext.4s v2
++  v5:i64 = add v0, v4
++  ret v5
+}
++; pass branch-sink @f: changed, 8 instructions

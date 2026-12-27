@@ -1,0 +1,9 @@
+_ZN1BCI21PEi weak comdat
+_ZN1BCI21PIiEET_c weak comdat
+_ZN1PC2Ei weak comdat
+_ZN1PC2IiEET_c weak comdat
+_ZN1QIiEC2Ei weak comdat
+_ZN1RIiECI21QIiEEi weak comdat
+_ZN1n1VCI21PEi weak comdat
+_ZNKSt15source_location13function_nameEv weak comdat
+main global

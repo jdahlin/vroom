@@ -1,5 +1,5 @@
 /*
- * VIR's editing layer (doc/PLAN-vir-passes.md P3; doc/quality/DESIGN-vir-optimizer.md 7, Q6):
+ * VIR's editing layer (doc/PLAN-vir-passes.md P3):
  * what a pass that inserts instructions or changes blocks and edges uses, on a canonical function.
  *
  * vir::canon rebuilds a function from its block ranges wherever they lie in the instruction array:
@@ -59,6 +59,9 @@ class Editor
     void replace(uint32_t old, uint32_t v);
     /* D5b: variable takes value v (0: none) from the next instruction of the open block on */
     void debug_value_add(uint32_t variable, uint32_t v);
+    /* the first of the old debug values that is before v or an instruction behind it (they are
+       sorted): old_debug_value_count when there is none */
+    uint32_t debug_value_from(uint32_t v) const;
     /* D5b: each variable that block b (as it was) gives a value has none from the next
        instruction of the open block on: b's code was speculated or bypassed there.  speculated:
        b's own records become none too (copies of its instructions then carry none, not a value
@@ -68,8 +71,8 @@ class Editor
     uint32_t resolve(uint32_t v) const;
     /* the operands renamed, then vir::canon; false if a limit stopped it (f is then not canonical) */
     bool finish();
-    /* only the renaming of finish: f is left as the edit made it, not canonical, and no debug
-       value may exist; the next Editor (a block rebuilt again) or vir::canon takes it from there */
+    /* only the renaming of finish: f is left as the edit made it, not canonical; the next
+       Editor (a block rebuilt again) or vir::canon takes it from there */
     bool rename();
 
   private:
@@ -77,6 +80,10 @@ class Editor
     void debug_values_move();
     uint32_t append(vir::Insn y, uint32_t location);
 };
+
+/* the address k bytes past base, made at the end of ed's open block at the source location of
+   value at: a slot's as a slotaddr, else a ptradd */
+uint32_t address_past(vir::Editor &ed, uint32_t base, int64_t k, uint32_t at);
 
 } // namespace vir
 #endif

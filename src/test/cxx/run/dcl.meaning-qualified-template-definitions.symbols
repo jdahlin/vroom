@@ -1,0 +1,13 @@
+_ZN1N1M1fIiEEiT_ weak comdat
+_ZN1N1fIiEEiT_ weak comdat
+_ZN1N1gIiLi4EEEiT_ weak comdat
+_ZN1S3addIiEERS_T_ weak comdat
+_ZN1S4onceIiEEiT_ weak comdat
+_ZN1SC2IiEET_ weak comdat
+_ZN1SC2IlEET_ weak comdat
+_ZN1SaSERKS_ global
+_ZN1SclEi global
+_ZN6TraitsI1SE4madeIiEEiT_ weak comdat
+_ZN6TraitsI1SE5plainEi global
+_ZNK1S3getIiEEiT_ weak comdat
+main global

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [temp.over.link]/5: parameters are equivalent by position, not by name, so
 // two partial specializations whose requires-clauses name parameters of
 // different positions are distinct (libc++'s basic_common_reference for

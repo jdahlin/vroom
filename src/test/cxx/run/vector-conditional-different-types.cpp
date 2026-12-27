@@ -1,4 +1,4 @@
-/* cxx-run-flags: -flax-vector-conversions=all */
+//% flags -flax-vector-conversions=all
 // [ext:gnu_vector_size] ?: with vector operands of different types: the
 // ext vector of the same lanes, or the second operand's type with the
 // third's bits reinterpreted.

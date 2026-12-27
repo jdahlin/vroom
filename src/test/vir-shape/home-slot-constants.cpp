@@ -5,7 +5,7 @@
 // ROW: none
 // TARGETS: x64 a64
 // FLAGS: -fvir-cxx=only -fexceptions
-// COUNT: _Z3useb: store.*: 0
+// COUNT: _Z3useb: call @_ZN5GuardD1Ev %s2 \(\$0:ptr\): 2
 struct Guard {
     ~Guard();
     int v;

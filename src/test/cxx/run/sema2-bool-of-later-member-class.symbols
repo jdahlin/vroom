@@ -1,0 +1,4 @@
+_ZN2osIiE3putEv weak comdat
+_ZNK2osIiE6sentrycvbEv weak comdat
+main global
+puts_ global

@@ -1,0 +1,63 @@
+sema2-call-result-destructor-ill-formed.cpp:12:34: error: attempt to use a deleted function [dcl.fct.def.delete]
+   12 | constexpr bool direct = noexcept(made());
+      |                                  ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:13:36: error: attempt to use a deleted function [dcl.fct.def.delete]
+   13 | constexpr bool indirect = noexcept(pointer());
+      |                                    ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:14:29: error: attempt to use a deleted function [dcl.fct.def.delete]
+   14 | constexpr int size = sizeof(pointer());
+      |                             ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:15:24: error: attempt to use a deleted function [dcl.fct.def.delete]
+   15 | using Left = decltype((made(), 0));
+      |                        ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:16:34: error: attempt to use a deleted function [dcl.fct.def.delete]
+   16 | using Argument = decltype(given((pointer(), 0)));
+      |                                  ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:22:36: error: attempt to use a deleted function [dcl.fct.def.delete]
+   22 | constexpr bool member = noexcept(y.member());
+      |                                    ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:23:38: error: attempt to use a deleted function [dcl.fct.def.delete]
+   23 | constexpr bool operated = noexcept(y + 1);
+      |                                      ^
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:35:48: error: calling function with incomplete return type 'Z' [expr.call]
+   35 | constexpr bool of_incomplete = noexcept(through());
+      |                                                ^
+sema2-call-result-destructor-ill-formed.cpp:36:48: error: calling 'incomplete' with incomplete return type 'Z' [expr.call]
+   33 | Z incomplete();
+      |   - 'incomplete' declared here
+  ...
+   36 | constexpr bool of_incomplete_direct = noexcept(incomplete());
+      |                                                ^
+sema2-call-result-destructor-ill-formed.cpp:33:3: note: 'incomplete' declared here
+sema2-call-result-destructor-ill-formed.cpp:26:33: error: attempt to use a deleted function [dcl.fct.def.delete]
+   26 |     constexpr bool b = noexcept(t());
+      |                                 ^
+  ...
+   30 |     instantiated(pointer);
+      |     - in instantiation of function template specialization 'instantiated' requested here
+sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
+    6 |     ~X() = delete;
+      |     ^
+sema2-call-result-destructor-ill-formed.cpp:30:5: note: in instantiation of function template specialization 'instantiated' requested here
+10 errors generated.

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: --target=x86_64-linux-gnu */
+//% flags --target=x86_64-linux-gnu
 #define P __attribute__((preserve_most))
 P long g(long a, long b);
 long plain(long a, long b);

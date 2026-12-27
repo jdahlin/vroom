@@ -1,0 +1,15 @@
+const-function-destructors.rs:9:13: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+    9 |     let _ = D(2);
+      |             ^
+const-function-destructors.rs:10:14: error: destructor of `(i32, D)` cannot be evaluated at compile-time [E0493]
+   10 |     let r = &(1, D(3));
+      |              ^
+const-function-destructors.rs:14:20: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+   14 | const fn parameter(_d: D) {}
+      |                    ^
+const-function-destructors.rs:16:9: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+   16 |     let _d = D(5);
+      |         ^
+const-function-destructors.rs:25:13: error: destructor of `D` cannot be evaluated at compile-time [E0493]
+   25 |         let _d = D(6);
+      |             ^

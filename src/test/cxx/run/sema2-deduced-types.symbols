@@ -1,0 +1,25 @@
+_Z1vv global
+_Z2fr1B weak comdat
+_Z2ppv global
+_Z3fnpv global
+_Z3mk2i global
+_Z3recIiEDaT_ weak comdat
+_Z3strv global
+_Z4makei global
+_Z5arrowIiEDcT_ weak comdat
+_Z5laterv global
+_ZN1AC2Ei weak comdat
+_ZN1AD2Ev weak comdat
+_ZN1B1kEi weak comdat
+_ZN1B2atEi weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1D5twiceEv weak comdat
+_ZN4BaseIiE3getEv weak comdat
+_ZN6HolderIiE3sumEi weak comdat
+_ZN6HolderIiE5countE weak comdat
+_ZNK1BplEi weak comdat
+_ZNK4BaseIiE4cgetEv weak comdat
+_ZZ4mainE2st local
+ar global
+cnt global
+main global

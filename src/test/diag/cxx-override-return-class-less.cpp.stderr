@@ -1,0 +1,7 @@
+cxx-override-return-class-less.cpp:6:23: error: virtual function 'f' has a different return type ('int') than the function it overrides (which has return type 'B *') [class.virtual]
+    5 | struct B { virtual B* f(); };
+      |                       - overridden virtual function is here
+    6 | struct D : A, B { int f(); };
+      |                       ^
+cxx-override-return-class-less.cpp:5:23: note: overridden virtual function is here
+1 error generated.

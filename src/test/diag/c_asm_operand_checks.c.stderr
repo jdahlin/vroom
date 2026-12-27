@@ -1,0 +1,28 @@
+c_asm_operand_checks.c:7:26: error: invalid lvalue in asm input for constraint 'm'
+    7 |     __asm__("" : : "m"(i + 1));
+      |                          ^
+c_asm_operand_checks.c:8:46: error: duplicate use of asm operand name "data"
+    8 |     __asm__("" : [data] "=r"(i) : [data] "i"(100));
+      |                                              ^
+c_asm_operand_checks.c:13:27: error: invalid use of a cast in an inline asm context requiring an lvalue
+   13 |     __asm__("nop" : : "m"((int)(a)));
+      |                           ^
+c_asm_operand_checks.c:14:26: error: invalid use of a cast in an inline asm context requiring an lvalue
+   14 |     __asm__("nop" : "=r"((unsigned)a));
+      |                          ^
+c_asm_operand_checks.c:18:32: error: cannot use an empty string literal in 'asm'
+   18 | void empty_label(void) __asm__("");
+      |                                ^
+c_asm_operand_checks.c:19:20: error: cannot use wide string literal in 'asm'
+   19 | int wide_label asm(L"bar");
+      |                    ^
+c_asm_operand_checks.c:23:22: error: duplicate asm qualifier 'volatile'
+   23 |     __asm__ volatile volatile("");
+      |                      ^
+c_asm_operand_checks.c:24:20: error: duplicate asm qualifier 'inline'
+   24 |     __asm__ inline inline("");
+      |                    ^
+c_asm_operand_checks.c:27:9: error: meaningless 'volatile' on asm outside function
+   27 | __asm__ volatile("");
+      |         ^
+9 errors generated.

@@ -23,7 +23,7 @@ VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
 VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
     CodegenUnit *unit = e->unit;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     codegen_log_append(e, CodegenLogReference, ref);
     if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {
@@ -59,7 +59,7 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
                 codegen_fatal_report(e, y.location,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
-                                     common::intern_ents[y.name_id].s);
+                                     port::intern_ents[y.name_id].s);
             if (!(y.flags & cc::AstSymbolFlagDefined) || !y.has_body ||
                 (y.storage != cc::AstStorageStatic &&
                  !(y.flags & cc::AstSymbolFlagLinkonce)))
@@ -70,7 +70,10 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
                 !y.local && (y.storage == cc::AstStorageStatic ||
                              (y.flags & cc::AstSymbolFlagLinkonce));
 
-            if (!(local_static || file_static || !y.name_id))
+            /* (a guard is emitted with its function, or where inlined code
+               refers to it) */
+            if (!(local_static || file_static || !y.name_id ||
+                  codegen_symbol_attributes(c, s)->emit_owner))
                 return;
             if (!(y.flags &
                   (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
@@ -81,9 +84,19 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         }
         if (codegen_symbol_attributes(c, s)->alias) [[unlikely]]
             return; /* a .set in the tail (codegen_unit_emit keeps its target), not storage */
-        if (!std::atomic_exchange(&unit->claimed[s], 1))
+        if (!std::atomic_exchange(&unit->claimed[s], 1)) {
             codegen_work_enqueue(unit, s);
+            codegen_claim_owned(unit, s);
+        }
     }
+}
+
+VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
+{
+    for (uint32_t o = unit->owned_head[s]; o && o != UINT32_MAX;
+         o = unit->owned_next[o])
+        if (!std::atomic_exchange(&unit->claimed[o], 1))
+            codegen_work_enqueue(unit, o);
 }
 
 VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 /* Asm operands bound to registers the allocator may not hold (r11 the
    lowering's scratch, r12 a realigned frame's base; x17, x30). */
 #if defined(__x86_64__)

@@ -1,0 +1,13 @@
+{
+  "name": "qemu",
+  "version": "11.1.4",
+  "description": "QEMU user-mode emulator (x86_64-linux-user) and its tools, built with its own configure and meson; the port runs the project's unit tests (`meson test`) inside the install",
+  "homepage": "https://www.qemu.org",
+  "license": "GPL-2.0-only",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "glib",
+    "pixman",
+    "zlib"
+  ]
+}

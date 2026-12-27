@@ -28,7 +28,7 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
         t->symbol_address = ld::global_symbol_address(ctx, g);
         if (s->state == ld::LdSymbolStateObject &&
             s->input_section != LD_NONE) {
-            ld::InputSection *is = &ctx->inputs.sections.v[s->input_section];
+            ld::InputSection *is = &ctx->inputs.sections[s->input_section];
             if (is->kind == ld::LdSectionKindMergeInput) {
                 t->address = ld::input_section_address(
                     ctx, s->input_section,
@@ -60,7 +60,7 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
         return;
     }
     uint32_t sec = o->first_input_section + y->st_shndx;
-    ld::InputSection *is = &ctx->inputs.sections.v[sec];
+    ld::InputSection *is = &ctx->inputs.sections[sec];
     t->is_absolute = false;
     uint32_t os = ld::input_section_output_section(ctx, sec);
     if (is->eh_frame_start) { /* the start of the records that replaced it */
@@ -88,6 +88,23 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
     t->address = t->symbol_address + static_cast<uint64_t>(addend);
 }
 
+/* lld's tombstones: what an address in debug information is when the code or data
+   it refers to was dropped, without the addend, so that no debugger takes it for
+   something at a low address.  A 0 would end the lists of .debug_loc and
+   .debug_ranges */
+VPRIV std::optional<uint64_t>
+dropped_target_value(const ld::InputSection *is, const ld::RelocationTarget &t)
+{
+    if ((is->flags & ld::ShfAlloc) || !(t.discarded || t.is_undefined) ||
+        strncmp(is->name, ".debug", 6) != 0)
+        return std::nullopt;
+    if (!strcmp(is->name, ".debug_loc") || !strcmp(is->name, ".debug_ranges"))
+        return 1;
+    if (!strcmp(is->name, ".debug_names"))
+        return UINT64_MAX;
+    return 0;
+}
+
 /*
  * Final addresses, once layout is done: ld_relocation_target_find() for the copy pass
  * from per-symbol and per-section values computed once (fin_*), falling
@@ -97,7 +114,7 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
 static void input_section_final_address_set(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    ld::InputSection *is = &ctx->inputs.sections.v[i];
+    ld::InputSection *is = &ctx->inputs.sections[i];
     uint32_t os =
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
     if (is->eh_frame_start) {
@@ -109,7 +126,7 @@ static void input_section_final_address_set(void *arg, size_t i)
         ctx->relocations.final_section_addresses[i] = UINT64_MAX;
     } else {
         ctx->relocations.final_section_addresses[i] =
-            ctx->script.sections.v[os].address + is->offset;
+            ctx->script.sections[os].address + is->offset;
     }
 }
 static void global_symbol_final_address_set(void *arg, size_t g)
@@ -126,10 +143,10 @@ static void global_symbol_final_address_set(void *arg, size_t g)
 }
 VPRIV void final_addresses_compute(ld::Context *ctx)
 {
-    ctx->relocations.final_section_addresses =
-        static_cast<uint64_t *>(ld::region_alloc(
-            static_cast<size_t>(ctx->inputs.sections.n) * sizeof(uint64_t)));
-    ld::parallel_for(ctx->inputs.sections.n,
+    ctx->relocations.final_section_addresses = static_cast<uint64_t *>(
+        ld::region_alloc(static_cast<size_t>(ctx->inputs.sections.size()) *
+                         sizeof(uint64_t)));
+    ld::parallel_for(ctx->inputs.sections.size(),
                      ld::input_section_final_address_set, ctx);
     ld::parallel_for(std::atomic_load(&ctx->symbols.count),
                      ld::global_symbol_final_address_set, ctx);

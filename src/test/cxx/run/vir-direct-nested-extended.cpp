@@ -2,7 +2,7 @@
 // variable binds to lives with the variable, also after a statement
 // expression in an earlier initializer declares an initialized aggregate of
 // its own.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 static int dead;
 
 struct Temporary {

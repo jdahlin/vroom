@@ -1,0 +1,22 @@
+cxx_overload_candidate_notes2.cpp:10:3: error: no matching function for call to 'f' [over.match.viable]
+   10 |   f(a);
+      |   ^
+cxx_overload_candidate_notes2.cpp:2:6: note: candidate function not viable: no known conversion from 'A' to 'int' for 1st argument
+    2 | void f(int, int = 0);
+      |      ^
+cxx_overload_candidate_notes2.cpp:3:6: note: candidate function not viable: no known conversion from 'A' to 'double *' for 1st argument
+    3 | void f(double *, int = 0);
+      |      ^
+cxx_overload_candidate_notes2.cpp:11:3: error: no matching function for call to 'g' [over.match.viable]
+   11 |   g((void (*)())0);
+      |   ^
+cxx_overload_candidate_notes2.cpp:4:6: note: candidate function not viable: no known conversion from 'void (*)()' to 'void (*)() noexcept' for 1st argument
+    4 | void g(void (*)() noexcept);
+      |      ^
+cxx_overload_candidate_notes2.cpp:5:6: note: candidate function not viable: no known conversion from 'void (*)()' to 'int *' for 1st argument
+    5 | void g(int *);
+      |      ^
+cxx_overload_candidate_notes2.cpp:12:5: error: implicit conversion from '_Complex double' to 'int' is not permitted in C++ [ext:gnu_complex]
+   12 |   h(z);
+      |     ^
+3 errors generated.

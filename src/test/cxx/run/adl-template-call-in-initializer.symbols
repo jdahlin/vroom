@@ -1,0 +1,5 @@
+_ZN1i4CastINS_8JSObjectEEEPT_PNS_3ObjE weak comdat
+_ZN1i6HandleINS_8JSObjectEEC2EPS1_ weak comdat
+_ZN1i6HandleINS_8JSObjectEEC2EPS1_PNS_7IsolateE weak comdat
+_ZN4wasm3runEPN1i3ObjEPNS0_7IsolateE global
+main global

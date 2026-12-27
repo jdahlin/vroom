@@ -1,0 +1,7 @@
+vtest-expect exit=0
+[000NaN] [000NaN] [NaN] [NaN   ] [-00inf]
+7 8
+(1, 1099511627776) 1
+x
+a
+()

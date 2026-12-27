@@ -1,0 +1,11 @@
+_ZN5case11PIiE1aE weak comdat
+_ZN5case11pE global
+_ZN5case13runEv global
+_ZN5case21PIcE1aE weak comdat
+_ZN5case21PIiE1aE weak comdat
+_ZN5case23runEv global
+_ZN5case31PIcE1aE global
+_ZN5case31PIiE1aE weak comdat
+_ZN5case33runEv global
+_ZN5case43runEv global
+main global

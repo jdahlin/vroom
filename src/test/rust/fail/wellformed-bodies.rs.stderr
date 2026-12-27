@@ -1,0 +1,21 @@
+wellformed-bodies.rs:9:17: error: the trait bound `i32: Foo` is not satisfied [E0277]
+    9 | fn a() { let x: S<i32>; }
+      |                 ^
+wellformed-bodies.rs:11:18: error: the trait bound `i32: Foo` is not satisfied [E0277]
+   11 | fn c() { let y = N { x: Some(1i32) }; }
+      |                  ^
+wellformed-bodies.rs:12:18: error: the trait bound `i32: Foo` is not satisfied [E0277]
+   12 | fn d() { let y = E::B(1i32); }
+      |                  ^
+wellformed-bodies.rs:13:22: error: the trait bound `i32: Foo` is not satisfied [E0277]
+   13 | fn e() { let y = |x: [S<i32>; 2]| 1; }
+      |                      ^
+wellformed-bodies.rs:14:18: error: the trait bound `u32: Foo` is not satisfied [E0277]
+   14 | fn g() { let y = E::<u32>::A; }
+      |                  ^
+wellformed-bodies.rs:15:17: error: the trait bound `i64: Foo` is not satisfied [E0277]
+   15 | fn h() { let y: N<_> = N { x: None::<i64> }; }
+      |                 ^
+wellformed-bodies.rs:15:24: error: the trait bound `i64: Foo` is not satisfied [E0277]
+   15 | fn h() { let y: N<_> = N { x: None::<i64> }; }
+      |                        ^

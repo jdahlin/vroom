@@ -69,9 +69,10 @@ static void archive_long_name_find(const common::ArchiveCursor *cursor,
 
     if (!names || offset >= cursor->long_names_size)
         return;
-    for (end = offset; end < cursor->long_names_size && names[end] != '\n';
-         end++)
-        ;
+    /* '\n' ends a name of GNU's, a zero byte one of Microsoft's */
+    end = offset;
+    while (end < cursor->long_names_size && names[end] != '\n' && names[end])
+        end++;
     member->name_ends_in_slash = end > offset && names[end - 1] == '/';
     member->name = names + offset;
     member->name_length = end - offset - member->name_ends_in_slash;

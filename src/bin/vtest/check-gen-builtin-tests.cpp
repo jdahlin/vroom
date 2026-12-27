@@ -1,14 +1,15 @@
 /*
- * vtest gen builtin-tests [--check] [--invalid-arity] [--registry FILE]: the shared integer
+ * vtest --gen builtin-tests [--check] [--invalid-arity]: the shared integer
  * builtin tests with independently computed answers (src/test/vcc/generated_builtin_scalars.c;
- * vtest gen builtin-tests before it).  The rows come from the build's
- * generated/include/frontend/integer-builtins.inc.  Without --check it rewrites the file;
+ * vtest --gen builtin-tests before it).  The rows are the build's generated
+ * frontend/integer-builtins.h.  Without --check it rewrites the file;
  * --check fails when the checked-in file differs.
  */
 #include <array>
 #include <bit>
 #include <stdint.h>
 #include <stdio.h>
+#include "frontend/integer-builtins.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -17,11 +18,14 @@ namespace vtest_check
 namespace
 {
 
-struct Row {
-    char *name = nullptr;
-    char *signature = nullptr;
-    char *family = nullptr;
-};
+using Row = frontend::IntegerBuiltin;
+using Fold = frontend::IntegerFold;
+
+/* a row's spelling without "__builtin_" */
+const char *short_name(const Row &r)
+{
+    return r.name + strlen("__builtin_");
+}
 
 struct TypeInfo {
     char code;
@@ -60,45 +64,48 @@ int bit_length(uint64_t v)
     return 64 - std::countl_zero(v);
 }
 
-uint64_t answer(const char *family, uint64_t value, int width, int count)
+uint64_t answer(Fold fold, uint64_t value, int width, int count)
 {
     uint64_t mask = mask_of(width);
-    if (!strcmp(family, "bswap")) {
+    switch (fold) {
+    case Fold::Bswap: {
         uint64_t r = 0;
         for (int i = 0; i < width / 8; i++)
             r = (r << 8) | ((value >> (8 * i)) & 0xff);
         return r;
     }
-    if (!strcmp(family, "bitreverse")) {
+    case Fold::Bitreverse: {
         uint64_t r = 0;
         for (int i = 0; i < width; i++)
             r = (r << 1) | ((value >> i) & 1);
         return r;
     }
-    if (!strcmp(family, "popcount"))
+    case Fold::Popcount:
         return static_cast<uint64_t>(std::popcount(value));
-    if (!strcmp(family, "parity"))
+    case Fold::Parity:
         return static_cast<uint64_t>(std::popcount(value) % 2);
-    if (!strcmp(family, "clz"))
+    case Fold::Clz:
         return static_cast<uint64_t>(width - bit_length(value));
-    if (!strcmp(family, "ctz"))
+    case Fold::Ctz:
         return static_cast<uint64_t>(bit_length(value & (~value + 1)) - 1);
-    if (!strcmp(family, "clrsb")) {
+    case Fold::Clrsb: {
         uint64_t sign = value >> (width - 1);
         uint64_t magnitude = value;
         if (sign)
             magnitude = value ^ mask;
         return static_cast<uint64_t>(width - 1 - bit_length(magnitude));
     }
-    if (!strcmp(family, "rotate_left") || !strcmp(family, "rotate_right")) {
+    case Fold::RotateLeft:
+    case Fold::RotateRight: {
         int shift = count % width;
-        if (!strcmp(family, "rotate_right"))
+        if (fold == Fold::RotateRight)
             shift = (width - shift) % width;
         if (shift == 0)
             return value;
         return ((value << shift) | (value >> (width - shift))) & mask;
     }
-    fprintf(stderr, "unknown builtin family %s\n", family);
+    }
+    fprintf(stderr, "unknown builtin fold %d\n", static_cast<int>(fold));
     exit(1);
 }
 
@@ -113,9 +120,9 @@ void test_cases(Context &out, const Row &r, int width)
     for (size_t index = 0; index < values.size(); index++) {
         uint64_t value = values[index];
         int count = counts[index];
-        if (!value && (!strcmp(r.family, "clz") || !strcmp(r.family, "ctz")))
+        if (!value && (r.fold == Fold::Clz || r.fold == Fold::Ctz))
             continue;
-        uint64_t result = answer(r.family, value, width, count);
+        uint64_t result = answer(r.fold, value, width, count);
         char *arg = vtest_suite::text_format(
             "(%s)0x%llxull", operand, static_cast<unsigned long long>(value));
         char *constant_count = vtest_suite::text_dup("");
@@ -127,100 +134,29 @@ void test_cases(Context &out, const Row &r, int width)
         }
         out.print("    STATIC_ASSERT(__builtin_%s(%s%s) == 0x%llxull, \"%s "
                   "constant case %zu\");",
-                  r.name, arg, constant_count,
-                  static_cast<unsigned long long>(result), r.name, index);
+                  short_name(r), arg, constant_count,
+                  static_cast<unsigned long long>(result), short_name(r),
+                  index);
         out.print("    volatile %s value_%zu = %s;", operand, index, arg);
         if (rotations)
             out.print("    volatile %s count_%zu = %d;", operand, index, count);
         out.print("    if (__builtin_%s(value_%zu%s) != 0x%llxull) return %zu;",
-                  r.name, index, runtime_count,
+                  short_name(r), index, runtime_count,
                   static_cast<unsigned long long>(result), index + 1);
     }
 }
 
-/* INTEGER_BUILTIN("__builtin_NAME", CcBuiltinX, 0|1, "SIG", Family) rows */
-bool registry_rows(const char *path, Array<Row> *rows)
-{
-    size_t length = 0;
-    char *text = vtest_suite::file_text(path, &length);
-    if (!text)
-        return false;
-    for (char *rest = text, *line = nullptr; (line = strsep(&rest, "\n"));) {
-        if (strncmp(line, "INTEGER_BUILTIN", 15))
-            continue;
-        char *name = strstr(line, "(\"__builtin_");
-        char *sig = nullptr;
-        char *family = nullptr;
-        if (name) {
-            name += 12;
-            char *quote = strchr(name, '"');
-            char *comma = strstr(name, ", \"");
-            char *fam = nullptr;
-            if (quote && comma) {
-                /* the signature is the last quoted word */
-                sig = comma + 3;
-                char *sig_end = strchr(sig, '"');
-                if (sig_end && !strncmp(sig_end, "\", ", 3)) {
-                    *sig_end = 0;
-                    fam = sig_end + 3;
-                    char *close = strchr(fam, ')');
-                    if (close) {
-                        *close = 0;
-                        family = fam;
-                    }
-                }
-                *quote = 0;
-            }
-        }
-        if (!family || !sig) {
-            fprintf(stderr, "invalid builtin registry row: %s\n", line);
-            return false;
-        }
-        Row &r = rows->add();
-        r.name = vtest_suite::text_dup(name);
-        r.signature = vtest_suite::text_dup(sig);
-        /* CamelCase to snake_case */
-        char *snake = static_cast<char *>(malloc(strlen(family) * 2 + 1));
-        size_t n = 0;
-        for (size_t i = 0; family[i]; i++) {
-            char ch = family[i];
-            if (ch >= 'A' && ch <= 'Z') {
-                if (i > 0)
-                    snake[n++] = '_';
-                ch = static_cast<char>(ch - 'A' + 'a');
-            }
-            snake[n++] = ch;
-        }
-        snake[n] = 0;
-        r.family = snake;
-    }
-    return true;
-}
-
 int run_gen(Context &c)
 {
-    const char *registry_arg = nullptr;
+    const auto &rows = frontend::integer_builtins;
     bool invalid_arity = false;
-    for (int i = 0; i < c.files.n; i++) {
+    for (int i = 0; i < std::ssize(c.files); i++) {
         if (!strcmp(c.files[i], "--invalid-arity"))
             invalid_arity = true;
-        else if (!strcmp(c.files[i], "--registry") && i + 1 < c.files.n)
-            registry_arg = c.files[++i];
-    }
-    char *registry = nullptr;
-    if (registry_arg)
-        registry = vtest_suite::text_dup(registry_arg);
-    else
-        registry = c.path(
-            "build/linux/src/generated/include/frontend/integer-builtins.inc");
-    Array<Row> rows;
-    if (!registry_rows(registry, &rows)) {
-        c.print("gen builtin-tests: cannot read %s", registry);
-        return 1;
     }
     if (invalid_arity) {
-        for (int i = 0; i < rows.n; i++) {
-            size_t sig = strlen(rows[i].signature);
+        for (const Row &r : rows) {
+            size_t sig = strlen(r.signature);
             std::array<size_t, 2> arities = {sig - 2, sig};
             for (size_t count : arities) {
                 char *args = vtest_suite::text_dup("");
@@ -231,13 +167,13 @@ int run_gen(Context &c)
                     args = vtest_suite::text_format("%s%s1", args, separator);
                 }
                 c.print("void bad_%s_%zu(void) { (void)__builtin_%s(%s); }",
-                        rows[i].name, count, rows[i].name, args);
+                        short_name(r), count, short_name(r), args);
             }
         }
         return 0;
     }
     Context out;
-    out.print("/* Generated by vtest gen builtin-tests. */");
+    out.print("/* Generated by vtest --gen builtin-tests. */");
     out.print("");
     out.print("#ifdef __cplusplus");
     out.print("#define STATIC_ASSERT static_assert");
@@ -252,9 +188,8 @@ int run_gen(Context &c)
     out.print("#endif");
     out.print("#endif");
     out.print("");
-    for (int i = 0; i < rows.n; i++) {
-        const Row &r = rows[i];
-        out.print("static int test_%s(void)", r.name);
+    for (const Row &r : rows) {
+        out.print("static int test_%s(void)", short_name(r));
         out.print("{");
         int width = type_of(r.signature[1]).width;
         if (width == 0) {
@@ -274,17 +209,18 @@ int run_gen(Context &c)
     out.print("");
     out.print("int main(void)");
     out.print("{");
-    for (int i = 0; i < rows.n; i++)
-        out.print("    if (test_%s()) return %d;", rows[i].name, i + 1);
+    int number = 0;
+    for (const Row &r : rows)
+        out.print("    if (test_%s()) return %d;", short_name(r), ++number);
     out.print("    return 0;");
     out.print("}");
     char *target = c.path("src/test/vcc/generated_builtin_scalars.c");
     if (c.check) {
         size_t length = 0;
         char *current = vtest_suite::file_text(target, &length);
-        if (!current || length != out.out_size ||
-            memcmp(current, out.out, length)) {
-            c.print("Run vtest gen builtin-tests to refresh builtin tests");
+        if (!current || length != out.out.n ||
+            memcmp(current, out.out.p, length)) {
+            c.print("Run vtest --gen builtin-tests to refresh builtin tests");
             return 1;
         }
         return 0;
@@ -292,7 +228,7 @@ int run_gen(Context &c)
     FILE *f = fopen(target, "w");
     if (!f)
         return 2;
-    fwrite(out.out, 1, out.out_size, f);
+    fwrite(out.out.p, 1, out.out.n, f);
     fclose(f);
     return 0;
 }

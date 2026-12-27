@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: GCC's attributes only before a declaration, a label, a loop, or an expression or null statement ([ext.gnu])
+reference lines: 13
+our lines: 17

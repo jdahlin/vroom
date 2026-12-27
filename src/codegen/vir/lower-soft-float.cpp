@@ -29,7 +29,7 @@ enum SoftKind {
 
 SoftKind soft_kind_of(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int k = KIND(c, t);
 
     if (k == cc::AstTypeFloat16)
@@ -117,7 +117,7 @@ CodegenValue quad_constant(CodegenContext *e, U128 q)
         int r = virbuild_toreg(e, &w);
         CodegenLvalue part = at;
 
-        part.offset += 8 * half;
+        codegen_lvalue_advance(&part, static_cast<uint64_t>(8 * half));
         virbuild_store(e, r, &part, 8);
         virbuild_tfree(e, r);
     }
@@ -169,7 +169,7 @@ CodegenValue quad_sign(CodegenContext *e, CodegenValue a, bool clear,
             0);
     }
     virbuild_register_write(e, w, x);
-    to.offset += 8;
+    codegen_lvalue_advance(&to, 8);
     virbuild_store(e, w, &to, 8);
     to.offset -= 8;
     virbuild_tfree(e, w);
@@ -489,7 +489,7 @@ CodegenValue x87_from_integer(CodegenContext *e, uint32_t x, bool sgn)
 bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
                  cc::AstQualifiedType to, CodegenValue *out)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
     int fk = KIND(c, from), tk = KIND(c, to);
 
@@ -660,35 +660,71 @@ namespace gen
 uint32_t runtime_reference(Runtime h)
 {
     static constexpr std::array helpers = {
-        CodegenLibraryUdivti3,     CodegenLibraryDivti3,
-        CodegenLibraryUmodti3,     CodegenLibraryModti3,
-        CodegenLibraryFloattisf,   CodegenLibraryFloattidf,
-        CodegenLibraryFloatuntisf, CodegenLibraryFloatuntidf,
-        CodegenLibraryFixsfti,     CodegenLibraryFixdfti,
-        CodegenLibraryFixunssfti,  CodegenLibraryFixunsdfti,
-        CodegenLibraryAddtf3,      CodegenLibrarySubtf3,
-        CodegenLibraryMultf3,      CodegenLibraryDivtf3,
-        CodegenLibraryEqtf2,       CodegenLibraryNetf2,
-        CodegenLibraryLttf2,       CodegenLibraryLetf2,
-        CodegenLibraryGttf2,       CodegenLibraryGetf2,
-        CodegenLibraryExtenddftf2, CodegenLibraryExtendsftf2,
-        CodegenLibraryTrunctfdf2,  CodegenLibraryTrunctfsf2,
-        CodegenLibraryFloatsitf,   CodegenLibraryFloatditf,
-        CodegenLibraryFloatunsitf, CodegenLibraryFloatunditf,
-        CodegenLibraryFloattitf,   CodegenLibraryFloatuntitf,
-        CodegenLibraryFixtfsi,     CodegenLibraryFixtfdi,
-        CodegenLibraryFixunstfsi,  CodegenLibraryFixunstfdi,
-        CodegenLibraryFixtfti,     CodegenLibraryFixunstfti,
-        CodegenLibraryExtendxftf2, CodegenLibraryTrunctfxf2,
-        CodegenLibraryTruncsfbf2,  CodegenLibraryTruncdfbf2,
-        CodegenLibraryTruncxfbf2,  CodegenLibraryTrunctfbf2,
-        CodegenLibraryExtendhfsf2, CodegenLibraryTruncsfhf2,
-        CodegenLibraryTruncdfhf2,  CodegenLibraryTruncxfhf2,
-        CodegenLibraryTrunctfhf2,  CodegenLibraryFloattixf,
-        CodegenLibraryFloatuntixf, CodegenLibraryFixxfti,
-        CodegenLibraryFixunsxfti,  CodegenLibraryMulsc3,
-        CodegenLibraryMuldc3,      CodegenLibraryDivsc3,
+        CodegenLibraryUdivti3,
+        CodegenLibraryDivti3,
+        CodegenLibraryUmodti3,
+        CodegenLibraryModti3,
+        CodegenLibraryFloattisf,
+        CodegenLibraryFloattidf,
+        CodegenLibraryFloatuntisf,
+        CodegenLibraryFloatuntidf,
+        CodegenLibraryFixsfti,
+        CodegenLibraryFixdfti,
+        CodegenLibraryFixunssfti,
+        CodegenLibraryFixunsdfti,
+        CodegenLibraryAddtf3,
+        CodegenLibrarySubtf3,
+        CodegenLibraryMultf3,
+        CodegenLibraryDivtf3,
+        CodegenLibraryEqtf2,
+        CodegenLibraryNetf2,
+        CodegenLibraryLttf2,
+        CodegenLibraryLetf2,
+        CodegenLibraryGttf2,
+        CodegenLibraryGetf2,
+        CodegenLibraryExtenddftf2,
+        CodegenLibraryExtendsftf2,
+        CodegenLibraryTrunctfdf2,
+        CodegenLibraryTrunctfsf2,
+        CodegenLibraryFloatsitf,
+        CodegenLibraryFloatditf,
+        CodegenLibraryFloatunsitf,
+        CodegenLibraryFloatunditf,
+        CodegenLibraryFloattitf,
+        CodegenLibraryFloatuntitf,
+        CodegenLibraryFixtfsi,
+        CodegenLibraryFixtfdi,
+        CodegenLibraryFixunstfsi,
+        CodegenLibraryFixunstfdi,
+        CodegenLibraryFixtfti,
+        CodegenLibraryFixunstfti,
+        CodegenLibraryExtendxftf2,
+        CodegenLibraryTrunctfxf2,
+        CodegenLibraryTruncsfbf2,
+        CodegenLibraryTruncdfbf2,
+        CodegenLibraryTruncxfbf2,
+        CodegenLibraryTrunctfbf2,
+        CodegenLibraryExtendhfsf2,
+        CodegenLibraryTruncsfhf2,
+        CodegenLibraryTruncdfhf2,
+        CodegenLibraryTruncxfhf2,
+        CodegenLibraryTrunctfhf2,
+        CodegenLibraryFloattixf,
+        CodegenLibraryFloatuntixf,
+        CodegenLibraryFixxfti,
+        CodegenLibraryFixunsxfti,
+        CodegenLibraryMulsc3,
+        CodegenLibraryMuldc3,
+        CodegenLibraryDivsc3,
         CodegenLibraryDivdc3,
+        CodegenLibraryMulxc3,
+        CodegenLibraryDivxc3,
+        CodegenLibraryMultc3,
+        CodegenLibraryDivtc3,
+        CodegenLibraryAtomicLoad,
+        CodegenLibraryAtomicStore,
+        CodegenLibraryAtomicExchange,
+        CodegenLibraryAtomicCompareExchange,
     };
     return CODEGEN_FIXED_REFERENCE(helpers[static_cast<size_t>(h)]);
 }
@@ -700,7 +736,7 @@ VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
                                               cc::AstQualifiedType from,
                                               cc::AstQualifiedType to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int fk = KIND(c, from), tk = KIND(c, to);
     bool to_wide = tk == cc::AstTypeInt128 || tk == cc::AstTypeUint128;
     if (!to_wide && fk != cc::AstTypeInt128 && fk != cc::AstTypeUint128)
@@ -832,7 +868,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
                                      cc::AstQualifiedType from,
                                      cc::AstQualifiedType to)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
     int fk = KIND(c, from), tk = KIND(c, to);
 

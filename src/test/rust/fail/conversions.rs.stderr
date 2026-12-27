@@ -1,0 +1,21 @@
+conversions.rs:5:42: error: `?` couldn't convert the error `A` to `B` [E0277]
+    5 |     fn g() -> Result<u8, B> { let x = f()?; Ok(x) }
+      |                                          ^
+conversions.rs:6:39: error: the `?` operator can only be used in a function that returns the same `Option` or `Result` [E0277]
+    6 |     fn h() -> Option<u8> { let x = f()?; Some(x) }
+      |                                       ^
+conversions.rs:7:46: error: the `?` operator can only be used in a function that returns the same `Option` or `Result` [E0277]
+    7 |     fn i() -> Result<u8, A> { let x = Some(1)?; Ok(x) }
+      |                                              ^
+conversions.rs:8:23: error: the `?` operator can only be used in a function that returns the same `Option` or `Result` [E0277]
+    8 |     fn j() -> u8 { f()?; 1 }
+      |                       ^
+conversions.rs:9:22: error: the `?` operator can only be applied to values of type `Option` or `Result` [E0277]
+    9 |     pub fn main() { 5?; }
+      |                      ^
+conversions.rs:13:30: error: `S` is not an iterator [E0277]
+   13 |     pub fn main() { for x in S { } for y in 5 { } }
+      |                              ^
+conversions.rs:13:45: error: `{integer}` is not an iterator [E0277]
+   13 |     pub fn main() { for x in S { } for y in 5 { } }
+      |                                             ^

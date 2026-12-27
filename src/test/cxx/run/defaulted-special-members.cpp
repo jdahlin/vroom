@@ -3,7 +3,7 @@
    (exception.h), a destructor's virt-specifier ([class.virtual]/4, /5),
    and [dcl.attr.grammar]/3's attribute-using-prefix
    (memory_resource.h) */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 /* the deleting destructors of the classes with virtual destructors */
 void operator delete(void *) {}
 void operator delete(void *, size_t) {}

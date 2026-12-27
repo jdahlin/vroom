@@ -1,0 +1,28 @@
+_Z12hidden_localv weak comdat hidden
+_Z13visible_localv weak comdat
+_Z19hidden_by_attributev weak comdat hidden
+_Z24hidden_local_of_templateIiERiv weak comdat hidden
+_Z4makev global
+_ZGV13hidden_inline weak hidden
+_ZGVN10AttributedIiE5valueE weak hidden
+_ZGVN12HiddenFamilyIiE5valueE weak hidden
+_ZGVN13VisibleFamilyIiE5valueE weak
+_ZGVZ12hidden_localvE5value weak comdat hidden
+_ZGVZ13visible_localvE5value weak comdat
+_ZGVZ19hidden_by_attributevE5value weak comdat hidden
+_ZGVZ24hidden_local_of_templateIiERivE5value weak comdat hidden
+_ZN10AttributedIiE5valueE weak comdat hidden
+_ZN12HiddenFamilyIiE5valueE weak comdat hidden
+_ZN13VisibleFamilyIiE5valueE weak comdat
+_ZZ12hidden_localvE5value weak comdat hidden
+_ZZ13visible_localvE5value weak comdat
+_ZZ19hidden_by_attributevE5value weak comdat hidden
+_ZZ24hidden_local_of_templateIiERivE5value weak comdat hidden
+_ZZ24hidden_local_of_templateIiERivE8constant weak comdat hidden
+__cxx_global_var_init local comdat
+__cxx_global_var_init.1 local comdat
+__cxx_global_var_init.2 local comdat
+__cxx_global_var_init.3 local comdat
+hidden_inline weak comdat hidden
+made global
+main global

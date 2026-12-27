@@ -14,34 +14,19 @@
 namespace cplusplus
 {
 
-namespace
-{
-
-struct SyntaxKindDescription {
-    const char *nonterminal, *subclause;
-};
-
-constexpr EnumArray<SyntaxKind, SyntaxKindDescription> syntax_kinds = {{
-#define SYNTAX_NODE(name, nonterminal, subclause) {nonterminal, subclause},
-#include "syntax-kinds.inc"
-#undef SYNTAX_NODE
-}};
-
-} // namespace
-
 /* (a reference to no node has kind count) */
 const char *syntax_kind_name(SyntaxKind kind)
 {
     if (kind >= SyntaxKind::Count)
         return "no node";
-    return syntax_kinds[kind].nonterminal;
+    return syntax_kind_descriptions[std::to_underlying(kind)].nonterminal;
 }
 
 const char *syntax_kind_subclause(SyntaxKind kind)
 {
     if (kind >= SyntaxKind::Count)
         return "dcl.pre";
-    return syntax_kinds[kind].subclause;
+    return syntax_kind_descriptions[std::to_underlying(kind)].subclause;
 }
 
 bool syntax_kind_is_expression(SyntaxKind kind)
@@ -80,7 +65,9 @@ bool syntax_kind_is_expression(SyntaxKind kind)
     case SyntaxKind::GnuVaArgExpression:
     case SyntaxKind::ClangBitCastExpression:
     case SyntaxKind::ClangConvertvectorExpression:
+    case SyntaxKind::ClangGenericSelection:
     case SyntaxKind::ClangSourceLocationExpression:
+    case SyntaxKind::MicrosoftUuidofExpression:
         return true;
     default:
         return false;
@@ -92,6 +79,7 @@ SyntaxTree::SyntaxTree()
     kind_counts = {};
     /* node 0 is no node */
     nodes.append({.kind = SyntaxKind::Count,
+                  .facts = {},
                   .first_child = 0,
                   .child_count = 0,
                   .first_token = 0,
@@ -100,9 +88,11 @@ SyntaxTree::SyntaxTree()
 
 NodeIndex SyntaxTree::make(SyntaxKind kind,
                            CheckedSpan<const SyntaxChild> children,
-                           TokenIndex first_token, TokenIndex end_token)
+                           TokenIndex first_token, TokenIndex end_token,
+                           SyntaxFacts facts)
 {
     SyntaxNode n = {.kind = kind,
+                    .facts = facts,
                     .first_child = child_lists.size(),
                     .child_count = children.size(),
                     .first_token = first_token,
@@ -111,7 +101,10 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
         child_lists.append(child);
     nodes.append(n);
     kind_counts[kind]++;
-    return static_cast<NodeIndex>((nodes.size() - 1));
+    auto made = static_cast<NodeIndex>((nodes.size() - 1));
+    if (kind == SyntaxKind::Unparsed)
+        unparsed_nodes.append(made);
+    return made;
 }
 
 /* the Unparsed node of `at`, itself or its child, is out of the tree: no
@@ -128,6 +121,14 @@ void SyntaxTree::retire_unparsed(NodeIndex at)
     }
     kind_counts[SyntaxKind::Unparsed]--;
     nodes[gone.index()].kind = SyntaxKind::Count;
+    /* (dropped a few at a time: retiring one costs no pass over the rest) */
+    if (unparsed_nodes.size() <= 2 * count(SyntaxKind::Unparsed) + 32)
+        return;
+    size_t kept = 0;
+    for (NodeIndex node : unparsed_nodes)
+        if (nodes[node.index()].kind == SyntaxKind::Unparsed)
+            unparsed_nodes[kept++] = node;
+    unparsed_nodes.resize(kept);
 }
 
 void SyntaxTree::replace_unparsed(NodeIndex at, SyntaxChild with)
@@ -158,6 +159,9 @@ void SyntaxTree::truncate(size_t node_count)
     for (size_t i = node_count; i < nodes.size(); i++)
         if (nodes[i].kind != SyntaxKind::Count)
             kind_counts[nodes[i].kind]--;
+    while (!unparsed_nodes.empty() &&
+           unparsed_nodes.back().index() >= node_count)
+        unparsed_nodes.resize(unparsed_nodes.size() - 1);
     /* a node's children come before the next node's */
     child_lists.resize(nodes[node_count].first_child);
     nodes.resize(node_count);

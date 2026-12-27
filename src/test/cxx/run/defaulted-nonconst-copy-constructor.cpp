@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [dcl.fct.def.default]/2: X(X&) = default, beside a deleted X(const X&):
 // a non-const lvalue is copied member by member.
 struct MutableCopy {

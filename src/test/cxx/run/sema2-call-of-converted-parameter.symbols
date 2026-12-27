@@ -1,0 +1,5 @@
+_ZN4ViewIiEC2I7NumbersEERT_ weak comdat
+_ZN7Numbers5beginEv weak comdat
+_ZN7NumbersC2Ev weak comdat
+_ZNK7Numbers4sizeEv weak comdat
+main global

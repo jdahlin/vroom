@@ -1,0 +1,3 @@
+macro-empty.rs:3:6: error: repetition matches empty token tree
+    3 |     ($($(),+)*) => { 1 };
+      |      ^

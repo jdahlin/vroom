@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 // [class.copy.assign]/12 before C++11: the implicit copy assignment
 // operator calls each subobject's assignment operator, a base's and a
 // member's user-declared one included, in declaration order.

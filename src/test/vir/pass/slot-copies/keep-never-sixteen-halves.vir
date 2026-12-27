@@ -1,0 +1,45 @@
+; FORMAT: diff
+-; PASSES: canon,slot-copies
+-; CHANGES: no
+-; EQUIV: @f 3
+-; sixteen: the elements of a vector, whose stores merge-slot-stores makes wide ones
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 32 align 8
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = load.8u v0
+  v3:i32 = trunc v2
+-  v5:f32 = load.4 v0
+-  v6:f32 = load.4 v1
+-  v7:f64 = load.8 v0
+-  store.2 $0+0, v3
++  v4:f32 = load.4 v0
++  v5:f32 = load.4 v1
++  v6:f64 = load.8 v0
++  store.2 $0, v3
+  store.2 $0+2, v3
+  store.2 $0+4, v3
+  store.2 $0+6, v3
+  store.2 $0+8, v3
+  store.2 $0+10, v3
+  store.2 $0+12, v3
+  store.2 $0+14, v3
+  store.2 $0+16, v3
+  store.2 $0+18, v3
+  store.2 $0+20, v3
+  store.2 $0+22, v3
+  store.2 $0+24, v3
+  store.2 $0+26, v3
+  store.2 $0+28, v3
+  store.2 $0+30, v3
+-  memcpy v1, $0, 32:i64
++  memcpy v1, $0, 32
+  ret
+}

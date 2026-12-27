@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.compare.default]/1, [class.eq]/3: a defaulted member operator==
    (const C&, const-qualified) compares the members in order; its members
    of class type compare with their own ==; it is constexpr ([class.compare.default]/3) */

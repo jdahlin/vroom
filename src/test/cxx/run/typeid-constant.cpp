@@ -1,4 +1,4 @@
-/* cxx-run-flags: -frtti */
+//% flags -frtti
 /* [expr.typeid]/1: typeid(type) names a std::type_info object whose address
    is a constant (libc++'s __policy: static constexpr {..., &typeid(void)});
    the objects of the fundamental types are the run-time library's */

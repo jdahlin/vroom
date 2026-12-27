@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,demanded-bytes
+-; CHANGES: yes
+-; EQUIV: @f 300 7 ; @f -1 -1 ; @f 255 1 ; @f 65535 256
+-; ext.2s to 64 bits as well
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> int
+-func @f %p {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v2:i32 = trunc v0
+-  v5:i64 = ext.2s v2
+-  ret v5 half
++  ret v0 half
+}
++; pass demanded-bytes @f: changed, 2 instructions

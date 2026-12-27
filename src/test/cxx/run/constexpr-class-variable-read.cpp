@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [conv.lval]: a constexpr variable of class type read as a value (copied)
    is read from its definition, not folded to a scalar. */
 struct order {

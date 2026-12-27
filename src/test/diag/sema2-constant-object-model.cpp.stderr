@@ -1,0 +1,67 @@
+sema2-constant-object-model.cpp:10:25: error: constexpr variable 'no_bottom' must be initialized by a constant expression [dcl.constexpr]
+   10 | constexpr const Bottom *no_bottom = (const Bottom *)b1;
+      |                         ^                           - cannot cast object to the derived class it is no base of
+sema2-constant-object-model.cpp:10:53: note: cannot cast object to the derived class it is no base of
+sema2-constant-object-model.cpp:25:17: error: constexpr variable 'early' must be initialized by a constant expression [dcl.constexpr]
+   22 |     int a = b.f();
+      |               - member call on object outside its lifetime is not allowed in a constant expression
+  ...
+   25 | constexpr Early early;
+      |                 ^
+sema2-constant-object-model.cpp:22:15: note: member call on object outside its lifetime is not allowed in a constant expression
+sema2-constant-object-model.cpp:29:16: error: constexpr variable 'far' must be initialized by a constant expression [dcl.constexpr]
+   29 | constexpr int *far = &n + 1 + (unsigned long)-1;
+      |                ^            - cannot refer to element 18446744073709551616 of array of 1 element in a constant expression
+sema2-constant-object-model.cpp:29:29: note: cannot refer to element 18446744073709551616 of array of 1 element in a constant expression
+sema2-constant-object-model.cpp:31:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   31 | constexpr int zero() { return &none[3] - &none[0]; }
+      |               ^                        - subtraction of pointers to a type of zero size
+sema2-constant-object-model.cpp:31:40: note: subtraction of pointers to a type of zero size
+sema2-constant-object-model.cpp:33:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   33 | static_assert(unbounded1 != unbounded2);
+      |               ^          - comparison of pointers to unrelated zero-sized objects
+sema2-constant-object-model.cpp:33:26: note: comparison of pointers to unrelated zero-sized objects
+sema2-constant-object-model.cpp:36:16: error: constexpr variable 'more' must be initialized by a constant expression [dcl.constexpr]
+   36 | constexpr int *more = flexible.more;
+      |                ^               - array-to-pointer decay of array member without known bound is not supported
+sema2-constant-object-model.cpp:36:32: note: array-to-pointer decay of array member without known bound is not supported
+sema2-constant-object-model.cpp:40:19: error: constexpr variable 'one' must be initialized by a constant expression [dcl.constexpr]
+   38 | void sizes(const Array<3> &a, Array<3> b)
+      |                            - declared here
+   39 | {
+   40 |     constexpr int one = a.size(), two = a.n;
+      |                   ^     - function parameter 'a' with unknown value cannot be used in a constant expression
+sema2-constant-object-model.cpp:40:25: note: function parameter 'a' with unknown value cannot be used in a constant expression
+sema2-constant-object-model.cpp:38:28: note: declared here
+sema2-constant-object-model.cpp:40:35: error: constexpr variable 'two' must be initialized by a constant expression [dcl.constexpr]
+   38 | void sizes(const Array<3> &a, Array<3> b)
+      |                            - declared here
+   39 | {
+   40 |     constexpr int one = a.size(), two = a.n;
+      |                                   ^     - function parameter 'a' with unknown value cannot be used in a constant expression
+sema2-constant-object-model.cpp:40:41: note: function parameter 'a' with unknown value cannot be used in a constant expression
+sema2-constant-object-model.cpp:38:28: note: declared here
+sema2-constant-object-model.cpp:46:15: error: constexpr variable 'C' must be initialized by a constant expression [dcl.constexpr]
+   44 | const int B = A;
+      |           - declared here
+   45 | const int A = 5;
+   46 | constexpr int C = B;
+      |               ^   - initializer of 'B' is not a constant expression
+sema2-constant-object-model.cpp:46:19: note: initializer of 'B' is not a constant expression
+sema2-constant-object-model.cpp:44:11: note: declared here
+sema2-constant-object-model.cpp:50:36: error: constexpr variable 'here' must be initialized by a constant expression [dcl.constexpr]
+   50 | void automatic() { constexpr Bound here{1}; constexpr static Bound kept{1}; }
+      |                                    ^   - reference to temporary is not a constant expression
+sema2-constant-object-model.cpp:50:40: note: reference to temporary is not a constant expression
+sema2-constant-object-model.cpp:53:16: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+   53 | int not_folded[(int)((double (*)())f)()];
+      |                ^     - cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression
+sema2-constant-object-model.cpp:53:22: note: cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression
+sema2-constant-object-model.cpp:53:5: error: variable length array declaration not allowed at file scope [ext:clang_vla]
+   53 | int not_folded[(int)((double (*)())f)()];
+      |     ^
+sema2-constant-object-model.cpp:56:15: error: constexpr variable 'inactive' must be initialized by a constant expression [dcl.constexpr]
+   56 | constexpr int inactive = u.q.f();
+      |               ^            - member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+sema2-constant-object-model.cpp:56:28: note: member call on member 'q' of union with active member 'n' is not allowed in a constant expression
+1 warning and 12 errors generated.

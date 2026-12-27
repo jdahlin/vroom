@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [ext:gnu_compound_literals] of aggregate and scalar types */
 extern "C" int printf(const char *, ...);
 

@@ -1,0 +1,9 @@
+const-block-values.rs:8:11: error: evaluation of constant value failed [E0080]
+    8 |     const {
+      |           ^
+const-block-values.rs:22:15: error: evaluation of constant value failed [E0080]
+   22 |         const { 1 / (std::mem::size_of::<u8>() - 1) };
+      |               ^
+const-block-values.rs:4:11: error: evaluation of constant value failed [E0080]
+    4 |     const { assert!(std::mem::size_of::<T>() > 1) }
+      |           ^

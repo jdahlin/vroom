@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 // [ext:clang_later_edition_features] variadic templates and lambdas before
 // C++11, which clang accepts with -Wc++11-extensions.
 template <typename... T>

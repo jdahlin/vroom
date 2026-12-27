@@ -1,6 +1,6 @@
 /*
  * The bitint suite: wide _BitInt arithmetic, conversions to and from floating point, static values
- * and the calling convention, built by vcc for this host and run (doc/PLAN-tests.md T7).
+ * and the calling convention, built by vcc for this host and run.
  *   ops/W, float/W-FP, constants   src/test/bitint/generated: callers whose expected values were written
  *                                  once by an independent integer oracle, linked with operations.c,
  *                                  float-runtime.c or values.c, counts.c
@@ -11,6 +11,7 @@
  * A case exits 0 and prints nothing.
  */
 #include "collect.h"
+#include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,26 +22,13 @@ namespace vtest_suite
 namespace
 {
 
-/* one more source of a case: the native flags, FLAGS, the vflags, the file */
-void source_add(const Host &h, const Options &o, Case *c,
-                const Array<char *> &flags_in, const char *path)
-{
-    Array<char *> flags;
-    c_native_flags(h, o, &flags, false);
-    for (int i = 0; i < flags_in.n; i++)
-        flags.add() = flags_in.v[i];
-    for (int k = 0; k < o.vflags.n; k++)
-        flags.add() = text_dup(o.vflags.v[k]);
-    flags.add() = text_dup(path);
-    compile_add(c, flags.v, flags.n);
-}
-
 void collect_bitint(const Host &h, const Options &o, Collected *out)
 {
     char *generated =
         text_format("%s/src/test/bitint/generated", h.source_root);
     char *fixtures = text_format("%s/src/test/bitint", h.source_root);
     char *counts = text_format("%s/counts.c", fixtures);
+    Collector collector;
     char **names = nullptr;
     int n = directory_names(generated, ".c", &names);
     for (int i = 0; i < n; i++) {
@@ -48,17 +36,18 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
         char *stem = text_dup(file);
         stem[strlen(stem) - 2] = 0;
         char *path = text_format("%s/%s", generated, file);
-        Array<char *> flags;
-        flags.add() = text_dup("-std=c23");
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-std=c23"));
         if (!strncmp(stem, "ops-", 4)) {
             char *name = text_format("ops/%s", stem + 4);
-            Case &c =
-                native_case_add(h, o, out, "bitint", name, path, flags, false);
-            Array<char *> more = flags;
-            more.add() = text_format("-DWIDTH=%s", stem + 4);
+            Test &test = collector.test(name).source(path).native({});
+            for (char *f : flags)
+                test.native_flag(f);
+            common::vector<char *> more = flags;
+            more.push_back(text_format("-DWIDTH=%s", stem + 4));
             char *operations = text_format("%s/operations.c", fixtures);
-            source_add(h, o, &c, more, operations);
-            source_add(h, o, &c, flags, counts);
+            test.native_source(more, operations);
+            test.native_source(flags, counts);
         } else if (!strncmp(stem, "float-", 6)) {
             char *width = text_dup(stem + 6);
             char *dash = strchr(width, '-');
@@ -70,29 +59,30 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                 text_format("float/%s-%s", width, stem + 6 + strlen(width) + 1);
             const bool x86 = !strcmp(h.cpu, "x86_64");
             if (!x86 && !strcmp(format, "__float128")) {
-                case_drop(out, name, "__float128 is an x86-64 type");
+                collector.drop(
+                    text_format("%s: __float128 is an x86-64 type", name));
                 continue;
             }
-            Case &c =
-                native_case_add(h, o, out, "bitint", name, path, flags, false);
+            Test &test = collector.test(name).source(path).native({});
+            for (char *f : flags)
+                test.native_flag(f);
             if (!x86 && !strcmp(format, "long double"))
-                c.xfail = text_dup("TODO.md arm64 under vtest: _BitInt <-> "
-                                   "binary128 long double conversions");
-            Array<char *> more = flags;
-            more.add() = text_format("-DWIDTH=%s", width);
-            more.add() = text_format("-DFP=%s", format);
+                test.xfail("TODO.md arm64 under vtest: _BitInt <-> "
+                           "binary128 long double conversions");
+            common::vector<char *> more = flags;
+            more.push_back(text_format("-DWIDTH=%s", width));
+            more.push_back(text_format("-DFP=%s", format));
             char *runtime = text_format("%s/float-runtime.c", fixtures);
-            source_add(h, o, &c, more, runtime);
+            test.native_source(more, runtime);
         } else if (!strcmp(stem, "constants-caller")) {
-            Case &c = native_case_add(h, o, out, "bitint", "constants", path,
-                                      flags, false);
+            Test &test = collector.test("constants").source(path).native({});
+            for (char *f : flags)
+                test.native_flag(f);
             char *values = text_format("%s/constants-values.c", generated);
-            Array<char *> more = flags;
-            more.add() = text_dup("-w");
-            source_add(h, o, &c, more, values);
+            common::vector<char *> more = flags;
+            more.push_back(text_dup("-w"));
+            test.native_source(more, values);
         }
-        free(path);
-        free(stem);
     }
     /* _ExtInt, the legacy spelling: identity with _BitInt and a call across two files */
     char *extint = text_format("%s/src/test/extint", h.source_root);
@@ -100,13 +90,14 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
     char *extint_callee = text_format("%s/callee.c", extint);
     for (int width : {6, 14, 29, 58, 120, 310}) {
         char *name = text_format("extint/%d", width);
-        Array<char *> flags;
-        flags.add() = text_dup("-std=gnu17");
-        flags.add() = text_dup("-Wno-deprecated-type");
-        flags.add() = text_format("-DWIDTH=%d", width);
-        Case &c = native_case_add(h, o, out, "bitint", name, extint_caller,
-                                  flags, false);
-        source_add(h, o, &c, flags, extint_callee);
+        common::vector<char *> flags;
+        flags.push_back(text_dup("-std=gnu17"));
+        flags.push_back(text_dup("-Wno-deprecated-type"));
+        flags.push_back(text_format("-DWIDTH=%d", width));
+        Test &test = collector.test(name).source(extint_caller).native({});
+        for (char *f : flags)
+            test.native_flag(f);
+        test.native_source(flags, extint_callee);
     }
     /* C90/C94/C99 statement scopes and digraphs, one case per language mode */
     struct Mode {
@@ -130,12 +121,14 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
     char *c90 = text_format("%s/src/test/c90/modes.c", h.source_root);
     for (const Mode &m : modes) {
         char *name = text_format("c90/%s", m.name);
-        Array<char *> flags;
-        flags.add() = text_format("-std=%s", m.standard);
-        flags.add() = text_dup("-pedantic-errors");
-        flags.add() = text_format("-DDIGRAPHS=%d", m.digraphs);
-        flags.add() = text_format("-DC99=%d", m.c99);
-        native_case_add(h, o, out, "bitint", name, c90, flags, false);
+        common::vector<char *> flags;
+        flags.push_back(text_format("-std=%s", m.standard));
+        flags.push_back(text_dup("-pedantic-errors"));
+        flags.push_back(text_format("-DDIGRAPHS=%d", m.digraphs));
+        flags.push_back(text_format("-DC99=%d", m.c99));
+        Test &test = collector.test(name).source(c90).native({});
+        for (char *f : flags)
+            test.native_flag(f);
     }
     /* the calling convention: widths with partial storage words, limb boundaries, Kefir500's shape */
     char *abi = text_format("%s/src/test/bitint-abi", h.source_root);
@@ -154,28 +147,33 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                     signedness = "signed";
                 char *name =
                     text_format("abi/%d-%s-align%d", width, signedness, align);
-                Array<char *> flags;
-                flags.add() = text_dup("-std=c23");
-                flags.add() = text_format("-DWIDTH=%d", width);
-                flags.add() = text_format("-DSIGNED=%d", sign);
-                flags.add() = text_format("-DTYPE_ALIGN=%d", align);
-                flags.add() = text_dup("-I");
-                flags.add() = text_dup(abi);
-                Case &c = native_case_add(h, o, out, "bitint", name, caller,
-                                          flags, false);
-                source_add(h, o, &c, flags, callee);
+                common::vector<char *> flags;
+                flags.push_back(text_dup("-std=c23"));
+                flags.push_back(text_format("-DWIDTH=%d", width));
+                flags.push_back(text_format("-DSIGNED=%d", sign));
+                flags.push_back(text_format("-DTYPE_ALIGN=%d", align));
+                flags.push_back(text_dup("-I"));
+                flags.push_back(text_dup(abi));
+                Test &test = collector.test(name).source(caller).native({});
+                for (char *f : flags)
+                    test.native_flag(f);
+                test.native_source(flags, callee);
                 if (align == 32 && !strcmp(h.cpu, "x86_64"))
-                    c.xfail = text_dup("TODO.md: _BitInt remaining operations: "
-                                       "a 32-aligned _BitInt(500) argument on "
-                                       "the stack is not 32-aligned");
+                    test.xfail("TODO.md: _BitInt remaining operations: "
+                               "a 32-aligned _BitInt(500) argument on "
+                               "the stack is not 32-aligned");
             }
+    collector_cases("bitint", collector, h, o, out);
 }
 
-Suite bitint_suite = {.name = "bitint",
-                      .about = "wide _BitInt operations, float conversions, "
-                               "static values and calling convention",
-                      .collect = collect_bitint,
-                      .native_c = true};
+Suite bitint_suite = {
+    .name = "bitint",
+    .covers = "src/frontend/c src/test/bitint src/test/bitint-abi "
+              "src/test/bitint/generated src/test/c90 src/test/extint",
+    .about = "wide _BitInt operations, float conversions, "
+             "static values and calling convention",
+    .collect = collect_bitint,
+    .native_c = true};
 SuiteRegistration bitint_registration(&bitint_suite);
 
 } // namespace

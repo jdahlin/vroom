@@ -1,0 +1,21 @@
+_Z1fIcEiv weak comdat
+_Z1gIcEiv weak comdat
+_Z1vIcE weak comdat
+_Z1vIiE weak comdat
+_Z4plusILi10EEii weak comdat
+_Z4plusILi3EEii weak comdat
+_Z4plusILi4EEii weak comdat
+_Z4plusILi5EEii weak comdat
+_Z4plusILi6EEii weak comdat
+_Z4plusILi7EEii weak comdat
+_Z4plusILi8EEii weak comdat
+_Z4plusILi9EEii weak comdat
+_ZGVZ1gIcEivE1s weak comdat
+_ZN1DIcEC2Ei weak comdat
+_ZN1DIiEC2Ev weak comdat
+_ZN1GIiE1qE weak comdat
+_ZN1GIiE5innerE weak comdat
+_ZN3PtrIXadL_ZN1GIiE5innerEEEE2toEv weak comdat
+_ZN4BaseC2EPFiiE weak comdat
+_ZZ1gIcEivE1s weak comdat
+main global

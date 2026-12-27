@@ -1,6 +1,6 @@
 // [ext:microsoft_declspec] a __declspec(property) read calls its get=
 // function, an assignment to it its put= function with the right operand.
-/* cxx-run-flags: -fms-extensions */
+//% flags -fms-extensions
 #include <stdio.h>
 struct Counter {
     __declspec(property(get = get_value, put = set_value)) int value;

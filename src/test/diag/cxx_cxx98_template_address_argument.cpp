@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* C++03 [temp.arg.nontype]/5: a pointer argument may take a qualification
    conversion; /1: a pointer parameter's argument is & id-expression (or an
    array or function), not a pointer object named for its value */

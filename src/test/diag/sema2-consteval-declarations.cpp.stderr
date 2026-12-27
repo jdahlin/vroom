@@ -1,0 +1,33 @@
+sema2-consteval-declarations.cpp:8:21: error: 'operator new' cannot be declared consteval [dcl.constexpr]
+    8 |     consteval void *operator new(size_t);
+      |                     ^
+sema2-consteval-declarations.cpp:9:21: error: 'operator new[]' cannot be declared consteval [dcl.constexpr]
+    9 |     consteval void *operator new[](size_t);
+      |                     ^
+sema2-consteval-declarations.cpp:10:20: error: 'operator delete' cannot be declared consteval [dcl.constexpr]
+   10 |     consteval void operator delete(void *);
+      |                    ^
+sema2-consteval-declarations.cpp:11:20: error: 'operator delete[]' cannot be declared consteval [dcl.constexpr]
+   11 |     consteval void operator delete[](void *);
+      |                    ^
+sema2-consteval-declarations.cpp:19:9: error: non-consteval function 'f' cannot override a consteval function [class.virtual]
+   14 |     virtual consteval int f() { return 1; }
+      |                           - overridden virtual function is here
+  ...
+   19 |     int f();
+      |         ^
+sema2-consteval-declarations.cpp:14:27: note: overridden virtual function is here
+sema2-consteval-declarations.cpp:20:19: error: consteval function 'g' cannot override a non-consteval function [class.virtual]
+   15 |     virtual int g() { return 1; }
+      |                 - overridden virtual function is here
+  ...
+   20 |     consteval int g() { return 2; }
+      |                   ^
+sema2-consteval-declarations.cpp:15:17: note: overridden virtual function is here
+sema2-consteval-declarations.cpp:28:30: error: variable of non-literal type 'S<E>' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+   28 | consteval int never() { S<E> s; return 0; }
+      |                              ^
+sema2-consteval-declarations.cpp:29:41: error: variable of non-literal type 'S<E>' cannot be defined in a constexpr function before C++23 [dcl.constexpr]
+   29 | consteval int may(bool b) { if (b) S<E> s; return 0; }
+      |                                         ^
+8 errors generated.

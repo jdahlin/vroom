@@ -1,0 +1,6 @@
+trait-impl-results-uses.rs:18:19: error: the trait `S` is not dyn compatible: its function `small` has an `impl Trait` result [E0038]
+   18 | fn object(_: &dyn S) {}
+      |                   ^
+trait-impl-results-uses.rs:16:7: error: mismatched types: expected `u32`, found `impl Copy` [E0308]
+   16 |     t.small()
+      |       ^

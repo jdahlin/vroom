@@ -21,4 +21,5 @@ _ZTS7Derived weak comdat
 _ZTV4Base weak comdat
 _ZTV7Derived weak comdat
 _ZZL5raiseiE5value local
+__clang_call_terminate weak comdat hidden
 main global

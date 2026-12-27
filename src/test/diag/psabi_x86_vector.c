@@ -1,5 +1,5 @@
 /* diag-mode: -c */
-/* diag-flags: --target=x86_64-linux-gnu */
+//% flags --target=x86_64-linux-gnu
 /* -Wpsabi: once for a definition's result and once for its first wide
    parameter, once per direct call, at the callee. */
 typedef int v8 __attribute__((vector_size(32)));

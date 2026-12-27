@@ -1,0 +1,19 @@
+/* [expr.pre.incr]/1 (C++14; ill-formed from C++17): the increment of a bool
+   sets it to true; the code generator refused "an increment of a bool". */
+//% flags -std=c++14 -w
+#include <stdio.h>
+
+__attribute__((noinline)) int run(bool start, int which)
+{
+    bool b = start;
+    if (which == 0)
+        return b++ * 10 + b;
+    return ++b * 10 + b;
+}
+
+int main()
+{
+    printf("%d %d %d %d\n", run(false, 0), run(true, 0), run(false, 1),
+           run(true, 1));
+    return 0;
+}

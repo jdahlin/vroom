@@ -1,0 +1,42 @@
+_Z2f3v global
+_Z2swi global
+_Z3useRK1Ai global
+_Z4condi global
+_Z4nestv global
+_Z5byptrv global
+_ZL1PPKcii local
+_ZL6numberi local
+_ZN1AC2ERKS_ weak comdat
+_ZN1AC2Ei weak comdat
+_ZN1AD2Ev weak comdat
+_ZN1NC2Ev weak comdat
+_ZN1NnwEmPvi weak comdat
+_ZN1VI3CtrEC2Ei weak comdat
+_ZN1VI3CtrED2Ev weak comdat
+_ZN1VIP1AEC2Ei weak comdat
+_ZN1VIP1AED2Ev weak comdat
+_ZN3BadD2Ev weak comdat
+_ZN3Ctr4liveE global
+_ZN3CtrC2Ev weak comdat
+_ZN3CtrD2Ev weak comdat
+_ZN3Der1fEv weak comdat
+_ZN3DerC2Ev weak comdat
+_ZN3DerD0Ev weak comdat
+_ZN3DerD2Ev weak comdat
+_ZN3TwoC2Ev weak comdat
+_ZN3TwoD2Ev weak comdat
+_ZN4Base1fEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZTI1A weak comdat
+_ZTI3Der weak comdat
+_ZTI4Base weak comdat
+_ZTS1A weak comdat
+_ZTS3Der weak comdat
+_ZTS4Base weak comdat
+_ZTV3Der weak comdat
+_ZTV4Base weak comdat
+_ZZ5byptrvE1x local
+__clang_call_terminate weak comdat hidden
+main global

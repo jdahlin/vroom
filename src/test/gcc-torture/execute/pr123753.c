@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=decrements a vector, which clang refuses too */
 /* PR tree-optimization/123753 */
 
 typedef int V __attribute__((__vector_size__ (8)));

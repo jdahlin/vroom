@@ -1,0 +1,9 @@
+_Z3runv global
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+events global
+main global

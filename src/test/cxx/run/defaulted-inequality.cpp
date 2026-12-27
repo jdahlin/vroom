@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.compare.secondary]/2: a defaulted != is !(x == y) through the
    class's ==, member or friend; constexpr like ==. */
 struct point {

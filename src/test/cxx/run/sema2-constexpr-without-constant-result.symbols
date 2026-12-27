@@ -1,0 +1,10 @@
+_Z8returnedv weak comdat
+_Z8variablei weak comdat
+_Z9parameter1N weak comdat
+_ZN1NC2Ev weak comdat
+_ZN1ND2Ev weak comdat
+_ZN9DestroyedC2Ev weak comdat
+_ZN9DestroyedD2Ev weak comdat
+_ZNK8ComparedeqES_ weak comdat
+_ZNK8CompareseqERKS_ weak comdat
+main global

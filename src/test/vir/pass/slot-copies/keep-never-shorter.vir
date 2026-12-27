@@ -1,0 +1,22 @@
+; FORMAT: diff
+-; PASSES: canon,slot-copies
+-; CHANGES: yes
+-; 16 bytes copied, 32 read: a vector would read past the source's end
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 32 align 32
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  memcpy $0, v0, 16
+  v2:i64x4 = load.8 $0 align 32
+-  store.8 v1, v2 align 1
++  store.8 v1, v2
+  ret
+}
++; pass slot-copies @f: unchanged

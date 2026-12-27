@@ -1,0 +1,12 @@
+_Z4sameIdET_S0_ weak comdat
+_Z4takeRFddE global
+_Z5twiced global
+_Z5twicef global
+_Z6refersIFdRFddEEEiRKT_ weak comdat
+_Z8bindingsI4PairEiT_ weak comdat
+_ZN7DerivedI6HolderEC2ES0_NS0_4typeE weak comdat
+four global
+main global
+one global
+three global
+two global

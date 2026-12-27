@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [over.match.oper]/3: operator functions of the name none of which is
    viable leave the built-in comparison of a converted class operand */
 struct L {

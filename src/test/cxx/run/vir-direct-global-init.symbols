@@ -10,7 +10,7 @@ _ZZL4nextvE1k local
 __cxx_global_var_init local
 __cxx_global_var_init.1 local
 __cxx_global_var_init.2 local
-__cxx_global_var_init.3 local
+__cxx_global_var_init.3 local comdat
 __cxx_global_var_init.4 local
 __cxx_global_var_init.5 local
 bound global

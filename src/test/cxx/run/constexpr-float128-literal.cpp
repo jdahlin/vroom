@@ -1,5 +1,5 @@
 /* cxx-run-requires: os!=windows */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [ext:gnu_float128]: a constexpr __float128 initialized by a literal a double
    holds is a constant initialization, and reads back its value. */
 /* (x86-64 only: clang has no __float128 on aarch64) */

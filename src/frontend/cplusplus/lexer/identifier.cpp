@@ -14,20 +14,20 @@
  * forbids those of Table 3 initially.  C++23 replaced both tables with
  * Unicode's XID_Start and XID_Continue (P1949R7, "C++ Identifier Syntax using
  * Unicode Standard Annex 31"), and clang applies that paper in every mode as
- * a defect report, so this implementation does too: identifier.inc has the
+ * a defect report, so this implementation does too: identifier.h has the
  * two properties.  An extended character written in UTF-8 is, by
  * [lex.phases]/1.1, the universal-character-name that designates it.
  */
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "identifier.h"
 #include "simd-search.h"
 
 namespace cplusplus
 {
-
-#include "identifier.inc"
 
 /*
  * UAX #31 section 7.1, the Mathematical Compatibility Notation Profile:
@@ -150,19 +150,17 @@ static bool identifier_character_allowed(const Lexer &l, uint32_t code_point,
 static bool in_xid_ranges(uint32_t code_point, bool first)
 {
     if (first)
-        return code_point_in(xid_start_ranges,
-                             sizeof xid_start_ranges / sizeof *xid_start_ranges,
+        return code_point_in(xid_start_ranges.data(), xid_start_ranges.size(),
                              code_point);
-    return code_point_in(
-        xid_continue_ranges,
-        sizeof xid_continue_ranges / sizeof *xid_continue_ranges, code_point);
+    return code_point_in(xid_continue_ranges.data(), xid_continue_ranges.size(),
+                         code_point);
 }
 
 bool Lexer::accept_extended_identifier_character(uint32_t code_point,
                                                  bool first, SourceLocation at,
                                                  bool written_in_utf8)
 {
-    std::array<char, 12> hex;
+    std::array<char, 12> hex{};
     if (identifier_character_allowed(*this, code_point, first)) {
         if (code_point >= 0x80 && !in_xid_ranges(code_point, first)) {
             size_t n = format_code_point(code_point, hex.data());
@@ -188,6 +186,61 @@ bool Lexer::accept_extended_identifier_character(uint32_t code_point,
     return false;
 }
 
+/* [lex.name]/1: the characters outside the basic character set of an
+   identifier the preprocessor took ([impl.clang]: any such character after its
+   first is part of it, an error) */
+void Lexer::check_extended_characters(const char *spelling, size_t n,
+                                      SourceLocation at)
+{
+    for (size_t i = 0; i < n;) {
+        uint32_t code_point = 0;
+        size_t length = 0;
+        bool utf8 = static_cast<unsigned char>(spelling[i]) >= 0x80;
+        if (utf8)
+            length = decode_utf8(bytes_of(spelling + i),
+                                 static_cast<uint32_t>(n - i), &code_point);
+        else if (spelling[i] == '\\')
+            length = universal_character_name(spelling, n, i, &code_point);
+        auto where = static_cast<SourceLocation>(at + i);
+        if (!utf8 && !length && spelling[i] == '\\' && i + 3 < n &&
+            spelling[i + 1] == 'N') {
+            const char *name = spelling + i + 3;
+            const void *close = memchr(name, '}', n - i - 3);
+            size_t named = n - i - 3;
+            if (close)
+                named = static_cast<size_t>(static_cast<const char *>(close) -
+                                            name);
+            diagnostics.issue(DiagnosticId::ErrInvalidUcnName, where + 3)
+                .text(name, named);
+            i += 3 + named;
+            continue;
+        }
+        /* [lex.charset]/2: (one by its number the preprocessor reports) */
+        if (length && !utf8 && code_point < 0xa0 && spelling[i + 1] == 'N') {
+            auto basic = static_cast<char>(code_point);
+            if (code_point >= 0x20 && code_point < 0x7f)
+                diagnostics.issue(DiagnosticId::ErrUcnEscapeBasicScs, where)
+                    .text(&basic, 1);
+            else
+                diagnostics.issue(DiagnosticId::ErrUcnControlCharacter, where);
+        }
+        if (code_point >= 0xa0 && !accept_extended_identifier_character(
+                                      code_point, i == 0, where, utf8)) {
+            std::array<char, 12> hex{};
+            size_t digits = format_code_point(code_point, hex.data());
+            int start = 0;
+            if (!i)
+                start = 1;
+            diagnostics
+                    .issue(DiagnosticId::ErrCharacterNotAllowedIdentifier,
+                           where)
+                    .text(hex.data(), digits)
+                << start;
+        }
+        i += std::max(length, size_t{1});
+    }
+}
+
 bool Lexer::is_identifier_start(uint32_t code_point) const
 {
     if (code_point < 0x80)
@@ -195,9 +248,7 @@ bool Lexer::is_identifier_start(uint32_t code_point) const
                (code_point == '$' && behavior.dollar_in_identifier);
     if (is_mathematical_notation(code_point, true))
         return true;
-    return code_point_in(xid_start_ranges,
-                         sizeof xid_start_ranges / sizeof *xid_start_ranges,
-                         code_point);
+    return in_xid_ranges(code_point, true);
 }
 
 bool Lexer::is_identifier_continue(uint32_t code_point) const
@@ -208,9 +259,7 @@ bool Lexer::is_identifier_continue(uint32_t code_point) const
                (code_point == '$' && behavior.dollar_in_identifier);
     if (is_mathematical_notation(code_point, false))
         return true;
-    return code_point_in(
-        xid_continue_ranges,
-        sizeof xid_continue_ranges / sizeof *xid_continue_ranges, code_point);
+    return in_xid_ranges(code_point, false);
 }
 
 /*

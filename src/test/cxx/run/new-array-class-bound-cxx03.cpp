@@ -1,7 +1,7 @@
 /* C++11 [expr.new]/6: an array bound of class type is converted by its
    one conversion function to an integral type; before C++11 clang's
    extension (CWG 299) */
-/* cxx-run-flags: -std=c++98 -Wno-c++11-extensions */
+//% flags -std=c++98 -Wno-c++11-extensions
 struct Count {
     int n;
     operator int() const { return n; }

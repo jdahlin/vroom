@@ -1,0 +1,10 @@
+vtest-expect exit=0
+unix /
+little 8
+3 5
+7
+statement
+3
+2
+3
+16

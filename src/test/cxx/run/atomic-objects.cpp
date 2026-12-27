@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [ext:clang_atomic] atomic objects in C++ (clang's C11 _Atomic): both
    spellings; read where not the operand of &, sizeof or an assignment's
    left operand (one atomic load), assigned, compound-assigned, ++ and --
@@ -6,7 +6,7 @@
    the __c11_atomic builtins on a pointer to one, as <stdatomic.h>'s macros
    (atomic_load_explicit(p, mo) is __c11_atomic_load(p, mo)) pass it; the
    GNU __atomic builtins take a plain object */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 enum colour { red, green, blue };
 static _Atomic int counter = 3;
 static _Atomic(const char *) text = "abc";

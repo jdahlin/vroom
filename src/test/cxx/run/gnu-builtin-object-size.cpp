@@ -1,7 +1,7 @@
 /* [ext:gnu_library_builtins] size_t __builtin_object_size(const void *,
    int) and __builtin_dynamic_object_size (GCC manual 6.56): the size of the
    object the pointer points into, or the type's unknown value. */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 struct R {
     char head[4];

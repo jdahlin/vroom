@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [meta.unary.prop]/9: "Access checking is performed as if in a context
    unrelated to T": no class grants the trait access.  What the checked
    initialization needs analysed has its own class's access: a default member

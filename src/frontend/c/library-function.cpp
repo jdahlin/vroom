@@ -1,19 +1,32 @@
 /* vcc front end: clang's library builtins and standard functions, and implicit declarations of them */
 #include <array>
+#include <string_view>
 #include "common/literal.h"
 #include "port/cpu.h"
 #include "cc-internal.h"
+#include "libbuiltins.h"
+#include "libfuncs.h"
+#include "libnames.h"
+#include "frontend/microsoft-long-double.h"
 
 namespace cc
 {
 
-/* ---------------- library builtins (frontend/c/libbuiltins.inc, from clang) ---------------- */
+/* ---------------- library builtins (frontend/c/libbuiltins.h, from clang) ---------------- */
 
-static const struct LibraryBuiltinEntry {
-    const char *name, *lib, *sig;
-} library_builtins[] = {
-#include "libbuiltins.inc"
-};
+/* the tables are searched by bisection: each is in strcmp order of its names, none twice */
+template <typename Table>
+static consteval bool library_table_sorted(const Table &table)
+{
+    for (size_t i = 1; i < table.size(); i++)
+        if (std::string_view(table[i - 1].name) >=
+            std::string_view(table[i].name))
+            return false;
+    return true;
+}
+static_assert(library_table_sorted(library_builtins));
+static_assert(library_table_sorted(library_functions));
+static_assert(library_table_sorted(library_names));
 
 /* one type of a clang builtin type string at *p (Builtins.def's encoding); false: not one vcc reads */
 static bool library_signature_type(cc::Context *c, const char **p,
@@ -216,7 +229,7 @@ static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
  * Unknown names have no builtin semantics to disable. */
 static_assert(std::size(cc::library_builtins) <=
                   cc::CcDisabledBuiltinWords * 64,
-              "increase the disabled-builtin bitset for libbuiltins.inc");
+              "increase the disabled-builtin bitset for libbuiltins.h");
 
 static const struct cc::LibraryBuiltinEntry *
 library_disabled_find(const char *name, size_t len)
@@ -235,7 +248,7 @@ void builtin_disable(uint64_t *bits, const char *name)
     const struct cc::LibraryBuiltinEntry *b =
         cc::library_disabled_find(name, strlen(name));
     if (b) {
-        auto i = static_cast<size_t>(b - cc::library_builtins);
+        auto i = static_cast<size_t>(b - cc::library_builtins.data());
         bits[i / 64] |= UINT64_C(1) << (i % 64);
     }
 }
@@ -252,7 +265,7 @@ CC_PRIVATE bool library_builtin_is_disabled(const cc::Options *o,
         cc::library_disabled_find(name, len);
     if (!b)
         return false;
-    auto i = static_cast<size_t>(b - cc::library_builtins);
+    auto i = static_cast<size_t>(b - cc::library_builtins.data());
     return (o->disabled_builtins[i / 64] >> (i % 64)) & 1;
 }
 
@@ -320,19 +333,8 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
                 lib = CC_X86_64(c)                 ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
-            /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
-            if (c->o->microsoft_abi && strstr(b->sig, "Ld") &&
-                strlen(b->lib) > 1 && b->lib[strlen(b->lib) - 1] == 'l') {
-                std::array<char, 64> plain = {};
-
-                snprintf(plain.data(), plain.size(), "__builtin_%.*s",
-                         static_cast<int>(strlen(b->lib) - 1), b->lib);
-                const struct cc::LibraryBuiltinEntry *shorter =
-                    cc::library_builtin_find(plain.data(),
-                                             strlen(plain.data()));
-                if (shorter)
-                    lib = shorter->lib;
-            }
+            if (c->o->microsoft_abi)
+                lib = frontend::microsoft_library_function(lib);
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep =
                 static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));
@@ -419,23 +421,12 @@ CC_PRIVATE uint32_t implicit_function_declare(cc::Context *c, uint32_t id,
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
 
-/* clang's library functions with their header (frontend/c/libfuncs.inc, gen-libbuiltins.py) */
-static const struct LibraryFunctionEntry {
-    const char *name, *hdr, *sig;
-    uint8_t gnu;
-} library_functions[] = {
-#include "libfuncs.inc"
-};
-/* other names standard headers declare (frontend/c/libnames.inc, by hand) */
-static const struct LibraryNameEntry {
-    const char *name, *hdr;
-} library_names[] = {
-#include "libnames.inc"
-};
+/* clang's library functions with their header (frontend/c/libfuncs.h) and the
+   other names standard headers declare (frontend/c/libnames.h, by hand) */
 
 #define CC_LIBRARY_BSEARCH(tab, n, nl, out)                                    \
     do {                                                                       \
-        size_t lo_ = 0, hi_ = sizeof(tab) / sizeof((tab)[0]);                  \
+        size_t lo_ = 0, hi_ = std::size(tab);                                  \
         (out) = NULL;                                                          \
         while (lo_ < hi_) {                                                    \
             size_t m_ = (lo_ + hi_) / 2;                                       \
@@ -487,7 +478,7 @@ CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
-CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
+CC_PRIVATE void library_include_fixit(cc::Context *c, diag::Record *d,
                                       uint32_t loc, const char *hdr)
 {
     uint32_t at = pp::include_point_find(c->p, loc);
@@ -496,8 +487,8 @@ CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
     if (at == UINT32_MAX)
         return;
     snprintf(b.data(), sizeof b, "#include <%s>\n", hdr);
-    pp::diag_record_fixit_add(c->p, d, at, at, b.data(),
-                              pp::DiagApplicabilityMaybe);
+    diag::record_fixit_add(pp::diagnostics(c->p), d, at, at, b.data(),
+                           diag::ApplicabilityMaybe);
 }
 
 /*
@@ -521,36 +512,37 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
     if (c->o->std == 89 || c->o->implicit_fn) {
-        lv = pp::diag_warning_level(c->p, "implicit-function-declaration", true,
-                                    none, loc);
+        lv = diag::warning_level(pp::diagnostics(c->p),
+                                 "implicit-function-declaration", true, none,
+                                 loc);
     } else {
-        lv = pp::DiagLevelError;
+        lv = diag::LevelError;
     }
     if (lv >= 0) {
         const char *t = cc::tyname(c, fty);
-        pp::DiagRecord *d = nullptr;
+        diag::Record *d = nullptr;
 
-        pp::diag_report_site_pc = port::return_address();
-        if (lv == pp::DiagLevelError)
+        diag::report_site_pc = port::return_address();
+        if (lv == diag::LevelError)
             cc::report_error_limit(c), c->errors++;
         c->ndiag++;
         if (c->o->std == 89)
-            d = pp::diag_record_begin(
-                c->p, lv, loc,
+            d = diag::record_begin(
+                pp::diagnostics(c->p), lv, loc,
                 "implicitly declaring library function '%.*s' with type '%s'",
                 CC_IDENTIFIER(id), t);
         else
-            d = pp::diag_record_begin(
-                c->p, lv, loc,
+            d = diag::record_begin(
+                pp::diagnostics(c->p), lv, loc,
                 "call to undeclared library function '%.*s' with type '%s'; "
                 "ISO C99 and "
                 "later do not support implicit function declarations",
                 CC_IDENTIFIER(id), t);
-        pp::diag_record_flag_set(d, "implicit-function-declaration");
+        diag::record_flag_set(d, "implicit-function-declaration");
         d->werror =
-            lv == pp::DiagLevelError && (c->o->std == 89 || c->o->implicit_fn);
+            lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);
         cc::library_include_fixit(c, d, loc, f->hdr);
-        pp::diag_record_emit(c->p, d);
+        diag::record_emit(pp::diagnostics(c->p), d);
         cc::report_note(c, loc,
                         "include the header <%s> or explicitly provide a "
                         "declaration for '%.*s'",

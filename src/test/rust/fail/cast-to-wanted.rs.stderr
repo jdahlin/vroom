@@ -1,0 +1,3 @@
+cast-to-wanted.rs:3:22: error: only `u8` can be cast as `char`, not `i32` [E0604]
+    3 |     let c: char = 97 as _;
+      |                      ^

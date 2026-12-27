@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,pair-loads
+-; CHANGES: no
+-; EQUIV: @f 3
+-; one float of a stored vector replaced: a vinsert, but the whole piece is forgotten
+vir 1
+target x86_64-linux
+-sig %s = (int, f32) -> none
+-func @f %s {
++sig %s0 = (int, f32) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:f32 = param 1.0
+  v2:f32x4 = load.4 v0
+  store.4 $0, v2
+  store.4 $0+4, v1
+  v3:f32x4 = load.4 $0
+  store.4 v0, v3
+  ret
+}

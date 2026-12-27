@@ -1,7 +1,7 @@
 /* the direct lowering of a goto back over a named return object
    ([stmt.jump]/2) and of volatile bit-fields ([class.bit]), in a braced list
    too */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 int made, gone;
 struct Guard {
     int v;

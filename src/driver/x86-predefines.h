@@ -2,18 +2,18 @@
  * x86-predefines.h: the x86-64 feature and CPU macros (__AVX2__, __znver3__ ...) for predef.c.
  *
  * Included by predef.c after the buffer type, so it needs `buf` and `bstr`.  The tables
- * (x86macros-data.inc) are generated from clang by src/tools/gen-x86features.py; the functions here
+ * (x86macros-data.h) are generated from clang by src/tools/gen-x86features.py; the functions here
  * emit `#undef` then `#define` for every feature macro whose required features are all in the job's
  * set, and the chosen CPU's own macros, so no LLVM library is needed at run time.
  */
 #ifndef VCC_X86PREDEFINES_H
 #define VCC_X86PREDEFINES_H
 #include "arch/x64/x86features.h"
-#include "x86macros-data.inc"
+#include "x86macros-data.h"
 
 namespace driver
 {
-static inline void x86_macro_line_append(driver::Buffer *pre, const char *name,
+static inline void x86_macro_line_append(common::Buffer *pre, const char *name,
                                          const char *value)
 {
     const char *selected;
@@ -22,15 +22,15 @@ static inline void x86_macro_line_append(driver::Buffer *pre, const char *name,
     } else {
         selected = "#undef ";
     }
-    driver::buffer_append_string(pre, selected);
-    driver::buffer_append_string(pre, name);
+    common::buffer_string_append(pre, selected);
+    common::buffer_string_append(pre, name);
     if (value) {
-        driver::buffer_append_string(pre, " ");
-        driver::buffer_append_string(pre, value);
+        common::buffer_string_append(pre, " ");
+        common::buffer_string_append(pre, value);
     }
-    driver::buffer_append_string(pre, "\n");
+    common::buffer_string_append(pre, "\n");
 }
-static inline void x86_feature_predefines_append(driver::Buffer *pre,
+static inline void x86_feature_predefines_append(common::Buffer *pre,
                                                  X86Features features,
                                                  const char *cpu)
 {

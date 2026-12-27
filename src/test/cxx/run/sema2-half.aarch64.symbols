@@ -1,0 +1,24 @@
+_Z2f12S1 global
+_Z2f22S2 global
+_Z2f32S3 global
+_Z2f52S5 global
+_Z2fb2SB global
+_Z2fd2SD global
+_Z2ff2SF global
+_Z2fi2SI global
+_Z2fm2SM global
+_Z2fu2SU global
+_Z2rbf global
+_Z2rhf global
+_Z2vhiz global
+_Z4manyDF16_u6__bf16DF16_DF16_DF16_DF16_DF16_DF16_DF16_DF16_fu6__bf16 global
+_ZL4bitsDF16_ local
+_ZL4bitsu6__bf16 local
+_ZN1TILDF16_3d00EE3getEv weak comdat
+_ZTIu6__bf16 weak comdat
+_ZTSu6__bf16 weak comdat
+garr global
+gb global
+gh global
+main global
+vf global

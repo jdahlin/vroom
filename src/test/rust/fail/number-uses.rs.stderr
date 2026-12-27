@@ -1,0 +1,24 @@
+number-uses.rs:6:16: error: expected function, found `{float}` [E0618]
+    6 |     let a: S = 9.();
+      |                ^
+number-uses.rs:7:16: error: expected function, found `{integer}` [E0618]
+    7 |     let b: S = 1(2);
+      |                ^
+number-uses.rs:8:16: error: cannot index into a value of type `{integer}` [E0608]
+    8 |     let c: S = 1[0];
+      |                ^
+number-uses.rs:9:16: error: type `{integer}` cannot be dereferenced [E0614]
+    9 |     let d: S = *1;
+      |                ^
+number-uses.rs:10:18: error: no field `x` on type `{integer}` [E0609]
+   10 |     let e: S = 1.x;
+      |                  ^
+number-uses.rs:11:14: error: `{integer}` is not an iterator [E0277]
+   11 |     for i in 1 {}
+      |              ^
+number-uses.rs:12:9: error: mismatched types: expected `{integer}`, found a tuple of 2 elements [E0308]
+   12 |     let (f, g) = 1;
+      |         ^
+number-uses.rs:13:14: error: the `?` operator can only be applied to values of type `Option` or `Result` [E0277]
+   13 |     let h = 1?;
+      |              ^

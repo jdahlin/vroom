@@ -1,0 +1,46 @@
+sema2-member-access.cpp:7:11: error: no member named 'z' in 'S' [expr.ref]
+    7 | int a = s.z;
+      |           ^
+sema2-member-access.cpp:8:10: error: member reference type 'S *' is a pointer; did you mean to use '->'? [expr.ref]
+    8 | int b = p.x;
+      |          ^
+sema2-member-access.cpp:9:10: error: member reference type 'S' is not a pointer; did you mean to use '.'? [expr.ref]
+    9 | int c = s->x;
+      |          ^
+sema2-member-access.cpp:10:10: error: member reference base type 'int' is not a structure or union [expr.ref]
+   10 | int d = i.x;
+      |          ^
+sema2-member-access.cpp:11:10: error: member access into incomplete type 'T' [expr.ref]
+   11 | int e = t->x;
+      |          ^
+sema2-member-access.cpp:5:8: note: forward declaration of 'T'
+    5 | struct T;
+      |        ^
+sema2-member-access.cpp:12:12: error: no member named 'z' in 'S' [expr.ref]
+   12 | int f = p->z;
+      |            ^
+sema2-member-access.cpp:20:18: error: cannot assign to variable 'cm' with const-qualified type 'const M' [expr.ass]
+   16 | extern const M cm;
+      |                - variable 'cm' declared const here
+  ...
+   20 | void h1() { cm.x = 1; }
+      |                  ^
+sema2-member-access.cpp:16:16: note: variable 'cm' declared const here
+sema2-member-access.cpp:21:20: error: cannot assign to variable 'co' with const-qualified type 'const O' [expr.ass]
+   17 | extern const O co;
+      |                - variable 'co' declared const here
+  ...
+   21 | void h2() { co.s.x = 2; }
+      |                    ^
+sema2-member-access.cpp:17:16: note: variable 'co' declared const here
+sema2-member-access.cpp:22:18: error: cannot assign to variable 'q' with const-qualified type 'const M *' [expr.ass]
+   18 | const M *q;
+      |          - variable 'q' declared const here
+  ...
+   22 | void h3() { q->x = 3; }
+      |                  ^
+sema2-member-access.cpp:18:10: note: variable 'q' declared const here
+sema2-member-access.cpp:24:22: error: expression is not assignable [expr.ass]
+   24 | void h5() { made().x = 6; }
+      |                      ^
+10 errors generated.

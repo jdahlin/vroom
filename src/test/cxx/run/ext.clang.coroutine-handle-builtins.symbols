@@ -1,0 +1,13 @@
+_ZL6resumePv local
+_ZL7destroyPv local
+_ZL7resumed local
+_ZL7running local
+_ZL9destroyed local
+_ZN6HandleI4WideE12from_promiseERS0_ weak comdat
+_ZN6HandleIiE12from_promiseERi weak comdat
+_ZNK6HandleI4WideE7promiseEv weak comdat
+_ZNK6HandleIiE4doneEv weak comdat
+_ZNK6HandleIiE7promiseEv weak comdat
+_ZNK6HandleIiEclEv weak comdat
+__NoopCoro_ResumeDestroy local
+main global

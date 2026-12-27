@@ -1,0 +1,22 @@
+_ZL7throughRK4Base local
+_ZN3Key1kEv global
+_ZN3KeyC2Ev weak comdat
+_ZN3MidC2Ev weak comdat
+_ZN3MidD0Ev weak comdat
+_ZN3MidD2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4LeafC2Ev weak comdat
+_ZN4LeafD0Ev weak comdat
+_ZN4LeafD2Ev weak comdat
+_ZNK3Mid5valueEv weak comdat
+_ZNK4Base5twiceEv weak comdat
+_ZNK4Base5valueEv weak comdat
+_ZNK4Leaf5valueEv weak comdat
+_ZTV3Key global
+_ZTV3Mid weak comdat
+_ZTV4Base weak comdat
+_ZTV4Leaf weak comdat
+log_ global
+main global

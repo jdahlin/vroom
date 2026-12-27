@@ -1,0 +1,30 @@
+_Z4rank3Two global
+_Z4rankl global
+_Z4takei global
+_Z4takez global
+_Z9convertedIi7ByConstET_RKT0_ weak comdat
+_Z9convertedIl6NumberET_RKT0_ weak comdat
+_ZN5ShownC2Ev weak comdat
+_ZN6ChosenC2Ei weak comdat
+_ZN6HiddenC2Ev weak comdat
+_ZN7ByConstcviEv weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZNK3TwocvPcEv weak comdat
+_ZNK3TwocvdEv weak comdat
+_ZNK3TwocviEv weak comdat
+_ZNK6HiddencviEv weak comdat
+_ZNK6MembercvT_IiEEv weak comdat
+_ZNK6MembercvT_IlEEv weak comdat
+_ZNK6MembercvsEv weak comdat
+_ZNK6NumbercviEv weak comdat
+_ZNK7ByConstcviEv weak comdat
+_ZNK7CountedcviEv weak comdat
+_ZNK7OrderedcvPKT_IiEEv weak comdat
+_ZNK7OrderedcvPT_IiEEv weak comdat
+_ZNO12RefQualifiedcviEv weak comdat
+_ZNR12RefQualifiedcviEv weak comdat
+_ZZNK7OrderedcvPKT_IiEEvE6object weak comdat
+_ZZNK7OrderedcvPT_IiEEvE6object weak comdat
+alive global
+main global

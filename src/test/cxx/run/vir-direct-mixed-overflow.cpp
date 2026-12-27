@@ -1,6 +1,6 @@
 // [ext:gnu_library_builtins] __builtin_{add,sub,mul}_overflow with operands
 // of different signedness, one of them 64 bits
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 using u64 = unsigned long long;
 using i64 = long long;
 

@@ -1,0 +1,7 @@
+_ZN2ns1S3addEl weak comdat
+_ZN2ns1S5totalE global
+_ZN7Counter4bumpEv weak comdat
+_ZN7Counter4nextEv weak comdat
+_ZN7Counter5countE global
+_ZN7Counter5twiceEi global
+main global

@@ -1,0 +1,20 @@
+reference-member-default-used.cpp:9:27: error: reference member 'data' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+    9 | template <class T> struct Used {
+      |                           ^
+   10 |     T data{};
+      |       - initializing field 'data' with default member initializer
+  ...
+   14 |     return new Used<const Text &>();
+      |            - in implicit default constructor for 'Used' first required here
+reference-member-default-used.cpp:10:7: note: initializing field 'data' with default member initializer
+reference-member-default-used.cpp:14:12: note: in implicit default constructor for 'Used' first required here
+reference-member-default-used.cpp:22:5: error: reference member 'data' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   22 |     Base() = default;
+      |     ^
+   23 |     const Text &data{};
+      |                 - initializing field 'data' with default member initializer
+reference-member-default-used.cpp:23:17: note: initializing field 'data' with default member initializer
+reference-member-default-used.cpp:29:12: note: in defaulted default constructor for 'Base' first required here
+   29 |     return new Derived;
+      |            ^
+2 errors generated.

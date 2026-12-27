@@ -1,5 +1,5 @@
 /* D5.6 on Apple: long double is double, char is signed */
-/* diag-flags: --target=arm64-apple-macos */
+//% flags --target=arm64-apple-macos
 typedef __INT64_TYPE__ int64_t;
 typedef __UINT64_TYPE__ uint64_t;
 typedef __SIZE_TYPE__ size_t;

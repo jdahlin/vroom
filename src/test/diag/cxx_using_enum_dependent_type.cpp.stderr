@@ -1,0 +1,13 @@
+cxx_using_enum_dependent_type.cpp:8:43: error: 'T' is not an enumerated type [enum.udecl]
+    8 | template <class T> struct X1 { using enum T; };
+      |                                           ^
+cxx_using_enum_dependent_type.cpp:9:43: error: using-enum cannot name a dependent type [enum.udecl]
+    9 | template <class T> struct X2 { using enum A<T>; };
+      |                                           ^
+cxx_using_enum_dependent_type.cpp:10:43: error: 'T' is not an enumerated type [enum.udecl]
+   10 | template <class T> void f1() { using enum T; }
+      |                                           ^
+cxx_using_enum_dependent_type.cpp:11:43: error: using-enum cannot name a dependent type [enum.udecl]
+   11 | template <class T> void f2() { using enum A<T>; }
+      |                                           ^
+4 errors generated.

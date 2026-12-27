@@ -1,6 +1,6 @@
 /* D5.5: more -pedantic extensions, as clang 23 (gnu11): typeof/asm keywords, extra ';',
    binary literals, empty initializers, enum range and forward references, void arithmetic */
-/* diag-flags: -std=gnu11 -pedantic */
+//% flags -std=gnu11 -pedantic
 #define V(a...) a
 #define W(...) __VA_ARGS__
 int c1 = __COUNTER__;

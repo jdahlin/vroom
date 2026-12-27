@@ -1,0 +1,5 @@
+exit 1
+src/ld/a.cpp:5: uint64_t h = 0xcbf29ce484222325;
+src/ld/a.cpp:7: h = (h ^ static_cast<uint8_t>(*s++)) * 1099511628211ULL;
+src/ld/a.cpp:12: return k * 0x9E37'79B1u;
+hashes: 3 of a hash function written by hand: use common/hash.h (hash_bytes, hash_u64, hash_combine, hash_fnv1a, splitmix64)

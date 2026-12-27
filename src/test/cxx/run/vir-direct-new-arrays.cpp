@@ -1,6 +1,6 @@
 // The direct builder's new and delete of arrays with cookies, value and list
 // initialization, and delete through a virtual destructor.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 int made = 0;

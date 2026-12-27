@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-clang's diagnostic table as data (PLAN-diag.md D0.1).
+clang's diagnostic table as data.
 
 Parses clang's include/clang/Basic/Diagnostic*.td (fetched once into
 work/clang-td/VERSION/, git-ignored) into one record per diagnostic:
@@ -18,7 +18,7 @@ messages in src/scripts/vcc-diagcov.py.
   src/scripts/clangdiag.py show REGEX        records whose name or message matches
   src/scripts/clangdiag.py names [FILE]      record name, class, -W group and template of every diagnostic as
                                        tab separated text (default src/diag/clang-diagnostic-names.tsv:
-                                       what `vtest gen diagids` reads instead of the .td files)
+                                       what `vtest --gen diagids` reads instead of the .td files)
 """
 import itertools, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -463,8 +463,8 @@ def main():
     if a[0] == 'names':
         out = a[1] if len(a) > 1 else f'{R}/src/diag/clang-diagnostic-names.tsv'
         esc = lambda t: t.replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n')
-        keep = set(re.findall(r'^DID\((\w+),', open(f'{R}/src/diag/diagnostic-ids.inc').read(), re.M))
-        lines = [f'# clang {os.environ.get("CLANG_TD_VERSION") or clang_version()}: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.inc (src/scripts/clangdiag.py names; escapes \\ \\t \\n)']
+        keep = set(re.findall(r'^    \{\.name = "(\w+)",', open(f'{R}/src/diag/diagnostic-ids.h').read(), re.M))
+        lines = [f'# clang {os.environ.get("CLANG_TD_VERSION") or clang_version()}: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.h (src/scripts/clangdiag.py names; escapes \\ \\t \\n)']
         for n in sorted(diags, key=lambda x: x.encode()):
             r = diags[n]
             if n.startswith(':') or not r['text'] or (r['bucket'] != 'c' and n not in keep):

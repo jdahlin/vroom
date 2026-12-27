@@ -71,7 +71,7 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
      {X64OpOri, X_DESC(X_D | X_U, X_P | X_W)},
      {X64OpXori, X_DESC(X_D | X_U, X_P | X_W)},
      {X64OpImuli, X_DESC(X_D | X_U, X_P | X_W)},
-     /* A zero (possibly variable) shift count preserves flags. */
+     /* A zero (possibly variable) shift count preserves flags: x64_record_effects. */
      {X64OpShli, X_DESC(X_D | X_U, X_P | X_R | X_W)},
      {X64OpShri, X_DESC(X_D | X_U, X_P | X_R | X_W)},
      {X64OpSari, X_DESC(X_D | X_U, X_P | X_R | X_W)},
@@ -106,14 +106,25 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
        .flags = X_CALL_FLAGS,
        .implicit_defined = X64_CALL_DEFINED_REGISTERS,
        .implicit_used = X64_CALL_USED_REGISTERS}},
+     {X64OpCallm,
+      {.registers = X_U | RecordOperandUses3,
+       .flags = X_CALL_FLAGS,
+       .implicit_defined = X64_CALL_DEFINED_REGISTERS,
+       .implicit_used = X64_CALL_USED_REGISTERS}},
      {X64OpTail,
       {.branch = RecordBranchReturn,
        .flags = RecordEffectBarrier,
        .implicit_used = X64_GENERAL_ARGUMENT_REGISTERS}},
      {X64OpTailcall,
-      {.branch = RecordBranchReturn,
+      {.registers = X_U | RecordOperandUses3,
+       .branch = RecordBranchReturn,
        .flags = X_MEM | RecordEffectFloat | RecordEffectBarrier,
        .implicit_used = X64_CALL_USED_REGISTERS}},
+     {X64OpReturn,
+      {.branch = RecordBranchReturn,
+       .flags = X_MEM | RecordEffectBarrier,
+       .implicit_used = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx) |
+                        X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1)}},
      {X64OpPush,
       {.registers = X_U,
        .flags = RecordEffectStore | RecordEffectTrap,
@@ -158,9 +169,8 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
      {X64OpGot, X_DESC(X_D, RecordEffectLoad | RecordEffectTrap)},
      {X64OpXchg,
       X_DESC(X_D | RecordOperandUses0 | X_U, X_MEM | RecordEffectBarrier)},
-     {X64OpXadd,
-      X_DESC(X_D | RecordOperandUses0 | X_U, X_MEM | RecordEffectBarrier |
-                                                 X_W)},
+     {X64OpXadd, X_DESC(X_D | RecordOperandUses0 | X_U,
+                        X_MEM | RecordEffectBarrier | X_W)},
      {X64OpCmpxchg,
       {.registers = X_U | X_V,
        .flags = X_MEM | RecordEffectBarrier | X_W,
@@ -182,6 +192,8 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
        .implicit_used = X64_ALL_REGISTERS}},
      {X64OpBarrier, X_DESC(0, RecordEffectLoad | RecordEffectStore |
                                   RecordEffectBarrier | X_R | X_W)},
+     {X64OpPrologue, X_DESC(0, RecordEffectLoad | RecordEffectStore |
+                                   RecordEffectBarrier | X_R | X_W)},
      {X64OpLeal, X_DESC(X_D, X_P)},
      {X64OpJmpr, {.registers = X_U, .branch = RecordBranchIndirect}},
      {X64OpJte, X_DESC(0, RecordEffectBarrier)},
@@ -208,6 +220,8 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
      {X64OpFdiv, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
                         RecordEffectFloat | RecordEffectTrap)},
      {X64OpFxor, X_DESC(X_D | X_U | X_V, X_P)},
+     {X64OpFequal, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
+                          RecordEffectFloat | RecordEffectTrap)},
      {X64OpFsqrt, X_DESC(X_D | RecordOperandUses0 | X_U,
                          RecordEffectFloat | RecordEffectTrap)},
      {X64OpFcmp, X_DESC(X_U | X_V, RecordEffectFloat | RecordEffectTrap | X_W)},
@@ -289,6 +303,11 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         f.flags |= RecordEffectFloat;
     }
 
+    if ((i->opcode == X64OpShli || i->opcode == X64OpShri ||
+         i->opcode == X64OpSari) &&
+        (i->immediate & 31))
+        f.flags &= static_cast<uint16_t>(~RecordEffectReadsFlags);
+
     /* Only MOV and narrow ALU/atomic operations can leave GPR high bits.
 	 * SETCC and EXT contain a widening move; LD also always widens GPRs.
 	 */
@@ -302,9 +321,9 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
          i->opcode == X64OpStx || i->opcode == X64OpStxi ||
          i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
          i->opcode == X64OpRmw || i->opcode == X64OpAlum ||
-         i->opcode == X64OpLea || i->opcode == X64OpXchg ||
-         i->opcode == X64OpXadd || i->opcode == X64OpCmpxchg ||
-         i->opcode == X64OpX87) &&
+         i->opcode == X64OpCallm || i->opcode == X64OpLea ||
+         i->opcode == X64OpXchg || i->opcode == X64OpXadd ||
+         i->opcode == X64OpCmpxchg || i->opcode == X64OpX87) &&
         i->registers[1] == Rbp && i->offset < 0 &&
         (!e || e->walk_state->frame_alignment > 16))
         f.used |=
@@ -394,7 +413,8 @@ VPRIV const uint8_t *x64_flow_table()
          {X64OpTest, RecordFlowNext},     {X64OpSetcc, RecordFlowNext},
          {X64OpJmp, RecordFlowStop},      {X64OpJcc, RecordFlowNext},
          {X64OpCall, RecordFlowNext},     {X64OpCallr, RecordFlowNext},
-         {X64OpTail, RecordFlowStop},     {X64OpTailcall, RecordFlowStop},
+         {X64OpCallm, RecordFlowNext},    {X64OpTail, RecordFlowStop},
+         {X64OpTailcall, RecordFlowStop}, {X64OpReturn, RecordFlowStop},
          {X64OpPush, RecordFlowNext},     {X64OpPop, RecordFlowNext},
          {X64OpAdjsp, RecordFlowNext},    {X64OpCqo, RecordFlowNext},
          {X64OpIdiv, RecordFlowNext},     {X64OpDiv, RecordFlowNext},
@@ -404,15 +424,16 @@ VPRIV const uint8_t *x64_flow_table()
          {X64OpXadd, RecordFlowNext},     {X64OpCmpxchg, RecordFlowNext},
          {X64OpMfence, RecordFlowNext},   {X64OpBlendvb, RecordFlowNext},
          {X64OpPcmpstr, RecordFlowNext},  {X64OpRaw, RecordFlowEntry},
-         {X64OpBarrier, RecordFlowEntry}, {X64OpLeal, RecordFlowNext},
-         {X64OpJmpr, RecordFlowEntry},    {X64OpJte, RecordFlowEntry},
-         {X64OpNamed, RecordFlowEntry},   {X64OpEhmark, RecordFlowEntry},
-         {X64OpBsf, RecordFlowNext},      {X64OpPopcnt, RecordFlowNext},
-         {X64OpBsr, RecordFlowNext},      {X64OpBswap, RecordFlowNext},
-         {X64OpCrc32, RecordFlowNext},    {X64OpExt, RecordFlowNext},
-         {X64OpRep, RecordFlowNext},      {X64OpFadd, RecordFlowNext},
-         {X64OpFsub, RecordFlowNext},     {X64OpFmul, RecordFlowNext},
-         {X64OpFdiv, RecordFlowNext},     {X64OpFxor, RecordFlowNext},
+         {X64OpBarrier, RecordFlowEntry}, {X64OpPrologue, RecordFlowNext},
+         {X64OpLeal, RecordFlowNext},     {X64OpJmpr, RecordFlowEntry},
+         {X64OpJte, RecordFlowEntry},     {X64OpNamed, RecordFlowEntry},
+         {X64OpEhmark, RecordFlowEntry},  {X64OpBsf, RecordFlowNext},
+         {X64OpPopcnt, RecordFlowNext},   {X64OpBsr, RecordFlowNext},
+         {X64OpBswap, RecordFlowNext},    {X64OpCrc32, RecordFlowNext},
+         {X64OpExt, RecordFlowNext},      {X64OpRep, RecordFlowNext},
+         {X64OpFadd, RecordFlowNext},     {X64OpFsub, RecordFlowNext},
+         {X64OpFmul, RecordFlowNext},     {X64OpFdiv, RecordFlowNext},
+         {X64OpFxor, RecordFlowNext},     {X64OpFequal, RecordFlowNext},
          {X64OpFsqrt, RecordFlowNext},    {X64OpFcmp, RecordFlowNext},
          {X64OpFsetcc, RecordFlowNext},   {X64OpCvti2f, RecordFlowNext},
          {X64OpCvtf2i, RecordFlowNext},   {X64OpCvtf2f, RecordFlowNext},

@@ -1,0 +1,4 @@
+_Z5applyI5TwiceiQ6taggedIT_EEiT0_RKS1_ weak comdat
+_ZN5TwiceC2Ev weak comdat
+_ZN7ClosureI5TwiceEC2Ev weak comdat
+main global

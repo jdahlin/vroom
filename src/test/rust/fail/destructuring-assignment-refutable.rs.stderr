@@ -1,0 +1,6 @@
+destructuring-assignment-refutable.rs:4:5: error: refutable pattern in local binding [E0005]
+    4 |     Some(a) = Some(2);
+      |     ^
+destructuring-assignment-refutable.rs:5:5: error: refutable pattern in local binding [E0005]
+    5 |     (_, Ok(a)) = (1, Ok::<i32, i32>(3));
+      |     ^

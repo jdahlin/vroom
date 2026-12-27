@@ -1,4 +1,4 @@
-/* diag-flags: -std=c89 -Wno-deprecated-non-prototype */
+//% flags -std=c89 -Wno-deprecated-non-prototype
 extern int unprototyped();
 extern int variadic(int, ...);
 extern void value(void);

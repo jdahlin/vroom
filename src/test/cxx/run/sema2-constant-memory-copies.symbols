@@ -1,0 +1,5 @@
+_Z4sumsv weak comdat
+_ZL4showRK4Sums local
+_ZL8constant local
+_ZN8AssignedC2Ei weak comdat
+main global

@@ -1,0 +1,23 @@
+_ZN1AC2Ev weak comdat
+_ZN1AD0Ev weak comdat
+_ZN1AD2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1BD0Ev weak comdat
+_ZN1BD2Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1CD0Ev weak comdat
+_ZN1CD2Ev weak comdat
+_ZNKSt9type_infoeqERKS_ weak comdat
+_ZTI1A weak comdat
+_ZTI1B weak comdat
+_ZTI1C weak comdat
+_ZTS1A weak comdat
+_ZTS1B weak comdat
+_ZTS1C weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZTVN10__cxxabiv120__si_class_type_infoE global
+__cxa_bad_typeid global
+main global

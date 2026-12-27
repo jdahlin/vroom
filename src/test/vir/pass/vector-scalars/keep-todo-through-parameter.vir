@@ -1,0 +1,36 @@
+; FORMAT: diff
+-; PASSES: canon,vector-scalars
+-; CHANGES: no
+-; EQUIV: @f 0 4096 3 7 ; @f 0 64 18446744073709551615 7
+-; a loop or a join carries it as an integer
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
+-  v10:i64 = load.8u v0
+-  v11:i32 = icmp.eq v2, 3:i64
+-  brif v11, b1, b2
++  v4:i64 = load.8u v0
++  v5:i32 = icmp.eq v2, 3
++  brif v5, b1, b2
+b1:
+-  br b3(v10)
++  br b3(v4)
+b2:
+  br b3(v3)
+-b3(v12:i64):
+-  v20:i64x2 = vsplat v12
+-  store.8 v1, v20
++b3(v6:i64):
++  v7:i64x2 = vsplat v6
++  store.8 v1, v7
+  ret
+}

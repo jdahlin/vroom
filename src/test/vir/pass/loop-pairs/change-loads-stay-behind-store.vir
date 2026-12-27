@@ -1,0 +1,95 @@
+; FORMAT: diff
+-; PASSES: canon,loop-pairs
+-; CHANGES: yes
+-; the two loads have another reader and stay; the pair is loaded where they are, behind the store
+-; in front of them, not where the last float that goes was
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = param 2.0
+  v3:ptr = param 3.0
+  v4:f32 = bitcast 1073741824
+  v5:f32 = bitcast 1077936128
+  v6:f32 = bitcast 1084227584
+-  br b1(v0, v1, 0x0p+0, 0x0p+0, 0x1p+0, 0x1p+0, 0x0p+0)
+-b1(v7:ptr, v8:ptr, v9:f32, v10:f32, v11:f32, v12:f32, v13:f32):
+-  v14:ptr = ptradd v7, 4
+-  v15:i32 = load.4u v7 align 4
+-  v16:i32 = icmp.ne v15, 0
+-  brif v16, b2, b3
++  v7:f32x4 = vsplat v4
++  v8:f64x2 = bitcast v7
++  v9:f64 = vextract v8, 0
++  v10:f64x2 = vsplat v9
++  v11:f64x2 = vinsert v10, 0x0p+0, 1
++  v12:f32x4 = bitcast v11
++  v13:f32x4 = vsplat v5
++  v14:f64x2 = bitcast v13
++  v15:f64 = vextract v14, 0
++  v16:f64x2 = vsplat v15
++  v17:f64x2 = vinsert v16, 0x0p+0, 1
++  v18:f32x4 = bitcast v17
++  v19:f64x2 = vsplat 0x0p+0
++  v20:f32x4 = bitcast v19
++  v21:f64x2 = vsplat 0x1.000003f8p-7
++  v22:f32x4 = bitcast v21
++  br b1(v0, v1, 0x0p+0, v20, v22)
++b1(v23:ptr, v24:ptr, v25:f32, v26:f32x4, v27:f32x4):
++  v28:ptr = ptradd v23, 4
++  v29:i32 = load.4u v23 align 4
++  v30:i32 = icmp.ne v29, 0
++  brif v30, b2, b3
+b2:
+-  v17:f32 = fmul v9, v4
+-  v18:f32 = fadd v11, v17
+-  v19:f32 = fmul v18, v5
+-  v20:f32 = fsub v19, v9
+-  v21:f32 = fmul v10, v4
+-  v22:f32 = fadd v12, v21
+-  v23:f32 = fmul v22, v5
+-  v24:f32 = fsub v23, v10
+-  v25:ptr = ptradd v8, 4
+-  store.4 v8, v6 align 4
+-  v26:f32 = load.4 v2 align 4
+-  v27:ptr = ptradd v2, 4
+-  v28:f32 = load.4 v27 align 4
+-  v29:f32 = fmul v26, v28
+-  v30:f32 = fadd v13, v29
+-  br b1(v14, v25, v26, v28, v20, v24, v30)
++  v31:ptr = ptradd v24, 4
++  store.4 v24, v6 align 4
++  v32:f32 = load.4 v2 align 4
++  v33:ptr = ptradd v2, 4
++  v34:f32 = load.4 v33 align 4
++  v35:f64 = load.8 v2 align 4
++  v36:f64x2 = vsplat v35
++  v37:f64x2 = vinsert v36, 0x0p+0, 1
++  v38:f32x4 = bitcast v37
++  v39:f32x4 = fmul v26, v12
++  v40:f32x4 = fadd v27, v39
++  v41:f32x4 = fmul v40, v18
++  v42:f32x4 = fsub v41, v26
++  v43:f32 = fmul v32, v34
++  v44:f32 = fadd v25, v43
++  br b1(v28, v31, v44, v38, v42)
+b3:
+-  store.4 v3, v11 align 4
+-  v31:ptr = ptradd v3, 4
+-  store.4 v31, v12 align 4
+-  v32:ptr = ptradd v3, 8
+-  store.4 v32, v13 align 4
++  v45:f32 = vextract v27, 0
++  v46:f32 = vextract v27, 1
++  store.4 v3, v45 align 4
++  v47:ptr = ptradd v3, 4
++  store.4 v47, v46 align 4
++  v48:ptr = ptradd v3, 8
++  store.4 v48, v25 align 4
+  ret
+}
++; pass loop-pairs @f: changed, 2 instructions

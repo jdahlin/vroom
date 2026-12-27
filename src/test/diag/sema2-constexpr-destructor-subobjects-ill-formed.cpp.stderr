@@ -1,0 +1,29 @@
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:30:15: error: destructor cannot be declared constexpr because data member 'd' does not have a constexpr destructor [dcl.constexpr]
+   28 |     Defaulted d;
+      |               - data member 'd' declared here
+   29 |     Implicit second;
+   30 |     constexpr ~Member() {}
+      |               ^
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:28:15: note: data member 'd' declared here
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:34:15: error: destructor cannot be declared constexpr because data member 'a' does not have a constexpr destructor [dcl.constexpr]
+   33 |     Implicit a[2];
+      |              - data member 'a' declared here
+   34 |     constexpr ~Array() {}
+      |               ^
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:33:14: note: data member 'a' declared here
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:37:15: error: destructor cannot be declared constexpr because base class 'Of' does not have a constexpr destructor [dcl.constexpr]
+   36 | struct Base : Of<Plain> {
+      |               - base class 'Of' declared here
+   37 |     constexpr ~Base() {}
+      |               ^
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:36:15: note: base class 'Of' declared here
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:41:15: error: destructor cannot be declared constexpr because data member 'v' does not have a constexpr destructor [dcl.constexpr]
+   40 |     Virtual v;
+      |             - data member 'v' declared here
+   41 |     constexpr ~HoldsVirtual() {}
+      |               ^
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:40:13: note: data member 'v' declared here
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:45:15: error: defaulted definition of destructor cannot be marked constexpr before C++23 [dcl.fct.def.default]
+   45 |     constexpr ~Said() = default;
+      |               ^
+5 errors generated.

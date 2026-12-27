@@ -1,0 +1,8 @@
+_Z4sizeIiEiT_ weak comdat
+_Z4sizeIlEiT_ weak comdat
+_Z5chainIcEiT_ weak comdat
+_Z5chainIiEiT_ weak comdat
+_Z5chainIlEiT_ weak comdat
+_ZN4LazyIlE4usedEv weak comdat
+main global
+outer global

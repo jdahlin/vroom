@@ -1,7 +1,7 @@
 // clang's type traits on arrays: T[0] ([ext:gnu_zero_length_array]) is no
 // array for __is_array and __is_bounded_array; an array's cv-qualifiers are
 // its elements' ([basic.type.qualifier]/3) for __is_const and __is_volatile.
-// vtest suite cxx-sema compares each verdict with clang's.
+// vtest cxx-sema compares each verdict with clang's.
 typedef int Z[0];
 static_assert(!__is_array(Z), "");
 static_assert(!__is_bounded_array(Z), "");

@@ -6,7 +6,7 @@
  *                              no NUL; returns the count
  *   vformat_hex(buf, v)        lower-case hex digits, no 0x, at least one
  *                              (at most 16 bytes), no NUL; returns the count
- *   vhex_digit_value(c)        0..15 for 0-9, a-f and A-F, else -1
+ *   hex_digit_value(c)         0..15 for 0-9, a-f and A-F, else -1
  */
 #ifndef VCC_COMMON_FORMAT_H
 #define VCC_COMMON_FORMAT_H
@@ -46,7 +46,8 @@ static inline size_t format_hex(char *buf, uint64_t v)
     return n;
 }
 
-static inline int vhex_digit_value(int c)
+/* a hexadecimal digit's value, -1 for any other character */
+constexpr int hex_digit_value(int c)
 {
     if (c >= '0' && c <= '9')
         return c - '0';

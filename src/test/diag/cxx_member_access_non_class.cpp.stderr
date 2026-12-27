@@ -1,7 +1,7 @@
-cxx_member_access_non_class.cpp:2:18: error: the object expression of a class member access shall be of class type ([expr.ref])
+cxx_member_access_non_class.cpp:2:18: error: member reference base type 'int' is not a structure or union [expr.ref]
     2 | void g(int x) { x.foo = 1; }
       |                  ^
-cxx_member_access_non_class.cpp:3:19: error: the first expression of -> shall be a pointer to a class ([expr.ref])
+cxx_member_access_non_class.cpp:3:19: error: member reference base type 'int' is not a structure or union [expr.ref]
     3 | void k(int *p) { p->x = 1; }
       |                   ^
 2 errors generated.

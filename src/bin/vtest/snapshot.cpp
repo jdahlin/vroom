@@ -6,6 +6,7 @@
  */
 #include "collect.h"
 #include "check-internal.h"
+#include "run-record.h"
 #include "port/tree.h"
 #include <atomic>
 #include <stddef.h>
@@ -28,7 +29,7 @@ namespace vtest_suite
 Probe &probe_add(Case *c, const char *const *argv, int argc,
                  const char *expect_path)
 {
-    Probe &p = c->probes.add();
+    Probe &p = c->probes.emplace_back();
     p.compile.argv = static_cast<char **>(
         calloc(static_cast<size_t>(argc) + 2, sizeof(char *)));
     for (int i = 0; i < argc; i++)
@@ -44,14 +45,15 @@ namespace
 struct Result {
     bool ok = true;
     bool skipped = false; /* Probe::skip_if_fails */
+    bool judged = false;  /* judge_case ran to the end: else NOT-RUN */
     char *detail = nullptr;
     double milliseconds = 0;
 };
 
 struct Run {
     const Options *options = nullptr;
-    Array<Case> *cases = nullptr;
-    Array<Result> *results = nullptr;
+    common::vector<Case> *cases = nullptr;
+    common::vector<Result> *results = nullptr;
     const char *directory = nullptr;
 };
 Run run_state;
@@ -80,7 +82,7 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     /* reuse per-thread scratch files for stdout/stderr when p.verify doesn't need named files on disk */
     static thread_local int scratch_out = -1, scratch_err = -1;
     bool keep_files = false;
-    for (int k = 0; k < c.probes.n; k++)
+    for (int k = 0; k < std::ssize(c.probes); k++)
         keep_files |= c.probes[k].verify_reads_streams;
     char *out_path = nullptr;
     char *err_path = nullptr;
@@ -105,33 +107,33 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
                 port::file_seek(fd, 0, SEEK_SET);
         }
     }
-    Array<char *> argv;
-    argv.add() = p.compile.argv[0];
+    common::vector<char *> argv;
+    argv.push_back(p.compile.argv[0]);
     if (extra_flag)
-        argv.add() = const_cast<char *>(extra_flag);
+        argv.push_back(const_cast<char *>(extra_flag));
     for (int i = 1; i < p.compile.argc; i++) {
         if (!strcmp(p.compile.argv[i], "@OBJECT@"))
-            argv.add() = text_format("%s/%s.obj", run_state.directory, c.id);
+            argv.push_back(text_format("%s/%s.obj", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@ASSEMBLY@"))
-            argv.add() = text_format("%s/%s.s", run_state.directory, c.id);
+            argv.push_back(text_format("%s/%s.s", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@THIRD_OBJECT@"))
-            argv.add() =
-                text_format("%s/%s.third.obj", run_state.directory, c.id);
+            argv.push_back(
+                text_format("%s/%s.third.obj", run_state.directory, c.id));
         else if (!strcmp(p.compile.argv[i], "@ALT_OBJECT@"))
-            argv.add() =
-                text_format("%s/%s.alt.obj", run_state.directory, c.id);
+            argv.push_back(
+                text_format("%s/%s.alt.obj", run_state.directory, c.id));
         else
-            argv.add() = p.compile.argv[i];
+            argv.push_back(p.compile.argv[i]);
     }
-    argv.add() = nullptr;
-    Array<char *> env;
-    for (int i = 0; i < p.environment.n; i++)
-        env.add() = p.environment.v[i];
-    env.add() = nullptr;
+    argv.push_back(nullptr);
+    common::vector<char *> env;
+    for (int i = 0; i < std::ssize(p.environment); i++)
+        env.push_back(p.environment[i]);
+    env.push_back(nullptr);
     driver::Environment e = {
         .cwd = cwd, .outfd = out_fd, .errfd = err_fd, .direct_output = true};
-    if (p.environment.n)
-        e.envp = env.v;
+    if (!p.environment.empty())
+        e.envp = env.data();
     Captured r;
     if (p.link) {
         /* vlink in this process, as vtest build does: the arguments are vlink's, relative to cwd */
@@ -146,16 +148,19 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
             FILE *out = fdopen(dup(out_fd), "a");
             /* (objcopy and nm keep their state in globals: one at a time) */
             static port::Mutex tools = PORT_MUTEX_INIT;
-            if (!strcmp(argv.v[0], "vobjcopy")) {
+            if (!strcmp(argv[0], "vobjcopy")) {
                 port::mutex_lock(&tools);
-                r.status = ld::objcopy_main(argv.n - 1, argv.v, dir.dir(), err);
+                r.status = ld::objcopy_main(static_cast<int>(argv.size()) - 1,
+                                            argv.data(), dir.dir(), err);
                 port::mutex_unlock(&tools);
-            } else if (!strcmp(argv.v[0], "vnm")) {
+            } else if (!strcmp(argv[0], "vnm")) {
                 port::mutex_lock(&tools);
-                r.status = ld::nm_main(argv.n - 1, argv.v, dir.dir(), out, err);
+                r.status = ld::nm_main(static_cast<int>(argv.size()) - 1,
+                                       argv.data(), dir.dir(), out, err);
                 port::mutex_unlock(&tools);
             } else
-                r.status = ld::ld_main(argv.n - 1, argv.v, dir.dir(), err, out);
+                r.status = ld::ld_main(static_cast<int>(argv.size()) - 1,
+                                       argv.data(), dir.dir(), err, out);
             if (out)
                 fclose(out);
         }
@@ -166,7 +171,8 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
         if (keep_files)
             err_fd = -1;
     } else {
-        r.status = driver::job_run(argv.n - 1, argv.v, &e);
+        r.status =
+            driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(), &e);
         if (keep_files)
             close(err_fd);
     }
@@ -314,13 +320,46 @@ char *refusal_normal(const char *text)
     return out;
 }
 
+namespace
+{
+
+int line_length(const char *text)
+{
+    return static_cast<int>(strcspn(text, "\n"));
+}
+
+/* where got goes another way than want: both there, for a log from a machine
+   that is not at hand */
+char *first_difference(const char *path, const char *want, const char *got)
+{
+    uint32_t line = 1;
+    for (;;) {
+        const int wanted = line_length(want), found = line_length(got);
+        const bool same = wanted == found &&
+                          !memcmp(want, got, static_cast<size_t>(wanted)) &&
+                          want[wanted] == got[found];
+        if (!same || !want[wanted])
+            break;
+        want += wanted + 1;
+        got += found + 1;
+        line++;
+    }
+    return text_format("the text differs from %s, first at line %u:\n"
+                       "  want: %.*s\n  got:  %.*s",
+                       path, line, line_length(want), want, line_length(got),
+                       got);
+}
+
+} // namespace
+
 bool snapshot_compare(const Options &o, const char *path, const char *got,
                       char **detail)
 {
     size_t length = 0;
     char *want = file_text(path, &length);
     bool same = want && !strcmp(want, got);
-    free(want);
+    if (same || o.bless)
+        free(want);
     if (same)
         return true;
     if (o.bless) {
@@ -334,7 +373,8 @@ bool snapshot_compare(const Options &o, const char *path, const char *got,
     if (!want)
         *detail = text_format("no %s (vtest suite --bless makes it)", path);
     else
-        *detail = text_format("the text differs from %s", path);
+        *detail = first_difference(path, want, got);
+    free(want);
     return false;
 }
 
@@ -472,6 +512,17 @@ char *work_directory_make(const Case &c, const Probe &p, int index)
     return dir;
 }
 
+/* whether needle is within [line, end) */
+static bool line_has(const char *line, const char *end, const char *needle)
+{
+    size_t n = strlen(needle);
+
+    for (const char *q = line; q + n <= end; q++)
+        if (!strncmp(q, needle, n))
+            return true;
+    return false;
+}
+
 /* stdout as a token a line, then the diagnostics' lines */
 char *tokens_and_diagnostics(const char *out, const char *err)
 {
@@ -486,8 +537,8 @@ char *tokens_and_diagnostics(const char *out, const char *err)
         const char *end = strchr(line, '\n');
         if (!end)
             end = line + strlen(line);
-        if (is_head(line, end) && !strstr(line, ": note: ") &&
-            !strstr(line, ": remark: "))
+        if (is_head(line, end) && !line_has(line, end, ": note: ") &&
+            !line_has(line, end, ": remark: "))
             text = text_format("%s%.*s\n", text, static_cast<int>(end - line),
                                line);
         if (!*end)
@@ -552,7 +603,7 @@ char *object_digest_text(const char *path)
     return text_format("%s %zu\n", text, length);
 }
 
-void judge_case(void *, size_t k)
+void judge_case_body(size_t k)
 {
     const Options &o = *run_state.options;
     Case &c = (*run_state.cases)[static_cast<int>(k)];
@@ -560,7 +611,7 @@ void judge_case(void *, size_t k)
     double started = port::clock_seconds();
     char *combined = text_dup("");
     const char *combined_path = nullptr;
-    for (int i = 0; i < c.probes.n && r.ok; i++) {
+    for (int i = 0; i < std::ssize(c.probes) && r.ok; i++) {
         Probe &p = c.probes[i];
         char *detail = nullptr;
         if (p.checks & check_fix_converges) {
@@ -772,20 +823,27 @@ void judge_case(void *, size_t k)
     r.milliseconds = (port::clock_seconds() - started) * 1000;
 }
 
-void junit_write(const Options &o, const char *suite, Array<Case> &cases,
-                 Array<Result> &results, double seconds)
+void judge_case(void *, size_t k)
+{
+    judge_case_body(k);
+    (*run_state.results)[static_cast<int>(k)].judged = true;
+}
+
+void junit_write(const Options &o, const char *suite,
+                 common::vector<Case> &cases, common::vector<Result> &results,
+                 double seconds)
 {
     FILE *f = fopen(o.junit, "w");
     if (!f)
         return;
     int failures = 0;
-    for (int i = 0; i < results.n; i++)
+    for (int i = 0; i < std::ssize(results); i++)
         failures += !results[i].ok;
     fprintf(f, R"(<?xml version="1.0"?>
 <testsuite name="%s" tests="%d" failures="%d" time="%.3f">
 )",
-            suite, cases.n, failures, seconds);
-    for (int i = 0; i < cases.n; i++) {
+            suite, static_cast<int>(cases.size()), failures, seconds);
+    for (int i = 0; i < std::ssize(cases); i++) {
         fprintf(f, R"(<testcase name="%s" time="%.3f")", cases[i].name,
                 results[i].milliseconds / 1000);
         if (results[i].ok) {
@@ -808,28 +866,46 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 
 } // namespace
 
-int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
-                 int dropped, double started)
+int snapshot_run(const Suite &suite, const Options &o,
+                 common::vector<Case> &cases, int dropped, double started)
 {
     /* suite_main made the directory (empty) before collecting: a suite's generated inputs are in it */
     const char *directory = o.out_directory;
-    Array<Result> results;
-    for (int i = 0; i < cases.n; i++)
-        results.add();
+    common::vector<Result> results;
+    for (int i = 0; i < std::ssize(cases); i++)
+        results.emplace_back();
     run_state = {.options = &o,
                  .cases = &cases,
                  .results = &results,
                  .directory = realpath(directory, nullptr)};
+    RunRecord record;
+    if (o.record) {
+        if (!run_record_open(&record, o.record, suite.name, o.level, o.seed)) {
+            fprintf(stderr, "%s: cannot write %s/run.jsonl\n", suite.name,
+                    o.record);
+            return 2;
+        }
+        for (int i = 0; i < std::ssize(cases); i++)
+            run_record_case(&record, cases[i].name);
+        fflush(record.file);
+    }
     port::task_budget_set(o.jobs);
     double ran0 = port::clock_seconds();
-    port::task_parallel_for(static_cast<size_t>(cases.n), o.jobs, judge_case,
-                            nullptr, 0);
+    port::task_parallel_for(cases.size(), o.jobs, judge_case, nullptr, 0);
     double ran = port::clock_seconds();
-    int pass = 0, fail = 0, xfail = 0, xpass = 0;
-    for (int i = 0; i < cases.n; i++) {
+    int pass = 0, fail = 0, xfail = 0, xpass = 0, not_run = 0;
+    for (int i = 0; i < std::ssize(cases); i++) {
         Case &c = cases[i];
         if (results[i].skipped) {
             dropped++;
+            run_record_result(&record, c.name, "SKIP", nullptr, 0,
+                              "a probe the host cannot run");
+            continue;
+        }
+        if (!results[i].judged) {
+            not_run++;
+            run_record_result(&record, c.name, "NOT-RUN", nullptr, 0,
+                              "no verdict");
             continue;
         }
         bool ok = results[i].ok;
@@ -848,17 +924,30 @@ int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
             if (!o.quiet)
                 printf("FAIL %s: %s\n", c.name, results[i].detail);
         }
+        const char *label = "PASS";
+        if (c.xfail && !ok)
+            label = "XFAIL";
+        else if (c.xfail)
+            label = "XPASS";
+        else if (!ok)
+            label = "FAIL";
+        run_record_result(&record, c.name, label, nullptr,
+                          results[i].milliseconds, results[i].detail);
         if (c.xfail && !ok)
             results[i].ok = true;
     }
     double done = port::clock_seconds();
     if (o.junit)
         junit_write(o, suite.name, cases, results, done - started);
-    printf("%s: %d passed, %d failed, %d xfail, %d xpass, %d dropped  (%.2f s: "
-           "collect %.2f, run %.2f)\n",
-           suite.name, pass, fail, xfail, xpass, dropped, done - started,
-           ran0 - started, ran - ran0);
-    if (fail || xpass)
+    progress_finish();
+    printf(
+        "%s: %d passed, %d failed, %d not run, %d xfail, %d xpass, %d dropped  "
+        "(%.2f s: collect %.2f, run %.2f)\n",
+        suite.name, pass, fail, not_run, xfail, xpass, dropped, done - started,
+        ran0 - started, ran - ran0);
+    if (!run_record_end(&record, true))
+        return 2;
+    if (fail || xpass || not_run)
         return 1;
     return 0;
 }

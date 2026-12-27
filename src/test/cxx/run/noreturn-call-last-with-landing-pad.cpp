@@ -2,10 +2,7 @@
    that may throw with a temporary to destroy: the block after the noreturn
    call is closed before the landing pads (doctest's trailingBytes, whose
    DOCTEST_INTERNAL_ERROR throws a std::logic_error) */
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
-   local labels (.Lvcclsda, .Lvcc_personality), clang -O0 with symbols
-   (GCC_except_table, DW.ref.__gxx_personality_v0) */
+//% flags -fexceptions
 int destroyed = 0;
 struct Error {
     const char *what;

@@ -1,4 +1,4 @@
-# The library's own test suite, built by the triplet's compiler (v++ in *-vcc, clang in the stock triplet) and run;
+# The library's own test suite, built by v++ and run;
 # a failing test fails the install.  Nothing is installed but a stamp.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH

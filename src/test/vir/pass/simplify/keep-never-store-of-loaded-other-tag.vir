@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: no
+-; a store of another type between makes the bytes an object of that type;
+-; the second store makes them an int again
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = load.4u v0 tag 1
+  store.4 v1, 1:i32 tag 2
+  store.4 v0, v2 tag 1
+  ret
+}

@@ -1,0 +1,5 @@
+_ZN1MIiE2goEv weak comdat
+_ZN1MIiE5namedIcEEiT_ weak comdat
+_ZN1MIiE7throughIcEEiT_ weak comdat
+_ZN1MIiE9convertedIiEEiT_ weak comdat
+main global

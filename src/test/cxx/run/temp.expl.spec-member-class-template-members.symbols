@@ -1,0 +1,10 @@
+_ZL12with_defaulti local
+_ZL8internalv local
+_ZN1AIiE1BIcE6insideIsEEiPT_ weak comdat
+_ZN1AIiE1BIdE1fIcEEiT_ weak comdat
+_ZN1AIiE1BIdE4sizeIcEEiT_d weak comdat
+_ZN1AIiE1BIdEC2IiEET_ weak comdat
+_ZN6Holder6memberEv weak comdat
+_ZNK3$_0clEv local
+main global
+shared_c_function global

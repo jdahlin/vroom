@@ -1,0 +1,10 @@
+sema2-conversion-template-of-object.cpp:9:61: error: cannot assign to variable 'x' with const-qualified type 'const int' [expr.ass]
+    9 | struct X3 { template<typename T> operator T*() { T x = 1; x = 17; }  template<typename T> operator const T*() const { return T::c; } };
+      |                                                    -        ^
+      |                                                    |
+      |                                                    variable 'x' declared const here
+   10 | void g(X3 a, X3 b) { a.operator const int*(); }
+      |                        - in instantiation of function template specialization 'X3::operator const int *' requested here
+sema2-conversion-template-of-object.cpp:9:52: note: variable 'x' declared const here
+sema2-conversion-template-of-object.cpp:10:24: note: in instantiation of function template specialization 'X3::operator const int *' requested here
+1 error generated.

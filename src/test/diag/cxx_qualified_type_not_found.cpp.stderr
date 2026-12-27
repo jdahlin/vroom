@@ -1,4 +1,4 @@
-cxx_qualified_type_not_found.cpp:7:13: error: the name after the nested-name-specifier is not found in the namespace or class it nominates ([basic.lookup.qual])
+cxx_qualified_type_not_found.cpp:7:13: error: no type named 'X' in namespace 'foo' [basic.lookup.qual]
     7 | static foo::X test2;
       |             ^
 1 error generated.

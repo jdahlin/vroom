@@ -1,0 +1,4 @@
+cxx-unterminated-comment.cpp:2:1: error: unterminated /* comment
+    2 | /* open
+      | ^
+1 error generated.

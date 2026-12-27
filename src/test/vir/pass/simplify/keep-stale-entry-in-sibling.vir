@@ -1,54 +1,43 @@
-; PASSES: canon,simplify
-; CHANGES: yes
-; (no EQUIV: the load is through the parameter)
-; b0 stores a sign-extending load's value to $0.  The i32 loads of $0 in b1 and in b2, its
-; sibling, are that value: an i32 load of all four bytes is the same whichever extension it
-; names (until the simplifier knew that, b1's load took the entry over for its own subtree,
-; and b2 had to load again: it must never read b1's load)
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; (no EQUIV: the load is through the parameter)
+-; b0 stores a sign-extending load's value to $0.  The i32 loads of $0 in b1 and in b2, its
+-; sibling, are that value: an i32 load of all four bytes is the same whichever extension it
+-; names (until the simplifier knew that, b1's load took the entry over for its own subtree,
+-; and b2 had to load again: it must never read b1's load)
 vir 1
 target arm64-linux
-sig %s = (int) -> int
-func @f %s {
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
   slot $0 size 4 align 4
 b0:
   v0:i64 = param 0.0
   v1:i32 = trunc v0
-  v7:ptr = i2p v0
-  v2:i32 = load.4s v7 align 4
-  store.4 $0, v2 align 4
+-  v7:ptr = i2p v0
+-  v2:i32 = load.4s v7 align 4
+-  store.4 $0, v2 align 4
++  v2:ptr = i2p v0
++  v3:i32 = load.4s v2 align 4
++  store.4 $0, v3 align 4
   brif v1, b1, b2
 b1:
-  v3:i32 = load.4u $0 align 4
+-  v3:i32 = load.4u $0 align 4
   v4:i32 = add v3, v3
-  v39:i64 = ext.4s v4
-  ret v39
+-  v39:i64 = ext.4s v4
+-  ret v39
++  v5:i64 = ext.4s v4
++  ret v5
 b2:
-  v5:i32 = load.4u $0 align 4
-  v6:i32 = add v5, v5
-  v59:i64 = ext.4s v6
-  ret v59
+-  v5:i32 = load.4u $0 align 4
+-  v6:i32 = add v5, v5
+-  v59:i64 = ext.4s v6
+-  ret v59
++  v6:i32 = add v3, v3
++  v7:i64 = ext.4s v6
++  ret v7
 }
-; ---
-vir 1
-target arm64-linux
-sig %s0 = (int) -> int
-
-func @f %s0 {
-  slot $0 size 4 align 4
-b0:
-  v0:i64 = param 0.0
-  v1:i32 = trunc v0
-  v2:ptr = i2p v0
-  v3:i32 = load.4s v2 align 4
-  store.4 $0, v3 align 4
-  brif v1, b1, b2
-b1:
-  v4:i32 = add v3, v3
-  v5:i64 = ext.4s v4
-  ret v5
-b2:
-  v6:i32 = add v3, v3
-  v7:i64 = ext.4s v6
-  ret v7
-}
-; pass simplify @f: changed, 4 instructions
++; pass simplify @f: changed, 4 instructions

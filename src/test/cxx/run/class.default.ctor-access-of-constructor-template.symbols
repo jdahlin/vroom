@@ -1,0 +1,10 @@
+_ZN11FromSeveralC2Ev weak comdat
+_ZN5InnerILi0EEC2IiEET_ weak comdat
+_ZN5InnerILi1EEC2IiEET_ weak comdat
+_ZN5OuterILi0EEC2Ev weak comdat
+_ZN5OuterILi1EEC2Ev weak comdat
+_ZN6Friend4makeEv weak comdat
+_ZN6Friend8make_newEv weak comdat
+_ZN7PrivateC2IiEET_ weak comdat
+_ZN7SeveralC2Ei weak comdat
+main global

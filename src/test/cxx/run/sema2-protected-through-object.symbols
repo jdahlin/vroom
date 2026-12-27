@@ -1,0 +1,12 @@
+_ZN11CompactibleIiE5innerEv weak comdat
+_ZN11CompactibleIiE5localEv weak comdat
+_ZN11CompactibleIiE5sweepEv weak comdat
+_ZN5Plain4dataEPS_ weak comdat
+_ZN5Plain6copiedEv weak comdat
+_ZN7SegmentIiE2atEi weak comdat
+_ZZN11CompactibleIiE5innerEvENKUliE_clEi weak comdat
+_ZZN11CompactibleIiE5localEvEN5Local5reachEPS0_ weak comdat
+_ZZN11CompactibleIiE5sweepEvENKUliE_clEi weak comdat
+_ZZN5Plain6copiedEvENUliE_clEi weak comdat
+_ZZZN11CompactibleIiE5innerEvENKUliE_clEiENKUliE_clEi weak comdat
+main global

@@ -1,0 +1,3 @@
+vtest-expect exit=0
+then 6
+base 6

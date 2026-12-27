@@ -1,0 +1,36 @@
+; expect refuted
+; function f after canon
+; slots
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  v1:i32 = load.4u @g align 4
+  afence
+  v3:i32 = load.4u @g align 4
+  v4:i64 = ext.4u v3
+  ret v4
+}
+; function f after simplify
+; slots
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  v1:i32 = load.4u @g align 4
+  afence
+  v4:i64 = ext.4u v1
+  ret v4
+}

@@ -34,6 +34,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "common/hash-table.h"
 #include "common/attributes.h"
 #include "port/job-regions.h"
 #include "common/region.h"
@@ -135,7 +136,8 @@ struct ElfSec {
         linksym; /* ... and the symbol named (one section per symbol, as MC) */
     uint32_t
         unique; /* COFF ".section ..., unique, N": N + 1 (never found by name alone), 0 none */
-    uint32_t hnext; /* the next section of this one's bucket (shead), 0 none */
+    uint32_t
+        older; /* the section made before it with its name and group, 0 none */
 };
 
 struct ElfSym {
@@ -188,29 +190,30 @@ struct ElfFix {
 
 struct CoffState;
 struct ElfObj {
-    common::Region arena; /* chunks, names, hash tables */
-    common::Region secs, frags, syms, fixes, regs;
-    uint32_t nsec, nfrag, nsym, nfix, nreg;
-    uint32_t *htab;
-    uint32_t hmask, hcount; /* name -> symbol */
-    /* (name, group) -> sections: shmask + 1 chains through ElfSec::hnext */
-    uint32_t *shead, shmask;
-    void *fin; /* elf_finish() results for elf_emit() */
-    struct ElfExpr *expr,
-        **expr_tail; /* symbols defined as x op y, valued after layout */
-    uint32_t *addrsig;
-    uint32_t naddrsig; /* .addrsig_sym list */
-    int has_addrsig;   /* .addrsig: write .llvm_addrsig */
-    char err[256];
-    int has_err;
+    common::Region arena{}; /* chunks, names, hash tables */
+    common::Region secs{}, frags{}, syms{}, fixes{}, regs{};
+    uint32_t nsec{}, nfrag{}, nsym{}, nfix{}, nreg{};
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
+        symbols_by_name;
+    /* the newest section of each name and group; ElfSec::older has the rest */
+    common::BasicHashIndex<common::IndexSlot, common::RegionAllocator>
+        sections_by_name;
+    void *fin{}; /* elf_finish() results for elf_emit() */
+    struct ElfExpr *expr{},
+        **expr_tail{}; /* symbols defined as x op y, valued after layout */
+    uint32_t *addrsig{};
+    uint32_t naddrsig{}; /* .addrsig_sym list */
+    int has_addrsig{};   /* .addrsig: write .llvm_addrsig */
+    char err[256]{};
+    int has_err{};
     uint16_t
-        machine; /* EM_AARCH64 (183, the default) or EM_X86_64 (62): elf_set_machine */
+        machine{}; /* EM_AARCH64 (183, the default) or EM_X86_64 (62): elf_set_machine */
     uint8_t
-        format; /* OBJ_ELF (the default) or OBJ_COFF: obj_set_format, kept across elf_reset */
+        format{}; /* OBJ_ELF (the default) or OBJ_COFF: obj_set_format, kept across elf_reset */
     uint8_t
-        coff_msvc; /* COFF for x86_64-pc-windows-msvc: set_coff_msvc, kept across elf_reset */
+        coff_msvc{}; /* COFF for x86_64-pc-windows-msvc: set_coff_msvc, kept across elf_reset */
     struct CoffState *
-        coff; /* COFF: .file names, SEH frames (platform/win), in the arena; 0 after elf_reset */
+        coff{}; /* COFF: .file names, SEH frames (platform/win), in the arena; 0 after elf_reset */
 };
 
 obj::ElfObj *elf_new();

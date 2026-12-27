@@ -1,8 +1,11 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
+#include "common/bytes.h"
+#include "common/leb128.h"
 #include "common/dwarf.h"
 #include "common/indexed-table.h"
 #include <array>
 #include <bit>
+#include <string_view>
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
@@ -44,7 +47,8 @@ static constexpr auto x64_two_address_kind =
                                          {X64OpFsub, X64Tied},
                                          {X64OpFmul, X64TiedCommutative},
                                          {X64OpFdiv, X64Tied},
-                                         {X64OpFxor, X64TiedCommutative}});
+                                         {X64OpFxor, X64TiedCommutative},
+                                         {X64OpFequal, X64TiedCommutative}});
 
 /*
  * r0 = r1 op r2 as x86 has it, r0 = r0 op r2: a mov in front when r0 != r1;
@@ -54,9 +58,8 @@ static constexpr auto x64_two_address_kind =
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
-    /* (-O0 and -O1, as clang's -O0 instruction selection folds a load into its reader; at -O2
-       the loads left are mostly reloads, whose register is a variable's location for -g) */
-    bool folds = e->unit->options->opt < 2 && !e->unit->cleanups_disabled;
+    /* (as clang's instruction selection folds a load into its reader, at every level) */
+    bool folds = !e->unit->cleanups_disabled;
     X64LoweringContext *context = e->x64_context;
     uint32_t n = 0;
     Record *o = context->two_address_records;
@@ -68,12 +71,13 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
        are not written before its reader, and a later load into one of them is folded already */
     for (uint32_t k = context->record_count; folds && k-- > 0;)
         if (context->records[k].opcode == X64OpLdx &&
-            codegen::x64_load_operand_fold_at(e, k))
+            (codegen::x64_load_call_fold_at(e, k) ||
+             codegen::x64_load_operand_fold_at(e, k)))
             context->records[k].registers[2] = X64IndexedLoadFolded;
     for (uint32_t k = 0; k < context->record_count; k++) {
         const Record *i = &context->records[k];
 
-        if (e->debug_row_count)
+        if (!e->debug_rows.empty())
             codegen_debug_rows_remap(
                 e, &j, k, n); /* (-g rows: to the first record emitted for k) */
         if (copies && i->opcode == X64OpMov && x64_copy_forward_at(e, k))
@@ -83,7 +87,8 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
         if (x64_indexed_load_is_folded(i))
             continue; /* (its reader reads the memory) */
         if (folds && i->opcode == X64OpLd &&
-            codegen::x64_load_operand_fold_at(e, k))
+            (codegen::x64_load_call_fold_at(e, k) ||
+             codegen::x64_load_operand_fold_at(e, k)))
             continue; /* (its reader, later in records, reads the slot itself) */
         if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */
             if (i->registers[0] != i->registers[2])
@@ -128,7 +133,7 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
         o[n].registers[1] = i->registers[0];
         o[n++].registers[2] = rhs;
     }
-    if (e->debug_row_count)
+    if (!e->debug_rows.empty())
         codegen_debug_rows_remap(e, &j, UINT32_MAX, n);
     context->two_address_records = context->records;
     context->records = o;
@@ -142,7 +147,7 @@ static const auto x64_condition_names = std::to_array<const char *const>(
     {"o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l",
      "ge", "le", "g"});
 
-VPRIV void x64_register_name_append(common::Tbuf *b, int r, int sz)
+VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz)
 {
     if (X64_REGISTER_IS_XMM(r)) {
         if (sz == 64)
@@ -183,7 +188,7 @@ static char x64_size_suffix(int sz)
     return 'b';
 }
 
-VPRIV void x64_label_name_append(common::Tbuf *b, uint32_t s, uint32_t l)
+VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
 {
     common::vtext_append(b, ".LBB", sizeof ".LBB" - 1);
     common::vtext_unsigned_append(b, s);
@@ -191,10 +196,10 @@ VPRIV void x64_label_name_append(common::Tbuf *b, uint32_t s, uint32_t l)
     common::vtext_unsigned_append(b, l);
 }
 
-static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
+static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
                                       const Record *i)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     int base = i->registers[1];
     int64_t off = i->offset;
     if (base == X64RegisterFrame) {
@@ -221,7 +226,8 @@ static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
         i->opcode == X64OpStxi ||
         ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
-          i->opcode == X64OpRmw || i->opcode == X64OpAlum) &&
+          i->opcode == X64OpRmw || i->opcode == X64OpAlum ||
+          i->opcode == X64OpCallm || i->opcode == X64OpTailcall) &&
          i->registers[3] != X64RegisterNone)) {
         common::vtext_char_append(b, ',');
         x64_register_name_append(b, i->registers[3], 8);
@@ -232,7 +238,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Tbuf *b,
 }
 
 /* "\top" with the size suffix, then a tab */
-static void x64_mnemonic_append(common::Tbuf *b, const char *op, int sz)
+static void x64_mnemonic_append(common::Buffer *b, const char *op, int sz)
 {
     common::vtext_char_append(b, '\t');
     common::vtext_string_append(b, op);
@@ -241,14 +247,14 @@ static void x64_mnemonic_append(common::Tbuf *b, const char *op, int sz)
     common::vtext_char_append(b, '\t');
 }
 
-static void x64_immediate_append(common::Tbuf *b, int64_t v)
+static void x64_immediate_append(common::Buffer *b, int64_t v)
 {
     common::vtext_char_append(b, '$');
     common::vtext_signed_append(b, v);
 }
 
 /* the stack protector's guard into r11: %fs:40 (glibc's TCB), or as -mstack-protector-guard-* say */
-static void x64_stack_guard_append(CodegenContext *e, common::Tbuf *b)
+static void x64_stack_guard_append(CodegenContext *e, common::Buffer *b)
 {
     const cc::Options *o = e->unit->options;
 
@@ -260,15 +266,15 @@ static void x64_stack_guard_append(CodegenContext *e, common::Tbuf *b)
         std::atomic_store_explicit(&e->unit->stack_guard_refptr, 1,
                                    std::memory_order_relaxed);
     } else if (o->sp_sym)
-        common::vtext_format_append(b, "\tmovq\t%%%s:%s(%%rip), %%r11\n",
-                                    o->sp_gs ? "gs" : "fs", o->sp_sym);
+        common::buffer_format_append(b, "\tmovq\t%%%s:%s(%%rip), %%r11\n",
+                                     o->sp_gs ? "gs" : "fs", o->sp_sym);
     else
-        common::vtext_format_append(b, "\tmovq\t%%%s:40, %%r11\n",
-                                    o->sp_gs ? "gs" : "fs");
+        common::buffer_format_append(b, "\tmovq\t%%%s:40, %%r11\n",
+                                     o->sp_gs ? "gs" : "fs");
 }
 
 /* Prologue callee-save slots can follow a frame larger than disp32. */
-static void x64_callee_save_access_append(CodegenContext *e, common::Tbuf *b,
+static void x64_callee_save_access_append(CodegenContext *e, common::Buffer *b,
                                           int r, bool load)
 {
     int64_t off = e->x64_context->callee_save_slots[r];
@@ -308,18 +314,11 @@ static void x64_callee_save_access_append(CodegenContext *e, common::Tbuf *b,
 }
 
 /* CFA stays rbp+16, but a realigned save slot is addressed through r12. */
-static void x64_callee_save_cfi_append(common::Tbuf *b, int r, int64_t off)
+static void x64_callee_save_cfi_append(common::Buffer *b, int r, int64_t off)
 {
     std::array<uint8_t, 10> leb;
-    unsigned n = 0;
-    for (;;) {
-        unsigned byte = static_cast<unsigned>(off) & 127;
-        off >>= 7;
-        bool last = (off == 0 && !(byte & 64)) || (off == -1 && (byte & 64));
-        leb[n++] = static_cast<uint8_t>(byte | (last ? 0 : 128));
-        if (last)
-            break;
-    }
+    auto n =
+        static_cast<unsigned>(common::leb128_signed_store(leb.data(), off));
     /* DW_CFA_expression (DWARF5 6.4.2.3), register (rbx/r12-r15), then a block: its length and the
        expression DW_OP_breg12 offset */
     /* DWARF's numbering of the general registers */
@@ -328,11 +327,11 @@ static void x64_callee_save_cfi_append(common::Tbuf *b, int r, int64_t off)
 
     if (r < 8)
         number = dwarf[static_cast<size_t>(r)];
-    common::vtext_format_append(b, "\t.cfi_escape 0x%x, %u, %u, 0x%x",
-                                unsigned{dwarf::DW_CFA_expression}, number,
-                                n + 1, dwarf::DW_OP_breg0 + 12U);
+    common::buffer_format_append(b, "\t.cfi_escape 0x%x, %u, %u, 0x%x",
+                                 unsigned{dwarf::DW_CFA_expression}, number,
+                                 n + 1, dwarf::DW_OP_breg0 + 12U);
     for (auto entry : common::vspan(leb.data(), n))
-        common::vtext_format_append(b, ", %u", static_cast<unsigned>(entry));
+        common::buffer_format_append(b, ", %u", static_cast<unsigned>(entry));
     common::vtext_char_append(b, '\n');
 }
 
@@ -371,30 +370,41 @@ static uint64_t x64w_textregs(const char *p, size_t n)
     return m;
 }
 
-/* the callee-saved registers (of the function's convention) the body writes: the Windows
-   prologue saves them; a call writes what its callee's convention does not preserve */
-static uint64_t x64w_saves(CodegenContext *e)
+/* the registers the body's records write; a call writes what its callee's convention does not
+   preserve */
+VPRIV uint64_t x64_registers_written(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
-    uint64_t def = context->csmask;
+    uint64_t written = 0;
 
     for (const auto &entry :
          common::vspan(context->records, context->record_count)) {
         const Record *i = &entry;
-        RecordEffects f;
 
         if (i->opcode == X64OpRaw) {
-            def |= x64w_textregs(e->raw.p + i->offset, i->reference);
+            written |= x64w_textregs(e->raw.p + i->offset, i->reference);
             continue;
         }
-        f = x64_record_effects(e, i);
+        const RecordEffects f = x64_record_effects(e, i);
         if ((f.flags & RecordEffectCall) &&
             (i->opcode == X64OpCall || i->opcode == X64OpCallr) && i->shift)
             continue; /* a Microsoft callee keeps them all */
-        def |= f.defines;
+        written |= f.defines;
     }
+    return written;
+}
+
+/* the callee-saved registers (of the function's convention) the body writes: the Windows
+   prologue saves them */
+static uint64_t x64w_saves(CodegenContext *e)
+{
+    X64LoweringContext *context = e->x64_context;
+    uint64_t def = context->csmask | x64_registers_written(e);
+
     if (e->walk_state->frame_alignment > 16)
         def |= XW_BIT(R12); /* the realigned frame base */
+    if (x64_target_has_no_simd(e))
+        def &= 0xffff; /* (a callee writes no vector register either) */
     return def & (context->msfn ? XW_MS_CS : XW_SYSV_CS);
 }
 
@@ -413,10 +423,10 @@ static int64_t x64w_area(uint64_t saves)
  * realignment come after, in the body, where rbp is the frame register the unwinder reads.
  * Without seh (an ms_abi function on another OS) the same code without the directives.
  */
-static void x64w_prologue(CodegenContext *e, common::Tbuf *b, uint32_t s,
+static void x64w_prologue(CodegenContext *e, common::Buffer *b, uint32_t s,
                           uint64_t saves, int64_t frame, uint32_t a)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     bool win = CODEGEN_IS_WIN64(c),
          seh = win && !c->o->no_seh; /* (seh: the unwind directives) */
     int64_t s_value = e->x64_context->wsave, off = 0;
@@ -430,73 +440,73 @@ static void x64w_prologue(CodegenContext *e, common::Tbuf *b, uint32_t s,
     }
     common::vtext_string_append(b, selected);
     if (s_value) {
-        common::vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n",
-                                    static_cast<long long>(s_value));
+        common::buffer_format_append(b, "\tsubq\t$%lld, %%rsp\n",
+                                     static_cast<long long>(s_value));
         if (seh)
-            common::vtext_format_append(b, "\t.seh_stackalloc %lld\n",
-                                        static_cast<long long>(s_value));
+            common::buffer_format_append(b, "\t.seh_stackalloc %lld\n",
+                                         static_cast<long long>(s_value));
         for (int r = Xmm0; r <= Xmm15; r++)
             if (saves & XW_BIT(r)) {
-                common::vtext_format_append(
+                common::buffer_format_append(
                     b, "\tmovaps\t%%xmm%d, %lld(%%rsp)\n", r - Xmm0,
                     static_cast<long long>(off));
                 if (seh)
-                    common::vtext_format_append(
+                    common::buffer_format_append(
                         b, "\t.seh_savexmm %%xmm%d, %lld\n", r - Xmm0,
                         static_cast<long long>(off));
                 off += 16;
             }
         for (int r = 0; r < 16; r++)
             if (saves & XW_BIT(r)) {
-                common::vtext_format_append(b, "\tmovq\t%%%s, %lld(%%rsp)\n",
-                                            x64_register_names_64[r],
-                                            static_cast<long long>(off));
+                common::buffer_format_append(b, "\tmovq\t%%%s, %lld(%%rsp)\n",
+                                             x64_register_names_64[r],
+                                             static_cast<long long>(off));
                 if (seh)
-                    common::vtext_format_append(
+                    common::buffer_format_append(
                         b, "\t.seh_savereg %%%s, %lld\n",
                         x64_register_names_64[r], static_cast<long long>(off));
                 off += 8;
             }
-        common::vtext_format_append(b, "\tleaq\t%lld(%%rsp), %%rbp\n",
-                                    static_cast<long long>(s_value));
+        common::buffer_format_append(b, "\tleaq\t%lld(%%rsp), %%rbp\n",
+                                     static_cast<long long>(s_value));
     } else {
         common::vtext_string_append(b, "\tmovq\t%rsp, %rbp\n");
     }
     if (seh)
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\t.seh_setframe %%rbp, %lld\n\t.seh_endprologue\n",
             static_cast<long long>(s_value));
     if (a > 16) {
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\tandq\t$%lld, %%rsp\n\tmovq\t%%rsp, %%r12\n",
             -static_cast<long long>(a));
     }
     if (win && frame >= 4096) {
         /* a page or more: committed a page at a time (clang's sequence) */
         if (frame > UINT32_MAX)
-            common::vtext_format_append(b, "\tmovabsq\t$%lld, %%rax\n",
-                                        static_cast<long long>(frame));
+            common::buffer_format_append(b, "\tmovabsq\t$%lld, %%rax\n",
+                                         static_cast<long long>(frame));
         else
-            common::vtext_format_append(b, "\tmovl\t$%lld, %%eax\n",
-                                        static_cast<long long>(frame));
+            common::buffer_format_append(b, "\tmovl\t$%lld, %%eax\n",
+                                         static_cast<long long>(frame));
         /* MinGW's libgcc has ___chkstk_ms, MSVC's runtime __chkstk: one convention */
         const char *chkstk = "___chkstk_ms";
         if (e->unit->options->microsoft_abi)
             chkstk = "__chkstk";
-        common::vtext_format_append(b, "\tcallq\t%s\n\tsubq\t%%rax, %%rsp\n",
-                                    chkstk);
+        common::buffer_format_append(b, "\tcallq\t%s\n\tsubq\t%%rax, %%rsp\n",
+                                     chkstk);
     } else if (frame > INT32_MAX) {
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\tmovabsq\t$%lld, %%r11\n\tsubq\t%%r11, %%rsp\n",
             static_cast<long long>(frame));
     } else if (frame) {
-        common::vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n",
-                                    static_cast<long long>(frame));
+        common::buffer_format_append(b, "\tsubq\t$%lld, %%rsp\n",
+                                     static_cast<long long>(frame));
     }
 }
 
 /* the saved registers back, then the epilogue the unwinder recognizes: lea rsp from rbp, pop */
-static void x64w_epilogue(CodegenContext *e, common::Tbuf *b, uint64_t saves,
+static void x64w_epilogue(CodegenContext *e, common::Buffer *b, uint64_t saves,
                           bool aftercall)
 {
     bool seh =
@@ -505,16 +515,16 @@ static void x64w_epilogue(CodegenContext *e, common::Tbuf *b, uint64_t saves,
 
     for (int r = Xmm0; r <= Xmm15; r++)
         if (saves & XW_BIT(r)) {
-            common::vtext_format_append(b, "\tmovaps\t%lld(%%rbp), %%xmm%d\n",
-                                        static_cast<long long>(off - s),
-                                        r - Xmm0);
+            common::buffer_format_append(b, "\tmovaps\t%lld(%%rbp), %%xmm%d\n",
+                                         static_cast<long long>(off - s),
+                                         r - Xmm0);
             off += 16;
         }
     for (int r = 0; r < 16; r++)
         if (saves & XW_BIT(r)) {
-            common::vtext_format_append(b, "\tmovq\t%lld(%%rbp), %%%s\n",
-                                        static_cast<long long>(off - s),
-                                        x64_register_names_64[r]);
+            common::buffer_format_append(b, "\tmovq\t%lld(%%rbp), %%%s\n",
+                                         static_cast<long long>(off - s),
+                                         x64_register_names_64[r]);
             off += 8;
         }
     if (seh && !saves && aftercall)
@@ -533,7 +543,7 @@ static void x64w_epilogue(CodegenContext *e, common::Tbuf *b, uint64_t saves,
 
 /* Windows: the function's jump tables (a label, then X64_OP_JTE words) in .rdata, as clang: the unwinder
    decodes .text, and a table there could read as an epilogue */
-static void x64w_tables(CodegenContext *e, common::Tbuf *b, uint32_t s)
+static void x64w_tables(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     X64LoweringContext *context = e->x64_context;
     bool any = false;
@@ -561,10 +571,10 @@ static void x64w_tables(CodegenContext *e, common::Tbuf *b, uint32_t s)
 
 /* Windows: the pointer a symbol is reached through (__imp_NAME, .refptr.NAME; the tail emits the
    .refptr. stubs this marks) */
-static void x64w_indirect(CodegenContext *e, common::Tbuf *b,
+static void x64w_indirect(CodegenContext *e, common::Buffer *b,
                           uint32_t reference)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t s =
         codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference));
 
@@ -594,7 +604,7 @@ static bool x64_record_uses_xmm(const Record *i)
 }
 
 /* preserve_all: vector register r to or from its frame slot */
-static void x64_vector_save_append(CodegenContext *e, common::Tbuf *b, int r,
+static void x64_vector_save_append(CodegenContext *e, common::Buffer *b, int r,
                                    bool load)
 {
     X64LoweringContext *context = e->x64_context;
@@ -611,20 +621,20 @@ static void x64_vector_save_append(CodegenContext *e, common::Tbuf *b, int r,
 
     if (context->vector_save_bytes == 32)
         move = "vmovups", bank = "ymm";
-    common::vtext_format_append(b, "\t%s\t", move);
+    common::buffer_format_append(b, "\t%s\t", move);
     if (!load)
-        common::vtext_format_append(b, "%%%s%d, ", bank, r);
-    common::vtext_format_append(b, "%lld(%%", static_cast<long long>(off));
+        common::buffer_format_append(b, "%%%s%d, ", bank, r);
+    common::buffer_format_append(b, "%lld(%%", static_cast<long long>(off));
     common::vtext_string_append(b, x64_register_names_64[base]);
     common::vtext_char_append(b, ')');
     if (load)
-        common::vtext_format_append(b, ", %%%s%d", bank, r);
+        common::buffer_format_append(b, ", %%%s%d", bank, r);
     common::vtext_char_append(b, '\n');
 }
 
 /* the end of a frame, in two parts: the stack protector's check and the callee-saved registers
    back, then the frame given up (not Windows' frame, x64w_epilogue) */
-static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
+static void x64_epilogue_restores_append(CodegenContext *e, common::Buffer *b,
                                          uint32_t s, bool cfi)
 {
     X64LoweringContext *context = e->x64_context;
@@ -639,7 +649,7 @@ static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
             base = "%rbp";
         }
         x64_stack_guard_append(e, b);
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, "\tcmpq\t%lld(%s), %%r11\n\tjne\t.Lspfail%u\n",
             static_cast<long long>(canary), base, s);
     }
@@ -647,19 +657,19 @@ static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
         if (context->vector_save_slots[r]) {
             x64_vector_save_append(e, b, r, true);
             if (cfi)
-                common::vtext_format_append(b, "\t.cfi_same_value %%xmm%d\n",
-                                            r);
+                common::buffer_format_append(b, "\t.cfi_same_value %%xmm%d\n",
+                                             r);
         }
     for (int r = 0; r < 16; r++)
         if (context->callee_save_slots[r]) {
             x64_callee_save_access_append(e, b, r, true);
             if (cfi)
-                common::vtext_format_append(b, "\t.cfi_same_value %%%s\n",
-                                            x64_register_names_64[r]);
+                common::buffer_format_append(b, "\t.cfi_same_value %%%s\n",
+                                             x64_register_names_64[r]);
         }
 }
 
-static void x64_epilogue_leave_append(CodegenContext *e, common::Tbuf *b,
+static void x64_epilogue_leave_append(CodegenContext *e, common::Buffer *b,
                                       int64_t frame, bool cfi)
 {
     X64LoweringContext *context = e->x64_context;
@@ -671,8 +681,8 @@ static void x64_epilogue_leave_append(CodegenContext *e, common::Tbuf *b,
     }
     if (context->stack_pointer_frame) {
         if (frame)
-            common::vtext_format_append(b, "\taddq\t$%lld, %%rsp\n",
-                                        static_cast<long long>(frame));
+            common::buffer_format_append(b, "\taddq\t$%lld, %%rsp\n",
+                                         static_cast<long long>(frame));
         if (cfi && frame)
             common::vtext_string_append(b, "\t.cfi_def_cfa_offset 8\n");
     } else if (!context->frame_free) {
@@ -686,11 +696,11 @@ static void x64_epilogue_leave_append(CodegenContext *e, common::Tbuf *b,
 
 /* musttail (X64_OP_TAILCALL): the epilogue in the body, then the jump; with unwind tables the
    frame's rows are kept aside for what follows */
-static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
+static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
                                  const Record *i, uint32_t s, int64_t frame,
                                  bool cfi, uint64_t wsaves)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
 
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
@@ -707,11 +717,16 @@ static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
         }
     } else
         x64_epilogue_leave_append(e, b, frame, cfi);
-    if (i->condition) {
-        if (e->unit->options->xcf & 4) /* -mretpoline-external-thunk */
-            common::vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_rax");
-        else
-            common::vtext_string_append(b, "\tjmpq\t*%rax");
+    if (i->condition == 2) {
+        common::vtext_string_append(b, "\tjmpq\t*");
+        x64_memory_operand_append(e, b, i);
+    } else if (i->condition && (e->unit->options->xcf & 4)) {
+        /* -mretpoline-external-thunk */
+        common::vtext_string_append(b, "\tjmp\t__x86_indirect_thunk_");
+        common::vtext_string_append(b, x64_register_names_64[i->registers[1]]);
+    } else if (i->condition) {
+        common::vtext_string_append(b, "\tjmpq\t*");
+        x64_register_name_append(b, i->registers[1], 8);
     } else {
         common::vtext_string_append(b, "\tjmp\t");
         codegen_reference_name_append(c, b, i->reference);
@@ -724,9 +739,195 @@ static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
         common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
-VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
+/* the return instruction, or the jump to the kernel's thunk that is one */
+static void x64_return_append(const CodegenContext *e, common::Buffer *b)
 {
-    cc::Context *c = e->compile_context;
+    if (!(e->unit->options->xcf & 2)) {
+        common::vtext_string_append(b, "\tretq");
+        return;
+    }
+    if (e->unit->options->xcf & 8)
+        common::vtext_string_append(b, "\tcs\n");
+    common::vtext_string_append(b, "\tjmp\t__x86_return_thunk");
+}
+
+/* X64OpReturn: the epilogue in the body; the frame's rows are kept aside for the cold blocks */
+static void x64_return_in_body_append(CodegenContext *e, common::Buffer *b,
+                                      uint32_t s, int64_t frame, bool cfi)
+{
+    if (cfi)
+        common::vtext_string_append(b, "\t.cfi_remember_state\n");
+    x64_epilogue_restores_append(e, b, s, cfi);
+    x64_epilogue_leave_append(e, b, frame, cfi);
+    x64_return_append(e, b);
+    if (cfi)
+        common::vtext_string_append(b, "\n\t.cfi_restore_state");
+}
+
+/* whether the epilogue is the return alone: a jump to it is as well a return */
+static bool x64_epilogue_is_empty(const CodegenContext *e, int64_t frame)
+{
+    const X64LoweringContext *context = e->x64_context;
+
+    if (context->winframe || context->interrupt || x64_tail_ref(e) ||
+        e->walk_state->stack_pointer_needed ||
+        e->walk_state->frame_alignment > 16 ||
+        (context->stack_pointer_frame && frame) ||
+        (!context->stack_pointer_frame && !context->frame_free))
+        return false;
+    for (int r = 0; r < 16; r++)
+        if (context->vector_save_slots[r] || context->callee_save_slots[r])
+            return false;
+    /* (the hidden result pointer goes to rax there) */
+    uint32_t k = 0;
+    while (k < context->record_count &&
+           (context->records[k].opcode != X64OpLabel ||
+            context->records[k].label != context->return_label))
+        k++;
+    while (k < context->record_count &&
+           (context->records[k].opcode == X64OpLabel ||
+            context->records[k].opcode == X64OpBarrier))
+        k++;
+    return k == context->record_count ||
+           context->records[k].opcode == X64OpReturn;
+}
+
+/* whether control reaches the epilogue at the function's end: not when it stands in the body, nor
+   when the last record is a tail call's jump and nothing jumps to the return label */
+static bool x64_end_is_reached(const CodegenContext *e)
+{
+    const X64LoweringContext *context = e->x64_context;
+    uint32_t last = context->record_count;
+
+    if (context->returns_in_body)
+        return false;
+    if (context->winframe || context->interrupt)
+        return true;
+    while (last && context->records[last - 1].opcode == X64OpLabel) {
+        last--;
+        if (context->records[last].label != context->return_label)
+            return true;
+    }
+    if (!last || context->records[last - 1].opcode != X64OpTailcall)
+        return true;
+    for (uint32_t k = 0; k < last; k++)
+        if (context->records[k].label == context->return_label)
+            return true;
+    return false;
+}
+
+/* the frame made: rsp lowered, the canary and the callee-saved registers stored, their rows */
+static void x64_frame_make_append(CodegenContext *e, common::Buffer *b,
+                                  int64_t frame, uint32_t a, bool cfi)
+{
+    X64LoweringContext *context = e->x64_context;
+
+    if (context->winframe && !context->interrupt) {
+        /* (x64w_prologue) */
+    } else if (frame > INT32_MAX) {
+        common::vtext_string_append(b, "\tmovabsq\t$");
+        common::vtext_signed_append(b, frame);
+        common::vtext_string_append(b, ", %r11\n\tsubq\t%r11, %rsp\n");
+    } else if (frame) {
+        common::vtext_string_append(b, "\tsubq\t$");
+        common::vtext_signed_append(b, frame);
+        common::vtext_string_append(b, ", %rsp\n");
+    }
+    if (cfi && context->stack_pointer_frame && frame)
+        common::buffer_format_append(b, "\t.cfi_def_cfa_offset %lld\n",
+                                     static_cast<long long>(frame) + 8);
+    if (e->walk_state->stack_pointer_needed) {
+        /* -fstack-protector: the guard into the canary slot (r11: no argument lives there) */
+        x64_stack_guard_append(e, b);
+        const char *selected_4 = nullptr;
+        if (a > 16) {
+            selected_4 = "%r12";
+        } else {
+            selected_4 = "%rbp";
+        }
+        common::buffer_format_append(
+            b, "\tmovq\t%%r11, %lld(%s)\n",
+            static_cast<long long>(e->walk_state->canary -
+                                   (a > 16 ? 0 : context->wsave)),
+            selected_4);
+    }
+    for (int r = 0; r < 16; r++)
+        if (context->callee_save_slots[r]) {
+            x64_callee_save_access_append(e, b, r, false);
+            if (cfi) {
+                if (a > 16)
+                    x64_callee_save_cfi_append(b, r,
+                                               context->callee_save_slots[r]);
+                else
+                    common::buffer_format_append(
+                        b, "\t.cfi_offset %%%s, %lld\n",
+                        x64_register_names_64[r],
+                        static_cast<long long>(context->callee_save_slots[r] -
+                                               16));
+            }
+        }
+    for (int r = 0; r < 16; r++)
+        if (context->vector_save_slots[r]) {
+            x64_vector_save_append(e, b, r, false);
+            if (cfi) {
+                if (a > 16)
+                    x64_callee_save_cfi_append(b, 17 + r,
+                                               context->vector_save_slots[r]);
+                else
+                    common::buffer_format_append(
+                        b, "\t.cfi_offset %%xmm%d, %lld\n", r,
+                        static_cast<long long>(context->vector_save_slots[r] -
+                                               16));
+            }
+        }
+}
+
+/* whether the frame is made at the X64OpPrologue in the body: what runs in front of it uses no
+   frame and no register it saves (a record that needed a temporary, or an allocation that had no
+   other register).  Else it is made at the entry, and the returns in front have the epilogue */
+static bool x64_frame_is_made_later(CodegenContext *e)
+{
+    X64LoweringContext *context = e->x64_context;
+    uint64_t kept = 0;
+    for (int r : {Rbx, Rbp, Rsp, R12, R13, R14, R15})
+        kept |= uint64_t{1} << r;
+    static constexpr auto names = std::to_array<std::string_view>(
+        {"%rbx", "%ebx", "%bx", "%bl", "%bh", "%rbp", "%ebp", "%bp", "%bpl",
+         "%rsp", "%r12", "%r13", "%r14", "%r15", "\001"});
+    uint32_t made = 0;
+
+    while (made < context->record_count &&
+           context->records[made].opcode != X64OpPrologue)
+        made++;
+    if (made == context->record_count)
+        return false;
+    bool later = true;
+    for (uint32_t k = 0; k < made && later; k++) {
+        const Record *i = &context->records[k];
+        const RecordEffects f = x64_record_effects(e, i);
+
+        if (i->opcode != X64OpRaw) {
+            uint64_t touched = f.used | f.defines;
+            /* (an argument on the stack is above the frame, made or not) */
+            if (i->opcode == X64OpLd && i->registers[1] == X64RegisterFrame &&
+                i->offset > 0 && !(kept >> i->registers[0] & 1))
+                touched = 0;
+            later = !(touched & kept);
+            continue;
+        }
+        const std::string_view text(e->raw.p + i->offset, i->reference);
+        for (std::string_view name : names)
+            later = later && !text.contains(name);
+    }
+    for (uint32_t k = 0; k < made && !later; k++)
+        if (context->records[k].opcode == X64OpReturn)
+            context->records[k].condition = 0;
+    return later;
+}
+
+VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
+{
+    cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto alu =
@@ -745,7 +946,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     /* (a realigned frame keeps the stack pointer aligned as much below it:
        a call's 32- or 64-byte aligned stack arguments) */
     if (a > 16)
-        frame = (frame + a - 1) & -static_cast<int64_t>(a);
+        frame = common::align_up_power(frame, a);
     bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&
@@ -762,6 +963,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
     context->frame_size = frame;
     context->stack_pointer_delta = 0;
+    const bool returns_at_jumps = e->unit->options->opt >= 1 &&
+                                  !e->unit->cleanups_disabled &&
+                                  x64_epilogue_is_empty(e, frame);
     uint64_t wsaves = 0; /* the Windows frame's saved registers */
     bool seh = false, aftercall = false;
     context->wsave = 0;
@@ -805,7 +1009,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         uint32_t selected = 0;
         selected = SymbolInfo::of(c, s, false).body_location(c);
         if (codegen_debug_location_get(e, selected, &f, &l, &cl))
-            common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
+            common::buffer_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_startproc\n");
@@ -820,7 +1024,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     if (cfi &&
         x64_eh_wanted(
             e)) /* (C++: its exception table, the personality routine's) */
-        common::vtext_format_append(
+        common::buffer_format_append(
             b,
             "\t.cfi_personality 155, "
             ".Lvcc_personality\n\t.cfi_lsda 27, .Lvcclsda%u\n",
@@ -844,13 +1048,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             } else {
                 selected_2 = 16;
             }
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, "\t.cfi_def_cfa %%rsp, %d\n\t.cfi_offset %%rsp, %d\n",
                 cfa - 8, selected_2);
         }
         common::vtext_string_append(b, "\tpushq\t%rbp\n\tmovq\t%rsp, %rbp\n");
         if (cfi) {
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, "\t.cfi_def_cfa %%rbp, %d\n\t.cfi_offset %%rbp, %d\n", cfa,
                 -cfa);
             int selected_3 = 0;
@@ -859,20 +1063,20 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             } else {
                 selected_3 = 16;
             }
-            common::vtext_format_append(b, "\t.cfi_offset %%rsp, %d\n",
-                                        selected_3);
+            common::buffer_format_append(b, "\t.cfi_offset %%rsp, %d\n",
+                                         selected_3);
         }
         int off = 0;
         for (int r : x64_interrupt_saved_registers) {
-            common::vtext_format_append(b, "\tpushq\t%%%s\n",
-                                        x64_register_names_64[r]);
+            common::buffer_format_append(b, "\tpushq\t%%%s\n",
+                                         x64_register_names_64[r]);
             off -= 8;
             if (cfi)
-                common::vtext_format_append(b, "\t.cfi_offset %%%s, %d\n",
-                                            x64_register_names_64[r],
-                                            off - cfa);
+                common::buffer_format_append(b, "\t.cfi_offset %%%s, %d\n",
+                                             x64_register_names_64[r],
+                                             off - cfa);
         }
-        common::vtext_format_append(b, "\tandq\t$-%u, %%rsp\n", a);
+        common::buffer_format_append(b, "\tandq\t$-%u, %%rsp\n", a);
         if (!x64_target_has_no_simd(e)) {
             /* Keep the complete legacy FP state, including a possibly full x87
 			   stack, MXCSR and all sixteen XMM registers. Reserve a multiple
@@ -883,7 +1087,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             } else {
                 fpframe = 512;
             }
-            common::vtext_format_append(b, "\tsubq\t$%u, %%rsp\n", fpframe);
+            common::buffer_format_append(b, "\tsubq\t$%u, %%rsp\n", fpframe);
             common::vtext_string_append(
                 b, "\t.byte 0x48, 0x0f, 0xae, 0x04, 0x24 # "
                    "fxsave64 (%rsp)\n\tfninit\n\tfldcw\t(%rsp)\n");
@@ -911,64 +1115,19 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, ", %rsp\n\tmovq\t%rsp, %r12\n");
         }
     }
-    if (context->winframe && !context->interrupt) {
-        /* (x64w_prologue) */
-    } else if (frame > INT32_MAX) {
-        common::vtext_string_append(b, "\tmovabsq\t$");
-        common::vtext_signed_append(b, frame);
-        common::vtext_string_append(b, ", %r11\n\tsubq\t%r11, %rsp\n");
-    } else if (frame) {
-        common::vtext_string_append(b, "\tsubq\t$");
-        common::vtext_signed_append(b, frame);
-        common::vtext_string_append(b, ", %rsp\n");
-    }
-    if (cfi && context->stack_pointer_frame && frame)
-        common::vtext_format_append(b, "\t.cfi_def_cfa_offset %lld\n",
-                                    static_cast<long long>(frame) + 8);
-    if (e->walk_state->stack_pointer_needed) {
-        /* -fstack-protector: the guard into the canary slot (r11: no argument lives there) */
-        x64_stack_guard_append(e, b);
-        const char *selected_4 = nullptr;
-        if (a > 16) {
-            selected_4 = "%r12";
-        } else {
-            selected_4 = "%rbp";
-        }
-        common::vtext_format_append(
-            b, "\tmovq\t%%r11, %lld(%s)\n",
-            static_cast<long long>(e->walk_state->canary -
-                                   (a > 16 ? 0 : context->wsave)),
-            selected_4);
-    }
-    for (int r = 0; r < 16; r++)
-        if (context->callee_save_slots[r]) {
-            x64_callee_save_access_append(e, b, r, false);
-            if (cfi) {
-                if (a > 16)
-                    x64_callee_save_cfi_append(b, r,
-                                               context->callee_save_slots[r]);
-                else
-                    common::vtext_format_append(
-                        b, "\t.cfi_offset %%%s, %lld\n",
-                        x64_register_names_64[r],
-                        static_cast<long long>(context->callee_save_slots[r] -
-                                               16));
+    const bool at_entry = !x64_frame_is_made_later(e);
+    if (at_entry)
+        x64_frame_make_append(e, b, frame, a, cfi);
+    else
+        context->frame_size = 0;
+    /* (in the records: an object is made from them without this text) */
+    if (returns_at_jumps)
+        for (uint32_t k = 0; k < context->record_count; k++)
+            if (context->records[k].opcode == X64OpJmp &&
+                context->records[k].label == context->return_label) {
+                context->records[k].opcode = X64OpReturn;
+                context->records[k].condition = 1;
             }
-        }
-    for (int r = 0; r < 16; r++)
-        if (context->vector_save_slots[r]) {
-            x64_vector_save_append(e, b, r, false);
-            if (cfi) {
-                if (a > 16)
-                    x64_callee_save_cfi_append(b, 17 + r,
-                                               context->vector_save_slots[r]);
-                else
-                    common::vtext_format_append(
-                        b, "\t.cfi_offset %%xmm%d, %lld\n", r,
-                        static_cast<long long>(context->vector_save_slots[r] -
-                                               16));
-            }
-        }
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
     bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
@@ -984,9 +1143,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         user_text = i->opcode == X64OpRaw && i->shift == X64RawUser;
 
         if (i->opcode != X64OpLabel && i->opcode != X64OpTail)
-            aftercall = i->opcode == X64OpCall || i->opcode == X64OpCallr;
+            aftercall = i->opcode == X64OpCall || i->opcode == X64OpCallr ||
+                        i->opcode == X64OpCallm;
 
-        if (objcode && dj < e->debug_row_count &&
+        if (objcode && dj < e->debug_rows.size() &&
             e->debug_rows[dj].record_index == k) {
             codegen_item_close(e, objitem);
             objitem = codegen_item_open(e, CodegenItemText);
@@ -1363,6 +1523,19 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             break;
         case X64OpTail:
             continue; /* argument uses stay in records; branch follows the epilogue */
+        case X64OpPrologue:
+            if (at_entry)
+                continue;
+            context->frame_size = frame;
+            x64_frame_make_append(e, b, frame, a, cfi);
+            continue;
+        case X64OpReturn:
+            if (i->condition) {
+                x64_return_append(e, b);
+                break;
+            }
+            x64_return_in_body_append(e, b, s, frame, cfi);
+            break;
         case X64OpTailcall:
             x64_tail_call_append(e, b, i, s, frame, cfi, wsaves);
             break;
@@ -1397,6 +1570,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\tcallq\t*");
             x64_register_name_append(b, i->registers[1], 8);
             break;
+        case X64OpCallm:
+            common::vtext_string_append(b, "\tcallq\t*");
+            x64_memory_operand_append(e, b, i);
+            break;
         case X64OpPush:
             common::vtext_string_append(b, "\tpushq\t");
             x64_register_name_append(b, i->registers[1], 8);
@@ -1425,10 +1602,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 common::vtext_string_append(b, ", %rsp");
                 if (context->stack_pointer_frame) {
                     context->stack_pointer_delta += i->immediate;
+                    /* (the offset itself, not .cfi_adjust_cfa_offset: that one counts from the
+                       last offset written, which .cfi_restore_state does not bring back) */
                     if (cfi)
-                        common::vtext_format_append(
-                            b, "\n\t.cfi_adjust_cfa_offset %lld",
-                            static_cast<long long>(-i->immediate));
+                        common::buffer_format_append(
+                            b, "\n\t.cfi_def_cfa_offset %lld",
+                            static_cast<long long>(
+                                context->frame_size + 8 -
+                                context->stack_pointer_delta));
                 }
                 break;
             }
@@ -1524,6 +1705,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                     int64_t selected_16 = 0;
                     if (context->winframe && !realigned) {
                         selected_16 = v - context->wsave;
+                    } else if (context->stack_pointer_frame) {
+                        /* (no frame pointer: from rsp, as a memory operand) */
+                        selected_16 = v + context->frame_size - 8 -
+                                      context->stack_pointer_delta;
                     } else {
                         selected_16 = v;
                     }
@@ -1533,6 +1718,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                     int selected_17 = 0;
                     if (realigned) {
                         selected_17 = R12;
+                    } else if (context->stack_pointer_frame) {
+                        selected_17 = Rsp;
                     } else {
                         selected_17 = Rbp;
                     }
@@ -1560,7 +1747,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[1], 8);
             break;
         case X64OpEhmark:
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, ".Lvcceh%u_%u:", e->walk_state->function_symbol, i->label);
             if (e->walk_state->eh_seen && i->label <= e->walk_state->eh_marks)
                 e->walk_state->eh_seen[i->label] = 1;
@@ -1580,8 +1767,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             /* Match the final prologue even if alignment was discovered after
 			   setjmp (or inside an inline body). Bypass memory operand rewriting. */
             if (e->walk_state->frame_alignment > 16) {
-                common::vtext_string_append(
-                    b, "\tleaq\t-8(%rbp), %r12\n\tandq\t$");
+                int64_t saved = 8; /* (r12 itself) */
+                if (context->winframe)
+                    saved = context->wsave;
+                common::buffer_format_append(
+                    b, "\tleaq\t-%lld(%%rbp), %%r12\n\tandq\t$",
+                    static_cast<long long>(saved));
                 common::vtext_signed_append(
                     b, -static_cast<int64_t>(e->walk_state->frame_alignment));
                 common::vtext_string_append(b, ", %r12");
@@ -1596,7 +1787,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
             break;
         case X64OpFrameaddr:
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, "\tleaq\t%lld(%%rbp), ",
                 -static_cast<long long>(context->wsave));
             x64_register_name_append(b, i->registers[0], 8);
@@ -1832,6 +2023,19 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], 8);
             break;
+        case X64OpFequal:
+            if (sz == 4)
+                common::vtext_string_append(b, "\tcmpss\t");
+            else
+                common::vtext_string_append(b, "\tcmpsd\t");
+            if (i->condition)
+                common::vtext_string_append(b, "$4, ");
+            else
+                common::vtext_string_append(b, "$0, ");
+            x64_register_name_append(b, i->registers[2], 8);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[0], 8);
+            break;
         case X64OpFsqrt: {
             const char *selected_28 = nullptr;
             if (sz == 4) {
@@ -2007,28 +2211,32 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         codegen_fatal_report(
             e, e->current_location,
             "internal error: unbalanced VIR outgoing arguments");
-    x64_epilogue_restores_append(e, b, s, cfi);
+    const bool end_reached = x64_end_is_reached(e);
+    if (end_reached)
+        x64_epilogue_restores_append(e, b, s, cfi);
     codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
-    if (context->interrupt) {
+    if (!end_reached) {
+        /* (the jump was the end) */
+    } else if (context->interrupt) {
         if (!x64_target_has_no_simd(e))
             common::vtext_string_append(
                 b, "\t.byte 0x49, 0x0f, 0xae, 0x0c, 0x24 # fxrstor64 (%r12)\n");
         if (cfi && !x64_target_has_no_simd(e))
             for (int k = 0; k < 16; k++)
-                common::vtext_format_append(b, "\t.cfi_escape 0x08, %d\n",
-                                            17 + k);
+                common::buffer_format_append(b, "\t.cfi_escape 0x08, %d\n",
+                                             17 + k);
         common::vtext_string_append(b, "\tleaq\t-112(%rbp), %rsp\n");
         for (int k = 13; k >= 0; k--) {
             int r = x64_interrupt_saved_registers[static_cast<size_t>(k)];
-            common::vtext_format_append(b, "\tpopq\t%%%s\n",
-                                        x64_register_names_64[r]);
+            common::buffer_format_append(b, "\tpopq\t%%%s\n",
+                                         x64_register_names_64[r]);
             if (cfi)
-                common::vtext_format_append(b, "\t.cfi_same_value %%%s\n",
-                                            x64_register_names_64[r]);
+                common::buffer_format_append(b, "\t.cfi_same_value %%%s\n",
+                                             x64_register_names_64[r]);
         }
         common::vtext_string_append(b, "\tpopq\t%rbp\n");
         if (cfi)
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, "\t.cfi_def_cfa %%rsp, %d\n\t.cfi_same_value %%rbp\n",
                 context->interrupt == 2 ? 16 : 8);
         if (context->interrupt == 2)
@@ -2059,25 +2267,16 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_char_append(b, '\n');
         } else {
             /* Sibling jumps are call edges; interrupts retain their saved-frame return. */
-            const char *selected_39 = nullptr;
-            if ((e->unit->options->xcf & 2)) {
-                if ((e->unit->options->xcf & 8)) {
-                    selected_39 = "\tcs\n\tjmp\t__x86_return_thunk\n";
-                } else {
-                    selected_39 = "\tjmp\t__x86_return_thunk\n";
-                }
-            } else {
-                selected_39 = "\tretq\n";
-            }
-            common::vtext_string_append(b, selected_39);
+            x64_return_append(e, b);
+            common::vtext_char_append(b, '\n');
         }
     }
     if (e->walk_state->stack_pointer_needed)
-        common::vtext_format_append(
+        common::buffer_format_append(
             b, ".Lspfail%u:\n\tcallq\t__stack_chk_fail%s\n", s,
             e->unit->options->pic ? "@PLT" : "");
     if (seh && c->o->ms_eh && x64_eh_wanted(e))
-        common::vtext_format_append(
+        common::buffer_format_append(
             b,
             "\t.pushsection\t.rdata,\"dr\"\n\t.seh_handlerdata\n\t.long\t."
             "Lvcclsda%u@IMGREL\n\t.popsection\n",
@@ -2119,9 +2318,24 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             b,
             "\t.pushsection\t.rodata.cst8,\"aM\",@progbits,8\n\t.p2align\t3\n");
         for (uint32_t k = 0; k < context->float_pool_count; k++)
-            common::vtext_format_append(
+            common::buffer_format_append(
                 b, ".LCPI%u_%u:\n\t.quad\t0x%llx\n", s, k,
                 static_cast<unsigned long long>(context->float_pool[k]));
+        common::vtext_string_append(b, "\t.popsection\n");
+    }
+    /* the vector constants (VIR's vconst), merged by size as well */
+    for (uint32_t k = 0; k < context->vector_pool_count; k++) {
+        const X64LoweringContext::VectorConstant &constant =
+            context->vector_pool[k];
+        common::buffer_format_append(
+            b,
+            "\t.pushsection\t.rodata.cst%u,\"aM\",@progbits,%u\n"
+            "\t.p2align\t%d\n.LCPV%u_%u:\n",
+            constant.bytes, constant.bytes, std::countr_zero(constant.bytes), s,
+            k);
+        for (uint32_t w = 0; w < constant.bytes / 4; w++)
+            common::buffer_format_append(b, "\t.long\t0x%x\n",
+                                         constant.words[w]);
         common::vtext_string_append(b, "\t.popsection\n");
     }
     if (cfi && x64_eh_wanted(e)) {

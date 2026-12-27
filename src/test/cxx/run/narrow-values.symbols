@@ -1,0 +1,48 @@
+_Z3oddi global
+_Z4bothbb global
+_Z5checkIaEvPKc weak comdat
+_Z5checkIhEvPKc weak comdat
+_Z5checkIsEvPKc weak comdat
+_Z5checkItEvPKc weak comdat
+_Z5storeP6Packedii global
+_Z8expectedIaExixx weak comdat
+_Z8expectedIhExixx weak comdat
+_Z8expectedIsExixx weak comdat
+_Z8expectedItExixx weak comdat
+_ZL5wrong local
+_ZL7checked local
+_ZN10OperationsIaE10differenceEaa weak comdat
+_ZN10OperationsIaE3sumEaa weak comdat
+_ZN10OperationsIaE5mixedEaa weak comdat
+_ZN10OperationsIaE6largerEaa weak comdat
+_ZN10OperationsIaE6loopedEaa weak comdat
+_ZN10OperationsIaE7productEaa weak comdat
+_ZN10OperationsIaE8quotientEaa weak comdat
+_ZN10OperationsIhE10differenceEhh weak comdat
+_ZN10OperationsIhE3sumEhh weak comdat
+_ZN10OperationsIhE5mixedEhh weak comdat
+_ZN10OperationsIhE6largerEhh weak comdat
+_ZN10OperationsIhE6loopedEhh weak comdat
+_ZN10OperationsIhE7productEhh weak comdat
+_ZN10OperationsIhE8quotientEhh weak comdat
+_ZN10OperationsIsE10differenceEss weak comdat
+_ZN10OperationsIsE3sumEss weak comdat
+_ZN10OperationsIsE5mixedEss weak comdat
+_ZN10OperationsIsE6largerEss weak comdat
+_ZN10OperationsIsE6loopedEss weak comdat
+_ZN10OperationsIsE7productEss weak comdat
+_ZN10OperationsIsE8quotientEss weak comdat
+_ZN10OperationsItE10differenceEtt weak comdat
+_ZN10OperationsItE3sumEtt weak comdat
+_ZN10OperationsItE5mixedEtt weak comdat
+_ZN10OperationsItE6largerEtt weak comdat
+_ZN10OperationsItE6loopedEtt weak comdat
+_ZN10OperationsItE7productEtt weak comdat
+_ZN10OperationsItE8quotientEtt weak comdat
+_ZZ5checkIaEvPKcE6values weak comdat
+_ZZ5checkIhEvPKcE6values weak comdat
+_ZZ5checkIsEvPKcE6values weak comdat
+_ZZ5checkItEvPKcE6values weak comdat
+both_of global
+main global
+odd_of global

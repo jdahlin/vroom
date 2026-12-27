@@ -1,0 +1,63 @@
+sema2-module-interface-ill-formed.cpp:5:1: error: export declaration can only be used within a module interface [module.interface]
+    5 | export int before;                    /* [module.interface]/1 */
+      | ^
+sema2-module-interface-ill-formed.cpp:9:5: error: declaration of 'global' in module M follows declaration in the global module [basic.link]
+    6 | int global;
+      |     - previous declaration is here
+  ...
+    9 | int global;                           /* [basic.link]/10 */
+      |     ^
+sema2-module-interface-ill-formed.cpp:6:5: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:11:19: error: declaration of 's' with internal linkage cannot be exported [module.interface]
+   11 | export static int s;                  /* [module.interface]/3 */
+      |                   ^
+sema2-module-interface-ill-formed.cpp:14:15: error: cannot export redeclaration 'Kept' here since the previous declaration has module linkage [module.interface]
+   13 | struct Kept;
+      |        - previous declaration is here
+   14 | export struct Kept;                   /* /6 */
+      |               ^
+sema2-module-interface-ill-formed.cpp:13:8: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:15:17: error: using declaration referring to 'Kept' with module linkage cannot be exported [module.interface]
+   13 | struct Kept;
+      |        - target of using declaration
+   14 | export struct Kept;                   /* /6 */
+   15 | export using N::Kept;                 /* /5 */
+      |                 ^
+sema2-module-interface-ill-formed.cpp:13:8: note: target of using declaration
+sema2-module-interface-ill-formed.cpp:17:8: error: anonymous namespaces cannot be exported [module.interface]
+   17 | export namespace {                    /* /3 */
+      |        ^
+sema2-module-interface-ill-formed.cpp:21:1: error: export declaration appears within anonymous namespace [module.interface]
+   21 | export int z;                         /* /1 */
+      | ^
+sema2-module-interface-ill-formed.cpp:24:13: error: cannot export redeclaration 'E' here since the previous declaration has module linkage [module.interface]
+   23 | enum E : int { e };
+      |      - previous declaration is here
+   24 | export enum E : int;                  /* /6 */
+      |             ^
+sema2-module-interface-ill-formed.cpp:23:6: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:26:13: error: declaration of 'in_global' in module M follows declaration in the global module [basic.link]
+   25 | export extern "C++" void in_global();
+      |                          - previous declaration is here
+   26 | export void in_global();              /* [basic.link]/10 */
+      |             ^
+sema2-module-interface-ill-formed.cpp:25:26: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:28:15: error: cannot export 'm' as it is not at namespace scope [module.interface]
+   28 | export int K::m;                      /* /1: not at namespace scope */
+      |               ^
+sema2-module-interface-ill-formed.cpp:29:16: error: cannot export 'f' as it is not at namespace scope [module.interface]
+   29 | export void K::f() {}                 /* /1 */
+      |                ^
+sema2-module-interface-ill-formed.cpp:31:32: error: cannot export redeclaration 't' here since the previous declaration has module linkage [module.interface]
+   30 | template <class T> void t(T);
+      |                         - previous declaration is here
+   31 | export template <class T> void t(T);  /* /6 */
+      |                                ^
+sema2-module-interface-ill-formed.cpp:30:25: note: previous declaration is here
+sema2-module-interface-ill-formed.cpp:32:15: error: declaration of 'u' with internal linkage cannot be exported [module.interface]
+   32 | export static union { int u; };       /* /3 */
+      |               ^
+sema2-module-interface-ill-formed.cpp:34:1: error: export declaration cannot be used in a private module fragment [module.interface]
+   34 | export int priv;                      /* /1 */
+      | ^
+14 errors generated.

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.inst]/15, [except.spec]: a container of Pair<int, J> named inside J,
    its member noexcept-specifiers ask whether Pair's traits hold, which needs
    J's size: they wait until J is complete, and Pair keeps its members. */

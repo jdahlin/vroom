@@ -1,0 +1,3 @@
+target-feature-default.rs:4:8: error: the `target_feature` attribute cannot be applied to a safe method of a trait
+    4 |     fn method(&self) {}
+      |        ^

@@ -6,9 +6,10 @@
  * once), the image has no DT_TEXTREL and names libc.so.6 in DT_NEEDED.  On an arm64 target (a native arm64 host,
  * or VTEST_QEMU=1 on another CPU: the image runs under qemu-aarch64, not on arm64 hardware) the same files
  * run, and NAME.aarch64.expected[-MODE] replaces the expectation where the arm64 program prints something
- * else; NAME.aarch64.c files are arm64's alone (what vlink does for arm64 only: ifuncs).
+ * else; NAME.aarch64.c files are arm64's alone.  A NAME.cpp is linked with the system's libstdc++ too.
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include <array>
 #include <elf.h>
@@ -29,10 +30,10 @@ struct Mode {
     bool pie;
     std::array<const char *, 3> link;
     bool
-        static_link; /* -static against libc.a (arm64: ifuncs through IRELATIVE, TLS set up by libc) */
+        static_link; /* -static against libc.a (ifuncs through IRELATIVE, TLS set up by libc) */
 };
 
-const std::array<Mode, 6> modes = {{
+const std::array<Mode, 8> modes = {{
     {.name = "pie",
      .compile = {"-fPIE", ""},
      .pie = true,
@@ -53,6 +54,15 @@ const std::array<Mode, 6> modes = {{
      .compile = {"-fPIE", "-ffunction-sections"},
      .pie = true,
      .link = {"--export-dynamic", "--gc-sections", ""}},
+    {.name = "dynlist", /* --dynamic-list=exported.list: listed_* only */
+     .compile = {"-fPIE", ""},
+     .pie = true,
+     .link = {"", "", ""}},
+    {.name = "dynsym", /* the same names by --export-dynamic-symbol, globs */
+     .compile = {"-fPIE", ""},
+     .pie = true,
+     .link = {"--export-dynamic-symbol=listed_one", "--export-dynamic-symbol",
+              "listed_t*"}},
     {.name = "static",
      .compile = {"-fno-pic", ""},
      .pie = false,
@@ -60,15 +70,24 @@ const std::array<Mode, 6> modes = {{
      .static_link = true},
 }};
 
+/* the fixture: the host and the work directory the programs are linked in */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    CheckCases cases = {};
-    Array<char *> programs; /* the case's program name */
-    Array<int> mode_of;
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-vlink-dyn", c.root);
+    mkdir(c.work, 0777);
+    return nullptr;
+}
 
 /* the file offset of a virtual address, by the PT_LOAD headers; -1 outside */
 long file_offset(const char *image, size_t size, unsigned long address)
@@ -147,41 +166,88 @@ char *check_static(const char *image, size_t size)
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    const char *program = c->programs[index];
-    const Mode &m = modes[static_cast<size_t>(c->mode_of[index])];
+    const Context *c = &instance.get(workspace);
+    const char *program = instance.test;
+    const char *mode_name = instance.value("mode");
+    const Mode *chosen = nullptr;
+    for (const Mode &candidate : modes)
+        if (!strcmp(candidate.name, mode_name))
+            chosen = &candidate;
+    const Mode &m = *chosen;
     char *tag = text_format("%s-%s", program, m.name);
     char *obj = text_format("%s/%s.o", c->work, tag);
-    Array<char *> a;
-    a.add() = text_format("--target=%s", c->host.triple);
+    common::vector<char *> a;
+    a.push_back(text_format("--target=%s", c->host.triple));
     if (!strcmp(c->host.cpu, "aarch64")) {
         /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */
-        a.add() = text_dup("-isystem");
-        a.add() = text_format("%s/freestanding", c->host.headers);
-        a.add() = text_dup("-isystem");
-        a.add() = text_dup(c->host.arch_include);
-        a.add() = text_dup("-isystem");
-        a.add() = text_dup(c->host.system_include);
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_format("%s/freestanding", c->host.headers));
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_dup(c->host.arch_include));
+        a.push_back(text_dup("-isystem"));
+        a.push_back(text_dup(c->host.system_include));
     }
-    a.add() = text_dup("-O1");
-    a.add() = text_dup("-c");
+    a.push_back(text_dup("-O1"));
+    a.push_back(text_dup("-c"));
     for (const char *f : m.compile)
         if (*f)
-            a.add() = text_dup(f);
-    a.add() = text_format("%s/src/test/vlink-dyn/%s.c", c->root, program);
-    a.add() = text_dup("-o");
-    a.add() = obj;
+            a.push_back(text_dup(f));
+    char *source = text_format("%s/src/test/vlink-dyn/%s.c", c->root, program);
+    const bool is_cxx = !file_exists(source);
+    if (is_cxx)
+        source = text_format("%spp", source);
+    a.push_back(source);
+    a.push_back(text_dup("-o"));
+    a.push_back(obj);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("compile: %.300s", text_or_empty(err));
-    Array<char *> extra;
+    /* a shared object beside the program (NAME-lib.c, always -fPIC), which it loads by the image's directory, or
+       is linked against (a program named *imported*) */
+    common::vector<char *> inputs;
+    inputs.push_back(obj);
+    char *lib_source =
+        text_format("%s/src/test/vlink-dyn/%s-lib.c", c->root, program);
+    if (file_exists(lib_source)) {
+        char *lib_object = text_format("%s/%s-lib.o", c->work, tag);
+        common::vector<char *> b;
+        b.push_back(text_format("--target=%s", c->host.triple));
+        b.push_back(text_dup("-O1"));
+        b.push_back(text_dup("-fPIC"));
+        b.push_back(text_dup("-c"));
+        b.push_back(lib_source);
+        b.push_back(text_dup("-o"));
+        b.push_back(lib_object);
+        char *lib_err = nullptr;
+        if (compile_capture(c->root, b.data(), static_cast<int>(b.size()),
+                            &lib_err, nullptr))
+            return text_format("compile lib: %.300s", text_or_empty(lib_err));
+        char *lib = text_format("%s/%s-lib.so", c->work, tag);
+        if (char *why =
+                native_link_shared(c->host, c->work, lib, &lib_object, 1))
+            return why;
+        if (strstr(program, "imported"))
+            inputs.push_back(lib);
+    }
+    common::vector<char *> extra;
     for (const char *f : m.link)
         if (*f)
-            extra.add() = text_dup(f);
+            extra.push_back(text_dup(f));
+    if (std::ssize(inputs) > 1) {
+        extra.push_back(text_dup("-rpath"));
+        extra.push_back(c->work);
+    }
+    if (is_cxx)
+        extra.push_back(c->host.libstdcxx);
+    if (!strcmp(m.name, "dynlist"))
+        extra.push_back(text_format(
+            "--dynamic-list=%s/src/test/vlink-dyn/exported.list", c->root));
     NativeResult r = native_link_and_run(
-        c->host, c->work, tag, &obj, 1, extra.v, extra.n, m.pie, m.static_link);
+        c->host, c->work, tag, inputs.data(), static_cast<int>(inputs.size()),
+        extra.data(), static_cast<int>(extra.size()), m.pie, m.static_link);
     if (r.why)
         return r.why;
     if (r.exit_code)
@@ -221,42 +287,57 @@ int run_suite(const Host &h, const Options &o)
                         "(PIE runtime files)\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-vlink-dyn", h.source_root);
-    mkdir(context.work, 0777);
-    std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    std::array<const char *, 2> suffixes = {".c", ".cpp"};
+    common::vector<char *> files;
     files_below(text_format("%s/src/test/vlink-dyn", h.source_root),
-                suffixes.data(), 1, &files);
-    CheckCases &k = context.cases;
-    k.suite = "vlink-dyn";
-    for (int i = 0; i < files.n; i++) {
+                suffixes.data(), static_cast<int>(suffixes.size()), &files);
+    common::vector<const char *> mode_names;
+    for (const Mode &m : modes)
+        mode_names.push_back(m.name);
+    for (int i = 0; i < std::ssize(files); i++) {
         char *program = text_dup(files[i]);
-        program[strlen(program) - 2] = 0;
+        *strrchr(program, '.') = 0;
+        const bool is_cxx = strstr(files[i], ".cpp") != nullptr;
+        if (is_cxx && !h.libstdcxx) {
+            collector.drop(text_format("%s: needs libstdc++.so.6", program));
+            continue;
+        }
         /* NAME.aarch64.c: another target's program is not ours */
         if (strstr(program, ".aarch64") && strcmp(h.cpu, "aarch64"))
             continue;
-        for (size_t m = 0; m < modes.size(); m++) {
-            /* a static link is arm64's (vlink's x86-64 has no IRELATIVE); dlsym needs the loader */
-            if (modes[m].static_link &&
-                (strcmp(h.cpu, "aarch64") || !h.libc_a || !h.crtbegin_t ||
-                 !h.libgcc_eh || strstr(program, "canon") ||
-                 strstr(program, "rdynamic")))
-                continue;
-            k.names.add() = text_format("%s/%s", program, modes[m].name);
-            context.programs.add() = program;
-            context.mode_of.add() = static_cast<int>(m);
+        if (strstr(program, ".x86_64") && strcmp(h.cpu, "x86_64"))
+            continue;
+        /* NAME-lib.c: the shared object of NAME, built by its judge */
+        if (strstr(program, "-lib"))
+            continue;
+        Test &test = collector.test(program)
+                         .parametrize("mode", mode_names.data(),
+                                      static_cast<int>(mode_names.size()))
+                         .uses({workspace});
+        for (const Mode &m : modes) {
+            /* dlsym needs the loader */
+            if (m.static_link && strstr(program, "shared"))
+                test.exclude({{.axis = "mode", .value = m.name}},
+                             "a static image has no dlsym");
+            else if (m.static_link && (is_cxx || strstr(program, "imported")))
+                test.exclude({{.axis = "mode", .value = m.name}},
+                             "a static link of a shared object is an error");
+            else if (m.static_link &&
+                     (!h.libc_a || !h.crtbegin_t || !h.libgcc_eh ||
+                      strstr(program, "canon") || strstr(program, "rdynamic")))
+                test.exclude({{.axis = "mode", .value = m.name}},
+                             "no static glibc here, or not a static program");
         }
     }
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    return collector_run("vlink-dyn", collector, judge, nullptr, o, true);
 }
 
 Suite dyn_suite = {.name = "vlink-dyn",
+                   .covers = "src/ld",
                    .about = "vlink's dynamic executables run against glibc",
                    .run = run_suite};
 SuiteRegistration dyn_registration(&dyn_suite);

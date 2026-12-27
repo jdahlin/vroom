@@ -1,0 +1,4 @@
+sema2-compound-literal-namespace-scope.cpp:9:21: error: initializer element is not a compile-time constant [ext:gnu_compound_literals]
+    9 | int *z = (int[]){1, run(), 3};
+      |                     ^
+1 error generated.

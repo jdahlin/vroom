@@ -1,11 +1,1 @@
-_GLOBAL__sub_I_dcl.init.ref_constexpr_bound_to_call_result.cpp local
-_ZL5First local
-_ZL5Front local
-_ZL5Infos local
-_ZL6Second local
-_ZNK3ArrI4InfoLj2EE5firstEv weak comdat
-_ZNK3ArrI4InfoLj2EEixEj weak comdat
-__cxx_global_var_init local
-__cxx_global_var_init.1 local
-__cxx_global_var_init.2 local
 main global

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.pre.incr]/1, [expr.prim.req]: ++ of a pointer to void, to a function, to an array of unknown bound or to
    a class being defined is ill-formed, so a requirement of it is unsatisfied (libstdc++'s __cpp17_iterator, asked
    about basic_json* inside basic_json) */

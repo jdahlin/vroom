@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 // [dcl.init]/17.6.1: T(prvalue of T) and auto(prvalue) are that prvalue;
 // no move constructor is needed (this one is deleted).
 struct U {

@@ -1,0 +1,73 @@
+vtest-expect exit=0
+4 checked 4 live 0
+kept 13 live 0
+summed 0 live 0
+big 409 live 0
+value failed 0 live 0
+switched 2
+flags 0 0 0
+1 checked 1 live 0
+kept 3 live 0
+summed 4 live 0
+big 109 live 0
+value failed 1 live 0
+switched 5
+flags 1 1 0
+0 checked 0 live 0
+kept 5 live 0
+summed 13 live 0
+big 9 live 0
+value failed 2 live 0
+switched 5
+flags 0 0 0
+5 checked 5 live 0
+kept 17 live 0
+summed 39 live 0
+big 509 live 0
+value failed 3 live 0
+switched 1
+flags 1 1 0
+2 checked 2 live 0
+kept 9 live 0
+summed 122 live 0
+big 209 live 0
+value 8 live 0
+switched -3
+flags 10 0 1
+3 checked 3 live 0
+kept 1 live 0
+summed 368 live 0
+big 309 live 0
+value 10 live 0
+switched 9
+flags 11 1 1
+-8 checked -8 live 0
+kept -17 live 0
+summed 1107 live 0
+big failed 77 live 0
+value 12 live 0
+flags 10 0 1
+7 checked 7 live 0
+kept failed 8 live 0
+summed 3313 live 0
+big 709 live 0
+value 14 live 0
+flags 11 1 1
+checked failed 8 live 0
+kept failed 8 live 0
+summed 9946 live 0
+big failed 8 live 0
+value 16 live 0
+flags 10 0 1
+checked failed 9 live 0
+kept failed 9 live 0
+summed failed 8 live 0
+big failed 9 live 0
+value 18 live 0
+flags 11 1 1
+192 23 23 23 7 7 | 19
+64 192 23 23 7 7 | 43
+64 64 192 23 7 7 | 43
+64 64 64 192 7 7 | 43
+64 64 64 64 192 23 | 43
+64 64 64 64 64 192 | 43

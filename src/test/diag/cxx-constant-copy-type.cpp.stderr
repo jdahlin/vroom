@@ -1,0 +1,8 @@
+cxx-constant-copy-type.cpp:10:17: error: constexpr variable 'one' must be initialized by a constant expression [dcl.constexpr]
+    7 |         __builtin_memmove(held, from, n);
+      |         - cannot constant evaluate 'memmove' from object of type 'const char' to object of type 'unsigned char'
+  ...
+   10 | constexpr Bytes one("abcdefg", 8);
+      |                 ^
+cxx-constant-copy-type.cpp:7:9: note: cannot constant evaluate 'memmove' from object of type 'const char' to object of type 'unsigned char'
+1 error generated.

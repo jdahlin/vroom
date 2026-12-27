@@ -7,6 +7,7 @@
  * once it is described).  Raise a floor when vcc gets better.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -43,7 +44,7 @@ char *die_value(const char *die, const char *attribute_name,
 }
 
 /* the variables of f and the percent of f's bytes each is located for */
-void coverage(const char *object, Array<Located> *found)
+void coverage(const char *object, common::vector<Located> *found)
 {
     char *dump = command_output(
         text_format("%s --debug-info '%s'", dwarfdump_command, object));
@@ -94,7 +95,7 @@ void coverage(const char *object, Array<Located> *found)
             if (!any && (strstr(chunk, "DW_AT_location") ||
                          strstr(chunk, "DW_AT_const_value")))
                 covered = size;
-            Located &l = found->add();
+            Located &l = found->emplace_back();
             l.name = strndup(name + 1, static_cast<size_t>(close - name - 1));
             l.percent = static_cast<int>(100 * covered / size);
         }
@@ -103,7 +104,7 @@ void coverage(const char *object, Array<Located> *found)
 
 bool coverage_verify(const char *base, const char *wanted, char **detail)
 {
-    Array<Located> got;
+    common::vector<Located> got;
     coverage(text_format("%s.obj", base), &got);
     char *copy = text_dup(wanted);
     char *failures = text_dup("");
@@ -114,9 +115,9 @@ bool coverage_verify(const char *base, const char *wanted, char **detail)
         *equals = 0;
         const char *floor = equals + 1;
         int have = -1;
-        for (int i = 0; i < got.n; i++)
-            if (!strcmp(got.v[i].name, item))
-                have = got.v[i].percent;
+        for (int i = 0; i < std::ssize(got); i++)
+            if (!strcmp(got[i].name, item))
+                have = got[i].percent;
         if (!strcmp(floor, "missing")) {
             if (have >= 0)
                 failures =
@@ -146,6 +147,7 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
     char *directory = text_format("%s/src/test/debug-coverage", h.source_root);
     char **names = nullptr;
     int n = directory_names(directory, ".c", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         size_t length = 0;
@@ -164,24 +166,16 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
                     const char *target = "x86_64-linux-gnu";
                     if (!strcmp(arch, "aarch64"))
                         target = "aarch64-linux-gnu";
-                    Case &c = case_add(out, "debug-coverage",
-                                       text_format("%s %s", names[i], arch),
-                                       path, o, true);
-                    c.cwd = directory;
-                    for (char *q = c.id; *q; q++)
-                        if (*q == '.' || *q == ' ')
-                            *q = '_';
-                    Array<char *> argv;
-                    argv.add() = text_dup("v++");
-                    argv.add() = text_format("--target=%s", target);
-                    for (const char *a : {"-g", "-O2", "-w", "-c"})
-                        argv.add() = text_dup(a);
-                    argv.add() = text_dup(names[i]);
-                    argv.add() = text_dup("-o");
-                    argv.add() = text_dup("@OBJECT@");
-                    Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                    p.verify = coverage_verify;
-                    p.render_argument = text_dup(colon + 2);
+                    collector.test(text_format("%s %s", names[i], arch))
+                        .source(path)
+                        .directory(directory)
+                        .probe(
+                            {.argv = {"v++", text_format("--target=%s", target),
+                                      "-g", "-O2", "-w", "-c", names[i], "-o",
+                                      "@OBJECT@"},
+                             .expectation = "",
+                             .render_argument = text_dup(colon + 2),
+                             .verify = coverage_verify});
                 }
             }
             if (!end)
@@ -189,9 +183,11 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
             line = end + 1;
         }
     }
+    collector_cases("debug-coverage", collector, h, o, out);
 }
 
 Suite debug_coverage_suite = {.name = "debug-coverage",
+                              .covers = "src/test/debug-coverage",
                               .about =
                                   "how much of f each variable has a location "
                                   "for, -g -O2 (needs llvm-dwarfdump)",

@@ -1,0 +1,33 @@
+; FORMAT: diff
+-; PASSES: canon,vector-scalars
+-; CHANGES: no
+-; EQUIV: @f 0 4096 3 7 ; @f 0 64 18446744073709551615 7
+-; all four lanes of a vector of four
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
+  v4:i32 = trunc v2
+  v5:i32 = trunc v3
+-  v9:i32x4 = load.4 v1
+-  v16:i32x4 = vinsert v9, v4, 0
+-  v17:i32x4 = vinsert v16, v5, 1
+-  v18:i32x4 = vinsert v17, v4, 2
+-  v20:i32x4 = vinsert v18, v5, 3
+-  store.4 v1, v20
++  v6:i32x4 = load.4 v1
++  v7:i32x4 = vinsert v6, v4, 0
++  v8:i32x4 = vinsert v7, v5, 1
++  v9:i32x4 = vinsert v8, v4, 2
++  v10:i32x4 = vinsert v9, v5, 3
++  store.4 v1, v10
+  ret
+}

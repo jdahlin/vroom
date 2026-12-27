@@ -1,7 +1,7 @@
 /* [temp.explicit]/10: a member template is not part of its class's explicit
    instantiation, so its specializations are implicit ones: weak, and hidden
    by -fvisibility-inlines-hidden (libc++'s num_get<char>::__do_get_integral) */
-/* cxx-run-flags: -fvisibility=hidden -fvisibility-inlines-hidden */
+//% flags -fvisibility=hidden -fvisibility-inlines-hidden
 #define TV __attribute__((__type_visibility__("default")))
 #define EV __attribute__((__visibility__("default")))
 template <class C> struct TV G {

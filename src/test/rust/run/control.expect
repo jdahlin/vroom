@@ -1,0 +1,14 @@
+vtest-expect exit=0
+111 0
+(7, 5) (0, 0)
+negative zero small odd small even medium large 
+Some(3) None None
+Ok(1234) Err("not a digit") Err("empty")
+8 -1
+2 5
+35
+9 6 3 0 6
+[10, 20, 30]
+chain 4
+shadowed
+1 -2

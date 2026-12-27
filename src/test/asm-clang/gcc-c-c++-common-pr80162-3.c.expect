@@ -1,0 +1,6 @@
+gcc: reject
+vcc: reject
+verdict: other-lines
+error: register 'xmm7' unsuitable for global register variables on this target
+reference lines: 11 17
+our lines: 6 11 17

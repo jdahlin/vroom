@@ -1,0 +1,4 @@
+_Z5countIxEiv weak comdat
+_ZN5ArrayIxEC2Ev weak comdat
+_ZN7StorageC2Ei weak comdat
+main global

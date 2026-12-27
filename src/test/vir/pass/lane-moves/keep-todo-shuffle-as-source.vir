@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: no
+-; EQUIV: @f 1 2 3 4
+-; no instruction makes it of v4 and v5; one does of the first shuffle and v5, but a shuffle is looked through
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = param 2.0
+  v3:ptr = param 3.0
+  v4:i64x2 = load.8 v1
+  v5:i64x2 = load.8 v2
+  v6:i64x2 = vshuffle v4, v4, 2, 3, 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+  v7:i64 = vextract v5, 0
+-  v20:i64x2 = vinsert v6, v7, 1
+-  store.8 v0, v20
++  v8:i64x2 = vinsert v6, v7, 1
++  store.8 v0, v8
+  ret
+}

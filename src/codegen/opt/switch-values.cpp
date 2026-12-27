@@ -10,6 +10,7 @@
  * adapters in walk/switch-values.c and arm64.
  */
 #include <array>
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
@@ -17,7 +18,7 @@ namespace codegen
 {
 
 struct Svproof {
-    cc::Context *c;
+    cc::Unit *c;
     unsigned budget, n, first;
     EmSwitchCase cases[64];
     std::array<uint64_t, 64> value;
@@ -28,7 +29,7 @@ struct Svproof {
     cc::AstQualifiedType ty;
 };
 
-static bool sv_integer(cc::Context *c, cc::AstQualifiedType t)
+static bool sv_integer(cc::Unit *c, cc::AstQualifiedType t)
 {
     uint64_t z = codegen_type_size(c, t);
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
@@ -40,7 +41,7 @@ static bool sv_integer(cc::Context *c, cc::AstQualifiedType t)
 /* cc_eval is called only after this small pure integer expression proof. */
 static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
 {
-    cc::Context *c = p->c;
+    cc::Unit *c = p->c;
     if (!n || !p->budget--)
         return false;
     const cc::Node *x = N(n);
@@ -77,7 +78,7 @@ static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
 
 static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
 {
-    cc::Context *c = p->c;
+    cc::Unit *c = p->c;
     if (!n || !p->budget-- || depth > 4)
         return false;
     const cc::Node *x = N(n);
@@ -153,7 +154,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
     return true;
 }
 
-VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
+VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
                                  EmSwitchValuesRecipe *r)
 {
     if (n > 0x0fffffffu || N(n)->op != cc::AstNodeSwitch)
@@ -260,9 +261,8 @@ VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
     t->bytes = r->element_bytes;
     t->next = nullptr;
     for (unsigned i = 0; i < r->slots; i++)
-        for (unsigned b = 0; b < r->element_bytes; b++)
-            switch_value_bytes(t)[i * r->element_bytes + b] =
-                static_cast<unsigned char>(r->values[i] >> (8 * b));
+        common::bytes_store(switch_value_bytes(t) + i * r->element_bytes,
+                            r->values[i], static_cast<int>(r->element_bytes));
     EmSwitchValuesData **tail = &e->switch_values;
     while (*tail)
         tail = &(*tail)->next;
@@ -301,7 +301,7 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
             &e->out, CODEGEN_IS_WIN64(e->compile_context)
                          ? "\t.section\t.rdata,\"dr\"\n"
                          : "\t.section\t.rodata,\"a\",@progbits\n");
-        common::vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
+        common::buffer_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
             h = codegen_item_open(e, CodegenItemLabel);

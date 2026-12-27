@@ -1,0 +1,3 @@
+packed-references.rs:3:25: error: a trait cannot be derived for the packed `NotCopy`, whose field is not `Copy` [E0507]
+    3 | struct NotCopy { a: u8, s: Own }
+      |                         ^

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 // [over.match.ref]/1.1: a direct-initialization of a reference considers
 // explicit conversion functions too: int &i(r) binds to what
 // operator int &() returns.

@@ -6,6 +6,7 @@
  * unwinding probe, llvm-dwarfdump --verify.
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -48,13 +49,24 @@ const std::array<Variant, 9> variants = {{
      .omit = false},
 }};
 
+/* the fixture: where the probes are made (fixture.h) */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-x86-leaf-frame", c.root);
+    mkdir(c.work, 0777);
+    return nullptr;
+}
 
 bool framed(const char *text)
 {
@@ -66,18 +78,19 @@ bool framed(const char *text)
 char *assemble(const Context *c, const char *name, const char *const *flags,
                int flag_count, char **assembly)
 {
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
     for (int i = 0; i < flag_count; i++)
         if (*flags[i])
-            a.add() = text_dup(flags[i]);
-    a.add() = text_dup("-S");
-    a.add() = text_format("%s/src/test/x86-leaf-frame/leaf.c", c->root);
-    a.add() = text_dup("-o");
+            a.push_back(text_dup(flags[i]));
+    a.push_back(text_dup("-S"));
+    a.push_back(text_format("%s/src/test/x86-leaf-frame/leaf.c", c->root));
+    a.push_back(text_dup("-o"));
     char *out = text_format("%s/%s.s", c->work, name);
-    a.add() = out;
+    a.push_back(out);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%s: %.400s", name, text_or_empty(err));
     size_t n = 0;
     *assembly = file_text(out, &n);
@@ -128,14 +141,15 @@ char *check_variant(const Context *c, const Variant &v)
     }
     /* the program, run natively */
     char *obj = text_format("%s/%s.o", c->work, v.name);
-    Array<char *> a;
-    a.add() = text_dup("--target=x86_64-linux-gnu");
-    a.add() = text_dup("-c");
-    a.add() = text_format("%s/%s.s", c->work, v.name);
-    a.add() = text_dup("-o");
-    a.add() = obj;
+    common::vector<char *> a;
+    a.push_back(text_dup("--target=x86_64-linux-gnu"));
+    a.push_back(text_dup("-c"));
+    a.push_back(text_format("%s/%s.s", c->work, v.name));
+    a.push_back(text_dup("-o"));
+    a.push_back(obj);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("assemble: %.300s", text_or_empty(err));
     NativeResult r = native_link_and_run(c->host, c->work, v.name, &obj, 1,
                                          nullptr, 0, false);
@@ -203,12 +217,20 @@ char *check_extras(const Context *c, int which)
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    if (index < static_cast<int>(variants.size()))
-        return check_variant(c, variants[static_cast<size_t>(index)]);
-    return check_extras(c, index - static_cast<int>(variants.size()));
+    const Context *c = &instance.get(workspace);
+    if (!strcmp(instance.test, "variant")) {
+        for (const Variant &v : variants)
+            if (!strcmp(v.name, instance.value("name")))
+                return check_variant(c, v);
+        return text_dup("no such variant");
+    }
+    if (!strcmp(instance.test, "noopt"))
+        return check_extras(c, 0);
+    if (!strcmp(instance.test, "hardening"))
+        return check_extras(c, 1);
+    return check_extras(c, 2);
 }
 
 int run_suite(const Host &h, const Options &o)
@@ -217,26 +239,24 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "x86-leaf-frame: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-x86-leaf-frame", h.source_root);
-    mkdir(context.work, 0777);
-    CheckCases &k = context.cases;
-    k.suite = "x86-leaf-frame";
-    for (const Variant &v : variants)
-        k.names.add() = text_dup(v.name);
-    k.names.add() = text_dup("noopt");
-    k.names.add() = text_dup("hardening");
-    k.names.add() = text_dup("stack-protector");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    Test &variant = collector.test("variant");
+    variant.parametrize("name",
+                        {"O0", "O1", "O2", "O3", "no-cfi", "O0-explicit",
+                         "keep", "last-omit", "last-keep"});
+    variant.uses({workspace});
+    collector.test("noopt").uses({workspace});
+    collector.test("hardening").uses({workspace});
+    collector.test("stack-protector").uses({workspace});
+    return collector_run("x86-leaf-frame", collector, judge, nullptr, o, true);
 }
 
 Suite leaf_suite = {
     .name = "x86-leaf-frame",
+    .covers = "src/arch/x64 src/test/x86-leaf-frame",
     .about = "frame-free x86-64 leaves: policy, exclusions, CFI, runtime",
     .run = run_suite};
 SuiteRegistration leaf_registration(&leaf_suite);

@@ -103,24 +103,13 @@ static const char *pe_msvc_lookup(const char *name)
     const char *p = pe_msvc_exists(name);
     if (p || strchr(name, '/') || strchr(name, '\\'))
         return p;
-    for (uint32_t d = 0; d < pe_search_dir_count; d++)
-        if ((p = pe_msvc_exists(pe_path_join(pe_search_dirs[d], name))))
+    for (auto &pe_search_dir : pe_search_dirs)
+        if ((p = pe_msvc_exists(pe_path_join(pe_search_dir, name))))
             return p;
-    for (uint32_t d = 0; d < pe_msvc_lib_env_count; d++)
-        if ((p = pe_msvc_exists(pe_path_join(pe_msvc_lib_env[d], name))))
+    for (auto &d : pe_msvc_lib_env)
+        if ((p = pe_msvc_exists(pe_path_join(d, name))))
             return p;
     return nullptr;
-}
-
-/* append to a list kept by this file (short lists, each append reallocates) */
-static void pe_msvc_push(const char ***list, uint32_t *count, const char *x)
-{
-    const char **grown = static_cast<const char **>(
-        realloc(static_cast<void *>(*list), (*count + 1) * sizeof **list));
-    if (!grown)
-        common::out_of_memory();
-    grown[(*count)++] = x;
-    *list = grown;
 }
 
 /* the LIB environment variable's directories; without one, the installed toolchain's (the registry, as cl's
@@ -133,8 +122,7 @@ static void pe_msvc_env_read()
         size_t n = port::msvc_library_directories(found);
 
         for (size_t k = 0; k < n; k++)
-            pe_msvc_push(&pe_msvc_lib_env, &pe_msvc_lib_env_count,
-                         pe_strdup(found[k].data()));
+            pe_msvc_lib_env.push_back(pe_strdup(found[k].data()));
         return;
     }
     while (lib && *lib) {
@@ -143,8 +131,7 @@ static void pe_msvc_env_read()
         if (end)
             n = static_cast<size_t>(end - lib);
         if (n)
-            pe_msvc_push(&pe_msvc_lib_env, &pe_msvc_lib_env_count,
-                         pe_strndup(lib, n));
+            pe_msvc_lib_env.push_back(pe_strndup(lib, n));
         if (!end)
             break;
         lib = end + 1;
@@ -247,7 +234,7 @@ static bool pe_msvc_option(int, char **argv, int *i)
         cfg.gc = false; /* link.exe: /DEBUG implies /OPT:NOREF */
         cfg.msvc_gc_set = true;
     } else if ((v = pe_msvc_value(a, "libpath"))) {
-        pe_msvc_push(&pe_search_dirs, &pe_search_dir_count, v);
+        pe_search_dirs.push_back(v);
     } else if ((v = pe_msvc_value(a, "merge"))) {
         pe_merge_add(v);
     } else if ((v = pe_msvc_value(a, "defaultlib"))) {
@@ -294,7 +281,7 @@ static bool pe_msvc_option(int, char **argv, int *i)
     } else if ((v = pe_msvc_value(a, "export"))) {
         pe_export_parse(v, false);
     } else if ((v = pe_msvc_value(a, "include"))) {
-        pe_msvc_push(&cfg.includes, &cfg.nincludes, v);
+        cfg.includes.push_back(v);
     } else if ((v = pe_msvc_value(a, "alternatename"))) {
         const char *eq = strchr(v, '=');
         if (!eq || eq == v || !eq[1])

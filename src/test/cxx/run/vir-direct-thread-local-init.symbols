@@ -5,7 +5,7 @@ _ZN1NC2Ei weak comdat
 _ZTH5later global
 _ZTH6object global
 _ZTH6scalar global
-_ZTH6shared weak comdat
+_ZTH6shared weak
 _ZTW5later weak comdat hidden
 _ZTW6object weak comdat hidden
 _ZTW6scalar weak comdat hidden

@@ -1,0 +1,7 @@
+_Z5takenv global
+_Z6nestedv global
+_Z8variableIcE weak comdat
+_Z9only_charIcEiT_ weak comdat
+_ZGV8variableIcE weak
+__cxx_global_var_init local comdat
+main global

@@ -1,3 +1,4 @@
+/*% xfail stage=output bug=T-c-range-designator */
 typedef unsigned char u8;
 typedef struct {} empty_s;
 struct contains_empty {

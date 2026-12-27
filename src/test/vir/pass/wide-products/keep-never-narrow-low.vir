@@ -1,0 +1,31 @@
+; FORMAT: diff
+-; PASSES: canon,wide-products
+-; CHANGES: no
+-; EQUIV: @f 3 5 7 ; @f 18446744073709551615 18446744073709551615 2 ; @f 9223372036854775808 6 0 ; @f 0 1 1
+-; the product of the low 32 bits is another
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+-  v6:i32 = trunc v0
+-  v7:i32 = trunc v1
+-  v3:i32 = mul v6, v7
+-  v8:i64 = ext.4u v3
+-  v4:i64 = umulhi v0, v1
+-  v5:i64 = xor v8, v4
+-  ret v5
++  v3:i32 = trunc v0
++  v4:i32 = trunc v1
++  v5:i32 = mul v3, v4
++  v6:i64 = ext.4u v5
++  v7:i64 = umulhi v0, v1
++  v8:i64 = xor v6, v7
++  ret v8
+}

@@ -9,6 +9,7 @@
  * Needs llvm-dwarfdump and llvm-nm.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -38,11 +39,11 @@ const char *base_name(const char *path)
 }
 
 /* (file name, line) of every line-table row */
-void rows_read(const char *object, Array<Row> *found)
+void rows_read(const char *object, common::vector<Row> *found)
 {
     char *dump = command_output(
         text_format("%s --debug-line '%s'", dwarfdump_command, object));
-    Array<char *> names;
+    common::vector<char *> names;
     int index = -1;
     for (char *line = dump; dump && *line;) {
         char *end = strchr(line, '\n');
@@ -59,9 +60,9 @@ void rows_read(const char *object, Array<Row> *found)
             char *quote = strrchr(name, '"');
             if (quote)
                 *quote = 0;
-            while (names.n <= index)
-                names.add() = nullptr;
-            names.v[index] = text_dup(base_name(name));
+            while (std::ssize(names) <= index)
+                names.push_back(nullptr);
+            names[index] = text_dup(base_name(name));
         } else if (!strncmp(line, "0x", 2)) {
             unsigned long long address = 0;
             int row_line = 0;
@@ -69,10 +70,10 @@ void rows_read(const char *object, Array<Row> *found)
             int file = 0;
             if (sscanf(line, "0x%llx %d %d %d", &address, &row_line, &column,
                        &file) == 4) {
-                Row &r = found->add();
+                Row &r = found->emplace_back();
                 r.line = row_line;
-                if (file >= 0 && file < names.n)
-                    r.file = names.v[file];
+                if (file >= 0 && file < std::ssize(names))
+                    r.file = names[file];
             }
         }
         if (!end)
@@ -81,11 +82,10 @@ void rows_read(const char *object, Array<Row> *found)
     }
 }
 
-bool has_row(const Array<Row> &rows, const char *file, int line)
+bool has_row(const common::vector<Row> &rows, const char *file, int line)
 {
-    for (int i = 0; i < rows.n; i++)
-        if (rows.v[i].line == line && rows.v[i].file &&
-            !strcmp(rows.v[i].file, file))
+    for (int i = 0; i < std::ssize(rows); i++)
+        if (rows[i].line == line && rows[i].file && !strcmp(rows[i].file, file))
             return true;
     return false;
 }
@@ -116,7 +116,7 @@ char *undescribed(const char *object)
 {
     char *dump = command_output(
         text_format("%s --debug-info '%s'", dwarfdump_command, object));
-    Array<Subprogram> entries;
+    common::vector<Subprogram> entries;
     for (char *die = dump; die && *die;) {
         char *next = strstr(die, "\n0x");
         char *chunk = die;
@@ -129,14 +129,14 @@ char *undescribed(const char *object)
         unsigned long long offset = 0;
         if (sscanf(chunk, "0x%llx:", &offset) == 1 &&
             strstr(chunk, "DW_TAG_subprogram")) {
-            Subprogram &s = entries.add();
+            Subprogram &s = entries.emplace_back();
             s.offset = offset;
             s.text = chunk;
         }
     }
-    Array<char *> described;
-    for (int i = 0; i < entries.n; i++) {
-        const char *entry = entries.v[i].text;
+    common::vector<char *> described;
+    for (int i = 0; i < std::ssize(entries); i++) {
+        const char *entry = entries[i].text;
         if (!strstr(entry, "DW_AT_low_pc"))
             continue; /* (a member's declaration in its class) */
         const char *specification = strstr(entry, "DW_AT_specification");
@@ -145,17 +145,17 @@ char *undescribed(const char *object)
             unsigned long long target = 0;
             if (open)
                 target = strtoull(open + 1, nullptr, 16);
-            for (int k = 0; k < entries.n; k++)
-                if (entries.v[k].offset == target)
-                    entry = entries.v[k].text;
+            for (int k = 0; k < std::ssize(entries); k++)
+                if (entries[k].offset == target)
+                    entry = entries[k].text;
         }
         char *name = quoted_attribute(entry, "linkage_name");
         if (!name)
             name = quoted_attribute(entry, "name");
         if (name)
-            described.add() = name;
+            described.push_back(name);
     }
-    Array<char *> defined;
+    common::vector<char *> defined;
     char *nm = command_output(
         text_format("%s --defined-only '%s'", nm_command, object));
     for (char *line = nm; nm && *line;) {
@@ -169,33 +169,34 @@ char *undescribed(const char *object)
             if (*word)
                 field[static_cast<size_t>(count++)] = word;
         if (count == 3 && strchr("tTW", field[1][0]) && field[2][0] != '.')
-            defined.add() = field[2];
+            defined.push_back(field[2]);
         if (!end)
             break;
         line = end + 1;
     }
     char *odd = text_dup("");
-    for (int i = 0; i < defined.n; i++) {
+    for (int i = 0; i < std::ssize(defined); i++) {
         bool found = false;
-        for (int k = 0; k < described.n; k++)
-            if (!strcmp(defined.v[i], described.v[k]))
+        for (int k = 0; k < std::ssize(described); k++)
+            if (!strcmp(defined[i], described[k]))
                 found = true;
         if (!found)
-            odd = text_format("%s%s ", odd, defined.v[i]);
+            odd = text_format("%s%s ", odd, defined[i]);
     }
-    for (int i = 0; i < described.n; i++) {
+    for (int i = 0; i < std::ssize(described); i++) {
         bool found = false;
-        for (int k = 0; k < defined.n; k++)
-            if (!strcmp(defined.v[k], described.v[i]))
+        for (int k = 0; k < std::ssize(defined); k++)
+            if (!strcmp(defined[k], described[i]))
                 found = true;
         if (!found)
-            odd = text_format("%s%s ", odd, described.v[i]);
+            odd = text_format("%s%s ", odd, described[i]);
     }
     return odd;
 }
 
 /* argument: the source's path; the marked lines are read from it and the headers beside it that it includes */
-void marked_lines(const char *source, const char *mark, Array<Row> *found)
+void marked_lines(const char *source, const char *mark,
+                  common::vector<Row> *found)
 {
     size_t length = 0;
     char *text = file_text(source, &length);
@@ -203,17 +204,17 @@ void marked_lines(const char *source, const char *mark, Array<Row> *found)
         return;
     char *directory = text_dup(source);
     *strrchr(directory, '/') = 0;
-    Array<char *> paths;
-    paths.add() = text_dup(source);
+    common::vector<char *> paths;
+    paths.push_back(text_dup(source));
     char **headers = nullptr;
     int count = directory_names(directory, ".h", &headers);
     for (int i = 0; i < count; i++)
         if (strstr(text, text_format("\"%s\"", headers[i])))
-            paths.add() = text_format("%s/%s", directory, headers[i]);
+            paths.push_back(text_format("%s/%s", directory, headers[i]));
     char *ending = text_format("// %s", mark);
     size_t ending_length = strlen(ending);
-    for (int i = 0; i < paths.n; i++) {
-        char *file = file_text(paths.v[i], &length);
+    for (int i = 0; i < std::ssize(paths); i++) {
+        char *file = file_text(paths[i], &length);
         int number = 0;
         for (char *line = file; file && *line;) {
             number++;
@@ -226,8 +227,8 @@ void marked_lines(const char *source, const char *mark, Array<Row> *found)
                 n--;
             if (n >= ending_length &&
                 !strncmp(line + n - ending_length, ending, ending_length)) {
-                Row &r = found->add();
-                r.file = text_dup(base_name(paths.v[i]));
+                Row &r = found->emplace_back();
+                r.file = text_dup(base_name(paths[i]));
                 r.line = number;
             }
             if (!end)
@@ -241,26 +242,26 @@ bool debug_lines_verify(const char *base, const char *source, char **detail)
 {
     const char *at_o0 = text_format("%s.obj", base);
     const char *at_o2 = text_format("%s.alt.obj", base);
-    Array<Row> wanted;
-    Array<Row> unwanted;
+    common::vector<Row> wanted;
+    common::vector<Row> unwanted;
     marked_lines(source, "row", &wanted);
     marked_lines(source, "norow", &unwanted);
-    Array<Row> rows2;
-    Array<Row> rows0;
+    common::vector<Row> rows2;
+    common::vector<Row> rows0;
     rows_read(at_o2, &rows2);
     rows_read(at_o0, &rows0);
-    for (int i = 0; i < unwanted.n; i++) {
-        if (has_row(rows2, unwanted.v[i].file, unwanted.v[i].line) ||
-            has_row(rows0, unwanted.v[i].file, unwanted.v[i].line)) {
+    for (int i = 0; i < std::ssize(unwanted); i++) {
+        if (has_row(rows2, unwanted[i].file, unwanted[i].line) ||
+            has_row(rows0, unwanted[i].file, unwanted[i].line)) {
             *detail = text_format("a row for %s:%d (marked norow)",
-                                  unwanted.v[i].file, unwanted.v[i].line);
+                                  unwanted[i].file, unwanted[i].line);
             return false;
         }
     }
-    for (int i = 0; i < wanted.n; i++) {
-        if (!has_row(rows0, wanted.v[i].file, wanted.v[i].line)) {
-            *detail = text_format("no row for %s:%d at -O0", wanted.v[i].file,
-                                  wanted.v[i].line);
+    for (int i = 0; i < std::ssize(wanted); i++) {
+        if (!has_row(rows0, wanted[i].file, wanted[i].line)) {
+            *detail = text_format("no row for %s:%d at -O0", wanted[i].file,
+                                  wanted[i].line);
             return false;
         }
     }
@@ -288,46 +289,48 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
     char *directory = text_format("%s/src/test/cxx/debug-lines", h.source_root);
     char **names = nullptr;
     int n = directory_names(directory, ".cpp", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         for (int direct = 0; direct < 2; direct++) {
-            Case &c =
-                case_add(out, "cxx-debug-lines",
-                         text_format("%s%s", names[i],
-                                     choose_text(direct != 0, " direct", "")),
-                         path, o, true);
-            c.cwd = directory;
-            for (char *q = c.id; *q; q++)
-                if (*q == '.' || *q == ' ')
-                    *q = '_';
+            Test &test =
+                collector
+                    .test(text_format("%s%s", names[i],
+                                      choose_text(direct != 0, " direct", "")))
+                    .source(path)
+                    .directory(directory);
             for (int level = 0; level < 2; level++) {
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
+                if (level)
+                    test.probe({.argv = {},
+                                .expectation = "",
+                                .render_argument = path,
+                                .verify = debug_lines_verify});
+                else
+                    test.probe({.argv = {}, .expectation = ""});
+                test.probe_argument("v++");
                 if (direct)
-                    argv.add() = text_dup("-fvir-cxx=only");
-                argv.add() = text_dup("-g");
-                argv.add() = text_dup(choose_text(level != 0, "-O0", "-O2"));
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup(names[i]);
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup(
+                    test.probe_argument("-fvir-cxx=only");
+                test.probe_argument("-g");
+                test.probe_argument(choose_text(level != 0, "-O0", "-O2"));
+                test.probe_argument("-c");
+                test.probe_argument(names[i]);
+                test.probe_argument("-o");
+                test.probe_argument(
                     choose_text(level != 0, "@OBJECT@", "@ALT_OBJECT@"));
-                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                if (level) {
-                    p.verify = debug_lines_verify;
-                    p.render_argument = path;
-                }
             }
         }
     }
+    collector_cases("cxx-debug-lines", collector, h, o, out);
 }
 
 Suite cxx_debug_lines_suite = {
     .name = "cxx-debug-lines",
+    .covers = "src/frontend/cplusplus src/test/cxx/debug-lines",
     .about = "C++ -g line tables: marked lines have rows, functions are "
              "described (needs llvm-dwarfdump)",
     .collect = collect_cxx_debug_lines,
-    .snapshot = true};
+    .snapshot = true,
+    .darwin_gap = "T-darwin-vtest: line rows of the Mach-O object"};
 SuiteRegistration cxx_debug_lines_registration(&cxx_debug_lines_suite);
 
 } // namespace

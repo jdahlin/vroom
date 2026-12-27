@@ -1,4 +1,6 @@
-/* cxx-run-flags: -frtti */
+//% flags -frtti
+/* cxx-run-requires: os!=windows */
+/* (the Itanium ABI's functions and names) */
 /* [abi:rtti], [impl.clang]: the translation unit that defines the key
    function of __cxxabiv1::__fundamental_type_info emits the std::type_info
    objects of the fundamental types and of pointers and pointers to const to

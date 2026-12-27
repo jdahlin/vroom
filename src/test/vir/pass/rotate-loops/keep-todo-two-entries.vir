@@ -1,0 +1,48 @@
+; FORMAT: diff
+-; PASSES: canon,rotate-loops
+-; CHANGES: no
+-; EQUIV: @f 0 0 0 ; @f 0 0 1 ; @f 0 0 5
+-; two blocks enter the loop: there is no one block in front of it
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+-  brif v3, b4, b5
+-  b4:
+-  br b1(0)
+-  b5:
+-  br b1(1)
+-  b1(v4:i32):
++  brif v3, b1, b2
++b1:
++  br b3(0)
++b2:
++  br b3(1)
++b3(v4:i32):
+  v5:i32 = icmp.slt v4, v3
+-  brif v5, b2, b3
+-  b2:
+-  v40:ptr = ptradd v0, 64:i64
+-  v10:i32 = load.4u v0
+-  store.4 v40, v10
+-  v30:i32 = add v4, 1
+-  br b1(v30)
+-  b3:
++  brif v5, b4, b5
++b4:
++  v6:ptr = ptradd v0, 64
++  v7:i32 = load.4u v0
++  store.4 v6, v7
++  v8:i32 = add v4, 1
++  br b3(v8)
++b5:
+  ret
+}

@@ -1,0 +1,4 @@
+sema2-attributes-not-yet.cpp:8:16: error: vcc does not analyse an attribute whose argument is not one string-literal yet [ext:gnu_attributes]
+    8 | __attribute__((abi_tag("x", "y"))) int f();       /* [ext:gnu_attributes] */
+      |                ^
+1 error generated.

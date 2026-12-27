@@ -1,0 +1,8 @@
+_ZN1BIP3TagE5emptyEv weak comdat
+_ZN1BIcE5emptyEv weak comdat
+_ZN1BIiE10designatedEv weak comdat
+_ZN1BIiE4manyEv weak comdat
+_ZN1BIiE5emptyEv weak comdat
+_ZN1BIiE5givenEv weak comdat
+_ZN1BIsE4madeEv weak comdat
+main global

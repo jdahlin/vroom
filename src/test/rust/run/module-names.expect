@@ -1,0 +1,7 @@
+vtest-expect exit=0
+5 2
+6 3 8
+48 9
+7 8
+Shown { a: 1 } 1 true
+9

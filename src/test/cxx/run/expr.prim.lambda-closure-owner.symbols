@@ -1,0 +1,16 @@
+_Z11named_twiceIiEiv weak comdat
+_Z5rightIJiiiEEiDpT_ weak comdat
+_Z7counterIiE weak comdat
+_ZN5HoldsILi3EE4lateE weak comdat
+_ZN5HoldsILi3EE4nextE weak comdat
+_ZN5HoldsILi3EE4nextMUlvE_clEv weak comdat
+_ZN5HoldsILi3EE7throughEv weak comdat
+_ZN5HoldsILi3EEC2Ev weak comdat
+_ZN7counterIiEMUlvE_clEv weak comdat
+_ZNK5HoldsILi3EEUlvE0_clEv weak comdat
+_ZZ11named_twiceIiEivENKUlvE0_clEv weak comdat
+_ZZ11named_twiceIiEivENKUlvE_clEv weak comdat
+_ZZ5rightIJiiiEEiDpT_ENKUlvE0_clEv weak comdat
+_ZZ5rightIJiiiEEiDpT_ENKUlvE1_clEv weak comdat
+_ZZ5rightIJiiiEEiDpT_ENKUlvE_clEv weak comdat
+main global

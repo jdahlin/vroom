@@ -1,6 +1,6 @@
 /* [over.ics.rank]/3.3: conversions by different functions do not rank, the
    call is ambiguous: false in a requires-expression, not a refusal */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 struct View { int n; };
 struct Sum { int n; Sum(View v) : n(v.n + 10) {} };
 struct Other { int n; Other(View v) : n(v.n + 20) {} };

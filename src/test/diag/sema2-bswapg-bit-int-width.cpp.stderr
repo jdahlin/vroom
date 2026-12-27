@@ -1,0 +1,14 @@
+sema2-bswapg-bit-int-width.cpp:17:11: error: _BitInt type 'unsigned _BitInt(24)' (24 bits) must be a multiple of 16 bits for byte swapping [ext:clang_bit_int]
+   17 |     (void)__builtin_bswapg(value);
+      |           ^
+sema2-bswapg-bit-int-width.cpp:22:11: error: _BitInt type 'unsigned _BitInt(72)' (72 bits) must be a multiple of 16 bits for byte swapping [ext:clang_bit_int]
+   22 |     (void)__builtin_bswapg(value);
+      |           ^
+sema2-bswapg-bit-int-width.cpp:27:12: error: _BitInt type 'unsigned _BitInt(72)' (72 bits) must be a multiple of 16 bits for byte swapping [ext:clang_bit_int]
+   27 |     return __builtin_bswapg(value);
+      |            ^
+   28 | }
+   29 | template Odd dependent<Odd>(Odd);
+      |              - in instantiation of function template specialization 'dependent' requested here
+sema2-bswapg-bit-int-width.cpp:29:14: note: in instantiation of function template specialization 'dependent' requested here
+3 errors generated.

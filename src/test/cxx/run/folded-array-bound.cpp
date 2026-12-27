@@ -2,7 +2,7 @@
    nothing, at namespace scope: clang folds it (a null pointer converted to
    an integer is 0), with a warning, instead of making the array
    variable. */
-/* cxx-run-flags: -Wno-gnu-folding-constant */
+//% flags -Wno-gnu-folding-constant
 #include <stdio.h>
 
 int array[(long)(char *)0 + 2];

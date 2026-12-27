@@ -1,0 +1,30 @@
+endless-dereferences.rs:24:5: error: reached the recursion limit while auto-dereferencing [E0055]
+   24 |     s.missing();
+      |     ^
+endless-dereferences.rs:24:7: error: no method named `missing` found for type `Same` [E0599]
+   24 |     s.missing();
+      |       ^
+endless-dereferences.rs:25:5: error: reached the recursion limit while auto-dereferencing [E0055]
+   25 |     s.missing;
+      |     ^
+endless-dereferences.rs:25:7: error: no field `missing` on type `Same` [E0609]
+   25 |     s.missing;
+      |       ^
+endless-dereferences.rs:26:5: error: reached the recursion limit while auto-dereferencing [E0055]
+   26 |     s[1];
+      |     ^
+endless-dereferences.rs:26:5: error: cannot index into a value of type `Same` [E0608]
+   26 |     s[1];
+      |     ^
+endless-dereferences.rs:27:19: error: reached the recursion limit while auto-dereferencing [E0055]
+   27 |     let _: &i32 = &s;
+      |                   ^
+endless-dereferences.rs:27:19: error: mismatched types: expected `&i32`, found `&Same` [E0308]
+   27 |     let _: &i32 = &s;
+      |                   ^
+endless-dereferences.rs:29:5: error: reached the recursion limit while auto-dereferencing [E0055]
+   29 |     g.missing();
+      |     ^
+endless-dereferences.rs:29:7: error: no method named `missing` found for type `Growing<u8>` [E0599]
+   29 |     g.missing();
+      |       ^

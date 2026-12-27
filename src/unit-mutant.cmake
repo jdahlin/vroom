@@ -1,4 +1,4 @@
-# ctest -P script of a mutation test: the program must fail an assertion (exit status not 0, `Assertion` on its
+# cmake -P script of a mutation test: the program must fail an assertion (exit status not 0, `Assertion` on its
 # standard error), which shows that the contract notices the change (unit-tests.cmake)
 execute_process(COMMAND ${PROGRAM} RESULT_VARIABLE status ERROR_VARIABLE diagnostics OUTPUT_QUIET)
 if(status EQUAL 0)

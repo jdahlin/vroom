@@ -1,0 +1,45 @@
+vtest-expect exit=1
+{"a":{"n":false},"b":[1,-2,true,null,"x\\y"]}
+Obj({"a": Obj({"n": Bool(false)}), "b": Arr([Num(1), Num(-2), Bool(true), Null, Str("x\\y")])})
+bad byte 63
+expected ':' at 5
+no end quote
+empty
+unclosed
+number too large to fit in target type
+12586269025
+[F(-1.0), F(2.5), F(9.0)] Some(F(9.0)) 9.0
+[F(9.0), F(2.5), F(-1.0)]
+["a", "bb", "ccc"] Ok(1)
+[2, 4] 21 Some('X') None
+[6, 24, 120, 720]
+[1, 2] ['a', 'b'] [3, 1, 2, 3]
+Some(0.5) "cba" Some(122)
+true false Some(1)
+Less true
+true
+[1, 2] 2
+Ok([1, 2])
+[9, 9, 9] [0, 1, 2] 3 8
+[5, 2, 1] 5
+   5 1.2346    2.718 +7 0xff (
+    1,
+    "a",
+)
+{} 'q' '\'' 4
+"tab\t\u{7f}é" true |c    |  é  |  1.5
+1.2e-4 1000000000000000.0 0.33333334 true
+/usr/lib/x.tar.gz Some("x.tar") Some("gz") Some("/usr/lib") Ok("lib/x.tar.gz")
+["a", "..", "b", "c"] "/usr/lib/x.tar.zip"
+["a.txt", "in"] 12 Err(NotFound)
+true
+false
+Some(3) "out y\n" "err\n"
+true
+Some(2)
+2
+7
+true "\\u{df}\\u{2192}"
+3 31 48
+(-2147483643, true) [4, 3, 2, 1]
+None -5

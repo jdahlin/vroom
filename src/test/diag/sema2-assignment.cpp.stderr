@@ -1,0 +1,75 @@
+sema2-assignment.cpp:27:21: error: cannot assign to variable 'c' with const-qualified type 'const int' [expr.ass]
+   27 | void to_const() { c = 3; }
+      |                     ^
+sema2-assignment.cpp:5:11: note: variable 'c' declared const here
+    5 | const int c = 1;
+      |           ^
+sema2-assignment.cpp:28:43: error: cannot assign to variable 'r' with const-qualified type 'const int &' [expr.ass]
+   28 | void to_const_reference(const int &r) { r = 4; }
+      |                                    -      ^
+      |                                    |
+      |                                    variable 'r' declared const here
+sema2-assignment.cpp:28:36: note: variable 'r' declared const here
+sema2-assignment.cpp:29:28: error: expression is not assignable [expr.ass]
+   29 | void to_prvalue(int x) { 3 = x; }
+      |                            ^
+sema2-assignment.cpp:30:23: error: array type 'int[3]' is not assignable [expr.ass]
+   30 | void to_array() { arr = arr; }
+      |                       ^
+sema2-assignment.cpp:31:29: error: invalid operands to binary expression ('int *' and 'int') [expr.compound]
+   31 | void pointer_compound() { p *= 2; }
+      |                             ^
+sema2-assignment.cpp:32:33: error: incompatible integer to pointer conversion assigning to 'int *' from 'int' [expr.ass]
+   32 | void integer_to_pointer() { p = 1; }
+      |                                 ^
+sema2-assignment.cpp:33:38: error: incompatible pointer to integer conversion assigning to 'int' from 'int *'; dereference with * [expr.ass]
+   33 | void pointer_to_integer(int x) { x = p; }
+      |                                      ^
+sema2-assignment.cpp:34:31: error: incompatible pointer to integer conversion assigning to 'char' from 'int *' [expr.ass]
+   34 | void pointer_to_char() { ch = p; }
+      |                               ^
+sema2-assignment.cpp:35:32: error: assigning to 'double' from incompatible type 'int *' [expr.ass]
+   35 | void pointer_to_double() { d = p; }
+      |                                ^
+sema2-assignment.cpp:36:28: error: incompatible pointer types assigning to 'int *' from 'double *' [expr.ass]
+   36 | void pointer_types() { p = q; }
+      |                            ^
+sema2-assignment.cpp:37:28: error: incompatible pointer types assigning to 'int *' from 'double *' [expr.ass]
+   37 | void address_types() { p = &d; }
+      |                            ^
+sema2-assignment.cpp:38:34: error: assigning to 'int *' from 'const int *' discards qualifiers [expr.ass]
+   38 | void discards_qualifiers() { p = cp; }
+      |                                  ^
+sema2-assignment.cpp:39:32: error: assigning to 'int *' from incompatible type 'void *' [expr.ass]
+   39 | void from_void_pointer() { p = v; }
+      |                                ^
+sema2-assignment.cpp:40:34: error: invalid operands to binary expression ('int' and 'double') [expr.compound]
+   40 | void remainder_double(int x) { x %= 2.0; }
+      |                                  ^
+sema2-assignment.cpp:41:30: error: invalid operands to binary expression ('int' and 'double') [expr.compound]
+   41 | void shift_double(int x) { x <<= d; }
+      |                              ^
+sema2-assignment.cpp:42:25: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+   42 | void narrowing() { ch = 300; }
+      |                         ^
+sema2-assignment.cpp:43:23: warning: implicit conversion from 'double' to 'char' changes value from 1.5 to 1 [-Wliteral-conversion]
+   43 | void literal() { ch = 1.5; }
+      |                       ^
+sema2-assignment.cpp:46:11: warning: division by zero is undefined [-Wdivision-by-zero]
+   46 |     x = 1 / 0;
+      |           ^
+sema2-assignment.cpp:47:12: warning: shift count >= width of type [-Wshift-count-overflow]
+   47 |     x += 1 << 40;
+      |            ^
+sema2-assignment.cpp:49:15: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
+   49 | constexpr int k = (ch = 1);
+      |               ^       - a constant expression cannot modify an object that is visible outside that expression
+sema2-assignment.cpp:49:23: note: a constant expression cannot modify an object that is visible outside that expression
+sema2-assignment.cpp:50:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   50 | static_assert((ch += 2) == 3);
+      |               ^   - a constant expression cannot modify an object that is visible outside that expression
+sema2-assignment.cpp:50:19: note: a constant expression cannot modify an object that is visible outside that expression
+sema2-assignment.cpp:58:9: warning: use of result of assignment to object of volatile-qualified type 'volatile int' is deprecated [-Wdeprecated-volatile]
+   58 |     x = vol = 3;
+      |         ^
+5 warnings and 17 errors generated.

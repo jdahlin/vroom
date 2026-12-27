@@ -67,7 +67,7 @@ VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
                            "value of %lld is too large for field of %d byte%s",
                            static_cast<long long>(v), n, n > 1 ? "s" : "");
     }
-    obj::put(x->p, static_cast<uint64_t>(v), n);
+    common::bytes_store(x->p, static_cast<uint64_t>(v), n);
 }
 
 /* GOT and TLS relocations name their symbol (MC); TLS ones make it STT_TLS */
@@ -156,9 +156,16 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
         obj::elf_reloc(o, w, x, p, type, a, x->v.add, c);
         return;
     }
+    if (!a && obj::x64_pcrel(type)) {
+        /* a distance to an address of its own: known when the code is
+           placed.  A relocation without a symbol, as MC's */
+        if (type == RX8664Plt32)
+            type = x->type = RX8664Pc32;
+        obj::elf_reloc(o, w, x, p, type, nullptr, 0, c);
+        return;
+    }
     if (!a) {
-        obj::x64_patch(o, x,
-                       obj::x64_pcrel(type) ? c - static_cast<int64_t>(p) : c);
+        obj::x64_patch(o, x, c);
         return;
     }
     if (obj::x64_pcrel(type) && !x->pad && type != RX8664Gotpcrel &&

@@ -1,0 +1,49 @@
+sema2-using-declaration.cpp:5:10: error: no member named 'nope' in namespace 'N' [namespace.udecl]
+    5 | using N::nope;
+      |          ^
+sema2-using-declaration.cpp:6:9: error: no member named 'nope2' in the global namespace [namespace.udecl]
+    6 | using ::nope2;
+      |         ^
+sema2-using-declaration.cpp:7:10: error: using declaration cannot refer to a namespace [namespace.udecl]
+    7 | using N::I;
+      |       -  ^
+      |       |
+      |       did you mean 'using namespace'?
+sema2-using-declaration.cpp:7:7: note: did you mean 'using namespace'?
+sema2-using-declaration.cpp:8:10: error: using declaration cannot refer to class member [namespace.udecl]
+    8 | using C::m;
+      |          ^
+sema2-using-declaration.cpp:10:10: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+    9 | int v;
+      |     - conflicting declaration
+   10 | using N::v;
+      |          ^
+sema2-using-declaration.cpp:3:44: note: target of using declaration
+    3 | namespace N { int f(int); struct S {}; int v; namespace I {} enum E { e1 }; }
+      |                                            ^
+sema2-using-declaration.cpp:9:5: note: conflicting declaration
+sema2-using-declaration.cpp:11:19: error: 'typename' keyword used on a non-type [namespace.udecl]
+   11 | using typename N::v;
+      |                   ^
+sema2-using-declaration.cpp:3:44: note: target of using declaration
+    3 | namespace N { int f(int); struct S {}; int v; namespace I {} enum E { e1 }; }
+      |                                            ^
+sema2-using-declaration.cpp:14:10: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+   12 | namespace M { int g(int); }
+      |                   - target of using declaration
+   13 | int g(int);
+      |     - conflicting declaration
+   14 | using M::g;
+      |          ^
+sema2-using-declaration.cpp:12:19: note: target of using declaration
+sema2-using-declaration.cpp:13:5: note: conflicting declaration
+sema2-using-declaration.cpp:16:32: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   15 | namespace P { void h(int); }
+      |                    - target of using declaration
+   16 | namespace Q { using P::h; void h(int); }
+      |                        -       ^
+      |                        |
+      |                        using declaration
+sema2-using-declaration.cpp:15:20: note: target of using declaration
+sema2-using-declaration.cpp:16:24: note: using declaration
+8 errors generated.

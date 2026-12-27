@@ -1,0 +1,9 @@
+_Z5mixedi global
+_Z6directPKfby global
+_Z7sixteeni global
+_Z7throughPKfby global
+_ZN8OptionalI5MixedEC2EOS0_ weak comdat
+_ZN8OptionalI5MixedEC2Ev weak comdat
+_ZN8OptionalI7ContourEC2EOS0_ weak comdat
+_ZN8OptionalI7ContourEC2Ev weak comdat
+main global

@@ -1,0 +1,151 @@
+/*
+ * sema2.cpp: sema2's entry point (sema2.h): a translation unit analysed
+ * by the rules (rules/) once parsed, then, when well-formed, lowered
+ * (lower/).  The
+ * only file that names both.
+ */
+#include "sema2.h"
+#include <stdio.h>
+#include "lower/back-end.h"
+#include "lower/lowering.h"
+#include "rules/class/special-members.h"
+#include "rules/basic/translation-unit.h"
+#include "rules/expression/lambda-escape.h"
+#include "rules/template/templates.h"
+
+namespace cplusplus::sema2
+{
+
+struct Analysis::State {
+    State(const Parser &parser, DiagnosticSink &sink, Options options)
+        : parser(parser), options(options), context(parser.tokens, sink)
+    {
+    }
+    const Parser &parser;
+    Options options;
+    Context context;
+};
+
+/* Context::define_function */
+static Checked define_function(Context &context, Function function)
+{
+    return TemplateRules(context).define(function);
+}
+
+/* Context::is_trivially_copyable */
+static bool is_trivially_copyable(Context &context, Class c)
+{
+    return SpecialMemberRules(context).is_trivially_copyable(c);
+}
+
+/* Context::define_initializer */
+static Checked define_initializer(Context &context, Variable variable)
+{
+    return TemplateRules(context).define(variable);
+}
+
+Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
+    : state(parser, sink, options)
+{
+    Context &context = (*state).context;
+    context.syntax_release = options.release;
+    context.define_function = define_function;
+    context.define_initializer = define_initializer;
+    context.is_trivially_copyable = is_trivially_copyable;
+    context.severities_from(parser.diagnostics);
+    context.after_syntax_errors = parser.diagnostics.error_count != 0;
+}
+
+Analysis::~Analysis() = default;
+
+/* [abi:non-trivial-parameters]: the lowering asks how each class is passed.
+   One that was not complete where a call, definition or trait asked
+   declares its copy members now, once for every path to the lowering */
+static void settle_class_passing(Context &context)
+{
+    SpecialMemberRules special(context);
+    /* (declaring one's may name another: the list grows) */
+    size_t next = 0;
+    while (next < context.unsettled_passing.size()) {
+        Class c = context.unsettled_passing[next++];
+        if (c.is_defined() && !Declaration(c).is_pattern())
+            special.prepare_calls(Type::of_class(c));
+    }
+}
+
+void Analysis::translation_unit()
+{
+    State &s = *state;
+    Context &context = s.context;
+    /* the views read the tree as it is now: its arrays must not move while
+       this step runs */
+    const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
+    SyntaxScope views(syntax);
+    Measurement analysis(s.options.statistics);
+    context.translation_unit = SyntaxRef(s.parser.tree.root);
+    analyse_translation_unit(context,
+                             syntax::TranslationUnit(context.translation_unit));
+    end_of_translation_unit(context);
+    for (TokenIndex unread : s.parser.unread_attributes)
+        context.ill_formed(SyntaxElement::from_token(unread),
+                           "ext:gnu_attributes",
+                           "'clang::unsafe_buffer_usage' attribute takes no "
+                           "arguments");
+    LambdaEscapes(context).unit();
+    analysis.stop();
+    if (s.options.statistics)
+        context.print_statistics(s.options.errfd, analysis);
+}
+
+void Analysis::lower(cc::Unit &unit, const char *main_path)
+{
+    State &s = *state;
+    Context &context = s.context;
+    const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
+    SyntaxScope views(syntax);
+    /* [impl.sema2]: the names of a module unit's entities carry its module's
+       (clang's W1X in _ZW1X1fv), and it has an initializer of its own */
+    if (context.module_name()) {
+        context.not_yet(context.translation_unit, "module.unit",
+                        "the code of a module unit");
+        return;
+    }
+    settle_class_passing(context);
+    BackEnd back_end(unit);
+    Lowering lowering(context, back_end);
+    lowering.translation_unit(main_path);
+    if (s.options.statistics)
+        dprintf(s.options.errfd, "analysis-statistics: constant-visits\t%llu\n",
+                static_cast<unsigned long long>(lowering.constant_visits()));
+}
+
+uint32_t Analysis::errors() const
+{
+    return (*state).context.errors();
+}
+
+uint32_t Analysis::refusals() const
+{
+    return (*state).context.refusals();
+}
+
+void Analysis::write_claims(Claims wanted, common::Buffer *out)
+{
+    Context &context = (*state).context;
+    if (wanted.declarations) {
+        common::buffer_string_append(out, "#cxx-dump declaration-claims\n");
+        context.write_declaration_claims(out);
+    }
+    if (wanted.lookups) {
+        common::buffer_string_append(out, "#cxx-dump lookup-claims\n");
+        context.write_lookup_claims(out);
+        common::buffer_string_append(out, "#cxx-dump declared-places\n");
+        context.write_declared_places(out);
+    }
+    if (wanted.layouts) {
+        common::buffer_string_append(out, "#cxx-dump layout-claims\n");
+        context.write_layout_claims(out);
+    }
+}
+
+} // namespace cplusplus::sema2

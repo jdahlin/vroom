@@ -74,7 +74,8 @@ static CodegenValue walk_bitint_value_normalize_t(CodegenContext *e,
                                                   CodegenValue v,
                                                   cc::AstQualifiedType t);
 template <class Target>
-bool walk_branch_entry_check_t(cc::Context *c, uint32_t n);
+bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n,
+                               bool cases_enter = true);
 template <class Target>
 static int walk_builtin_constant_p_t(CodegenContext *e, uint32_t arg);
 template <class Target>
@@ -96,7 +97,8 @@ template <class Target>
 static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n);
 template <class Target>
 static void walk_cleanup_call_t(CodegenContext *e, uint32_t s);
-template <class Target> void walk_cleanups_run_t(CodegenContext *e, int to);
+template <class Target>
+void walk_cleanups_run_t(CodegenContext *e, uint32_t to);
 template <class Target>
 static bool walk_comparison_fold_t(int op, bool sg, I128 a, I128 b);
 template <class Target>
@@ -138,7 +140,7 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
 template <class Target>
 static void walk_function_emit_t(CodegenContext *e, uint32_t s);
 template <class Target>
-static bool walk_function_is_main_t(cc::Context *c, uint32_t s);
+static bool walk_function_is_main_t(cc::Unit *c, uint32_t s);
 template <class Target>
 static bool walk_global_constant_value_t(CodegenContext *e, uint32_t s,
                                          cc::Value *cv);
@@ -161,11 +163,11 @@ template <class Target>
 void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
                              cc::AstQualifiedType t, uint32_t init);
 template <class Target>
-static bool walk_initializer_is_zero_t(cc::Context *c, uint32_t v);
+static bool walk_initializer_is_zero_t(cc::Unit *c, uint32_t v);
 template <class Target>
 static int64_t walk_integer_floor_divide_t(int64_t a, int64_t b);
 template <class Target>
-static bool walk_integer_fold_t(cc::Context *c, int op, cc::AstQualifiedType t,
+static bool walk_integer_fold_t(cc::Unit *c, int op, cc::AstQualifiedType t,
                                 I128 a, I128 b, I128 *r);
 template <class Target>
 static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
@@ -215,11 +217,11 @@ static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n, int kind,
                                       CodegenValue *out);
 template <class Target> static const char *walk_node_kind_name_t(unsigned op);
 template <class Target>
-static cc::AstQualifiedType walk_operation_type_t(cc::Context *c, int op,
+static cc::AstQualifiedType walk_operation_type_t(cc::Unit *c, int op,
                                                   cc::AstQualifiedType lt,
                                                   cc::AstQualifiedType rt);
 template <class Target>
-static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t);
+static int walk_operation_width_t(cc::Unit *c, cc::AstQualifiedType t);
 template <class Target>
 static int64_t walk_overflow_extend_t(CodegenContext *e, CodegenValue v,
                                       cc::AstQualifiedType t);
@@ -236,7 +238,7 @@ template <class Target>
 static bool walk_parameter_constant_get_t(CodegenContext *e, uint32_t s,
                                           CodegenValue *v);
 template <class Target>
-static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t);
+static bool walk_passes_wide_vector_t(cc::Unit *c, cc::AstQualifiedType t);
 template <class Target>
 static CodegenValue walk_pointer_add_t(CodegenContext *e, CodegenValue p,
                                        CodegenValue i, cc::AstQualifiedType it,
@@ -282,7 +284,7 @@ static void walk_switch_tree_emit_t(CodegenContext *e,
                                     const EmSwitchCase *cases, uint32_t n,
                                     int r, int w, bool sg, uint32_t dflt);
 template <class Target>
-bool walk_symbol_address_may_be_zero_t(cc::Context *c, CodegenValue v);
+bool walk_symbol_address_may_be_zero_t(cc::Unit *c, CodegenValue v);
 template <class Target>
 bool walk_symbol_constant_get_t(CodegenContext *e, uint32_t s, CodegenValue *v);
 template <class Target>
@@ -296,13 +298,13 @@ static bool walk_type_is_in_float_register_t(CodegenContext *e,
 template <class Target>
 bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t);
 template <class Target>
-static bool walk_type_is_quad_t(cc::Context *c, cc::AstQualifiedType t);
+static bool walk_type_is_quad_t(cc::Unit *c, cc::AstQualifiedType t);
 template <class Target>
-bool walk_type_is_signed_t(cc::Context *c, cc::AstQualifiedType t);
+bool walk_type_is_signed_t(cc::Unit *c, cc::AstQualifiedType t);
 template <class Target>
-bool walk_type_is_wide_t(cc::Context *c, cc::AstQualifiedType t);
+bool walk_type_is_wide_t(cc::Unit *c, cc::AstQualifiedType t);
 template <class Target>
-int walk_type_size_t(cc::Context *c, cc::AstQualifiedType t);
+int walk_type_size_t(cc::Unit *c, cc::AstQualifiedType t);
 template <class Target>
 static CodegenValue walk_unary_emit_t(CodegenContext *e, uint32_t n);
 template <class Target>
@@ -310,7 +312,7 @@ static uint32_t walk_user_label_find_t(CodegenContext *e, uint32_t l);
 template <class Target>
 static int walk_valist_emit_t(CodegenContext *e, uint32_t n);
 template <class Target>
-static CodegenValue walk_value_constant_t(cc::Context *c, I128 v,
+static CodegenValue walk_value_constant_t(cc::Unit *c, I128 v,
                                           cc::AstQualifiedType t);
 template <class Target>
 CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
@@ -322,6 +324,11 @@ template <class Target>
 static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n);
 template <class Target>
 void walk_value_free_t(CodegenContext *e, const CodegenValue *v);
+template <class Target>
+void walk_discarded_emit_t(CodegenContext *e, uint32_t n);
+/* the value of expression n, a volatile record read into a temporary */
+template <class Target>
+static CodegenValue walk_record_value_t(CodegenContext *e, uint32_t n);
 template <class Target> static CodegenValue walk_value_from_register_t(int r)
 {
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
@@ -350,8 +357,6 @@ template <class Target>
 void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
                                bool pure);
 } // namespace codegen
-#include "division-signed-constant.h"
 #include "division-signed-power-of-two.h"
-#include "division-unsigned-constant.h"
 #include "switch-values.h"
 #endif

@@ -1,0 +1,8 @@
+_ZNK9AnonymouseqERKS_ weak comdat
+_ZNK9AnonymousssERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStgtSt15strong_orderingi weak comdat
+_ZStleSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+main global

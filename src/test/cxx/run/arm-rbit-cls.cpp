@@ -1,5 +1,6 @@
-// __builtin_arm_rbit, rbit64, cls and cls64 (arm_acle.h's __rbit, __cls) are
-// the bit reversal and the count of redundant sign bits.
+// __builtin_arm_rbit, rbit64, cls, cls64, clz and clz64 (arm_acle.h's __rbit,
+// __cls, __clz) are the bit reversal, the count of redundant sign bits and the
+// count of leading zeros, which is the operand's width for zero.
 #if defined(__aarch64__)
 #include <stdint.h>
 
@@ -18,6 +19,14 @@ static unsigned sign32(uint32_t x)
 static unsigned sign64(uint64_t x)
 {
     return __builtin_arm_cls64(x);
+}
+static unsigned zeros32(uint32_t x)
+{
+    return __builtin_arm_clz(x);
+}
+static unsigned zeros64(uint64_t x)
+{
+    return __builtin_arm_clz64(x);
 }
 
 int main()
@@ -38,6 +47,12 @@ int main()
         return 3;
     if (sign64(0) != 63 || sign64(1) != 62 || sign64(~0ull) != 63)
         return 4;
+    if (sign64(0x8000000000000000ull) != 0 || sign32(0xfffffff0u) != 27)
+        return 5;
+    if (zeros32(0) != 32 || zeros32(1) != 31 || zeros32(0x80000000u) != 0)
+        return 6;
+    if (zeros64(0) != 64 || zeros64(1) != 63 || zeros64(~0ull) != 0)
+        return 7;
     return 0;
 }
 #else

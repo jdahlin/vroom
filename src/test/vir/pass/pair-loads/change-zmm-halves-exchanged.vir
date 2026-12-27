@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; PASSES: canon,pair-loads
+-; CHANGES: yes
+-; stored, read in halves, stored exchanged, read whole: two halves joined
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 64 align 64
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64x8 = load.8 v0
+  store.8 $0, v2
+-  v3:i64x4 = load.8 $0
+-  v4:i64x4 = load.8 $0+32
++  v3:i64x4 = vhalf v2, 0
++  v4:i64x4 = vhalf v2, 1
+  store.8 $0, v4
+  store.8 $0+32, v3
+-  v5:i64x8 = load.8 $0
++  v5:i64x8 = vjoin v4, v3
+  store.8 v1, v5
+  ret
+}
++; pass pair-loads @f: changed, 3 instructions

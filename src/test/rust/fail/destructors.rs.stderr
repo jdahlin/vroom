@@ -1,0 +1,3 @@
+destructors.rs:11:7: error: explicit use of destructor method [E0040]
+   11 |     d.drop();
+      |       ^

@@ -1,0 +1,9 @@
+while-conditions.rs:3:11: error: `break` or `continue` with no label in the condition of a `while` loop [E0590]
+    3 |     while break {}
+      |           ^
+while-conditions.rs:6:13: error: `break` or `continue` with no label in the condition of a `while` loop [E0590]
+    6 |             break;
+      |             ^
+while-conditions.rs:10:19: error: `break` or `continue` with no label in the condition of a `while` loop [E0590]
+   10 |             while continue {}
+      |                   ^

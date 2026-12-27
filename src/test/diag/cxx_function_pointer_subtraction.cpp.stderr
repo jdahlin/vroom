@@ -1,7 +1,7 @@
-cxx_function_pointer_subtraction.cpp:4:9: error: pointer subtraction needs two pointers to one completely-defined object type ([expr.add])
+cxx_function_pointer_subtraction.cpp:4:12: error: arithmetic on a pointer to the function type 'void ()' [expr.add]
     4 | int n = &f - &f;
-      |         ^
-cxx_function_pointer_subtraction.cpp:6:9: error: pointer subtraction needs two pointers to one completely-defined object type ([expr.add])
+      |            ^
+cxx_function_pointer_subtraction.cpp:6:11: error: arithmetic on pointers to void [expr.add]
     6 | int m = d - a;
-      |         ^
+      |           ^
 2 errors generated.

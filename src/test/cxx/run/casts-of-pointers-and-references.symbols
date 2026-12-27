@@ -1,0 +1,10 @@
+_Z12from_derivedR6Second global
+_Z5twicei global
+_ZN4BothC2Ev weak comdat
+_ZN5FirstC2Ev weak comdat
+_ZN6HiddenC2Ev weak comdat
+_ZN6SecondC2Ev weak comdat
+fixed_address global
+main global
+minus_one global
+null_address global

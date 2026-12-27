@@ -1,0 +1,11 @@
+_ZL6shared local
+_ZL8released local
+_ZN4Data7releaseEv weak comdat
+_ZN4PathC1Ei global
+_ZN4PathC2Ei global
+_ZN4PathC2Ev weak comdat
+_ZN4PathD1Ev global
+_ZN4PathD2Ev global
+_ZN5OwnedI4DataEC2Ev weak comdat
+_ZN5OwnedI4DataED2Ev weak comdat
+main global

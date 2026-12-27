@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 // [except.handle]/3: a handler of a base class (virtual too) takes the object, adjusted to
 // that subobject; the thrown object's type is the most derived one.
 struct V { int v; V() : v(11) {} virtual ~V() {} };

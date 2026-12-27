@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.ass]/8, [over.ics.list]: x = {...} of a class with implicit
    assignment operators that are not trivial beside other operator=
    functions (std::optional's shape), with a designated list bound to an

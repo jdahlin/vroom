@@ -9,6 +9,7 @@
  * those six drop.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <stdint.h>
@@ -29,7 +30,7 @@ struct Pe {
     uint16_t characteristics = 0, dll_characteristics = 0, subsystem = 0;
     uint64_t stack_reserve = 0;
     uint32_t export_size = 0;
-    Array<char *> sections;
+    common::vector<char *> sections;
     char *bytes = nullptr;
     size_t length = 0;
 };
@@ -60,14 +61,14 @@ void pe_read(const char *path, Pe *pe)
     for (int i = 0;
          i < sections && table + 40 * static_cast<size_t>(i + 1) <= pe->length;
          i++)
-        pe->sections.add() = text_format(
-            "%.8s", pe->bytes + table + 40 * static_cast<size_t>(i));
+        pe->sections.push_back(text_format(
+            "%.8s", pe->bytes + table + 40 * static_cast<size_t>(i)));
     pe->ok = true;
 }
 
 bool pe_has_section(const Pe &pe, const char *name)
 {
-    for (int i = 0; i < pe.sections.n; i++)
+    for (int i = 0; i < std::ssize(pe.sections); i++)
         if (!strcmp(pe.sections[i], name))
             return true;
     return false;
@@ -89,10 +90,12 @@ struct Fixture {
     char *main_obj = nullptr, *undef_obj = nullptr, *use_lib = nullptr,
          *dirlib = nullptr;
     char *libs = nullptr;
-    CheckCases cases;
 };
 
-Fixture fx;
+Fixture
+    fx; /* set up by the `workspace` fixture, in the supervising process (the judges below read it in their forks) */
+Options suite_options;
+FixtureRef<Fixture> workspace;
 
 struct Result {
     int status = 0;
@@ -397,7 +400,8 @@ char *case_missing_response_file(const char *name)
     return nullptr;
 }
 
-/* vtest build --msvc: compile and link in one process, vlink through ld::ld_main */
+/* vtest build --msvc: two programs compiled and linked in one process, vlink through ld::ld_main; the second link
+   reads LIB anew, not what the first one freed */
 char *case_vtest_build(const char *name)
 {
     FILE *f = fopen(path_of("vt.c"), "w");
@@ -410,18 +414,21 @@ char *case_vtest_build(const char *name)
         return no(name, "cannot write vt.txt");
     fprintf(f,
             "vt\x1f%s\x1f--target=x86_64-pc-windows-msvc\x1f-"
+            "ffreestanding\x1fvt.c\n"
+            "vt2\x1f%s\x1f--target=x86_64-pc-windows-msvc\x1f-"
             "ffreestanding\x1fvt.c\n",
-            fx.dir);
+            fx.dir, fx.dir);
     fclose(f);
-    char *command = text_format(
-        "%s build '%s/vt.txt' -d '%s/vt-out' --msvc -j 1 >/dev/null 2>&1",
-        fx.vtest, fx.dir, fx.dir);
+    char *command = text_format("LIB='%s' %s --internal build '%s/vt.txt' -d "
+                                "'%s/vt-out' --msvc -j 1 >/dev/null 2>&1",
+                                fx.dir, fx.vtest, fx.dir, fx.dir);
     int status = system(command);
     size_t n = 0;
     char *tsv = file_text(path_of("vt-out/build.tsv"), &n);
     Pe pe;
     pe_read(path_of("vt-out/vt.exe"), &pe);
-    if (status || !tsv || strncmp(tsv, "vt\tbuilt", 8) || !pe.ok)
+    if (status || !tsv || strncmp(tsv, "vt\tbuilt", 8) ||
+        !strstr(tsv, "\nvt2\tbuilt") || !pe.ok)
         return no(name, "vtest build --msvc: not a PE image", tsv);
     return nullptr;
 }
@@ -522,9 +529,10 @@ constexpr std::array<NamedCase, 30> named = {{
     {.name = "vtest-build-msvc", .run = case_vtest_build, .needs_lld = false},
 }};
 
-char *judge_cmdline(void *, int index)
+char *judge_cmdline(void *, const Instance &instance)
 {
-    const char *name = fx.cases.names.v[index];
+    instance.get(workspace);
+    const char *name = instance.test;
     for (const NamedCase &c : named)
         if (!strcmp(c.name, name))
             return c.run(name);
@@ -550,29 +558,22 @@ char *assemble(const char *name, const char *text)
     return object;
 }
 
-int run_cmdline(const Host &h, const Options &o)
+const char *workspace_up(FixtureFrame &, Fixture &)
 {
-    fx.cases.suite = "vlink-msvc-cmdline";
-    char *clang = tool_path("clang");
     char *ar = tool_path("llvm-ar");
-    if (!clang || !ar) {
-        fx.cases.skipped.add() = text_dup("all: needs clang and llvm-ar");
-        return check_run(&fx.cases, o);
-    }
     fx.lld_link = tool_path("lld-link");
     std::array<char, 4096> self{};
     ssize_t n = port::process_executable(self.data(), self.size());
     if (n <= 0)
-        return 1;
+        return "cannot find this vtest";
     char *slash = strrchr(self.data(), '/');
     *slash = 0;
     fx.vlink = text_format("%s/vlink", self.data());
     fx.vtest = text_format("%s/vtest", self.data());
-    fx.dir = text_format("%s/vlink-msvc-cmdline", o.out_directory);
-    (void)h;
+    fx.dir = text_format("%s/vlink-msvc-cmdline", suite_options.out_directory);
     if (!port::tree_remove(fx.dir) ||
         !port::tree_make(text_format("%s/libs", fx.dir)))
-        return 1;
+        return "cannot make the work directory";
     fx.libs = text_format("%s/libs", fx.dir);
     fx.main_obj = assemble(
         "main.obj",
@@ -598,22 +599,35 @@ int run_cmdline(const Host &h, const Options &o)
         !fx.dirlib ||
         system(text_format("'%s' crs '%s/mylib.Lib' '%s'", ar, fx.libs,
                            lib_source))) {
-        fprintf(stderr,
-                "vlink-msvc-cmdline: clang could not assemble the objects\n");
-        return 1;
+        return "clang could not assemble the objects";
     }
+    return nullptr;
+}
+
+int run_cmdline(const Host &, const Options &o)
+{
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<Fixture, workspace_up>("workspace",
+                                                                FixtureSuite);
+    if (!tool_path("clang") || !tool_path("llvm-ar")) {
+        collector.drop("all: needs clang and llvm-ar");
+        return collector_run("vlink-msvc-cmdline", collector, judge_cmdline,
+                             nullptr, o, false);
+    }
+    bool have_lld = tool_path("lld-link") != nullptr;
     for (const NamedCase &c : named) {
-        if (c.needs_lld && !fx.lld_link) {
-            fx.cases.skipped.add() = text_format("%s: needs lld-link", c.name);
-            continue;
-        }
-        fx.cases.names.add() = text_dup(c.name);
+        if (c.needs_lld && !have_lld)
+            collector.drop(text_format("%s: needs lld-link", c.name));
+        else
+            collector.test(c.name).uses({workspace});
     }
-    fx.cases.judge = judge_cmdline;
-    return check_run(&fx.cases, o);
+    return collector_run("vlink-msvc-cmdline", collector, judge_cmdline,
+                         nullptr, o, false);
 }
 
 Suite cmdline_suite = {.name = "vlink-msvc-cmdline",
+                       .covers = "src/ld",
                        .about = "vlink in link.exe mode: options and their "
                                 "effect on small MSVC-target objects",
                        .run = run_cmdline};

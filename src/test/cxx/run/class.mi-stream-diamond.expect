@@ -1,0 +1,26 @@
+vtest-expect exit=0
+1
+ios o
+os 1
+213 214 1 o
+ios i
+is 2
+21 308 2
+~is 2
+~ios
+~ios_base
+~os 1
+~ios
+~ios_base
+ios b
+is 2
+os 1
+io 9
+-97 21 1001 9 b
+40 54 40
+~io 9
+~os 1
+~is 2
+~ios
+~ios_base
+1

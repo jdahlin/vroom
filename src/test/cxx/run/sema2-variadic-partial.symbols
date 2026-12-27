@@ -1,0 +1,12 @@
+_ZN4HeldI4ListIJlEEE2ofEv weak comdat
+_ZN4KindI4ListIJEEE2ofEv weak comdat
+_ZN4KindI4ListIJiiEEE2ofEv weak comdat
+_ZN4KindIiE2ofEv weak comdat
+_ZN4SizeIlE2ofEv weak comdat
+_ZN5CountIJEE2ofEv weak comdat
+_ZN5CountIJclEE2ofEv weak comdat
+_ZN5CountIJiEE2ofEv weak comdat
+_ZN5CountIJiclEE2ofEv weak comdat
+_ZN5CountIJiiEE2ofEv weak comdat
+_ZN5CountIJlEE2ofEv weak comdat
+main global

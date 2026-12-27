@@ -1,0 +1,17 @@
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4ItemC2Ev weak comdat
+_ZN4ItemD0Ev weak comdat
+_ZN4ItemD2Ev weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN6StringI4BaseE2upEv weak comdat
+_ZN6StringI4BaseE4downEP4Item weak comdat
+_ZN6StringI4BaseE4sortEPK4Item weak comdat
+_ZN6StringI4BaseEC2Ev weak comdat
+_ZN6StringI4BaseED0Ev weak comdat
+_ZN6StringI4BaseED2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV4Item weak comdat
+_ZTV6StringI4BaseE weak comdat
+main global

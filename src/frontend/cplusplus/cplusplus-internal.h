@@ -11,6 +11,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "frontend/lex/character-names.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/parse.h"
 
@@ -134,12 +135,16 @@ constexpr bool is_white_space_character(unsigned char c)
            c == '\r';
 }
 
-VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n);
+using lex::code_point_of_unicode_name;
+/* the length of the universal-character-name at s[i] of n characters, and its
+   code point; 0: none, or of no character */
+VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
+                                      uint32_t *c);
 VPRIV size_t format_code_point(uint32_t code_point, char out[12]);
 /* clang's extension: white space other than [lex.charset]/1's (U+00A0 ...) */
 VPRIV bool is_unicode_white_space(uint32_t code_point);
 /* [ext:gnu_asm_labels] the general register a local register variable's
-   asm label names (sema/ext/gnu/asm-statement.cpp): its number, or one of
+   asm label names (ext/gnu/register-names.cpp): its number, or one of
    these */
 constexpr int gnu_register_unknown = -1;
 constexpr int gnu_register_other = -2;
@@ -175,11 +180,6 @@ inline bool is_identifier(const PreprocessingToken &t)
 {
     return t.kind == PreprocessingTokenKind::Identifier;
 }
-/* the end of a directive's line, as preprocessor::directive_token gives it */
-inline bool is_end(const PreprocessingToken &t)
-{
-    return t.kind == PreprocessingTokenKind::EndOfFile;
-}
 /* where tokens[i] is, or `otherwise` when there are not that many */
 inline SourceLocation location_of(const PreprocessingToken *tokens,
                                   size_t count, size_t i,
@@ -198,9 +198,6 @@ inline bool is_string_literal(const PreprocessingToken &t)
 /* whether a token is the identifier word */
 VPRIV bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                       const char *word);
-VPRIV DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
-                                   const char *spelling, size_t n);
-
 /* a spelling's identifier, the hash the table keys on */
 VPRIV uint32_t hash_spelling(const char *s, size_t n);
 
@@ -208,11 +205,13 @@ VPRIV uint32_t hash_spelling(const char *s, size_t n);
 VPRIV int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                   const char *scope, size_t scope_length,
                                   const char *name, size_t name_length);
-/* a string literal of s's characters, " and \ escaped */
-VPRIV void string_literal_of(const char *s, common::Buffer *out);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
 VPRIV bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                        size_t length, bool extension);
+/* ... whether clang has the GNU attribute, also where __has_attribute's
+   answer is no because vcc lacks it on the target */
+VPRIV bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
+                                        const char *name, size_t length);
 VPRIV int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                                 const char *name, size_t length);
 VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
@@ -220,8 +219,8 @@ VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                         bool c_attribute);
 VPRIV int64_t clang_declspec_attribute_value(
     const ImplementationDefinedBehavior &b, const char *name, size_t length);
-VPRIV bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                       size_t length);
+VPRIV int64_t has_builtin(const ImplementationDefinedBehavior &b,
+                          const char *name, size_t length);
 /* whether clang has a builtin (function, type trait or keyword) of this
    name, by clang's own __has_builtin answers (this front end's not
    counted) */
@@ -230,27 +229,18 @@ VPRIV bool clang_has_builtin(const ImplementationDefinedBehavior &b,
 
 /* ---- parse ------------------------------------------------------------- */
 
-/* [ext.gnu] the attribute-specifier-seq at n is GCC's __attribute__ alone */
-/* ... of a GNU or clang attribute (ext/gnu/attribute.cpp; the name with or
-   without its __ before and after) */
-VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length);
-
-/* a GNU attribute name the standard syntax's rules take as having no
-   effect (declaration/attribute-specifier.cpp) */
-VPRIV bool gnu_attribute_without_effect(const char *name);
+/* whether the attribute of this spelling (with or without its __) has a
+   meaning, and whether that is more than the standard syntax's rules give
+   (ext/gnu/attribute-rules.cpp) */
 VPRIV bool gnu_attribute_has_rule(const char *name, size_t length);
 VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length);
+/* [ext.gnu] the attribute-specifier-seq at n is GCC's __attribute__ alone */
 VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n);
 /* ... has one of GCC's */
 VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n);
 
 /* [dcl.type.simple]: the simple-type-specifiers that are one keyword */
 VPRIV bool is_simple_type_keyword(StandardKeyword k);
-
-/* tokens [first, end) of a statement that did not parse use grammar a
-   later step of doc/PLAN-cxx-parse.md writes (simple-declaration.cpp) */
-VPRIV bool statement_uses_later_grammar(Parser &p, TokenIndex first,
-                                        TokenIndex end);
 
 /* what is between the '(' just consumed and its ')' outside other
    brackets: how many ';' (an init-statement ends with one), and whether a
@@ -337,11 +327,11 @@ inline auto with_value(T &variable, std::type_identity_t<T> value, F &&call)
 }
 
 /* [lex.operators]: whether a token is the operator or punctuator op, in
-   either of its spellings ([lex.digraph]) */
+   either of its spellings ([lex.digraph]): a token's op_or_punc is the
+   primary's already (Lexer::convert_from_into) */
 inline bool is_operator(const Token &t, PreprocessingOpOrPunc op)
 {
-    return t.kind == TokenKind::OperatorOrPunctuator &&
-           preprocessing_op_or_punc_primary(t.op_or_punc) == op;
+    return t.kind == TokenKind::OperatorOrPunctuator && t.op_or_punc == op;
 }
 
 /* [lex.operators]: the bracket that closes the one opening at t, ( [ or {;
@@ -365,45 +355,12 @@ inline bool is_closing_bracket(const Token &t)
            is_operator(t, PreprocessingOpOrPunc::RightBrace);
 }
 
-VPRIV bool is_comparison(PreprocessingOpOrPunc op);
-
-/* [expr.ass]/6: the binary operator of a compound assignment op=, or
-   count for = */
-inline PreprocessingOpOrPunc
-compound_assignment_operator(PreprocessingOpOrPunc o)
-{
-    switch (o) {
-    case PreprocessingOpOrPunc::PlusEqual:
-        return PreprocessingOpOrPunc::Plus;
-    case PreprocessingOpOrPunc::MinusEqual:
-        return PreprocessingOpOrPunc::Minus;
-    case PreprocessingOpOrPunc::StarEqual:
-        return PreprocessingOpOrPunc::Star;
-    case PreprocessingOpOrPunc::SlashEqual:
-        return PreprocessingOpOrPunc::Slash;
-    case PreprocessingOpOrPunc::PercentEqual:
-        return PreprocessingOpOrPunc::Percent;
-    case PreprocessingOpOrPunc::LessLessEqual:
-        return PreprocessingOpOrPunc::LessLess;
-    case PreprocessingOpOrPunc::GreaterGreaterEqual:
-        return PreprocessingOpOrPunc::GreaterGreater;
-    case PreprocessingOpOrPunc::AmpersandEqual:
-        return PreprocessingOpOrPunc::Ampersand;
-    case PreprocessingOpOrPunc::CaretEqual:
-        return PreprocessingOpOrPunc::Caret;
-    case PreprocessingOpOrPunc::BarEqual:
-        return PreprocessingOpOrPunc::Bar;
-    default:
-        return PreprocessingOpOrPunc::Count;
-    }
-}
-
 /* [expr.ass]: assignment-operator, one of = *= /= %= += -= >>= <<= &= ^= |= */
 inline bool is_assignment_operator(const Token &t)
 {
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
-    switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
+    switch (t.op_or_punc) {
     case PreprocessingOpOrPunc::Equal:
     case PreprocessingOpOrPunc::StarEqual:
     case PreprocessingOpOrPunc::SlashEqual:

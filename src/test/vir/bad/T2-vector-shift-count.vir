@@ -1,0 +1,16 @@
+; a vector is shifted by a constant only
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v1
+  v3:i32x4 = load.4 v0 align 4
+  v4:i32x4 = shl v3, v2
+  store.4 v0, v4 align 4
+  ret
+}
+; ---
+@f b0.4: T2: shl: the count of a vector's shift is not a constant

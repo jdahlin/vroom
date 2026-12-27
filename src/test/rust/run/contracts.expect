@@ -1,0 +1,8 @@
+vtest-expect exit=3
+4
+ends with Some(6)
+ends with None
+ends with None
+ends with None
+now 1
+now 2

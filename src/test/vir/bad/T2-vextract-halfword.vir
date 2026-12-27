@@ -1,0 +1,15 @@
+; a lane of i16x8 as a scalar: there is no 16-bit one, and the back ends would take 32 bits (SPEC-vir.md 7.5.1a)
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i16x8 = load.2 v0
+  v3:i32 = vextract v2, 1
+  store.4 v1, v3
+  ret
+}
+; ---
+@f b0.3: T2: vextract: operand a has type i16x8

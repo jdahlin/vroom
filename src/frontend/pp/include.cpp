@@ -1,4 +1,5 @@
 /* vcc preprocessor: include search, entering files, #include */
+#include "common/hash.h"
 #include "port/path.h"
 #include <atomic>
 #include "port/fd.h"
@@ -46,7 +47,7 @@ static inline const char *include_answer_key(const struct pp::IncludeAnswer *p)
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n)
 {
     char *d =
-        static_cast<char *>(common::arena_alloc(&p->permanent_region, n + 1));
+        static_cast<char *>(common::region_alloc(&p->permanent_region, n + 1));
 
     memcpy(d, s, n);
     d[n] = 0;
@@ -111,14 +112,20 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
     const lex::File *f = pp::path_try_inner(o->cwd, path, len);
 
     if (f && o->trigraphs)
-        f = lex::file_trigraphs_replace(f);
+        f = lex::file_trigraphs_replace(f, o->cxx != 0);
     if (f && o->c89)
         f = lex::file_c89_convert(f);
     if (f && o->no_digraphs)
         f = lex::file_without_digraphs(f);
-    if (f && pp::digit_separators(o)) {
-        return lex::file_digit_separators_remove(f);
-    }
+    if (f)
+        f = lex::file_identifier_characters(f, pp::identifier_characters(o),
+                                            !o->no_digraphs);
+    /* (after those that lex the file's own bytes, where the separators are) */
+    if (f && pp::digit_separators(o))
+        f = lex::file_digit_separators_join(f, pp::identifier_characters(o));
+    /* (last: what is before it lexes the text again) */
+    if (f && o->split_dollars)
+        f = lex::file_dollars_split(f);
     return f;
 }
 
@@ -412,13 +419,13 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
     kp = (kl + 8) & ~static_cast<size_t>(7);
     memset(kb + kl, 0, 8);
     fsig = p->search_path_signatures[p->options->ndirs];
-    h = (static_cast<uint64_t>(sig) << 32 ^
-         (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^ kl) +
-        static_cast<uint64_t>(fsig) * 0xD6E8FEB86659FD93ull;
+    h = common::hash_combine(
+        fsig, static_cast<uint64_t>(sig) << 32 ^
+                  (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^
+                  kl);
     for (size_t j = 0; j < kp; j += 8) {
         memcpy(&w, kb + j, 8);
-        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
-        h ^= h >> 29;
+        h = common::hash_combine(h, w);
     }
     ep = lex::vcache_epoch();
     for (i = static_cast<uint32_t>(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;
@@ -511,15 +518,16 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         }
         size_t fl = strlen(from), tl = strlen(to);
         char *d = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, tl + nl - fl + 1));
+            common::region_alloc(&p->permanent_region, tl + nl - fl + 1));
 
         memcpy(d, to, tl);
         memcpy(d + tl, name + fl, nl - fl + 1);
         name = d;
         nl = tl + nl - fl;
     }
+    e->hidden = 0;
     e->location_base = p->next_location_base;
-    e->diagnostic_state = p->diagnostic_current;
+    e->diagnostic_state = p->diagnostics.pragma_state;
     e->lex_file = f;
     e->skeleton = c->skeleton;
     e->name = name;
@@ -529,8 +537,8 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
     p->next_location_base += f->size + 1;
 }
 
-uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
-                         size_t size)
+uint32_t source_add(pp::Context *p, const char *name, const char *text,
+                    size_t size)
 {
     pp::FileEntry *e = &p->files[p->file_count++];
     const char *copy = pp::string_copy(p, name, strlen(name));
@@ -543,14 +551,13 @@ uint32_t diag_source_add(pp::Context *p, const char *name, const char *text,
     e->skeleton = pp::skeleton_get(e->lex_file, &fresh); /* (its lines) */
     /* (no spelled_path: not a dependency) */
     e->location_base = p->next_location_base;
-    e->diagnostic_state = p->diagnostic_current;
+    e->diagnostic_state = p->diagnostics.pragma_state;
     p->next_location_base += e->lex_file->size + 1;
     return e->location_base;
 }
 
-void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
-                           uint32_t physical_line, uint32_t line,
-                           const char *name)
+void source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
+                      uint32_t physical_line, uint32_t line, const char *name)
 {
     if (p->line_mark_count == 65536)
         return;
@@ -562,6 +569,7 @@ void diag_source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
     m->physical_line = physical_line;
     m->line = line;
     m->name = nullptr;
+    m->system = pp::LineMarkSystem::None;
     if (name) {
         m->name = pp::string_copy(p, name, strlen(name));
         m->name_length = static_cast<uint32_t>(strlen(name));
@@ -795,14 +803,25 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     pp::PpContext *c;
 
     sys = pp::include_system_kind(p, sdir);
-    if (fi->guard_macro && pp::macro_guard_is_defined(p, fi->guard_macro) &&
+    if (p->prefix && from && f != &p->builtin_file) [[unlikely]]
+        pp::prefix_included(p, from->lex_file, f, path, sys);
+    /* (the main file is entered whatever a prefix has defined or marked) */
+    if (p->file_context_count && fi->guard_macro &&
+        pp::macro_guard_is_defined(p, fi->guard_macro) &&
         !((p->options->show_includes || p->output_text_mode) &&
           !pp::include_guard_is_known(p, f))) [[unlikely]] {
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
+        /* (clang runs the #ifndef, which uses the macro, until it has learnt
+           the guard: -Wunused-macros) */
+        if (!p->unused_macros.empty() && !pp::include_guard_is_known(p, f))
+            [[unlikely]]
+            pp::unused_macro_used(p, fi->guard_macro);
         return;
     }
-    oi = pp::once_file_find(p, f);
+    oi = -1;
+    if (p->file_context_count)
+        oi = pp::once_file_find(p, f);
     if (p->recording.on &&
         p->recording.once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX &&
         (oi < 0 ||
@@ -898,8 +917,8 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         else
             PP_ERROR(p, p->files[c->file_index].location_base + t->off,
                      "#%.*s without #if", (int)t->len, f->src + t->off);
-        if (p->fatal_jump)
-            longjmp(*p->fatal_jump, 1);
+        if (p->diagnostics.fatal_jump)
+            longjmp(*p->diagnostics.fatal_jump, 1);
     }
     if (fresh) {
         int on = std::atomic_ref(pp::prefetch_enabled)
@@ -989,10 +1008,17 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         p->in_directive--;
         if (!ok) {
             pp::context_pop_to(p, d);
-            PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
+            PP_ERROR(p, floc, "expected \"FILENAME\" or <FILENAME>");
+            return;
+        }
+        if (!n) {
+            pp::context_pop_to(p, d);
+            PP_ERROR(p, floc, "empty filename");
             return;
         }
     } else {
+        if (t.kind != lex::LexTokenEof)
+            loc = t.loc;
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
         return;
@@ -1001,20 +1027,20 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     f = pp::include_find(p, c, buf, n, angled,
                          kind == pp::PpDirectiveIncludeNext, &sd, &path, &ie);
     if (!f) {
-        pp::DiagSpan r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
-        pp::DiagInfo di = {.what = "fatal error",
-                           .loc = floc,
-                           .r = &r,
-                           .nr = 1,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
+        diag::Span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
+        diag::Info di = {.what = "fatal error",
+                         .loc = floc,
+                         .r = &r,
+                         .nr = 1,
+                         .fx = nullptr,
+                         .nfx = 0,
+                         .ms = nullptr,
+                         .mlen = 0};
 
-        pp::diag_report_extended(p, &di, "'%.*s' file not found",
-                                 static_cast<int>(n), buf);
-        if (p->fatal_jump && !p->options->fatal_continue)
-            longjmp(*p->fatal_jump, 1);
+        diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
+                              static_cast<int>(n), buf);
+        if (p->diagnostics.fatal_jump && !p->options->fatal_continue)
+            longjmp(*p->diagnostics.fatal_jump, 1);
         return;
     }
     if (site && ie)

@@ -1,6 +1,6 @@
 // [dcl.fct.default]/5: a default argument that asks for its call site, bound
 // to a reference parameter
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct Location {
     int line;
     static Location current(int line = __builtin_LINE())

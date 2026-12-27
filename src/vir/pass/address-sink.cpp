@@ -14,6 +14,10 @@
  * computed again in front of each, so each is one operand and no register holds the address
  * between them (clang's -O0 instruction selection does the same per access).
  *
+ * Only a part that the operand has room for is computed again: base, index times 1, 2, 4 or 8,
+ * and a constant.  Another (the base of a[i][j], which is itself a sum; an index times 16) moves
+ * when it has one use, and else stays where it is, in one register for all of them.
+ *
  * What moves: an i2p, an i64 add, or an i64 mul or shl by a constant, in the access's block,
  * whose every use is the address of a load or store of that block or an operand of another such
  * instruction that moves; chains of at most SINK_DEPTH.  They are pure, so moving them later in
@@ -93,6 +97,36 @@ uint32_t *sink_operand(vir::Insn *in, uint32_t n)
     if (n == 1 && (in->op == vir::Op::Add || in->op == vir::Op::Ptradd))
         return &in->b;
     return nullptr;
+}
+
+/* v times 2, 4 or 8, an operand's scaled index */
+bool sink_scales(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if (in.op != vir::Op::Mul && in.op != vir::Op::Shl)
+        return false;
+    const vir::Insn &by = f->insns[in.b];
+    if (by.op != vir::Op::Iconst || by.c)
+        return false;
+    if (in.op == vir::Op::Shl)
+        return by.b <= 3;
+    return by.b == 1 || by.b == 2 || by.b == 4 || by.b == 8;
+}
+
+/* operand n of movable instruction in is part of the memory operand made of in: it is what a
+   conversion converts, what a constant is added to, or a scaled index */
+bool sink_folds(const vir::Function *f, const vir::Insn &in, uint32_t n)
+{
+    uint32_t v = in.a;
+
+    if (n == 1)
+        v = in.b;
+    if (in.op == vir::Op::I2p)
+        return true;
+    if (in.op != vir::Op::Add && in.op != vir::Op::Ptradd)
+        return false;
+    return in.b < f->constant_count || sink_scales(f, v);
 }
 
 /* the placed values of an instruction's moved operands (0: not moved) */
@@ -191,7 +225,8 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
                 vir::Insn c = in;
                 for (uint32_t n = 0; n < 2; n++) {
                     uint32_t *q = sink_operand(&c, n);
-                    if (q && sink_kind(f, b, *q) && !(n == 1 && *q == c.a))
+                    if (q && sink_kind(f, b, *q) && !(n == 1 && *q == c.a) &&
+                        (sink_uses(s, *q) == 1 || sink_folds(f, in, n)))
                         s[*q] += 1u << SINK_GOOD_SHIFT;
                 }
             }

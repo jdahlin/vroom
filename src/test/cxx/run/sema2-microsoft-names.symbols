@@ -1,0 +1,57 @@
+_Z7classesv global
+_ZN12_GLOBAL__N_11U1fEv local
+_ZN12_GLOBAL__N_11zEv local
+_ZN1VI1SiE1mEv weak comdat
+_ZN1VIF1F1SEiE1mEv weak comdat
+_ZN1VIK1EiE1mEv weak comdat
+_ZN1VIM1SS0_iE1mEv weak comdat
+_ZN1VIN12_GLOBAL__N_11UEiE1mEv local
+_ZN1VIN1q1QEiE1mEv weak comdat
+_ZN1VINS_I1SiE1IEiE1mEv weak comdat
+_ZN1VIPK1ZIJ1SEEiE1mEv weak comdat
+_ZN1VIR1WiE1mEv weak comdat
+_ZN1VIS_I1SiEiE1mEv weak comdat
+_ZN1VIZ7classesvE1LiE1mEv local
+_ZN1VIZ7classesvE3$_0iE1mEv local
+_ZN1XIL1E0EE1mEv weak comdat
+_ZN1XIL1F0EE1mEv weak comdat
+_ZN1XILDn0EE1mEv weak comdat
+_ZN1XILj3EE1mEv weak comdat
+_ZN1XIXadL_Z1gEEE1mEv weak comdat
+_ZN1YI1VE1mEv weak comdat
+_ZN1ZIJ1S1EEE1mEv weak comdat
+_ZN1ZIJEE1mEv weak comdat
+_ZN1ZIJS_IJP1SEEEE1mEv weak comdat
+_ZN1q1Q1fEv weak comdat
+_ZN7globals1aE global
+_ZN7globals1bE global
+_ZN7globals1cE global
+_ZN7globals1dE global
+_ZN7globals1fIiEEvv weak comdat
+_ZN7globals5main_Ev global
+_ZN7members1AUt_1fEv weak comdat
+_ZN7members1S1sEPS0_RKS0_Pi weak comdat
+_ZN7members1SC2ERKS0_ weak comdat
+_ZN7members1SC2Ei weak comdat
+_ZN7members1SD2Ev weak comdat
+_ZN7members1ScviEv weak comdat
+_ZN7members1SeqEi weak comdat
+_ZN7members1gINS_1EELNS_1FE0EEEvT_PS3_ weak comdat
+_ZN7members1gINS_1SELNS_1FE0EEEvT_PS3_ weak comdat
+_ZN7members1n1hENS0_12_GLOBAL__N_11UE local
+_ZN7members1n1q1VIPNS_1SELi3EE1mINS_1EEEEvT_PS5_S7_ weak comdat
+_ZN7members2fpEPFiNS_1SEEMS0_iMS0_FvNS_1EEE global
+_ZN7members2ttIA3_KcEEvv weak comdat
+_ZN7members2ttINS_1A1KEEEvv weak comdat
+_ZN7members2ttINS_1n1q1VIiLi3EEEEEvv weak comdat
+_ZN7members2ttIPFiNS_1SEEEEvv weak comdat
+_ZN7members2ttIRNS_1SEEEvv weak comdat
+_ZN7members5main_Ev global
+_ZNKR7members1S1fEPKcz weak comdat
+_ZNV7members1S1vEv weak comdat
+_ZTVN7members1SE weak comdat
+_ZZN7members5main_EvEN1L1mEv local
+_ZZN7members5main_EvENK3$_0clINS_1SEEEDaT_ local
+_ZZN7members5main_EvENK3$_1clEi local
+g global
+main global

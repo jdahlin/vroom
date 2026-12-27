@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: expected an ordinary string-literal, the assembler name ([ext.gnu])
+reference lines: 4 5 6 7 8 9 35 36 40 41 42 43 44 45 52 54 58
+our lines: 4 5 6 7 8 9 35 36 40 41 42 43 44 45 49 50 51 52 53 54 55 58

@@ -1,6 +1,6 @@
 // [ext:gnu_vector_size] 256-bit vectors as parameters and results in AVX
 // registers (arm64: in memory)
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 typedef long long V4 __attribute__((vector_size(32)));
 typedef double D8 __attribute__((vector_size(64)));
 #ifdef __x86_64__

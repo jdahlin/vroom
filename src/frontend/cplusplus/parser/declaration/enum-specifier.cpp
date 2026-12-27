@@ -89,6 +89,9 @@ NodeIndex enum_base(Parser &p)
     p.add_token();
     DeclSpecifierFacts base;
     base.type_specifier_seq = true;
+    base.enum_base = true;
+    /* (no context of [temp.res]/5's: the analysis asks for typename) */
+    base.implicit_typename = true;
     p.decl_specifier_seq(base, true);
     if (p.failed())
         return {};
@@ -230,6 +233,11 @@ NodeIndex Parser::opaque_enum_declaration()
  * optional enum-head-name shall not be omitted in the declaration of a
  * scoped enumeration."  [basic.scope.pdecl]/3: the enum-name is declared
  * "immediately after the identifier ... in its enum-head".
+ *
+ * [ext:clang_later_edition_features] CWG2363, an error of the analysis:
+ *
+ *     elaborated-enum-specifier:
+ *         enum-key nested-name-specifier_opt identifier
  */
 NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
 {
@@ -261,8 +269,9 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return violates("no enumeration defined in a friend declaration",
                         "class.friend", facts.friend_at);
     facts.declares_type = true;
-    if (!at(PreprocessingOpOrPunc::LeftBrace) || facts.type_specifier_seq) {
-        if (scoped || attributes || base)
+    if (!at(PreprocessingOpOrPunc::LeftBrace) ||
+        (facts.type_specifier_seq && !facts.definitions_parsed)) {
+        if ((scoped && !has_name) || attributes || base)
             return expected("'{' to begin the enum-specifier's "
                             "enumerator-list",
                             "dcl.enum");
@@ -296,7 +305,22 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return {};
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the enumerator-list", "dcl.enum");
+    /* [dcl.typedef]/2: a typedef-name declared with the enumeration names
+       its enumerators too, as a class's (class_specifier) */
+    facts.type_region = region;
     return finish_node(SyntaxKind::EnumSpecifier, mark, first);
+}
+
+void Parser::skip_to_enumerator_end()
+{
+    while (!at_end() && !at(PreprocessingOpOrPunc::Comma) &&
+           !at(PreprocessingOpOrPunc::RightBrace)) {
+        unsigned group = group_end(0);
+        if (!group)
+            group = 1;
+        for (; group; group--)
+            consume();
+    }
 }
 
 /*
@@ -345,6 +369,13 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
         if (!scoped)
             names.declare(name, NameKind::Other);
         count++;
+        /* (a recovery point: the enumerators after it are read all the same) */
+        if (!at(PreprocessingOpOrPunc::Comma) &&
+            !at(PreprocessingOpOrPunc::RightBrace)) {
+            violation("expected '}' or ',' after an enumerator-definition",
+                      "dcl.enum", position);
+            skip_to_enumerator_end();
+        }
         if (at(PreprocessingOpOrPunc::Comma) &&
             at(PreprocessingOpOrPunc::RightBrace, 1))
             break;
@@ -369,6 +400,13 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
  * enumeration as if by a using-declaration for each enumerator": they are
  * not types, and declared_names does not keep an enumeration's
  * enumerators, so nothing is declared.
+ *
+ * [ext:clang_later_edition_features] CWG2621 (clang 23 takes it in C++20):
+ *
+ *     elaborated-enum-specifier:
+ *         enum nested-name-specifier_opt simple-template-id
+ *
+ * an alias template's specialization that names an enumeration.
  */
 NodeIndex Parser::using_enum_declaration()
 {
@@ -384,18 +422,42 @@ NodeIndex Parser::using_enum_declaration()
                         "dcl.type.elab");
     ScopeIndex scope = 0;
     bool known = false;
-    nested_name_specifier(&scope, &known);
+    const NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return {};
     if (!at_identifier())
         return expected("an enum-name", "dcl.type.elab");
+    const uint32_t name = tokens.identifier(position);
+    const size_t name_mark = begin_node();
+    const TokenIndex name_first = position;
+    NameKind kind = NameKind::NotDeclared;
+    ScopeIndex region = 0;
+    bool dependent = false;
+    if (!qualifier)
+        kind = names.lookup_unqualified(name, region, dependent);
+    else if (known)
+        kind =
+            lookup_qualified_or_specialization(scope, name, region, dependent);
     add_token();
-    if (at(PreprocessingOpOrPunc::Less))
-        return beyond_this_step(); /* a simple-template-id: P7 */
+    if (at(PreprocessingOpOrPunc::Less)) {
+        /* [ext:clang_later_edition_features] a simple-template-id of an
+           alias template (see above); a name the parser cannot look up is a
+           later step's */
+        if (!is_template_kind(kind))
+            return beyond_this_step();
+        template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
+        if (failed())
+            return {};
+    }
     finish_node(SyntaxKind::ElaboratedEnumSpecifier, specifier_mark,
                 specifier_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-enum-declaration", "enum.udecl");
+    /* [enum.udecl]/2: "A using-enum-declaration introduces the enumerator
+       names of the named enumeration as if by a using-declaration for each
+       enumerator." */
+    if (region && names.kind_of(region) == ScopeKind::Enumeration)
+        names.use_namespace(region);
     return finish_node(SyntaxKind::UsingEnumDeclaration, mark, first);
 }
 

@@ -1,0 +1,31 @@
+_Z11initializedIiE weak comdat
+_Z3oneIcEiv weak comdat
+_Z3oneIiEiv weak comdat
+_Z3oneIlEiv weak comdat
+_Z3oneIsEiv weak comdat
+_Z3twoIcEiv weak comdat
+_Z5startIiEiv weak comdat
+_Z6factorIcE weak comdat
+_Z9only_hereIPiEiv weak comdat
+_Z9only_hereIiEiv weak comdat
+_ZGV11initializedIiE weak
+_ZGV6factorIcE weak
+_ZNK3KeyIiEeqERKS0_ weak comdat
+_ZNK3KeyIlEeqERKS0_ weak comdat
+_ZNK3KeyIsEeqERKS0_ weak comdat
+_ZNK4BaseeqERKS_ weak comdat
+_ZNK5EqualeqERKS_ weak comdat
+_ZNK6DirectIiEeqERKS0_ weak comdat
+_ZNK6DirectIiEssERKS0_ weak comdat
+_ZNK7DerivedeqERKS_ weak comdat
+_ZNK7OrderedIiEeqERKS0_ weak comdat
+_ZNK7OrderedIiEssERKS0_ weak comdat
+_ZNK8ComparedeqERKS_ weak comdat
+_ZNK8ComparedssERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStgtSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+__cxx_global_var_init local comdat
+__cxx_global_var_init.1 local comdat
+main global

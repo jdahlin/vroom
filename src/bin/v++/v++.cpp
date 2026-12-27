@@ -28,9 +28,11 @@
 #include "port/cpu.h"
 #include "port/resources.h"
 #include "port/clock.h"
+#include "port/phase-times.h"
 #include "port/fd.h"
 #include "driver/options-help.h"
 #include "common/cmdlib.h"
+#include "port/command-line-help.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
@@ -44,11 +46,10 @@
 #include "common/span.h"
 
 #include "frontend/pp/pp.h"
-#include "driver/declaration-cache.h"
+#include "frontend/c/cc.h"
 #include "driver/driver.h"
 #include "port/task.h"
 #include "frontend/cplusplus/owned.h"
-#include "port/image-zone.h"
 
 /* an argument vector entry for a fixed string: argv holds char *, whose
    storage a literal is not */
@@ -59,11 +60,12 @@ static char *literal_argument(const char *text)
 }
 
 struct VppJob {
-    char **argv;
-    int argc;
-    int status;
-    double milliseconds;
-    port::Perf total_counters, phase_counters[driver::DriverPhaseCount];
+    char **argv = nullptr;
+    int argc = 0;
+    int status = 0;
+    double milliseconds = 0;
+    port::Perf total_counters{};
+    port::PhaseCounters phase_counters;
 };
 
 static VppJob *vxx_jobs;
@@ -80,20 +82,21 @@ static void vxx_job_run(void *arg, size_t k)
     driver::Environment e = {.cwd = vxx_batch_directory,
                              .outfd = vxx_null_fd,
                              .errfd = vxx_batch_err ? 2 : vxx_null_fd};
-    port::Perf v0, ph0[driver::DriverPhaseCount];
+    port::Perf v0;
+    port::PhaseCounters ph0;
     double t0 = 0.0;
 
     (void)arg;
-    memcpy(ph0, driver::phase_counters,
-           sizeof(ph0)); /* (per thread: the job's own work is the delta) */
+    /* (per thread: the job's own work is the delta) */
+    ph0 = port::phase_counters;
     t0 = port::clock_seconds();
     v0 = port::performance_now();
     j->status = driver::job_run(j->argc, j->argv, &e);
     j->total_counters = port::performance_subtract(port::performance_now(), v0);
     j->milliseconds = (port::clock_seconds() - t0) * 1e3;
-    for (int i = 0; i < driver::DriverPhaseCount; i++)
-        j->phase_counters[i] =
-            port::performance_subtract(driver::phase_counters[i], ph0[i]);
+    for (size_t i = 0; i < ph0.of.size(); i++)
+        j->phase_counters.of[i] =
+            port::performance_subtract(port::phase_counters.of[i], ph0.of[i]);
 }
 
 /* every job once, nthr at a time: the TUs on the shared pool (port/task.cpp),
@@ -112,8 +115,8 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
     port::FileStat st;
     char *s = nullptr, *e = nullptr;
     double t0 = 0.0, wall = 0.0, sum = 0;
-    port::Perf tot = {.ins = 0, .cyc = 0},
-               ph[driver::DriverPhaseCount] = {{.ins = 0, .cyc = 0}};
+    port::Perf tot = {.ins = 0, .cyc = 0};
+    port::PhaseCounters ph;
     int bad = 0;
 
     if (fd < 0 || port::file_stat(fd, &st)) {
@@ -170,9 +173,9 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
         sum += vxx_jobs[i].milliseconds;
         tot.ins += vxx_jobs[i].total_counters.ins;
         tot.cyc += vxx_jobs[i].total_counters.cyc;
-        for (int k = 0; k < driver::DriverPhaseCount; k++) {
-            ph[k].ins += vxx_jobs[i].phase_counters[k].ins;
-            ph[k].cyc += vxx_jobs[i].phase_counters[k].cyc;
+        for (size_t k = 0; k < ph.of.size(); k++) {
+            ph.of[k].ins += vxx_jobs[i].phase_counters.of[k].ins;
+            ph.of[k].cyc += vxx_jobs[i].phase_counters.of[k].cyc;
         }
         if (vxx_jobs[i].status) {
             if (bad++ < 10)
@@ -185,7 +188,7 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
 
         pp::header_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);
-        driver::declaration_cache_statistics_format(hs, sizeof(hs));
+        cc::declaration_cache_statistics_format(hs, sizeof(hs));
         printf("%s\n", hs);
         cc::lazy_body_statistics(hs, sizeof(hs));
         printf("%s\n", hs);
@@ -207,27 +210,25 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
                "user %.2f s sys %.2f s\n",
                vxx_job_count - bad, vxx_job_count, wall * 1e3, nthr, sum,
                ru.user_seconds, ru.system_seconds);
-        printf(
-            "perf: %llu instructions, %llu cycles (jobs); cc_run %llu, emit "
-            "%llu, obj %llu instructions; emit %llu cycles\n",
-            static_cast<unsigned long long>(tot.ins),
-            static_cast<unsigned long long>(tot.cyc),
-            static_cast<unsigned long long>(ph[driver::DriverPhaseCompile].ins),
-            static_cast<unsigned long long>(ph[driver::DriverPhaseEmit].ins),
-            static_cast<unsigned long long>(ph[driver::DriverPhaseObject].ins),
-            static_cast<unsigned long long>(ph[driver::DriverPhaseEmit].cyc));
+        printf("perf: %llu instructions, %llu cycles (jobs); cc_run %llu, emit "
+               "%llu, obj %llu instructions; emit %llu cycles\n",
+               static_cast<unsigned long long>(tot.ins),
+               static_cast<unsigned long long>(tot.cyc),
+               static_cast<unsigned long long>(ph[port::Phase::Compile].ins),
+               static_cast<unsigned long long>(ph[port::Phase::Emit].ins),
+               static_cast<unsigned long long>(ph[port::Phase::Object].ins),
+               static_cast<unsigned long long>(ph[port::Phase::Emit].cyc));
         if (driver::object_bytes)
             printf("-c: cc_run %.0f ms (codegen+as %.0f ms), finish+write %.0f "
                    "ms, %.1f MB objects\n",
-                   driver::compile_nanoseconds / 1e6,
-                   driver::emit_nanoseconds / 1e6,
-                   driver::object_nanoseconds / 1e6,
+                   port::compile_nanoseconds / 1e6,
+                   port::emit_nanoseconds / 1e6, port::object_nanoseconds / 1e6,
                    driver::object_bytes / 1e6);
         if (driver::tokens_taken)
             printf("-c: %.1f M tokens to the parser, %.1f M skipped by the "
                    "decl cache; %.0f instructions per token\n",
                    driver::tokens_taken / 1e6, driver::tokens_skipped / 1e6,
-                   static_cast<double>(ph[driver::DriverPhaseCompile].ins) /
+                   static_cast<double>(ph[port::Phase::Compile].ins) /
                        static_cast<double>(driver::tokens_taken));
     }
     if (statsf) {
@@ -252,11 +253,11 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
                     static_cast<unsigned long long>(j->total_counters.ins),
                     static_cast<unsigned long long>(j->total_counters.cyc),
                     static_cast<unsigned long long>(
-                        j->phase_counters[driver::DriverPhaseCompile].ins),
+                        j->phase_counters[port::Phase::Compile].ins),
                     static_cast<unsigned long long>(
-                        j->phase_counters[driver::DriverPhaseEmit].ins),
+                        j->phase_counters[port::Phase::Emit].ins),
                     static_cast<unsigned long long>(
-                        j->phase_counters[driver::DriverPhaseObject].ins),
+                        j->phase_counters[port::Phase::Object].ins),
                     mf);
         }
         fclose(f);
@@ -338,86 +339,8 @@ static constexpr common::CmdlibOption vxx_options[] = {
      .description = nullptr,
      .attached = false}};
 
-/* the options an analysed prefix depends on (-fsigned-char, -D, -std=...):
-   an image made with others is stale */
 namespace
 {
-unsigned long long image_options_hash(int argc, char **argv)
-{
-    unsigned long long hash = 0xcbf29ce484222325ull;
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        if (strncmp(a, "-f", 2) && strncmp(a, "-m", 2) &&
-            strncmp(a, "-std=", 5) && strncmp(a, "-O", 2) &&
-            strncmp(a, "-D", 2) && strncmp(a, "-U", 2) && strncmp(a, "-g", 2) &&
-            strncmp(a, "--target=", 9))
-            continue;
-        /* with the terminator, so that two options do not read as one; a
-           separate -D or -U takes the next argument */
-        int last = i;
-        if (!strcmp(a, "-D") || !strcmp(a, "-U"))
-            last++;
-        for (; i <= last && i < argc; i++)
-            for (const char *c = argv[i];; c++) {
-                hash =
-                    (hash ^ static_cast<unsigned char>(*c)) * 0x100000001b3ull;
-                if (!*c)
-                    break;
-            }
-        i--;
-    }
-    return hash;
-}
-
-/* -fpch-image, the first argument (doc/PLAN-pch.md P3): -include-pch F loads
-   the memory image F.img when it was made from F as it is and from the same
-   inputs, else this run writes it at the prefix's end (a bad or stale image
-   falls back to the recipe).  Not passed on. */
-void setup_pch_image(int &argc, char **&argv)
-{
-    if (argc <= 1 || strcmp(argv[1], "-fpch-image"))
-        return;
-
-    argv[1] = argv[0];
-    argv++;
-    argc--;
-    static std::array<char, 4096> image_path;
-    std::array<char, 4096> here;
-    bool found = false;
-    for (int i = 1;
-         i + 1 < argc && port::path_current_directory(here.data(), here.size());
-         i++) {
-        if (strcmp(argv[i], "-include-pch"))
-            continue;
-        unsigned long long recipe =
-            driver::pch_recipe_current(here.data(), argv[i + 1]);
-        if (!recipe) {
-            found = false;
-            break;
-        }
-        port::image_id_salt = recipe ^ image_options_hash(argc, argv);
-        snprintf(image_path.data(), image_path.size(), "%s.img", argv[i + 1]);
-        found = true;
-    }
-    /* a second prefix text is not part of the image; elsewhere v++ is
-       position independent and an image's addresses would be stale */
-    for (int i = 1; i < argc; i++)
-        if (!strcmp(argv[i], "-include") || !strcmp(argv[i], "-imacros"))
-            found = false;
-#if !defined(__x86_64__) || !defined(__linux__)
-    found = false;
-#endif
-    if (found && !port::path_access(image_path.data(), port::ACCESS_READ)) {
-        if (port::image_load(image_path.data(), port::image_binary_id())) {
-            port::image_zone_create(); /* stale: made again */
-            port::image_set_output(image_path.data());
-        }
-    } else if (found) {
-        port::image_zone_create();
-        port::image_set_output(image_path.data());
-    }
-}
-
 /* compiles recurse (the front ends): the main thread's stack may grow as far
    as a worker thread's (16 MiB), where the shell's usual 8 MiB ends a TU about
    1000 instantiations deep.  Linux grows it to the limit as it is touched;
@@ -488,11 +411,10 @@ int main(int argc, char **argv)
     stack_limit_raise();
     /* the zone comes first, so that every region and table of the job is
        in it */
-    setup_pch_image(argc, argv);
 
     bool show_hidden = false;
     if (wants_help(argc, argv, show_hidden)) {
-        common::cmdlib_print_help(
+        port::cmdlib_print_help(
             "Usage: v++ [compiler options] INPUT | --batch LIST [OPTIONS]",
             vxx_options);
         driver::compiler_options_print(show_hidden);
@@ -519,6 +441,16 @@ int main(int argc, char **argv)
         return driver::mingw_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     if (driver::linux_link_wanted(argc, argv))
         return driver::linux_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
+    const char *triple = nullptr;
+    if (driver::link_requested(argc, argv, &triple)) {
+        if (!triple)
+            triple = "this host";
+        fprintf(stderr,
+                "vcc: error: v++ cannot link for %s: compile with -c and use "
+                "a linker of that target\n",
+                triple);
+        return 1;
+    }
 
     /* one job, then the process ends: its C++ tables need not be freed
        one object at a time (as clang's -disable-free) */

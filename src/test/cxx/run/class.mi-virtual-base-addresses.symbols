@@ -1,0 +1,25 @@
+_GLOBAL__sub_I_class.mi_virtual_base_addresses.cpp local
+_ZL2ofR1B local
+_ZL4readv local
+_ZN1A3getEv weak comdat
+_ZN1BC1Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC1Ev weak comdat
+_ZN6SharedC1Ev weak comdat
+_ZTC1C0_1B weak comdat
+_ZTT1B weak comdat
+_ZTT1C weak comdat
+_ZTT6Shared weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZTV6Shared weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+address global
+main global
+object global
+part global
+several global
+whole global

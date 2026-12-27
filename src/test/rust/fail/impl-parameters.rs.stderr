@@ -1,0 +1,24 @@
+impl-parameters.rs:10:5: error: conflicting implementations of trait `G` [E0119]
+   10 | impl<I, U> G<u8> for S<I> where I: Iterator<Item = U> { type Out = U; }
+      |     ^
+impl-parameters.rs:11:5: error: conflicting implementations of trait `G` [E0119]
+   11 | impl<I: Iterator<Item = U>, U: Iterator<Item = V>, V> G<u16> for S<I> { type Out = V; }
+      |     ^
+impl-parameters.rs:12:5: error: conflicting implementations of trait `G` [E0119]
+   12 | impl<I, U, V> G<u32> for S<I> where U: Iterator<Item = V> { type Out = V; }
+      |     ^
+impl-parameters.rs:7:9: error: the parameter `U` is not constrained by the impl [E0207]
+    7 | impl<T, U> S<T> { fn a() {} }
+      |         ^
+impl-parameters.rs:8:9: error: the parameter `U` is not constrained by the impl [E0207]
+    8 | impl<T, U> G<T> for S<T> { type Out = U; }
+      |         ^
+impl-parameters.rs:12:9: error: the parameter `U` is not constrained by the impl [E0207]
+   12 | impl<I, U, V> G<u32> for S<I> where U: Iterator<Item = V> { type Out = V; }
+      |         ^
+impl-parameters.rs:12:12: error: the parameter `V` is not constrained by the impl [E0207]
+   12 | impl<I, U, V> G<u32> for S<I> where U: Iterator<Item = V> { type Out = V; }
+      |            ^
+impl-parameters.rs:13:6: error: the lifetime parameter `'a` is not constrained by the impl [E0207]
+   13 | impl<'a> A for u8 { type B = &'a u8; fn f() -> &'a u8 { &1 } }
+      |      ^

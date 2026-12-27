@@ -4,11 +4,6 @@
 #include "codegen/rec/slot-values.cpp"
 namespace codegen
 {
-/* the file alone: the job's failure path is not linked */
-} // namespace codegen
-namespace common { void out_of_memory() { abort(); } }
-namespace codegen
-{
 
 namespace
 {
@@ -130,20 +125,20 @@ void large_value_ids(RecordSlotValues *s)
 void reset_reuse(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 32));
-    RecordSlotValue *buffer = s->values;
-    uint32_t capacity = s->capacity;
+    RecordSlotValue *buffer = s->values.data();
+    uint32_t capacity = s->values.capacity();
     RecordSlotValue *a = record_slot_value_get(s, 31, 7, true);
     record_slot_value_note(a, true, false, 500, 9, 8, 99);
     assert(!record_slot_value_is_dead(s, 31, false));
     assert(record_slot_values_begin(s, 2));
-    assert(s->count == 2 && s->capacity == capacity && s->values == buffer);
+    assert(s->values.size() == 2 && s->values.capacity() == capacity && s->values.data() == buffer);
     a = record_slot_value_get(s, 1, 7, false);
     assert(a->value == RECORD_SLOT_NO_VALUE && a->last == RECORD_SLOT_NO_STORE);
     assert(a->loads == 0 && record_slot_value_is_dead(s, 1, false));
     /* Re-expose a previously populated cell without allocation. Both local
      * generation and whole-function remaining-read state must be reset. */
     assert(record_slot_values_begin(s, 32));
-    assert(s->capacity == capacity && s->values == buffer);
+    assert(s->values.capacity() == capacity && s->values.data() == buffer);
     a = record_slot_value_get(s, 31, 7, false);
     assert(!record_slot_value_is_available(a, 9, 8, false));
     assert(a->loads == 0 && a->last == RECORD_SLOT_NO_STORE);
@@ -155,14 +150,14 @@ void reset_reuse(RecordSlotValues *s)
 
 int test_main()
 {
-    RecordSlotValues s = {.values=nullptr};
+    RecordSlotValues s = {};
     block_boundaries(&s);
     value_and_memory_versions(&s);
     pending_stores(&s);
     remaining_reads(&s);
     large_value_ids(&s);
     reset_reuse(&s);
-    free(s.values);
+    s.values.release();
     return 0;
 }
 } // namespace codegen

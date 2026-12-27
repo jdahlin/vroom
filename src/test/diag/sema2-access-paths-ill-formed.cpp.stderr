@@ -1,0 +1,40 @@
+sema2-access-paths-ill-formed.cpp:7:26: error: 'x' is a private member of 'B0' [class.access]
+    5 | struct B0 { int x; };
+      |                 - member is declared here
+    6 | struct D0 : private B0 {};
+      |             - constrained by private inheritance here
+    7 | int f0(D0 &d) { return d.x; }
+      |                          ^
+sema2-access-paths-ill-formed.cpp:6:13: note: constrained by private inheritance here
+sema2-access-paths-ill-formed.cpp:5:17: note: member is declared here
+sema2-access-paths-ill-formed.cpp:11:24: error: cannot cast 'D' to its private base class 'B' [class.access.base]
+    9 | struct D : private B { void in(); };
+      |            - declared private here
+   10 | int f(B*);
+   11 | int g(D* d) { return f(d); }
+      |                        ^
+sema2-access-paths-ill-formed.cpp:9:12: note: declared private here
+sema2-access-paths-ill-formed.cpp:12:21: error: cannot cast 'D' to its private base class 'B' [class.access.base]
+    9 | struct D : private B { void in(); };
+      |            - declared private here
+  ...
+   12 | B &r(D &d) { return d; }
+      |                     ^
+sema2-access-paths-ill-formed.cpp:9:12: note: declared private here
+sema2-access-paths-ill-formed.cpp:15:67: error: 'y' is a protected member of 'P' [class.protected]
+   14 | struct P { protected: int y; };
+      |                           - can only access this member on an object of type 'Q'
+   15 | struct Q : P { int get() { return y; } int other(P &p) { return p.y; } };
+      |                                                                   ^
+sema2-access-paths-ill-formed.cpp:14:27: note: can only access this member on an object of type 'Q'
+sema2-access-paths-ill-formed.cpp:18:24: error: 'x' is a protected member of 'B' [class.access]
+   16 | struct E : protected B {};
+      |            - constrained by protected inheritance here
+   17 | struct F : E { int h() { return x; } };
+   18 | int k(F &f) { return f.x; }
+      |                        ^
+sema2-access-paths-ill-formed.cpp:16:12: note: constrained by protected inheritance here
+sema2-access-paths-ill-formed.cpp:8:16: note: member is declared here
+    8 | struct B { int x; };
+      |                ^
+5 errors generated.

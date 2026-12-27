@@ -1,0 +1,81 @@
+sema2-deleted-and-defaulted-rules.cpp:4:14: error: 'main' is not allowed to be deleted [basic.start.main]
+    4 | int main() = delete;
+      |              ^
+sema2-deleted-and-defaulted-rules.cpp:9:5: error: call to deleted function 'any' [dcl.fct.def.delete]
+    6 | template <class T> void any(T) = delete;
+      |                         - candidate function has been explicitly deleted
+  ...
+    9 |     any(i);
+      |     ^
+sema2-deleted-and-defaulted-rules.cpp:6:25: note: candidate function has been explicitly deleted
+sema2-deleted-and-defaulted-rules.cpp:19:13: error: call to deleted constructor of 'Message': give two [dcl.fct.def.delete]
+   19 |     Message made(1);
+      |             ^
+sema2-deleted-and-defaulted-rules.cpp:13:5: note: 'Message' has been explicitly marked deleted here
+   13 |     Message(int) = delete("give two");
+      |     ^
+sema2-deleted-and-defaulted-rules.cpp:20:7: error: attempt to use a deleted function: use fresh [dcl.fct.def.delete]
+   20 |     m.old();
+      |       ^
+sema2-deleted-and-defaulted-rules.cpp:14:10: note: 'old' has been explicitly marked deleted here
+   14 |     void old() = delete("use fresh");
+      |          ^
+sema2-deleted-and-defaulted-rules.cpp:21:7: error: overload resolution selected deleted operator '+': no sum [dcl.fct.def.delete]
+   21 |     m + 1;
+      |       ^
+sema2-deleted-and-defaulted-rules.cpp:15:13: note: candidate function has been explicitly deleted
+   15 |     Message operator+(int) = delete("no sum");
+      |             ^
+sema2-deleted-and-defaulted-rules.cpp:29:10: error: deleted function 'kept' cannot override a non-deleted function [class.virtual]
+   25 |     virtual void kept();
+      |                  - overridden virtual function is here
+  ...
+   29 |     void kept() override = delete;
+      |          ^
+sema2-deleted-and-defaulted-rules.cpp:25:18: note: overridden virtual function is here
+sema2-deleted-and-defaulted-rules.cpp:30:10: error: non-deleted function 'gone' cannot override a deleted function [class.virtual]
+   26 |     virtual void gone() = delete;
+      |                  - overridden virtual function is here
+  ...
+   30 |     void gone() override;
+      |          ^
+sema2-deleted-and-defaulted-rules.cpp:26:18: note: overridden virtual function is here
+sema2-deleted-and-defaulted-rules.cpp:34:23: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+   34 |     NotSpecial(int) = default;
+      |                       ^
+sema2-deleted-and-defaulted-rules.cpp:35:42: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+   35 |     template <class T> NotSpecial(T *) = default;
+      |                                          ^
+sema2-deleted-and-defaulted-rules.cpp:36:10: error: explicitly-defaulted copy assignment operator must return 'NotSpecial &' [dcl.fct.def.default]
+   36 |     void operator=(const NotSpecial &) = default;
+      |          ^
+sema2-deleted-and-defaulted-rules.cpp:39:5: error: an explicitly-defaulted default constructor cannot have default arguments [dcl.fct.def.default]
+   39 |     DefaultArgument(int = 0) = default;
+      |     ^
+sema2-deleted-and-defaulted-rules.cpp:42:14: error: the parameter for an explicitly-defaulted copy assignment operator must be an lvalue reference type [dcl.fct.def.default]
+   42 |     ByValue &operator=(ByValue) = default;
+      |              ^
+sema2-deleted-and-defaulted-rules.cpp:50:15: error: defaulted definition of default constructor cannot be marked constexpr before C++23 [dcl.fct.def.default]
+   50 |     constexpr Fast() = default;
+      |               ^
+sema2-deleted-and-defaulted-rules.cpp:51:15: error: defaulted definition of copy constructor cannot be marked constexpr before C++23 [dcl.fct.def.default]
+   51 |     constexpr Fast(const Fast &) = default;
+      |               ^
+sema2-deleted-and-defaulted-rules.cpp:59:12: error: defaulting this default constructor would delete it after its first declaration [dcl.fct.def.default]
+   57 |     int &r;
+      |          - default constructor of 'Reference' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
+   58 | };
+   59 | Reference::Reference() = default;
+      |            ^
+sema2-deleted-and-defaulted-rules.cpp:57:10: note: default constructor of 'Reference' is implicitly deleted because field 'r' of reference type 'int &' would not be initialized
+sema2-deleted-and-defaulted-rules.cpp:62:5: error: constructor for 'Late<int>' must explicitly initialize the const member 'value' [class.base.init]
+   62 |     Late();
+      |     ^
+   63 |     const T value;
+      |             - declared here
+  ...
+   66 | Late<int> late;
+      |           - in instantiation of member function 'Late::Late' requested here
+sema2-deleted-and-defaulted-rules.cpp:63:13: note: declared here
+sema2-deleted-and-defaulted-rules.cpp:66:11: note: in instantiation of member function 'Late::Late' requested here
+16 errors generated.

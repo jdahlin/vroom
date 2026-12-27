@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: asm-specifier for input or output variable conflicts with asm clobber list

@@ -5,6 +5,7 @@
  * compiles (it needs headers this host lacks) is not counted.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "collect.h"
 #include <stdio.h>
@@ -18,20 +19,34 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the host, the options and the scratch directory of the objects */
 struct ObjectsContext {
     Host host = {};
     Options options;
     char *directory = nullptr;
-    CheckCases cases = {};
 };
 
-ObjectsContext objects_context;
+Host suite_host;
+Options suite_options;
+FixtureRef<ObjectsContext> workspace;
 
-void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
+const char *workspace_up(FixtureFrame &, ObjectsContext &c)
+{
+    c.host = suite_host;
+    c.options = suite_options;
+    c.directory = text_format("%s/build/vtest-x86-objects%s",
+                              suite_host.source_root, suite_options.level);
+    if (!port::tree_remove(c.directory) || !port::tree_make(c.directory))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
+
+void flags_of(const ObjectsContext &c, const char *source,
+              common::vector<char *> *flags)
 {
     c_native_flags(c.host, c.options, flags, false, true, false);
-    flags->add() = text_dup(
-        "--target=x86_64-linux-gnu"); /* (the target, whatever the host is) */
+    flags->push_back(text_dup(
+        "--target=x86_64-linux-gnu")); /* (the target, whatever the host is) */
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
         const char *end = strstr(at, "*/");
@@ -41,15 +56,15 @@ void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
         char *rest = text;
         for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
             if (*w)
-                flags->add() = text_dup(w);
+                flags->push_back(text_dup(w));
         free(text);
     }
 }
 
-char *judge_objects(void *context, int index)
+char *judge_objects(void *, const Instance &instance)
 {
-    auto *c = static_cast<ObjectsContext *>(context);
-    const char *name = c->cases.names[index];
+    const ObjectsContext *c = &instance.get(workspace);
+    const char *name = instance.test;
     char *path = text_format("%s/src/test/vcc/%s.c", c->host.source_root, name);
     char *dir = text_format("%s/src/test/vcc", c->host.source_root);
     size_t length = 0;
@@ -58,7 +73,7 @@ char *judge_objects(void *context, int index)
         if (strstr(needs, "cpu=") && !strstr(needs, "cpu=x86_64"))
             return nullptr; /* another CPU's test */
     }
-    Array<char *> flags;
+    common::vector<char *> flags;
     flags_of(*c, source, &flags);
     char *file = text_format("%s.c", name);
     char *scratch = text_format("%s/%s", c->directory, name);
@@ -68,28 +83,30 @@ char *judge_objects(void *context, int index)
     char *direct = text_format("%s/direct.o", scratch);
 
     /* the assembly text */
-    Array<char *> args;
-    for (int i = 0; i < flags.n; i++)
-        args.add() = flags[i];
-    args.add() = text_dup("-S");
-    args.add() = file;
-    args.add() = text_dup("-o");
-    args.add() = asm_file;
+    common::vector<char *> args;
+    for (int i = 0; i < std::ssize(flags); i++)
+        args.push_back(flags[i]);
+    args.push_back(text_dup("-S"));
+    args.push_back(file);
+    args.push_back(text_dup("-o"));
+    args.push_back(asm_file);
     char *diagnostics = nullptr;
-    if (compile_capture(dir, args.v, args.n, &diagnostics)) {
+    if (compile_capture(dir, args.data(), static_cast<int>(args.size()),
+                        &diagnostics)) {
         free(diagnostics);
         free(source);
         return nullptr; /* not compiled on this host: not counted */
     }
     free(diagnostics);
     diagnostics = nullptr;
-    Array<char *> assemble;
-    assemble.add() = text_dup("--target=x86_64-linux-gnu");
-    assemble.add() = text_dup("-c");
-    assemble.add() = asm_file;
-    assemble.add() = text_dup("-o");
-    assemble.add() = via_text;
-    if (compile_capture(scratch, assemble.v, assemble.n, &diagnostics)) {
+    common::vector<char *> assemble;
+    assemble.push_back(text_dup("--target=x86_64-linux-gnu"));
+    assemble.push_back(text_dup("-c"));
+    assemble.push_back(asm_file);
+    assemble.push_back(text_dup("-o"));
+    assemble.push_back(via_text);
+    if (compile_capture(scratch, assemble.data(),
+                        static_cast<int>(assemble.size()), &diagnostics)) {
         char *p = text_format("%s: the assembler refuses vcc's own text: %s",
                               name, diagnostics);
         free(diagnostics);
@@ -98,14 +115,15 @@ char *judge_objects(void *context, int index)
     }
     free(diagnostics);
     diagnostics = nullptr;
-    Array<char *> direct_args;
-    for (int i = 0; i < flags.n; i++)
-        direct_args.add() = flags[i];
-    direct_args.add() = text_dup("-c");
-    direct_args.add() = file;
-    direct_args.add() = text_dup("-o");
-    direct_args.add() = direct;
-    if (compile_capture(dir, direct_args.v, direct_args.n, &diagnostics)) {
+    common::vector<char *> direct_args;
+    for (int i = 0; i < std::ssize(flags); i++)
+        direct_args.push_back(flags[i]);
+    direct_args.push_back(text_dup("-c"));
+    direct_args.push_back(file);
+    direct_args.push_back(text_dup("-o"));
+    direct_args.push_back(direct);
+    if (compile_capture(dir, direct_args.data(),
+                        static_cast<int>(direct_args.size()), &diagnostics)) {
         char *p = text_format("%s: -c fails where -S succeeds: %s", name,
                               diagnostics);
         free(diagnostics);
@@ -130,14 +148,11 @@ char *judge_objects(void *context, int index)
 
 int run_objects(const Host &h, const Options &o)
 {
-    objects_context.host = h;
-    objects_context.options = o;
-    objects_context.cases.suite = "x86-objects";
-    char *scratch =
-        text_format("%s/build/vtest-x86-objects%s", h.source_root, o.level);
-    if (!port::tree_remove(scratch) || !port::tree_make(scratch))
-        return 2;
-    objects_context.directory = scratch;
+    suite_host = h;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<ObjectsContext, workspace_up>(
+        "workspace", FixtureSuite);
     char *dir = text_format("%s/src/test/vcc", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".c", &names);
@@ -146,20 +161,20 @@ int run_objects(const Host &h, const Options &o)
         stem[strlen(stem) - 2] = 0;
         /* x86_pcmpstr (256 repetitive switch cases, 60% of CPU) and init_large
            (350 MB initializer) are covered by suite vcc; --full includes them here too */
-        if (!o.full && !o.filters.n && !o.replay &&
+        if (!o.full && o.filters.empty() && o.nodes.empty() && !o.replay &&
             (!strcmp(stem, "x86_pcmpstr") || !strcmp(stem, "init_large"))) {
             free(stem);
             continue;
         }
-        objects_context.cases.names.add() = stem;
+        collector.test(stem).uses({workspace});
     }
-    objects_context.cases.judge = judge_objects;
-    objects_context.cases.context = &objects_context;
-    return check_run(&objects_context.cases, o);
+    return collector_run("x86-objects", collector, judge_objects, nullptr, o,
+                         true);
 }
 
 Suite objects_suite = {
     .name = "x86-objects",
+    .covers = "src/arch/x64 src/test/vcc",
     .about = "v++ -c = the object of v++ -S's text (src/test/vcc)",
     .run = run_objects};
 SuiteRegistration objects_registration(&objects_suite);

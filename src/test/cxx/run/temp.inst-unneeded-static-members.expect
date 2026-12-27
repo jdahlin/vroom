@@ -1,0 +1,18 @@
+vtest-expect exit=0
+of a class
+constant of a class
+explicitly instantiated
+of a specialization
+nested in a specialization
+used
+next one
+object
+constant
+outside its class
+nested
+in a called member
+template argument
+in a virtual function
+named by the next one
+18
+destroyed

@@ -1,0 +1,7 @@
+_ZN5inner4BaseC2Ev weak comdat
+_ZN5inner4PartIiEC2Ev weak comdat
+_ZN7Message5FieldIcLc97EE4readEv weak comdat
+_ZN7Message5FieldIcLc97EEC2Ev weak comdat
+_ZN7Message5FieldIiLi1EE4nameEv weak comdat
+_ZN7Message6HiddenC2Ev weak comdat
+main global

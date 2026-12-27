@@ -1,0 +1,20 @@
+_ZN4SpecI5TrainLi1EEC2Ev weak comdat
+_ZN4SpecIiLi1EEC2Ev weak comdat
+_ZN5Train5CrashEb weak comdat
+_ZN5TrainC2Ev weak comdat
+_ZN6GroundI5TrainE3viaEPS1_ weak comdat
+_ZN6GroundI5TrainE4dataERS1_PS1_ weak comdat
+_ZN6GroundI5TrainE5CrashEb weak comdat
+_ZN6GroundI5TrainEC2Ev weak comdat
+_ZN6GroundIiE5CrashEb weak comdat
+_ZN6GroundIiEC2Ev weak comdat
+_ZN7Vehicle1sEv weak comdat
+_ZN7Vehicle5CrashEb weak comdat
+_ZN7VehicleC2Ev weak comdat
+_ZTV4SpecI5TrainLi1EE weak comdat
+_ZTV4SpecIiLi1EE weak comdat
+_ZTV5Train weak comdat
+_ZTV6GroundI5TrainE weak comdat
+_ZTV6GroundIiE weak comdat
+_ZTV7Vehicle weak comdat
+main global

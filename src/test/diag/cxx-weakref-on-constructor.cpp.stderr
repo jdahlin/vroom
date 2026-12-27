@@ -1,0 +1,4 @@
+cxx-weakref-on-constructor.cpp:4:20: error: vcc does not analyse the attribute 'weakref' yet [dcl.attr.grammar]
+    4 |     __attribute__((weakref("target"))) A();
+      |                    ^
+1 error generated.

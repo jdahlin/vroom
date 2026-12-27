@@ -81,6 +81,7 @@ inline constexpr uint16_t DW_AT_call_line = 0x59;
 inline constexpr uint16_t DW_AT_data_bit_offset = 0x6b;
 inline constexpr uint16_t DW_AT_enum_class = 0x6d;
 inline constexpr uint16_t DW_AT_linkage_name = 0x6e;
+inline constexpr uint16_t DW_AT_GNU_vector = 0x2107;
 
 /* DWARF5 7.5.6, table 7.6: form encodings */
 inline constexpr uint8_t DW_FORM_addr = 0x01;

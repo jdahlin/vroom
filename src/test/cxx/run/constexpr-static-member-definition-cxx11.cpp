@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 // [dcl.constexpr]/1, [class.static.data]/3: before C++17 a constexpr
 // definition of a static data member outside its class is a definition as
 // any other (not an inline variable), usable in constant expressions.

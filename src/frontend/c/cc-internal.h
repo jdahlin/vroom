@@ -31,9 +31,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "frontend/c/ccint.h"
-#include "codegen/emit.h"
-#include "driver/declaration-cache.h"
+#include "context.h"
+#include "declaration-cache.h"
 #include "port/job-regions.h"
 #include "common/softfloat.h"
 #include "common/span.h"
@@ -84,21 +83,9 @@ enum { CcSymbolNamespaceTag = 16 };
      cc::AstNodeFlagError) /* an error node: say nothing more about it */
 
 /* lists: append to a temporary vector, then freeze into c->lists */
-struct IdList {
-    uint32_t *v;
-    uint32_t n, cap;
-    uint32_t inl[16];
-
-    auto begin() const
-    {
-        return v;
-    }
-
-    auto end() const
-    {
-        return v + n;
-    }
-};
+using IdList =
+    common::vector<uint32_t,
+                   common::InlineAllocator<64, cc::HeapTableAllocator>>;
 
 /* ---------------- builtins ---------------- */
 
@@ -168,9 +155,9 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
 CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc);
 CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
                                   uint32_t loc);
-CC_PRIVATE uint32_t x86_generic_build(cc::Context *c, const char *name,
-                                      const uint32_t *values, uint32_t n,
-                                      uint32_t loc);
+CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
+                                       const uint32_t *values, uint32_t n,
+                                       uint32_t loc);
 CC_PRIVATE uint32_t builtin_elementwise_abs_build(cc::Context *c,
                                                   const cc::Builtin *b,
                                                   uint32_t loc);
@@ -273,10 +260,10 @@ inline constexpr auto CC_DECLARATOR_OPERATIONS_MAX = 1u << 20;
 /* member scratch for cc_record_body_parse, per thread and kept across TUs: a stack
  * (a nested body pushes its members above the enclosing one's) */
 struct RecordScratch {
-    cc::Field *fs;
-    uint32_t *fa; /* aligned() per member */
-    uint8_t *fp;  /* packed per member */
-    uint32_t n, cap;
+    common::vector<cc::Field> fs;
+    common::vector<uint32_t> fa; /* aligned() per member */
+    common::vector<uint8_t> fp;  /* packed per member */
+    uint32_t n{};                /* the members on the stack */
 };
 
 /* ---------------- across files ---------------- */
@@ -318,8 +305,8 @@ CC_PRIVATE VFORMAT(3, 4) void report_error(cc::Context *c, uint32_t loc,
 CC_PRIVATE VFORMAT(3, 4) VNORETURN
     void report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...);
 CC_PRIVATE VFORMAT(8, 9) void report(cc::Context *c, const char *what,
-                                     uint32_t loc, const pp::DiagSpan *r,
-                                     int nr, const pp::DiagFixit *fx, int nfx,
+                                     uint32_t loc, const diag::Span *r, int nr,
+                                     const diag::Fixit *fx, int nfx,
                                      const char *fmt, ...);
 CC_PRIVATE VFORMAT(3, 4) void report_note(cc::Context *c, uint32_t loc,
                                           const char *fmt, ...);
@@ -360,36 +347,36 @@ extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
         if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]] {          \
             (c)->dms = (ms);                                                   \
             if (!((tf) & pp::PpTokenFlagFromMacro))                            \
-                (c)->dfx = VCC_LITERAL(pp::DiagFixit, (loc),                   \
+                (c)->dfx = VCC_LITERAL(diag::Fixit, (loc),                     \
                                        (loc) + (uint32_t)strlen(ms), "",       \
-                                       pp::DiagApplicabilityMachine);          \
+                                       diag::ApplicabilityMachine);            \
             cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
         }                                                                      \
     } while (0)
 CC_PRIVATE void report_flag_error(cc::Context *c, const char *flag,
                                   const char *const *groups, uint32_t loc,
-                                  const pp::DiagSpan *r, int nr,
-                                  const char *fmt, ...) VFORMAT(7, 8);
-CC_PRIVATE VFORMAT(6, 7) pp::DiagRecord *report_warning_begin(
+                                  const diag::Span *r, int nr, const char *fmt,
+                                  ...) VFORMAT(7, 8);
+CC_PRIVATE VFORMAT(6, 7) diag::Record *report_warning_begin(
     cc::Context *c, const char *flag, bool on, const char *const *groups,
     uint32_t loc, const char *fmt, ...);
 extern const char *const warning_group_conversion[];
 extern const char *const warning_group_self_assign[];
 CC_PRIVATE void report_runtime_defer(cc::Context *c, const char *flag,
                                      const char *const *groups, uint32_t loc,
-                                     const pp::DiagSpan *r, int nr,
+                                     const diag::Span *r, int nr,
                                      const char *ms, uint32_t mlen,
                                      const char *fmt, ...) VFORMAT(9, 10);
 CC_PRIVATE void report_runtime_flush(cc::Context *c);
-CC_PRIVATE void report_runtime(cc::Context *c, pp::DiagRecord *d);
+CC_PRIVATE void report_runtime(cc::Context *c, diag::Record *d);
 CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma);
 CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e);
 CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e);
 CC_PRIVATE VFORMAT(10,
                    11) bool report_warning(cc::Context *c, const char *flag,
                                            bool on, const char *const *groups,
-                                           uint32_t loc, const pp::DiagSpan *r,
-                                           int nr, const pp::DiagFixit *fx,
+                                           uint32_t loc, const diag::Span *r,
+                                           int nr, const diag::Fixit *fx,
                                            int nfx, const char *fmt, ...);
 CC_PRIVATE const char *identifier_name(uint32_t id, int *len);
 CC_PRIVATE int identifier_length(uint32_t id);
@@ -436,6 +423,12 @@ CC_PRIVATE bool type_is_initializer_aggregate(cc::Context *c,
 CC_PRIVATE cc::AstQualifiedType canon(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE bool type_is_signed(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t type_hash(const cc::Ctype *t);
+CC_PRIVATE bool type_equal(const cc::Ctype *a, const cc::Ctype *b);
+/* whether the function type x is this one */
+CC_PRIVATE bool type_is_function(const cc::Context *c, uint32_t x,
+                                 cc::AstQualifiedType ret,
+                                 const cc::AstQualifiedType *par, uint32_t n,
+                                 int flags);
 CC_PRIVATE uint32_t type_function_hash(cc::AstQualifiedType ret,
                                        const cc::AstQualifiedType *par,
                                        uint32_t n, int flags);
@@ -533,6 +526,8 @@ struct RecoveryPoint {
     bool sw_default, has_pend, for_head;
     uint32_t
         again; /* the token of the last recovery: an error there again skips it */
+    uint8_t fp_state;
+    cc::OpenTag *open_tags;
 };
 CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r);
 CC_PRIVATE void recovery_skip_statement(cc::Context *c, bool top);
@@ -584,24 +579,24 @@ CC_PRIVATE bool token_is_typedef_name(cc::Context *c, const pp::Ptok *t);
 CC_PRIVATE uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty,
                              uint32_t loc);
 static inline void node_span_set(cc::Context *c, uint32_t n, uint32_t b);
-CC_PRIVATE pp::DiagSpan node_range(cc::Context *c, uint32_t n);
+CC_PRIVATE diag::Span node_range(cc::Context *c, uint32_t n);
 /* musttail.cpp */
 CC_PRIVATE void musttail_attribute_note(cc::Context *c, const Attrs *a);
 CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
                                       uint32_t attribute_loc);
-CC_PRIVATE pp::DiagSpan
-node_range_bare(cc::Context *c, uint32_t n); /* without the parentheses */
+CC_PRIVATE diag::Span node_range_bare(cc::Context *c,
+                                      uint32_t n); /* without the parentheses */
 CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t node_new_operands(cc::Context *c, int op,
                                       cc::AstQualifiedType ty, uint32_t loc,
                                       uint32_t a, uint32_t b);
-CC_PRIVATE void id_list_init(cc::IdList *v);
-CC_PRIVATE void id_list_append(cc::Context *c, cc::IdList *v, uint32_t x);
+CC_PRIVATE void id_list_init(cc::Context *c, cc::IdList *v);
+CC_PRIVATE void id_list_append(cc::IdList *v, uint32_t x);
 CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v);
 CC_PRIVATE uint32_t node_integer_new(cc::Context *c, I128 v,
                                      cc::AstQualifiedType ty, uint32_t loc);
 CC_PRIVATE uint32_t node_error_new(cc::Context *c, uint32_t loc);
-/* rustc's delay_bug (PLAN-diag D2.1): code that goes quiet because an error was
+/* rustc's delay_bug: code that goes quiet because an error was
    reported (an error node, an invalid declaration) says so; a TU that ends
    with no error reports "internal error" instead of compiling wrongly */
 CC_PRIVATE VNOINLINE VCOLD void report_delayed_bug(cc::Context *c, uint32_t loc,
@@ -749,7 +744,6 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc);
 CC_PRIVATE void builtin_table_init();
 CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id);
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id);
-bool eval(cc::Context *c, uint32_t n, cc::Value *v);
 CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v);
 CC_PRIVATE bool builtin_is_pure(unsigned id);
 CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args);
@@ -760,14 +754,16 @@ builtin_body_find(const cc::Context *c, const cc::Builtin *b);
 CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
                                       size_t length, uint32_t arg,
                                       uint32_t loc);
-CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
-                                              size_t length, uint32_t call,
-                                              uint32_t loc);
 /* a call of the library function the builtin `name` names, with its
    arguments converted to the parameters' types */
 CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
                                        common::VspanRange<const uint32_t> args,
                                        uint32_t loc);
+/* clang: with Microsoft's extensions _alloca is __builtin_alloca, declared
+   (<malloc.h>) or not, -fno-builtin too */
+CC_PRIVATE bool is_microsoft_alloca(const cc::Context *c, uint32_t id);
+/* void *(size_t), or without a prototype */
+CC_PRIVATE bool has_type_of_alloca(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
                                           size_t length,
                                           cc::AstQualifiedType result,
@@ -777,11 +773,11 @@ CC_PRIVATE uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind,
                                            unsigned imm, const uint32_t *args,
                                            cc::AstQualifiedType result,
                                            uint32_t loc);
-CC_PRIVATE uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
-                                         const uint32_t *args, uint32_t n,
-                                         unsigned lanes, unsigned bytes,
-                                         cc::AstQualifiedType result,
-                                         uint32_t loc);
+CC_PRIVATE uint32_t lanes_body_build(cc::Context *c, const char *op,
+                                     const uint32_t *args, uint32_t n,
+                                     unsigned lanes, unsigned bytes,
+                                     bool integer, cc::AstQualifiedType result,
+                                     uint32_t loc);
 CC_PRIVATE uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
                                        cc::AstQualifiedType result,
                                        uint32_t loc);
@@ -929,10 +925,11 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n);
 CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                              const cc::AstQualifiedType *aty,
                              const uint32_t *atd, uint32_t nargs);
-CC_PRIVATE void typo_c23_word_help(cc::Context *c, pp::DiagRecord *d,
+CC_PRIVATE void typo_c23_word_help(cc::Context *c, diag::Record *d,
                                    uint32_t id);
 CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a);
 CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s);
+CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word);
 CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
                                            uint32_t str, uint32_t loc);
 /* declspec.c */
@@ -978,7 +975,7 @@ CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s);
 /* decl.c */
 CC_PRIVATE uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name);
 CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
-                                  const char *base, uint32_t loc);
+                                  const char *base, uint32_t loc, bool renames);
 CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s);
 CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
                                                   cc::AstQualifiedType t);
@@ -989,7 +986,7 @@ CC_PRIVATE uint32_t implicit_function_declare(cc::Context *c, uint32_t id,
 CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
                                              uint32_t loc);
 CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id);
-CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
+CC_PRIVATE void library_include_fixit(cc::Context *c, diag::Record *d,
                                       uint32_t loc, const char *hdr);
 CC_PRIVATE cc::AstQualifiedType library_implicit_type(cc::Context *c,
                                                       uint32_t id);
@@ -1027,7 +1024,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t);
 CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
                                   const cc::Declarator *d);
 CC_PRIVATE void
-lazy_body_replayed(common::VspanRange<const cc::LazyFunction> list);
+lazy_body_replayed(common::VspanRange<const cc::LazyFunction> lazy_function);
 CC_PRIVATE void lazy_body_closure(cc::Context *c);
 /* func.c */
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
@@ -1232,7 +1229,7 @@ static inline bool symbol_is_typedef_identifier(cc::Context *c, uint32_t id)
     if (s) {
         return c->syms[s].kind == cc::AstSymbolTypedef;
     }
-    return (common::intern_ents[id].len == 20) && cc::ms_valist_typedef(c, id);
+    return (port::intern_ents[id].len == 20) && cc::ms_valist_typedef(c, id);
 }
 
 /* the source range of node n began at token loc b and ends at the previous token */
@@ -1240,7 +1237,7 @@ static inline void node_span_set(cc::Context *c, uint32_t n, uint32_t b)
 {
     if (!n)
         return;
-    pp::DiagSpan *span = &c->span[n];
+    diag::Span *span = &c->span[n];
     if (!span->e) {
         span->b = b;
         span->e = c->prevloc;
@@ -1378,7 +1375,7 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
 static inline bool attribute_is_empty(const Attrs *a)
 {
     const auto *p = reinterpret_cast<const unsigned char *>(a);
-    unsigned o = a->prio | a->tlsmodel | a->fmtarg;
+    unsigned o = a->prio | a->tlsmodel | a->fmtarg | a->enable_if;
 
     for (size_t i = 0; i <= offsetof(Attrs, unavail); i++)
         o |= p[i];

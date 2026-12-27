@@ -1,0 +1,6 @@
+_Z5applyIZN6HolderILi3EE3runEvEUlDpT_E0_EDaT_ weak comdat
+_Z5applyIZN6HolderILi3EE3runEvEUlDpT_E_EDaT_ weak comdat
+_ZN6HolderILi3EE3runEv weak comdat
+_ZZN6HolderILi3EE3runEvENKUlDpT_E0_clIJiiEEEDaS2_ weak comdat
+_ZZN6HolderILi3EE3runEvENKUlDpT_E_clIJiiEEEDaS2_ weak comdat
+main global

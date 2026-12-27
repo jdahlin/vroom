@@ -1,7 +1,7 @@
 // [ext:gnu_labels_as_values] goto *&&label is goto label, as clang: it
 // destroys what it leaves ([stmt.jump]/2) and may leave a try block.
-/* cxx-run-vflags: -fvir-cxx=only */
-/* cxx-run-flags: -fexceptions */
+//% flags -fvir-cxx=only
+//% flags -fexceptions
 static int dead;
 
 struct Counted {

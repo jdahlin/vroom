@@ -1,0 +1,26 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: no
+-; EQUIV: @f 1 2 3 4
+-; two shuffles in a row undo each other; only inserts and loads are looked at
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = param 2.0
+  v3:ptr = param 3.0
+  v4:i64x2 = load.8 v1
+  v5:i64x2 = load.8 v2
+  v6:i64x2 = vshuffle v4, v4, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
+-  v20:i64x2 = vshuffle v6, v6, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
+-  store.8 v0, v20
++  v7:i64x2 = vshuffle v6, v6, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
++  store.8 v0, v7
+  ret
+}

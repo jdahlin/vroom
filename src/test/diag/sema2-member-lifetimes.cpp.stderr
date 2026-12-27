@@ -1,0 +1,76 @@
+sema2-member-lifetimes.cpp:15:19: error: reference member 'r' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   12 |     const Object &r;
+      |                   - reference member declared here
+  ...
+   15 |     Written() : r(Object()), x{}, i(42) {}
+      |                   ^
+sema2-member-lifetimes.cpp:12:19: note: reference member declared here
+sema2-member-lifetimes.cpp:15:30: error: reference member 'x' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   13 |     Object &&x;
+      |              - reference member declared here
+   14 |     const int &i;
+   15 |     Written() : r(Object()), x{}, i(42) {}
+      |                              ^
+sema2-member-lifetimes.cpp:13:14: note: reference member declared here
+sema2-member-lifetimes.cpp:15:37: error: reference member 'i' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   14 |     const int &i;
+      |                - reference member declared here
+   15 |     Written() : r(Object()), x{}, i(42) {}
+      |                                     ^
+sema2-member-lifetimes.cpp:14:16: note: reference member declared here
+sema2-member-lifetimes.cpp:20:30: error: reference member 'n' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   19 |     const int &n;
+      |                - reference member declared here
+   20 |     Subobject() : n(Object().n) {}
+      |                              ^
+sema2-member-lifetimes.cpp:19:16: note: reference member declared here
+sema2-member-lifetimes.cpp:24:5: error: reference member 'd' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   23 |     const int &d = 1;
+      |                - initializing field 'd' with default member initializer
+   24 |     Default() {}
+      |     ^
+sema2-member-lifetimes.cpp:23:16: note: initializing field 'd' with default member initializer
+sema2-member-lifetimes.cpp:27:8: error: reference member 'd' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   27 | struct Implicit {
+      |        ^
+   28 |     const int &d = 1;
+      |                - initializing field 'd' with default member initializer
+  ...
+   31 | Implicit implicit;
+      |          - in implicit default constructor for 'Implicit' first required here
+sema2-member-lifetimes.cpp:28:16: note: initializing field 'd' with default member initializer
+sema2-member-lifetimes.cpp:31:10: note: in implicit default constructor for 'Implicit' first required here
+sema2-member-lifetimes.cpp:34:5: error: reference member 'd' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   34 |     Defaulted() = default;
+      |     ^
+   35 |     const int &d = 1;
+      |                - initializing field 'd' with default member initializer
+   36 | };
+   37 | Defaulted defaulted;
+      |           - in defaulted default constructor for 'Defaulted' first required here
+sema2-member-lifetimes.cpp:35:16: note: initializing field 'd' with default member initializer
+sema2-member-lifetimes.cpp:37:11: note: in defaulted default constructor for 'Defaulted' first required here
+sema2-member-lifetimes.cpp:61:38: error: 'n' is a protected member of 'Object' [class.access]
+   59 | struct Protected : protected Object {};
+      |                    - constrained by protected inheritance here
+   60 | struct Through : Protected {
+   61 |     int get(Protected &p) { return p.n; }
+      |                                      ^
+sema2-member-lifetimes.cpp:59:20: note: constrained by protected inheritance here
+sema2-member-lifetimes.cpp:9:9: note: member is declared here
+    9 |     int n;
+      |         ^
+sema2-member-lifetimes.cpp:69:22: error: invalid use of 'this' outside of a non-static member function [expr.prim.this]
+   69 |             decltype(this->f()) x;
+      |                      ^
+sema2-member-lifetimes.cpp:40:21: error: reference member 't' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   39 |     const T &t;
+      |              - reference member declared here
+   40 |     Dependent() : t(T()) {}
+      |                     ^
+   41 | };
+   42 | Dependent<int> dependent;
+      |                - in instantiation of member function 'Dependent::Dependent' requested here
+sema2-member-lifetimes.cpp:39:14: note: reference member declared here
+sema2-member-lifetimes.cpp:42:16: note: in instantiation of member function 'Dependent::Dependent' requested here
+10 errors generated.

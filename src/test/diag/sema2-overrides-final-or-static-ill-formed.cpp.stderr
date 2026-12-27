@@ -1,0 +1,107 @@
+sema2-overrides-final-or-static-ill-formed.cpp:12:8: error: declaration of '~Implicit' overrides a 'final' function [class.virtual]
+    7 |     virtual ~F() final;
+      |             - overridden virtual function is here
+  ...
+   12 | struct Implicit : F {};
+      |        ^ while declaring the implicit destructor for 'Implicit'
+sema2-overrides-final-or-static-ill-formed.cpp:12:8: note: while declaring the implicit destructor for 'Implicit'
+sema2-overrides-final-or-static-ill-formed.cpp:7:13: note: overridden virtual function is here
+sema2-overrides-final-or-static-ill-formed.cpp:14:5: error: declaration of '~Declared' overrides a 'final' function [class.virtual]
+   14 |     ~Declared();
+      |     ^
+sema2-overrides-final-or-static-ill-formed.cpp:7:13: note: overridden virtual function is here
+    7 |     virtual ~F() final;
+      |             ^
+sema2-overrides-final-or-static-ill-formed.cpp:16:8: error: declaration of '~Both' overrides a 'final' function [class.virtual]
+   16 | struct Both : F, F2 {};
+      |        ^ while declaring the implicit destructor for 'Both'
+sema2-overrides-final-or-static-ill-formed.cpp:16:8: note: while declaring the implicit destructor for 'Both'
+sema2-overrides-final-or-static-ill-formed.cpp:7:13: note: overridden virtual function is here
+    7 |     virtual ~F() final;
+      |             ^
+sema2-overrides-final-or-static-ill-formed.cpp:16:8: error: declaration of '~Both' overrides a 'final' function [class.virtual]
+   16 | struct Both : F, F2 {};
+      |        ^
+sema2-overrides-final-or-static-ill-formed.cpp:10:13: note: overridden virtual function is here
+   10 |     virtual ~F2() final;
+      |             ^
+sema2-overrides-final-or-static-ill-formed.cpp:18:27: error: declaration of '~Of' overrides a 'final' function [class.virtual]
+   18 | template <class T> struct Of : T {};
+      |                           ^ while declaring the implicit destructor for 'Of<F>'
+sema2-overrides-final-or-static-ill-formed.cpp:18:27: note: while declaring the implicit destructor for 'Of<F>'
+sema2-overrides-final-or-static-ill-formed.cpp:7:13: note: overridden virtual function is here
+    7 |     virtual ~F() final;
+      |             ^
+sema2-overrides-final-or-static-ill-formed.cpp:27:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   22 |     virtual void f();
+      |                  - overridden virtual function is here
+  ...
+   27 |     static void f();
+      |                 ^
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+sema2-overrides-final-or-static-ill-formed.cpp:28:17: error: 'static' member function 'g' overrides a virtual function in a base class [class.virtual]
+   23 |     virtual void g(int) const;
+      |                  - overridden virtual function is here
+  ...
+   28 |     static void g(int);
+      |                 ^
+sema2-overrides-final-or-static-ill-formed.cpp:23:18: note: overridden virtual function is here
+sema2-overrides-final-or-static-ill-formed.cpp:30:17: error: 'static' member function 'r' overrides a virtual function in a base class [class.virtual]
+   30 |     static void r();
+      |                 ^
+sema2-overrides-final-or-static-ill-formed.cpp:24:18: note: overridden virtual function is here
+   24 |     virtual void r() &;
+      |                  ^
+sema2-overrides-final-or-static-ill-formed.cpp:34:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   34 |     static void f();
+      |                 ^
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+   22 |     virtual void f();
+      |                  ^
+sema2-overrides-final-or-static-ill-formed.cpp:41:17: error: 'static' member function 'g' overrides a virtual function in a base class [class.virtual]
+   41 |     static void g(U);
+      |                 ^
+   42 | };
+   43 | P<int> hides;
+      |        - in instantiation of template class 'P<int>' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:23:18: note: overridden virtual function is here
+   23 |     virtual void g(int) const;
+      |                  ^
+sema2-overrides-final-or-static-ill-formed.cpp:43:8: note: in instantiation of template class 'P<int>' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:61:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   61 |     static void f()
+      |                 ^
+  ...
+   64 | Constrained<int> constrained;
+      |                  - in instantiation of template class 'Constrained<int>' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+   22 |     virtual void f();
+      |                  ^
+sema2-overrides-final-or-static-ill-formed.cpp:64:18: note: in instantiation of template class 'Constrained<int>' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:67:21: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   67 |         static void f();
+      |                     ^
+  ...
+   70 | Outer<int>::Nested nested;
+      |                    - in instantiation of template class 'Outer::Nested' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+   22 |     virtual void f();
+      |                  ^
+sema2-overrides-final-or-static-ill-formed.cpp:70:20: note: in instantiation of template class 'Outer::Nested' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:74:21: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   74 |         static void f()
+      |                     ^
+  ...
+   79 | template void used<int>();
+      |               - in instantiation of function template specialization 'used' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+   22 |     virtual void f();
+      |                  ^
+sema2-overrides-final-or-static-ill-formed.cpp:79:15: note: in instantiation of function template specialization 'used' requested here
+sema2-overrides-final-or-static-ill-formed.cpp:82:17: error: 'static' member function 'f' overrides a virtual function in a base class [class.virtual]
+   82 |     static void f();
+      |                 ^
+sema2-overrides-final-or-static-ill-formed.cpp:22:18: note: overridden virtual function is here
+   22 |     virtual void f();
+      |                  ^
+14 errors generated.

@@ -99,6 +99,15 @@ CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
     return ti;
 }
 
+/* the body of tag ti is being parsed */
+static bool tag_is_open(const cc::Context *c, uint32_t ti)
+{
+    for (const cc::OpenTag *open = c->open_tags; open; open = open->outer)
+        if (open->tag == ti)
+            return true;
+    return false;
+}
+
 /* tag binding for "struct S" (define: in the current scope only) */
 static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
                                   uint32_t loc, bool define, bool bare_decl)
@@ -528,12 +537,12 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
     } else {
         e = pp::token_end_find(c->p, c->prevloc);
     }
-    pp::DiagFixit fx = {
+    diag::Fixit fx = {
         .b = e,
         .e = e,
         .s = ";",
-        .app = pp::
-            DiagApplicabilityMaybe}; /* (a guess: often two names in a row) */
+        .app =
+            diag::ApplicabilityMaybe}; /* (a guess: often two names in a row) */
     pp::Ptok *t = c->tk;
 
     const char *selected = nullptr;
@@ -846,7 +855,7 @@ again:
                 cc::constant_expression_parse(c, &v, &vn);
                 if (v < 0 || common::popcount128(static_cast<common::UInt128>(
                                  v)) > 1) { /* 0: no effect (C11) */
-                    pp::DiagSpan r = cc::node_range(c, vn);
+                    diag::Span r = cc::node_range(c, vn);
 
                     int selected = 0;
                     if (vn) {
@@ -1042,8 +1051,13 @@ again:
                 cc::Tag *r = &c->types.tags[ti];
 
                 cc::tag_deprecate(c, ti, &pre);
-                if ((r->flags & cc::AstRecordFlagComplete) &&
-                    kind != cc::AstTypeEnum) {
+                if (tag_is_open(c, ti)) {
+                    cc::report_error(c, loc, "nested redefinition of '%.*s'",
+                                     CC_IDENTIFIER(name));
+                    cc::report_note(c, r->loc, "previous definition is here");
+                    ti = cc::tag_lookup_or_new(c, kind, 0, loc, true, false);
+                } else if ((r->flags & cc::AstRecordFlagComplete) &&
+                           kind != cc::AstTypeEnum) {
                     cc::report_error(c, loc, "redefinition of '%.*s'",
                                      CC_IDENTIFIER(name));
                     cc::report_note(c, r->loc, "previous definition is here");
@@ -1052,9 +1066,12 @@ again:
                      * contain itself */
                     ti = cc::tag_lookup_or_new(c, kind, 0, loc, true, false);
                 }
+                cc::OpenTag open = {.tag = ti, .outer = c->open_tags};
+                c->open_tags = &open;
                 if (kind == cc::AstTypeEnum) {
                     cc::attribute_merge(&post, &pre);
                     cc::enum_body_parse(c, ti, &post, loc);
+                    c->open_tags = open.outer;
                     cc::declaration_specifiers_tag_body_end(c, kind);
                 } else {
                     CC_REPLAY_TAG_WRITE_LOG(c, ti);
@@ -1066,6 +1083,7 @@ again:
                         (pre.gcc_struct ? cc::AstRecordFlagGccStruct : 0);
                     c->types.tags[ti].maxalign = pre.aligned;
                     cc::record_body_parse(c, ti);
+                    c->open_tags = open.outer;
                     if (kind == cc::AstTypeUnion && pre.transparent)
                         c->types.ty[c->types.tags[ti].ty].flags |=
                             cc::AstTypeFlagTransparent;

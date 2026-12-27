@@ -1,0 +1,8 @@
+_Z5laterIiEi5LaterIiET_Qsr1NE5SmallIS2_E weak comdat
+_ZN1N4headIiQ5SmallIT_EEEiNS_1SIiEES1_ weak comdat
+_ZN1N4headIiQ5SmallIT_EEEiNS_1SIlEES1_ weak comdat
+_ZN1N5earlyE global
+_ZN1N5typedITkNS_5SmallEcEEiNS_1SIiEET_ weak comdat
+_ZN1N5typedITkNS_5SmallEiEEiNS_1SIdEET_ weak comdat
+_ZN1N7countedILi5EQgtT_Li0EEEiNS_1SIcEE weak comdat
+main global

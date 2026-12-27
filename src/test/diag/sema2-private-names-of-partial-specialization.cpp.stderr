@@ -1,0 +1,19 @@
+sema2-private-names-of-partial-specialization.cpp:13:8: error: 'P' is a private member of 'C' [class.access]
+   13 |     C::P member;
+      |        ^
+sema2-private-names-of-partial-specialization.cpp:6:11: note: implicitly declared private here
+    6 |     class P
+      |           ^
+sema2-private-names-of-partial-specialization.cpp:15:45: error: 'P' is a private member of 'C' [class.access]
+   15 | template <class T> struct A<T *, C::P> : C::P {
+      |                                             ^
+sema2-private-names-of-partial-specialization.cpp:6:11: note: implicitly declared private here
+    6 |     class P
+      |           ^
+sema2-private-names-of-partial-specialization.cpp:18:24: error: 'P' is a private member of 'C' [class.access]
+   18 |     requires(sizeof(C::P) > 0)
+      |                        ^
+sema2-private-names-of-partial-specialization.cpp:6:11: note: implicitly declared private here
+    6 |     class P
+      |           ^
+3 errors generated.

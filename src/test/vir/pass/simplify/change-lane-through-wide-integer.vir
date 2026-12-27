@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; the wide scalar may be an i64 as well, and the lane an i32 of the float's bits
+vir 1
+target x86_64-linux
+-sig %s = (f32, f32, int) -> none
+-func @f %s {
++sig %s0 = (f32, f32, int) -> none
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = param 1.0
+  v2:ptr = param 2.0
+-  v3:f32x4 = vsplat v0
+-  v4:f32x4 = vinsert v3, v1, 1
+-  v5:f64x2 = bitcast v4
+-  v6:f64 = vextract v5, 0
+-  v7:i64 = bitcast v6
+-  v8:i64x2 = vsplat v7
+-  v9:i32x4 = bitcast v8
+-  v10:i32 = vextract v9, 3
+-  store.4 v2, v10
++  v3:i32 = bitcast v1
++  store.4 v2, v3
+  ret
+}
++; pass simplify @f: changed, 8 instructions

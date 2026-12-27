@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The C++ front end's parser (src/frontend/cplusplus, through the driver:
 v++ -fcxx-dump=, src/frontend/cplusplus/dump/dump.h)
-against clang, on clang's parser tests (doc/PLAN-cxx-parse.md, V4-V6).
+against clang, on clang's parser tests.
 
 Tests: clang/test/Parser/*.cpp and clang/test/CXX/**/*.cpp of the
 llvm-project checkout src/scripts/fetch-testsuites.sh llvm makes (work/testsuites),
-work/spec/parse-examples (the standard's examples, vtest gen parse-examples)
+work/spec/parse-examples (the standard's examples, vtest --gen parse-examples)
 and src/test/cxx/parse/gram/*.cpp.  For each %clang_cc1 RUN line (the
 option sets src/scripts/cxx-pp.py reads), per run:
 
@@ -81,7 +81,7 @@ spec.loader.exec_module(cxxpp)
 
 R = cxxpp.R
 OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
-# the standard's examples (vtest gen parse-examples; not in the tree)
+# the standard's examples (vtest --gen parse-examples; not in the tree)
 sys.path.insert(0, HERE)
 from work_dir import work_dir
 WORK = work_dir()
@@ -94,21 +94,20 @@ TIMEOUT = 20
 LLVM_TEST = os.path.join(cxxpp.work_dir(), 'testsuites', 'llvm', 'clang', 'test')
 
 
-def known_differences():
-    """src/test/cxx/parse/known-differences.txt: PATH:LINE reason, a line
-    where our declaration and clang's AST are known to differ"""
-    known = {}
-    path = os.path.join(OURS, 'known-differences.txt')
-    if not os.path.exists(path):
-        return known
-    for line in open(path):
-        m = re.match(r'^(\S+):(\d+)\s', line)
-        if m:
-            known.setdefault(m.group(1), set()).add(int(m.group(2)))
-    return known
+COPIES = os.path.join(OURS, 'clang')
 
 
-KNOWN = known_differences()
+def marked_copy(test):
+    """the copy in src/test/cxx/parse/clang of one of clang's tests in which a
+    line says why it is judged otherwise than clang does; else the test"""
+    copy = os.path.join(COPIES, os.path.relpath(test, LLVM_TEST))
+    return copy if os.path.exists(copy) else test
+
+
+def known_differences(test):
+    """the lines of a test that end in /*% differs why=REASON */"""
+    with open(test, errors='surrogateescape') as f:
+        return {i for i, line in enumerate(f, 1) if '/*% differs why=' in line}
 
 
 CACHE = os.path.join(cxxpp.work_dir(), 'cxx-parse-ref')
@@ -148,6 +147,7 @@ def tests():
     found = sorted(glob.glob(os.path.join(llvm, 'Parser', '*.cpp')) +
                    [f for f in glob.glob(os.path.join(llvm, 'CXX', '**', '*.cpp'), recursive=True)
                     if os.sep + 'cpp' + os.sep not in f and os.sep + 'lex' + os.sep not in f])
+    found = [marked_copy(f) for f in found]
     if not os.path.isdir(EXAMPLES):
         sys.exit(f'cxx-parse: no {EXAMPLES}; src/scripts/fetch-testsuites.sh spec makes it')
     found += sorted(glob.glob(os.path.join(EXAMPLES, '**', '*.cpp'), recursive=True) +
@@ -416,7 +416,7 @@ def check(test, opts, clang, vxx):
     def about_pragma(p):
         return p[0] in pragma_lines or p[0] - 1 in pragma_lines
 
-    known_lines = KNOWN.get(os.path.relpath(test, LLVM_TEST), set())
+    known_lines = known_differences(test)
     for kind, b, e, flags, opaque in decls:
         if any(b[0] <= line <= e[0] for line in known_lines):
             res['syntax']['not_comparable'] += 1
@@ -479,7 +479,7 @@ def check(test, opts, clang, vxx):
     # cannot say (the dump shows where the macro's tokens are spelled)
     macros = {m.group(1) for m in re.finditer(rb'^\s*#\s*define\s+(\w+)', open(test, 'rb').read(), re.M)}
     macros = {m.decode() for m in macros} | {o[2:].split('=')[0] for o in opts if o.startswith('-D')}
-    known = KNOWN.get(os.path.relpath(test, LLVM_TEST), set())
+    known = known_differences(test)
     error_lines |= known
     why = compare_declarations(our_declarations(ours[1], test), theirs, test, error_lines, macros)
     res['compared'] = True
@@ -506,29 +506,19 @@ template <class F> using function = F;
 """
 
 
-# None, or a function (v++, output, opts, test) -> (returncode, stdout
-# bytes) that claim_lines asks instead of running v++ (the cxx-sema snapshot: one
-# run's outputs)
-VXX_OUTPUT = None
-
-
 def claim_lines(vxx, output, opts, test, fields):
     """the lines of v++ -fcxx-dump=OUTPUT about the test file itself, split
     at tabs; bytes as characters, as the test file is read"""
     cwd = os.path.dirname(test)
-    if VXX_OUTPUT:
-        returncode, stdout = VXX_OUTPUT(vxx, output, opts, test)
-    else:
-        try:
-            out = subprocess.run(cxxpp.vxx_command(vxx, output, opts, os.path.basename(test)), cwd=cwd,
-                                 capture_output=True, timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            return []
-        returncode, stdout = out.returncode, out.stdout
-    if returncode not in (0, 1):
+    try:
+        out = subprocess.run(cxxpp.vxx_command(vxx, output, opts, os.path.basename(test)), cwd=cwd,
+                             capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return []
+    if out.returncode not in (0, 1):
         return []
     found = []
-    for line in stdout.decode('latin-1').split('\n'):
+    for line in out.stdout.decode('latin-1').split('\n'):
         parts = line.split('\t')
         if len(parts) == fields and os.path.normpath(os.path.join(cwd, parts[0])) == os.path.normpath(test):
             found.append(parts[1:])
@@ -803,7 +793,9 @@ def main():
             declarators[k] += r.get('declarators', {}).get(k, 0)
         if r['fail'] or a.v:
             rel = os.path.relpath(r['test'], os.path.join(cxxpp.work_dir(), 'testsuites', 'llvm', 'clang', 'test'))
-            if rel.startswith('..'):
+            if r['test'].startswith(COPIES):
+                rel = os.path.relpath(r['test'], COPIES)
+            elif rel.startswith('..'):
                 rel = os.path.relpath(r['test'], R)
             for k, why in r['fail'] or [('ok', '')]:
                 print(f'{k:7} {rel} {" ".join(r["opts"])}: {why}')

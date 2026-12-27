@@ -1,0 +1,209 @@
+/*
+ * object.cpp: ObjectUnit (object.h) over the code generator's unit.
+ */
+#include "codegen/emit.h"
+#include "object.h"
+
+#include "frontend/lex/lex.h"
+
+namespace rust
+{
+
+vir::Target ObjectUnit::target() const
+{
+    switch (cc::ast_builder_options(&unit)->target) {
+    case pp::PpLinuxX8664:
+    case pp::PpWin64:
+        return vir::Target::X8664linux;
+    case pp::PpDarwin:
+        return vir::Target::A64Darwin;
+    default:
+        return vir::Target::A64Linux;
+    }
+}
+
+bool ObjectUnit::is_windows() const
+{
+    return cc::ast_builder_options(&unit)->target == pp::PpWin64;
+}
+
+bool ObjectUnit::verifies() const
+{
+    return cc::ast_builder_options(&unit)->vir_aid.verify;
+}
+
+/* the C type of every function: VIR has the signature */
+static cc::AstQualifiedType function_type(cc::Unit &unit)
+{
+    return cc::ast_builder_type_function(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+}
+
+struct Linkage {
+    int storage = cc::AstStorageStatic;
+    uint32_t flags = cc::AstSymbolFlagDefined;
+};
+
+static Linkage linkage_of(bool is_global)
+{
+    if (!is_global)
+        return {};
+    return {.storage = cc::AstStorageNone,
+            .flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined};
+}
+
+Symbol ObjectUnit::define_function(const OwnedArray<char> &name, bool is_global)
+{
+    Linkage linkage = linkage_of(is_global);
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
+                                      name.size(), function_type(unit),
+                                      linkage.storage, linkage.flags, 0);
+    cc::ast_builder_symbol_define(&unit, s);
+    cc::ast_builder_toplevel(&unit, s);
+    return s;
+}
+
+void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
+{
+    cc::ast_builder_symbol_target(&unit, function, features.data(),
+                                  features.size());
+}
+
+Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
+{
+    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
+    if (is_weak)
+        flags |= cc::AstSymbolFlagWeak;
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
+                                      name.size(), function_type(unit),
+                                      cc::AstStorageExtern, flags, 0);
+    cc::ast_builder_toplevel(&unit, s);
+    return s;
+}
+
+void ObjectUnit::function_body(Symbol function, const vir::Function &body,
+                               const codegen::gen::NamedBlocks &named)
+{
+    codegen::gen::PrebuiltFunctions *functions =
+        codegen::codegen_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    functions->add(function, &body, named);
+}
+
+const vir::Function *ObjectUnit::function(Symbol symbol) const
+{
+    return codegen::codegen_prebuilt_functions(&unit, target())->find(symbol);
+}
+
+void ObjectUnit::personality(Symbol function)
+{
+    cc::ast_builder_exceptions_ready_with(&unit, function);
+}
+
+bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const
+{
+    return cc::ast_builder_data(&unit, symbol, &out);
+}
+
+std::string_view ObjectUnit::name(Symbol symbol) const
+{
+    if (const char *helper = codegen::gen::runtime_name(symbol))
+        return helper;
+    return cc::ast_builder_symbol_name(&unit, symbol);
+}
+
+Symbol ObjectUnit::string(List<uint8_t> text)
+{
+    OwnedArray<uint8_t> bytes;
+    for (uint8_t b : text)
+        bytes.push_back(b);
+    bytes.push_back(0);
+    return cc::ast_reference_string(cc::ast_builder_string_data(
+        &unit, bytes.data(), bytes.size(), 1, lex::LexTokenString));
+}
+
+/* an object as the C symbol table holds it: an array of its bytes */
+static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
+{
+    return cc::ast_builder_type_array(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
+}
+
+Symbol ObjectUnit::define_data(const OwnedArray<char> &name,
+                               const StaticData &data, uint32_t align,
+                               bool is_global, bool is_constant)
+{
+    const Symbol s =
+        begin_data(name, data.bytes.size(), align, is_global, is_constant);
+    end_data(s, data, is_constant);
+    return s;
+}
+
+Symbol ObjectUnit::begin_data(const OwnedArray<char> &name, uint64_t size,
+                              uint32_t align, bool is_global, bool is_constant)
+{
+    Linkage linkage = linkage_of(is_global);
+    cc::AstQualifiedType type = bytes_type(unit, size);
+    if (is_constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name.data(),
+                                      name.size(), type, linkage.storage,
+                                      linkage.flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, align);
+    return s;
+}
+
+void ObjectUnit::end_data(Symbol s, const StaticData &data, bool is_constant)
+{
+    bool is_zero = data.addresses.empty() && !is_constant;
+    for (uint8_t b : data.bytes)
+        is_zero = is_zero && !b;
+    if (!is_zero)
+        cc::ast_builder_symbol_raw_data(
+            &unit, s, data.bytes.data(), data.bytes.size(),
+            data.addresses.data(), data.addresses.size());
+    cc::ast_builder_toplevel(&unit, s);
+}
+
+Symbol ObjectUnit::declare_data(const OwnedArray<char> &name, uint64_t size,
+                                uint32_t align)
+{
+    Symbol s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolVariable, name.data(), name.size(),
+        bytes_type(unit, size), cc::AstStorageExtern,
+        cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
+    cc::ast_builder_symbol_align(&unit, s, align);
+    cc::ast_builder_toplevel(&unit, s);
+    return s;
+}
+
+void ObjectUnit::place(Symbol s, std::string_view section, bool is_weak,
+                       bool is_kept)
+{
+    if (!section.empty())
+        cc::ast_builder_symbol_section(&unit, s, section.data(),
+                                       section.size());
+    if (is_weak)
+        cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagWeak);
+    if (is_kept)
+        cc::ast_builder_symbol_keep(&unit, s);
+}
+
+void ObjectUnit::make_thread(Symbol s)
+{
+    cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagThread);
+}
+
+/* (FunctionBuilder::thread_address's: local-exec, initial-exec, general
+   dynamic) */
+int ObjectUnit::thread_model(bool is_defined) const
+{
+    if (cc::ast_builder_options(&unit)->pic == 2)
+        return 2;
+    if (is_defined)
+        return 0;
+    return 1;
+}
+
+} // namespace rust

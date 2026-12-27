@@ -1,0 +1,70 @@
+sema2-redeclarations.cpp:5:31: error: declaration of 'linked' has a different language linkage [dcl.link]
+    4 | void linked();
+      |      - previous declaration is here
+    5 | extern "C" void in_c() { void linked(); }
+      |                               ^
+sema2-redeclarations.cpp:4:6: note: previous declaration is here
+sema2-redeclarations.cpp:7:17: error: declaration of 'later' has a different language linkage [dcl.link]
+    6 | void block() { void later(); }
+      |                     - previous declaration is here
+    7 | extern "C" void later();
+      |                 ^
+sema2-redeclarations.cpp:6:21: note: previous declaration is here
+sema2-redeclarations.cpp:10:6: error: conflicting types for 'taken' [dcl.link]
+    9 | void taken(int);
+      |      - previous declaration is here
+   10 | void taken(float);
+      |      ^
+sema2-redeclarations.cpp:9:6: note: previous declaration is here
+sema2-redeclarations.cpp:19:17: error: redeclaration of using declaration [class.mem]
+   19 |     using Left::i;
+      |                 ^
+sema2-redeclarations.cpp:22:16: error: member 'Named' has the same name as its class [class.mem]
+   22 |     static int Named;
+      |                ^
+sema2-redeclarations.cpp:25:9: error: member 'Constructed' has the same name as its class [class.mem]
+   25 |     int Constructed;
+      |         ^
+sema2-redeclarations.cpp:29:10: error: constructor cannot have a return type [class.ctor]
+   29 |     void Returning();
+      |          ^
+sema2-redeclarations.cpp:34:15: error: redefinition of 'X' [class.mem]
+   34 |     typedef X X;
+      |               ^
+sema2-redeclarations.cpp:36:19: error: extra qualification on member 'Z' [class.nest]
+   36 |     struct Twice::Z {};
+      |                   ^
+sema2-redeclarations.cpp:45:17: error: cannot befriend target of using declaration [class.friend]
+   42 | using M::befriended;
+      |          - using declaration
+  ...
+   45 |     friend void befriended();
+      |                 ^
+sema2-redeclarations.cpp:39:6: note: target of using declaration
+   39 | void befriended();
+      |      ^
+sema2-redeclarations.cpp:42:10: note: using declaration
+sema2-redeclarations.cpp:46:17: error: redefinition of 'type' as different kind of symbol [basic.scope.declarative]
+   43 | typedef int type;
+      |             - previous definition is here
+  ...
+   46 |     friend void type(F &);
+      |                 ^
+sema2-redeclarations.cpp:43:13: note: previous definition is here
+sema2-redeclarations.cpp:47:18: error: 'operator new' cannot be declared inside a namespace [basic.stc.dynamic.allocation]
+   47 |     friend void *operator new(decltype(sizeof 0), F);
+      |                  ^
+sema2-redeclarations.cpp:50:6: error: friend declaration specifying a default argument must be the only declaration [dcl.fct.default]
+   48 |     friend void defaulted(int, int = 0) {}
+      |                 - previous declaration is here
+   49 | };
+   50 | void defaulted(int, int);
+      |      ^
+sema2-redeclarations.cpp:48:17: note: previous declaration is here
+sema2-redeclarations.cpp:55:12: error: 'new' expression with placement arguments refers to non-placement 'operator delete' [expr.new]
+   54 |     static void operator delete(void *, decltype(sizeof 0));
+      |                 - 'operator delete' declared here
+   55 | } *freed = new (0) Freed;
+      |            ^
+sema2-redeclarations.cpp:54:17: note: 'operator delete' declared here
+14 errors generated.

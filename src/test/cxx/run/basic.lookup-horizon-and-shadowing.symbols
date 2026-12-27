@@ -1,0 +1,10 @@
+_Z10use_shadowv global
+_Z4callIiEiv weak comdat
+_Z4pickc global
+_Z4picki global
+_ZN5inner10outer_pickEv global
+_ZN5inner4callIiEEiv weak comdat
+_ZN5inner4pickEc global
+_ZN5inner4pickEi global
+main global
+shadow global

@@ -17,7 +17,6 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/c-front-end.h"
-#include "frontend/cplusplus/builtin-registry.h"
 #include <limits>
 
 namespace cplusplus
@@ -43,7 +42,7 @@ bool Parser::names_compiler_builtin(uint32_t name)
 {
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
     if (cc::ast_builder_builtin_signature(spelling, length))
         return true;
     return names_clang_builtin_function(spelling, length);

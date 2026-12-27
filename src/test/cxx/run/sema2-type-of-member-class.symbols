@@ -1,0 +1,6 @@
+_ZN11InterpreterIcE3runENS0_6ThreadE weak comdat
+_ZN11InterpreterIcE5valueENS0_6Thread5InnerE weak comdat
+_ZN11InterpreterIcE6ThreadC2EiNS1_8ConsumedE weak comdat
+_ZN11InterpreterIcE9is_secondENS0_6Thread5PlainE weak comdat
+_ZN11InterpreterIcE9processedEiNS0_6Thread8ConsumedE weak comdat
+main global

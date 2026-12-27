@@ -1,0 +1,5 @@
+_ZNK5FlagsI6AtomicEeqERKS1_ weak comdat
+_ZNK5FlagsI6AtomicEneERKS1_ weak comdat
+_ZNK5PlaineqERKS_ weak comdat
+_ZNK6AtomiccviEv weak comdat
+main global

@@ -1,6 +1,6 @@
 /* [ext:clang_atomic] an _Atomic of class type initialized from a braced
    list of one expression of that class holds that value. */
-/* cxx-run-flags: -std=c++11 -Wno-c11-extensions */
+//% flags -std=c++11 -Wno-c11-extensions
 struct X {
     int n, m;
 };

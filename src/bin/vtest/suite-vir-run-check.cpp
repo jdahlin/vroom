@@ -7,13 +7,16 @@
  * against glibc and run.  A TU that does not link (the suites' runtime is not linked), has constructors, or that
  * v++ rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
  */
+#include "common/hash.h"
 #include "../virtest/virtest.h"
 #include "port/fd.h"
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "native.h"
 #include "regex.h"
 #include "vir-coverage.h"
+#include "vir-run-check-corpus-darwin.h"
 #include <array>
 #include <elf.h>
 #include <stdint.h>
@@ -30,34 +33,19 @@ namespace vtest_suite
 namespace
 {
 
-/* the sources whose checked functions have every (op, type, flags) triple between them (arm64-apple-macos; other hosts
-   run every source): --coverage FILE with -j 1 writes the list again, --full runs all */
-constexpr auto corpus_darwin = std::to_array<const char *>({
-#include "vir-run-check-corpus-darwin.inc"
-    nullptr});
-
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
     const Options *options = nullptr;
     int calls = 4;
-    CheckCases cases = {};
 };
 
 Context context;
 
-uint64_t splitmix(uint64_t *state)
-{
-    uint64_t z = (*state += 0x9e3779b97f4a7c15ULL);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
-}
-
 enum class Kind { Int, F32, F64 };
 
 struct Signature {
-    Array<Kind> args;
+    common::vector<Kind> args;
     Kind result = Kind::Int;
     char *result_text = nullptr;
 };
@@ -67,19 +55,20 @@ uint64_t sample(Kind kind, uint64_t *state)
     if (kind == Kind::Int) {
         const std::array<uint64_t, 11> pool = {
             0, 1, 2, 7, 100, ~0ULL, ~99ULL, 0x7fffffff, 0x80000000, 0, 0};
-        uint64_t pick = splitmix(state) % pool.size();
+        uint64_t pick = common::splitmix64(state) % pool.size();
         if (pick == 9)
-            return splitmix(state);
+            return common::splitmix64(state);
         if (pick == 10)
-            return splitmix(state) & 0xffff;
+            return common::splitmix64(state) & 0xffff;
         return pool[pick];
     }
     const std::array<double, 6> pool = {0.0, 1.0, -2.5, 0.1, 1e9, 0.0};
-    uint64_t pick = splitmix(state) % pool.size();
+    uint64_t pick = common::splitmix64(state) % pool.size();
     double x = pool[pick];
     if (pick == 5)
         x = static_cast<double>(
-                static_cast<int64_t>(splitmix(state) % 2000000) - 1000000) /
+                static_cast<int64_t>(common::splitmix64(state) % 2000000) -
+                1000000) /
             1000.0;
     if (kind == Kind::F32) {
         auto f = static_cast<float>(x);
@@ -162,8 +151,8 @@ bool signature_of(const char *unit, const char *name, Signature *sig)
         Kind k = Kind::Int;
         if (!kind_of(p, static_cast<size_t>(q - p), &k))
             return false;
-        sig->args.add() = {};
-        sig->args[sig->args.n - 1] = k;
+        sig->args.push_back({});
+        sig->args.back() = k;
         p = q;
     }
     const char *r = close + 5;
@@ -195,7 +184,7 @@ bool has_call(const char *unit)
 
 /* a Mach-O object's (arm64) defined external symbols, and whether it has constructor sections: the load
    commands by hand, as macho-run.cpp reads an image (no host headers: this builds on Linux too) */
-bool read_macho(const char *image, size_t size, Array<char *> *globals,
+bool read_macho(const char *image, size_t size, common::vector<char *> *globals,
                 bool *constructors)
 {
     constexpr uint32_t LC_SEGMENT_64 = 0x19, LC_SYMTAB = 2;
@@ -236,7 +225,7 @@ bool read_macho(const char *image, size_t size, Array<char *> *globals,
                     const char *text = image + stroff + name;
                     if (*text == '_') /* (Mach-O's leading underscore) */
                         text++;
-                    globals->add() = text_dup(text);
+                    globals->push_back(text_dup(text));
                 }
             }
         }
@@ -246,8 +235,8 @@ bool read_macho(const char *image, size_t size, Array<char *> *globals,
 }
 
 /* an object's global functions, and whether it has constructor sections */
-bool read_object(const char *image, size_t size, Array<char *> *globals,
-                 bool *constructors)
+bool read_object(const char *image, size_t size,
+                 common::vector<char *> *globals, bool *constructors)
 {
     if (size >= 4 && load_at<uint32_t>(image, 0) == 0xfeedfacf)
         return read_macho(image, size, globals, constructors);
@@ -275,7 +264,7 @@ bool read_object(const char *image, size_t size, Array<char *> *globals,
                 load_at<Elf64_Sym>(image, sh.sh_offset + k * sizeof(Elf64_Sym));
             if (ELF64_ST_BIND(sym.st_info) == STB_GLOBAL &&
                 ELF64_ST_TYPE(sym.st_info) == STT_FUNC && sym.st_shndx)
-                globals->add() = text_dup(strings + sym.st_name);
+                globals->push_back(text_dup(strings + sym.st_name));
         }
     }
     return true;
@@ -284,7 +273,7 @@ bool read_object(const char *image, size_t size, Array<char *> *globals,
 struct Case {
     char *function = nullptr;
     Signature sig;
-    Array<uint64_t> args;
+    common::vector<uint64_t> args;
     char *type = nullptr;
     uint64_t want = 0;
     bool narrow = false;
@@ -360,10 +349,10 @@ const char *comma(int i)
     return "";
 }
 
-void put(Array<char> *to, const char *s)
+void put(common::vector<char> *to, const char *s)
 {
     for (; *s; s++)
-        to->add() = *s;
+        to->push_back(*s);
 }
 
 const char *c_type(Kind k)
@@ -391,16 +380,18 @@ char *literal(Kind k, uint64_t bits)
    own declaration check (--vcc-layout-checks spells each function's type with typedefs resolved; a type it cannot
    spell, a vector's, leaves the function out).  arm64 leaves the upper half of a narrow result undefined, so every
    other function counts as narrow.  False when the source does not compile. */
-bool wide_functions(const Context *c, const Array<char *> &flags,
-                    Array<char *> *names)
+bool wide_functions(const Context *c, const common::vector<char *> &flags,
+                    common::vector<char *> *names)
 {
-    Array<char *> a;
-    for (int i = 0; i < flags.n; i++)
-        a.add() = flags.v[i];
-    a.add() = text_dup("--vcc-layout-checks");
-    a.add() = text_dup("-fsyntax-only");
+    common::vector<char *> a;
+    for (int i = 0; i < std::ssize(flags); i++)
+        a.push_back(flags[i]);
+    a.push_back(text_dup("--vcc-layout-checks"));
+    a.push_back(text_dup("-fsyntax-only"));
     char *err = nullptr, *text = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, &text) || !text)
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        &text) ||
+        !text)
         return false;
     static constexpr const char *marker =
         "__builtin_types_compatible_p(__typeof__(";
@@ -443,54 +434,56 @@ bool wide_functions(const Context *c, const Array<char *> &flags,
                 malloc(static_cast<size_t>(close - at) + 1));
             memcpy(name, at, static_cast<size_t>(close - at));
             name[close - at] = 0;
-            names->add() = name;
+            names->push_back(name);
         }
         at = end;
     }
     return true;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *ctx, const Instance &instance)
 {
     auto *c = static_cast<Context *>(ctx);
-    const char *relative = c->cases.names[index];
+    const char *relative = instance.test;
+    int index = instance.index;
     char *source = text_format("%s/src/test/%s", c->root, relative);
     char *tag = text_format("t%d", index);
     char *object = text_format("%s/%s.o", c->work, tag);
-    Array<char *> a;
+    common::vector<char *> a;
     c_native_flags(c->host, *c->options, &a, false);
-    a.add() = text_dup("-Dmain=vir_check_original_main");
-    a.add() = text_dup("-fvir-dump-after=canon");
-    a.add() = text_dup("-c");
-    a.add() = text_dup("-o");
-    a.add() = object;
-    a.add() = source;
+    a.push_back(text_dup("-Dmain=vir_check_original_main"));
+    a.push_back(text_dup("-fvir-dump-after=canon"));
+    a.push_back(text_dup("-c"));
+    a.push_back(text_dup("-o"));
+    a.push_back(object);
+    a.push_back(source);
     /* (the dump comes back with the diagnostics, on the job's own descriptor) */
     char *dump = nullptr, *err = nullptr;
-    int status = compile_capture(c->root, a.v, a.n, &dump, nullptr);
+    int status = compile_capture(c->root, a.data(), static_cast<int>(a.size()),
+                                 &dump, nullptr);
     if (status) {
         return nullptr; /* (a test vcc rejects: the suites report it) */
     }
     size_t size = 0;
     char *image = file_text(object, &size);
-    Array<char *> globals;
+    common::vector<char *> globals;
     bool constructors = false;
     if (!image || !read_object(image, size, &globals, &constructors) ||
         constructors) {
         return nullptr;
     }
     const bool arm64 = !strcmp(c->host.cpu, "aarch64");
-    Array<char *> wide;
+    common::vector<char *> wide;
     if (arm64) {
-        Array<char *> declaration_flags;
+        common::vector<char *> declaration_flags;
         c_native_flags(c->host, *c->options, &declaration_flags, false);
-        declaration_flags.add() = text_dup("-Dmain=vir_check_original_main");
-        declaration_flags.add() = source;
+        declaration_flags.push_back(text_dup("-Dmain=vir_check_original_main"));
+        declaration_flags.push_back(source);
         if (!wide_functions(c, declaration_flags, &wide)) {
             return nullptr;
         }
     } /* (no declarations: arm64's results cannot be compared) */
-    Array<Case> cases;
+    common::vector<Case> cases;
     bool added = false;
     char *problems = text_dup("");
     for (char *at = strstr(dump, "; function "); at;) {
@@ -516,14 +509,14 @@ char *judge(void *ctx, int index)
         if (at)
             at++;
         bool global = false;
-        for (int i = 0; i < globals.n; i++)
+        for (int i = 0; i < std::ssize(globals); i++)
             global = global || !strcmp(globals[i], function);
         Signature sig;
         if (!strcmp(function, "vir_check_original_main") || !global ||
             !signature_of(unit, function, &sig) || has_call(unit))
             continue;
         /* (Apple arm64 packs stack arguments by their size, and the caller declares every integer a long) */
-        if (!strcmp(c->host.os, "darwin") && sig.args.n > 8)
+        if (!strcmp(c->host.os, "darwin") && std::ssize(sig.args) > 8)
             continue;
         bool covered = false;
         uint64_t state = 0;
@@ -536,9 +529,9 @@ char *judge(void *ctx, int index)
             cs.function = function;
             cs.sig = sig;
             char *list = text_dup("");
-            for (int i = 0; i < sig.args.n; i++) {
+            for (int i = 0; i < std::ssize(sig.args); i++) {
                 uint64_t v = sample(sig.args[i], &state);
-                cs.args.add() = v;
+                cs.args.push_back(v);
                 char *more = text_format("%s%s%llu", list, comma(i),
                                          static_cast<unsigned long long>(v));
                 free(list);
@@ -560,10 +553,10 @@ char *judge(void *ctx, int index)
             cs.type = type;
             cs.want = value;
             cs.narrow = true;
-            for (int i = 0; i < wide.n; i++)
+            for (int i = 0; i < std::ssize(wide); i++)
                 if (!strcmp(wide[i], function))
                     cs.narrow = false;
-            cases.add() = cs;
+            cases.push_back(cs);
             if (c->options->coverage && !covered) {
                 covered = true;
                 added = coverage_add(unit + 1, length) || added;
@@ -572,12 +565,12 @@ char *judge(void *ctx, int index)
     }
     if (added && coverage_state().chosen_count < coverage_state().chosen.size())
         coverage_state().chosen[coverage_state().chosen_count++] = relative;
-    if (!cases.n) {
+    if (cases.empty()) {
         if (problems[0])
             return problems;
         return nullptr;
     }
-    Array<char> src;
+    common::vector<char> src;
     put(&src,
         "extern int printf(const char *, ...);\nextern int fflush(void "
         "*);\nextern int fork(void);\n"
@@ -596,14 +589,14 @@ char *judge(void *ctx, int index)
               "__builtin_memcpy(&f, &b, 4); return f; }\n"
               "static double bits_f64(unsigned long b) { double d; "
               "__builtin_memcpy(&d, &b, 8); return d; }\n");
-    Array<char *> declared;
-    for (int i = 0; i < cases.n; i++) {
+    common::vector<char *> declared;
+    for (int i = 0; i < std::ssize(cases); i++) {
         bool done = false;
-        for (int j = 0; j < declared.n; j++)
+        for (int j = 0; j < std::ssize(declared); j++)
             done = done || !strcmp(declared[j], cases[i].function);
         if (done)
             continue;
-        declared.add() = cases[i].function;
+        declared.push_back(cases[i].function);
         const Signature &s = cases[i].sig;
         const char *ret = "unsigned long";
         if (s.result == Kind::F32)
@@ -611,22 +604,22 @@ char *judge(void *ctx, int index)
         if (s.result == Kind::F64)
             ret = "double";
         char *params = text_dup("");
-        for (int k = 0; k < s.args.n; k++) {
+        for (int k = 0; k < std::ssize(s.args); k++) {
             char *more =
                 text_format("%s%s%s", params, separator(k), c_type(s.args[k]));
             free(params);
             params = more;
         }
-        if (!s.args.n)
+        if (s.args.empty())
             params = text_dup("void");
         put(&src,
             text_format("extern %s %s(%s);\n", ret, cases[i].function, params));
     }
     put(&src, "int main(void) {\n");
-    for (int i = 0; i < cases.n; i++) {
+    for (int i = 0; i < std::ssize(cases); i++) {
         const Case &cs = cases[i];
         char *args = text_dup("");
-        for (int k = 0; k < cs.sig.args.n; k++) {
+        for (int k = 0; k < std::ssize(cs.sig.args); k++) {
             char *more = text_format("%s%s%s", args, separator(k),
                                      literal(cs.sig.args[k], cs.args[k]));
             free(args);
@@ -648,21 +641,24 @@ char *judge(void *ctx, int index)
                                   i, cs.function, args, i));
     }
     put(&src, "  return 0;\n}\n");
-    src.add() = 0;
+    src.push_back(0);
     char *caller_c = text_format("%s/%s-caller.c", c->work, tag);
     if (FILE *f = fopen(caller_c, "wb")) {
         fputs(&src[0], f);
         fclose(f);
     }
     char *caller_o = text_format("%s/%s-caller.o", c->work, tag);
-    Array<char *> b;
-    b.add() = text_format("--target=%s", c->host.triple);
-    b.add() = text_dup("-w");
-    b.add() = text_dup("-c");
-    b.add() = caller_c;
-    b.add() = text_dup("-o");
-    b.add() = caller_o;
-    if (compile_capture(c->root, b.v, b.n, &err, nullptr))
+    common::vector<char *> b;
+    b.push_back(text_format("--target=%s", c->host.triple));
+    b.push_back(text_dup("-w"));
+    /* (a function named fmin is the unit's own, to be called, not computed here) */
+    b.push_back(text_dup("-fno-builtin"));
+    b.push_back(text_dup("-c"));
+    b.push_back(caller_c);
+    b.push_back(text_dup("-o"));
+    b.push_back(caller_o);
+    if (compile_capture(c->root, b.data(), static_cast<int>(b.size()), &err,
+                        nullptr))
         return text_format("caller does not compile: %.300s",
                            text_or_empty(err));
     std::array<char *, 2> objects = {caller_o, object};
@@ -675,10 +671,10 @@ char *judge(void *ctx, int index)
         return nullptr;
     }
     if (FILE *f = fopen(text_format("%s/%s.calls", c->work, tag), "wb")) {
-        fprintf(f, "%d\n", cases.n);
+        fprintf(f, "%d\n", static_cast<int>(cases.size()));
         fclose(f);
     }
-    for (int i = 0; i < cases.n; i++) {
+    for (int i = 0; i < std::ssize(cases); i++) {
         const Case &cs = cases[i];
         char *prefix = text_format("\n%d ", i);
         char *text = text_format("\n%s", text_or_empty(r.output));
@@ -730,31 +726,31 @@ int run_suite(const Host &h, const Options &o)
     mkdir(text_format("%s/build", h.source_root), 0777);
     context.work = text_format("%s/build/vtest-vir-run-check", h.source_root);
     mkdir(context.work, 0777);
-    context.cases.suite = "vir-run-check";
+    Collector collector;
     const std::array<const char *, 4> suites = {"vcc", "gcc-torture",
                                                 "tcc-tests2", "c90"};
     const std::array<const char *, 1> suffixes = {".c"};
     for (const char *s : suites) {
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(text_format("%s/src/test/%s", h.source_root, s),
                     suffixes.data(), 1, &files);
-        for (int i = 0; i < files.n; i++) {
+        for (int i = 0; i < std::ssize(files); i++) {
             char *name = text_format("%s/%s", s, files[i]);
-            bool wanted = strcmp(h.os, "darwin") || o.full || o.coverage ||
-                          !corpus_darwin[0];
-            for (size_t k = 0; corpus_darwin[k] && !wanted; k++)
-                wanted = !strcmp(corpus_darwin[k], name);
+            /* on macOS the corpus (vir-run-check-corpus-darwin.h) unless --full or --coverage */
+            bool wanted = strcmp(h.os, "darwin") || o.full || o.coverage;
+            for (size_t k = 0; k < run_check_corpus_darwin.size() && !wanted;
+                 k++)
+                wanted = !strcmp(run_check_corpus_darwin[k], name);
             if (wanted)
-                context.cases.names.add() = name;
+                collector.test(name);
         }
     }
-    context.cases.judge = judge;
-    context.cases.context = &context;
     char **old = nullptr;
     int old_count = directory_names(context.work, ".calls", &old);
     for (int i = 0; i < old_count; i++)
         unlink(text_format("%s/%s", context.work, old[i]));
-    int status = check_run(&context.cases, o);
+    int status =
+        collector_run("vir-run-check", collector, judge, &context, o, false);
     if (const char *out = o.coverage) {
         if (FILE *f = fopen(out, "wb")) {
             for (size_t k = 0; k < coverage_state().chosen_count; k++)
@@ -778,13 +774,14 @@ int run_suite(const Host &h, const Options &o)
             calls += strtol(text, nullptr, 10);
     }
     printf("vir-run-check: %ld calls in %d TUs\n", calls, files);
-    if (!calls && !o.list && !o.filters.n)
+    if (!calls && !o.list && o.filters.empty() && o.nodes.empty())
         return 1;
     return status;
 }
 
 Suite run_check_suite = {
     .name = "vir-run-check",
+    .covers = "src/vir",
     .about =
         "VIR's interpreter against natively called functions (x86-64, arm64)",
     .run = run_suite};

@@ -1,0 +1,8 @@
+vtest-expect exit=0
+empty 0 0
+full 1 1
+plain 1 1
+first 0 0
+second 1 1
+mixed 1 1
+after 1 0

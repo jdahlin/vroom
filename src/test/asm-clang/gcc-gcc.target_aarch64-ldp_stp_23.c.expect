@@ -1,0 +1,4 @@
+gcc: accept
+vcc: reject
+verdict: we-reject
+error: use of undeclared identifier '__Float64x2_t'

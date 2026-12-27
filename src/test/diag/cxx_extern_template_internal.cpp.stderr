@@ -1,4 +1,4 @@
-cxx_extern_template_internal.cpp:3:1: error: an explicit instantiation declaration of a template with internal linkage ([temp.explicit])
+cxx_extern_template_internal.cpp:3:22: error: explicit instantiation declaration of 'f', which has internal linkage [temp.explicit]
     3 | extern template void f<char>();
-      | ^
+      |                      ^
 1 error generated.

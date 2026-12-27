@@ -1,0 +1,27 @@
+vtest-expect exit=0
+V2 { x: 2, y: 2 }
+[[7.0, 8.0], [16.0, 17.0]]
+Ok(Rgb(255, 128, 0))
+Err("no # in \"ff\"")
+Err("2 digits")
+Err("invalid digit found in string")
+Ok(Rgb(1, 2, 3)) Ok(Rgb(1, 0, 1)) Err(0) 0x10203
+owned a_b
+borrowed ab
+3 Some(9)
+[5, 7, 3, 9]
+[5, 21, 89, 377, 1597]
+1 2 3 321
+7.142 ["square", "shape"]
+<5> 7 -4
+["bob", "cat"] ["apple"]
+[5, 6, 9] Some(2)
+"0020604812"
+true Some([1, 2])
+true -2147483648 None
+[15, 9] [2, -4, 6]
+[[0, 0, 0], [0, 0, 9]] 6
+Some(4)
+8
+13 11 Some(7) Some((3, 'l'))
+68c3a96c6c6f2077c3b6726c64

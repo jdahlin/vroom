@@ -1,0 +1,3 @@
+trait-cycle.rs:3:7: error: cycle detected when computing the supertraits of `A` [E0391]
+    3 | trait A: B {}
+      |       ^

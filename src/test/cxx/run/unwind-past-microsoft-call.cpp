@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 -fexceptions */
+//% flags -std=c++14 -fexceptions
 // On Windows a callee keeps rsi, rdi and xmm6-xmm15, so a value may stay in one of
 // them over the call; a cleanup pad runs without xmm6-xmm15 brought back
 // (runtime/seh-pad.S), so what it reads has to come from elsewhere.

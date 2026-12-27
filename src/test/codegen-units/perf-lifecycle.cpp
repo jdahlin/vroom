@@ -48,9 +48,12 @@ int fake_close(int fd)
 ssize_t fake_read(int, void *p, size_t n)
 {
     auto *v = static_cast<unsigned long long *>(p);
+    /* nr, time enabled, time running, instructions, cycles */
     v[0] = 2;
-    v[1] = 10;
-    v[2] = 20;
+    v[1] = 1000;
+    v[2] = 1000;
+    v[3] = 10;
+    v[4] = 20;
     return static_cast<ssize_t>(n);
 }
 

@@ -1,0 +1,13 @@
+cxx_using_enum_refused_names_nothing.cpp:11:12: error: 'int' is not an enumerated type [enum.udecl]
+   11 | using enum A<int>;
+      |            ^
+cxx_using_enum_refused_names_nothing.cpp:12:12: error: 'float' is not an enumerated type [enum.udecl]
+   12 | using enum A<float>;
+      |            ^
+cxx_using_enum_refused_names_nothing.cpp:13:12: error: 'W<int>' is not an enumerated type [enum.udecl]
+   13 | using enum W<int>;
+      |            ^
+cxx_using_enum_refused_names_nothing.cpp:14:12: error: 'W<long>' is not an enumerated type [enum.udecl]
+   14 | using enum W<long>;
+      |            ^
+4 errors generated.

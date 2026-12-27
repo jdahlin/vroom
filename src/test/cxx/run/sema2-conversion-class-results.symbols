@@ -1,0 +1,9 @@
+_Z12by_referenceRK7Counted global
+_Z8returned9ToCounted global
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZNK3ToXcvP1XEv weak comdat
+_ZNK7CountedcviEv weak comdat
+_ZNK9ToCountedcv7CountedEv weak comdat
+alive global
+main global

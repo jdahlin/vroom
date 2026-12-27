@@ -2,7 +2,7 @@
    forms, which clang declares at first use with the library's prototype:
    __builtin_bzero, __builtin_strcat, __builtin_malloc, ... (GCC manual
    6.63, "Both forms have the same type"). */
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 int main()
 {

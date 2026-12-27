@@ -1,0 +1,7 @@
+_Z3FixP1P global
+_Z4Make1P global
+_ZN1B3FixEP1P weak comdat
+_ZN1B3runEv weak comdat
+_ZN1B4MakeI1PEEiT_ weak comdat
+_ZN1B5laterEv global
+main global

@@ -1,4 +1,9 @@
-cxx_cxx98_local_reference_use.cpp:9:26: error: if a local entity is odr-used in a declarative region in which it is not odr-usable, the program is ill-formed ([basic.def.odr])
+cxx_cxx98_local_reference_use.cpp:9:26: error: reference to local variable 'r' declared in enclosing function 'f' [class.local]
+    7 |     int &r = c;
+      |          - 'r' declared here
+    8 |     struct A {
     9 |         int g() { return r; }
       |                          ^
+cxx_cxx98_local_reference_use.cpp:7:10: note: 'r' declared here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

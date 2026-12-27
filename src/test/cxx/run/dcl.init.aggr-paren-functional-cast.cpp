@@ -1,7 +1,7 @@
 /* [expr.type.conv]/2, [dcl.init.general]/16.6.2.2: T(a, b) of an aggregate is
    a parenthesized aggregate initialization, which allows narrowing; and
    [class.union.anon] a const anonymous union member. */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 struct Rect {
     int left, top, right = 7, bottom = 9;
 };

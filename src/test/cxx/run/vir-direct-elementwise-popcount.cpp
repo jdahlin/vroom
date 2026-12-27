@@ -1,5 +1,5 @@
 // __builtin_elementwise_popcount of a vector and of a scalar
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 #ifdef __x86_64__
 typedef unsigned long long V2 __attribute__((vector_size(16)));
 typedef unsigned char V16 __attribute__((vector_size(16)));

@@ -20,7 +20,7 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
         return false; /* not a Defined */
     if (y->st_shndx != ld::ShnAbs && y->st_shndx < 0xff00) {
         uint32_t s = o->first_input_section + y->st_shndx;
-        ld::InputSection *is = &ctx->inputs.sections.v[s];
+        ld::InputSection *is = &ctx->inputs.sections[s];
         uint32_t os = ld::input_section_output_section(ctx, s);
         if (is->kind == ld::LdSectionKindNone || os == LD_NONE ||
             os == LD_OUTPUT_SECTION_DISCARD)
@@ -38,38 +38,29 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
 VPRIV void local_symbols_count(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    static thread_local uint32_t (*ld_local_symbols_scratch)[2];
-    static thread_local uint32_t ld_local_symbols_scratch_capacity;
-    ld::Object *o = ctx->inputs.objects.v[i];
+    struct Kept {
+        uint32_t index, name_length;
+    };
+    static thread_local common::vector<Kept> kept;
+    kept.clear();
+    ld::Object *o = ctx->inputs.objects[i];
     uint32_t n = 0, end = o->first_global_index < o->symbol_count
                               ? o->first_global_index
                               : o->symbol_count;
     uint64_t str = 0;
     if (o->file_bytes && end > 1) {
-        if (ld_local_symbols_scratch_capacity < end) {
-            free(ld_local_symbols_scratch);
-            if (end < 4096) {
-                ld_local_symbols_scratch_capacity = 4096;
-            } else {
-                ld_local_symbols_scratch_capacity = end;
-            }
-            ld_local_symbols_scratch = static_cast<uint32_t (*)[2]>(
-                malloc(static_cast<size_t>(ld_local_symbols_scratch_capacity) *
-                       sizeof *ld_local_symbols_scratch));
-        }
         for (uint32_t s = 1; s < end; s++)
             if (ld::local_symbol_is_kept(ctx, o, &o->symbols[s])) {
                 auto l = static_cast<uint32_t>(
                     strlen(o->string_table + o->symbols[s].st_name));
-                ld_local_symbols_scratch[n][0] = s;
-                ld_local_symbols_scratch[n][1] = l;
-                n++;
+                kept.push_back({.index = s, .name_length = l});
                 str += l + 1;
             }
-        o->kept_locals = static_cast<uint32_t (*)[2]>(ld::region_alloc(
-            static_cast<size_t>(n) * sizeof *ld_local_symbols_scratch + 1));
-        memcpy(o->kept_locals, ld_local_symbols_scratch,
-               static_cast<size_t>(n) * sizeof *ld_local_symbols_scratch);
+        n = kept.size();
+        o->kept_locals = static_cast<uint32_t (*)[2]>(
+            ld::region_alloc(n * sizeof(Kept) + 1));
+        if (n)
+            memcpy(o->kept_locals, kept.data(), n * sizeof(Kept));
     }
     o->kept_local_count = n;
     o->local_string_bytes = str;
@@ -81,8 +72,7 @@ VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
     uint32_t os = ld::input_section_output_section(ctx, sec);
     if (os == LD_NONE || os == LD_OUTPUT_SECTION_DISCARD)
         return 0;
-    return static_cast<uint16_t>(
-        ctx->script.sections.v[os].section_header_index);
+    return static_cast<uint16_t>(ctx->script.sections[os].section_header_index);
 }
 
 VPRIV uint64_t symbol_table_value(ld::Context *ctx, uint32_t type,

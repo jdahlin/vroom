@@ -1,4 +1,4 @@
-/* diag-formats: JSON and SARIF snapshots (.json, .sarif) */
+//% tags formats
 #define USE x
 #define ADD(a) ((a) + nope)
 int f(int v)

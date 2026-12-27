@@ -8,10 +8,12 @@
  *   NO-OPERAND: f: RE      no instruction's operands contain RE
  *   TEXT / NO-TEXT: f: RE  f's instructions, one "\tmnemonic\toperands" line each, do / do not match RE
  *   MATCH / NO-MATCH: f: RE   RE matches / does not match f's whole assembly text
+ *   (f in quotes when the assembly has it so: "?f@@YAXXZ")
  *   ORDER: f g h           those functions are defined in that order (others between them allowed)
  * Compiled in process (driver::job_run); expressions are regex.h's.
  */
 #include "check.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
@@ -31,7 +33,7 @@ struct Instruction {
 
 struct AsmFunction {
     char *name = nullptr;
-    Array<Instruction> instructions;
+    common::vector<Instruction> instructions;
     char *text = nullptr; /* every line after the label */
     size_t text_length = 0;
 };
@@ -47,18 +49,37 @@ bool word_start(char c)
            (c >= '0' && c <= '9');
 }
 
-/* `name:` at the start of a line: the length of name, else 0 */
-size_t label_length(const char *line)
+/* the length of the name `text` starts with, 0 for none; Microsoft's C++ names
+   are in quotes, which belong to it */
+size_t name_length_at(const char *text)
 {
     size_t n = 0;
-    while (word_start(line[n]))
+    if (text[0] == '"') {
+        n = 1;
+        while (text[n] && text[n] != '"' && text[n] != '\n')
+            n++;
+        if (text[n] != '"')
+            return 0;
+        return n + 1;
+    }
+    while (word_start(text[n]))
         n++;
+    return n;
+}
+
+/* `name:` at the start of a line: the length of name, else 0 (and for a
+   block's label, which is LBB1_2 on Apple's targets, .LBB1_2 elsewhere) */
+size_t label_length(const char *line)
+{
+    if (!strncmp(line, "LBB", 3))
+        return 0;
+    size_t n = name_length_at(line);
     if (n && line[n] == ':')
         return n;
     return 0;
 }
 
-void functions_read(char *assembly, Array<AsmFunction> *out)
+void functions_read(char *assembly, common::vector<AsmFunction> *out)
 {
     AsmFunction *current = nullptr;
     for (char *line = assembly; *line;) {
@@ -68,7 +89,7 @@ void functions_read(char *assembly, Array<AsmFunction> *out)
             length = static_cast<size_t>(end - line);
         size_t label = label_length(line);
         if (label) {
-            AsmFunction &f = out->add();
+            AsmFunction &f = out->emplace_back();
             f.name = static_cast<char *>(malloc(label + 1));
             memcpy(f.name, line, label);
             f.name[label] = 0;
@@ -82,7 +103,7 @@ void functions_read(char *assembly, Array<AsmFunction> *out)
                 while (word_start(line[1 + m]) || line[1 + m] == '.')
                     m++;
                 /* (\w also takes digits and _; the mnemonic stops at a space or tab) */
-                Instruction &in = current->instructions.add();
+                Instruction &in = current->instructions.emplace_back();
                 in.mnemonic = static_cast<char *>(malloc(m + 1));
                 memcpy(in.mnemonic, line + 1, m);
                 in.mnemonic[m] = 0;
@@ -138,40 +159,46 @@ char *directive_one(const char *text, const char *key)
     return directive_next(text, key, &cursor);
 }
 
-AsmFunction *function_named(Array<AsmFunction> &fns, const char *name)
+AsmFunction *function_named(common::vector<AsmFunction> &fns, const char *name)
 {
     AsmFunction *found = nullptr;
-    for (int i = 0; i < fns.n; i++)
+    for (int i = 0; i < std::ssize(fns); i++)
         if (!strcmp(fns[i].name, name))
             found = &fns[i];
     return found;
 }
 
-Regex *compile_or_note(const char *pattern, Array<char *> *problems)
+Regex *compile_or_note(const char *pattern, common::vector<char *> *problems)
 {
     const char *why = nullptr;
     Regex *r = regex_compile(pattern, &why);
     if (!r)
-        problems->add() = text_format("pattern %s: %s", pattern, why);
+        problems->push_back(text_format("pattern %s: %s", pattern, why));
     return r;
 }
 
-void note(Array<char *> *problems, const char *file, const char *kind,
+void note(common::vector<char *> *problems, const char *file, const char *kind,
           const char *name, const char *pattern, const char *got)
 {
-    problems->add() =
-        text_format("%s: %s: %s: got %.300s", kind, name, pattern, got);
+    problems->push_back(
+        text_format("%s: %s: %s: got %.300s", kind, name, pattern, got));
     (void)file;
 }
 
-char *judge_file(void *context, int index);
+Host suite_host;
+FixtureRef<ShapeContext> workspace;
 
-CheckCases asm_cases;
-ShapeContext asm_context;
+const char *workspace_up(FixtureFrame &, ShapeContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    c.directory = text_format("%s/src/test/asm-shape", suite_host.source_root);
+    return nullptr;
+}
 
 /* one pass over the lines `* KIND: name: pattern` of the given kinds */
 void line_checks(const char *text, const char *const *kinds, int kind_count,
-                 Array<AsmFunction> &fns, Array<char *> *problems)
+                 common::vector<AsmFunction> &fns,
+                 common::vector<char *> *problems)
 {
     for (const char *line = text; *line;) {
         const char *end = strchr(line, '\n');
@@ -187,10 +214,13 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                     memcpy(rest, line + 5 + kl, length - 5 - kl);
                     rest[length - 5 - kl] = 0;
                     char *colon = strstr(rest, ": ");
-                    size_t name_length = 0;
-                    while (word_start(rest[name_length]))
-                        name_length++;
-                    if (colon && colon == rest + name_length && name_length) {
+                    size_t name_length = name_length_at(rest);
+                    if (!colon || colon != rest + name_length || !name_length)
+                        problems->push_back(text_format(
+                            "%s: %s: not `function: pattern`, so nothing is "
+                            "checked",
+                            kinds[k], rest));
+                    else {
                         *colon = 0;
                         char *pattern = colon + 2;
                         const char *kind = kinds[k];
@@ -213,8 +243,8 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                                                     !strcmp(kind, "NO-TEXT");
                                 if (f && listing_kind) {
                                     char *listing = text_dup("");
-                                    for (int i = 0; i < f->instructions.n;
-                                         i++) {
+                                    for (int i = 0;
+                                         i < std::ssize(f->instructions); i++) {
                                         char *more = text_format(
                                             "%s\t%s\t%s\n", listing,
                                             f->instructions[i].mnemonic,
@@ -226,7 +256,8 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                                                        strlen(listing));
                                     free(listing);
                                 } else if (f && !strcmp(kind, "NO-OPERAND")) {
-                                    for (int i = 0; i < f->instructions.n; i++)
+                                    for (int i = 0;
+                                         i < std::ssize(f->instructions); i++)
                                         if (regex_search(
                                                 r, f->instructions[i].operands,
                                                 strlen(f->instructions[i]
@@ -238,7 +269,9 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                                     Regex *whole =
                                         compile_or_note(anchored, problems);
                                     for (int i = 0;
-                                         whole && i < f->instructions.n; i++)
+                                         whole &&
+                                         i < std::ssize(f->instructions);
+                                         i++)
                                         if (regex_match(
                                                 whole,
                                                 f->instructions[i].mnemonic,
@@ -248,7 +281,8 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
                                 }
                                 bool want = !strcmp(kind, "WITH") ||
                                             !strcmp(kind, "TEXT");
-                                if (!f || !f->instructions.n || hit != want)
+                                if (!f || f->instructions.empty() ||
+                                    hit != want)
                                     note(problems, "", kind, rest, pattern,
                                          "its instructions");
                             }
@@ -263,10 +297,10 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
     }
 }
 
-char *judge_file(void *context, int index)
+char *judge_file(void *, const Instance &instance)
 {
-    auto *s = static_cast<ShapeContext *>(context);
-    const char *name = asm_cases.names[index];
+    const ShapeContext *s = &instance.get(workspace);
+    const char *name = instance.test;
     char *path = text_format("%s/%s", s->directory, name);
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -277,43 +311,44 @@ char *judge_file(void *context, int index)
         return text_dup("no TARGET line");
     char *flags = directive_one(text, "FLAGS");
     char *level = directive_one(text, "LEVEL");
-    Array<char *> args;
-    args.add() = text_format("--target=%s", target);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", target));
     if (level)
-        args.add() = level;
+        args.push_back(level);
     else
-        args.add() = text_dup("-O2");
+        args.push_back(text_dup("-O2"));
     if (flags) {
         char *rest = flags;
         for (char *w = nullptr; (w = strsep(&rest, " \t"));)
             if (*w)
-                args.add() = w;
+                args.push_back(w);
     }
-    args.add() = text_dup("-S");
-    args.add() = path;
-    args.add() = text_dup("-o");
-    args.add() = text_dup("-");
+    args.push_back(text_dup("-S"));
+    args.push_back(path);
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup("-"));
     char *diagnostics = nullptr, *assembly = nullptr;
     int status =
-        compile_capture(s->root, args.v, args.n, &diagnostics, &assembly);
+        compile_capture(s->root, args.data(), static_cast<int>(args.size()),
+                        &diagnostics, &assembly);
     if (status)
         return text_format("does not compile:\n%s", diagnostics);
-    Array<AsmFunction> fns;
+    common::vector<AsmFunction> fns;
     functions_read(assembly, &fns);
-    Array<char *> problems;
+    common::vector<char *> problems;
     /* ORDER lines */
     const char *cursor = text;
     while (char *names = directive_next(text, "ORDER", &cursor)) {
-        Array<char *> want;
+        common::vector<char *> want;
         char *rest = names;
         for (char *w = nullptr; (w = strsep(&rest, " \t"));)
             if (*w)
-                want.add() = w;
+                want.push_back(w);
         int last = -1;
         bool ok = true;
-        for (int i = 0; i < want.n; i++) {
+        for (int i = 0; i < std::ssize(want); i++) {
             int at = -1;
-            for (int k = 0; k < fns.n; k++)
+            for (int k = 0; k < std::ssize(fns); k++)
                 if (!strcmp(fns[k].name, want[i]) && at < 0)
                     at = k;
             if (at < 0 || at < last)
@@ -321,16 +356,16 @@ char *judge_file(void *context, int index)
             last = at;
         }
         if (!ok)
-            problems.add() = text_format("ORDER: %s", names);
+            problems.push_back(text_format("ORDER: %s", names));
     }
     const std::array<const char *, 7> kinds = {"MATCH",   "NO-MATCH",   "WITH",
                                                "WITHOUT", "NO-OPERAND", "TEXT",
                                                "NO-TEXT"};
     line_checks(text, kinds.data(), 7, fns, &problems);
-    if (!problems.n)
+    if (problems.empty())
         return nullptr;
     char *joined = text_dup("");
-    for (int i = 0; i < problems.n; i++) {
+    for (int i = 0; i < std::ssize(problems); i++) {
         char *more = text_format("%s%s\n", joined, problems[i]);
         free(joined);
         joined = more;
@@ -340,21 +375,32 @@ char *judge_file(void *context, int index)
 
 int run_asm(const Host &h, const Options &o)
 {
-    asm_cases.suite = "asm-shape";
-    asm_context.root = text_dup(h.source_root);
-    asm_context.directory = text_format("%s/src/test/asm-shape", h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<ShapeContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/asm-shape", h.source_root);
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
-    files_below(asm_context.directory, suffixes.data(), 2, &asm_cases.names);
-    if (!h.intrinsics_include) /* (the intrinsics headers are clang's, not ours) */
-        cases_drop_needing(&asm_cases, asm_context.directory, "mmintrin.h>");
-    asm_cases.judge = judge_file;
-    asm_cases.context = &asm_context;
-    return check_run(&asm_cases, o);
+    common::vector<char *> files;
+    files_below(directory, suffixes.data(), 2, &files);
+    for (char *file : files) {
+        size_t length = 0;
+        char *text = file_text(text_format("%s/%s", directory, file), &length);
+        /* (the intrinsics headers are clang's, not ours) */
+        if (!h.intrinsics_include && text && strstr(text, "mmintrin.h>"))
+            collector.drop(
+                text_format("%s: needs mmintrin.h>, not on this host", file));
+        else
+            collector.test(file).uses({workspace});
+    }
+    return collector_run("asm-shape", collector, judge_file, nullptr, o, false);
 }
 
-Suite asm_suite = {.name = "asm-shape",
-                   .about = "C in, assembly checked (src/test/asm-shape)",
-                   .run = run_asm};
+Suite asm_suite = {
+    .name = "asm-shape",
+    .covers = "src/arch/a64 src/arch/x64 src/codegen src/test/asm-shape",
+    .about = "C in, assembly checked (src/test/asm-shape)",
+    .run = run_asm};
 SuiteRegistration asm_registration(&asm_suite);
 
 } // namespace

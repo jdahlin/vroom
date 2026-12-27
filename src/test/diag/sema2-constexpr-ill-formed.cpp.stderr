@@ -1,0 +1,37 @@
+sema2-constexpr-ill-formed.cpp:4:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+    4 | constexpr int a;              /* /10: not initialized */
+      |               ^
+sema2-constexpr-ill-formed.cpp:5:1: error: a consteval variable [dcl.constexpr]
+    5 | consteval int b = 1;          /* /1: consteval variable */
+      | ^
+sema2-constexpr-ill-formed.cpp:7:15: error: constexpr declaration of 'c' follows non-constexpr declaration [dcl.constexpr]
+    6 | int c();
+      |     - previous declaration is here
+    7 | constexpr int c();            /* /1: redeclared constexpr */
+      |               ^
+sema2-constexpr-ill-formed.cpp:6:5: note: previous declaration is here
+sema2-constexpr-ill-formed.cpp:9:15: error: consteval declaration of 'd' follows constexpr declaration [dcl.constexpr]
+    8 | constexpr int d();
+      |               - previous declaration is here
+    9 | consteval int d();            /* /1: redeclared consteval */
+      |               ^
+sema2-constexpr-ill-formed.cpp:8:15: note: previous declaration is here
+sema2-constexpr-ill-formed.cpp:11:5: error: a non-static data member declared constexpr [dcl.constexpr]
+   11 |     constexpr int m;          /* /1: non-static data member */
+      |     ^
+sema2-constexpr-ill-formed.cpp:13:1: error: main declared constexpr or consteval [basic.start.main]
+   13 | constexpr int main()          /* [basic.start.main]/3 */
+      | ^
+sema2-constexpr-ill-formed.cpp:20:20: error: constexpr variable 'twice' must be initialized by a constant expression [dcl.constexpr]
+   18 | template <class T> int doubled(T t)
+      |                                  - declared here
+   19 | {
+   20 |     constexpr auto twice = t + t;
+      |                    ^       - function parameter 't' with unknown value cannot be used in a constant expression
+  ...
+   23 | int six = doubled(3);
+      |           - in instantiation of function template specialization 'doubled' requested here
+sema2-constexpr-ill-formed.cpp:20:28: note: function parameter 't' with unknown value cannot be used in a constant expression
+sema2-constexpr-ill-formed.cpp:18:34: note: declared here
+sema2-constexpr-ill-formed.cpp:23:11: note: in instantiation of function template specialization 'doubled' requested here
+7 errors generated.

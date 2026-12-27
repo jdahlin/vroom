@@ -1,0 +1,19 @@
+sema2-alias-default-constraint.cpp:10:30: error: a default template argument invalid with the template's arguments [temp.arg]
+   10 | template <class T, class U = Byte<T>> using Alias = U;
+      |                              ^
+sema2-alias-default-constraint.cpp:20:1: note: in instantiation of default argument for 'Alias' required here
+   20 | Alias<int> rejected_alias;
+      | ^
+sema2-alias-default-constraint.cpp:11:30: error: a default template argument invalid with the template's arguments [temp.arg]
+   11 | template <class T, class U = Byte<T>> struct Class {};
+      |                              ^
+sema2-alias-default-constraint.cpp:21:1: note: in instantiation of default argument for 'Class' required here
+   21 | Class<int> rejected_class;
+      | ^
+sema2-alias-default-constraint.cpp:12:30: error: a default template argument invalid with the template's arguments [temp.arg]
+   12 | template <class T, class U = Byte<T>> int variable = 0;
+      |                              ^
+sema2-alias-default-constraint.cpp:22:25: note: in instantiation of default argument for 'variable' required here
+   22 | int rejected_variable = variable<int>;
+      |                         ^
+3 errors generated.

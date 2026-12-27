@@ -1,0 +1,7 @@
+_ZN1n4OpenC2Ev weak comdat
+_ZN1n6Locale2IdC2Ev weak comdat
+_ZN1n6Locale5FacetC2Ev weak comdat
+_ZN1n7GuardedC2Ei weak comdat
+_ZNK1n6Locale2Id5twiceEv weak comdat
+_ZNK1n6Locale5Facet3getEv weak comdat
+main global

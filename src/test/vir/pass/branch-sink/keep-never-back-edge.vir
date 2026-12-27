@@ -1,0 +1,37 @@
+; FORMAT: diff
+-; PASSES: canon,branch-sink
+-; CHANGES: no
+-; EQUIV: @f 3 4 ; @f 300 -5 ; @f -7 9 ; @f 0 0
+-; the next value of the loop is not needed when the loop ends, but its way back has no block
+-; of its own that is more than a jump
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:i64 = param 0.0
+-  v2:i64 = param 1.0
+-  br b1(v1, 0)
+-b1(v3:i64, v4:i64):
+-  v6:i64 = xor v3, 21
+-  v7:i64 = add v4, 1
+-  v8:i32 = icmp.slt v7, 10
+-  brif v8, b2, b3
++  v0:i64 = param 0.0
++  v1:i64 = param 1.0
++  br b1(v0, 0)
++b1(v2:i64, v3:i64):
++  v4:i64 = xor v2, 21
++  v5:i64 = add v3, 1
++  v6:i32 = icmp.slt v5, 10
++  brif v6, b2, b3
+b2:
+-  br b1(v6, v7)
++  br b1(v4, v5)
+b3:
+-  ret v4
++  ret v3
+}

@@ -2,7 +2,7 @@
 // whose pack takes the expansion of another alias's specialization, in the
 // return type of a constrained template; sizeof... in its requires-clause
 // and a pack expansion substituted a second time.
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class... T> struct category {
     using type = int;
 };

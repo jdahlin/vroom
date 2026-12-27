@@ -21,9 +21,9 @@
  * NO-MATCH: low64: movq\s+\$0
  * MATCH: low64: vmovq\s+%\w+, %xmm
  * MATCH: copy32: vzeroupper
- * MATCH: splat32: vpblendd
+ * MATCH: splat32: vpbroadcastd|vpblendd
  * NO-MATCH: splat32: vmovups\s+-\d+\(%r12\), %ymm
- * MATCH: splat16: vpblendd
+ * MATCH: splat16: vpbroadcast[wdq]|vpblendd
  * NO-MATCH: splat16: vmovups\s+-\d+\(%r12\), %ymm
  */
 #include <immintrin.h>

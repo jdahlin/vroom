@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.best.general]/2.6, [special]/6: a satisfied constrained
    defaulted copy or move constructor beats an unconstrained one with the same
    parameter-type-list, whatever its exception specification (libstdc++'s

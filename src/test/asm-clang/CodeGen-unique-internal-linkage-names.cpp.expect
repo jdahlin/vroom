@@ -1,0 +1,4 @@
+clang: accept
+vcc: reject
+verdict: we-reject
+error: vcc does not analyse a function of several versions yet [ext:gnu_attributes]

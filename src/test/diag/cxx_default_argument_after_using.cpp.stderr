@@ -1,7 +1,7 @@
-cxx_default_argument_after_using.cpp:7:22: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+cxx_default_argument_after_using.cpp:7:28: error: cannot initialize a parameter of type 'int' with an lvalue of type 'const char[2]' [dcl.init]
     7 | namespace A { void f(int = "x"); }
-      |                      ^
-cxx_default_argument_after_using.cpp:12:34: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+      |                            ^
+cxx_default_argument_after_using.cpp:12:42: error: cannot initialize a parameter of type 'int' with an lvalue of type 'const char[2]' [dcl.init]
    12 | namespace Z { extern "C" void cf(int a = "y"); }
-      |                                  ^
+      |                                          ^
 2 errors generated.

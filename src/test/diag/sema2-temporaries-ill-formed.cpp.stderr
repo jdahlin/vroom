@@ -1,0 +1,13 @@
+sema2-temporaries-ill-formed.cpp:13:5: error: no matching constructor for initialization of 'Two' [over.match.viable]
+   13 |     Two(1, 2, 3);
+      |     ^
+sema2-temporaries-ill-formed.cpp:6:5: note: candidate constructor not viable: requires 2 arguments, but 3 were provided
+    6 |     Two(int, int);
+      |     ^
+sema2-temporaries-ill-formed.cpp:18:5: error: 'Later' is an incomplete type [expr.type.conv]
+   18 |     Later(1);
+      |     ^
+sema2-temporaries-ill-formed.cpp:9:8: note: forward declaration of 'Later'
+    9 | struct Later;
+      |        ^
+2 errors generated.

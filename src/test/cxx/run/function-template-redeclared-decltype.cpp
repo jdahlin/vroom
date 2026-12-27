@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [temp.over.link]/5: two declarations of a function template whose return
 // types are decltype of the same tokens are one template (libstdc++'s
 // std::declval is declared twice in <type_traits>).

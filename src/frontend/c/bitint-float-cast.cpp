@@ -7,8 +7,8 @@ namespace cc
 {
 
 struct BitintCastBuilder {
-    cc::Context *c;
-    uint32_t loc;
+    cc::Context *c = nullptr;
+    uint32_t loc = 0;
     cc::IdList body;
 };
 static uint32_t bitint_cast_int_node(cc::BitintCastBuilder *b, I128 v)
@@ -40,9 +40,8 @@ static uint32_t bitint_cast_conditional(cc::BitintCastBuilder *b, uint32_t a,
 }
 static void bitint_cast_statement_append(cc::BitintCastBuilder *b, uint32_t n)
 {
-    cc::id_list_append(
-        b->c, &b->body,
-        cc::statement_new(b->c, cc::AstNodeExpression, b->loc, n, 0, 0));
+    cc::id_list_append(&b->body, cc::statement_new(b->c, cc::AstNodeExpression,
+                                                   b->loc, n, 0, 0));
 }
 static uint32_t bitint_cast_local_new(cc::BitintCastBuilder *b,
                                       cc::AstQualifiedType t, uint32_t init)
@@ -53,7 +52,7 @@ static uint32_t bitint_cast_local_new(cc::BitintCastBuilder *b,
     uint32_t n = cc::node_new(c, cc::AstNodeVariable, t, b->loc);
     AST_NODE(n)->a = s;
     AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
-    cc::id_list_append(c, &b->body,
+    cc::id_list_append(&b->body,
                        cc::node_new_operands(c, cc::AstNodeDeclaration,
                                              cc::type_basic(cc::AstTypeVoid),
                                              b->loc, s, init));
@@ -88,7 +87,7 @@ static uint32_t bitint_cast_finish(cc::BitintCastBuilder *b, uint32_t result,
     cc::bitint_cast_statement_append(b, cc::bitint_cast_rvalue(b, result));
     uint32_t block =
         cc::statement_new(c, cc::AstNodeBlock, b->loc, 0,
-                          cc::id_list_freeze(c, &b->body), b->body.n);
+                          cc::id_list_freeze(c, &b->body), b->body.size());
     uint32_t n = cc::node_new(c, cc::AstNodeStatementExpression, t, b->loc);
     AST_NODE(n)->a = block;
     return n;
@@ -147,7 +146,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                                  ? cc::type_basic(cc::AstTypeUnsignedLongLong)
                                  : cc::type_basic(cc::AstTypeUint128);
     cc::BitintCastBuilder b = {.c = c, .loc = AST_NODE(input)->loc};
-    cc::id_list_init(&b.body);
+    cc::id_list_init(c, &b.body);
     uint32_t saved = cc::bitint_cast_local_new(&b, from, input);
     if (into) {
         uint32_t neg = cc::bitint_cast_local_new(

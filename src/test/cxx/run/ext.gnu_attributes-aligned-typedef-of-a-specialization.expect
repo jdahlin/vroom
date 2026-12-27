@@ -1,0 +1,2 @@
+vtest-expect exit=0
+32 160 64 32 5

@@ -1,0 +1,25 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f -4 ; @f -5 ; @f -3 ; @f 0 ; @f -2147483648
+-; n * 24 >= -100 is n >= -4: a negative constant rounded up too
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+-  v2:i64 = ext.4s v1
+-  v3:i64 = mul v2, 24
+-  v4:i32 = icmp.sge v3, -100
+-  v5:i64 = ext.4u v4
+-  ret v5
++  v2:i32 = icmp.sge v1, -4
++  v3:i64 = ext.4u v2
++  ret v3
+}
++; pass simplify @f: changed, 3 instructions

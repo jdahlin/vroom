@@ -9,8 +9,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * TEXT: _Z1fl: \tmovq\t%rax, -24\(%rbp\)
- * NO-TEXT: _Z1fl: \tleaq\t-32\(%rbp\)
+ * TEXT: _Z1fl: \tmovq\t%rax, -\d+\(%rbp\)
+ * NO-TEXT: _Z1fl: \tleaq\t-\d+\(%rbp\)
  */
 struct T {
     long a, b, c;

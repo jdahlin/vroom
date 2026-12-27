@@ -1,0 +1,12 @@
+_Z4bumpIiEvRT_ weak comdat
+_Z4factIiET_S0_ weak comdat
+_Z5addedIN2ns4PairEEiT_ weak comdat
+_Z5maxofIdET_S0_S0_ weak comdat
+_Z5maxofIiET_S0_S0_ weak comdat
+_Z5totalIiET_S0_ weak comdat
+_Z5twiceIiET_S0_ weak comdat
+_Z5twiceIlET_S0_ weak comdat
+_ZN2ns2idIiEET_S1_ weak comdat
+_ZN2ns3sumENS_4PairE global
+_ZN2ns4pickIiEEPKT_S3_S3_b weak comdat
+main global

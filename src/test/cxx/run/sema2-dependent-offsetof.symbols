@@ -1,0 +1,23 @@
+_Z2ofI1PEmv weak comdat
+_Z5localILi12EEmv weak comdat
+_Z5localILi21EEmv weak comdat
+_ZN1CILi64EE5sizesEv weak comdat
+_ZN1CILi64EE6nestedEv weak comdat
+_ZN1CILi64EE7indexedILi3EEEmv weak comdat
+_ZN1CILi64EE9in_memberEv weak comdat
+_ZN1CILi6EE3runEi weak comdat
+_ZN1CILi6EE9in_memberEv weak comdat
+_ZN1DILi13EE5boundEv weak comdat
+_ZN1DILi13EE5claimEv weak comdat
+_ZN1DILi13EE8argumentEv weak comdat
+_ZN1DILi8EE1mEv weak comdat
+_ZN1DILi8EE5claimEv weak comdat
+_ZN4SelfILi20EE1fEv weak comdat
+_ZN4SizeILi7EE1fEv weak comdat
+_ZN5AloneILi24EE1fEv weak comdat
+_ZN6HolderILi9EE1fEv weak comdat
+_ZN6UnusedILi40EE7indexedILi2EEEmv weak comdat
+_ZN6UnusedILi44EE3runEi weak comdat
+_ZN7DerivedILi12EE4baseEv weak comdat
+_ZN7DerivedILi12EE4mineEv weak comdat
+main global

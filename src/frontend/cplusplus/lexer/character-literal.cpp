@@ -20,6 +20,7 @@
  * Unicode: UTF-8 for char and char8_t, UTF-16 for char16_t, UTF-32 for
  * char32_t and the 32-bit wchar_t (UTF-16 for a 16-bit one).
  */
+#include "common/format.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -28,9 +29,7 @@ namespace cplusplus
 /* the value of a hexadecimal-digit */
 static unsigned escape_digit_value(unsigned char h)
 {
-    if (is_digit(h))
-        return h - '0';
-    return static_cast<unsigned>((h | 32) - 'a' + 10);
+    return static_cast<unsigned>(common::hex_digit_value(h));
 }
 
 /* the largest value one code unit of an encoding holds */
@@ -443,24 +442,24 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
         /* [lex.ccon]/2: "a character-literal of type char8_t"; before C++20
            (and with -fno-char8_t) char */
         if (behavior.char8_t_keyword)
-            out.type = FundamentalType::Char8T;
+            out.set_type(FundamentalType::Char8T);
         else
-            out.type = FundamentalType::Char;
+            out.set_type(FundamentalType::Char);
         break;
     case EncodingPrefix::Utf16:
-        out.type = FundamentalType::Char16T;
+        out.set_type(FundamentalType::Char16T);
         break;
     case EncodingPrefix::U:
-        out.type = FundamentalType::Char32T;
+        out.set_type(FundamentalType::Char32T);
         break;
     case EncodingPrefix::L:
-        out.type = FundamentalType::WcharT;
+        out.set_type(FundamentalType::WcharT);
         break;
     default:
         if (count > 1)
-            out.type = FundamentalType::Int;
+            out.set_type(FundamentalType::Int);
         else
-            out.type = FundamentalType::Char;
+            out.set_type(FundamentalType::Char);
         break;
     }
 
@@ -491,7 +490,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
     }
     uint64_t value = last;
     /* [basic.fundamental]/7: a plain char that is signed sign-extends */
-    if (out.type == FundamentalType::Char && behavior.plain_char_is_signed &&
+    if (out.type() == FundamentalType::Char && behavior.plain_char_is_signed &&
         (value & 0x80))
         value = static_cast<uint64_t>(
             static_cast<int64_t>(static_cast<int8_t>(value)));

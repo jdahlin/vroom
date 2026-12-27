@@ -105,10 +105,10 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
            user-defined one */
         bool suffixed = t.literal == LiteralKind::UserDefinedLiteral;
         size_t count = 0;
-        const PreprocessingToken *pieces = tokens.pieces(position, &count);
-        for (const auto &piece : common::vspan(pieces, count)) {
+        tokens.pieces(position, &count);
+        for (size_t k = 0; k < count; k++) {
             OwnedBuffer spelling;
-            tokens.files.spelling(piece, spelling.get());
+            tokens.piece_spelling(position, k, spelling.get());
             const char *text = spelling.data();
             bool prefixed =
                 spelling.size() < 2 ||
@@ -124,7 +124,10 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
                             "over.literal", position);
         add_token();
         if (!suffixed) {
-            if (!at_identifier())
+            /* [lex.ext]: the suffix is an identifier; [impl.clang]
+               operator""if and operator""il (<complex>) spell a keyword,
+               which clang reads as the suffix */
+            if (!at_identifier() && peek().kind != TokenKind::Keyword)
                 return expected("an identifier after the string-literal",
                                 "over.literal");
             add_token();

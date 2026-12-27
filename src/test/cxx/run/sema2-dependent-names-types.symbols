@@ -1,0 +1,17 @@
+_Z10elaboratedI1QEiv weak comdat
+_Z10functionalI1QEiv weak comdat
+_Z11by_decltypeI1QEiT_ weak comdat
+_Z12at_namespaceI1QENT_2IdEv weak comdat
+_Z5castsI1QEil weak comdat
+_Z5chainI1QEiv weak comdat
+_Z6scopedI1QENT_1XIcE4typeEv weak comdat
+_Z9defaultedI1QiET0_v weak comdat
+_ZN12NonDependentIiE3sumEv weak comdat
+_ZN12NonDependentIiEC2Ev weak comdat
+_ZN7CurrentIlE3sumEv weak comdat
+_ZN7CurrentIlE6NestedC2Ev weak comdat
+_ZN7CurrentIlEC2Ev weak comdat
+_ZN7ImpliedI1QE6methodEi weak comdat
+_ZN7ImpliedI1QE8trailingEv weak comdat
+_ZN7OutsideI5SizedE4plusEii weak comdat
+main global

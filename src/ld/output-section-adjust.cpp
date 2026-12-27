@@ -29,11 +29,11 @@ static bool output_section_is_discardable(ld::OutputSection *os)
 VPRIV void output_sections_adjust(ld::Context *ctx)
 {
     uint64_t flags = ld::ShfAlloc;
-    for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
+    for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
+        if (ctx->script.commands[c].kind != ld::LdCommandOutputSection)
             continue;
         ld::OutputSection *os =
-            &ctx->script.sections.v[ctx->script.commands.v[c].index];
+            &ctx->script.sections[ctx->script.commands[c].index];
         if (os->align_expression) {
             uint64_t a = ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, os->align_expression));
@@ -41,11 +41,10 @@ VPRIV void output_sections_adjust(ld::Context *ctx)
                 os->address_alignment = static_cast<uint32_t>(a);
         }
         bool empty = true;
-        for (uint32_t k = 0; k < os->commands.n && empty; k++)
-            if (os->commands.v[k].kind ==
-                    ld::LdCommandInputSectionDescription &&
-                ctx->script.input_descriptions.v[os->commands.v[k].index]
-                    .sections.n)
+        for (uint32_t k = 0; k < os->commands.size() && empty; k++)
+            if (os->commands[k].kind == ld::LdCommandInputSectionDescription &&
+                !ctx->script.input_descriptions[os->commands[k].index]
+                     .sections.empty())
                 empty = false;
         bool discardable = empty && ld::output_section_is_discardable(os);
         if (os->has_input && !discardable)

@@ -18,8 +18,7 @@ namespace codegen
  */
 
 /* the register name's letter of a vector operand's load and store */
-static int a64_asm_vector_register_letter(cc::Context *c,
-                                          cc::AstQualifiedType t)
+static int a64_asm_vector_register_letter(cc::Unit *c, cc::AstQualifiedType t)
 {
     if (codegen_type_is_sve_predicate(c, t)) {
         return 'p';
@@ -37,16 +36,20 @@ static int a64_asm_vector_register_letter(cc::Context *c,
    operand i; vector registers, registers, zero, memory as [xN], immediates)
    and its labels (labels[k] for operand nops + k) substituted, appended to
    rb: the direct emitter's (a64_asm_emit) and VIR's (arch/a64/vir) */
-VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = nops == 0 && a->nclob == 0 && a->nlabel == 0;
     uint64_t uniq = 0;
+    /* ("+": an input tied to the output, numbered after the inputs) */
+    uint32_t nplus = 0;
+    for (uint32_t k = 0; k < a->nout; k++)
+        nplus += *c->strs[a->ops[k].constraint - 1].s == '+';
 
     /* %=: unique in the object and the same with any thread count: the
 	   function's symbol and the place among its emitted asms that use %=
@@ -85,6 +88,9 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                 common::vtext_char_append(rb, *p);
                 continue;
             }
+            /* %cc is %c ([impl.clang]) */
+            if (p[0] == 'c' && p[1] == 'c')
+                p++;
             if (*p && strchr("wxcalHnPQRsqdbh", *p) &&
                 (p[1] == '[' || (p[1] >= '0' && p[1] <= '9')))
                 mod = *p++;
@@ -99,17 +105,16 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
 
                 for (uint32_t i = 0; i < nops; i++)
                     if (op[i].name &&
-                        common::intern_ents[op[i].name].len == len &&
-                        !memcmp(common::intern_ents[op[i].name].s, p + 1, len))
+                        port::intern_ents[op[i].name].len == len &&
+                        !memcmp(port::intern_ents[op[i].name].s, p + 1, len))
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
                         const Label *lb = &c->labels[a->labels[k]];
 
-                        if (common::intern_ents[lb->name].len == len &&
-                            !memcmp(common::intern_ents[lb->name].s, p + 1,
-                                    len))
-                            idx = static_cast<int>(nops + k);
+                        if (port::intern_ents[lb->name].len == len &&
+                            !memcmp(port::intern_ents[lb->name].s, p + 1, len))
+                            idx = static_cast<int>(nops + nplus + k);
                     }
                 if (idx < 0)
                     codegen_fatal_report(e, loc,
@@ -128,13 +133,21 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
             if (static_cast<uint32_t>(idx) >= nops) {
                 uint32_t k = static_cast<uint32_t>(idx) - nops;
 
-                if (k >= a->nlabel)
+                if (k < nplus) {
+                    uint32_t output = 0;
+                    while (*c->strs[a->ops[output].constraint - 1].s != '+' ||
+                           k--)
+                        output++;
+                    idx = static_cast<int>(output);
+                } else if ((k -= nplus) >= a->nlabel) {
                     codegen_fatal_report(e, loc,
                                          "invalid operand number %d in inline "
                                          "asm string (%u operands, %u labels)",
                                          idx, nops, a->nlabel);
-                a64_print_label(rb, e->top_symbol, labels[k]);
-                continue;
+                } else {
+                    a64_print_label(rb, e->top_symbol, labels[k]);
+                    continue;
+                }
             }
             {
                 const A64AsmOperand *o = &op[idx];

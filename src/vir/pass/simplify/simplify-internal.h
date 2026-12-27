@@ -42,14 +42,24 @@ inline constexpr int64_t FAR_LOAD_OFFSET_MAX =
 inline constexpr uint32_t FAR_LOAD_WRITERS_MAX =
     32; /* writers looked at per load */
 
+/* the x86 operator codes of the bitwise instructions, which a vector wider than 16 bytes has in
+   place of and, or and xor; known: the compiler gave them */
+struct BitwiseCodes {
+    bool known;
+    uint32_t op_and, op_or, op_xor;
+};
+
 struct State {
     vir::Function *f;
     const vir::SimplifyHost *host; /* nullptr: no library or string rules */
     bool x64;                      /* the target is x86-64 */
+    BitwiseCodes bitwise;
     bool full; /* the instruction array is full: nothing is committed */
     bool
         constants_only; /* fold-constants (-O0, -O1): only an instruction whose operands are all
                             constants is rewritten, nothing numbered or forwarded */
+    bool
+        compares_shared; /* a compare seen so far is read by more than the branch behind it */
     uint32_t
         value_count; /* f->insn_count at the start: the pass's own values come after */
 
@@ -66,22 +76,17 @@ struct State {
     uint8_t *
         reordered; /* per block: its list changed order or gained instructions */
 
-    uint32_t *
-        value_table; /* pure instructions and loads of the dominators, by content: an
-                              entry's index + 1 (0: empty) */
-    uint32_t value_table_mask;
+    /* pure instructions and loads of the dominators, by content: the entries */
+    common::ClearableHashIndex *value_table;
     ValueEntry *value_entries; /* the entries, in the order they were added */
-    uint32_t value_entry_count,
-        value_pending_slot, /* a missed lookup's slot, until added */
-        value_hit_slot;     /* a found lookup's slot */
+    uint32_t value_entry_count, value_hash, /* the last lookup's */
+        value_hit_entry;                    /* ... and the entry it found */
     uint32_t
         block_entry_first; /* the first entry the block being numbered added */
     uint32_t *table_log,
-        table_log_count; /* the entries added, in order, each a slot and the entry it hid
+        table_log_count; /* the entries added, in order, each its hash and, plus one, the entry it hid
                             (undone leaving a block) */
-    uint32_t *constant_table, constant_table_mask,
-        constant_entry_count; /* constants by content:
-                                                                               value + 1 */
+    common::ClearableHashIndex *constant_table; /* constants by content */
     uint32_t *new_constants,
         new_constant_count; /* the constants the pass made */
 
@@ -111,6 +116,8 @@ struct State {
     uint8_t *escaped; /* per slot: its address escapes (vir/alias.h) */
     uint8_t *
         slot_text_state; /* per slot: 0 not asked, 1 only a copy of one literal writes it, 2 not */
+    mutable bool
+        slot_text_scanned;    /* slot_strings_compute has answered every slot */
     const char **slot_text;   /* ... that literal's bytes */
     uint64_t *slot_text_size; /* ... and their count, the terminator included */
 
@@ -129,21 +136,20 @@ struct State {
     {
         if (t != &value_entries[value_entry_count])
             VBUG("value_add: not the entry of the last miss");
-        value_table[value_pending_slot] = ++value_entry_count;
-        table_log[table_log_count++] = value_pending_slot;
+        value_table->insert(value_hash, value_entry_count++);
+        table_log[table_log_count++] = value_hash;
         table_log[table_log_count++] = 0;
     }
     /* a new entry for the key the last lookup found, in front of the found one (an outer
        block's) until this block is left: its copy, for the caller to change */
     ValueEntry *value_shadow()
     {
-        uint32_t k = value_table[value_hit_slot];
         ValueEntry *t = &value_entries[value_entry_count];
 
-        *t = value_entries[k - 1];
-        value_table[value_hit_slot] = ++value_entry_count;
-        table_log[table_log_count++] = value_hit_slot;
-        table_log[table_log_count++] = k;
+        *t = value_entries[value_hit_entry];
+        value_table->replace(value_hash, value_hit_entry, value_entry_count++);
+        table_log[table_log_count++] = value_hash;
+        table_log[table_log_count++] = value_hit_entry + 1;
         return t;
     }
 };
@@ -162,6 +168,12 @@ inline uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
 
 /* rules.cpp */
 void use_count_increment(State *state, uint32_t v);
+/* v is rewritten in place to another value: no source variable has it any more */
+void debug_values_forget(const State *state, uint32_t v);
+/* the i32 v becomes an i64 whose low half it is; an i64 v becomes its low half, which a
+   variable that was that i32 still is */
+void debug_values_widen(const State *state, uint32_t v);
+void debug_values_narrow(const State *state, uint32_t v);
 void use_count_decrement(State *s, uint32_t v);
 bool value_integer_constant(const State *s_state, uint32_t v, int64_t *k);
 void constant_seed(State *state, uint32_t v);
@@ -170,6 +182,10 @@ uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
 uint32_t constant_integer(State *state2, vir::Type ty, int64_t k);
 bool insn_simplify(State *state3, uint32_t q, uint32_t *r);
 void constant_second(State *state4, uint32_t q);
+/* a bitcast, vextract or vinsert (lanes.cpp) */
+bool lanes_simplify(State *state, uint32_t q, uint32_t *r);
+bool halves_simplify(State *state, uint32_t q, uint32_t *r);
+bool mask_choice_simplify(State *state, uint32_t q, uint32_t *r);
 bool opcode_is_commutative(vir::Op op);
 
 /* value-numbering.cpp */
@@ -196,6 +212,7 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value);
 ValueEntry *far_load_find(State *s, uint32_t q, const Address *address,
                           bool *ok);
 void far_store_note(State *s_state, uint32_t q, uint32_t b);
+bool store_is_of_loaded(State *state, uint32_t q);
 
 } // namespace vir::simplify
 

@@ -1,0 +1,9 @@
+_Z4makei weak comdat
+_Z4take4Pair weak comdat
+_Z7classesi weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZN5CountC2EPi weak comdat
+_ZN5CountD2Ev weak comdat
+_ZN7DerivedC2Ei weak comdat
+_ZNK4Base3beeEv weak comdat
+main global

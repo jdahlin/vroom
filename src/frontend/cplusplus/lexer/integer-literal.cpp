@@ -8,6 +8,7 @@
  *         decimal-literal integer-suffix_opt
  *         hexadecimal-literal integer-suffix_opt
  */
+#include "common/format.h"
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -96,9 +97,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
         auto c = static_cast<unsigned char>(a.spelling[i]);
         if (c == '\'')
             continue;
-        auto digit = static_cast<unsigned>((c | 32) - 'a' + 10);
-        if (is_digit(c))
-            digit = c - '0';
+        const auto digit = static_cast<unsigned>(common::hex_digit_value(c));
         if (value > (~static_cast<common::UInt128>(0) - digit) / a.base)
             beyond_128_bits = true;
         value = value * a.base + digit;
@@ -117,10 +116,10 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
            2); clang's widest is BITINT_MAXWIDTH, 128 here */
         unsigned width = value_bits + !a.unsigned_suffix;
         unsigned narrowest = 2;
-        out.type = FundamentalType::BitPreciseInt;
+        out.set_type(FundamentalType::BitPreciseInt);
         if (a.unsigned_suffix) {
             narrowest = 1;
-            out.type = FundamentalType::UnsignedBitPreciseInt;
+            out.set_type(FundamentalType::UnsignedBitPreciseInt);
         }
         common::keep_max(width, narrowest);
         if (beyond_128_bits || width > behavior.bit_precise_maximum_width) {
@@ -141,7 +140,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
         if (a.size_suffix)
             too_large_id = DiagnosticId::ErrSizeTLiteralTooLarge;
         diagnostics.issue(too_large_id, at) << 1;
-        out.type = FundamentalType::UnsignedLongLongInt;
+        out.set_type(FundamentalType::UnsignedLongLongInt);
         out.value_known = false;
         return;
     }
@@ -152,16 +151,16 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
         if (behavior.has(LanguageFeature::SizeTSuffix))
             suffix_id = DiagnosticId::WarnCxx20CompatSizeTSuffix;
         diagnostics.issue(suffix_id, at);
-        out.type = FundamentalType::LongInt;
+        out.set_type(FundamentalType::LongInt);
         if (a.unsigned_suffix)
-            out.type = FundamentalType::UnsignedLongInt;
+            out.set_type(FundamentalType::UnsignedLongInt);
         if (!a.unsigned_suffix && value >> 63)
             diagnostics.issue(DiagnosticId::ErrSizeTLiteralTooLarge, at) << 0;
         return;
     }
     bool represented = false;
-    out.type = first_type_in_list(behavior, a, static_cast<uint64_t>(value),
-                                  &represented);
+    out.set_type(first_type_in_list(behavior, a, static_cast<uint64_t>(value),
+                                    &represented));
     if (!represented)
         /* [lex.icon]/4: "If an integer-literal cannot be represented by any
            type in its list and an extended integer type can represent its

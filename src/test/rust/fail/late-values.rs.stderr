@@ -1,0 +1,3 @@
+late-values.rs:4:9: error: mismatched types: expected `u8`, found `&str` [E0308]
+    4 |     x = "a";
+      |         ^

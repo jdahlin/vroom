@@ -1,0 +1,22 @@
+_Z5castsIcEiRK7DerivedIT_E weak comdat
+_Z5scopei global
+_Z9overloadsI10OverloadedEiRT_ weak comdat
+_ZN10Overloaded3getEv weak comdat
+_ZN10Overloaded3getIiEET_v weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN5other4kindEl global
+_ZN6LimitsIiE3minEv weak comdat
+_ZN7DerivedIcEC2Ev weak comdat
+_ZNK4Base3getIiEET_i weak comdat
+_ZNK5LaterIiE4kindEi weak comdat
+_ZNK5LaterIiE4usesEi weak comdat
+_ZNK5LaterIiE5scopeEi weak comdat
+_ZNK5LaterIiE8declaresEi weak comdat
+_ZNK6LimitsIiE2ofIiEEiRT_ weak comdat
+_ZNK6LimitsIiE3maxEi weak comdat
+_ZNK6LimitsIiE3maxEv weak comdat
+_ZNK6LimitsIiE3sumEv weak comdat
+_ZNK6ParserIiE4kindEv weak comdat
+_ZNK6ParserIiE5parseEv weak comdat
+_ZNK6ParserIiE5scopeEi weak comdat
+main global

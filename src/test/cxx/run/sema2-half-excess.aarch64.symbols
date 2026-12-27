@@ -1,0 +1,12 @@
+_Z2f1u6__bf16u6__bf16DF16_ global
+_Z2f2u6__bf16DF16_ global
+_Z2f3u6__bf16DF16_DF16_ global
+_Z2f4DF16_u6__bf16 global
+_Z2f5u6__bf16u6__bf16 global
+_Z2g1u6__bf16u6__bf16u6__bf16 global
+_Z2g2DF16_DF16_DF16_ global
+_Z2g3u6__bf16u6__bf16u6__bf16 global
+_Z2h1u6__bf16DF16_ global
+_ZL4bitsDF16_ local
+_ZL4bitsu6__bf16 local
+main global

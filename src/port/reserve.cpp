@@ -1,4 +1,5 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
+#include "common/bytes.h"
 #include "port/memory.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -10,6 +11,7 @@
 #include "port/reserve.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include "port/sync.h"
 #include <signal.h>
 #include <stdint.h>
@@ -40,6 +42,16 @@ static void vaddress_malloc_threshold()
 } // namespace port
 #endif
 
+namespace port
+{
+void heap_freed_pages_drop()
+{
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+}
+} // namespace port
+
 #if defined(__SANITIZE_THREAD__)
 #define VRESERVE_SANITIZED true
 #elif defined(__has_feature)
@@ -53,6 +65,7 @@ static void vaddress_malloc_threshold()
 #endif
 
 #if defined(__linux__)
+#include <sys/resource.h>
 #include <sys/mman.h> /* the lazy zone below maps and faults pages itself */
 #endif
 #if defined(__linux__) && defined(MAP_FIXED_NOREPLACE) &&                      \
@@ -63,19 +76,24 @@ static void vaddress_malloc_threshold()
 namespace port
 {
 
+/* Huge pages past the start of a large reservation: one fault for 2 MiB, not
+   512 (a 7 MB C file: 4.9 s of CPU without, 4.0 s with).  Not in the first
+   8 MiB, which is all that most of them use of it */
 static void *vaddress_map_whole(size_t n)
 {
-    return port::memory_map_lazy(n);
+    void *p = port::memory_map_lazy(n);
+#if defined(__linux__)
+    constexpr size_t small = size_t{8} << 20;
+    if (p && n >= 8 * small)
+        madvise(static_cast<char *>(p) + small, n - small, MADV_HUGEPAGE);
+#endif
+    return p;
 }
-
-void *(*vaddress_reserve_override)(size_t) = nullptr;
 
 #ifndef VRESERVE_LAZY
 
 void *vaddress_reserve(size_t n)
 {
-    if (vaddress_reserve_override) [[unlikely]]
-        return vaddress_reserve_override(n);
     return vaddress_map_whole(n);
 }
 
@@ -121,12 +139,8 @@ static size_t vaddress_page;
 static int vaddress_lazy;
 static struct sigaction vaddress_previous;
 static port::Once vaddress_once = PORT_ONCE_INIT;
+static port::Once vaddress_zone_once = PORT_ONCE_INIT;
 static port::Mutex vaddress_lock = PORT_MUTEX_INIT;
-
-static uintptr_t vaddress_round_up(uintptr_t x, uintptr_t to)
-{
-    return (x + to - 1) & ~(to - 1);
-}
 
 /* maps [p, p + n) where nothing is mapped; 0, or the errno */
 static int vaddress_map_fixed(uintptr_t p, size_t n)
@@ -142,6 +156,9 @@ static int vaddress_map_fixed(uintptr_t p, size_t n)
         port::memory_unmap(got, n);
         return EEXIST;
     }
+    /* a big chunk in huge pages: one fault for 2 MiB, not 512 */
+    if (n >= (4u << 20))
+        madvise(got, n, MADV_HUGEPAGE);
     return 0;
 }
 
@@ -267,21 +284,74 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
    ulimit -v: once reservations have used the space up, a deeper call (the
    error report itself, a first call through the PLT) would be an unreportable
    SIGSEGV.  Touch what a job needs while there is still room. */
-VNOINLINE static void vaddress_stack_prefault()
+constexpr size_t stack_prefault = 128 * 1024;
+VNOINLINE static void vaddress_stack_touch()
 {
-    std::array<volatile char, 128 * 1024> probe;
+    std::array<volatile char, stack_prefault> probe;
     for (size_t i = probe.size(); i; i -= vaddress_page)
         probe[i - 1] = 0;
 }
 
-static void vaddress_init()
+/* (the kernel answers a stack that may not grow with a SIGSEGV: ask first
+   whether as much and a frame can be mapped) */
+static bool vaddress_stack_prefault()
 {
-    /* the job regions' debug modes ask mincore about whole regions, which
-       fails on a range with holes (port/job-regions.cpp) */
-    if (getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS"))
+    void *room = mmap(nullptr, 2 * stack_prefault, PROT_NONE,
+                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (room == MAP_FAILED)
+        return false;
+    munmap(room, 2 * stack_prefault);
+    vaddress_stack_touch();
+    return true;
+}
+
+/* whether an untouched mapping costs something here: a limit on the address
+   space, or a kernel that counts every mapping as memory (overcommit_memory
+   2, which ignores NORESERVE).  A smaller address space alone (39 bits,
+   Valgrind) is not one: what is reserved usually fits, and the first
+   reservation that does not turns to the zone (vaddress_reserve) */
+static bool vaddress_is_limited()
+{
+    struct rlimit limit = {};
+    if (getrlimit(RLIMIT_AS, &limit) || limit.rlim_cur != RLIM_INFINITY)
+        return true;
+    int f = open("/proc/sys/vm/overcommit_memory", O_RDONLY | O_CLOEXEC);
+    char mode = 0;
+    if (f < 0)
+        return false;
+    ssize_t n = read(f, &mode, 1);
+    close(f);
+    return n == 1 && mode == '2';
+}
+
+/* the job regions' debug modes ask mincore about whole regions, which fails
+   on a range with holes (port/job-regions.cpp) */
+static bool vaddress_is_debugged()
+{
+    return getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS");
+}
+
+/* the zone could not begin.  A job_fail there would leave port::once under way
+   for good, and the next job's reservation waiting for it: vaddress_reserve
+   ends the job, after the once and only for what does not fit either */
+static int vaddress_is_full;
+
+static void vaddress_full_check()
+{
+    if (std::atomic_ref(vaddress_is_full).load(std::memory_order_relaxed))
+        common::job_fail("out of address space (ulimit -v)");
+}
+
+/* the zone and its handler: installed only where they are needed */
+static void vaddress_zone_begin()
+{
+    if (vaddress_is_debugged())
         return;
     vaddress_page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    vaddress_stack_prefault();
+    if (!vaddress_stack_prefault()) {
+        std::atomic_ref(vaddress_is_full).store(1, std::memory_order_relaxed);
+        return;
+    }
 
     /* the top of user address space: the stack is just below it */
     int local = 0;
@@ -289,7 +359,7 @@ static void vaddress_init()
     uintptr_t top = static_cast<uintptr_t>(1) << std::bit_width(s);
     vaddress_zone_low = top / 32;
     vaddress_zone_high = top / 32 * 12;
-    auto program = reinterpret_cast<uintptr_t>(&vaddress_init);
+    auto program = reinterpret_cast<uintptr_t>(&vaddress_zone_begin);
     if (program >= vaddress_zone_low && program < vaddress_zone_high)
         vaddress_zone_high =
             program & ~static_cast<uintptr_t>(port::VaddressGuard - 1);
@@ -307,7 +377,49 @@ static void vaddress_init()
     sigemptyset(&sa.sa_mask);
     if (sigaction(SIGSEGV, &sa, &vaddress_previous))
         return;
-    vaddress_lazy = 1;
+    std::atomic_ref(vaddress_lazy).store(1, std::memory_order_release);
+}
+
+static bool vaddress_is_lazy()
+{
+    return std::atomic_ref(vaddress_lazy).load(std::memory_order_acquire) != 0;
+}
+
+/* Under Valgrind: no search for leaks when the program ends.  It reads every
+   reserved page, tens of gigabytes of zeros, and takes minutes.  The request
+   is Valgrind's (valgrind.h, VALGRIND_CLO_CHANGE): instructions that do
+   nothing on a processor */
+static void vaddress_leak_search_stop()
+{
+    static constexpr auto option = std::to_array("--leak-check=no");
+    std::array<uint64_t, 6> request = {
+        0x1203, std::bit_cast<uint64_t>(option.data()), 0, 0, 0, 0};
+#if defined(__x86_64__)
+    uint64_t answer = 0;
+    __asm__ volatile("rolq $3, %%rdi; rolq $13, %%rdi\n\t"
+                     "rolq $61, %%rdi; rolq $51, %%rdi\n\t"
+                     "xchgq %%rbx, %%rbx"
+                     : "=d"(answer)
+                     : "a"(request.data()), "0"(answer)
+                     : "cc", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x3, #0\n\tmov x4, %0\n\t"
+                     "ror x12, x12, #3; ror x12, x12, #13\n\t"
+                     "ror x12, x12, #51; ror x12, x12, #61\n\t"
+                     "orr x10, x10, x10"
+                     :
+                     : "r"(request.data())
+                     : "cc", "memory", "x3", "x4");
+#else
+    (void)request;
+#endif
+}
+
+static void vaddress_init()
+{
+    vaddress_leak_search_stop();
+    if (vaddress_is_limited())
+        port::once(&vaddress_zone_once, vaddress_zone_begin);
 }
 
 /* a range that was given back (its first page unmapped) and is at least
@@ -344,7 +456,7 @@ static VaddressRange *vaddress_take_back(size_t size)
 static void *vaddress_claim(size_t n)
 {
     size_t size =
-        vaddress_round_up(n, port::VaddressGuard) + port::VaddressGuard;
+        common::align_up_power(n, port::VaddressGuard) + port::VaddressGuard;
 
     while (vaddress_zone_next + size <= vaddress_zone_high &&
            vaddress_range_count < port::VaddressRanges) {
@@ -360,7 +472,7 @@ static void *vaddress_claim(size_t n)
         VaddressRange *r = &vaddress_ranges[vaddress_range_count];
         r->base = base;
         r->size = size;
-        r->limit = vaddress_round_up(n, vaddress_page);
+        r->limit = common::align_up_power(n, vaddress_page);
         r->faults = 0;
         r->scattered = 0;
         r->frontier = base + vaddress_page;
@@ -374,18 +486,24 @@ static void *vaddress_claim(size_t n)
     r->faults = 0;
     r->scattered = 0;
     r->frontier = r->base + vaddress_page;
-    std::atomic_ref(r->limit).store(vaddress_round_up(n, vaddress_page),
+    std::atomic_ref(r->limit).store(common::align_up_power(n, vaddress_page),
                                     std::memory_order_release);
     return reinterpret_cast<void *>(r->base);
 }
 
 void *vaddress_reserve(size_t n)
 {
-    if (vaddress_reserve_override) [[unlikely]]
-        return vaddress_reserve_override(n);
     port::once(&vaddress_once, vaddress_init);
-    if (!vaddress_lazy || !n)
-        return vaddress_map_whole(n);
+    if (!vaddress_is_lazy() || !n) {
+        void *whole = vaddress_map_whole(n);
+        if (whole || !n)
+            return whole;
+        /* the address space is used up: from here only what is touched */
+        port::once(&vaddress_zone_once, vaddress_zone_begin);
+        vaddress_full_check();
+        if (!vaddress_is_lazy())
+            return nullptr;
+    }
     port::mutex_lock(&vaddress_lock);
     void *p = vaddress_claim(n);
     port::mutex_unlock(&vaddress_lock);
@@ -398,7 +516,7 @@ void vaddress_touch(const void *p, size_t n)
 {
     auto a = reinterpret_cast<uintptr_t>(p);
 
-    if (!vaddress_lazy || !n || a < vaddress_zone_low ||
+    if (!vaddress_is_lazy() || !n || a < vaddress_zone_low ||
         a >= vaddress_zone_high)
         return;
     /* a read of each page: an untouched one faults, and is mapped */
@@ -412,7 +530,7 @@ void vaddress_drop(void *p, size_t n)
 {
     auto a = reinterpret_cast<uintptr_t>(p);
 
-    if (!vaddress_lazy || !vaddress_range_of(a)) {
+    if (!vaddress_is_lazy() || !vaddress_range_of(a)) {
         if (mmap(p, n, PROT_READ | PROT_WRITE,
                  MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED, -1,
                  0) == MAP_FAILED)

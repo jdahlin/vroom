@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.list]: a member class of a template specialization that
    inherits constructor templates only, over a base named with a class
    nested in a class still being defined (SkTHash's Pair of std::pair);

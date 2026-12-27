@@ -1,0 +1,5 @@
+vtest-expect exit=0
+plain: 722221.5
+after: 722221.5
+doubles: 722221.5
+integer: 722221.5

@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=an array of half the address space, which clang refuses too */
 typedef __SIZE_TYPE__ Size_t;
 void abort(void);
 

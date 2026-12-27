@@ -36,11 +36,11 @@ b0:
 b1:
   v4:i64 = mul v0, v2                   ; r0, r2 -> r1
   ; store ss1 <- r0 (v0)
-  ; reload r0 <- v1 (ss0)
+  ; reload r0 <- v1 (ss0), dies
   v5:i64 = add v4, v1                   ; r1, r0 -> r0
   br b3(v5)                             ; r0
 b2:
-  ; reload r1 <- v1 (ss0)
+  ; reload r1 <- v1 (ss0), dies
   v6:i64 = sub v1, v2                   ; r1, r2 -> r1
   br b3(v6)                             ; r1
 b3(v7:i64):                             ; v7 r1

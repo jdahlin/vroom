@@ -1,6 +1,6 @@
 /*
- * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.inc, x86-stencil-names.inc with
- * arch/x64/codegen/x86-stencils.inc) called on pseudo-random and extreme operands, v++'s result against clang's, taken
+ * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.h, x86-stencil-names.h with
+ * arch/x64/codegen/x86-stencils.h) called on pseudo-random and extreme operands, v++'s result against clang's, taken
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
  * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.
@@ -10,6 +10,8 @@
  * programs as C++ (vtest -k cxx: the same cases with language c++), and VTEST_STRIDE=N takes every Nth builtin.
  */
 #include "check.h"
+#include "collector.h"
+#include "frontend/x86-instructions.h"
 #include "host-cpu.h"
 #include "native.h"
 #include "regex.h"
@@ -136,13 +138,14 @@ struct Builtin {
     char *name =
         nullptr; /* __builtin_ia32_... (a stencil's may be NAME/SHAPE/OPERANDS) */
     char *signature = nullptr;
-    char *form = nullptr; /* an instruction's form: Binary, Shift, ...Control */
+    frontend::X86InstructionForm form =
+        frontend::X86InstructionForm::Binary; /* an instruction's form */
     char *feature = nullptr;
     char *missing =
         nullptr; /* the first feature of `feature` the host lacks, set at collection: null = runs here */
     bool stencil = false;
     unsigned mask = 0;
-    Array<int> keys;
+    common::vector<int> keys;
 };
 
 struct Reference {
@@ -157,37 +160,40 @@ struct Context {
     const char *level = "-O2";
     const char *language = "c";
     int stride = 1;
+    common::vector<char *> vflags; /* --vflags, for vcc */
     const char *break_how = nullptr;
-    Array<Builtin> builtins;
-    Array<Reference> references;
-    CheckCases cases = {};
+    common::vector<Builtin> builtins;
+    common::vector<Reference> references;
 };
 
 Context context;
 
-void put(Array<char> *to, const char *s)
+void put(common::vector<char> *to, const char *s)
 {
     for (; *s; s++)
-        to->add() = *s;
+        to->push_back(*s);
 }
 
-char *finish(Array<char> *text)
+char *finish(common::vector<char> *text)
 {
-    text->add() = 0;
+    text->push_back(0);
     return text_dup(&(*text)[0]);
 }
 
 /* ---- the tables ---- */
 
+/* the rows of x86-stencils.h's table `name` */
 char *section(const char *text, const char *name)
 {
-    char *start = text_format("#ifdef %s\n", name);
+    char *start = text_format("inline constexpr auto %s = ", name);
     const char *at = strstr(text, start);
     free(start);
     if (!at)
         return text_dup("");
     at = strchr(at, '\n') + 1;
-    const char *end = strstr(at, "#endif");
+    const char *end = strstr(at, "\n});");
+    if (!end)
+        return text_dup("");
     char *copy = static_cast<char *>(malloc(static_cast<size_t>(end - at) + 1));
     memcpy(copy, at, static_cast<size_t>(end - at));
     copy[end - at] = 0;
@@ -195,10 +201,10 @@ char *section(const char *text, const char *name)
 }
 
 /* the {a,b,c} records of a section, each as its numbers */
-void records(const char *text, Array<Array<long>> *out)
+void records(const char *text, common::vector<common::vector<long>> *out)
 {
     for (const char *p = text; (p = strchr(p, '{')); p++) {
-        Array<long> &r = out->add();
+        common::vector<long> &r = out->emplace_back();
         const char *q = p + 1;
         while (*q && *q != '}') {
             /* a row is {1,2,3} or {.name=1,.other=2}: the number is after
@@ -210,7 +216,7 @@ void records(const char *text, Array<Array<long>> *out)
                     q++;
             }
             char *end = nullptr;
-            r.add() = strtol(q, &end, 10);
+            r.push_back(strtol(q, &end, 10));
             q = end;
             if (*q == ',')
                 q++;
@@ -226,109 +232,90 @@ bool less_int(int a, int b)
 void load_tables(Context *c)
 {
     size_t n = 0;
-    char *instructions = file_text(
-        text_format("%s/generated/include/frontend/x86-instructions.inc",
-                    c->build),
-        &n);
-    Regex *row = regex_compile("^X86_INSTRUCTION\\(\"(\\w+)\", \"(\\w+)\", "
-                               "\"(\\w+)\", (\\w+), \"([\\w.]+)\"\\)",
-                               nullptr);
-    char *cursor = instructions;
-    while (char *line = strsep(&cursor, "\n")) {
-        Match m;
-        if (!regex_find(row, line, strlen(line), 0, &m))
-            continue;
-        Builtin &b = c->builtins.add();
-        b.name = text_format(
-            "%.*s", static_cast<int>(m.group_end[1] - m.group_begin[1]),
-            line + m.group_begin[1]);
-        b.signature = text_format(
-            "%.*s", static_cast<int>(m.group_end[2] - m.group_begin[2]),
-            line + m.group_begin[2]);
-        b.form = text_format(
-            "%.*s", static_cast<int>(m.group_end[4] - m.group_begin[4]),
-            line + m.group_begin[4]);
-        b.feature = text_format(
-            "%.*s", static_cast<int>(m.group_end[5] - m.group_begin[5]),
-            line + m.group_begin[5]);
+    for (const frontend::X86Instruction &row : frontend::x86_instructions) {
+        Builtin &b = c->builtins.emplace_back();
+        b.name = text_dup(row.name);
+        b.signature = text_dup(row.signature);
+        b.form = row.form;
+        b.feature = text_dup(row.feature);
     }
     /* the stencils */
     char *names_text = file_text(
-        text_format("%s/src/include/frontend/x86-stencil-names.inc", c->root),
+        text_format("%s/src/include/frontend/x86-stencil-names.h", c->root),
         &n);
     char *code_text = file_text(
-        text_format("%s/src/arch/x64/codegen/x86-stencils.inc", c->root), &n);
-    Array<Array<long>> kinds, groups, shapes, ranges;
-    char *s_kinds = section(code_text, "X86_STENCIL_KINDS");
+        text_format("%s/src/arch/x64/codegen/x86-stencils.h", c->root), &n);
+    common::vector<common::vector<long>> kinds, groups, shapes, ranges;
+    char *s_kinds = section(code_text, "x64_stencil_kinds");
     records(s_kinds, &kinds);
-    char *s_groups = section(code_text, "X86_STENCIL_GROUPS");
+    char *s_groups = section(code_text, "x64_stencil_groups");
     records(s_groups, &groups);
-    char *s_shapes = section(code_text, "X86_STENCIL_SHAPES");
+    char *s_shapes = section(code_text, "x64_stencil_shapes");
     records(s_shapes, &shapes);
-    char *s_keys = section(code_text, "X86_STENCIL_KEYS");
+    char *s_keys = section(code_text, "x64_stencil_keys");
     records(s_keys, &ranges);
-    Array<long> rows;
-    char *s_rows = section(code_text, "X86_STENCIL_ROWS");
+    common::vector<long> rows;
+    char *s_rows = section(code_text, "x64_stencil_rows");
     for (const char *p = s_rows; *p;) {
         if (*p >= '0' && *p <= '9') {
             char *end = nullptr;
-            rows.add() = strtol(p, &end, 10);
+            rows.push_back(strtol(p, &end, 10));
             p = end;
         } else
             p++;
     }
-    Array<char *> features;
-    char *s_features = section(code_text, "X86_STENCIL_FEATURES");
-    cursor = s_features;
+    common::vector<char *> features;
+    char *s_features = section(code_text, "x64_stencil_features_names");
+    char *cursor = s_features;
     while (char *line = strsep(&cursor, "\n")) {
         size_t len = strlen(line);
         if (len >= 3 && line[0] == '"' && line[len - 1] == ',' &&
             line[len - 2] == '"')
-            features.add() =
-                text_format("%.*s", static_cast<int>(len - 3), line + 1);
+            features.push_back(
+                text_format("%.*s", static_cast<int>(len - 3), line + 1));
     }
-    Regex *stencil_row =
-        regex_compile("^X86_STENCIL\\(\"([^\"]+)\", \"([^\"]*)\"\\)", nullptr);
+    Regex *stencil_row = regex_compile(
+        R"re(^\{\.name="([^"]+)",\.signature="([^"]*)"\},)re", nullptr);
     cursor = names_text;
     int index = 0, first = 0;
     while (char *line = strsep(&cursor, "\n")) {
         Match m;
         if (!regex_find(stencil_row, line, strlen(line), 0, &m))
             continue;
-        if (index >= rows.n)
+        if (index >= std::ssize(rows))
             break;
-        const Array<long> &kind = kinds[static_cast<int>(rows[index++])];
-        Builtin &b = c->builtins.add();
+        const common::vector<long> &kind =
+            kinds[static_cast<int>(rows[index++])];
+        Builtin &b = c->builtins.emplace_back();
         b.stencil = true;
-        b.name =
-            text_format("__builtin_%.*s",
-                        static_cast<int>(m.group_end[1] - m.group_begin[1]),
-                        line + m.group_begin[1]);
+        b.name = text_format(
+            "%.*s", static_cast<int>(m.group_end[1] - m.group_begin[1]),
+            line + m.group_begin[1]);
         b.signature = text_format(
             "%.*s", static_cast<int>(m.group_end[2] - m.group_begin[2]),
             line + m.group_begin[2]);
         b.feature = features[static_cast<int>(kind[0])];
         b.mask = static_cast<unsigned>(kind[1]);
-        Array<int> keys;
+        common::vector<int> keys;
         for (long g = first; g < first + kind[2]; g++) {
-            const Array<long> &shape =
+            const common::vector<long> &shape =
                 shapes[static_cast<int>(groups[static_cast<int>(g)][2])];
             for (long r = shape[1]; r < shape[1] + shape[6]; r++)
                 for (long k = 0; k < ranges[static_cast<int>(r)][1]; k++)
-                    keys.add() =
-                        static_cast<int>(ranges[static_cast<int>(r)][0] + k);
+                    keys.push_back(
+                        static_cast<int>(ranges[static_cast<int>(r)][0] + k));
         }
         first += static_cast<int>(kind[2]);
-        std::sort(&keys[0], &keys[0] + keys.n, less_int);
-        for (int i = 0; i < 6 && keys.n; i++) {
-            int pick = keys[i * (keys.n - 1) / 5];
+        std::sort(keys.begin(), keys.end(), less_int);
+        for (int i = 0; i < 6 && static_cast<int>(keys.size()); i++) {
+            int pick = keys[i * (static_cast<int>(keys.size()) - 1) / 5];
             bool seen = false;
-            for (int k = 0; k < b.keys.n; k++)
+            for (int k = 0; k < std::ssize(b.keys); k++)
                 seen = seen || b.keys[k] == pick;
             if (!seen)
-                b.keys.add() = pick;
+                b.keys.push_back(pick);
         }
-        std::sort(&b.keys[0], &b.keys[0] + b.keys.n, less_int);
+        std::sort(b.keys.begin(), b.keys.end(), less_int);
     }
 }
 
@@ -384,28 +371,23 @@ const char *c_type_of(char code)
     }
 }
 
-bool ends_with(const char *s, const char *suffix)
-{
-    size_t n = strlen(s), m = strlen(suffix);
-    return n >= m && !strcmp(s + n - m, suffix);
-}
-
 char *instruction_program(const Builtin &b)
 {
-    Array<int> controls;
-    controls.add() = -1;
-    if (ends_with(b.form, "Control")) {
-        controls.n = 0;
+    common::vector<int> controls;
+    controls.push_back(-1);
+    if (b.form == frontend::X86InstructionForm::BinaryControl ||
+        b.form == frontend::X86InstructionForm::UnaryControl) {
+        controls.clear();
         for (int i = 0; i < 4; i++)
-            controls.add() = i;
+            controls.push_back(i);
     }
-    Array<char> out;
+    common::vector<char> out;
     put(&out, prelude_text);
     put(&out, "static __attribute__((noinline)) void one(void)\n{\n");
     int count = static_cast<int>(strlen(b.signature)) - 1;
-    for (int ci = 0; ci < controls.n; ci++) {
+    for (int ci = 0; ci < std::ssize(controls); ci++) {
         int control = controls[ci];
-        Array<char> declarations, values;
+        common::vector<char> declarations, values;
         for (int i = 0; i < count; i++) {
             char code = b.signature[i + 1];
             if (i)
@@ -422,7 +404,7 @@ char *instruction_program(const Builtin &b)
             put(&declarations,
                 text_format("%s a%d; memcpy(&a%d, data[%d], sizeof a%d);", t, i,
                             i, i, i));
-            if (!strcmp(b.form, "Shift") && i == 1)
+            if (b.form == frontend::X86InstructionForm::Shift && i == 1)
                 put(&declarations, " a1 &= 31;");
             put(&declarations, " ");
             put(&values, text_format("a%d", i));
@@ -539,12 +521,12 @@ bool half_name(const char *name)
 
 char *stencil_program(const Builtin &b)
 {
-    Array<SigType> types;
+    common::vector<SigType> types;
     int at = 0;
     while (b.signature[at])
-        types.add() = next_type(b.signature, &at);
+        types.push_back(next_type(b.signature, &at));
     bool indexed = strstr(b.name, "gather") || strstr(b.name, "scatter");
-    Array<char> out;
+    common::vector<char> out;
     const char *prelude = stencil_prelude_text;
     char *patched = nullptr;
     if (half_name(b.name)) {
@@ -562,11 +544,11 @@ char *stencil_program(const Builtin &b)
                 text_format("typedef %s %s __attribute__((vector_size(%d)));\n",
                             element, vector_name(element, size), size));
     put(&out, "static __attribute__((noinline)) void one(void)\n{\n");
-    for (int ki = 0; ki < b.keys.n; ki++) {
+    for (int ki = 0; ki < std::ssize(b.keys); ki++) {
         int key = b.keys[ki];
-        Array<char> declarations, values;
+        common::vector<char> declarations, values;
         int constants = 0;
-        for (int i = 1; i < types.n; i++) {
+        for (int i = 1; i < std::ssize(types); i++) {
             int p = i - 1;
             if (p)
                 put(&values, ", ");
@@ -584,7 +566,8 @@ char *stencil_program(const Builtin &b)
             put(&declarations,
                 text_format("%s a%d; memcpy(&a%d, data[%d], sizeof a%d); ",
                             types[i].text, p, p, p % 6, p));
-            if (strstr(b.name, "zg/0") && types.n - 1 == 1)
+            if (strstr(b.name, "zg/0") &&
+                static_cast<int>(types.size()) - 1 == 1)
                 put(&declarations, "a0 |= 1; ");
             if (indexed && p == 2 && types[i].kind == 'v')
                 put(&declarations, "for (unsigned k = 0; k < sizeof a2 / "
@@ -647,9 +630,10 @@ const char *signal_name(int signal)
     return "a signal";
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *ctx, const Instance &instance)
 {
     auto *c = static_cast<Context *>(ctx);
+    int index = instance.index;
     const Builtin &b = c->builtins[index * c->stride];
     char *tag = short_name(b);
     char *program = nullptr;
@@ -672,7 +656,7 @@ char *judge(void *ctx, int index)
         return nullptr;
     }
     const Reference *ref = nullptr;
-    for (int i = 0; i < c->references.n; i++)
+    for (int i = 0; i < std::ssize(c->references); i++)
         if (!strcmp(c->references[i].name, b.name))
             ref = &c->references[i];
     if (!ref)
@@ -697,20 +681,23 @@ char *judge(void *ctx, int index)
         fclose(f);
     }
     char *object = text_format("%s/%s.o", c->work, tag);
-    Array<char *> a;
-    a.add() = text_dup("-x");
-    a.add() = text_dup(c->language);
+    common::vector<char *> a;
+    a.push_back(text_dup("-x"));
+    a.push_back(text_dup(c->language));
     char *flags = text_dup(ref->flags);
     while (char *f = strsep(&flags, " "))
         if (*f)
-            a.add() = text_dup(f);
-    a.add() = text_dup(c->level);
-    a.add() = text_dup("-c");
-    a.add() = source;
-    a.add() = text_dup("-o");
-    a.add() = object;
+            a.push_back(text_dup(f));
+    a.push_back(text_dup(c->level));
+    for (int i = 0; i < std::ssize(c->vflags); i++)
+        a.push_back(text_dup(c->vflags[i]));
+    a.push_back(text_dup("-c"));
+    a.push_back(source);
+    a.push_back(text_dup("-o"));
+    a.push_back(object);
     char *err = nullptr;
-    if (compile_capture(c->root, a.v, a.n, &err, nullptr))
+    if (compile_capture(c->root, a.data(), static_cast<int>(a.size()), &err,
+                        nullptr))
         return text_format("%.300s", text_or_empty(err));
     if (!strcmp(ref->hash, "-"))
         return nullptr; /* compiled only */
@@ -749,10 +736,10 @@ char *judge(void *ctx, int index)
 /* the programs only compiled, per first missing feature (the judges run forked: counted here, before them) */
 void summarize_skips(Context &c)
 {
-    Array<const char *> names;
-    Array<int> counts;
+    common::vector<const char *> names;
+    common::vector<int> counts;
     int total = 0, n = 0;
-    for (int i = 0; i * c.stride < c.builtins.n; i++) {
+    for (int i = 0; i * c.stride < std::ssize(c.builtins); i++) {
         const Builtin &b = c.builtins[i * c.stride];
         n++;
         const char *missing = b.missing;
@@ -760,13 +747,13 @@ void summarize_skips(Context &c)
             continue;
         total++;
         int at = -1;
-        for (int k = 0; k < names.n; k++)
+        for (int k = 0; k < std::ssize(names); k++)
             if (!strcmp(names[k], missing))
                 at = k;
         if (at < 0) {
-            names.add() = text_dup(missing);
-            counts.add() = 0;
-            at = names.n - 1;
+            names.push_back(text_dup(missing));
+            counts.push_back(0);
+            at = static_cast<int>(names.size()) - 1;
         }
         counts[at]++;
     }
@@ -774,7 +761,7 @@ void summarize_skips(Context &c)
             "x86-intrinsics: %d of %d builtins run here, %d compiled "
             "only (host lacks):",
             n - total, n, total);
-    for (int k = 0; k < names.n; k++)
+    for (int k = 0; k < std::ssize(names); k++)
         fprintf(stderr, " %s=%d", names[k], counts[k]);
     fprintf(stderr, "\n");
 }
@@ -808,6 +795,7 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     context.level = o.level;
     context.language = language;
     context.stride = stride;
+    context.vflags = o.vflags;
     context.dump = getenv("VTEST_DUMP");
     if (const char *s = getenv("VTEST_STRIDE"))
         context.stride = atoi(s);
@@ -830,27 +818,23 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
             break;
         if (!*line || *line == '#')
             continue;
-        Reference &r = context.references.add();
+        Reference &r = context.references.emplace_back();
         r.name = strsep(&line, "\t");
         r.hash = strsep(&line, "\t");
         r.flags = text_dup(text_or_empty(line));
     }
-    CheckCases &k = context.cases;
-    k.suite = suite;
-    for (int i = 0; i * context.stride < context.builtins.n; i++)
-        k.names.add() = text_dup(context.builtins[i * context.stride].name);
+    Collector collector;
+    for (int i = 0; i * context.stride < std::ssize(context.builtins); i++)
+        collector.test(context.builtins[i * context.stride].name);
     /* each case carries the features it needs; the verdict is made here, once, for the judge and the summary */
-    for (int i = 0; i < context.builtins.n; i++) {
+    for (int i = 0; i < std::ssize(context.builtins); i++) {
         Builtin &b = context.builtins[i];
         const char *missing = host_cpu_first_missing(text_or_empty(b.feature));
         if (missing)
             b.missing = text_dup(missing);
     }
     summarize_skips(context);
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    return collector_run(suite, collector, judge, &context, o, true);
 }
 
 int run_c(const Host &h, const Options &o)
@@ -865,11 +849,13 @@ int run_cxx(const Host &h, const Options &o)
 
 Suite c_suite = {
     .name = "x86-intrinsics",
+    .covers = "src/arch/x64",
     .about =
         "every x86 builtin on pseudo-random operands against clang's results",
     .run = run_c};
 SuiteRegistration c_registration(&c_suite);
 Suite cxx_suite = {.name = "x86-intrinsics-cxx",
+                   .covers = "src/arch/x64",
                    .about = "the same compiled as C++, every tenth builtin",
                    .run = run_cxx};
 SuiteRegistration cxx_registration(&cxx_suite);

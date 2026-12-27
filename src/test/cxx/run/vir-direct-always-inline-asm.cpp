@@ -1,6 +1,6 @@
 // [ext:gnu_asm_statements] an asm statement in an always_inline function,
 // two copies of it in one caller
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 __attribute__((always_inline)) inline long long copy(long long v)
 {
     long long out;

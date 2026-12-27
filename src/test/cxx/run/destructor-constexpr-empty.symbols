@@ -1,0 +1,9 @@
+_GLOBAL__sub_I_destructor_constexpr_empty.cpp local
+_ZN5EmptyC2Ei weak comdat
+_ZN6Counts5countE global
+_ZN6CountsC2Ei weak comdat
+_ZN6CountsD2Ev weak comdat
+__cxx_global_var_init local
+global_counts global
+global_empty global
+main global

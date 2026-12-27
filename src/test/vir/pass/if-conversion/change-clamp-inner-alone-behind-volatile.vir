@@ -1,0 +1,40 @@
+; FORMAT: diff
+-; PASSES: canon,if-conversion
+-; CHANGES: yes
+-; the inner choice is made after a volatile load: it happens on that way alone
+-; (only the inner branch goes)
+vir 1
+target x86_64-linux
+extern @g
+-sig %v = () -> none
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = () -> none
++sig %s1 = (int, int) -> int
++
++func @f %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = icmp.slt v0, -100
+  brif v2, b1, b2
+b1:
+-  br b6(-100)
++  br b3(-100)
+b2:
+  v3:i32 = load.4u v1 volatile
+  v4:i32 = icmp.sgt v0, 100
+-  brif v4, b3, b4
+-b3:
+-  br b5(100)
+-b4:
+-  br b5(v0)
+-b5(v5:i64):
+-  br b6(v5)
+-b6(v6:i64):
++  v5:i64 = select v4, 100, v0
++  br b3(v5)
++b3(v6:i64):
+  ret v6
+}
++; pass if-conversion @f: changed, 11 instructions

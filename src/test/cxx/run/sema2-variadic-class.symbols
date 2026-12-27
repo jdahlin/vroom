@@ -1,0 +1,9 @@
+_Z4takeP4PackIJilEE global
+_ZN4HeadIiJcEE1fEv weak comdat
+_ZN4HeadIlJEE1fEv weak comdat
+_ZN4PackIJEE1fEv weak comdat
+_ZN4PackIJcEE1fEv weak comdat
+_ZN4PackIJilEE1fEv weak comdat
+_ZN7ForwardIJEE1fEv weak comdat
+_ZN7ForwardIJcEE1fEv weak comdat
+main global

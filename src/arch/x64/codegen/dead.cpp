@@ -16,12 +16,12 @@ constexpr auto X_DEAD_RECORDS = 65536;
 static thread_local struct {
     EmFlowGraph graph;
     EmFlowLive live;
-    EmFlowEdge edges[X_DEAD_EDGES];
-    EmFlowTransfer transfer[X_DEAD_BLOCKS];
-    uint32_t start[X_DEAD_BLOCKS + 1];
+    EmFlowEdge edges[X_DEAD_EDGES]{};
+    EmFlowTransfer transfer[X_DEAD_BLOCKS]{};
+    uint32_t start[X_DEAD_BLOCKS + 1]{};
     struct {
         uint32_t label, block;
-    } labels[X_DEAD_BLOCKS];
+    } labels[X_DEAD_BLOCKS]{};
 } x64_dead_work;
 
 /* Keep this in sync with the implicit printer epilogue: integer/aggregate and
@@ -105,7 +105,8 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
             return;
         if (k &&
             (i->opcode == X64OpLabel || x->records[k - 1].opcode == X64OpJmp ||
-             x->records[k - 1].opcode == X64OpJcc)) {
+             x->records[k - 1].opcode == X64OpJcc ||
+             x->records[k - 1].opcode == X64OpReturn)) {
             if (blocks == X_DEAD_BLOCKS)
                 return;
             start[blocks++] = k;
@@ -130,7 +131,8 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
 
             if (f.branch != RecordBranchNone &&
                 x->records[k].opcode != X64OpJmp &&
-                x->records[k].opcode != X64OpJcc)
+                x->records[k].opcode != X64OpJcc &&
+                x->records[k].opcode != X64OpReturn)
                 return;
             t.use |= use & ~t.def;
             /* RECORD_EFFECT_WRITES_FLAGS describes an output, not necessarily a complete
@@ -147,7 +149,9 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
                 !x64_dead_edge(b, target, &edges))
                 return;
         }
-        if (last->opcode != X64OpJmp) {
+        if (last->opcode == X64OpReturn) {
+            t.exit = x64_dead_exit();
+        } else if (last->opcode != X64OpJmp) {
             if (b + 1 < blocks) {
                 if (!x64_dead_edge(b, b + 1, &edges))
                     return;
@@ -190,12 +194,12 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
         return;
     uint32_t out = 0, cursor = 0;
     for (uint32_t k = 0; k < n; k++) {
-        if (e->debug_row_count)
+        if (!e->debug_rows.empty())
             codegen_debug_rows_remap(e, &cursor, k, out);
         if (x->records[k].opcode != X_DEAD_DELETED)
             x->records[out++] = x->records[k];
     }
-    if (e->debug_row_count)
+    if (!e->debug_rows.empty())
         codegen_debug_rows_remap(e, &cursor, UINT32_MAX, out);
     x->record_count = out;
 }

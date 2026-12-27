@@ -1,4 +1,11 @@
-cxx_delete_ambiguous_member.cpp:7:18: error: the allocation or deallocation function's name is ambiguous in the class ([class.member.lookup])
+cxx_delete_ambiguous_member.cpp:7:18: error: member 'operator delete' found in multiple base classes of different types [class.member.lookup]
+    4 | struct X6 { static void operator delete(void*, int); };
+      |                         - member found by ambiguous name lookup
+    5 | struct X7 { static void operator delete(void*, int); };
+      |                         - member found by ambiguous name lookup
+    6 | struct X8 : X6, X7 { };
     7 | void f(X8 *x8) { delete x8; }
       |                  ^
+cxx_delete_ambiguous_member.cpp:4:25: note: member found by ambiguous name lookup
+cxx_delete_ambiguous_member.cpp:5:25: note: member found by ambiguous name lookup
 1 error generated.

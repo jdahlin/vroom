@@ -57,7 +57,7 @@ static void virbuild_empty_blocks_thread(CodegenContext *e)
 VPRIV bool virbuild_function_finish(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     vir::Function *f = &context->f;
 
     if (context
@@ -69,14 +69,14 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     f->signature = context->function_signature;
     codegen::debug_locals_in_memory(e);
     context->current_block = VIRBUILD_BLOCK_NONE; /* (no more records) */
-    if (context->indirect_count &&
+    if (!context->indirect_targets.empty() &&
         context->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
         uint32_t list =
             f->insns[f->blocks[context->indirect_dispatch].first +
                      f->blocks[context->indirect_dispatch].insn_count - 1]
                 .c;
 
-        for (uint32_t k = 0; k < context->indirect_count; k++)
+        for (uint32_t k = 0; k < context->indirect_targets.size(); k++)
             f->blocks[f->extra[list + 1 + k]].flags |= vir::VirBlockFlagAddr;
     }
     /* a label nothing defines: its block is reached by nothing, and canon drops it */
@@ -100,7 +100,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     }
     virbuild_empty_blocks_thread(e);
     /* the joins' predecessors, and what is reached where that matters */
-    bool check = unfilled || context->indirect_count;
+    bool check = unfilled || !context->indirect_targets.empty();
 
     if (check) {
         if (!vir::dominators_build(f))
@@ -115,7 +115,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
                 virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
-            if (!reached && context->indirect_count &&
+            if (!reached && !context->indirect_targets.empty() &&
                 b == context->indirect_dispatch)
                 virbuild_fail(e, VIRBUILD_FAILURE(label_address));
         }
@@ -125,13 +125,19 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     return virbuild_joins_store(e) && !vir::is_failed();
 }
 
-/* the passes of the table (pass-table.c) in order; with -fvir-passes given, through the instrumented
+/* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
-VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
+VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
+                                  uint32_t end_row)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     uint32_t n = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
+    const bool measures = e->measures_inline_cost;
+    n = std::min(n, end_row);
+    if (e->unit->options->fp_environment ||
+        e->compile_context->floating_environment)
+        e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
@@ -141,7 +147,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
 
         /* (-O1 runs the required rows alone, whatever -fvir-passes asks: verify or time at -O1
            checks -O1's pipeline) */
-        uint32_t below = VirbuildPassFlagRequired | VirbuildPassFlagBelowO2;
+        uint32_t below = VirbuildPassFlagRequired | VirbuildPassFlagBelowO2 |
+                         VirbuildPassFlagEveryLevel;
 
         if (e->unit->options->opt == 1)
             below |= VirbuildPassFlagFromO1;
@@ -149,26 +156,32 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
             continue;
         if (e->unit->options->opt >= 2 && (p->flags & VirbuildPassFlagBelowO2))
             continue;
-        /* (BelowO2 and FromO1: -O1 alone) */
-        if (e->unit->options->opt == 0 &&
-            (p->flags & VirbuildPassFlagBelowO2) &&
-            (p->flags & VirbuildPassFlagFromO1))
+        /* (with BelowO2: -O1 alone; a required row too is for what -O1 leaves it) */
+        if (e->unit->options->opt == 0 && (p->flags & VirbuildPassFlagFromO1))
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
+        /* (a function with a target's instructions is not inlined) */
         if ((p->flags & VirbuildPassFlagTargetX64) &&
-            !CODEGEN_IS_X64(e->compile_context))
+            (e->reduces_functions || !CODEGEN_IS_X64(e->compile_context))) {
+            if (p->flags & VirbuildPassFlagTargetAsked)
+                last = false;
             continue;
+        }
         if (w->skip.has(i))
             changed = false;
-        else if (!w->active)
+        else if (!w->active || measures)
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i);
         if (!(p->flags &
               (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast |
-               VirbuildPassFlagTargetX64)))
-            last = changed;
+               VirbuildPassFlagTargetX64)) ||
+            (p->flags & VirbuildPassFlagTargetAsked))
+            last =
+                changed || ((p->flags & VirbuildPassFlagWithPrevious) && last);
+        if (measures) /* (the function comes again, to be compiled) */
+            continue;
         if (w->dump_after == i + 1 ||
             (w->dump_after_all && i + 1 >= w->dump_after &&
              !(w->skip.has(i)))) {
@@ -177,7 +190,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
                 break; /* (-fvir-dump-only: the later passes are not wanted) */
         }
     }
-    if (w->dump_after_all)
+    if (w->dump_after_all && !measures)
         codegen::virbuild_dump_slots_unnumber(e);
     return true;
 }

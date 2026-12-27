@@ -1,6 +1,5 @@
 /*
- * A synthetic register target for testing the allocator (PLAN-vir.md V4)
- * until V2 gives the real x86-64 one: N integer and M float registers, the
+ * A synthetic register target for testing the allocator: N integer and M float registers, the
  * top C and D of them callee-saved, and optionally x86-64's constraints.
  *
  *   integer registers r0..r(N-1), float f0..f(M-1) (bytes 64..)

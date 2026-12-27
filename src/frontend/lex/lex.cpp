@@ -1,6 +1,8 @@
 /*
  * vcc lexer, see lex.h.
  */
+#include "common/format.h"
+#include "frontend/lex/character-names.h"
 #include "port/clock.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -17,6 +19,8 @@
 #include "port/x86native.h"
 #endif
 #include <errno.h>
+#include "common/asan.h"
+#include "common/scoped-cleanup.h"
 #include "port/fd.h"
 #include "common/fail.h"
 #include "port/reserve.h"
@@ -28,7 +32,8 @@
 #include <string.h>
 #include <time.h>
 
-#include "common/intern.h"
+#include "port/intern.h"
+#include "common/region.h"
 #include "frontend/lex/lex.h"
 
 namespace lex
@@ -724,6 +729,14 @@ static inline size_t character_next(const char *s, size_t p)
 
 static size_t utf8_length(const uint8_t *s);
 
+/* what this thread's tokenize() takes into identifiers */
+/* the usual dialect's: C before C23 */
+static constexpr IdentifierCharacters usual_characters = {
+    .mathematical = false, .universal_names = true};
+static thread_local IdentifierCharacters identifier_characters =
+    usual_characters;
+thread_local IdentifierCharacters dialect_characters;
+
 /* C11 annex D: characters allowed in identifiers */
 static bool character_is_c11_identifier(uint32_t c, bool first)
 {
@@ -749,45 +762,90 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
     return false;
 }
 
-static inline int hex_digit_value(uint8_t c)
+/* clang's mathematical notation, in identifiers of C++ and C23
+   ([ext:clang_mathematical_notation]) beyond annex D's */
+static bool character_is_mathematical(uint32_t c)
 {
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    c |= 0x20;
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
+    return c == 0x2202 || c == 0x2207 || c == 0x221e;
+}
+
+static bool character_is_identifier(uint32_t c, bool first,
+                                    IdentifierCharacters allowed)
+{
+    if (lex::character_is_mathematical(c))
+        return allowed.mathematical;
+    return lex::character_is_c11_identifier(c, first);
+}
+
+UniversalCharacterName universal_character_name(const char *s, size_t n)
+{
+    constexpr UniversalCharacterName none{};
+    if (n < 3 || s[0] != '\\' || (s[1] != 'u' && s[1] != 'U' && s[1] != 'N'))
+        return none;
+    size_t p = 2, digits = 4;
+    bool braced = s[1] != 'U' && s[2] == '{';
+    if (s[1] == 'U')
+        digits = 8;
+    if (braced)
+        p++;
+    const size_t start = p;
+    UniversalCharacterName found{.length = 0, .code_point = 0};
+    if (s[1] == 'N') {
+        if (!braced)
+            return none;
+        while (p < n && s[p] && s[p] != '}' && s[p] != '\n' && s[p] != '\r')
+            p++;
+        if (p > start)
+            found.code_point =
+                lex::code_point_of_unicode_name(s + start, p - start);
+    } else {
+        while (p < n && (braced || p - start < digits)) {
+            const int h = common::hex_digit_value(static_cast<uint8_t>(s[p]));
+            if (h < 0)
+                break;
+            if (found.code_point > 0x10ffff)
+                found.code_point = UINT32_MAX;
+            else
+                found.code_point =
+                    found.code_point << 4 | static_cast<uint32_t>(h);
+            p++;
+        }
+        if (!braced && p - start != digits)
+            return none;
     }
-    return -1;
+    if (braced) {
+        if (p == start || p >= n || s[p] != '}')
+            return none;
+        p++;
+    }
+    found.length = p;
+    return found;
 }
 
 /*
- * Length of an identifier character outside ASCII at p: a UCN (\uXXXX,
- * \UXXXXXXXX) or a UTF-8 sequence for an allowed code point; else 0.
+ * Length of an identifier character outside ASCII at p: a
+ * universal-character-name or a UTF-8 sequence for an allowed code point;
+ * else 0.  dialect_characters gets what another dialect would say otherwise.
  */
 static size_t identifier_extended_length(const char *s, size_t p, bool first)
 {
     const uint8_t *u = reinterpret_cast<const uint8_t *>(s) + p;
+    const IdentifierCharacters allowed = lex::identifier_characters;
     uint32_t c = 0;
     size_t n = 0;
 
     if (u[0] == '\\') {
-        if (u[1] == 'u') {
-            n = 4;
-        } else if (u[1] == 'U') {
-            n = 8;
-        } else {
-            n = 0;
-        }
-        if (!n)
+        UniversalCharacterName name =
+            lex::universal_character_name(s + p, SIZE_MAX);
+        if (!name.length)
             return 0;
-        for (size_t i = 0; i < n; i++) {
-            int h = lex::hex_digit_value(u[2 + i]);
-
-            if (h < 0)
+        c = name.code_point;
+        n = name.length;
+        if (u[1] != 'N') {
+            lex::dialect_characters.universal_names = true;
+            if (!allowed.universal_names)
                 return 0;
-            c = c << 4 | static_cast<uint32_t>(h);
         }
-        n += 2;
     } else if (u[0] >= 0x80) {
         n = lex::utf8_length(u);
         if (n == 1)
@@ -804,10 +862,21 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
     } else {
         return 0;
     }
-    if (lex::character_is_c11_identifier(c, first)) {
+    if (lex::character_is_mathematical(c))
+        lex::dialect_characters.mathematical = true;
+    if (lex::character_is_identifier(c, first, allowed))
         return n;
-    }
     return 0;
+}
+
+size_t identifier_escape_length(const char *s, size_t n, bool first,
+                                IdentifierCharacters allowed)
+{
+    UniversalCharacterName name = lex::universal_character_name(s, n);
+    if (!name.length || (s[1] != 'N' && !allowed.universal_names) ||
+        !lex::character_is_identifier(name.code_point, first, allowed))
+        return 0;
+    return name.length;
 }
 
 static inline bool character_is_exponent(char c)
@@ -1099,14 +1168,14 @@ static VNOINLINE uint32_t identifier_dirty_intern(const char *s, size_t st,
         l = 0;
     }
 
-    return common::intern_copy(tmp, l);
+    return port::intern_copy(tmp, l);
 }
 
 /*
  * intern the identifiers il[0..ni): their token addresses truncated to 32
  * bits, taken relative to out (a loop of its own: registers)
  */
-static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
+static VNOINLINE void identifiers_intern(port::InternCache *ic, const char *s,
                                          lex::Token *out, const uint32_t *il,
                                          uint32_t ni)
 {
@@ -1115,7 +1184,7 @@ static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
             reinterpret_cast<char *>(out) +
             (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
 
-        k->id = common::intern_fast(ic, s + k->off, k->len);
+        k->id = port::intern_fast(ic, s + k->off, k->len);
     }
 }
 
@@ -1268,7 +1337,7 @@ static void lex_statistics_dump()
         else if (gap == st)                                                    \
             il[ni++] = (uint32_t)(uintptr_t)t;                                 \
         else                                                                   \
-            i_ = common::intern_fast(ic, s + st, p - st);                      \
+            i_ = port::intern_fast(ic, s + st, p - st);                        \
         t->off = (uint32_t)gap;                                                \
         t->len = (uint32_t)(p - gap);                                          \
         t->id = i_;                                                            \
@@ -1291,7 +1360,8 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
     unsigned fl = lex::LexTokenFlagLineStart, kind = 0;
-    common::InternCache *ic = common::intern_local();
+    port::InternCache *ic = port::intern_local();
+    lex::dialect_characters = {.mathematical = false, .universal_names = false};
     lex::Token *t = out;
     /*
 	 * end of the last whitespace, comment or token: a token directly after
@@ -1622,23 +1692,11 @@ l_bslash:
         p = lex::identifier_end(s, p + q, &fl);
         EMIT_IDENT();
     }
-    /* a well-formed UCN that may not start an identifier */
-    if (s[p + 1] == 'u') {
-        q = 4;
-    } else if (s[p + 1] == 'U') {
-        q = 8;
-    } else {
-        q = 0;
-    }
-    for (a = 0;
-         a < q && lex::hex_digit_value(static_cast<uint8_t>(s[p + 2 + a])) >= 0;
-         a++)
-        ;
-    if (q && a == q) {
-        p += q + 2;
-    } else {
-        p += 1;
-    }
+    /* a well-formed one that may not start an identifier */
+    q = lex::universal_character_name(s + p, SIZE_MAX).length;
+    if (!q || (s[p + 1] != 'N' && !lex::identifier_characters.universal_names))
+        q = 1;
+    p += q;
     EMIT(lex::LexTokenUnknown);
 l_dquote:
     q = lex::quoted_end(s, n, p, '"', &fl, &bad);
@@ -1912,38 +1970,153 @@ size_t token_spell(const char *s, const lex::Token *t, char *buf)
 
 /* ---- token cache ---------------------------------------------------- */
 
-/* per-thread bump arena: virtual reservations, pages faulted on use */
-static thread_local char *region_cursor, *region_end;
+/* this thread's files and tokens, never given back: the reservation in use, whose
+   pages fault as they are written */
+static thread_local common::Region region;
 
 static void *region_allocate(size_t n)
 {
-    char *p = nullptr;
-
     n = (n + 63) & ~static_cast<size_t>(63);
-    if (static_cast<size_t>(lex::region_end - lex::region_cursor) < n) {
-        size_t sz = 0;
-        if (n > (64u << 20)) {
-            sz = n;
-        } else {
-            sz = (64u << 20);
-        }
-
-        p = static_cast<char *>(port::vaddress_reserve(sz));
+    if (lex::region.cap - lex::region.used < n) {
+        size_t size = std::max(size_t{64} << 20, n);
+        void *p = port::vaddress_reserve(size);
         if (!p)
             common::job_fail_errno("cannot reserve the lexer's memory");
-        lex::region_cursor = p;
-        lex::region_end = p + sz;
+        common::region_init(&lex::region, p, size,
+                            "the lexer's memory is full");
     }
-    p = lex::region_cursor;
-    lex::region_cursor += n;
-    return p;
+    return common::region_push(&lex::region, n, 64);
 }
 
-/* give back the unused tail of the last lex_region_allocate() allocation */
+/* give back the unused tail of the last region_allocate() allocation */
 static void region_trim(void *p, size_t used)
 {
-    lex::region_cursor =
-        static_cast<char *>(p) + ((used + 63) & ~static_cast<size_t>(63));
+    auto start =
+        static_cast<size_t>(static_cast<uint8_t *>(p) - lex::region.base);
+    vregion_truncate(&lex::region,
+                     start + ((used + 63) & ~static_cast<size_t>(63)));
+}
+
+/* The cache's token arrays and its files' bytes, each apart from the
+   records that point at them: a process that ends after its job gives them
+   back once its translation unit is preprocessed (lex::cache_contents_release).  The preprocessor's macros point into the tokens too
+   (a body, a parameter list): nothing expands one after the parse.  The
+   chunks are the process's, since a diagnostic may be printed, and what was
+   given back asked for again, on another thread than the one that lexed (a
+   code generation worker).  `owner`: the region of the thread that fills
+   it; `stale`: how much of it was given back. */
+struct ReleasableChunk {
+    uint8_t *base;
+    size_t size, stale;
+    const common::Region *owner;
+};
+struct ReleasableMemory {
+    std::array<ReleasableChunk, 1024> chunks;
+    size_t count;
+    port::Mutex lock;
+
+    void *allocate(common::Region *filled, size_t n)
+    {
+        n = (n + 63) & ~static_cast<size_t>(63);
+        if (filled->cap - filled->used < n) {
+            size_t size = std::max(size_t{64} << 20, n);
+            void *p = port::vaddress_reserve(size);
+            if (!p)
+                common::job_fail_errno("cannot reserve the lexer's memory");
+            {
+                VLOCK(lock);
+                /* (a chunk past the last slot is kept, as all were before) */
+                if (count < chunks.size())
+                    chunks[count++] = {.base = static_cast<uint8_t *>(p),
+                                       .size = size,
+                                       .stale = 0,
+                                       .owner = filled};
+            }
+            common::region_init(filled, p, size, "the lexer's memory is full");
+        }
+        return common::region_push(filled, n, 64);
+    }
+    /* every thread's chunks given back; `mine`: this thread's region,
+       whose last chunk goes on being filled.  Another thread's chunk goes
+       whole (its region is not read: the thread may be gone); what that
+       thread puts there later counts as given back too, and is made again
+       when asked for. */
+    void release(const common::Region *mine)
+    {
+        VLOCK(lock);
+        for (size_t i = 0; i < count; i++) {
+            ReleasableChunk &chunk = chunks[i];
+            size_t used = chunk.size;
+            if (chunk.owner == mine && chunk.base == mine->base)
+                used = mine->used;
+            /* whole pages: the last one, partly used, stays (and whatever
+               comes next goes on in it) */
+            used &= ~(port::page_size() - 1);
+            if (used <= chunk.stale)
+                continue;
+            port::vaddress_drop(chunk.base + chunk.stale, used - chunk.stale);
+            /* a reader that nothing restores for is a report in the
+               sanitizer build, not zeroes (this thread's: another's may
+               be in a read(2) into its own) */
+            if (chunk.owner == mine)
+                common::asan_poison(chunk.base + chunk.stale,
+                                    used - chunk.stale);
+            chunk.stale = used;
+        }
+    }
+    /* `at` is in a chunk */
+    bool holds(const void *at)
+    {
+        const auto *byte = static_cast<const uint8_t *>(at);
+        VLOCK(lock);
+        for (size_t i = 0; i < count; i++)
+            if (byte >= chunks[i].base &&
+                byte < chunks[i].base + chunks[i].size)
+                return true;
+        return false;
+    }
+    /* `at` was given back, by any thread */
+    bool stale(const void *at)
+    {
+        const auto *byte = static_cast<const uint8_t *>(at);
+        VLOCK(lock);
+        for (size_t i = 0; i < count; i++)
+            if (byte >= chunks[i].base &&
+                byte < chunks[i].base + chunks[i].stale)
+                return true;
+        return false;
+    }
+};
+/* give back the unused tail of the last allocation of `filled` */
+static void releasable_trim(common::Region *filled, void *p, size_t used)
+{
+    auto start = static_cast<size_t>(static_cast<uint8_t *>(p) - filled->base);
+    vregion_truncate(filled, start + ((used + 63) & ~static_cast<size_t>(63)));
+}
+static thread_local common::Region token_region;
+static ReleasableMemory token_memory = {
+    .chunks = {}, .count = 0, .lock = PORT_MUTEX_INIT};
+static thread_local common::Region byte_region;
+static ReleasableMemory byte_memory = {
+    .chunks = {}, .count = 0, .lock = PORT_MUTEX_INIT};
+/* one thread at a time makes again what was given back */
+static port::Mutex restore_lock = PORT_MUTEX_INIT;
+
+std::atomic<bool> contents_given_back;
+
+static bool byte_memory_holds(const char *s)
+{
+    return lex::byte_memory.holds(s);
+}
+
+void cache_contents_release()
+{
+    /* an identifier's spelling is where it was first lexed, in a file's
+       bytes (port/intern.h) */
+    port::intern_spellings_keep(byte_memory_holds);
+    lex::contents_given_back.store(true, std::memory_order_relaxed);
+    lex::token_memory.release(&lex::token_region);
+    lex::byte_memory.release(&lex::byte_region);
 }
 
 static thread_local void *scratch;
@@ -1957,8 +2130,8 @@ static thread_local size_t scratch_bytes;
  */
 static char *file_read(int fd, size_t size, size_t *got)
 {
-    char *b = static_cast<char *>(lex::region_allocate(
-        size + 128)); /* not always fresh: lex_region_trim gives tails back */
+    char *b = static_cast<char *>(
+        lex::byte_memory.allocate(&lex::byte_region, size + 128));
     size_t n = 0;
 
     port::vaddress_touch(b, size);
@@ -1979,6 +2152,74 @@ static char *file_read(int fd, size_t size, size_t *got)
         b[0] = b[1] = b[2] = ' ';
     *got = n;
     return b;
+}
+
+/* st is of the file f was read from, unchanged */
+static bool unchanged_file(const lex::File *f, const port::FileStat &st)
+{
+    return f->modified != 0 && port::mode_is_regular(st.st_mode) &&
+           st.st_dev == f->dev && st.st_ino == f->ino &&
+           static_cast<uint64_t>(st.st_size) == f->size &&
+           static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
+                   static_cast<uint64_t>(st.st_mtim.tv_nsec) ==
+               f->modified;
+}
+
+/* the file at f's path is the one f was read from, unchanged: fd open.
+   The path is asked before it is opened: what has become a FIFO since
+   would block the open; and the open file again, as the path may have
+   changed in between. */
+static int unchanged_file_open(const lex::File *f)
+{
+    port::FileStat st = {};
+    if (port::path_stat(f->path, &st) || !lex::unchanged_file(f, st))
+        return -1;
+    int fd = -1;
+    do
+        fd = port::file_open_read(f->path);
+    while (fd < 0 && errno == EINTR);
+    if (fd < 0)
+        return -1;
+    st = {};
+    if (!port::file_stat(fd, &st) && lex::unchanged_file(f, st))
+        return fd;
+    port::file_close(fd);
+    return -1;
+}
+
+bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
+                        uint32_t line_end_count)
+{
+    if (!f || !f->src)
+        return true;
+    VLOCK(lex::restore_lock);
+    if (!lex::byte_memory.stale(f->src))
+        return !f->text_lost;
+    /* const_cast: the lexer's own record of the file, whose bytes it read
+       and gave back */
+    auto *file = const_cast<lex::File *>(f);
+    int fd = lex::unchanged_file_open(f);
+    size_t got = 0;
+    char *b = nullptr;
+    if (fd >= 0) {
+        b = lex::file_read(fd, f->size, &got);
+        port::file_close(fd);
+    }
+    if (got != f->size) {
+        /* (changed while it was read again, too) */
+        if (!b)
+            b = static_cast<char *>(lex::byte_memory.allocate(
+                &lex::byte_region, size_t{f->size} + 128));
+        memset(b, ' ', f->size);
+        /* (before another thread can see the text) */
+        for (uint32_t i = 0; i < line_end_count; i++)
+            if (line_ends[i] < f->size)
+                b[line_ends[i]] = '\n';
+        file->text_lost = true;
+    }
+    memset(b + f->size, 0, 128);
+    file->src = b;
+    return !f->text_lost;
 }
 
 /* open + read: the file's bytes in this thread's arena, false if unreadable */
@@ -2008,9 +2249,11 @@ static bool source_read(const char *path, const char **src, size_t *size,
     return true;
 }
 
-/* lex src (from lex_source_read) into f, tokens in this thread's arena */
+/* lex src (from lex_source_read) into f, tokens in this thread's arena;
+   `cached`: the cache's own lexing of a file as it is, whose tokens
+   cache_contents_release gives back and file_tokens_restore makes again */
 static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
-                                 bool digraphs)
+                                 bool digraphs, bool cached = false)
 {
     size_t need = lex::scratch_size(size);
     lex::Token *tok = nullptr;
@@ -2027,13 +2270,37 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
         if (lex::scratch == nullptr)
             common::out_of_memory();
     }
-    tok = static_cast<lex::Token *>(
-        lex::region_allocate((size + 2) * sizeof(lex::Token)));
+    size_t room = (size + 2) * sizeof(lex::Token);
+    if (cached)
+        tok = static_cast<lex::Token *>(
+            lex::token_memory.allocate(&lex::token_region, room));
+    else
+        tok = static_cast<lex::Token *>(lex::region_allocate(room));
     f->src = src;
     f->size = static_cast<uint32_t>(size);
     f->ntok = lex::tokenize_mode(src, size, tok, lex::scratch, digraphs);
     f->tok = tok;
-    lex::region_trim(tok, (f->ntok + 1) * sizeof(lex::Token));
+    f->dialect_characters = lex::dialect_characters;
+    if (cached)
+        lex::releasable_trim(&lex::token_region, tok,
+                             (f->ntok + 1) * sizeof(lex::Token));
+    else
+        lex::region_trim(tok, (f->ntok + 1) * sizeof(lex::Token));
+}
+
+void file_tokens_restore(const lex::File *f)
+{
+    if (!f->tok)
+        return;
+    /* (they are lexed from its bytes) */
+    lex::file_bytes_restore(f, nullptr, 0);
+    VLOCK(lex::restore_lock);
+    if (!lex::token_memory.stale(f->tok))
+        return;
+    /* const_cast: the lexer's own record of the file, whose tokens it made
+       and gave back */
+    lex::source_tokenize_mode(const_cast<lex::File *>(f), f->src, f->size, true,
+                              true);
 }
 
 static void source_tokenize(lex::File *f, const char *src, size_t size)
@@ -2066,8 +2333,85 @@ const lex::File *file_without_digraphs(const lex::File *f)
     nf->path = f->path;
     nf->dev = f->dev;
     nf->ino = f->ino;
+    nf->modified = f->modified;
     lex::source_tokenize_mode(nf, f->src, f->size, false);
     return nf;
+}
+
+/* whether t is a name or number with a "$" in it */
+static bool dollar_divides(const char *src, const lex::Token &t)
+{
+    return !(t.flags & lex::LexTokenFlagSpliced) &&
+           (t.kind == lex::LexTokenIdentifier ||
+            t.kind == lex::LexTokenNumber) &&
+           memchr(src + t.off, '$', t.len) != nullptr;
+}
+
+const lex::File *file_identifier_characters(const lex::File *f,
+                                            IdentifierCharacters allowed,
+                                            bool digraphs)
+{
+    if (!(f->dialect_characters.mathematical && allowed.mathematical) &&
+        !(f->dialect_characters.universal_names && !allowed.universal_names))
+        return f;
+    auto *nf =
+        static_cast<lex::File *>(lex::region_allocate(sizeof(lex::File)));
+    *nf = {
+        .path = f->path, .dev = f->dev, .ino = f->ino, .modified = f->modified};
+    lex::identifier_characters = allowed;
+    lex::source_tokenize_mode(nf, f->src, f->size, digraphs);
+    lex::identifier_characters = usual_characters;
+    return nf;
+}
+
+const lex::File *file_dollars_split(const lex::File *f)
+{
+    uint32_t extra = 0;
+    for (uint32_t i = 0; i < f->ntok; i++)
+        if (lex::dollar_divides(f->src, f->tok[i]))
+            extra += f->tok[i].len;
+    if (!extra)
+        return f;
+    auto *split =
+        static_cast<lex::File *>(lex::region_allocate(sizeof(lex::File)));
+    auto *out = static_cast<lex::Token *>(
+        lex::region_allocate((f->ntok + extra + 1) * sizeof(lex::Token)));
+    uint32_t n = 0;
+    for (uint32_t i = 0; i <= f->ntok; i++) {
+        lex::Token t = f->tok[i];
+        if (!lex::dollar_divides(f->src, t)) {
+            out[n++] = t;
+            continue;
+        }
+        for (uint32_t end = t.off + t.len; t.off < end; t.off += t.len) {
+            const char *s = f->src + t.off;
+            t.len = 1;
+            t.id = 0;
+            t.kind = lex::LexTokenUnknown;
+            if (*s != '$') {
+                while (t.off + t.len < end && s[t.len] != '$')
+                    t.len++;
+                t.kind = lex::LexTokenNumber;
+                if (*s < '0' || *s > '9') {
+                    t.kind = lex::LexTokenIdentifier;
+                    t.id = port::intern_copy(s, t.len);
+                }
+            }
+            out[n++] = t;
+            t.flags &= static_cast<uint8_t>(
+                ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore));
+        }
+    }
+    *split = {.path = f->path,
+              .src = f->src,
+              .size = f->size,
+              .ntok = n - 1,
+              .tok = out,
+              .dev = f->dev,
+              .ino = f->ino,
+              .dialect_characters = f->dialect_characters,
+              .modified = f->modified};
+    return split;
 }
 
 static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
@@ -2081,9 +2425,10 @@ static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
         return false;
     f->dev = id[0];
     f->ino = id[1];
+    f->modified = id[3];
     sm[0] = id[2];
     sm[1] = id[3];
-    lex::source_tokenize(f, src, size);
+    lex::source_tokenize_mode(f, src, size, true, true);
     return true;
 }
 
@@ -2144,6 +2489,11 @@ uint32_t vcache_epoch()
     return std::atomic_load_explicit(&cache_epoch, std::memory_order_acquire);
 }
 
+void cache_epoch_advance()
+{
+    std::atomic_fetch_add_explicit(&cache_epoch, 1, std::memory_order_acq_rel);
+}
+
 static bool entry_fresh(const lex::CacheEntry *e, int st)
 {
     port::FileStat s;
@@ -2172,7 +2522,7 @@ static std::array<std::atomic<lex::CacheEntry *>, 1u << LEX_CACHE_TABLE_BITS>
 static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
                                         bool *ins)
 {
-    uint32_t h = common::intern_hash(path, len);
+    uint32_t h = port::intern_hash(path, len);
     std::atomic<lex::CacheEntry *> *b =
         &lex::cache_table[h >> (32 - LEX_CACHE_TABLE_BITS)];
     lex::CacheEntry *head =
@@ -2245,7 +2595,62 @@ static void cache_entry_publish(lex::CacheEntry *e, bool ok)
                                std::memory_order_release);
 }
 
-const lex::File *file_trigraphs_replace(const lex::File *f)
+static size_t literal_or_comment_skip(const char *s, size_t n, size_t i);
+
+/* R, LR, uR, UR or u8R */
+static bool raw_prefix(const char *s, size_t len)
+{
+    if (!len || s[len - 1] != 'R')
+        return false;
+    if (len == 1)
+        return true;
+    if (len == 2)
+        return s[0] == 'L' || s[0] == 'u' || s[0] == 'U';
+    return len == 3 && s[0] == 'u' && s[1] == '8';
+}
+
+/* the next raw string literal at or after *i: its body [*from, *to), which
+ * phase 1's replacements do not reach ([lex.pptoken]: they are reverted) */
+static bool raw_string_next(const char *s, size_t n, size_t *i, size_t *from,
+                            size_t *to)
+{
+    while (*i < n) {
+        size_t q = *i, bad = 0;
+
+        if (lex::identifier_byte_table[static_cast<uint8_t>(s[q])]) {
+            size_t e = lex::number_run_end(s, q);
+
+            if (e < n && s[e] == '"' && lex::raw_prefix(s + q, e - q)) {
+                size_t end = lex::raw_string_end(s, n, e, &bad);
+
+                if (end) {
+                    *from = e + 1;
+                    *to = end;
+                    *i = end;
+                    return true;
+                }
+                *i = bad; /* not scanned again from inside */
+                continue;
+            }
+            /* a digit separator does not start a character literal */
+            if (s[q] >= '0' && s[q] <= '9')
+                while (
+                    e + 1 < n && s[e] == '\'' &&
+                    lex::identifier_byte_table[static_cast<uint8_t>(s[e + 1])])
+                    e = lex::number_run_end(s, e + 1);
+            *i = e;
+        } else if (s[q] == '/' || s[q] == '"' || s[q] == '\'') {
+            *i = lex::literal_or_comment_skip(s, n, q);
+        } else {
+            *i = q + 1;
+        }
+    }
+    *from = n;
+    *to = n;
+    return false;
+}
+
+const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings)
 {
     static constexpr char from[] = "=/'()!<>-", to[] = "#\\^[]|{}~";
     const char *s = f->src,
@@ -2262,11 +2667,17 @@ const lex::File *file_trigraphs_replace(const lex::File *f)
     if (!q)
         return f;
     b = static_cast<char *>(lex::region_allocate(n + 128));
+    size_t scan = 0, raw = n, raw_to = n;
+
+    if (raw_strings && memmem(s, n, "R\"", 2))
+        lex::raw_string_next(s, n, &scan, &raw, &raw_to);
     for (size_t i = 0; i < n; i++) {
         const char *t = nullptr;
 
-        if (s[i] == '?' && i + 2 < n && s[i + 1] == '?' && s[i + 2] &&
-            (t = strchr(from, s[i + 2]))) {
+        if (i >= raw_to && raw_to < n)
+            lex::raw_string_next(s, n, &scan, &raw, &raw_to);
+        if ((i < raw || i >= raw_to) && s[i] == '?' && i + 2 < n &&
+            s[i + 1] == '?' && s[i + 2] && (t = strchr(from, s[i + 2]))) {
             b[o++] = to[t - from];
             i += 2;
         } else {
@@ -2329,10 +2740,11 @@ static size_t literal_or_comment_skip(const char *s, size_t n, size_t i)
     return i + 1;
 }
 
-const lex::File *file_digit_separators_remove(const lex::File *f)
+const lex::File *file_digit_separators_join(const lex::File *f,
+                                            IdentifierCharacters allowed)
 {
     const char *s = f->src;
-    size_t n = f->size, o = 0, i = 0;
+    size_t n = f->size, i = 0;
     bool any = false;
     char *b = nullptr;
     lex::File *nf = nullptr;
@@ -2360,6 +2772,8 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
     if (!any)
         return f;
     b = static_cast<char *>(lex::region_allocate(n + 128));
+    memcpy(b, s, n);
+    memset(b + n, 0, 128);
     any = false;
     while (i < n) {
         char ch = s[i];
@@ -2368,20 +2782,29 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
         if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_') {
             for (j = i; j < n && lex::character_is_alphanumeric(s[j]); j++)
                 ;
+            /* a raw string literal: no quote or comment is one inside it */
+            if (j < n && s[j] == '"' && lex::raw_prefix(s + i, j - i)) {
+                size_t bad = 0, end = lex::raw_string_end(s, n, j, &bad);
+
+                j = end;
+                if (!end)
+                    j = bad; /* not scanned again from inside */
+            }
         } else if ((ch >= '0' && ch <= '9') ||
                    (ch == '.' && i + 1 < n && s[i + 1] >= '0' &&
                     s[i + 1] <= '9')) {
-            /* a pp-number: digit separators (' between alphanumerics) dropped */
+            /* a pp-number: its separators (' between alphanumerics) become
+               digits in the copy */
             for (j = i; j < n;) {
                 if (lex::character_is_alphanumeric(s[j]) || s[j] == '.') {
                     if ((s[j] == 'e' || s[j] == 'E' || s[j] == 'p' ||
                          s[j] == 'P') &&
                         j + 1 < n && (s[j + 1] == '+' || s[j + 1] == '-'))
-                        b[o++] = s[j++];
-                    b[o++] = s[j++];
+                        j++;
+                    j++;
                 } else if (s[j] == '\'' && j + 1 < n &&
                            lex::character_is_alphanumeric(s[j + 1])) {
-                    j++;
+                    b[j++] = '0';
                     any = true;
                 } else {
                     break;
@@ -2394,19 +2817,21 @@ const lex::File *file_digit_separators_remove(const lex::File *f)
         } else {
             j = i + 1;
         }
-        memcpy(b + o, s + i, j - i);
-        o += j - i;
         i = j;
     }
     if (!any)
         return f;
-    memset(b + o, 0, 128);
     nf = static_cast<lex::File *>(lex::region_allocate(sizeof(*nf)));
     memset(nf, 0, sizeof(*nf));
     nf->path = f->path;
     nf->dev = f->dev;
     nf->ino = f->ino;
-    lex::source_tokenize(nf, b, o);
+    /* the tokens of the copy, over the file's own bytes: the offsets are the
+       same, and every spelling keeps its separators */
+    lex::identifier_characters = allowed;
+    lex::source_tokenize(nf, b, n);
+    lex::identifier_characters = usual_characters;
+    nf->src = s;
     return nf;
 }
 
@@ -2538,7 +2963,7 @@ const lex::File *file_get(const char *path, size_t len)
         if (st == lex::LexCacheRead &&
             lex::cache_entry_claim(e, lex::LexCacheRead,
                                    lex::LexCacheLoading)) {
-            lex::source_tokenize(&e->f, e->f.src, e->f.size);
+            lex::source_tokenize_mode(&e->f, e->f.src, e->f.size, true, true);
             lex::cache_entry_publish(e, true);
             return &e->f;
         }
@@ -2591,6 +3016,7 @@ static void *prefetch_thread_run(void *arg)
             if (lex::source_read(lex::cache_path(e), &src, &size, id)) {
                 e->f.dev = id[0];
                 e->f.ino = id[1];
+                e->f.modified = id[3];
                 e->sm[0] = id[2];
                 e->sm[1] = id[3];
                 e->f.src = src;

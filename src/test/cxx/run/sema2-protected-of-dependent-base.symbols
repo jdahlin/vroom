@@ -1,0 +1,6 @@
+_ZN1LI1NE3getEv weak comdat
+_ZN1LI1NE3putEi weak comdat
+_ZN1LI1NE4linkEPS0_ weak comdat
+_ZN1LI1NEC2Ev weak comdat
+_ZN3ImpI1NEC2Ev weak comdat
+main global

@@ -1,0 +1,7 @@
+sema2-operators-not-yet.cpp:8:12: error: invalid operands to binary expression ('S' and 'S') [expr.compound]
+    8 | bool g = s == s;
+      |            ^
+sema2-operators-not-yet.cpp:9:12: error: invalid operands to binary expression ('S' and 'S') [expr.compound]
+    9 | bool h = s < s;
+      |            ^
+2 errors generated.

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 // [expr.prim.lambda.closure]/1: a generic lambda's body, instantiated while
 // a decltype or sizeof operand needs its return type, may contain a lambda.
 template <class T> T &&declval();

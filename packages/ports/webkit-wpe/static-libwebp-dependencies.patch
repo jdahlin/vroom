@@ -1,0 +1,10 @@
+--- a/Source/cmake/FindWebP.cmake
++++ b/Source/cmake/FindWebP.cmake
+@@ -167,6 +167,7 @@
+         IMPORTED_LOCATION "${WebP_LIBRARY}"
+         INTERFACE_COMPILE_OPTIONS "${WebP_COMPILE_OPTIONS}"
+         INTERFACE_INCLUDE_DIRECTORIES "${WebP_INCLUDE_DIR}"
++        INTERFACE_LINK_LIBRARIES "${PC_WEBP_LINK_LIBRARIES}"
+     )
+ endif ()
+ 

@@ -1,0 +1,6 @@
+static-cycles.rs:10:8: error: cycle detected when evaluating `ITSELF` [E0391]
+   10 | static ITSELF: u32 = ITSELF;
+      |        ^
+static-cycles.rs:11:8: error: cycle detected when evaluating `A` [E0391]
+   11 | static A: F = F { r: &B, n: B.n };
+      |        ^

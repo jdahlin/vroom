@@ -3,7 +3,7 @@
 // __BLOCKS__.  A function taking one is mangled with clang's vendor
 // qualifier U13block_pointer (conversions of a
 // block pointer are not analysed yet); ^ is still exclusive or in an expression.
-/* cxx-run-flags: -fblocks */
+//% flags -fblocks
 extern "C" int run_b(int (^_Nonnull)(int));
 typedef void (^handler)(void);
 int count(handler, int (^const)(int)) { return 2; }

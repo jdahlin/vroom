@@ -51,13 +51,13 @@ b3:
   br b2(v9, v8)                         ; r0, r3
 b4:
   v11:i64 = add v3, 1                   ; r2, - -> r2
-  ; reload r0 <- v0 (ss1)
+  ; reload r0 <- v0 (ss1), dies
   v12:i32 = icmp.slt v11, v0            ; r2, r0 -> r4
   brif v12, b5, b6                      ; r4
 b5:
   br b1(v11, v8)                        ; r2, r3
 b6:
-  ; reload r1 <- v2 (ss0)
+  ; reload r1 <- v2 (ss0), dies
   v13:i64 = add v8, v2                  ; r3, r1 -> r0
   ret v13                               ; r0
 }

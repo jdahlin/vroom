@@ -1,0 +1,4 @@
+clang: accept
+vcc: reject
+verdict: we-reject
+error: invalid use of a cast in an inline asm context requiring an lvalue

@@ -1,0 +1,6 @@
+integers-128.rs:2:30: error: evaluation of constant value failed [E0080]
+    2 | const PAST: i128 = i128::MIN / -1;
+      |                              ^
+integers-128.rs:6:11: error: non-exhaustive patterns: some values are not covered [E0004]
+    6 |     match 1u128 {
+      |           ^

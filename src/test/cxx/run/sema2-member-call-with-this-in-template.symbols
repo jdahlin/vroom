@@ -1,0 +1,6 @@
+_Z7forwardIP4PoolIiEEOT_RS3_ weak comdat
+_ZN4PoolIiE5startEv weak comdat
+_ZN5ArrayI6ThreadE7emplaceIJP4PoolIiEEEEPS0_DpOT_ weak comdat
+_ZN6ThreadC2EPv weak comdat
+_ZnwmPv global
+main global

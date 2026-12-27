@@ -1,0 +1,13 @@
+vtest-expect exit=0
+1
+1
+1
+5
+expression literal literal
+literal identifier tokens
+type type
+2
+1 2
+9 [2, 0, 3]
+8 8 3
+220

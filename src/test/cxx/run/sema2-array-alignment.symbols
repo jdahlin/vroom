@@ -1,0 +1,16 @@
+_Z4eachIcE weak comdat
+_ZL3lowPVKv local
+_ZL8internal local
+_ZN1S6memberE weak comdat
+_ZTW10per_thread weak comdat hidden
+_ZZ4mainE16local_per_thread local
+_ZZ4mainE5local local
+buf global
+external global
+main global
+numbers global
+pad global
+pad2 global
+per_thread global
+shared weak comdat
+two global

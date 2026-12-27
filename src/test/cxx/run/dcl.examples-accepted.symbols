@@ -1,0 +1,19 @@
+_Z9by_friendP7Derived global
+_ZL6fruitsv local
+_ZN10OverloadedIiE1fIiEEiT_Q3AnyIiE weak comdat
+_ZN10OverloadedIlE1fIiEEiT_Q3AnyIS2_E weak comdat
+_ZN4Base7doubledEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN5ShapeC2Ev weak comdat
+_ZN6Basket5firstEv weak comdat
+_ZN6HolderIiEC2ERKS0_ weak comdat
+_ZN6HolderIiEC2Ei weak comdat
+_ZN6HolderIiED2Ev weak comdat
+_ZN6Square4areaEv weak comdat
+_ZN6SquareC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZTV5Shape weak comdat
+_ZTV6Square weak comdat
+main global
+object global
+pointer global

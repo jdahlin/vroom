@@ -1,0 +1,7 @@
+vtest-expect exit=0
+0.5 1.5 2.5 3.5
+41 42 43
+7 7 1
+22 9
+5 6 one
+destroyed 9

@@ -258,6 +258,22 @@ inline bool memory_reset(void *p, size_t n)
            VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 }
 
+/* (the heap's pages are not given up here) */
+inline bool memory_forget(void *p, size_t n)
+{
+    (void)p;
+    (void)n;
+    return false;
+}
+
+inline bool memory_accessible(void *p, size_t n, bool accessible)
+{
+    (void)p;
+    (void)n;
+    (void)accessible;
+    return false;
+}
+
 inline void memory_advise_huge(void *p, size_t n)
 {
     (void)p;
@@ -297,6 +313,15 @@ inline void memory_residency(void *p, size_t n, unsigned char *vec)
             if (info[k].VirtualAttributes.Valid)
                 vec[first + k] = 1;
     }
+}
+
+/* up to n bytes of this process's memory at `from`, copied to `to`: the count read, 0 if unmapped (no fault) */
+inline size_t memory_read_own(const void *from, void *to, size_t n)
+{
+    SIZE_T got = 0;
+    if (!ReadProcessMemory(GetCurrentProcess(), from, to, n, &got))
+        return 0;
+    return static_cast<size_t>(got);
 }
 
 } // namespace port

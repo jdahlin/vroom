@@ -1,0 +1,7 @@
+cxx-raw-bad-delimiter.cpp:1:20: error: invalid character ' ' in raw string delimiter; use PREFIX( )PREFIX to delimit raw string
+    1 | const char *s = R"a b(x)a b";
+      |                    ^
+cxx-raw-bad-delimiter.cpp:1:17: error: expected an expression ([expr.prim])
+    1 | const char *s = R"a b(x)a b";
+      |                 ^
+2 errors generated.

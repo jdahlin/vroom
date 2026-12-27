@@ -10,8 +10,10 @@
  * interpreter could compare: such a pass is not tested, and needs a source in src/test/vir-shape that it changes.
  * (The rows on x86's own instructions, which the interpreter does not run, need only the change: opaque_rows.)  A source v++ rejects at these flags is not a failure (its own suite reports that).
  */
+#include "common/fail.h"
 #include "../virtest/virtest.h"
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "port/fd.h"
 #include "port/thread.h"
@@ -31,11 +33,10 @@ struct EquivContext {
     const char *name = nullptr, *triple = nullptr;
     char *root = nullptr, *headers = nullptr;
     const char *level = "-O2";
-    Array<char *> flags; /* --vflags */
+    common::vector<char *> flags; /* --vflags */
     port::Mutex lock = PORT_MUTEX_INIT;
     virtest::PassResults results = {}; /* of the whole run (under lock) */
     int rejected = 0;                  /* (under lock) */
-    CheckCases cases = {};
 };
 
 EquivContext x86_equiv = {.name = "vir-equiv", .triple = "x86_64-linux-gnu"};
@@ -43,15 +44,16 @@ EquivContext a64_equiv = {.name = "vir-equiv-a64",
                           .triple = "aarch64-linux-gnu"};
 
 /* the rows whose changes are to x86 instructions (Op::X86), which the interpreter does not model: a run that
-   reaches one is not compared, so they need a function they change, not one shown equal.  sorted-table
-   rewrites by the contents of a constant table, which the compiler knows and the interpreter does not: a
-   run that reads a symbol is not compared for it (its run tests are vcc/sorted_table_search and
-   cxx/run/sorted-table-search) */
+   reaches one is not compared, so they need a function they change, not one shown equal.  lane-moves-joined takes
+   apart the joins that x86-operators makes; its pass is compared in the row lane-moves.  sorted-table rewrites by the contents of a
+   constant table, which the compiler knows and the interpreter does not: a run that reads a symbol is not
+   compared for it (its run tests are vcc/sorted_table_search and cxx/run/sorted-table-search) */
 bool opaque_row(const char *name)
 {
     return !strcmp(name, "sorted-table") || !strcmp(name, "x86-operators") ||
            !strcmp(name, "x86-vector-elements") ||
-           !strcmp(name, "x86-vector-elements-below-o2");
+           !strcmp(name, "x86-vector-elements-below-o2") ||
+           !strcmp(name, "lane-moves-joined");
 }
 
 void results_add(virtest::PassResults *to, const virtest::PassResults &from)
@@ -63,6 +65,8 @@ void results_add(virtest::PassResults *to, const virtest::PassResults &from)
                strcmp(to->pass[k].name.data(), r.name.data()) != 0)
             k++;
         if (k == to->count) {
+            if (k == to->pass.size())
+                VBUG("more pass rows than PassResults holds");
             to->pass[to->count++] = r;
             continue;
         }
@@ -73,28 +77,28 @@ void results_add(virtest::PassResults *to, const virtest::PassResults &from)
     }
 }
 
-char *judge_equiv(void *context, int index)
+char *judge_equiv(void *context, const Instance &instance)
 {
     auto *d = static_cast<EquivContext *>(context);
-    const char *relative = d->cases.names[index];
+    const char *relative = instance.test;
     char *source = text_format("%s/src/test/%s", d->root, relative);
     size_t length = strlen(relative);
     bool cxx = length > 4 && !strcmp(relative + length - 4, ".cpp");
-    Array<char *> args;
-    args.add() = text_format("--target=%s", d->triple);
-    args.add() = text_dup(d->level);
-    args.add() = text_dup("-nostdinc");
-    args.add() = text_format("-I%s/src/test/rt/include", d->root);
-    args.add() = text_format("-isystem%s/freestanding", d->headers);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", d->triple));
+    args.push_back(text_dup(d->level));
+    args.push_back(text_dup("-nostdinc"));
+    args.push_back(text_format("-I%s/src/test/rt/include", d->root));
+    args.push_back(text_format("-isystem%s/freestanding", d->headers));
     for (const char *f :
          {"-fno-PIE", "-w", "-fno-strict-aliasing", "-ffp-contract=off"})
-        args.add() = text_dup(f);
+        args.push_back(text_dup(f));
     if (cxx) {
-        args.add() = text_dup("-std=c++20");
+        args.push_back(text_dup("-std=c++20"));
         size_t size = 0;
         if (char *text = file_text(source, &size)) {
-            directive_words(text, "cxx-run-flags", &args);
-            directive_words(text, "cxx-run-vflags", &args);
+            const char *program_path = source;
+            run_flag_words(text, program_path, &args);
             free(text);
         }
     } else {
@@ -103,17 +107,18 @@ char *judge_equiv(void *context, int index)
               "-Wno-error=implicit-int", "-Wno-error=int-conversion",
               "-Wno-error=incompatible-pointer-types", "-Wno-error=return-type",
               "-Wno-error=incompatible-function-pointer-types"})
-            args.add() = text_dup(f);
+            args.push_back(text_dup(f));
     }
-    for (int i = 0; i < d->flags.n; i++)
-        args.add() = text_dup(d->flags[i]);
+    for (int i = 0; i < std::ssize(d->flags); i++)
+        args.push_back(text_dup(d->flags[i]));
     for (const char *f : {"-fvir-dump-after=all", "-fvir-dump-only", "-S", "-o",
                           port::NULL_DEVICE})
-        args.add() = text_dup(f);
-    args.add() = source;
+        args.push_back(text_dup(f));
+    args.push_back(source);
     char *dump = nullptr;
-    int status = compile_capture(d->root, args.v, args.n, &dump);
-    for (int i = 0; i < args.n; i++)
+    int status = compile_capture(d->root, args.data(),
+                                 static_cast<int>(args.size()), &dump);
+    for (int i = 0; i < std::ssize(args); i++)
         free(args[i]);
     char *why = nullptr;
     if (!status) {
@@ -142,7 +147,7 @@ char *judge_equiv(void *context, int index)
 
 int run_equiv(EquivContext *d, const Host &h, const Options &o)
 {
-    d->cases.suite = d->name;
+    Collector collector;
     d->root = text_dup(h.source_root);
     d->headers = text_dup(h.headers);
     d->level = o.level;
@@ -153,18 +158,16 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
     for (const char *s : suites) {
         char *directory = text_format("%s/src/test/%s", h.source_root, s);
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(directory, suffixes.data(), 2, &files);
-        for (int i = 0; i < files.n; i++)
-            d->cases.names.add() = text_format("%s/%s", s, files[i]);
+        for (int i = 0; i < std::ssize(files); i++)
+            collector.test(text_format("%s/%s", s, files[i]));
         free(directory);
     }
-    d->cases.judge = judge_equiv;
-    d->cases.context = d;
-    int status = check_run(&d->cases, o);
+    int status = collector_run(d->name, collector, judge_equiv, d, o, false);
     if (o.list)
         return status;
-    bool whole = !o.filters.n && !o.failed_only;
+    bool whole = o.filters.empty() && o.nodes.empty() && !o.failed_only;
     if (whole && !d->results.count) {
         printf("FAIL %s: v++ rejected every source, nothing was compared\n",
                d->name);
@@ -204,12 +207,15 @@ int run_a64(const Host &h, const Options &o)
 }
 
 Suite x86_suite = {.name = "vir-equiv",
+                   .covers = "src/vir",
                    .about = "every pass on VIR: the suites' functions run the "
                             "same before and after it (x86-64)",
                    .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);
-Suite a64_suite = {
-    .name = "vir-equiv-a64", .about = "the same for arm64", .run = run_a64};
+Suite a64_suite = {.name = "vir-equiv-a64",
+                   .covers = "src/vir",
+                   .about = "the same for arm64",
+                   .run = run_a64};
 SuiteRegistration a64_registration(&a64_suite);
 
 } // namespace

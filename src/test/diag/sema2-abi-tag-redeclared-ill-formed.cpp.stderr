@@ -1,0 +1,19 @@
+sema2-abi-tag-redeclared-ill-formed.cpp:4:35: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+    4 | __attribute__((abi_tag("x"))) int added() { return 1; }
+      |                                   ^
+sema2-abi-tag-redeclared-ill-formed.cpp:6:35: error: 'abi_tag' y missing in original declaration [abi:mangle.abi-tag]
+    6 | __attribute__((abi_tag("y"))) int other() { return 1; }
+      |                                   ^
+sema2-abi-tag-redeclared-ill-formed.cpp:8:38: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+    8 | struct __attribute__((abi_tag("x"))) Class {};
+      |                                      ^
+sema2-abi-tag-redeclared-ill-formed.cpp:10:35: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+   10 | __attribute__((abi_tag("x"))) int variable;
+      |                                   ^
+sema2-abi-tag-redeclared-ill-formed.cpp:12:57: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+   12 | template <class T> struct __attribute__((abi_tag("x"))) Templated {};
+      |                                                         ^
+sema2-abi-tag-redeclared-ill-formed.cpp:16:43: error: cannot add 'abi_tag' attribute in a redeclaration [abi:mangle.abi-tag]
+   16 | __attribute__((abi_tag("x"))) void Outer::member() {}
+      |                                           ^
+6 errors generated.

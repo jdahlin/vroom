@@ -1,0 +1,8 @@
+cxx-friend-function-not-template.cpp:6:13: error: 'I' is a private member of 'A' [class.access]
+    3 |     typedef int I;
+      |                 - implicitly declared private here
+  ...
+    6 | template<A::I N> void f(int) {}
+      |             ^
+cxx-friend-function-not-template.cpp:3:17: note: implicitly declared private here
+1 error generated.

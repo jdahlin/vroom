@@ -5,9 +5,9 @@ double floating(float, double, long double) { return 0; }
 void characters(wchar_t, char16_t, char32_t) {}
 namespace outer { namespace inner { int count; extern const int fixed = 1; } }
 
-// MSVC: ?count@inner@outer@@3HA
-// MSVC: ?fixed@inner@outer@@3HB
-// MSVC: ?flags@@YAX_NDCEFG@Z
-// MSVC: ?integers@@YAJHIJK_J_K@Z
-// MSVC: ?floating@@YANMNO@Z
-// MSVC: ?characters@@YAX_W_S_U@Z
+// MANGLE: ?count@inner@outer@@3HA
+// MANGLE: ?fixed@inner@outer@@3HB
+// MANGLE: ?flags@@YAX_NDCEFG@Z
+// MANGLE: ?integers@@YAJHIJK_J_K@Z
+// MANGLE: ?floating@@YANMNO@Z
+// MANGLE: ?characters@@YAX_W_S_U@Z

@@ -1,7 +1,7 @@
 /* [class.temporary]/6: several temporaries bound to reference members in a
    static's braced initializer, each in its own object of static storage,
    one with a destructor, and a nested aggregate's */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 struct D {
     int v;

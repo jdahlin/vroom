@@ -1,0 +1,6 @@
+vtest-expect exit=0
+new, 2 parameters
+const 1 0, other 0 1
+new, 1 parameters
+copied_only
+arena 3

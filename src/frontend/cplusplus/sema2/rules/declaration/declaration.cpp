@@ -1,0 +1,215 @@
+/*
+ * declaration.cpp: [dcl.pre] Preamble.
+ *
+ *     declaration:
+ *         block-declaration
+ *         nodeclspec-function-declaration
+ *         function-definition
+ *         template-declaration
+ *         deduction-guide
+ *         explicit-instantiation
+ *         explicit-specialization
+ *         export-declaration
+ *         linkage-specification
+ *         namespace-definition
+ *         empty-declaration
+ *         attribute-declaration
+ *         module-import-declaration
+ *
+ * (the parse gives block-declaration's and namespace-definition's
+ * alternatives themselves)
+ */
+#include "declarations.h"
+#include "../expression/constant-expression.h"
+#include "enumerations.h"
+#include "function-definition.h"
+#include "../module/modules.h"
+#include "static-assert.h"
+#include "symbol-pragmas.h"
+#include "../basic/qualified-lookup.h"
+#include "../template/specializations.h"
+#include "../template/template-declaration.h"
+#include "../template/unexpanded-packs.h"
+#include "using-declaration.h"
+
+namespace cplusplus::sema2
+{
+
+/* a declaration that holds others, each a recovery point of its own */
+static bool holds_declarations(SyntaxKind kind)
+{
+    switch (kind) {
+    case SyntaxKind::NamedNamespaceDefinition:
+    case SyntaxKind::NestedNamespaceDefinition:
+    case SyntaxKind::UnnamedNamespaceDefinition:
+    case SyntaxKind::LinkageSpecification:
+    case SyntaxKind::ExportDeclaration:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void DeclarationRules::declaration(syntax::Declaration written)
+{
+    if (context.lost_module())
+        return;
+    /* after syntax errors, a declaration the parser did not finish is
+       reported already; a use of what it declares is no second error */
+    bool holds = holds_declarations(written.kind());
+    if (context.after_syntax_errors && !holds &&
+        !syntax::parsed_completely(context.scratch, written)) {
+        context.names_refused(written);
+        return;
+    }
+    uint32_t refusals = context.refusals();
+    uint32_t errors = context.errors();
+    Optional<Declaration> last = context.scope().last();
+    PackNames own(context);
+    SymbolPragmaRules(context).before(written);
+    analyse_declaration(written);
+    (void)ConstantExpressionRules(context).check_invocations(
+        context.enclosing_function());
+    if (holds)
+        return;
+    /* (an ill-formed one that declared nothing: its name is not reported
+       again where it is used) */
+    bool failed = context.errors() != errors && context.scope().last() == last;
+    if (context.refusals() != refusals)
+        context.names_refused(written);
+    else if (failed)
+        context.names_refused(written, {.why = Failure::Diagnosed});
+    /* (what __extension__ is before is looked at as a declaration itself) */
+    if (context.exports() &&
+        written.kind() != SyntaxKind::GnuExtensionDeclaration)
+        ModuleRules(context).exported_names(last);
+}
+
+void DeclarationRules::analyse_declaration(syntax::Declaration written)
+{
+    written.visit(Overloaded{
+        /* what the parser kept as tokens: its reason is in its note */
+        [&](syntax::Declaration d) {
+            /* (the parser reported it) */
+            if (d.kind() == SyntaxKind::Erroneous)
+                return;
+            if (!QualifiedNameRules(context).kept_names(d))
+                return;
+            context.not_yet(d, "dcl.pre",
+                            "a declaration the parser kept as "
+                            "tokens");
+        },
+        /* [dcl.pre]/7: "An empty-declaration has no effect." */
+        [&](EmptyDeclaration) {},
+        /* (a recovery point: a declaration that fails is reported, and
+           the next declaration is analysed) */
+        [&](FunctionDefinition d) {
+            if (!TemplateDeclarationRules(*this)
+                     .abbreviated_template(d)
+                     .declared)
+                (void)FunctionDefinitionRules(*this).function_definition(d);
+        },
+        [&](SimpleDeclaration d) {
+            if (!TemplateDeclarationRules(*this)
+                     .abbreviated_template(d)
+                     .declared)
+                (void)simple_declaration(d);
+        },
+        [&](StaticAssertDeclaration d) {
+            (void)StaticAssertRules(context).static_assert_declaration(d);
+        },
+        /* [dcl.pre]/3: "Except where otherwise specified, the meaning of
+           an attribute-declaration is implementation-defined": its
+           attributes appertain to nothing */
+        [&](AttributeDeclaration d) {
+            (void)attributes(context, d.attribute_specifier_seq(),
+                             AttributeSubject::Nothing);
+        },
+        [&](AliasDeclaration d) { (void)alias_declaration(d); },
+        [&](OpaqueEnumDeclaration d) {
+            (void)EnumerationRules(*this).opaque_enum_declaration(d);
+        },
+        [&](UsingEnumDeclaration d) {
+            (void)EnumerationRules(*this).using_enum_declaration(d);
+        },
+        [&](AsmDeclaration d) {
+            /* [dcl.asm]/1: "its meaning is implementation-defined":
+               ([ext:gnu_asm_statements]) assembled with the translation unit */
+            context.file_assemblies.append(
+                context.string_literal_units(d.string_literal()));
+        },
+        [&](LinkageSpecification d) { linkage_specification(d); },
+        [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },
+        [&](UnnamedNamespaceDefinition d) { unnamed_namespace_definition(d); },
+        [&](NestedNamespaceDefinition d) { nested_namespace_definition(d); },
+        [&](NamespaceAliasDefinition d) {
+            (void)UsingRules(context).namespace_alias_definition(d);
+        },
+        [&](UsingDirective d) { (void)UsingRules(context).using_directive(d); },
+        [&](UsingDeclaration d) {
+            (void)UsingRules(context).using_declaration(d);
+        },
+        [&](TemplateDeclaration d) {
+            TemplateDeclarationRules(*this).template_declaration(d);
+        },
+        [&](ExplicitInstantiation d) {
+            (void)TemplateDeclarationRules(*this).explicit_instantiation(d);
+        },
+        [&](ExplicitSpecialization d) {
+            Optional<MemberFunctionBody> none;
+            (void)SpecializationRules(*this).explicit_specialization(d, none);
+        },
+        [&](DeductionGuide d) {
+            ScratchFrame<TemplateParameter> none(context.scratch);
+            TemplateDeclarationRules(*this).deduction_guide(d, none, {});
+        },
+        [&](ExportDeclaration d) {
+            ModuleRules(context).export_declaration(d);
+        },
+        [&](ModuleImportDeclaration d) {
+            ModuleRules(context).import_declaration(d);
+        },
+        [&](GnuExtensionDeclaration d) {
+            /* [ext:gnu_extension_keyword]: it silences warnings of
+               extensions, else the declaration alone */
+            declaration(syntax::Declaration(syntax::extended(d)));
+        },
+    });
+}
+
+} // namespace cplusplus::sema2
+
+namespace cplusplus::sema2
+{
+
+/* [dcl.link]/3: "Every implementation shall provide for linkage to
+   functions written in the C programming language, "C", and linkage to
+   C++ functions, "C++"" (another language is clang's error) */
+void DeclarationRules::linkage_specification(LinkageSpecification written)
+{
+    SyntaxElement language = written.string_literal();
+    OwnedBuffer spelled;
+    size_t n = context.spelling(language, spelled.get());
+    std::string_view text(spelled.data(), n);
+    bool c = text == "\"C\"";
+    bool cxx = text == "\"C++\"";
+    if (!c && !cxx) {
+        context.ill_formed(language, "dcl.link", "unknown linkage language");
+        return;
+    }
+    /* extern string-literal { declaration-seq_opt }, or extern
+       string-literal name-declaration: its declaration directly
+       contained */
+    syntax::LinkageBody body = syntax::linkage_body(written);
+    if (!body.contained)
+        return;
+    LinkageSpecified specified(context, c, !body.braced, true);
+    if (!body.braced) {
+        declaration(syntax::Declaration(body.contained));
+        return;
+    }
+    for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
+        declaration(d);
+}
+
+} // namespace cplusplus::sema2

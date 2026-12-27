@@ -1,3 +1,4 @@
+/*% xfail when=arch:x86_64 stage=signal why=a constant float that int cannot hold is INT_MAX in GCC; it is undefined, and clang and vcc say otherwise on x86-64 */
 /* PR optimization/9325  */
 
 /* { dg-additional-options "-fno-trapping-math" } */

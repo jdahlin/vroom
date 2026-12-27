@@ -9,6 +9,7 @@
 #define VCC_PLATFORM_WIN_COFF_FORMAT_H
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 
 enum {
     ImageFileMachineUnknown = 0,
@@ -170,37 +171,6 @@ enum {
     PeDebugDirectorySize = 28,
     PeTlsDirectory64Size = 40,
 };
-
-static inline uint16_t pe_rd16(const void *p)
-{
-    uint16_t v = 0;
-    memcpy(&v, p, 2);
-    return v;
-}
-static inline uint32_t pe_rd32(const void *p)
-{
-    uint32_t v = 0;
-    memcpy(&v, p, 4);
-    return v;
-}
-static inline uint64_t pe_rd64(const void *p)
-{
-    uint64_t v = 0;
-    memcpy(&v, p, 8);
-    return v;
-}
-static inline void pe_wr16(void *p, uint16_t v)
-{
-    memcpy(p, &v, 2);
-}
-static inline void pe_wr32(void *p, uint32_t v)
-{
-    memcpy(p, &v, 4);
-}
-static inline void pe_wr64(void *p, uint64_t v)
-{
-    memcpy(p, &v, 8);
-}
 
 /* a COFF section header, decoded */
 struct CoffSectionHeader {

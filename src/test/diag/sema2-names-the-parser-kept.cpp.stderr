@@ -1,0 +1,81 @@
+sema2-names-the-parser-kept.cpp:41:6: error: '::' after a namespace-name in a nested-name-specifier, not ':' ([expr.prim.id.qual])
+   41 | foo<A:C> colon;
+      |      ^
+sema2-names-the-parser-kept.cpp:7:6: error: 'ax' is not a class, namespace, or enumeration [basic.lookup.qual]
+    4 | namespace A { struct C { static int cx; int y; }; int ax; }
+      |                                                       - 'ax' declared here
+  ...
+    7 | ::A::ax::undef ex3;
+      |      ^
+sema2-names-the-parser-kept.cpp:4:55: note: 'ax' declared here
+sema2-names-the-parser-kept.cpp:8:4: error: no member named 'undef1' in namespace 'A' [basic.lookup.qual]
+    8 | A::undef1::undef2 ex4;
+      |    ^
+sema2-names-the-parser-kept.cpp:9:1: error: incomplete type 'I' named in nested name specifier [basic.lookup.qual]
+    9 | I::x::y ex5;
+      | ^
+sema2-names-the-parser-kept.cpp:10:23: error: 'ax' is not a class, namespace, or enumeration [basic.lookup.qual]
+   10 | template <class T> A::ax::T ex6;
+      |                       ^
+sema2-names-the-parser-kept.cpp:4:55: note: 'ax' declared here
+    4 | namespace A { struct C { static int cx; int y; }; int ax; }
+      |                                                       ^
+sema2-names-the-parser-kept.cpp:12:9: error: use of undeclared identifier 'undef' [basic.lookup.qual]
+   12 | void f4(undef::C);
+      |         ^
+sema2-names-the-parser-kept.cpp:13:12: error: no type named 'undef' in namespace 'A' [basic.lookup.qual]
+   13 | void f5(A::undef);
+      |            ^
+sema2-names-the-parser-kept.cpp:18:5: error: 'N' is not a class, namespace, or enumeration [basic.lookup.qual]
+   17 |     int N;
+      |         - 'N' declared here
+   18 |     N::x = 0;
+      |     ^
+sema2-names-the-parser-kept.cpp:17:9: note: 'N' declared here
+sema2-names-the-parser-kept.cpp:21:9: error: 'A' (aka 'int') is not a class, namespace, or enumeration [basic.lookup.qual]
+   21 |         A::ax = 0;
+      |         ^
+sema2-names-the-parser-kept.cpp:25:12: error: no member named 'ax' in 'A::C' [basic.lookup.qual]
+   25 |         A::ax = 0;
+      |            ^
+sema2-names-the-parser-kept.cpp:28:5: error: incomplete type 'I' named in nested name specifier [basic.lookup.qual]
+   28 |     I::execute(0);
+      |     ^
+sema2-names-the-parser-kept.cpp:33:13: error: unknown type name 'C' [basic.lookup.unqual]
+   33 |     typedef C D;
+      |             ^
+sema2-names-the-parser-kept.cpp:34:8: error: no member named 'D' in namespace 'A' [basic.lookup.qual]
+   34 |     A::D::F;
+      |        ^
+sema2-names-the-parser-kept.cpp:37:23: error: 'q' is a private member of 'B' [class.access]
+   35 |     int q;
+      |         - implicitly declared private here
+   36 | };
+   37 | int g(B b) { return b.q; }
+      |                       ^
+sema2-names-the-parser-kept.cpp:35:9: note: implicitly declared private here
+sema2-names-the-parser-kept.cpp:42:6: error: no viable conversion from 'foo<A::C>' to 'A::C' [dcl.init]
+   42 | A::C other = colon;
+      |      ^
+sema2-names-the-parser-kept.cpp:45:19: error: parameter declarator cannot be qualified [dcl.meaning]
+   45 | void p1(int A::C::x);
+      |                   ^
+sema2-names-the-parser-kept.cpp:46:21: error: parameter declarator cannot be qualified [dcl.meaning]
+   46 | void p2(int (*A::C::x)(), int);
+      |                     ^
+sema2-names-the-parser-kept.cpp:47:34: error: exception declarator cannot be qualified [dcl.meaning]
+   47 | void k() { try { } catch (int A::x) { } }
+      |                                  ^
+sema2-names-the-parser-kept.cpp:57:9: error: out-of-line declaration of a member must be a definition [class.mfct]
+   57 | void M::f();
+      |         ^
+sema2-names-the-parser-kept.cpp:58:9: error: out-of-line declaration of a member must be a definition [class.mfct]
+   58 | void M::d();
+      |         ^
+sema2-names-the-parser-kept.cpp:59:8: error: out-of-line declaration of a member must be a definition [class.mfct]
+   59 | int M::s();
+      |        ^
+sema2-names-the-parser-kept.cpp:60:12: error: out-of-line declaration of a member must be a definition [class.mfct]
+   60 | void M::N::g();
+      |            ^
+22 errors generated.

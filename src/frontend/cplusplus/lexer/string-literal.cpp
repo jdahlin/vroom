@@ -264,6 +264,14 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
     } else {
         i++;
         while (i < end) {
+            /* OPTIMIZATION: a character of ASCII is one code unit, its own
+               value, in every encoding */
+            auto plain = static_cast<unsigned char>(spelling[i]);
+            if (plain < 0x80 && plain != '\\') {
+                append_code_unit(plain);
+                i++;
+                continue;
+            }
             CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
             error |= c.error;
             if (c.invalid_encoding) {
@@ -329,6 +337,12 @@ static FundamentalType element_type(const ImplementationDefinedBehavior &b,
 Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
                                      size_t count)
 {
+    return concatenate({.pieces = pieces, .c_first = {}}, count);
+}
+
+Token Lexer::concatenate(const SpellingSource &source, size_t count)
+{
+    const PreprocessingToken *pieces = source.pieces;
     Token out;
     out.kind = TokenKind::Literal;
     out.literal = LiteralKind::StringLiteral;
@@ -349,7 +363,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
         }
     }
     out.prefix = prefix;
-    out.type = element_type(behavior, prefix);
+    out.set_type(element_type(behavior, prefix));
 
     OwnedBuffer spelling_buffer, suffix;
     size_t suffix_piece = count;
@@ -357,7 +371,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
     for (size_t k = 0; k < count; k++) {
         const PreprocessingToken &piece = pieces[k];
         spelling_buffer.clear();
-        Lexer::spelling(piece, spelling_buffer.get());
+        spelled(source, k, spelling_buffer.get());
         size_t length = spelling_buffer.size();
         if (piece.kind == PreprocessingTokenKind::UserDefinedStringLiteral) {
             /* the ud-suffix follows the closing quote */

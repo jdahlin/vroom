@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,slot-copies
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; ... and copied out of the slot
+vir 1
+target x86_64-linux
+-sig %s = (int, f64) -> none
+-func @f %s {
++sig %s0 = (int, f64) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:f64 = param 1.0
+  store.8 $0, v1
+  store.8 $0+8, v1
+-  memcpy v0, $0, 16
++  v2:f64 = load.8 $0
++  store.8 v0, v2
++  v3:f64 = load.8 $0+8
++  v4:ptr = ptradd v0, 8
++  store.8 v4, v3
+  ret
+}
++; pass slot-copies @f: changed, 1 instructions

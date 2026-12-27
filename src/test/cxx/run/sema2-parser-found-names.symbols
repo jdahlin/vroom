@@ -1,0 +1,31 @@
+_Z4late5Hides global
+_Z4peekRK5Hides weak comdat
+_Z4peekRK6Hides2 weak comdat
+_ZL14by_local_classv local
+_ZL4callIZ4mainE3$_0EiT_ local
+_ZL4stati local
+_ZL5twicei local
+_ZL8by_aliasv local
+_ZL8shadowedv local
+_ZN3lib2v11TC2Ev weak comdat
+_ZN3lib2v11fEv weak comdat
+_ZN4Base3lib1fEv weak comdat
+_ZN4Uses2goEv weak comdat
+_ZN4Uses6memberEi weak comdat
+_ZN4statC2Ev weak comdat
+_ZN5other1TC2Ev weak comdat
+_ZN5other1fEv weak comdat
+_ZN5outer3libL1fEv local
+_ZN5outerL10global_oneEv local
+_ZN5outerL10nested_oneEv local
+_ZN6NumberC2Ei weak comdat
+_ZN7Derived1gEv weak comdat
+_ZN9DependentI4BaseE1gEv weak comdat
+_ZN9DependentI4BaseE1hEv weak comdat
+_ZN9directiveL4f_ofEi local
+_ZZ4mainENK3$_0clEi local
+_ZZL14by_local_classvEN5other1fEv local
+_ZZL8shadowedvEN5twiceC2Ei local
+_ZeqRK5HidesS1_ weak comdat
+_ZeqRK6Hides2S1_ weak comdat
+main global

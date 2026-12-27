@@ -1,0 +1,32 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; two floats joined, moved as an f64 and split again are the two floats
+vir 1
+target x86_64-linux
+-sig %s = (f32, f32, int) -> none
+-func @f %s {
++sig %s0 = (f32, f32, int) -> none
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = param 1.0
+  v2:ptr = param 2.0
+-  v3:f32x4 = vsplat v0
+-  v4:f32x4 = vinsert v3, v1, 1
+-  v5:f64x2 = bitcast v4
+-  v6:f64 = vextract v5, 0
+-  v7:f64x2 = vsplat v6
+-  v8:f32x4 = bitcast v7
+-  v9:f32 = vextract v8, 0
+-  v10:f32 = vextract v8, 1
+-  store.4 v2, v10
+-  v11:ptr = ptradd v2, 4
+-  store.4 v11, v9
++  store.4 v2, v1
++  v3:ptr = ptradd v2, 4
++  store.4 v3, v0
+  ret
+}
++; pass simplify @f: changed, 10 instructions

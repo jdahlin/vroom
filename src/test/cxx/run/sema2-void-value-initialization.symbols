@@ -1,0 +1,8 @@
+_Z4eachIJEEvRiDpT_ weak comdat
+_Z4eachIJiiEEvRiDpT_ weak comdat
+_Z7deducedIKvEDTcvT__EEv weak comdat
+_ZN4HookIiE5dummyEv weak comdat
+_ZN4HookIiE6bracedEv weak comdat
+_ZN4HookIvE5dummyEv weak comdat
+_ZN4HookIvE6bracedEv weak comdat
+main global

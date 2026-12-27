@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [dcl.spec.auto]/12, [temp.inst]/4: an operator function of a class
    template whose placeholder return type is deduced from a definition
    outside the class is instantiated where it is used, as a named member

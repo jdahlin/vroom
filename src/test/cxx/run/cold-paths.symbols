@@ -1,0 +1,32 @@
+_Z10read_flagsi global
+_Z13value_or_faili global
+_Z3bigRK4Spany global
+_Z4faili global
+_Z4keptRK4Spanyi global
+_Z5flagsi global
+_Z5twicejj global
+_Z6summedRK4Spany global
+_Z7attemptIZ4mainE3$_0EvPKcT_ local
+_Z7attemptIZ4mainE3$_1EvPKcT_ local
+_Z7attemptIZ4mainE3$_2EvPKcT_ local
+_Z7attemptIZ4mainE3$_3EvPKcT_ local
+_Z7attemptIZ4mainE3$_4EvPKcT_ local
+_Z7checkedRK4Spany global
+_Z7elementRK4Spany global
+_Z7swapped5Flags global
+_Z8switchedRK4Spany global
+_Z9with_zeroj global
+_ZN7Counted4liveE global
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZNK4Span2atEy weak comdat
+_ZNK4SpanixEy weak comdat
+_ZTI6Failed weak comdat
+_ZTS6Failed weak comdat
+_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_1clEv local
+_ZZ4mainENK3$_2clEv local
+_ZZ4mainENK3$_3clEv local
+_ZZ4mainENK3$_4clEv local
+__clang_call_terminate weak comdat hidden
+main global

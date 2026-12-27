@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.const], [intro.object]/9: a consteval function returning a tuple-like class whose leaf derives privately from an empty element class (libc++'s tuple<E>): converting the object to its empty bases while evaluating (V8 regexp-bytecodes-inl.h GetOperandsTuple). */
 struct E { constexpr int tag() const { return 7; } };
 template <int I, class T> struct Leaf : private T {

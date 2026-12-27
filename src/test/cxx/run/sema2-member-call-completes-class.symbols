@@ -1,0 +1,9 @@
+_Z4readv global
+_Z5twicePKN10ContextualIlE5ScopeE global
+_ZN10ContextualIiE3getEv weak comdat
+_ZN10ContextualIiE3topEv weak comdat
+_ZN10ContextualIiE5Scope3getEv weak comdat
+_ZN10ContextualIlE5twiceEPKNS0_5ScopeE weak comdat
+_ZNK10ContextualIlE5Scope5twiceEv weak comdat
+_ZZN10ContextualIiE3topEvE7current weak comdat
+main global

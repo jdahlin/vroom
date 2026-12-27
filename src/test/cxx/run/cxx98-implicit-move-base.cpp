@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 -Wno-c++11-extensions */
+//% flags -std=c++98 -Wno-c++11-extensions
 /* [class.copy.elision]/3 as clang applies it: a returned local of a derived
    class takes the constructor from an rvalue of its base */
 struct Base {

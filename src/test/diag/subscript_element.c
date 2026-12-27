@@ -1,4 +1,4 @@
-/* diag-flags: -Wno-unused-value */
+//% flags -Wno-unused-value
 struct Forward;
 void test(void (*function)(void), struct Forward *object, int *array, void *bytes)
 {

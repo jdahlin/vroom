@@ -1,6 +1,6 @@
 /* [ext:gnu_labels_as_values], [stmt.goto] labels in an always_inline
    function inlined twice; one that takes a label's address is called */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 __attribute__((always_inline)) inline int plain(int i)
 {

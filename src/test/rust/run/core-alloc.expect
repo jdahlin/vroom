@@ -1,0 +1,38 @@
+vtest-expect exit=0
+6
+1 1
+moved 1
+dyn 3
+3
+drop 3
+x 4
+3
+drop 6
+y 6
+size 8 16
+drop 4
+drop 5
+drop 3
+drop 1
+9 6 Some(18)
+72
+[1, 2, 3]
+[7, 7, 7, 7]
+2
+drop 3
+drop 4
+len 1
+[1, 9]
+it 1
+drop 1
+drop 2
+abcd 4
+xabcd
+xabcd-007
+42
+HELLO WORLD
+["a", "b", "c"] a+b+c
+"jéh"
+true
+a+b
+azbc Some(3)

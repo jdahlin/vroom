@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [expr.ass]/1: the right operand's value, not only its address, is taken
    before the left operand is evaluated, also for a type kept in memory. */
 extern "C" int printf(const char *, ...);

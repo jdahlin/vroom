@@ -11,7 +11,7 @@
 namespace codegen
 {
 
-VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s)
+VPRIV bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
 

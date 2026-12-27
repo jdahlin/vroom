@@ -5,4 +5,5 @@ _ZN1CC2Ei weak comdat
 _ZN1CD2Ev weak comdat
 _ZN1MC2Ei weak comdat
 _ZN1MD2Ev weak comdat
+__clang_call_terminate weak comdat hidden
 main global

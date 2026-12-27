@@ -1,0 +1,11 @@
+_ZN12_GLOBAL__N_14madeEi local
+_ZN12_GLOBAL__N_16HolderC2ERK5Threei local
+_ZN12_GLOBAL__N_16HolderD2Ev local
+_ZN12_GLOBAL__N_16chosenEbRK5ThreeS2_ local
+_ZN12_GLOBAL__N_17Counted4liveE local
+_ZN12_GLOBAL__N_17CountedC2Ei local
+_ZN12_GLOBAL__N_17CountedD2Ev local
+_ZN12_GLOBAL__N_17rotatedERK5Three local
+_ZN12_GLOBAL__N_19passed_onEi local
+_ZN5ThreeC2Elll weak comdat
+main global

@@ -1,0 +1,12 @@
+_Z4pickIM1SFivEET_S3_S3_ weak comdat
+_Z8functionM1SFivE global
+_ZL6called local
+_ZL7membersv local
+_ZN1DC2Ev weak comdat
+_ZN1S1mEv weak comdat
+_ZN1S1nEv weak comdat
+_ZN1SC2Ev weak comdat
+_ZTV1D weak comdat
+_ZTV1S weak comdat
+held global
+main global

@@ -11,9 +11,10 @@ struct box {
     int *p;
 };
 static inline int get(struct box *b) { return b->p[1]; }
-int f(int *p, short *q)
+int f(int *p, short **from)
 {
     struct box b = {p};
+    short *q = *from; /* (an address from memory, which may be b's where a parameter's is not) */
     int a = get(&b);
     *q = 5;
     return a + get(&b);

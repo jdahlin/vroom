@@ -1,0 +1,31 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; two bytes, read as the load reads them
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v2:ptr = ptradd v0, 1
+-  v3:i32 = load.1u v0
+-  v4:i32 = load.1u v2
+-  v5:i32 = icmp.slt v4, v3
+-  v6:ptr = select v5, v2, v0
+-  v7:i32 = load.1u v6
+-  store.4 v1, v7 align 4
++  v2:i32 = load.1u v0
++  v3:ptr = ptradd v0, 1
++  v4:i32 = load.1u v3
++  v5:i32 = icmp.slt v4, v2
++  v6:i32 = select v5, v4, v2
++  store.4 v1, v6 align 4
+  ret
+}
++; pass simplify @f: changed, 5 instructions

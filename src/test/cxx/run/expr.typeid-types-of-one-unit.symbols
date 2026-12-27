@@ -1,0 +1,31 @@
+_Z11of_functionv global
+_ZNKSt9type_info4nameEv weak comdat
+_ZTI3$_0 local
+_ZTI6HolderIN12_GLOBAL__N_16OfUnitEE local
+_ZTIFvN12_GLOBAL__N_16OfUnitEE local
+_ZTIMN12_GLOBAL__N_16OfUnitEi local
+_ZTIN12_GLOBAL__N_16OfUnitE local
+_ZTIP3$_0 local
+_ZTIPFvN12_GLOBAL__N_16OfUnitEE local
+_ZTIPZ11of_functionvE5Local local
+_ZTIPZ18of_inline_functionvE5Local weak comdat
+_ZTIZ11of_functionvE5Local local
+_ZTIZ18of_inline_functionvE5Local weak comdat
+_ZTIi global
+_ZTS3$_0 local
+_ZTS6HolderIN12_GLOBAL__N_16OfUnitEE local
+_ZTSFvN12_GLOBAL__N_16OfUnitEE local
+_ZTSMN12_GLOBAL__N_16OfUnitEi local
+_ZTSN12_GLOBAL__N_16OfUnitE local
+_ZTSP3$_0 local
+_ZTSPFvN12_GLOBAL__N_16OfUnitEE local
+_ZTSPZ11of_functionvE5Local local
+_ZTSPZ18of_inline_functionvE5Local weak comdat
+_ZTSZ11of_functionvE5Local local
+_ZTSZ18of_inline_functionvE5Local weak comdat
+_ZTVN10__cxxabiv116__enum_type_infoE global
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZTVN10__cxxabiv119__pointer_type_infoE global
+_ZTVN10__cxxabiv120__function_type_infoE global
+_ZTVN10__cxxabiv129__pointer_to_member_type_infoE global
+main global

@@ -4,15 +4,18 @@
  * and read back by virtest: each unit must parse, verify and print again identically, and run in VIR's
  * interpreter before and after `compact,redundant-extensions` with the same result (virtest --equiv).  One
  * case per source file (aarch64-linux-gnu, or x86_64-linux-gnu for vir-roundtrip-x86); a file the compiler rejects is
- * not a failure here (the suites report those).  The cases are the sources of vir-roundtrip-corpus-{a64,x64}.inc: the
+ * not a failure here (the suites report those).  The cases are the sources of vir-roundtrip-corpus-{a64,x64}.h: the
  * fewest that between them have every (op, type, flags) triple the C suites produce (--coverage FILE with -j 1
  * writes the list again; --full runs every source).  Cases run in this process, on the pool.
  */
 #include "../virtest/virtest.h"
 #include "vir-coverage.h"
+#include "vir-roundtrip-corpus-a64.h"
+#include "vir-roundtrip-corpus-x64.h"
 #include "port/tree.h"
 #include "port/fd.h"
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,21 +42,14 @@ struct DumpContext {
     const char *after = "canon"; /* VTEST_AFTER: the row to dump after */
     const char *save =
         nullptr; /* VTEST_SAVE: keep every unit as DIR/TEST.FUNCTION.vir (virtest --equiv's corpus) */
-    CheckCases cases = {};
 };
 
-constexpr auto corpus_a64 = std::to_array<const char *>({
-#include "vir-roundtrip-corpus-a64.inc"
-    nullptr});
-constexpr auto corpus_x64 = std::to_array<const char *>({
-#include "vir-roundtrip-corpus-x64.inc"
-    nullptr});
-DumpContext aarch64_dump = {.corpus = corpus_a64.data(),
-                            .corpus_count = corpus_a64.size() - 1,
+DumpContext aarch64_dump = {.corpus = vir_roundtrip_corpus_a64.data(),
+                            .corpus_count = vir_roundtrip_corpus_a64.size(),
                             .name = "vir-roundtrip",
                             .triple = "aarch64-linux-gnu"};
-DumpContext x86_dump = {.corpus = corpus_x64.data(),
-                        .corpus_count = corpus_x64.size() - 1,
+DumpContext x86_dump = {.corpus = vir_roundtrip_corpus_x64.data(),
+                        .corpus_count = vir_roundtrip_corpus_x64.size(),
                         .name = "vir-roundtrip-x86",
                         .triple = "x86_64-linux-gnu"};
 
@@ -91,17 +87,17 @@ int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
     return status;
 }
 
-char *judge_dump(void *context, int index)
+char *judge_dump(void *context, const Instance &instance)
 {
     auto *d = static_cast<DumpContext *>(context);
-    const char *relative = d->cases.names[index];
+    const char *relative = instance.test;
     char *source = text_format("%s/src/test/%s", d->root, relative);
-    Array<char *> args;
-    args.add() = text_format("--target=%s", d->triple);
-    args.add() = text_dup(d->level);
-    args.add() = text_dup("-nostdinc");
-    args.add() = text_format("-I%s/src/test/rt/include", d->root);
-    args.add() = text_format("-isystem%s/freestanding", d->headers);
+    common::vector<char *> args;
+    args.push_back(text_format("--target=%s", d->triple));
+    args.push_back(text_dup(d->level));
+    args.push_back(text_dup("-nostdinc"));
+    args.push_back(text_format("-I%s/src/test/rt/include", d->root));
+    args.push_back(text_format("-isystem%s/freestanding", d->headers));
     const std::array<const char *, 10> lenient = {
         "-fno-PIE",
         "-w",
@@ -114,16 +110,17 @@ char *judge_dump(void *context, int index)
         "-fno-strict-aliasing",
         "-ffp-contract=off"};
     for (const char *f : lenient)
-        args.add() = text_dup(f);
-    args.add() = text_format("-fvir-dump-after=%s", d->after);
-    args.add() = text_dup("-fvir-dump-only");
-    args.add() = text_dup("-S");
-    args.add() = text_dup("-o");
-    args.add() = text_dup(port::NULL_DEVICE);
-    args.add() = source;
+        args.push_back(text_dup(f));
+    args.push_back(text_format("-fvir-dump-after=%s", d->after));
+    args.push_back(text_dup("-fvir-dump-only"));
+    args.push_back(text_dup("-S"));
+    args.push_back(text_dup("-o"));
+    args.push_back(text_dup(port::NULL_DEVICE));
+    args.push_back(source);
     /* (the job's own descriptors: the dump and the diagnostics come back together, in order) */
     char *dump = nullptr;
-    int status = compile_capture(d->root, args.v, args.n, &dump);
+    int status = compile_capture(d->root, args.data(),
+                                 static_cast<int>(args.size()), &dump);
     if (status)
         return nullptr; /* (rejected: other harnesses report it) */
     char *problems = text_dup("");
@@ -204,7 +201,8 @@ char *judge_dump(void *context, int index)
 /* the sources of the C suites below src/test */
 int run_dump(DumpContext *d, const Host &h, const Options &o)
 {
-    d->cases.suite = d->name;
+    Collector collector;
+    int sources = 0;
     d->root = text_dup(h.source_root);
     d->headers = text_dup(h.headers);
     d->level = o.level;
@@ -222,20 +220,20 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
     const std::array<const char *, 1> suffixes = {".c"};
     for (const char *s : suites) {
         char *directory = text_format("%s/src/test/%s", h.source_root, s);
-        Array<char *> files;
+        common::vector<char *> files;
         files_below(directory, suffixes.data(), 1, &files);
-        for (int i = 0; i < files.n; i++) {
+        for (int i = 0; i < std::ssize(files); i++) {
             char *name = text_format("%s/%s", s, files[i]);
             bool wanted = !d->corpus_count || d->full || d->coverage;
             for (size_t k = 0; k < d->corpus_count && !wanted; k++)
                 wanted = !strcmp(d->corpus[k], name);
-            if (wanted)
-                d->cases.names.add() = name;
+            if (wanted) {
+                collector.test(name);
+                sources++;
+            }
         }
     }
-    d->cases.judge = judge_dump;
-    d->cases.context = d;
-    int status = check_run(&d->cases, o);
+    int status = collector_run(d->name, collector, judge_dump, d, o, false);
     if (const char *out = d->coverage) {
         if (FILE *f = fopen(out, "wb")) {
             for (size_t k = 0; k < coverage_state().chosen_count; k++)
@@ -245,7 +243,7 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
         fprintf(stderr,
                 "vir-roundtrip: %zu of %d sources cover %zu (op, type, flags) "
                 "triples\n",
-                coverage_state().chosen_count, d->cases.names.n,
+                coverage_state().chosen_count, sources,
                 coverage_state().seen_count);
     }
     return status;
@@ -262,11 +260,13 @@ int run_x86(const Host &h, const Options &o)
 }
 
 Suite aarch64_suite = {.name = "vir-roundtrip",
+                       .covers = "src/vir",
                        .about = "the C suites' functions as VIR units (arm64), "
                                 "read back and run before and after passes",
                        .run = run_aarch64};
 SuiteRegistration aarch64_registration(&aarch64_suite);
 Suite x86_suite = {.name = "vir-roundtrip-x86",
+                   .covers = "src/arch/x64 src/vir",
                    .about = "the same for x86-64",
                    .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);

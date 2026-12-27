@@ -1,7 +1,7 @@
 /* [dcl.init]/17.6.3, [over.match.copy]/1.2: a conversion function
    yielding a prvalue of a class derived from the target: its base
    subobject initializes the object (CWG59's A c1 = convert_to<B>()) */
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 struct A {
     int a;
 };

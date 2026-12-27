@@ -1,0 +1,22 @@
+_GLOBAL__sub_I_sema2_ordering_and_friends.cpp local
+_Z6copiedIiEiRT_ weak comdat
+_Z6lengthIJEEDk3Any4ListIJDpT_EE weak comdat
+_Z6lengthIJiEEDk3Any4ListIJDpT_EE weak comdat
+_ZN4Pool4madeE global
+_ZN4Pool5countEv weak comdat
+_ZN4ReadD2Ev weak comdat
+_ZN5SevenC2Ev weak comdat
+_ZN6HandleptEv weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZN8ConvertsI5SevenE5twiceEv weak comdat
+_ZN8ConvertsI5SevenEC2Ev weak comdat
+_ZN8ConvertsI5SevenEcviEv weak comdat
+_ZNK3BoxIiEeqITk4TruePiEEbRKS_IT_E weak comdat
+_ZNV6MemberplITk4TrueiEEiT_ weak comdat
+_ZdlPv3Tag global
+_ZmiITk4TruePiEiO6MemberT_ weak comdat
+_Znwm3Tag global
+__cxx_global_var_init local
+destroyed global
+main global
+read_object global

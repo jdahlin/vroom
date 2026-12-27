@@ -1,0 +1,5 @@
+sema2-int128-model.cpp:11:20: error: constexpr variable 'z' must be initialized by a constant expression [dcl.constexpr]
+   11 | constexpr __int128 z = (__int128)1e40;
+      |                    ^             - value 1.0E+40 is outside the range of representable values of type '__int128'
+sema2-int128-model.cpp:11:34: note: value 1.0E+40 is outside the range of representable values of type '__int128'
+1 error generated.

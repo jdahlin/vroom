@@ -22,14 +22,12 @@ struct PeInputArg {
         default_library; /* /DEFAULTLIB: on the command line: /NODEFAULTLIB applies */
 };
 
-static PeInputArg *pe_inputs;
-static uint32_t pe_input_count, pe_input_capacity;
-static const char **pe_search_dirs;
-static uint32_t pe_search_dir_count, pe_search_dir_capacity;
+static common::vector<PeInputArg> pe_inputs;
+static common::vector<const char *> pe_search_dirs;
 static const char *pe_sysroot;
-static bool pe_msvc;                 /* the command line is link.exe's */
-static const char **pe_msvc_lib_env; /* LIB's directories, after /LIBPATH's */
-static uint32_t pe_msvc_lib_env_count;
+static bool pe_msvc; /* the command line is link.exe's */
+static common::vector<const char *>
+    pe_msvc_lib_env; /* LIB's directories, after /LIBPATH's */
 static const char *
     pe_machine_name; /* -m other than i386pep: the machine every x64 input conflicts with */
 
@@ -145,7 +143,7 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
 
 static bool pe_file_exists(const char *p)
 {
-    port::FileStat st;
+    port::FileStat st{};
     return port::path_stat_at(pe_dirfd, p, &st) == 0 &&
            port::mode_is_regular(st.st_mode);
 }
@@ -162,16 +160,16 @@ static const char *pe_path_join(const char *dir, const char *name)
 static const char *pe_library_search(const char *name, bool bstatic)
 {
     if (name[0] == ':') {
-        for (uint32_t d = 0; d < pe_search_dir_count; d++) {
-            const char *p = pe_path_join(pe_search_dirs[d], name + 1);
+        for (auto &pe_search_dir : pe_search_dirs) {
+            const char *p = pe_path_join(pe_search_dir, name + 1);
             if (pe_file_exists(p))
                 return p;
         }
         pe_error("unable to find library -l%s", name);
         return nullptr;
     }
-    for (uint32_t d = 0; d < pe_search_dir_count; d++) {
-        const char *dir = pe_search_dirs[d], *p = nullptr;
+    for (auto &pe_search_dir : pe_search_dirs) {
+        const char *dir = pe_search_dir, *p = nullptr;
         if (!bstatic) {
             if (pe_file_exists(
                     p = pe_path_join(dir, pe_format("lib%s.dll.a", name))))
@@ -208,12 +206,12 @@ static void pe_input_add(const char *path, bool whole, bool search = false,
                     .whole_archive = whole,
                     .search = search,
                     .default_library = default_library};
-    PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
+    pe_inputs.push_back(a);
 }
 
 static void pe_export_add(const ld::PeExport *e)
 {
-    PE_PUSH(cfg.exports, cfg.nexports, cfg.export_capacity, *e);
+    cfg.exports.push_back(*e);
 }
 
 /* "NAME[,data]" or "NAME=OTHER[,data]" as in a .def file or -export: (lld parseExport) */
@@ -272,17 +270,16 @@ static void pe_export_parse(const char *spec, bool from_directive)
 static void pe_def_file_read(const char *path)
 {
     int fd = port::file_open_read_at(pe_dirfd, path);
-    port::FileStat st;
+    port::FileStat st{};
     if (fd < 0 || port::file_stat(fd, &st) < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         if (fd >= 0)
             port::file_close(fd);
         return;
     }
-    char *text =
-        static_cast<char *>(pe_alloc(static_cast<size_t>(st.st_size) + 1));
-    ptrdiff_t got =
-        port::file_read_bytes(fd, text, static_cast<size_t>(st.st_size));
+    auto size = static_cast<size_t>(std::max<int64_t>(st.st_size, 0));
+    char *text = static_cast<char *>(pe_memory.allocate_zeroed(size + 1));
+    ptrdiff_t got = port::file_read_bytes(fd, text, size);
     port::file_close(fd);
     got = std::max<ptrdiff_t>(got, 0);
     text[got] = 0;
@@ -474,13 +471,6 @@ static bool pe_subsystem_parse(const char *s)
     return false;
 }
 
-/* (no capacity kept: these lists are short, each append reallocates) */
-#define PE_PUSH_STR(v, n, x)                                                   \
-    do {                                                                       \
-        uint32_t pe_cap_ = (n);                                                \
-        VVECTOR_APPEND(v, n, pe_cap_, x);                                      \
-    } while (0)
-
 /* the options that set one bool of cfg */
 static const struct {
     const char *name;
@@ -562,8 +552,6 @@ static void pe_merge_add(const char *v);
 static bool pe_options_parse(int argc, char **argv)
 {
     pe_msvc = pe_msvc_style(argc, argv);
-    pe_msvc_lib_env = nullptr;
-    pe_msvc_lib_env_count = 0;
     cfg.output = nullptr;
     cfg.subsystem = ImageSubsystemUnknown;
     cfg.major_subsystem = 6;
@@ -751,11 +739,11 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "require-defined"))) {
-            PE_PUSH_STR(cfg.includes, cfg.nincludes, v);
+            cfg.includes.push_back(v);
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "undefined"))) {
-            PE_PUSH_STR(cfg.optional_includes, cfg.noptional_includes, v);
+            cfg.optional_includes.push_back(v);
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "sysroot"))) {
@@ -767,8 +755,7 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "library-path"))) {
-            PE_PUSH_STR(pe_search_dirs, pe_search_dir_count,
-                        pe_with_sysroot(v));
+            pe_search_dirs.push_back(pe_with_sysroot(v));
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "library"))) {
@@ -785,7 +772,7 @@ static bool pe_options_parse(int argc, char **argv)
                 if (!strcmp(lib, "ALL"))
                     cfg.exclude_libs_all = true;
                 else if (*lib)
-                    PE_PUSH_STR(cfg.exclude_libs, cfg.nexclude_libs, lib);
+                    cfg.exclude_libs.push_back(lib);
                 s += n;
                 if (*s)
                     s++;
@@ -796,8 +783,7 @@ static bool pe_options_parse(int argc, char **argv)
             for (const char *s = v; *s;) {
                 size_t n = strcspn(s, ",:");
                 if (n)
-                    PE_PUSH_STR(cfg.exclude_symbols, cfg.nexclude_symbols,
-                                pe_strndup(s, n));
+                    cfg.exclude_symbols.push_back(pe_strndup(s, n));
                 s += n;
                 if (*s)
                     s++;
@@ -874,15 +860,14 @@ static bool pe_options_parse(int argc, char **argv)
         }
         case 'L':
             v = pe_short(argc, argv, &i, 'L');
-            PE_PUSH_STR(pe_search_dirs, pe_search_dir_count,
-                        pe_with_sysroot(v));
+            pe_search_dirs.push_back(pe_with_sysroot(v));
             continue;
         case 'e':
             cfg.entry = pe_short(argc, argv, &i, 'e');
             continue;
         case 'u':
             v = pe_short(argc, argv, &i, 'u');
-            PE_PUSH_STR(cfg.optional_includes, cfg.noptional_includes, v);
+            cfg.optional_includes.push_back(v);
             continue;
         case 'm':
             m = pe_short(argc, argv, &i, 'm');
@@ -940,7 +925,7 @@ static bool pe_options_parse(int argc, char **argv)
         else
             pe_error("unknown parameter: -m%s", m);
     }
-    for (uint32_t i = 0; pe_msvc && i < pe_input_count; i++) {
+    for (uint32_t i = 0; pe_msvc && i < pe_inputs.size(); i++) {
         if (!pe_inputs[i].search)
             continue;
         const char *p = pe_msvc_lookup(pe_inputs[i].path);
@@ -971,7 +956,7 @@ static bool pe_options_parse(int argc, char **argv)
         cfg.ts_aware = false;
     if (!cfg.relocatable)
         cfg.dynamic_base = false; /* (lld-link -fixed) */
-    if (!pe_input_count && !pe_error_count)
+    if (pe_inputs.empty() && !pe_error_count)
         pe_error("no input files");
     return true;
 }

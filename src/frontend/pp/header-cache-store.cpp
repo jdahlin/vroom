@@ -1,5 +1,7 @@
 /* vcc preprocessor: header cache: the shared store of deduplicated chunks and blobs */
+#include "common/hash.h"
 #include "port/sync.h"
+#include "common/hash-table.h"
 #include "pp-internal.h"
 #include "port/crc32c.h"
 
@@ -46,7 +48,7 @@ static uint64_t header_cache_chunk_hash(const void *s, size_t n, uint32_t esz)
     }
     for (; i < n; i++)
         h0 = __crc32cb(h0, b[i]);
-    return (static_cast<uint64_t>(h0) << 32 | h1) * 0x9E3779B97F4A7C15ull;
+    return common::hash_combine(0, common::pair_key(h0, h1));
 }
 
 /* the shared chunk holding n elements of size esz equal to a (stored once) */
@@ -70,36 +72,7 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
     tab = std::atomic_load_explicit(&pp::header_cache_chunk_table,
                                     std::memory_order_relaxed);
 
-    for (uint32_t i = static_cast<uint32_t>(
-                      h >> (64 - PP_HEADER_CACHE_CHUNK_TABLE_BITS)),
-                  k = 0;
-         k < 64;
-         i = (i + 1) & ((1u << PP_HEADER_CACHE_CHUNK_TABLE_BITS) - 1), k++) {
-        const pp::HeaderCacheChunk *e =
-            std::atomic_load_explicit(&tab[i], std::memory_order_acquire);
-
-        if (!e) {
-            if (!mine) {
-                mine = static_cast<pp::HeaderCacheChunk *>(
-                    pp::header_cache_allocate(p, sizeof(pp::HeaderCacheChunk) +
-                                                     bytes + 16));
-                mine->h = h;
-                mine->n = n;
-                mine->element_size = esz;
-                memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
-                memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
-            }
-            if (std::atomic_compare_exchange_strong_explicit(
-                    &tab[i], &e, mine, std::memory_order_acq_rel,
-                    std::memory_order_acquire))
-                return *cc = mine;
-        }
-        if (e->h == h && e->n == n && e->element_size == esz &&
-            !memcmp(pp::header_chunk_data(e), a, bytes))
-            return *cc =
-                       e; /* (a chunk of ours that lost a race stays unused) */
-    }
-    if (!mine) {
+    auto copy = [&] {
         mine = static_cast<pp::HeaderCacheChunk *>(pp::header_cache_allocate(
             p, sizeof(pp::HeaderCacheChunk) + bytes + 16));
         mine->h = h;
@@ -107,7 +80,20 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
         mine->element_size = esz;
         memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
         memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
-    }
+        return mine;
+    };
+    const pp::HeaderCacheChunk *shared = common::atomic_table_get(
+        tab, PP_HEADER_CACHE_CHUNK_TABLE_BITS, h, 64,
+        [&](const pp::HeaderCacheChunk *e) {
+            return e->h == h && e->n == n && e->element_size == esz &&
+                   !memcmp(pp::header_chunk_data(e), a, bytes);
+        },
+        copy);
+    /* (a chunk of ours that lost a race stays unused) */
+    if (shared)
+        return *cc = shared;
+    if (!mine)
+        copy();
     return mine; /* table crowded here: not shared */
 }
 
@@ -140,13 +126,13 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
 
     if (!n)
         return v;
-    tmp = static_cast<const pp::HeaderCacheChunk **>(common::arena_alloc(
+    tmp = static_cast<const pp::HeaderCacheChunk **>(common::region_alloc(
         &p->temporary_region, static_cast<size_t>(n) * sizeof(*tmp)));
     for (uint32_t i = 0; i < n; i++) {
         uint32_t id;
 
         memcpy(&id, b + static_cast<size_t>(i) * esz, 4);
-        if (((id * 0x9E3779B1u) >> 27) == 0 || i + 1 - st == 256 ||
+        if ((common::hash_u64(id) >> 27) == 0 || i + 1 - st == 256 ||
             i + 1 == n) {
             /* a chunk this TU met lately, found by its ids before any hashing */
             uint32_t m = i + 1 - st, id0;
@@ -155,10 +141,9 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
 
             memcpy(&id0, q, 4);
             vc = &p->chunk_cache_by_ids
-                      [((static_cast<uint64_t>(id0) * 0x9E3779B97F4A7C15ull) ^
-                        (static_cast<uint64_t>(id) * 0xc2b2ae3d27d4eb4full) ^
-                        (static_cast<uint64_t>(m) << 8 | esz)) *
-                           0xff51afd7ed558ccdull >>
+                      [common::hash_combine(
+                           common::hash_combine(0, common::pair_key(id0, id)),
+                           static_cast<uint64_t>(m) << 8 | esz) >>
                        52];
             if (!*vc || (*vc)->n != m || (*vc)->element_size != esz ||
                 memcmp(pp::header_chunk_data((*vc)), q,

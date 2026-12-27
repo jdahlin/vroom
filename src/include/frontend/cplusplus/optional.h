@@ -32,7 +32,7 @@ struct NoneT {
 };
 inline constexpr NoneT none_value{0};
 
-inline void check_present(bool present)
+inline constexpr void check_present(bool present)
 {
     if (!present) [[unlikely]]
         VBUG("value() of an optional that is none");
@@ -70,6 +70,10 @@ template <typename T> class Optional
     {
         check_present(present);
         return stored;
+    }
+    constexpr T operator*() const
+    {
+        return value();
     }
     constexpr T value_or(T otherwise) const
     {
@@ -122,6 +126,10 @@ template <typename Tag> class Optional<TableIndex<Tag>>
         check_present(has_value());
         return stored;
     }
+    constexpr IndexType operator*() const
+    {
+        return value();
+    }
     constexpr IndexType value_or(IndexType otherwise) const
     {
         if (has_value())
@@ -132,6 +140,59 @@ template <typename Tag> class Optional<TableIndex<Tag>>
 
   private:
     IndexType stored{none};
+};
+
+/* a type whose value-initialized value means none, so that its optional needs
+   no flag of its own */
+template <typename T> inline constexpr bool zero_is_none = false;
+
+template <typename T>
+    requires zero_is_none<T>
+class Optional<T>
+{
+  public:
+    constexpr Optional() = default;
+    constexpr Optional(NoneT)
+    {
+    }
+    Optional(T v) : stored(v)
+    {
+    }
+    explicit operator bool() const
+    {
+        return static_cast<bool>(stored.index());
+    }
+    bool has_value() const
+    {
+        return static_cast<bool>(stored.index());
+    }
+    T value() const
+    {
+        check_present(has_value());
+        return stored;
+    }
+    T operator*() const
+    {
+        return value();
+    }
+    T value_or(T otherwise) const
+    {
+        if (has_value())
+            return stored;
+        return otherwise;
+    }
+    const T *operator->() const
+    {
+        check_present(has_value());
+        return &stored;
+    }
+    friend bool operator==(Optional a, Optional b)
+    {
+        return a.stored.index() == b.stored.index();
+    }
+
+  private:
+    T stored{};
 };
 
 template <typename T> class Optional<T &>

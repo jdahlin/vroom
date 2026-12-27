@@ -16,7 +16,7 @@
 #include <algorithm>
 #include "common/literal.h"
 #include "vir-internal.h"
-#include "vir/register-allocation.h"
+#include "vir/loops.h"
 
 namespace vir
 {

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.compare.default]/5: a defaulted friend operator<=> declares a
    friend operator== (found by ADL), so == and != of such a class work, also
    in a nested class of a class template (libc++'s text_encoding iterator). */

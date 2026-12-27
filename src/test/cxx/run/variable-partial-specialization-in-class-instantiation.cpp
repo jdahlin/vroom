@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [temp.spec.partial.match]/2: a variable template's partial specialization
 // is matched against a class first named while another class is instantiated
 // in a default template-argument (enable_if_t<is_dur<To>>) whose alias

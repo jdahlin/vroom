@@ -1,0 +1,10 @@
+_Z11independentI4TailEbv weak comdat
+_Z11independentI5PlainEbv weak comdat
+_Z11independentI8ObservedEbv weak comdat
+_Z11independentI9SeparatedEbv weak comdat
+_Z11store_fieldI4TailEPvS1_ weak comdat
+_Z11store_fieldI5PlainEPvS1_ weak comdat
+_Z11store_fieldI8ObservedEPvS1_ weak comdat
+_Z11store_fieldI9SeparatedEPvS1_ weak comdat
+_ZN4BaseC2Ev weak comdat
+main global

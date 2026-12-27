@@ -1,0 +1,5 @@
+vtest-expect exit=0
+3
+654321
+8
+9

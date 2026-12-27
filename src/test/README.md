@@ -1,22 +1,25 @@
 # vcc test suites
 
-Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
-built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
-`rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
-and exits like clang's build.
+Run them with `vtest vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
+built by vcc, linked by vlink against the host's C library and run natively
+(arm64 under qemu-aarch64 with `VTEST_QEMU=1`); vcc passes when it prints and
+exits as the checked-in `NAME.expect` says (clang's output, taken once).
 
 | dir | what | source | upstream commit | license |
 |---|---|---|---|---|
 | `gcc-torture/execute/` | gcc.c-torture/execute: all 1701 top-level `.c` (+ its 2 `.h`), not `builtins/` or `ieee/` | https://github.com/gcc-mirror/gcc `gcc/testsuite/gcc.c-torture/execute` | `e6bf7e6fa54d131346c1772f1ef8d33d7c01bf06` (2026-11-08) | GPL-3.0-or-later (`gcc-torture/COPYING3`) |
-| `tcc-tests2/` | tinycc `tests/tests2`, unchanged (145 tests, `.expect`, Makefile) | https://repo.or.cz/tinycc.git `tests/tests2` | `70adbb129760b77e3bdfec447c1f986def763f2c` (2026-11-07) | LGPL-2.1 (`tcc-tests2/COPYING`); picoc-derived parts BSD-3 (`tcc-tests2/LICENSE`) |
+| `tcc-tests2/` | tinycc `tests/tests2` (145 tests, `.expect`, Makefile) | https://repo.or.cz/tinycc.git `tests/tests2` | `70adbb129760b77e3bdfec447c1f986def763f2c` (2026-11-07) | LGPL-2.1 (`tcc-tests2/COPYING`); picoc-derived parts BSD-3 (`tcc-tests2/LICENSE`) |
 | `inline/gcc/` | inlining and IPA run tests (107): `gcc.dg/ipa` (`dg-do run`), `gcc.dg/torture` (named `*inl*`, or with `always_inline`/`flatten`), `gcc.dg/*inline*`, `c-c++-common/torture` (with `inline`/`always_inline`/`flatten`); multi-file and LTO tests left out.  A file is `DIR-NAME.c` for `DIR/NAME.c` | https://github.com/gcc-mirror/gcc `gcc/testsuite` | `917da9c6e019407c9d469455ad4c50c062470d6c` | GPL-3.0-or-later (`inline/gcc/COPYING3`) |
 | `inline/llvm/` | llvm-test-suite's inliner run tests: `2004-08-12-InlinerAndAllocas`, `2008-07-13-InlineSetjmp`, `extern-inline-redef` (clang's own inlining tests are FileCheck on IR, nothing to run) | https://github.com/llvm/llvm-test-suite `SingleSource` | `2ecf20c22c4c25051026fa450e0b0beb7d922209` | Apache-2.0 WITH LLVM-exception (`inline/llvm/LICENSE.TXT`) |
+| `gcc-dg/`, `gcc-execute/` | the tests of gcc.dg and gcc.c-torture/execute's `ieee/` and `builtins/` that are known to fail: a copy of each, with a first line added that says why (`xfail` or `skip`, `src/bin/vtest/directive.h`); the others run from `work/testsuites/gcc` | https://github.com/gcc-mirror/gcc `gcc/testsuite/gcc.dg`, `gcc/testsuite/gcc.c-torture/execute` | `917da9c6e019407c9d469455ad4c50c062470d6c` | GPL-3.0-or-later (`gcc-torture/COPYING3`) |
+| `cxx/sema2/clang/` | the 8 of clang's C++ tests in which clang 23 and the test are wrong on a line: a copy of each, whose lines end in the reason (`differs why=`); `vtest sema2` runs the others from `work/testsuites/llvm` | https://github.com/llvm/llvm-project `clang/test` | `bb04dac04a0f9e9b99ffc2e28b4806d4f98e7966` | Apache-2.0 WITH LLVM-exception (`inline/llvm/LICENSE.TXT`) |
+| `cxx/parse/clang/` | the 17 of clang's C++ tests in which `src/scripts/cxx-parse.py` judges a line otherwise than clang does: copies, as in `cxx/sema2/clang/` | the same | the same | the same |
 | `rt/` | our runtime: start.S, link.ld, a tiny libc (rt.c, include/) | here | | |
 | `emit/` | emitter tests (run.sh) | here | | |
 | `vcc/` | our regression tests, one per bug found outside the kernel (`--suite vcc`; self-checking: exit 0 or `abort()`, output compared with clang's) | here | | |
-| `vas/` | assembler encodings checked against llvm-mc: `vtest suite vas-obj` | here | | |
+| `vas/` | assembler encodings checked against llvm-mc: `vtest vas-obj` | here | | |
 
-The files are vendored as they are (no local edits), so updating is a copy.
+The files are vendored as they are but for the first lines that say what is known to fail, or is skipped, and why.
 
 ## Why these two
 
@@ -39,7 +42,7 @@ and tcc tests2 covers the same ground).
 
 `src/scripts/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
 the commits pinned in the script; `work/testsuites/MANIFEST` records what is
-there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone, doc/PLAN-tests.md T10); see TEST.plan for the other suite harnesses.
+there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone).
 
 | name | what (C files) | license |
 |---|---|---|
@@ -48,7 +51,7 @@ there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (the
 | `c-testsuite` | small self-checking programs with expected output (220) | per test (`.c.tags`), runner under its own LICENSE |
 | `llvm-test-suite` | `SingleSource/` UnitTests, Regression/C, Benchmarks, with reference outputs (2520) | Apache-2.0 WITH LLVM-exception |
 | `csmith`, `yarpgen` | random-program generators (T10); source only, not built | BSD-2 / Apache-2.0 |
-| `kefir` | 875 end2end host/test runtime pairs (1764 C files); 231 compiler-internal snapshot directories inventoried separately. its Python driver (Clang oracle, four host/test compiler combinations) is deleted, doc/PLAN-tests.md T10 | GPL-3.0-only; runtime headers BSD-3-Clause |
+| `kefir` | 875 end2end host/test runtime pairs (1764 C files); 231 compiler-internal snapshot directories inventoried separately. No runner today | GPL-3.0-only; runtime headers BSD-3-Clause |
 | `libc-test` | musl's libc tests: functional, regression, math edge cases (466) | MIT |
 | `chibicc`, `cproc` | the compilers' own C11 tests (50, 213) | MIT / ISC |
 
@@ -69,8 +72,10 @@ git clone --depth 1 https://repo.or.cz/tinycc.git
 rm -r src/test/tcc-tests2; mkdir src/test/tcc-tests2
 cp tinycc/tests/tests2/* src/test/tcc-tests2/; cp tinycc/COPYING src/test/tcc-tests2/
 ```
-Then update the commits above and the `TCC_SKIP` list in the runner (it
-mirrors the SKIP/FLAGS lines in `tcc-tests2/Makefile`).
+Then update the commits above and put our lines back: a source that is known to
+fail or cannot run here begins with a line of ours, `/*% xfail ... */` or
+`/*% skip ... */` ([directive.h](../bin/vtest/directive.h)), the one change to
+it (`git grep -n '^/\*% ' src/test` lists them; `git diff` shows those lost).
 
 The inline suite, from `src/scripts/fetch-testsuites.sh gcc llvm-test-suite`:
 ```
@@ -84,22 +89,20 @@ grep -l 'dg-additional-sources\|dg-do link\|lto' $D/gcc/*.c | xargs rm -f
 cp $L/SingleSource/Regression/C/2004-08-12-InlinerAndAllocas.c $L/SingleSource/UnitTests/2008-07-13-InlineSetjmp.c \
    $L/SingleSource/UnitTests/Integer/extern-inline-redef.c $D/llvm/
 ```
-The runner keeps from their `dg-options` only what clang also understands
-(`INLINE_FLAGS`: gcc's pass switches such as `-fipa-pta` only steer gcc), and
-lists compiler-specific tests (`INLINE_SKIP`) and known gaps (`INLINE_XFAIL`).
+`vtest inline` keeps from their `dg-options` only what vcc understands.
 
 ## The runtime
 
 `rt/rt.c` is enough libc for these tests: printf family (with %f/%e/%g),
 string and ctype functions, a bump malloc, exit/atexit/abort, setjmp/longjmp
-(in start.S), qsort.  stdout and stderr both go to the UART.  There's no
+(in start.S), qsort.  There's no
 compiler-rt for aarch64-linux here, so clang's build of a test that does
 `long double` arithmetic fails to link and the test is skipped (ref-fail).
 
 ## Beginner diagnostic repair stories
 
 `onboarding/` contains 25 broken examples, 25 justified repairs and 25 intentional
-neighbors. `vtest suite onboarding` checks semantic message contracts, locations,
+neighbors. `vtest onboarding` checks semantic message contracts, locations,
 structured output, and clean compilation of the repairs/neighbors on Linux x86 and
 ARM. Missing diagnostic coverage is explicit; see [the corpus README](onboarding/README.md)
 for the distinction between a strict run and the known-gap CI baseline.

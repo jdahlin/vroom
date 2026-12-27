@@ -4,6 +4,7 @@
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
+#include "frontend/assembly-constraint.h"
 #include "frontend/c/ast-builder.h"
 
 namespace cc
@@ -163,6 +164,54 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
         s->flags |= cc::AstSymbolFlagOverload;
 }
 
+/* the asm label a gives s, declared again at loc: clang takes the one the
+   first declaration has, or one given before a use */
+static void asm_label_check(cc::Context *c, const cc::Sym *s, const Attrs *a,
+                            uint32_t loc)
+{
+    /* (enable_if makes functions that this table keeps as one symbol) */
+    if (!a->asmname || a->enable_if)
+        return;
+    if (s->attrs && c->attr[s->attrs].asmname) {
+        if (strcmp(c->strs[c->attr[s->attrs].asmname - 1].s,
+                   c->strs[a->asmname - 1].s) == 0)
+            return;
+        cc::report_error(c, loc, "conflicting asm label");
+        cc::report_note(c, s->loc, "previous declaration is here");
+    } else if (s->flags & cc::AstSymbolFlagUsed) {
+        const char *what = "variable";
+        if (s->kind == cc::AstSymbolFunction)
+            what = "function";
+        cc::report_error(
+            c, loc, "cannot apply asm label to %s after its first use", what);
+    }
+}
+
+/* the register in `at` of a register variable of type t declared at loc,
+   which a global one's must be a reserved register and hold ([impl.clang]) */
+static void register_variable_check(cc::Context *c, cc::AstQualifiedType t,
+                                    bool file, uint32_t loc, Attrs *at)
+{
+    if (!file) {
+        at->asmname = cc::asm_register_word(c, at->asmname);
+        return;
+    }
+    const char *name = c->strs[at->asmname - 1].s;
+    const uint32_t bits =
+        frontend::assembly_global_register_bits(CC_X86_64(c), name);
+    if (!bits)
+        cc::report_error(c, loc,
+                         "register '%s' unsuitable for global register "
+                         "variables on this target",
+                         name);
+    else if (cc::type_size(c, t) * 8 != bits)
+        cc::report_error(
+            c, loc, "size of register '%s' does not match variable size", name);
+    else if (!cc::type_is_integer(c, t) && !cc::type_is_pointer(c, t))
+        cc::report_error(c, loc,
+                         "unsupported type for named register variable");
+}
+
 /* -g: the static local s is function fn's (debug-unit.cpp lists it there); a
    record of its own, as another symbol may share s's */
 static void debug_owner_note(cc::Context *c, uint32_t s, uint32_t fn)
@@ -185,10 +234,11 @@ CC_PRIVATE uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name)
 }
 
 /* the file-scope sym named s (the emitter: alias targets), or 0 */
-uint32_t symbol_global_find(cc::Context *c, const char *s)
+uint32_t symbol_global_find(cc::Unit *unit, const char *s)
 {
+    cc::Context *c = cc::context_of(unit);
     size_t n = strlen(s);
-    uint32_t id = common::intern_find(s, n, common::intern_hash(s, n));
+    uint32_t id = port::intern_find(s, n, port::intern_hash(s, n));
 
     if (id) {
         return cc::symbol_file_scope_find(c, id);
@@ -207,6 +257,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     bool inherit_type = true;
 
     cc::attribute_merge(&at, &ds->at);
+    if (cc::type_is_function(
+            c, t)) { /* the parameters' pass_object_size: overload preference */
+        at.enable_if = static_cast<uint8_t>(
+            std::min<uint32_t>(255, at.enable_if + c->param_prefer));
+        c->param_prefer = 0;
+    }
     if (!at.visibility && c->nvis && file)
         at.visibility =
             c->visstk[c->nvis - 1]; /* #pragma GCC visibility push */
@@ -363,9 +419,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                 break;
         if (q) {
             prev = q;
-        } else if (at.overloadable &&
-                   (c->syms[head].flags & cc::AstSymbolFlagOverload)) {
+        } else if (at.overloadable) {
             cc::Sym *y = nullptr;
+
+            /* clang: the first declaration may be unmarked (libc's open before glibc's fortified overloads); it
+               keeps its name and heads the set */
+            c->syms[head].flags |= cc::AstSymbolFlagOverload;
 
             s = cc::symbol_new(c, kind, d->name, t, d->loc);
             y = &c->syms[s];
@@ -467,6 +526,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             if (kind == cc::AstSymbolFunction && file &&
                 (!ds->inline_ || ds->sc == cc::AstStorageExtern))
                 y->flags |= cc::AstSymbolFlagExternalDeclaration;
+            cc::asm_label_check(c, y, &at, d->loc);
             cc::attribute_apply_symbol(c, y, &at);
             if (inner) {
                 /* block-scope extern: a local type, linked to the same entity */
@@ -525,7 +585,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         c->toplevel[c->ntoplevel++] = s;
     if (kind == cc::AstSymbolFunction && at.overloadable)
         cc::mangle_overload_name_set(c, s);
-    if (c->npweak) [[unlikely]]
+    if (!c->pweak.empty()) [[unlikely]]
         cc::pragma_weak_declared(c, s);
     return s;
 }
@@ -539,7 +599,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
     cc::scope_open(c);
     c->in_proto++;
     while (!cc::token_is(c, lex::LexTokenLeftBrace)) {
-        cc::DeclarationSpecifiers ds;
+        cc::DeclarationSpecifiers ds{};
 
         if (!cc::declaration_specifiers_parse(c, &ds, true)) {
             if (!cc::token_is(c, lex::LexTokenIdentifier) ||
@@ -549,7 +609,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
             cc::declaration_specifiers_unknown_type_report(c, &ds, true);
         }
         for (;;) {
-            cc::Declarator d;
+            cc::Declarator d{};
             uint32_t first = 0, nops = 0, i = 0;
             cc::AstQualifiedType t = 0;
 
@@ -642,7 +702,7 @@ static void wide_return_note(cc::Context *c, uint32_t s,
 
 CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 {
-    cc::DeclarationSpecifiers ds;
+    cc::DeclarationSpecifiers ds{};
     uint32_t dbeg = cc::tok(c)->loc;
     bool attr_decl = cc::token_is(c, lex::LexTokenLeftSquare) &&
                      cc::token_peek(c, 1)->kind == lex::LexTokenLeftSquare;
@@ -700,7 +760,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         return;
     }
     for (;;) {
-        cc::Declarator d;
+        cc::Declarator d{};
         uint32_t first = 0, nops = 0, s = 0;
         cc::AstQualifiedType t = 0;
 
@@ -730,6 +790,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             !cc::asm_register_name_is_known(c, c->strs[d.at.asmname - 1].s))
             cc::report_error(c, label_loc, "unknown register name '%s' in asm",
                              c->strs[d.at.asmname - 1].s);
+        else if (ds.sc == cc::AstStorageRegister && d.at.asmname)
+            cc::register_variable_check(c, t, file, d.loc, &d.at);
         if ((file && (ds.sc == cc::AstStorageAuto ||
                       (ds.sc == cc::AstStorageRegister && !d.at.asmname))) &&
             d.name) [[unlikely]] {
@@ -801,7 +863,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 
                 AST_NODE(n)->aux =
                     1; /* inferred type: its bounds are evaluated by the initializer */
-                cc::id_list_append(c, out, n);
+                cc::id_list_append(out, n);
             }
             if (cc::declaration_comma_typo(c))
                 return;
@@ -829,6 +891,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                              cc::tyname(c, t));
             ds.invalid = true;
         }
+        int errors = c->errors;
         s = cc::declaration_bind(c, &ds, &d, t, file);
         if (c->o->debug && !file && c->fn && ds.sc == cc::AstStorageStatic &&
             c->syms[s].kind == cc::AstSymbolVariable) [[unlikely]]
@@ -874,6 +937,17 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             d.at.fnabi || ds.at.fnabi)
             t = c->syms[s]
                     .ty; /* declare made it a vector / applied mode or ms_abi/sysv_abi: initialize that */
+        if (cc::type_is_function(c, t) && ds.sc != cc::AstStorageStatic &&
+            cc::is_microsoft_alloca(c, d.name)) [[unlikely]] {
+            /* (another type than an earlier declaration's is reported) */
+            if (c->errors == errors && !cc::has_type_of_alloca(c, t))
+                cc::report_error(c, d.loc, "conflicting types for '%.*s'",
+                                 CC_IDENTIFIER(d.name));
+            else if (cc::token_is(c, lex::LexTokenLeftBrace))
+                cc::report_error(c, d.loc,
+                                 "definition of builtin function '%.*s'",
+                                 CC_IDENTIFIER(d.name));
+        }
         if (cc::type_is_function(c, t) &&
             cc::token_is(c, lex::LexTokenLeftBrace)) {
             if (!file)
@@ -950,7 +1024,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     v = 0;
                 } else {
                     /* clang: at the name, the initializer underlined */
-                    pp::DiagSpan r = cc::node_range(c, cc::assignment_parse(c));
+                    diag::Span r = cc::node_range(c, cc::assignment_parse(c));
 
                     cc::report(c, "error", d.loc, &r, 1, nullptr, 0,
                                "variable-sized object may not be initialized");
@@ -1041,7 +1115,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     c->sie = false;
                 }
                 if (!ok) {
-                    pp::DiagSpan r = cc::node_range(c, bad);
+                    diag::Span r = cc::node_range(c, bad);
 
                     cc::report(
                         c, "error", cc::expression_location(c, bad), &r, 1,
@@ -1063,7 +1137,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     c, cc::AstNodeDeclaration, cc::type_basic(cc::AstTypeVoid),
                     d.loc, s, v);
 
-                cc::id_list_append(c, out, n);
+                cc::id_list_append(out, n);
             }
         } else {
             cc::Sym *y = &c->syms[s];
@@ -1108,7 +1182,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                         c, cc::AstNodeDeclaration,
                         cc::type_basic(cc::AstTypeVoid), d.loc, s, 0);
 
-                    cc::id_list_append(c, out, n);
+                    cc::id_list_append(out, n);
                     if (cc::uninitialized_is_tracked(c, y->ty)) {
                         c->uv_any |= 1;
                         y->flags |= cc::AstSymbolFlagUninitializedPending;
@@ -1123,11 +1197,10 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                  cc::type_is_array(c, vm) || cc::type_is_pointer(c, vm);
                  vm = AST_TYPE(c, vm)->base)
                 if (AST_TYPE(c, vm)->flags & cc::AstTypeFlagVla) {
-                    cc::id_list_append(
-                        c, out,
-                        cc::node_new_operands(c, cc::AstNodeDeclaration,
-                                              cc::type_basic(cc::AstTypeVoid),
-                                              d.loc, s, 0));
+                    cc::id_list_append(out, cc::node_new_operands(
+                                                c, cc::AstNodeDeclaration,
+                                                cc::type_basic(cc::AstTypeVoid),
+                                                d.loc, s, 0));
                     break;
                 }
         }

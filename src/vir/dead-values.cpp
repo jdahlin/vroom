@@ -6,6 +6,16 @@
 namespace vir
 {
 
+bool division_is_pure(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.op != vir::Op::Sdiv && in.op != vir::Op::Udiv &&
+        in.op != vir::Op::Srem && in.op != vir::Op::Urem)
+        return false;
+    const vir::Insn &by = f->insns[in.b];
+    return by.op == vir::Op::Iconst &&
+           (by.b || (by.type == vir::Type::I64 && by.c));
+}
+
 /* v may go when nothing uses it: a pure instruction (a non-volatile load too), not a parameter
    and, in a function that reads the floating-point environment, not one that may raise
    (SPEC 10.2) */
@@ -20,6 +30,8 @@ bool value_removable(const vir::Function *f, uint32_t v)
         return false;
     if (op == vir::Op::Load)
         return !(f->insns[v].flags & vir::VirInsnFlagVol);
+    if (vir::division_is_pure(f, f->insns[v]))
+        return true;
     return (effects &
             static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
            vir::VirEffectP;
@@ -51,9 +63,15 @@ uint32_t dead_values_remove(vir::Function *f)
             if (!--uses[*o] && *o >= f->constant_count &&
                 value_removable(f, *o))
                 stack[count++] = *o;
+        /* (nothing counts v's uses any more: where a variable in its low half is now) */
+        if (f->insns[v].op == vir::Op::Trunc)
+            uses[v] = f->insns[v].a;
         f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         removed++;
     }
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        if (d.value && f->insns[d.value].op == vir::Op::Nop)
+            d.value = uses[d.value]; /* (0: none) */
     if (removed && !vir::canon(f))
         return 0;
     return removed;

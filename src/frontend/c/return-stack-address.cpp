@@ -137,7 +137,7 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
             continue;
         case cc::AstNodeCompoundLiteral: {
             const cc::Sym *y = &c->syms[x->b];
-            pp::DiagSpan r = cc::node_range(c, e);
+            diag::Span r = cc::node_range(c, e);
             size_t len = 0;
             const char *t = nullptr;
             std::array<char, 256> buf;
@@ -158,7 +158,7 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
         }
         case cc::AstNodeVariable: {
             const cc::Sym *y = &c->syms[x->a];
-            pp::DiagSpan r = cc::node_range(c, e);
+            diag::Span r = cc::node_range(c, e);
 
             if (!addr || y->kind != cc::AstSymbolVariable || y->depth == 0 ||
                 y->sc == cc::AstStorageStatic ||

@@ -14,16 +14,11 @@
 #include <string.h>
 #include "port/strings.h"
 #include "port/sync.h"
+#include "common/hash-table.h"
 #include "common/span.h"
 
-struct SysReg {
-    const char *name;
-    uint16_t enc;
-    uint8_t rw;
-};
-static const auto sysregs = std::to_array<const SysReg>({
-#include "../a64sysreg.inc"
-});
+#include "../a64sysreg.h"
+#include "enc-internal.h"
 
 static int lc_cmp(const char *a, size_t n, const char *b)
 {
@@ -62,40 +57,27 @@ static int cinum(const char *s, size_t n, int max)
     return -1;
 }
 
-/* case-insensitive FNV-1a, for the lookup tables built once below */
-static uint32_t lc_hash(const char *s, size_t n)
-{
-    uint32_t h = 2166136261u;
-    for (auto entry : common::vspan(s, n))
-        h = (h ^ (static_cast<uint8_t>(entry) | 32)) * 16777619u;
-    return h ^ h >> 15;
-}
+static common::FixedHashIndex<4096> sysreg_index; /* sysregs by name */
+static port::Once sysreg_index_once = PORT_ONCE_INIT;
 
-constexpr auto SRH = 4096;
-static std::array<uint16_t, SRH> srh; /* sysregs index + 1, 0 = empty */
-static port::Once srh_once = PORT_ONCE_INIT;
-
-static void srh_build()
+static void sysreg_index_build()
 {
-    for (size_t i = 0; i < std::size(sysregs); i++) {
-        uint32_t j =
-            lc_hash(sysregs[i].name, strlen(sysregs[i].name)) & (SRH - 1);
-        while (srh[j])
-            j = (j + 1) & (SRH - 1);
-        srh[j] = static_cast<uint16_t>(i + 1);
-    }
+    for (uint32_t i = 0; i < std::size(as::sysregs); i++)
+        sysreg_index.insert(
+            common::hash_spelling_caseless(as::sysregs[i].name,
+                                           strlen(as::sysregs[i].name)),
+            i);
 }
 
 int a64_sysreg(const char *name, size_t len, int write)
 {
     (void)write;
-    port::once(&srh_once, srh_build);
-    for (uint32_t j = lc_hash(name, len) & (SRH - 1); srh[j];
-         j = (j + 1) & (SRH - 1)) {
-        const SysReg *r = &sysregs[srh[j] - 1];
-        if (!lc_cmp(name, len, r->name))
-            return r->enc;
-    }
+    port::once(&sysreg_index_once, sysreg_index_build);
+    uint32_t at = sysreg_index.find(
+        common::hash_spelling_caseless(name, len),
+        [&](uint32_t i) { return !lc_cmp(name, len, as::sysregs[i].name); });
+    if (at != common::no_index)
+        return as::sysregs[at].enc;
     /* generic S<op0>_<op1>_C<n>_C<m>_<op2> */
     if (len >= 11 && (name[0] == 's' || name[0] == 'S')) {
         std::array<int, 5> f;
@@ -194,14 +176,14 @@ int a64_logimm(uint64_t imm, int is64)
 
 /* ---------------------------------------------------------------- helpers */
 
-struct Ctx {
-    const A64Op *op;
-    int n;
-    uint32_t *out;
-    A64Fix *fix;
-    const char **err;
-    const char *mn;
-};
+/* (enc-internal.h's, shared with sve.cpp) */
+using as::Ctx;
+using as::fp_imm8;
+using as::gpr_nosp;
+using as::iscimm;
+using as::isgpr;
+using as::isreg;
+using as::isx;
 
 #define FAIL(msg)                                                              \
     do {                                                                       \
@@ -210,18 +192,6 @@ struct Ctx {
     } while (0)
 #define BADOPS FAIL("invalid operand for instruction")
 
-static int isreg(const A64Op *o)
-{
-    return o->kind == A64oReg;
-}
-static int isgpr(const A64Op *o)
-{
-    return o->kind == A64oReg && (o->cls == A64X || o->cls == A64W);
-}
-static int isx(const A64Op *o)
-{
-    return o->kind == A64oReg && o->cls == A64X;
-}
 static int isw(const A64Op *o)
 {
     return o->kind == A64oReg && o->cls == A64W;
@@ -238,10 +208,7 @@ static int isimm(const A64Op *o)
 {
     return o->kind == A64oImm;
 }
-static int iscimm(const A64Op *o)
-{
-    return o->kind == A64oImm && !o->hassym && !o->mod;
-}
+
 static unsigned R(const A64Op *o)
 {
     return o->reg;
@@ -252,12 +219,6 @@ static int setfix(Ctx *c, uint32_t type, const A64Op *o)
     c->fix->type = type;
     c->fix->v = o->v;
     return 0;
-}
-
-/* register-number checks: no SP where ZR is meant and vice versa */
-static int gpr_nosp(const A64Op *o)
-{
-    return isgpr(o) && !o->sp;
 }
 
 static unsigned arr_q(unsigned arr)
@@ -823,32 +784,25 @@ static const auto mns = std::to_array<const Mn>({
     {.name = "zip2", .k = KVperm, .base = 0x0e007800, .x = 0},
 });
 
-/* case-insensitive hash table over mns (built once) */
-constexpr auto MNH = 1024;
-static std::array<uint16_t, MNH> mnh; /* index + 1, 0 = empty */
-static port::Once mnh_once = PORT_ONCE_INIT;
+static common::FixedHashIndex<1024> mnemonic_index; /* mns by name */
+static port::Once mnemonic_index_once = PORT_ONCE_INIT;
 
-#define mn_hash lc_hash
-
-static void mnh_build()
+static void mnemonic_index_build()
 {
-    for (size_t i = 0; i < std::size(mns); i++) {
-        uint32_t j = mn_hash(mns[i].name, strlen(mns[i].name)) & (MNH - 1);
-        while (mnh[j])
-            j = (j + 1) & (MNH - 1);
-        mnh[j] = static_cast<uint16_t>(i + 1);
-    }
+    for (uint32_t i = 0; i < std::size(mns); i++)
+        mnemonic_index.insert(
+            common::hash_spelling_caseless(mns[i].name, strlen(mns[i].name)),
+            i);
 }
 
 static const Mn *lookup(const char *s, size_t n)
 {
-    port::once(&mnh_once, mnh_build);
-    for (uint32_t j = mn_hash(s, n) & (MNH - 1); mnh[j];
-         j = (j + 1) & (MNH - 1)) {
-        const Mn *m = &mns[mnh[j] - 1];
-        if (!lc_cmp(s, n, m->name))
-            return m;
-    }
+    port::once(&mnemonic_index_once, mnemonic_index_build);
+    uint32_t at = mnemonic_index.find(
+        common::hash_spelling_caseless(s, n),
+        [&](uint32_t i) { return !lc_cmp(s, n, mns[i].name); });
+    if (at != common::no_index)
+        return &mns[at];
     return nullptr;
 }
 
@@ -3005,8 +2959,10 @@ static int ftype(const A64Op *o)
     return -1;
 }
 
+namespace as
+{
 /* fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh */
-static int fp_imm8(double v, unsigned *imm8)
+VPRIV int fp_imm8(double v, unsigned *imm8)
 {
     unsigned sgn = v < 0;
     if (sgn)
@@ -3025,6 +2981,7 @@ static int fp_imm8(double v, unsigned *imm8)
             }
     return -1;
 }
+} // namespace as
 
 static int k_fp(Ctx *c, const Mn *m)
 {
@@ -5015,8 +4972,6 @@ static int k_simd(Ctx *c, const Vf *v)
 
 /* ---------------------------------------------------------------- dispatch */
 
-#include "sve.inc"
-
 int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             A64Fix *fix, const char **err)
 {
@@ -5043,8 +4998,8 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         if (k_lsui(&c, mn, n, &r))
             return r;
     }
-    if (sve_insn(mn, n, op, nop)) {
-        int r = k_sve(&c, mn, n);
+    if (as::sve_insn(mn, n, op, nop)) {
+        int r = as::k_sve(&c, mn, n);
         if (r != 1)
             return r;
     }

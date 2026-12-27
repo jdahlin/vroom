@@ -1,0 +1,13 @@
+_Z3oneIiEDav weak comdat
+_Z4callIdET_PFS0_vE weak comdat
+_Z4callIiET_PFS0_vE weak comdat
+_Z4callIlET_PFS0_vE weak comdat
+_Z5depthIP4NodeEDaT_i weak comdat
+_Z7countedIiE weak comdat
+_Z7severalIiEDav weak comdat
+_Z7size_ofITk3bigiEiT_ weak comdat
+_Z7size_ofIcEiT_ weak comdat
+_ZN1n6Friend6secretEv weak comdat
+_ZN1n9qualifiedEv global
+_ZN5OuterIlE6memberEv weak comdat
+main global

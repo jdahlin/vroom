@@ -1,0 +1,4 @@
+clang: accept
+vcc: reject
+verdict: we-reject
+error: vcc does not analyse an asm that may unwind yet [ext:gnu_asm_statements]

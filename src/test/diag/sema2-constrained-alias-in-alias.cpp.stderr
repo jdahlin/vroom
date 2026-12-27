@@ -1,0 +1,8 @@
+sema2-constrained-alias-in-alias.cpp:6:25: error: 'O' invalid with these template arguments [temp.alias]
+    6 | template<class T> using O = S<T>;
+      |                         ^
+    7 | O<int> right;
+    8 | O<long> wrong;
+      | - in instantiation of template type alias 'O' requested here
+sema2-constrained-alias-in-alias.cpp:8:1: note: in instantiation of template type alias 'O' requested here
+1 error generated.

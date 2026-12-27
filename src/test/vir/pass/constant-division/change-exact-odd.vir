@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,constant-division
+-; CHANGES: yes
+-; EQUIV: @f 0 ; @f 3 ; @f -3 ; @f 9223372036854775806
+-; ... to 3-byte elements: no shift
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
+-func @f %s {
++sig %s0 = (int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v2:i64 = sdiv v0, 3 exact
+-  ret v2
++  v1:i64 = mul v0, -6148914691236517205
++  ret v1
+}
++; pass constant-division @f: changed, 1 instructions

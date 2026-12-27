@@ -1,6 +1,6 @@
 /* A chain of 3000 inline functions, each used only by the one before it,
    defined in the opposite order of use: the emission worklist defines them
-   without rescanning its list from the start for each (doc/PLAN-cxx-emit.md U4). */
+   without rescanning its list from the start for each. */
 inline int f2999(int x) { return x; }
 inline int f2998(int x) { return f2999(x + 1); }
 inline int f2997(int x) { return f2998(x + 1); }

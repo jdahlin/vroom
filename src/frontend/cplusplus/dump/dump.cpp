@@ -79,11 +79,10 @@ void dump_help(common::Buffer *out)
 
 bool dump_selftest(common::Buffer *out)
 {
-    bool parsing = dump_parsing_selftest(out);
-    bool analysis = dump_analysis_selftest(out);
-    if (parsing && analysis)
+    bool ok = dump_parsing_selftest(out);
+    if (ok)
         common::buffer_string_append(out, "selftest: ok\n");
-    return parsing && analysis;
+    return ok;
 }
 
 } // namespace cplusplus

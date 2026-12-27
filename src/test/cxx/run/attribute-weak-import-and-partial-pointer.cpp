@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 /* [ext:gnu_attributes] weak_import leaves a definition strong;
    [temp.class.spec.match]/2: a variable partial specialization of pointer
    type, defined by a qualified name, is the one used */

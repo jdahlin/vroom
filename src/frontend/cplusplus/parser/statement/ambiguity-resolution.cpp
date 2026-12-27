@@ -83,12 +83,27 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
-        switch (classify_name(ahead, &length, false)) {
+        NameClass named = classify_name(ahead, &length, false);
+        /* [stmt.ambig]: X::~X() and X::X(a), no declaration in a block
+           ([dcl.meaning]/1) */
+        if (named == NameClass::Constructor ||
+            at(PreprocessingOpOrPunc::Tilde, ahead + length) ||
+            (length > 1 &&
+             at(PreprocessingOpOrPunc::Tilde, ahead + length - 1)))
+            return Reading::Expression;
+        switch (named) {
         case NameClass::Type:
             return Reading::Either;
         /* a concept-name: C<T> is an expression, C auto x a declaration */
-        case NameClass::Concept:
-            return Reading::Either;
+        case NameClass::Concept: {
+            unsigned end = ahead + length;
+            if (at(PreprocessingOpOrPunc::Less, end))
+                end = angle_group_end(end);
+            if (end && (at(StandardKeyword::Auto, end) ||
+                        at(StandardKeyword::Decltype, end)))
+                return Reading::Declaration;
+            return Reading::Expression;
+        }
         /* [temp.res]/2: a dependent name without typename is assumed not
            to name a type */
         case NameClass::Dependent:
@@ -96,7 +111,8 @@ Parser::Reading Parser::reading_at(unsigned ahead)
         case NameClass::None:
             return Reading::Expression;
         case NameClass::Unknown:
-            if (call_of_undeclared_name(ahead))
+            if (call_of_undeclared_name(ahead) ||
+                call_of_undeclared_template_id(ahead))
                 return Reading::Expression;
             /* a name declared nowhere names no type ([stmt.ambig]/1 needs
                a type-name to begin a declaration): as clang [impl.clang],
@@ -104,8 +120,12 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                when a declarator's name follows it (Z z; Z *z;), else an
                expression, which analysis diagnoses or binds by
                argument-dependent lookup ([basic.lookup.argdep]) */
+            /* (with -fms-compatibility a dependent base may have the type,
+               which the analysis says) */
             if (length == 1 && at_identifier(ahead) &&
-                undeclared_for_certain(tokens.identifier(position + ahead))) {
+                (undeclared_for_certain(tokens.identifier(position + ahead)) ||
+                 names_dependent_base_member(
+                     tokens.identifier(position + ahead)))) {
                 if (at_identifier(ahead + 1) ||
                     ((at(PreprocessingOpOrPunc::Star, ahead + 1) ||
                       at(PreprocessingOpOrPunc::Ampersand, ahead + 1) ||
@@ -115,12 +135,65 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                     return Reading::Declaration;
                 return Reading::Expression;
             }
+            /* (N::f(); of an undeclared N, in a template too) */
+            if (length == 1 && at_identifier(ahead) &&
+                at(PreprocessingOpOrPunc::ColonColon, ahead + 1) &&
+                at_identifier(ahead + 2) &&
+                at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 3) &&
+                undeclared_for_certain(tokens.identifier(position + ahead),
+                                       true))
+                return Reading::Expression;
             return Reading::Unknown;
         case NameClass::Constructor:
             return Reading::Unknown;
         }
     }
     return Reading::Expression;
+}
+
+/* whether the statement at `ahead` is a name, or a qualified template-id with
+   the keyword template, and no more */
+bool Parser::name_alone(unsigned ahead)
+{
+    if (at_identifier(ahead) && at(PreprocessingOpOrPunc::Semicolon, ahead + 1))
+        return true;
+    unsigned end = ahead;
+    while (at_identifier(end) && at(PreprocessingOpOrPunc::ColonColon, end + 1))
+        end += 2;
+    if (end == ahead || !at(StandardKeyword::Template, end) ||
+        !at_identifier(end + 1))
+        return false;
+    end += 2;
+    if (at(PreprocessingOpOrPunc::Less, end))
+        end = angle_group_end(end);
+    return end && at(PreprocessingOpOrPunc::Semicolon, end);
+}
+
+/*
+ * [temp.names]/2 (C++20): an unqualified name followed by a < that lookup
+ * finds nothing for names a template, of a function, which only
+ * argument-dependent lookup finds ([basic.lookup.argdep]): name<...>( ...
+ * is a call of it.  Not where the name may have a declaration the parser
+ * does not know, which could make it a type.
+ */
+bool Parser::call_of_undeclared_template_id(unsigned ahead)
+{
+    if (!tokens.files.behavior.has(LanguageFeature::FunctionNamesBeforeLess) ||
+        !at_identifier(ahead) || !at(PreprocessingOpOrPunc::Less, ahead + 1))
+        return false;
+    unsigned end = angle_group_end(ahead + 1);
+    if (!end || !at(PreprocessingOpOrPunc::LeftParenthesis, end))
+        return false;
+    uint32_t name = tokens.identifier(position + ahead);
+    ScopeIndex found = 0;
+    bool dependent = false;
+    if (names.lookup_unqualified(name, found, dependent) !=
+        NameKind::NotDeclared)
+        return false;
+    for (uint32_t declared : friend_names)
+        if (declared == name)
+            return true;
+    return undeclared_before_less(name);
 }
 
 /*
@@ -157,8 +230,8 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
         bool befriended = false;
         for (uint32_t declared : friend_names)
             befriended = befriended || declared == name;
-        if (!befriended)
-            return false;
+        /* (a function's name, whatever its arguments) */
+        return befriended;
     }
     for (unsigned i = ahead + 2;; i += 2) {
         unsigned length = 0;

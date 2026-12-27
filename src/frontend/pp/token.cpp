@@ -24,7 +24,7 @@ static inline void token_eof_make(pp::Ptok *t)
     t->kind = lex::LexTokenEof;
 }
 
-static size_t splice_length(const char *s, size_t i, size_t n)
+VPRIV size_t splice_length(const char *s, size_t i, size_t n)
 {
     size_t j;
 
@@ -54,6 +54,12 @@ const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
             i += l;
             continue;
         }
+        if ((t->flags & lex::LexTokenFlagRawString) && t->s[i] == '"') {
+            /* [lex.phases]/1.2: a raw string's splices are part of it */
+            memcpy(buf + n, t->s + i, t->len - i);
+            n += t->len - i;
+            break;
+        }
         buf[n++] = t->s[i++];
     }
     *len = n;
@@ -75,7 +81,7 @@ VPRIV char *token_spell_to(char *dst, const pp::Ptok *t)
 VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
-    auto *r = static_cast<pp::Ptok *>(common::arena_alloc(
+    auto *r = static_cast<pp::Ptok *>(common::region_alloc(
         &p->temporary_region, (k ? k : 1) * sizeof(pp::Ptok)));
 
     memcpy(r, p->scratch_tokens + base, k * sizeof(pp::Ptok));
@@ -139,7 +145,7 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
     if (p->top_events_full)
         return;
     if (!p->top_events)
-        p->top_events = static_cast<pp::Topev *>(common::arena_alloc(
+        p->top_events = static_cast<pp::Topev *>(common::region_alloc(
             &p->permanent_region, 1024 * sizeof(pp::Topev)));
     if (p->top_event_count == 1024) {
         p->top_events_full = 1;
@@ -217,6 +223,8 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
             if (p->file_context_count == 1) {
+                if (!p->unused_macros.empty()) [[unlikely]]
+                    pp::unused_macros_report(p);
                 pp::token_eof_make(t);
                 return;
             }
@@ -225,8 +233,9 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
                     p->recording.levels[p->recording.level_count - 1].depth)
                 [[unlikely]]
                 pp::header_cache_region_end(p);
-            if (p->diagnostic_transition_count) [[unlikely]]
-                pp::diag_pragma_file_end(p, c->file_index);
+            if (p->diagnostics.pragma_transition_count) [[unlikely]]
+                diag::pragma_file_end(&p->diagnostics,
+                                      p->files[c->file_index].included_from);
             p->file_context_count--;
             p->context_depth--;
             if (p->output_text_mode) [[unlikely]]
@@ -309,6 +318,11 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
             t->flags |= pp::PpTokenFlagNoExpand;
             return;
         }
+        /* [lex.ext]: a literal's suffix is part of it, no macro's name */
+        if (pp::literal_suffix_touches(p, t)) [[unlikely]] {
+            t->flags |= pp::PpTokenFlagNoExpand;
+            return;
+        }
         m = e.macro();
         if (m->kind == pp::PpMacroFunctionLike && !pp::next_is_left_paren(p))
             return;
@@ -327,35 +341,6 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
         e = pp::macro_read_token(p, t, 0);
         if (!e) [[likely]]
             return;
-    }
-}
-
-/*
- * assembler-with-cpp: '$' is no identifier character (clang), so in "$APIC_ID"
- * the macro APIC_ID expands: t becomes the '$' and the name is read next.
- * (vcc's lexer is shared with C, where '$' is one: the split is made here.)
- */
-VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t)
-{
-    uint32_t id;
-
-    if (t->len < 2 || t->s[0] != '$' || (t->flags & lex::LexTokenFlagSpliced) ||
-        t->s[1] == '$' || (t->s[1] >= '0' && t->s[1] <= '9'))
-        return;
-    id = common::intern_find(t->s + 1, t->len - 1,
-                             common::intern_hash(t->s + 1, t->len - 1));
-    if (!id || !pp::macro_table_get(p, id))
-        return;
-    {
-        auto *n = static_cast<pp::Ptok *>(
-            common::arena_alloc(&p->temporary_region, sizeof(pp::Ptok)));
-
-        *n = *t;
-        n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;
-        n->flags &= static_cast<uint8_t>(
-            ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore));
-        pp::context_tokens_push(p, n, 1, 0, 0, 0);
-        t->len = 1, t->id = 0, t->kind = lex::LexTokenUnknown;
     }
 }
 

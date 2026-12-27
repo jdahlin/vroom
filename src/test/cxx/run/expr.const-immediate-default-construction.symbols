@@ -1,0 +1,6 @@
+_ZN10HoldsNamedC2Ev weak comdat
+_ZN4RunsC2Ev weak comdat
+_ZN5HoldsC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+global global
+main global

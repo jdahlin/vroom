@@ -1,0 +1,6 @@
+_Z3runi weak comdat
+_Z4bumpPi weak comdat
+_Z4swapRiS_ weak comdat
+_Z5twiceRKi weak comdat
+_Z6largerRiS_ weak comdat
+main global

@@ -1,10 +1,17 @@
-cxx_declares_no_member.cpp:7:1: error: a destructor shall have no parameters ([class.dtor])
+cxx_declares_no_member.cpp:7:21: error: no function template matches function template specialization '~A' [temp.expl.spec]
     7 | template <> A<int>::~A(int);
-      | ^
+      |                     ^
 cxx_declares_no_member.cpp:15:8: warning: extra qualification on member 'f' [-Wextra-qualification]
    15 | void ::f(int)
       |        ^
-cxx_declares_no_member.cpp:15:8: error: the member a qualified declarator-id declares again shall not merely have been introduced by a using-declaration ([dcl.meaning])
+cxx_declares_no_member.cpp:15:8: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+   12 | void f(int);
+      |      - target of using declaration
+   13 | } // namespace N
+   14 | using N::f;
+      |          - using declaration
    15 | void ::f(int)
       |        ^
+cxx_declares_no_member.cpp:12:6: note: target of using declaration
+cxx_declares_no_member.cpp:14:10: note: using declaration
 1 warning and 2 errors generated.

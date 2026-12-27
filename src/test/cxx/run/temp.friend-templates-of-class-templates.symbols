@@ -1,0 +1,13 @@
+_Z3setIcEvR3BoxIiET_ weak comdat
+_Z3sumIiEiRK3BoxIsERKS0_IT_E weak comdat
+_Z3sumIsEiRK3BoxIiERKS0_IT_E weak comdat
+_Z4peekIiET_RK3BoxIS0_E weak comdat
+_Z4peekIsET_RK3BoxIS0_E weak comdat
+_Z5laterIiEiRK5PlainT_ weak comdat
+_Z5plainIlEiRK5PlainT_ weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIsEC2Es weak comdat
+_ZN4LateIiiE1fERK5Plain weak comdat
+_ZN5PlainC2Ei weak comdat
+_ZNK3BoxIiE3getIsEEiRKS_IT_E weak comdat
+main global

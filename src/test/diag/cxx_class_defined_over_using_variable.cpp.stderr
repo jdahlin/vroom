@@ -1,0 +1,4 @@
+cxx_class_defined_over_using_variable.cpp:11:8: error: redefinition of a class [basic.def.odr]
+   11 | struct A {};
+      |        ^
+1 error generated.

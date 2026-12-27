@@ -1,0 +1,19 @@
+cxx-if-integer-suffix.cpp:3:5: warning: 'size_t' suffix for literals is a C++23 extension [-Wc++23-extensions]
+    3 | #if 1z && 1uz && 1ZU && 1__wb && 0o17 == 15
+      |     ^
+cxx-if-integer-suffix.cpp:3:11: warning: 'size_t' suffix for literals is a C++23 extension [-Wc++23-extensions]
+    3 | #if 1z && 1uz && 1ZU && 1__wb && 0o17 == 15
+      |           ^
+cxx-if-integer-suffix.cpp:3:18: warning: 'size_t' suffix for literals is a C++23 extension [-Wc++23-extensions]
+    3 | #if 1z && 1uz && 1ZU && 1__wb && 0o17 == 15
+      |                  ^
+cxx-if-integer-suffix.cpp:6:5: error: invalid integer constant '1wb' in preprocessor expression
+    6 | #if 1wb
+      |     ^
+cxx-if-integer-suffix.cpp:8:5: error: invalid integer constant '1lz' in preprocessor expression
+    8 | #if 1lz
+      |     ^
+cxx-if-integer-suffix.cpp:10:5: error: invalid integer constant '1zz' in preprocessor expression
+   10 | #if 1zz
+      |     ^
+3 warnings and 3 errors generated.

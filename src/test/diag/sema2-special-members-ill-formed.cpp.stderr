@@ -1,0 +1,118 @@
+sema2-special-members-ill-formed.cpp:8:20: error: constructor for 'R' must explicitly initialize the reference member 'r' [class.base.init]
+    8 | struct R { int &r; R() {} };
+      |                 -  ^
+      |                 |
+      |                 declared here
+sema2-special-members-ill-formed.cpp:8:17: note: declared here
+sema2-special-members-ill-formed.cpp:9:25: error: constructor for 'C' must explicitly initialize the const member 'x' [class.base.init]
+    9 | struct C { const int x; C() {} };
+      |                      -  ^
+      |                      |
+      |                      declared here
+sema2-special-members-ill-formed.cpp:9:22: note: declared here
+sema2-special-members-ill-formed.cpp:10:29: error: constructor for 'C2' must explicitly initialize the const member 'a' [class.base.init]
+   10 | struct C2 { const int a[2]; C2() {} };
+      |                       -     ^
+      |                       |
+      |                       declared here
+sema2-special-members-ill-formed.cpp:10:23: note: declared here
+sema2-special-members-ill-formed.cpp:14:21: error: field of type 'Priv' has private default constructor [class.access]
+   11 | struct Priv { private: Priv(); };
+      |                        - declared private here
+  ...
+   14 | struct U1 { Priv p; U1() {} };
+      |                     ^
+sema2-special-members-ill-formed.cpp:11:24: note: declared private here
+sema2-special-members-ill-formed.cpp:15:20: error: base class 'Priv' has private default constructor [class.access]
+   11 | struct Priv { private: Priv(); };
+      |                        - declared private here
+  ...
+   15 | struct U2 : Priv { U2() {} };
+      |                    ^
+sema2-special-members-ill-formed.cpp:11:24: note: declared private here
+sema2-special-members-ill-formed.cpp:16:21: error: field of type 'Prot' has protected default constructor [class.access]
+   12 | struct Prot { protected: Prot(); };
+      |                          - declared protected here
+  ...
+   16 | struct U4 { Prot p; U4() {} };
+      |                     ^
+sema2-special-members-ill-formed.cpp:12:26: note: declared protected here
+sema2-special-members-ill-formed.cpp:18:16: error: call to implicitly-deleted default constructor of 'A2' [class.default.ctor]
+   17 | struct A2 { Prot p; };
+      |                  - default constructor of 'A2' is implicitly deleted because field 'p' has an inaccessible default constructor
+   18 | void a2() { A2 a; }
+      |                ^
+sema2-special-members-ill-formed.cpp:17:18: note: default constructor of 'A2' is implicitly deleted because field 'p' has an inaccessible default constructor
+sema2-special-members-ill-formed.cpp:20:16: error: call to implicitly-deleted default constructor of 'A3' [class.default.ctor]
+   19 | struct A3 : Priv {};
+      |             - default constructor of 'A3' is implicitly deleted because base class 'Priv' has an inaccessible default constructor
+   20 | void a3() { A3 a; }
+      |                ^
+sema2-special-members-ill-formed.cpp:19:13: note: default constructor of 'A3' is implicitly deleted because base class 'Priv' has an inaccessible default constructor
+sema2-special-members-ill-formed.cpp:22:16: error: call to implicitly-deleted default constructor of 'A5' [class.default.ctor]
+   21 | struct A5 : NoDef {};
+      |             - default constructor of 'A5' is implicitly deleted because base class 'NoDef' has no default constructor
+   22 | void a5() { A5 a; }
+      |                ^
+sema2-special-members-ill-formed.cpp:21:13: note: default constructor of 'A5' is implicitly deleted because base class 'NoDef' has no default constructor
+sema2-special-members-ill-formed.cpp:25:16: error: call to implicitly-deleted default constructor of 'A8' [class.default.ctor]
+   24 | struct A8 { Fr f; };
+      |                - default constructor of 'A8' is implicitly deleted because field 'f' has an inaccessible default constructor
+   25 | void a8() { A8 a; }
+      |                ^
+sema2-special-members-ill-formed.cpp:24:16: note: default constructor of 'A8' is implicitly deleted because field 'f' has an inaccessible default constructor
+sema2-special-members-ill-formed.cpp:28:26: error: object of type 'BR' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   26 | struct AR { int &r; };
+      |                  - copy assignment operator of 'AR' is implicitly deleted because field 'r' is of reference type 'int &'
+   27 | struct BR : AR {};
+      |             - copy assignment operator of 'BR' is implicitly deleted because base class 'AR' has a deleted copy assignment operator
+   28 | void f(BR &x, BR &y) { x = y; }
+      |                          ^
+sema2-special-members-ill-formed.cpp:27:13: note: copy assignment operator of 'BR' is implicitly deleted because base class 'AR' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:26:18: note: copy assignment operator of 'AR' is implicitly deleted because field 'r' is of reference type 'int &'
+sema2-special-members-ill-formed.cpp:31:26: error: object of type 'DC' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   30 | struct DC { const CC c; };
+      |                      - copy assignment operator of 'DC' is implicitly deleted because field 'c' has an inaccessible copy assignment operator
+   31 | void g(DC &x, DC &y) { x = y; }
+      |                          ^
+sema2-special-members-ill-formed.cpp:30:22: note: copy assignment operator of 'DC' is implicitly deleted because field 'c' has an inaccessible copy assignment operator
+sema2-special-members-ill-formed.cpp:34:27: error: object of type 'H2' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   32 | struct R2 { int &r; };
+      |                  - copy assignment operator of 'R2' is implicitly deleted because field 'r' is of reference type 'int &'
+   33 | struct H2 { R2 m; };
+      |                - copy assignment operator of 'H2' is implicitly deleted because field 'm' has a deleted copy assignment operator
+   34 | void f2(H2 &a, H2 &b) { a = b; }
+      |                           ^
+sema2-special-members-ill-formed.cpp:33:16: note: copy assignment operator of 'H2' is implicitly deleted because field 'm' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:32:18: note: copy assignment operator of 'R2' is implicitly deleted because field 'r' is of reference type 'int &'
+sema2-special-members-ill-formed.cpp:37:25: error: object of type 'K' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   35 | struct Mv { Mv &operator=(Mv &&); };
+      |                 - copy assignment operator is implicitly deleted because 'Mv' has a user-declared move assignment operator
+   36 | struct K { Mv m; };
+      |               - copy assignment operator of 'K' is implicitly deleted because field 'm' has a deleted copy assignment operator
+   37 | void g2(K &a, K &b) { a = b; }
+      |                         ^
+sema2-special-members-ill-formed.cpp:36:15: note: copy assignment operator of 'K' is implicitly deleted because field 'm' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:35:17: note: copy assignment operator is implicitly deleted because 'Mv' has a user-declared move assignment operator
+sema2-special-members-ill-formed.cpp:40:25: error: object of type 'L' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   38 | struct MC { MC(MC &&); };
+      |             - copy assignment operator is implicitly deleted because 'MC' has a user-declared move constructor
+   39 | struct L : MC {};
+      |            - copy assignment operator of 'L' is implicitly deleted because base class 'MC' has a deleted copy assignment operator
+   40 | void h2(L &a, L &b) { a = b; }
+      |                         ^
+sema2-special-members-ill-formed.cpp:39:12: note: copy assignment operator of 'L' is implicitly deleted because base class 'MC' has a deleted copy assignment operator
+sema2-special-members-ill-formed.cpp:38:13: note: copy assignment operator is implicitly deleted because 'MC' has a user-declared move constructor
+sema2-special-members-ill-formed.cpp:42:25: error: object of type 'U' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   41 | union U { const int c; float f; };
+      |                     - copy assignment operator of 'U' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+   42 | void u2(U &a, U &b) { a = b; }
+      |                         ^
+sema2-special-members-ill-formed.cpp:41:21: note: copy assignment operator of 'U' is implicitly deleted because field 'c' is of const-qualified type 'const int'
+sema2-special-members-ill-formed.cpp:44:29: error: object of type 'Arr' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
+   43 | struct Arr { const int a[2]; };
+      |                        - copy assignment operator of 'Arr' is implicitly deleted because field 'a' is of const-qualified type 'const int[2]'
+   44 | void k2(Arr &a, Arr &b) { a = b; }
+      |                             ^
+sema2-special-members-ill-formed.cpp:43:24: note: copy assignment operator of 'Arr' is implicitly deleted because field 'a' is of const-qualified type 'const int[2]'
+17 errors generated.

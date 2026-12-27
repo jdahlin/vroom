@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: unknown register name '2147483648' in asm

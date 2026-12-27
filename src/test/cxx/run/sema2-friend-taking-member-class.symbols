@@ -1,0 +1,22 @@
+_Z4readRKN4SlotIhE9ReferenceENS0_4KindE weak comdat
+_Z4readRKN4SlotIiE9ReferenceENS0_4KindE weak comdat
+_Z4readRKN4SlotIlE9ReferenceENS0_4KindE weak comdat
+_Z4swapN4SlotIhE9ReferenceES1_ weak comdat
+_Z4swapN4SlotIiE9ReferenceES1_ weak comdat
+_Z4swapN4SlotIlE9ReferenceES1_ weak comdat
+_Z7swappedIhEiv weak comdat
+_Z7swappedIiEiv weak comdat
+_Z7swappedIlEiv weak comdat
+_ZN4SlotIhE9Reference4swapERS1_ weak comdat
+_ZN4SlotIiE9Reference4swapERS1_ weak comdat
+_ZN4SlotIlE9Reference4swapERS1_ weak comdat
+_ZNK4SlotIhEdeEv weak comdat
+_ZNK4SlotIiEdeEv weak comdat
+_ZNK4SlotIlEdeEv weak comdat
+_Zmi4SlotIhES0_ weak comdat
+_Zmi4SlotIiES0_ weak comdat
+_Zmi4SlotIlES0_ weak comdat
+_ZpliRK4SlotIhE weak comdat
+_ZpliRK4SlotIiE weak comdat
+_ZpliRK4SlotIlE weak comdat
+main global

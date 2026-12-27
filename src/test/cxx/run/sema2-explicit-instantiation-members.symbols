@@ -1,0 +1,13 @@
+_ZL4made local
+_ZN1AIiE1N1gEv weak comdat
+_ZN1AIiE1N1tE weak comdat
+_ZN1AIiEC1Ei weak comdat
+_ZN1AIiEC1Ev weak comdat
+_ZN1AIiEC1IcEEPT_ weak comdat
+_ZN1AIiEC2Ei weak comdat
+_ZN1AIiEC2Ev weak comdat
+_ZN1AIiEC2IcEEPT_ weak comdat
+_ZN1AIiED1Ev weak comdat
+_ZN1AIiED2Ev weak comdat
+_ZNK1AIiEcviEv weak comdat
+main global

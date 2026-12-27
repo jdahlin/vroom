@@ -1,0 +1,4 @@
+cxx_class_template_enumerator_name.cpp:6:27: error: redefinition as a different kind of entity [basic.scope.declarative]
+    6 | template <class T> struct a {};
+      |                           ^
+1 error generated.

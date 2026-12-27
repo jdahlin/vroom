@@ -1,0 +1,15 @@
+target-feature-place.rs:4:27: error: the feature named `` is not valid for this target
+    4 | #[target_feature(enable = "")]
+      |                           ^
+target-feature-place.rs:2:3: error: `#[target_feature]` attribute cannot be used on structs
+    2 | #[target_feature(enable = "avx2")]
+      |   ^
+target-feature-place.rs:7:7: error: `#[target_feature]` attribute cannot be used on required trait methods
+    7 |     #[target_feature(enable = "avx2")]
+      |       ^
+target-feature-place.rs:10:3: error: `#[target_feature]` attribute cannot be used on statics
+   10 | #[target_feature(enable = "avx2")]
+      |   ^
+target-feature-place.rs:13:7: error: `#[target_feature]` attribute cannot be used on foreign functions
+   13 |     #[target_feature(enable = "avx2")]
+      |       ^

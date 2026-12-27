@@ -1,0 +1,36 @@
+unused-variables.rs:11:26: error: unused variable: `unused`
+   11 | fn parameters(used: u32, unused: u32, _said: u32) -> u32 {
+      |                          ^
+unused-variables.rs:16:9: error: variable `count` is assigned to, but never used
+   16 |     let mut count = 1;
+      |         ^
+unused-variables.rs:18:9: error: variable `late` is assigned to, but never used
+   18 |     let late;
+      |         ^
+unused-variables.rs:26:9: error: value assigned to `twice` is never read
+   26 |     let mut twice = 1;
+      |         ^
+unused-variables.rs:23:11: error: value assigned to `given` is never read
+   23 | fn values(mut given: u32) -> u32 {
+      |           ^
+unused-variables.rs:25:9: error: variable does not need to be mutable
+   25 |     let mut never_changed = given;
+      |         ^
+unused-variables.rs:32:23: error: unused variable: `second`
+   32 |     let Pair { first, second } = pair;
+      |                       ^
+unused-variables.rs:33:17: error: unused variable: `inner`
+   33 |     if let Some(inner) = of {}
+      |                 ^
+unused-variables.rs:35:14: error: unused variable: `value`
+   35 |         Some(value) => 1,
+      |              ^
+unused-variables.rs:41:24: error: unused variable: `b`
+   41 |     let add = |a: u32, b: u32| a + outer;
+      |                        ^
+unused-variables.rs:53:17: error: unused variable: `a`
+   53 |     pub fn loud(a: u32) {}
+      |                 ^
+unused-variables.rs:69:9: error: variable `only_changed` is assigned to, but never used
+   69 |     let mut only_changed = 0;
+      |         ^

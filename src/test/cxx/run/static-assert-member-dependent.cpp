@@ -1,4 +1,4 @@
-/* [dcl.pre]/10, [temp.res.general]/6: a static_assert-declaration in a
+/* [dcl.pre]/10, [temp.res]/6: a static_assert-declaration in a
    class template's member-specification whose condition is value-dependent
    is checked per instantiation (libc++'s ratio, one condition a variable
    template, `>` after its template-id) */

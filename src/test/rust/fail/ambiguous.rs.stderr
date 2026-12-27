@@ -1,0 +1,6 @@
+ambiguous.rs:27:25: error: multiple applicable items in scope [E0034]
+   27 |     println!("{}", 5i32.name());
+      |                         ^
+ambiguous.rs:23:16: error: multiple applicable items in scope [E0034]
+   23 |         self.0.fmt(f)
+      |                ^

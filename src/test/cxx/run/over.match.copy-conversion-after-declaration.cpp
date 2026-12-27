@@ -1,7 +1,7 @@
 // [over.match.copy], [temp.deduct]: a class that no constructor template
 // converts is asked again once a declaration has changed the answer: a function
 // argument-dependent lookup finds, a friend, or a completed class.
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class T> struct Box {};
 struct Later;
 struct Text {

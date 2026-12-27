@@ -1,0 +1,41 @@
+; FORMAT: diff
+-; PASSES: canon,merge-stores
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; eight zero bytes: one store
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  store.1 v0, 0:i32
+-  v61:ptr = ptradd v0, 1
+-  store.1 v61, 0:i32
+-  v62:ptr = ptradd v0, 2
+-  store.1 v62, 0:i32
+-  v63:ptr = ptradd v0, 3
+-  store.1 v63, 0:i32
+-  v64:ptr = ptradd v0, 4
+-  store.1 v64, 0:i32
+-  v65:ptr = ptradd v0, 5
+-  store.1 v65, 0:i32
+-  v66:ptr = ptradd v0, 6
+-  store.1 v66, 0:i32
+-  v67:ptr = ptradd v0, 7
+-  store.1 v67, 0:i32
++  v2:ptr = ptradd v0, 1
++  v3:ptr = ptradd v0, 2
++  v4:ptr = ptradd v0, 3
++  v5:ptr = ptradd v0, 4
++  v6:ptr = ptradd v0, 5
++  v7:ptr = ptradd v0, 6
++  v8:ptr = ptradd v0, 7
++  store.8 v0, 0:i64
+  ret
+}
++; pass merge-stores @f: changed, 1 instructions

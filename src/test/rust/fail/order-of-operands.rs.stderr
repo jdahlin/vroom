@@ -1,0 +1,3 @@
+order-of-operands.rs:28:10: error: cannot borrow `many` as immutable because it is also borrowed as mutable [E0502]
+   28 |     many[many.count() - 1] = 3;
+      |          ^

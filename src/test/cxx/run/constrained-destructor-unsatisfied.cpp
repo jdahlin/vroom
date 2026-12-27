@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.dtor]/4: a prospective destructor whose constraints are not
    satisfied is not the class's destructor; the defaulted one is.  A holder of
    Storage<int> must not call the constrained, undefined one (libstdc++'s

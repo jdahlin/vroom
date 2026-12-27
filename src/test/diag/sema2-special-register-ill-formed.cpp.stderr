@@ -1,0 +1,10 @@
+sema2-special-register-ill-formed.cpp:6:33: error: invalid special register for builtin [expr.call]
+    6 | unsigned long long d() { return __builtin_arm_rsr64("o3:3:c13:c0:2"); }
+      |                                 ^
+sema2-special-register-ill-formed.cpp:7:33: error: invalid special register for builtin [expr.call]
+    7 | unsigned long long e() { return __builtin_arm_rsr64("3:9:13:0:2"); }
+      |                                 ^
+sema2-special-register-ill-formed.cpp:8:33: error: invalid special register for builtin [expr.call]
+    8 | unsigned long long f() { return __builtin_arm_rsr64("3:3:13:0"); }
+      |                                 ^
+3 errors generated.

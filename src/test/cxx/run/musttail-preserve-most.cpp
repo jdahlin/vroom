@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (a musttail call with a class in memory is refused there) */
 /* [ext:gnu_attributes] musttail between preserve_most functions that pass
    their parameters on unchanged (V8's wasm LEB decoder); on x86-64 the
    restored argument registers are the callee's arguments */

@@ -1,0 +1,13 @@
+vtest-expect exit=0
+x 4.000000 hello
+11
+none
+12
+y 5.000000 again
+8 deep
+18
+6
+5
+4 16
+9
+21

@@ -1,0 +1,19 @@
+_Z6calledii global
+_ZN5OfAnyI5PlainE7throughEv weak comdat
+_ZN5Plain5Inner6answerEv weak comdat
+_ZN7DerivedIiE4callEi weak comdat
+_ZN7DerivedIiE5twiceEv weak comdat
+_ZN7DerivedIiE5typedEv weak comdat
+_ZN7DerivedIiE8of_classEv weak comdat
+_ZN7DerivedIiE9defaultedEi weak comdat
+_ZN7DerivedIiEC2Ev weak comdat
+_ZN7DerivedIlE5typedEv weak comdat
+_ZN7DerivedIlEC2Ev weak comdat
+_ZN7StorageIiE4zeroEv weak comdat
+_ZN7StorageIiE5countE weak comdat
+_ZN7StorageIiE6calledEi weak comdat
+_ZN7StorageIiE7size_ofIcEEiT_ weak comdat
+_ZN7StorageIiEC2Ev weak comdat
+_ZN7StorageIlEC2Ev weak comdat
+_ZZN7DerivedIiE5twiceEvENKUlvE_clEv weak comdat
+main global

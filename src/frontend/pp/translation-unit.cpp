@@ -5,6 +5,7 @@
 #include "port/fd.h"
 #include "port/sync.h"
 #include <array>
+#include "common/hash-table.h"
 #include "pp-internal.h"
 #include "port/reserve.h"
 #include "common/fail.h"
@@ -38,6 +39,7 @@ static const struct {
     {.n = "__FILE_NAME__", .b = pp::PpBuiltinFileName},
     {.n = "__INCLUDE_LEVEL__", .b = pp::PpBuiltinIncludeLevel},
     {.n = "_Pragma", .b = pp::PpBuiltinPragma},
+    {.n = "__pragma", .b = pp::PpBuiltinMicrosoftPragma},
     {.n = "__FLT_EVAL_METHOD__", .b = pp::PpBuiltinFltEvalMethod},
     {.n = "__has_attribute", .b = pp::PpBuiltinHasAttribute},
     {.n = "__has_builtin", .b = pp::PpBuiltinHasBuiltin},
@@ -74,7 +76,7 @@ static void builtin_macros_init()
         memset(m, 0, sizeof(*m));
         m->kind = pp::PpMacroBuiltin;
         m->builtin = static_cast<uint8_t>(pp::builtin_macro_names[i].b);
-        m->name = common::intern_cstr(pp::builtin_macro_names[i].n);
+        m->name = port::intern_cstr(pp::builtin_macro_names[i].n);
         m->body = pp::macro_empty_body;
         pp::builtin_macros[i] = m;
     }
@@ -91,8 +93,8 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp::shared_allocate(ml + 129));
     auto *f = static_cast<lex::File *>(
-        common::arena_alloc(&p->permanent_region, sizeof(lex::File)));
-    auto *mt = static_cast<lex::Token *>(common::arena_alloc(
+        common::region_alloc(&p->permanent_region, sizeof(lex::File)));
+    auto *mt = static_cast<lex::Token *>(common::region_alloc(
         &p->permanent_region, (ml + 2) * sizeof(lex::Token)));
     void *lex_scratch =
         port::job_region_acquire(&pp::translation_unit_regions[7],
@@ -106,8 +108,60 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
     f->size = static_cast<uint32_t>(ml);
     f->ntok = lex::tokenize(ms, ml, mt, lex_scratch);
     f->tok = mt;
+    f->dialect_characters = lex::dialect_characters;
     port::job_region_release(&pp::translation_unit_regions[7],
                              VJOB_REGION_SCRATCH);
+    return f;
+}
+
+/* a buffer of the TU's own, lexed; its bytes immortal (interned identifiers
+   point into it) */
+VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                         const char *text, size_t n)
+{
+    char *src = static_cast<char *>(pp::shared_allocate(n + 129));
+    auto *tok = static_cast<lex::Token *>(common::region_alloc(
+        &p->permanent_region, (n + 2) * sizeof(lex::Token)));
+    void *lex_scratch =
+        port::job_region_acquire(&pp::translation_unit_regions[7],
+                                 lex::scratch_size(n) + 4096, "pp.lexscratch");
+
+    memcpy(src, text, n);
+    memset(src + n, 0, 129);
+    f->path = name;
+    f->src = src;
+    f->size = static_cast<uint32_t>(n);
+    f->ntok = lex::tokenize(src, n, tok, lex_scratch);
+    f->tok = tok;
+    f->dialect_characters = lex::dialect_characters;
+    port::job_region_release(&pp::translation_unit_regions[7],
+                             VJOB_REGION_SCRATCH);
+    if (p->options->no_digraphs)
+        *f = *lex::file_without_digraphs(f);
+    *f = *lex::file_identifier_characters(
+        f, pp::identifier_characters(p->options), !p->options->no_digraphs);
+    if (pp::digit_separators(p->options))
+        *f = *lex::file_digit_separators_join(
+            f, pp::identifier_characters(p->options));
+    if (p->options->split_dollars)
+        *f = *lex::file_dollars_split(f);
+}
+
+/* the main file as the options read it: trigraphs, C89 comments, ... */
+static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
+{
+    if (o->trigraphs)
+        f = lex::file_trigraphs_replace(f, o->cxx != 0);
+    if (o->c89)
+        f = lex::file_c89_convert(f);
+    if (o->no_digraphs)
+        f = lex::file_without_digraphs(f);
+    f = lex::file_identifier_characters(f, pp::identifier_characters(o),
+                                        !o->no_digraphs);
+    if (pp::digit_separators(o))
+        f = lex::file_digit_separators_join(f, pp::identifier_characters(o));
+    if (o->split_dollars)
+        f = lex::file_dollars_split(f);
     return f;
 }
 
@@ -119,22 +173,14 @@ pp::Context *pp_open(const pp::Opts *o)
         sizeof(pp::Context), "pp"));
     const lex::File *mf;
     size_t n = strlen(o->predef);
-    char *src;
-    lex::Token *tok;
-    void *lex_scratch;
 
-    common::intern_init();
+    port::intern_init();
+    p->prefix = nullptr;
+    p->regions = pp::translation_unit_regions;
     p->options = o;
+    p->identifier_hooks = (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
-    {
-        const char *t = getenv("VCC_TRACK_DIAG");
-
-        p->diagnostic_track = t && *t && *t != '0';
-    }
-    p->diagnostic_color =
-        o->diag_color > 0 ||
-        (o->diag_color == 0 && port::file_is_terminal(o->errfd ? o->errfd : 2));
     p->contexts = static_cast<pp::PpContext *>(port::job_region_acquire(
         &pp::translation_unit_regions[1],
         PP_CONTEXT_MAX * sizeof(pp::PpContext), "pp.cx"));
@@ -142,17 +188,18 @@ pp::Context *pp_open(const pp::Opts *o)
         &p->permanent_region,
         port::job_region_acquire(&pp::translation_unit_regions[2], 1ull << 30,
                                  "pp.perm"),
-        1ull << 30);
+        1ull << 30, "preprocessor arena full");
     common::region_init(
         &p->temporary_region,
-        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 32,
+        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 31,
                                  "pp.tmp"),
-        1ull << 32);
-    p->search_path_signatures = static_cast<uint32_t *>(common::arena_alloc(
+        1ull << 31, "preprocessor arena full");
+    p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
-                                         p->search_path_signatures))
+                                         p->search_path_signatures) ||
+        o->no_header_cache)
         p->options_signature = PP_HEADER_CACHE_NONE;
     p->scratch_tokens = static_cast<pp::Ptok *>(port::job_region_acquire(
         &pp::translation_unit_regions[4],
@@ -160,11 +207,15 @@ pp::Context *pp_open(const pp::Opts *o)
     p->files = static_cast<pp::FileEntry *>(
         port::job_region_acquire(&pp::translation_unit_regions[5],
                                  (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
-    p->once_files = static_cast<const lex::File **>(common::arena_alloc(
-        &p->permanent_region, 256 * sizeof(*p->once_files)));
-    p->once_file_capacity = 256;
+    diag::engine_open(&p->diagnostics, o, &pp::diagnostic_source_map, p,
+                      &p->permanent_region);
+    common::RegionAllocator permanent = {&p->permanent_region};
+    p->unused_macros = decltype(p->unused_macros)(permanent);
+    p->macro_definition_sites = decltype(p->macro_definition_sites)(permanent);
+    p->once_files = decltype(p->once_files)(permanent);
+    p->once_files.reserve(256);
     p->pushed_macros =
-        static_cast<decltype(p->pushed_macros)>(common::arena_alloc(
+        static_cast<decltype(p->pushed_macros)>(common::region_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
     p->line_marks = static_cast<pp::LineMark *>(
         port::job_region_acquire(&pp::translation_unit_regions[6],
@@ -180,27 +231,21 @@ pp::Context *pp_open(const pp::Opts *o)
             } else {
                 selected = pp::PpBuiltinHasCppAttribute;
             }
-            if (pp::builtin_macro_names[i].b != selected)
+            if (pp::builtin_macro_names[i].b != selected &&
+                (pp::builtin_macro_names[i].b != pp::PpBuiltinMicrosoftPragma ||
+                 o->ms_pragma))
                 pp::macro_table_set(p, pp::builtin_macros[i]->name,
                                     pp::builtin_macros[i]);
         }
     }
 
     if (o->main_src) {
-        mf = pp::stdin_file_lex(p, o);
-        if (o->trigraphs)
-            mf = lex::file_trigraphs_replace(mf);
-        if (o->c89)
-            mf = lex::file_c89_convert(mf);
-        if (o->no_digraphs)
-            mf = lex::file_without_digraphs(mf);
-        if (pp::digit_separators(o))
-            mf = lex::file_digit_separators_remove(mf);
+        mf = pp::main_file_convert(o, pp::stdin_file_lex(p, o));
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);
         char *mp = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, ml + 16));
+            common::region_alloc(&p->permanent_region, ml + 16));
 
         memcpy(mp, o->main, ml);
         memset(mp + ml, 0, 16);
@@ -254,94 +299,174 @@ pp::Context *pp_open(const pp::Opts *o)
         /* a fatal error here (unbalanced conditionals) ends the TU, not the process */
         jmp_buf jb;
 
-        p->fatal_jump = &jb;
+        p->diagnostics.fatal_jump = &jb;
         if (setjmp(jb)) {
-            pp::diag_summary_print(p); /* ("1 error generated.", as clang) */
+            diag::summary_print(
+                &p->diagnostics); /* ("1 error generated.", as clang) */
             pp::pp_close(p);
             return nullptr;
         }
         pp::file_enter(p, mf, o->main, -1);
-        p->fatal_jump = nullptr;
+        p->diagnostics.fatal_jump = nullptr;
     }
     p->base_file_name = p->files[0].name;
     p->base_file_name_length = p->files[0].name_length;
 
     /* "<built-in>": the predefines, -D/-U and -include, on top of the main file */
-    src = static_cast<char *>(pp::shared_allocate(
-        n + 129)); /* interned identifiers point into it: immortal */
-    memcpy(src, o->predef, n);
-    memset(src + n, 0, 129);
-    tok = static_cast<lex::Token *>(common::arena_alloc(
-        &p->permanent_region, (n + 2) * sizeof(lex::Token)));
-    lex_scratch =
-        port::job_region_acquire(&pp::translation_unit_regions[7],
-                                 lex::scratch_size(n) + 4096, "pp.lexscratch");
-    p->builtin_file.path = "<built-in>";
-    p->builtin_file.src = src;
-    p->builtin_file.size = static_cast<uint32_t>(n);
-    p->builtin_file.ntok = lex::tokenize(src, n, tok, lex_scratch);
-    p->builtin_file.tok = tok;
-    port::job_region_release(&pp::translation_unit_regions[7],
-                             VJOB_REGION_SCRATCH);
-    if (o->no_digraphs)
-        p->builtin_file = *lex::file_without_digraphs(&p->builtin_file);
+    pp::text_file_lex(p, &p->builtin_file, "<built-in>", o->predef, n);
     pp::file_enter(p, &p->builtin_file, "<built-in>", -1);
     return p;
 }
+/* the #include search path changes (a unit after a prefix) */
+static void search_path_set(pp::Context *p, const pp::Opts *from)
+{
+    /* the unit's options with from's search path and warnings: from may be a
+       command line only partly resolved (cxx_delta) */
+    auto *o = static_cast<pp::Opts *>(
+        common::region_alloc(&p->permanent_region, sizeof(pp::Opts)));
+
+    *o = *p->options;
+    o->dirs = from->dirs, o->ndirs = from->ndirs, o->nquote = from->nquote;
+    o->nsys1 = from->nsys1, o->xc0 = from->xc0, o->xc1 = from->xc1;
+    o->edirs = from->edirs, o->nedirs = from->nedirs;
+    o->fwdirs = from->fwdirs, o->nfwdirs = from->nfwdirs;
+    o->wargs = from->wargs, o->nwargs = from->nwargs;
+    o->cwd = from->cwd;
+    pp::options_restore(p, o);
+    p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
+        &p->permanent_region,
+        (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
+    if (!pp::header_cache_signatures_get(o, &p->options_signature,
+                                         p->search_path_signatures) ||
+        o->no_header_cache)
+        p->options_signature = PP_HEADER_CACHE_NONE;
+}
+
+void options_restore(pp::Context *p, const pp::Opts *o)
+{
+    p->options = o;
+    p->diagnostics.options = o;
+    p->warning_cache_options = nullptr;
+}
+
+VPRIV void warning_cache_fill(pp::Context *p)
+{
+    static constexpr const char *const g[] = {"pedantic", nullptr};
+    const diag::Engine *d = &p->diagnostics;
+
+    p->warning_cache_options = p->options;
+    p->warning_cache[pp::PpWarningC2y] =
+        diag::warning_state(d, "c2y-extensions", false, g) != 0;
+    p->warning_cache[pp::PpWarningVariadicMacro] =
+        diag::warning_state(d, "variadic-macros", false, g) != 0;
+    p->warning_cache[pp::PpWarningKeywordMacro] =
+        diag::warning_state(d, "keyword-macro", false, g) != 0;
+    p->warning_cache[pp::PpWarningUndef] =
+        diag::warning_state(d, "undef", false, nullptr) != 0;
+    p->warning_cache[pp::PpWarningUnusedMacros] =
+        diag::warning_state(d, "unused-macros", false, nullptr) != 0;
+}
+
+bool main_enter(pp::Context *p, const pp::LaterMain &main)
+{
+    if (p->context_depth != 1)
+        return false;
+    if (main.search)
+        pp::search_path_set(p, main.search);
+
+    const pp::Opts *o = p->options;
+    size_t n = strlen(main.path);
+    char *name =
+        static_cast<char *>(common::region_alloc(&p->permanent_region, n + 16));
+    const lex::File *mf = nullptr;
+    jmp_buf jb;
+
+    memcpy(name, main.path, n);
+    memset(name + n, 0, 16);
+    if (main.text) {
+        auto *f = static_cast<lex::File *>(
+            common::region_alloc(&p->permanent_region, sizeof(lex::File)));
+
+        memset(f, 0, sizeof(*f));
+        pp::text_file_lex(p, f, name, main.text, main.text_length);
+        mf = pp::main_file_convert(o, f);
+    } else {
+        mf = pp::path_try(o, name, n);
+    }
+    if (!mf)
+        return false;
+    /* the placeholder goes; the file takes its place, included by nothing */
+    p->context_depth = 0;
+    p->file_context_count = 0;
+    jmp_buf *outer = p->diagnostics.fatal_jump; /* the driver's */
+
+    p->diagnostics.fatal_jump = &jb;
+    if (setjmp(jb)) {
+        p->diagnostics.fatal_jump = outer;
+        return false;
+    }
+    pp::file_enter(p, mf, name, -1);
+    p->main_file_index = p->contexts[0].file_index;
+    p->base_file_name = p->files[p->main_file_index].name;
+    p->base_file_name_length = p->files[p->main_file_index].name_length;
+    if (main.definitions_length) {
+        auto *f = static_cast<lex::File *>(
+            common::region_alloc(&p->permanent_region, sizeof(lex::File)));
+
+        memset(f, 0, sizeof(*f));
+        pp::text_file_lex(p, f, "<command line>", main.definitions,
+                          main.definitions_length);
+        pp::file_enter(p, f, "<command line>", -1);
+    }
+    p->diagnostics.fatal_jump = outer;
+    return true;
+}
+
+diag::Engine *diagnostics(pp::Context *p)
+{
+    return &p->diagnostics;
+}
+
+const diag::Engine *diagnostics(const pp::Context *p)
+{
+    return &p->diagnostics;
+}
+
 int error_count(const pp::Context *p)
 {
-    return p->error_count;
+    return p->diagnostics.error_count;
 }
 
 void fatal_jump_set(pp::Context *p, jmp_buf *jb)
 {
-    p->fatal_jump = jb;
+    p->diagnostics.fatal_jump = jb;
 }
 
 /* the distinct file names in entry order (a hash set: TUs enter ~1000 files) */
-size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
-                  size_t max, int nosys)
+void file_names(const pp::Context *p, common::vector<const char *> *names,
+                int nosys)
 {
-    uint32_t cap = 64, stk[1024], *tab;
-    size_t n = 0;
+    common::Owned<common::unordered_set<common::StringKey>> met;
 
-    while (cap < 2 * p->file_count)
-        cap *= 2;
-    tab =
-        static_cast<uint32_t *>(cap <= 1024 ? stk : malloc(cap * sizeof(*tab)));
-    if (!tab)
-        common::out_of_memory();
-    memset(tab, 0, cap * sizeof(*tab));
     for (uint32_t i = 0; i < p->file_count; i++) {
         const char *s = p->files[i].spelled_path;
-        uint64_t h = 14695981039346656037ull;
-        size_t l = 0;
-        uint32_t k;
 
-        /* (no spelled path: diag_source_add's, not a dependency) */
+        /* (no spelled path: source_add's, not a dependency) */
         if (!s || p->files[i].lex_file == &p->builtin_file ||
             (nosys && p->files[i].is_system))
             continue;
-        for (; s[l]; l++)
-            h = (h ^ static_cast<unsigned char>(s[l])) * 1099511628211ull;
-        for (k = static_cast<uint32_t>(h ^ (h >> 32)) & (cap - 1); tab[k];
-             k = (k + 1) & (cap - 1))
-            if (!strcmp(lex_token_kind_names[tab[k] - 1], s))
-                break;
-        if (!tab[k] && n < max) {
-            lex_token_kind_names[n++] = s;
-            tab[k] = static_cast<uint32_t>(n);
-        }
+        if (met.insert(common::string_key(s, static_cast<uint32_t>(strlen(s))))
+                .second)
+            names->push_back(s);
     }
-    if (tab != stk)
-        free(tab);
-    return n;
 }
 
 void pp_close(pp::Context *p)
 {
-    pp::diag_vcc_flush(
-        p); /* a record still waiting for its notes (no summary ran) */
+    /* (not the thread's last opened, under a shared prefix) */
+    pp::translation_unit_regions = p->regions;
+    diag::pending_text_flush(
+        &p->diagnostics); /* a record still waiting for its notes (no summary ran) */
     /* back to the thread: the stacks and tmp (reused all along the TU) as they are */
     port::job_region_release(&pp::translation_unit_regions[1],
                              VJOB_REGION_SCRATCH);
@@ -418,6 +543,236 @@ void pp_close(pp::Context *p)
     port::job_region_pool_give(&pp::translation_unit_pool,
                                pp::translation_unit_regions);
     pp::translation_unit_regions = nullptr;
+}
+
+/* ---- a prefix shared by units on several threads ---------------------- */
+
+/* one file however it was named (#include paths differ between the prefix
+   and a unit) */
+static bool prefix_same_file(const lex::File *a, const lex::File *b)
+{
+    return a == b || (a->ino && a->dev == b->dev && a->ino == b->ino);
+}
+
+/* f's index + 1 among the prefix's files, 0: not one */
+static uint32_t prefix_file_find(pp::PrefixState *s, const lex::File *f)
+{
+    if (s->last_file < s->files.size() && s->files[s->last_file].file == f)
+        return s->last_file + 1;
+    for (uint32_t i = 0; i < s->files.size(); i++)
+        if (pp::prefix_same_file(s->files[i].file, f)) {
+            s->last_file = i;
+            return i + 1;
+        }
+    return 0;
+}
+
+static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item)
+{
+    pp::PrefixState *s = p->prefix;
+
+    s->links.push_back({.item = item, .next = *head});
+    *head = s->links.size();
+}
+
+static void prefix_hidden_set(pp::PrefixState *s, uint32_t id, bool hidden)
+{
+    if (id >= s->hidden_ids)
+        return;
+    uint64_t bit = 1ull << (id & 63);
+
+    if (hidden)
+        s->hidden_macros[id >> 6] |= bit;
+    else
+        s->hidden_macros[id >> 6] &= ~bit;
+}
+
+/* the file entries, and macros, of prefix file i */
+static void prefix_file_mark(pp::Context *p, uint32_t i, bool hidden)
+{
+    pp::PrefixState *s = p->prefix;
+    pp::PrefixFile *file = &s->files[i];
+
+    file->hidden = hidden;
+    for (uint32_t k = file->macros; k; k = s->links[k - 1].next)
+        pp::prefix_hidden_set(s, s->links[k - 1].item, hidden);
+}
+
+/* a file the unit includes is shown, with all it includes */
+static void prefix_show(pp::Context *p, uint32_t i)
+{
+    pp::PrefixState *s = p->prefix;
+    pp::PrefixFile *file = &s->files[i];
+
+    if (!file->hidden)
+        return;
+    pp::prefix_file_mark(p, i, false);
+    for (uint32_t k = 0; k < p->file_count; k++)
+        if (p->files[k].hidden &&
+            pp::prefix_same_file(p->files[k].lex_file, file->file))
+            p->files[k].hidden = 0;
+    if (p->options->deps)
+        pp::dependency_add(p, file->path, file->system);
+    for (uint32_t k = file->includes; k; k = s->links[k - 1].next)
+        pp::prefix_show(p, s->links[k - 1].item);
+}
+
+VPRIV void prefix_included(pp::Context *p, const lex::File *from,
+                           const lex::File *to, const char *path, uint8_t sys)
+{
+    pp::PrefixState *s = p->prefix;
+    uint32_t found = pp::prefix_file_find(s, to);
+
+    if (s->hiding) {
+        if (found)
+            pp::prefix_show(p, found - 1);
+        return;
+    }
+    if (!found) {
+        s->files.push_back({.file = to,
+                            .path = pp::string_copy(p, path, strlen(path)),
+                            .includes = 0,
+                            .macros = 0,
+                            .system = sys,
+                            .hidden = 0});
+        found = s->files.size();
+    }
+    if (uint32_t includer = pp::prefix_file_find(s, from))
+        pp::prefix_link(p, &s->files[includer - 1].includes, found - 1);
+}
+
+VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id)
+{
+    pp::PrefixState *s = p->prefix;
+    const pp::PpContext *c = pp::file_context_current(p);
+
+    if (s->hiding) {
+        pp::prefix_hidden_set(s, id, false); /* the unit's own now */
+        return;
+    }
+    if (!c)
+        return;
+    if (uint32_t file = pp::prefix_file_find(s, c->lex_file))
+        pp::prefix_link(p, &s->files[file - 1].macros, id);
+}
+
+VPRIV void prefix_macro_used(pp::Context *p, uint32_t id)
+{
+    pp::PrefixState *s = p->prefix;
+
+    if (id < s->hidden_ids && !s->first_macro &&
+        (s->hidden_macros[id >> 6] >> (id & 63) & 1))
+        s->first_macro = id;
+}
+
+void prefix_track(pp::Context *p)
+{
+    p->prefix = static_cast<pp::PrefixState *>(
+        common::region_alloc(&p->permanent_region, sizeof(pp::PrefixState)));
+    common::RegionAllocator permanent = {&p->permanent_region};
+    *p->prefix = pp::PrefixState{};
+    p->prefix->files = decltype(p->prefix->files)(permanent);
+    p->prefix->links = decltype(p->prefix->links)(permanent);
+}
+
+/* a copy of count of the prefix's records, with room for capacity */
+template <class T>
+static T *prefix_copy(pp::Context *p, const T *from, size_t count,
+                      size_t capacity)
+{
+    if (!from)
+        return nullptr;
+    auto *to = static_cast<T *>(
+        common::region_alloc(&p->permanent_region, capacity * sizeof(T)));
+
+    if (count)
+        memcpy(static_cast<void *>(to), from, count * sizeof(T));
+    return to;
+}
+
+void prefix_share(pp::Context *p, const pp::Context *from)
+{
+    /* the macros are immutable, the table's entries are not */
+    for (size_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++)
+        if (from->macro_directory[d])
+            p->macro_directory[d] =
+                pp::prefix_copy(p, from->macro_directory[d], PP_MACRO_PAGE_SIZE,
+                                PP_MACRO_PAGE_SIZE);
+    /* the files and their locations; the unit's placeholder goes with
+       main_enter */
+    memcpy(p->files, from->files, from->file_count * sizeof(*p->files));
+    p->file_count = from->file_count;
+    p->next_location_base = from->next_location_base;
+    p->once_files.clear();
+    p->once_files.append_range(from->once_files);
+    p->pushed_macro_count = from->pushed_macro_count;
+    p->pushed_macros =
+        pp::prefix_copy(p, from->pushed_macros, from->pushed_macro_count, 4096);
+    p->line_mark_count = from->line_mark_count;
+    if (from->line_mark_count)
+        memcpy(p->line_marks, from->line_marks,
+               from->line_mark_count * sizeof(*p->line_marks));
+    diag::pragma_state_copy(&p->diagnostics, &from->diagnostics);
+    p->counter_value = from->counter_value;
+    /* as main_enter expects it: the placeholder alone */
+    p->context_depth = 1;
+    p->file_context_count = 1;
+    if (from->prefix) {
+        pp::prefix_track(p);
+        *p->prefix = *from->prefix;
+        /* (the links are read only: this one hides, it does not record) */
+        p->prefix->files = decltype(p->prefix->files)(
+            common::RegionAllocator{&p->permanent_region});
+        p->prefix->files.append_range(from->prefix->files);
+    }
+}
+
+void prefix_hide(pp::Context *p)
+{
+    pp::PrefixState *s = p->prefix;
+
+    s->hiding = true;
+    s->hidden_ids = port::intern_count() + 1;
+    size_t words = (s->hidden_ids + 63) / 64;
+    s->hidden_macros = static_cast<uint64_t *>(
+        common::region_alloc(&p->permanent_region, words * sizeof(uint64_t)));
+    memset(s->hidden_macros, 0, words * sizeof(uint64_t));
+    for (uint32_t i = 0; i < s->files.size(); i++)
+        pp::prefix_file_mark(p, i, true);
+    for (uint32_t k = 0; k < p->file_count; k++)
+        if (p->files[k].lex_file &&
+            pp::prefix_file_find(s, p->files[k].lex_file)) {
+            p->files[k].hidden = 1;
+            /* no dependency until the unit reaches it (prefix_show) */
+            p->files[k].spelled_path = nullptr;
+        }
+}
+
+bool prefix_hides(const pp::Context *p)
+{
+    return p->prefix && p->prefix->hiding;
+}
+
+bool location_is_hidden(const pp::Context *p, uint32_t loc)
+{
+    if (!pp::prefix_hides(p))
+        return false;
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    return e && e->hidden;
+}
+
+const char *prefix_hidden_macro(pp::Context *p)
+{
+    if (!p->prefix || !p->prefix->first_macro)
+        return "";
+    const port::Vident &name = port::intern_ents[p->prefix->first_macro];
+    return pp::string_copy(p, name.s, name.len);
+}
+
+unsigned counter_value(const pp::Context *p)
+{
+    return p->counter_value;
 }
 
 } // namespace pp

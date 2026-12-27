@@ -1,0 +1,46 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; the high words made 4 bytes: punpckhwd with zero
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64x2 = load.8 v0
+  store.8 $0, v2
+-  v20:i64 = load.2u $0+8
+-  store.2 $1, v20
++  v3:i64 = load.2u $0+8
++  store.2 $1, v3
+  store.2 $1+2, 0:i64
+-  v21:i64 = load.2u $0+10
+-  store.2 $1+4, v21
++  v4:i64 = load.2u $0+10
++  store.2 $1+4, v4
+  store.2 $1+6, 0:i64
+-  v22:i64 = load.2u $0+12
+-  store.2 $1+8, v22
++  v5:i64 = load.2u $0+12
++  store.2 $1+8, v5
+  store.2 $1+10, 0:i64
+-  v23:i64 = load.2u $0+14
+-  store.2 $1+12, v23
++  v6:i64 = load.2u $0+14
++  store.2 $1+12, v6
+  store.2 $1+14, 0:i64
+-  v90:i64x2 = load.8 $1
+-  store.8 v1, v90
++  v7:i64x2 = vshuffle v2, v2, 8, 9, 32, 32, 10, 11, 32, 32, 12, 13, 32, 32, 14, 15, 32, 32
++  store.8 v1, v7
+  ret
+}
++; pass lane-moves @f: changed, 1 instructions

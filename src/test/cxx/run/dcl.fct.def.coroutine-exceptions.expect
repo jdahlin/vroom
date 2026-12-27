@@ -1,0 +1,14 @@
+vtest-expect exit=0
+0: new ~2 | ~52 resumed 110 ~40 | 1 ~10 ~3 delete 
+3: new delete ~2 caught 3 
+10: new ~3 delete ~2 caught 10 
+20: new ~10 ~3 delete ~2 caught 20 
+30: new ~10 ~3 delete ~2 caught 30 
+32: new unhandled ~2 | | 1 ~10 ~3 delete 
+40: new unhandled ~2 | | 1 ~10 ~3 delete 
+52: new ~40 unhandled ~2 | | 1 ~10 ~3 delete 
+60: new ~52 ~40 unhandled ~2 | | 1 ~10 ~3 delete 
+61: new ~52 ~40 unhandled ~2 caught 61 
+62: new ~2 | ~52 ~40 unhandled | 1 ~10 ~3 delete 
+70: new ~2 | ~52 resumed 110 ~40 unhandled | 1 ~10 ~3 delete 
+71: new ~2 | ~52 resumed 110 ~40 unhandled caught 71 1 ~10 ~3 delete 

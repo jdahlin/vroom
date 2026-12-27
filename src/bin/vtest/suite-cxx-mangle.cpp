@@ -5,6 +5,7 @@
 // first line `TARGET FLAGS` (`@SUITE@` is the CodeGenCXX directory), then the sorted symbols.  A file
 // that stops passing is an error; a file that starts passing is added by writing its .expect.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <stdio.h>
@@ -18,15 +19,33 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: clang's tests, the expectations checked in and the scratch directory */
 struct MangleClangContext {
     char *root = nullptr;
     char *expectations = nullptr;
     char *sources = nullptr;
     char *scratch = nullptr;
-    CheckCases cases = {};
 };
 
-MangleClangContext clang_mangle;
+Host suite_host;
+Options suite_options;
+FixtureRef<MangleClangContext> workspace;
+
+const char *workspace_up(FixtureFrame &, MangleClangContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    c.expectations =
+        text_format("%s/src/test/cxx/mangle-clang", suite_host.source_root);
+    c.sources = text_format("%s/work/testsuites/llvm/clang/test/CodeGenCXX",
+                            suite_host.source_root);
+    char *scratch = text_format("%s/build", suite_host.source_root);
+    if (suite_options.out_directory)
+        scratch = text_dup(suite_options.out_directory);
+    c.scratch = text_format("%s/cxx-mangle", scratch);
+    if (!port::tree_make(c.scratch))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 /* the sorted `_Z` names of the object, '\n' after each */
 char *mangled_names(const char *object)
@@ -34,7 +53,7 @@ char *mangled_names(const char *object)
     char *all = object_all_names(object);
     if (!all)
         return nullptr;
-    Array<char *> names;
+    common::vector<char *> names;
     for (char *line = all; line && *line;) {
         char *eol = strchr(line, '\n');
         char *next = nullptr;
@@ -43,25 +62,27 @@ char *mangled_names(const char *object)
             next = eol + 1;
         }
         if (line[0] == '_' && line[1] == 'Z')
-            names.add() = line;
+            names.push_back(line);
         line = next;
     }
-    for (int a = 1; a < names.n; a++)
-        for (int b = a; b > 0 && strcmp(names.v[b - 1], names.v[b]) > 0; b--) {
-            char *t = names.v[b];
-            names.v[b] = names.v[b - 1];
-            names.v[b - 1] = t;
+    for (int a = 1; a < std::ssize(names); a++)
+        for (int b = a; b > 0 && strcmp(names[b - 1], names[b]) > 0; b--) {
+            char *t = names[b];
+            names[b] = names[b - 1];
+            names[b - 1] = t;
         }
     char *text = text_dup("");
-    for (int i = 0; i < names.n; i++)
-        if (!i || strcmp(names.v[i], names.v[i - 1]))
-            text = text_format("%s%s\n", text, names.v[i]);
+    for (int i = 0; i < std::ssize(names); i++)
+        if (!i || strcmp(names[i], names[i - 1]))
+            text = text_format("%s%s\n", text, names[i]);
     return text;
 }
 
-char *judge_clang_mangle(void *, int index)
+char *judge_clang_mangle(void *, const Instance &instance)
 {
-    const char *name = clang_mangle.cases.names.v[index];
+    const MangleClangContext &clang_mangle = instance.get(workspace);
+    const char *name = instance.test;
+    int index = instance.index;
     char *expect_path =
         text_format("%s/%s.expect", clang_mangle.expectations, name);
     size_t length = 0;
@@ -73,34 +94,34 @@ char *judge_clang_mangle(void *, int index)
         return text_dup("no flags line");
     *eol = 0;
     const char *wanted = eol + 1;
-    Array<char *> args;
-    args.add() = text_dup("-x");
-    args.add() = text_dup("c++");
+    common::vector<char *> args;
+    args.push_back(text_dup("-x"));
+    args.push_back(text_dup("c++"));
     char *rest = expect;
     int word = 0;
     for (char *w = nullptr; (w = strsep(&rest, " "));) {
         if (!*w)
             continue;
         if (!word++)
-            args.add() = text_format("--target=%s", w);
+            args.push_back(text_format("--target=%s", w));
         else {
             char *at = strstr(w, "@SUITE@");
             if (at)
                 w = text_format("%.*s%s%s", static_cast<int>(at - w), w,
                                 clang_mangle.sources, at + 7);
-            args.add() = w;
+            args.push_back(w);
         }
     }
     for (const char *f : std::array<const char *, 3>{"-O0", "-w", "-c"})
-        args.add() = text_dup(f);
-    args.add() = text_format("%s/%s", clang_mangle.sources, name);
+        args.push_back(text_dup(f));
+    args.push_back(text_format("%s/%s", clang_mangle.sources, name));
     char *object =
         text_format("%s/mangle-clang-%d.o", clang_mangle.scratch, index);
-    args.add() = text_dup("-o");
-    args.add() = object;
+    args.push_back(text_dup("-o"));
+    args.push_back(object);
     char *err = nullptr;
-    int status =
-        compile_capture(clang_mangle.sources, args.v, args.n, &err, nullptr);
+    int status = compile_capture(clang_mangle.sources, args.data(),
+                                 static_cast<int>(args.size()), &err, nullptr);
     if (status) {
         char *nl = strchr(err, '\n');
         if (nl)
@@ -120,37 +141,35 @@ char *judge_clang_mangle(void *, int index)
 
 int run_clang_mangle(const Host &h, const Options &o)
 {
-    clang_mangle.root = text_dup(h.source_root);
-    clang_mangle.expectations =
-        text_format("%s/src/test/cxx/mangle-clang", h.source_root);
-    clang_mangle.sources = text_format(
-        "%s/work/testsuites/llvm/clang/test/CodeGenCXX", h.source_root);
+    suite_host = h;
+    suite_options = o;
+    char *sources = text_format("%s/work/testsuites/llvm/clang/test/CodeGenCXX",
+                                h.source_root);
     struct stat st = {};
-    if (stat(clang_mangle.sources, &st)) {
+    if (stat(sources, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
-                clang_mangle.sources);
+                sources);
         return 1;
     }
-    char *scratch = text_format("%s/build", h.source_root);
-    if (o.out_directory)
-        scratch = text_dup(o.out_directory);
-    clang_mangle.scratch = text_format("%s/cxx-mangle", scratch);
-    if (!port::tree_make(clang_mangle.scratch))
-        return 1;
-    Array<char *> files;
+    Collector collector;
+    workspace = collector.fixtures().add<MangleClangContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *expectations =
+        text_format("%s/src/test/cxx/mangle-clang", h.source_root);
+    common::vector<char *> files;
     const std::array<const char *, 1> suffixes = {".expect"};
-    files_below(clang_mangle.expectations, suffixes.data(), 1, &files);
-    for (int i = 0; i < files.n; i++) {
-        files.v[i][strlen(files.v[i]) - 7] = 0;
-        clang_mangle.cases.names.add() = files.v[i];
+    files_below(expectations, suffixes.data(), 1, &files);
+    for (char *file : files) {
+        file[strlen(file) - 7] = 0;
+        collector.test(file).uses({workspace});
     }
-    clang_mangle.cases.suite = "cxx-mangle";
-    clang_mangle.cases.judge = judge_clang_mangle;
-    clang_mangle.cases.forked = true;
-    return check_run(&clang_mangle.cases, o);
+    return collector_run("cxx-mangle", collector, judge_clang_mangle, nullptr,
+                         o, true);
 }
 
 Suite clang_mangle_suite = {.name = "cxx-mangle",
+                            .covers = "src/frontend/cplusplus "
+                                      "src/test/cxx/mangle-clang",
                             .about = "vcc's _Z symbols = clang's on clang's "
                                      "CodeGenCXX mangling tests",
                             .run = run_clang_mangle};

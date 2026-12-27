@@ -1,10 +1,22 @@
-cxx_defaulted_destructor_private.cpp:8:17: error: the destructor of the object is potentially invoked and it is private or protected ([class.access])
+cxx_defaulted_destructor_private.cpp:8:19: error: variable of type 'P' has private destructor [class.dtor]
+    5 | class P { public: P(); private: ~P() = default; int i; };
+      |                                 - declared private here
+  ...
     8 | void object() { P x; }
-      |                 ^
-cxx_defaulted_destructor_private.cpp:9:19: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+      |                   ^
+cxx_defaulted_destructor_private.cpp:5:33: note: declared private here
+cxx_defaulted_destructor_private.cpp:9:19: error: '~P' is a private member of 'P' [class.access]
+    5 | class P { public: P(); private: ~P() = default; int i; };
+      |                                 - declared private here
+  ...
     9 | void call(P *p) { p->~P(); }
       |                   ^
-cxx_defaulted_destructor_private.cpp:10:22: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_defaulted_destructor_private.cpp:5:33: note: declared private here
+cxx_defaulted_destructor_private.cpp:10:22: error: variable of type 'P' has private destructor [class.dtor]
+    5 | class P { public: P(); private: ~P() = default; int i; };
+      |                                 - declared private here
+  ...
    10 | void destroy(P *p) { delete p; }
       |                      ^
+cxx_defaulted_destructor_private.cpp:5:33: note: declared private here
 3 errors generated.

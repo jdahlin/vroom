@@ -1,0 +1,54 @@
+_Z7through4PairPcU17pass_object_size0iz global
+_ZL4leftv local
+_ZL4made local
+_ZL4pairv local
+_ZL5emptyv local
+_ZL5order local
+_ZL6target local
+_ZN4RootC2Ev weak comdat
+_ZN4RootD0Ev weak comdat
+_ZN4RootD2Ev weak comdat
+_ZN5First5firstEv weak comdat
+_ZN5FirstC2Ev weak comdat
+_ZN5Whole5twiceE5Large7Counted5Mixed5Emptyi global
+_ZN5WholeC1EPcU17pass_object_size0 global
+_ZN5WholeC2EPcU17pass_object_size0 global
+_ZN5WholeD0Ev weak comdat
+_ZN5WholeD1Ev weak comdat
+_ZN5WholeD2Ev weak comdat
+_ZN6Middle5twiceE5Large7Counted5Mixed5Emptyi global
+_ZN6MiddleC1EPcU17pass_object_size04Pair7Counted5Large global
+_ZN6MiddleC2EPcU17pass_object_size04Pair7Counted5Large global
+_ZN6MiddleD0Ev weak comdat
+_ZN6MiddleD1Ev weak comdat
+_ZN6MiddleD2Ev weak comdat
+_ZN6Object5largeE5EmptyPcU17pass_object_size05Large5Mixed7Counted global
+_ZN6Object7countedE7CountedPcU17pass_object_size0i global
+_ZN6SecondC2Ev weak comdat
+_ZN6TargetaSE5Empty global
+_ZN6TargetmIE7Counted global
+_ZN6TargetpLE4Pair global
+_ZN7Counted4liveE global
+_ZN7CountedC1ERKS_ global
+_ZN7CountedC1Ei global
+_ZN7CountedC2ERKS_ global
+_ZN7CountedC2Ei global
+_ZN7CountedD1Ev global
+_ZN7CountedD2Ev global
+_ZTC5Whole24_6Middle global
+_ZTT5Whole global
+_ZTT6Middle global
+_ZTV4Root weak comdat
+_ZTV5First weak comdat
+_ZTV5Whole global
+_ZTV6Middle global
+_ZTV6Second weak comdat
+_ZThn16_N5Whole5twiceE5Large7Counted5Mixed5Emptyi global
+_ZThn24_N5Whole5twiceE5Large7Counted5Mixed5Emptyi global
+_ZThn24_N5WholeD0Ev weak comdat
+_ZThn24_N5WholeD1Ev weak comdat
+_ZTv0_n24_N5WholeD0Ev weak comdat
+_ZTv0_n24_N5WholeD1Ev weak comdat
+_ZTv0_n24_N6MiddleD0Ev weak comdat
+_ZTv0_n24_N6MiddleD1Ev weak comdat
+main global

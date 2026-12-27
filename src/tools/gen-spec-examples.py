@@ -11,7 +11,7 @@ self-contained, with clang's first complaint).  The tests themselves, one per
 example with code (work/spec/conformance-examples/DRAFT/CLAUSE/STABLE.NAME.K.cpp,
 K the example's position in its subclause, outside the tree: the standard's
 text may not be redistributed), are written from the manifest, without clang,
-by `vtest gen spec-examples` (src/scripts/fetch-testsuites.sh spec, CI).  Never edit
+by `vtest --gen spec-examples` (src/scripts/fetch-testsuites.sh spec, CI).  Never edit
 the output by hand.
 
 The verdicts come from the standard's comments only.  clang only chooses the
@@ -270,7 +270,7 @@ def main():
             sys.exit(f'{meta} is out of date: rerun src/tools/gen-spec-examples.py --draft {a.draft}')
         return
     choose(spec, a.draft, meta, a.j)
-    print('now: vtest gen spec-examples --draft %s writes the tests (no clang)' % a.draft, file=sys.stderr)
+    print('now: vtest --gen spec-examples --draft %s writes the tests (no clang)' % a.draft, file=sys.stderr)
 
 
 if __name__ == '__main__':

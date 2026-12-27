@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [except.spec]/8, [class.mem]/6: a trait asked from a class's own member function (std::pair's
    noexcept(is_nothrow_default_constructible_v<J>) when a map<string, J> is iterated) knows whether the implicit
    constructor throws although a default member initializer was not analysed yet */

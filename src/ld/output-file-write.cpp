@@ -1,5 +1,6 @@
 /* Writing the output file, and the parallel build-id hash chunk. */
 
+#include "port/file.h"
 #include "port/memory.h"
 #include "port/fd.h"
 #include "ld-internal.h"
@@ -12,13 +13,16 @@ namespace ld
  * FileOutputBuffer): the sections are written into the file's pages, not into
  * anonymous memory copied out by write() (627 MB, 130 ms for V8's mksnapshot).  The
  * file is renamed over the output when the link succeeds and removed when it fails.
- * Where it cannot be made or mapped (a device, a pipe), anonymous memory as before.
+ * Where it cannot be made or mapped, and for an output that is a device or a pipe,
+ * anonymous memory as before.
  */
 VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
 {
     static std::atomic<uint32_t> serial;
     ctx->output.image_mapped = false;
-    if (size && !ctx->options.relocatable) {
+    if (size && !ctx->options.relocatable &&
+        !port::path_is_special_at(ctx->options.directory_fd,
+                                  ctx->options.output_path)) {
         size_t n = strlen(ctx->options.output_path) + 64;
         char *temporary = static_cast<char *>(ld::region_alloc(n));
         snprintf(temporary, n, "%s.vlink-tmp-%ld-%u", ctx->options.output_path,
@@ -78,7 +82,10 @@ VPRIV int output_file_write(ld::Context *ctx)
         return 0;
     }
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
-    port::path_remove_at(ctx->options.directory_fd, ctx->options.output_path);
+    if (!port::path_is_special_at(ctx->options.directory_fd,
+                                  ctx->options.output_path))
+        port::path_remove_at(ctx->options.directory_fd,
+                             ctx->options.output_path);
     int selected = 0;
     if (ctx->options.relocatable) {
         selected = 0666;
@@ -92,23 +99,11 @@ VPRIV int output_file_write(ld::Context *ctx)
                          ctx->options.output_path, strerror(errno));
         return 1;
     }
-    uint64_t off = 0;
-    while (off < ctx->layout.file_size) {
-        uint64_t selected_2 = 0;
-        if (ctx->layout.file_size - off > (1 << 30)) {
-            selected_2 = static_cast<uint64_t>((1 << 30));
-        } else {
-            selected_2 = ctx->layout.file_size - off;
-        }
-        ptrdiff_t w =
-            port::file_write_bytes(fd, ctx->output.image + off, selected_2);
-        if (w <= 0) {
-            ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
-                             strerror(errno));
-            port::file_close(fd);
-            return 1;
-        }
-        off += static_cast<uint64_t>(w);
+    if (!port::file_write_all(fd, ctx->output.image, ctx->layout.file_size)) {
+        ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
+                         strerror(errno));
+        port::file_close(fd);
+        return 1;
     }
     port::file_close(fd);
     return 0;

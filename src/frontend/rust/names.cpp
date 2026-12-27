@@ -1,0 +1,987 @@
+/*
+ * names.cpp: what names mean: each module's definitions, `use`, paths and
+ * visibility (reference.names, .items.use, .visibility).
+ */
+#include <array>
+
+#include "macros.h"
+
+namespace rust
+{
+
+static constexpr auto primitives = std::to_array<const char *>(
+    {"bool", "char", "str", "i8", "i16", "i32", "i64", "i128", "isize", "u8",
+     "u16", "u32", "u64", "u128", "usize", "f32", "f64"});
+
+bool Unit::is_primitive(Name name) const
+{
+    bool found = false;
+    for (const char *primitive : primitives)
+        found = found || is_named(name, primitive);
+    return found;
+}
+
+/* ---- a module's names ---- */
+
+Definitions *Unit::definitions(const Module *m, Name name) const
+{
+    if (!name)
+        return nullptr;
+    auto at = definitions_by_name.find({.module = m, .name = name});
+    if (at == definitions_by_name.end())
+        return nullptr;
+    return at->second;
+}
+
+Definitions *Unit::define(Module *m, Name name)
+{
+    if (Definitions *d = definitions(m, name))
+        return d;
+    auto *d = pool.make<Definitions>();
+    d->name = name;
+    d->module = m;
+    if (name)
+        definitions_by_name.try_emplace({.module = m, .name = name}, d);
+    if (m->last)
+        m->last->next_in_module = d;
+    else
+        m->first = d;
+    m->last = d;
+    return d;
+}
+
+static bool is_within(const Module *m, const Module *outer)
+{
+    while (m && m != outer)
+        m = m->parent;
+    return m != nullptr;
+}
+
+bool sees(const Module *from, Visibility visibility)
+{
+    return visibility.is_public() || is_within(from, visibility.in);
+}
+
+bool is_open_to(const Module &from, const Adt &of, bool is_marked)
+{
+    return is_marked && !from.in_core && from.root() != of.module->root();
+}
+
+/* where both let it be named */
+static Visibility narrower(Visibility a, Visibility b)
+{
+    if (a.is_public())
+        return b;
+    if (b.is_public() || is_within(a.in, b.in))
+        return a;
+    return b;
+}
+
+/* ---- paths ---- */
+
+/* (reference.names.preludes.no_implicit_prelude) */
+static bool has_prelude(const Module *m)
+{
+    while (m && !m->no_prelude)
+        m = m->parent;
+    return !m;
+}
+
+const Definitions *Unit::look_up(const Module *scope, Name name,
+                                 Namespace n) const
+{
+    for (const Module *m = scope; m; m = m->parent) {
+        const Definitions *d = definitions(m, name);
+        if (d && d->has(n))
+            return d;
+        if (!m->is_block)
+            break;
+    }
+    const Definitions *of_prelude = nullptr;
+    if (has_prelude(scope))
+        of_prelude = definitions(std_prelude, name);
+    for (const Definitions *d : std::to_array<const Definitions *>(
+             {crate_named(scope, name), of_prelude}))
+        if (d && d->has(n) && sees(scope, d->binding(n).visibility))
+            return d;
+    return nullptr;
+}
+
+/* the name of the crate of the root of */
+void Unit::write_crate(const Module &of, OwnedArray<char> &out) const
+{
+    if (of.in_core) {
+        std::string_view name = "core";
+        if (&of == alloc)
+            name = "alloc";
+        else if (&of == standard)
+            name = "std";
+        for (const char c : name)
+            out.push_back(c);
+        return;
+    }
+    if (of.name) {
+        for (int i = 0; i < length_of(of.name); i++)
+            out.push_back(text_of(of.name)[i]);
+        return;
+    }
+    const char *path = sources[main_source].path;
+    const char *base = path + directory_length(path);
+    for (const char *c = base; *c && *c != '.'; c++) {
+        const bool is_word = (*c >= 'a' && *c <= 'z') ||
+                             (*c >= 'A' && *c <= 'Z') ||
+                             (*c >= '0' && *c <= '9');
+        if (is_word)
+            out.push_back(*c);
+        else
+            out.push_back('_');
+    }
+}
+
+const Definitions *Unit::crate_named(const Module *scope, Name name) const
+{
+    const Module *top = scope;
+    while (top->parent)
+        top = top->parent;
+    if (top->crates)
+        if (const Definitions *d = definitions(top->crates, name))
+            return d;
+    return definitions(externs_of(scope), name);
+}
+
+void Unit::add(Module *m)
+{
+    modules.push_back(m);
+    Module &around = *m->parent;
+    if (around.last_inner)
+        around.last_inner->next_inner = m;
+    else
+        around.first_inner = m;
+    around.last_inner = m;
+}
+
+void Unit::add(Import *i)
+{
+    imports.push_back(i);
+    Module &of = *i->in;
+    if (of.last_import)
+        of.last_import->next_in_module = i;
+    else
+        of.first_import = i;
+    of.last_import = i;
+}
+
+/* whether a `use` at the crate's root, other than path's own, may still give
+   the root the name that path begins with */
+static bool is_undecided(const Unit &unit, const Path &path)
+{
+    const Import *i = path.scope->root()->first_import;
+    for (; i; i = i->next_in_module)
+        if (i->name == path.segments[0].name && !i->is_resolved &&
+            i->path != &path)
+            return true;
+    return false;
+}
+
+/* what segment i of a path names: a module or type, the last in n */
+static Namespace namespace_at(uint32_t i, uint32_t segments, Namespace n)
+{
+    if (i + 1 == segments)
+        return n;
+    return Namespace::Type;
+}
+
+/* the module of the `macro` that wrote the path, or null */
+static const Module *written_in(const Unit &unit, const Path &path)
+{
+    const uint32_t in = path.segments[0].at.expansion;
+    if (!in || !unit.expansions[in].macro->is_item)
+        return nullptr;
+    return unit.expansions[in].macro->scope;
+}
+
+/* Sized, or `trait t: Sized` */
+bool Unit::gives_size(const Trait *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 20;
+    if (!t || depth > deepest)
+        return false;
+    bool found = false;
+    for (const LangItem &item : lang_items)
+        found = found || (item.trait == t && is_named(item.name, "sized"));
+    for (const Path *super : t->supertraits)
+        found = found || gives_size(trait_of_path(*super), depth + 1);
+    return found;
+}
+
+bool Unit::asks_size(const Generics &of, Name name)
+{
+    bool found = false;
+    for (const Predicate &p : of.predicates) {
+        const Path *path = p.type->path;
+        if (p.type->kind != TypeSyntax::Kind::Path || path->of ||
+            path->segments.count != 1 || path->segments[0].name != name)
+            continue;
+        for (const Path *bound : p.bounds)
+            found = found || gives_size(trait_of_path(*bound), 0);
+    }
+    return found;
+}
+
+Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
+                       bool reports)
+{
+    Resolved r;
+    const Name first = path.segments[0].name;
+    if (path.is_crate) {
+        const Definitions *crate = definitions(externs_of(path.scope), first);
+        r = {.found = crate, .next = 1};
+        if (crate)
+            r.in = crate->submodule;
+        else if (is_named(first, "self"))
+            r.in = path.scope->root();
+        if (!r.in)
+            return r;
+    } else if (path.is_global) {
+        /* reference.paths.qualifiers.global-root.edition2018: until then from
+           the crate's root, and only what that does not have is a crate */
+        const Definitions *crate = crate_named(path.scope, first);
+        if (path.scope->edition == 2015) {
+            const Definitions *own = definitions(path.scope->root(), first);
+            if (!crate || (own && own->has(namespace_at(0, segments, n))) ||
+                is_undecided(*this, path)) {
+                crate = nullptr;
+                r.in = path.scope->root();
+            }
+        }
+        if (!r.in)
+            r = {.found = crate, .next = 1};
+        if (crate)
+            r.in = crate->submodule;
+        else if (!r.in)
+            return r;
+    } else if (is_named(first, "crate")) {
+        r = {.in = path.crate(), .next = 1};
+    } else if (is_named(first, "self")) {
+        r = {.in = path.scope->nearest(), .next = 1};
+    } else if (is_named(first, "super")) {
+        r.in = path.scope->nearest();
+    } else {
+        r.found = look_up(path.scope, first, namespace_at(0, segments, n));
+        const Module *writer = written_in(*this, path);
+        if (!r.found && writer)
+            r.found = look_up(writer, first, namespace_at(0, segments, n));
+        if (!r.found)
+            return r;
+        if (reports &&
+            r.found->binding(namespace_at(0, segments, n)).is_ambiguous)
+            error(path.segments[0].at, "E0659", "`%.*s` is ambiguous",
+                  length_of(first), text_of(first));
+        r.in = r.found->submodule;
+        r.next = 1;
+    }
+    while (r.next < segments && is_named(path.segments[r.next].name, "super")) {
+        if (!r.in->parent) {
+            if (reports)
+                error(path.segments[r.next].at, "E0433",
+                      "there are too many leading `super` keywords");
+            return r;
+        }
+        r.in = r.in->parent->nearest();
+        r.next++;
+    }
+    while (r.next < segments && r.in) {
+        const PathSegment &s = path.segments[r.next];
+        Namespace of = namespace_at(r.next, segments, n);
+        const Definitions *d = definitions(r.in, s.name);
+        if (!d || !d->has(of)) {
+            /* (`use std::f32; f32::MAX` is the type's) */
+            if (r.next == 1 && r.found && is_primitive(first))
+                return {};
+            r.found = nullptr;
+            return r;
+        }
+        const Binding &binding = d->binding(of);
+        /* (std's root is ours: standard.cpp) */
+        if (reports && !path.is_made && path.scope->nearest() != standard &&
+            !sees(path.scope, binding.visibility))
+            error(s.at, "E0603", "`%.*s` is private", length_of(s.name),
+                  text_of(s.name));
+        if (reports && binding.is_ambiguous)
+            error(s.at, "E0659", "`%.*s` is ambiguous", length_of(s.name),
+                  text_of(s.name));
+        r.found = d;
+        r.in = nullptr;
+        if (of == Namespace::Type)
+            r.in = d->submodule;
+        r.next++;
+    }
+    if (reports)
+        check_stable(path, r, namespace_at(r.next - 1, segments, n));
+    return r;
+}
+
+Trait *Unit::trait_of_path(const Path &path)
+{
+    if (path.of)
+        return nullptr;
+    uint32_t segments = path.segments.count;
+    Resolved r = resolve(path, segments, Namespace::Type, true);
+    if (!r.found || r.next != segments)
+        return nullptr;
+    return r.found->trait;
+}
+
+/* what is no trait: something else of that name, or nothing at all */
+void Unit::refuse_trait(const Path &path, const List<Generic> &generics)
+{
+    const PathSegment &s = path.last();
+    const char *what = nullptr;
+    if (!path.of && path.segments.count == 1 && !path.is_global) {
+        for (const Generic &g : generics)
+            if (g.name == s.name && !g.constant)
+                what = "type parameter";
+        if (is_named(s.name, "Self"))
+            what = "self type";
+    }
+    if (!path.of && !what) {
+        const Resolved r =
+            resolve(path, path.segments.count, Namespace::Type, false);
+        if (r.found && r.next == path.segments.count) {
+            const Definitions &d = *r.found;
+            if (d.adt && d.adt->is_enum)
+                what = "enum";
+            else if (d.adt && d.adt->is_union)
+                what = "union";
+            else if (d.adt)
+                what = "struct";
+            else if (d.alias)
+                what = "type alias";
+            else if (d.submodule)
+                what = "module";
+        } else if (path.segments.count == 1 && !path.is_global &&
+                   is_primitive(s.name)) {
+            what = "builtin type";
+        } else if (path.segments.count == 1 && !path.is_global) {
+            for (const char *name : {"Clone", "Copy", "Debug", "Default", "Eq",
+                                     "Hash", "Ord", "PartialEq", "PartialOrd"})
+                if (is_named(s.name, name))
+                    what = "derive macro";
+        }
+    }
+    if (what)
+        error(s.at, "E0404", "expected trait, found %s `%.*s`", what,
+              length_of(s.name), text_of(s.name));
+    else
+        error(s.at, "E0405", "cannot find trait `%.*s`", length_of(s.name),
+              text_of(s.name));
+}
+
+/* t itself, or `trait t = A + B` with it */
+bool Unit::stands_for(const Trait *t, const Trait &wanted)
+{
+    if (!t || t == &wanted || !t->is_alias)
+        return t == &wanted;
+    bool found = false;
+    for (const Path *super : t->supertraits)
+        found = found || stands_for(trait_of_path(*super), wanted);
+    return found;
+}
+
+bool Unit::is_trait_in_scope(const Module *scope, const Trait &t)
+{
+    bool found = false;
+    for (const Module *m = scope; m; m = m->parent) {
+        for (const Definitions *d = m->first; d; d = d->next_in_module)
+            found = found || (d->trait && stands_for(d->trait, t));
+        if (!m->is_block)
+            break;
+    }
+    if (!has_prelude(scope))
+        return found;
+    for (const Definitions *d = std_prelude->first; d; d = d->next_in_module)
+        found = found || d->trait == &t;
+    return found;
+}
+
+/* ---- the items by name ---- */
+
+namespace
+{
+
+/* the unit's items under their names, then what `use` adds, then the impls,
+   whose traits those names say */
+class Collector
+{
+  public:
+    explicit Collector(Unit &crate_unit) : unit(crate_unit)
+    {
+    }
+    bool run();
+
+  private:
+    Definitions &item(Module *m, Name name, Location at, Namespace n,
+                      Visibility visibility);
+    void adt(Adt *a);
+    void impl(Impl *i);
+    void refusal(Impl *i);
+    void undeclared(const Impl &i, const char *code, const char *what,
+                    Location at, Name name);
+    void add_method(Function *f);
+    void add_constant(Constant *c);
+    void check_supertraits(Trait *t, uint32_t depth);
+
+    void resolve_imports();
+    void import(Import &i);
+    void import_all(Import &i);
+    void variants(Import &i, Adt &a, Visibility visibility);
+    void trait_items(Import &i, const Trait &t, Visibility visibility);
+    void nameless(Import &i, const Definitions &from);
+    Alias *primitive(const Import &i);
+    bool widen(Import &i, Definitions &to, const Definitions &from,
+               Namespace n);
+    void bind(Import &i, Definitions &to, const Definitions &from, Namespace n);
+    void report(Import &i);
+
+    Unit &unit;
+    /* a round of the imports named something new */
+    bool changed = false;
+    /* `use` binds what may not be named there */
+    bool takes_private = false;
+};
+
+/* the entry an item takes in one namespace */
+Definitions &Collector::item(Module *m, Name name, Location at, Namespace n,
+                             Visibility visibility)
+{
+    Definitions &d = *unit.define(m, name);
+    if (d.has(n))
+        unit.error(at, "E0428", "the name `%.*s` is defined multiple times",
+                   unit.length_of(name), unit.text_of(name));
+    d.binding(n).visibility = visibility;
+    return d;
+}
+
+void Collector::adt(Adt *a)
+{
+    item(a->module, a->name, a->at, Namespace::Type, a->visibility).adt = a;
+    if (!a->is_enum) {
+        const Variant &v = a->variants[0];
+        if (v.shape == Variant::Shape::Named)
+            return;
+        /* (made only where all its fields may be named) */
+        Visibility made = a->visibility;
+        if (v.is_open)
+            made = narrower(made, {.in = a->module->root()});
+        for (const FieldSyntax &f : v.fields)
+            made = narrower(made, f.visibility);
+        item(a->module, a->name, a->at, Namespace::Value, made).constructor = a;
+        return;
+    }
+    for (const Variant &v : a->variants)
+        for (const Variant &other : a->variants)
+            if (other.index < v.index && other.name == v.name)
+                unit.error(v.at, "E0428",
+                           "the name `%.*s` is defined multiple times",
+                           unit.length_of(v.name), unit.text_of(v.name));
+}
+
+void Collector::add_method(Function *f)
+{
+    NameEntry &entry = unit.entry(f->name);
+    f->same_name = entry.first_method;
+    entry.first_method = f;
+}
+
+void Collector::add_constant(Constant *c)
+{
+    NameEntry &entry = unit.entry(c->name);
+    c->same_name = entry.first_constant;
+    entry.first_constant = c;
+}
+
+/* one of the impl's items that its trait does not declare */
+void Collector::undeclared(const Impl &i, const char *code, const char *what,
+                           Location at, Name name)
+{
+    unit.error(at, code, "%s `%.*s` is not a member of trait `%.*s`", what,
+               unit.length_of(name), unit.text_of(name),
+               unit.length_of(i.trait->name), unit.text_of(i.trait->name));
+}
+
+/* trait A: B, trait B: A */
+void Collector::check_supertraits(Trait *t, uint32_t depth)
+{
+    constexpr uint32_t deepest = 100;
+    if (t->state == Trait::State::Checked)
+        return;
+    if (t->state == Trait::State::Checking || depth > deepest) {
+        unit.error(t->at, "E0391",
+                   "cycle detected when computing the supertraits of `%.*s`",
+                   unit.length_of(t->name), unit.text_of(t->name));
+        t->supertraits = {};
+        return;
+    }
+    t->state = Trait::State::Checking;
+    for (const Path *super : t->supertraits)
+        if (Trait *of = unit.trait_of_path(*super))
+            check_supertraits(of, depth + 1);
+    t->state = Trait::State::Checked;
+}
+
+/* whether i is for a struct or enum of its crate */
+static bool names_own_type(Unit &unit, const Impl &i)
+{
+    const TypeSyntax &t = *i.self_type;
+    if (t.kind != TypeSyntax::Kind::Path || t.path->of || t.path->as_trait)
+        return false;
+    const Resolved r =
+        unit.resolve(*t.path, t.path->segments.count, Namespace::Type, false);
+    return r.found && r.found->adt && !r.found->adt->module->in_core;
+}
+
+void Collector::impl(Impl *i)
+{
+    if (!i->trait_path) {
+        for (Function *f : i->functions)
+            add_method(f);
+        for (Constant *c : i->constants)
+            add_constant(c);
+        return;
+    }
+    const uint32_t before = unit.errors;
+    i->trait = unit.trait_of_path(*i->trait_path);
+    /* (it is ambiguous, or private) */
+    if (!i->trait && unit.errors != before)
+        return;
+    if (!i->trait && i->module->in_core) {
+        /* (of a file of core that is not there yet) */
+        return;
+    }
+    if (!i->trait) {
+        unit.refuse_trait(*i->trait_path, i->generics);
+        return;
+    }
+    if (i->is_constant && !i->trait->is_constant && !i->module->in_core)
+        unit.error(i->trait_path->at, nullptr,
+                   "const `impl` for trait `%.*s` which is not `const`",
+                   unit.length_of(i->trait->name),
+                   unit.text_of(i->trait->name));
+    /* (what a crate with its own core says of the language's types, the
+       library says too) */
+    if (i->module->root()->has_own_core && i->trait->module->in_core &&
+        !names_own_type(unit, *i)) {
+        i->trait = nullptr;
+        return;
+    }
+    i->trait->has_unit =
+        i->trait->has_unit || (i->self_type->kind == TypeSyntax::Kind::Tuple &&
+                               i->self_type->elements.empty());
+    i->next_of_trait = i->trait->first_impl;
+    i->trait->first_impl = i;
+    i->is_default = i->is_default || i->module->root()->may_specialize;
+    i->trait->is_specialized = i->trait->is_specialized || i->is_default;
+    for (Function *f : i->functions) {
+        bool declared = false;
+        for (const Function *wanted : i->trait->functions)
+            if (wanted->name == f->name) {
+                declared = true;
+                unit.require_stable(*i->module, f->at, wanted->at,
+                                    *i->trait->module);
+            }
+        if (!declared)
+            undeclared(*i, "E0407", "method", f->at, f->name);
+    }
+    for (const Alias *a : i->types) {
+        bool declared = false;
+        for (const Alias *wanted : i->trait->types)
+            if (wanted->name == a->name) {
+                declared = true;
+                unit.require_stable(*i->module, a->at, wanted->at,
+                                    *i->trait->module);
+            }
+        if (!declared)
+            undeclared(*i, "E0437", "type", a->at, a->name);
+    }
+    for (const Constant *c : i->constants) {
+        bool declared = false;
+        for (const Constant *wanted : i->trait->constants)
+            if (wanted->name == c->name) {
+                declared = true;
+                unit.require_stable(*i->module, c->at, wanted->at,
+                                    *i->trait->module);
+            }
+        if (!declared)
+            undeclared(*i, "E0438", "const", c->at, c->name);
+    }
+}
+
+/* impl !A for B: no method or type of it is ever looked for */
+void Collector::refusal(Impl *i)
+{
+    if (i->trait_path)
+        i->trait = unit.trait_of_path(*i->trait_path);
+    if (i->trait) {
+        i->next_of_trait = i->trait->first_refusal;
+        i->trait->first_refusal = i;
+    } else if (i->trait_path && !i->module->in_core) {
+        unit.refuse_trait(*i->trait_path, i->generics);
+    }
+}
+
+/* ---- use ---- */
+
+static bool same(const Definitions &a, const Definitions &b, Namespace n)
+{
+    if (n == Namespace::Type)
+        return a.adt == b.adt && a.alias == b.alias && a.trait == b.trait &&
+               a.submodule == b.submodule &&
+               a.struct_variant == b.struct_variant;
+    return a.function == b.function && a.constant == b.constant &&
+           a.variant == b.variant && a.constructor == b.constructor;
+}
+
+/* the same item once more, by a `*`: it is seen where either lets it be */
+bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
+                      Namespace n)
+{
+    Binding &binding = to.binding(n);
+    const Visibility wanted =
+        narrower(i.visibility, from.binding(n).visibility);
+    if (!i.all || !to.has(n) || !binding.by || binding.by == &i ||
+        binding.is_ambiguous || from.binding(n).is_ambiguous ||
+        !same(to, from, n) || wanted.in == binding.visibility.in ||
+        narrower(wanted, binding.visibility).in != binding.visibility.in)
+        return false;
+    binding.visibility = wanted;
+    i.is_resolved = changed = true;
+    return true;
+}
+
+/* what `from` is in one namespace, if that is anything, becomes `to` */
+void Collector::bind(Import &i, Definitions &to, const Definitions &from,
+                     Namespace n)
+{
+    const Binding &given = from.binding(n);
+    if (!from.has(n) || &to == &from)
+        return;
+    if ((i.all || !takes_private) && !sees(i.in, given.visibility))
+        return;
+    if (widen(i, to, from, n))
+        return;
+    if (!i.is_resolved)
+        i.is_narrowed = true;
+    i.is_resolved = true;
+    Binding &binding = to.binding(n);
+    Visibility wanted = narrower(i.visibility, given.visibility);
+    /* (a `use` that says less than the item is never narrowed) */
+    if (wanted.in == i.visibility.in)
+        i.is_narrowed = false;
+    if (to.has(n) && binding.by != &i) {
+        bool is_glob = binding.by && binding.by->all;
+        if (i.all) {
+            /* reference.items.use.glob.shadowing */
+            if (is_glob && !binding.is_ambiguous &&
+                (given.is_ambiguous || !same(to, from, n))) {
+                binding.is_ambiguous = true;
+                changed = true;
+            }
+            return;
+        }
+        if (!is_glob) {
+            const char *code = "E0252";
+            if (!binding.by)
+                code = "E0255";
+            unit.error(i.at, code, "the name `%.*s` is defined multiple times",
+                       unit.length_of(to.name), unit.text_of(to.name));
+            return;
+        }
+    }
+    /* (what is ambiguous in a module is through a `*` of it) */
+    const bool is_ambiguous = i.all && given.is_ambiguous;
+    /* (another `*` may have found something else, or let more see it) */
+    if (to.has(n) && binding.by == &i && same(to, from, n) &&
+        binding.is_ambiguous >= is_ambiguous &&
+        narrower(wanted, binding.visibility).in == wanted.in)
+        return;
+    changed = true;
+    binding = {.visibility = wanted, .by = &i, .is_ambiguous = is_ambiguous};
+    if (n == Namespace::Type) {
+        to.adt = from.adt;
+        to.alias = from.alias;
+        to.trait = from.trait;
+        to.submodule = from.submodule;
+        to.struct_variant = from.struct_variant;
+    } else {
+        to.function = from.function;
+        to.constant = from.constant;
+        to.variant = from.variant;
+        to.constructor = from.constructor;
+    }
+}
+
+/* `use Enum::Variant`, `use Enum::*` */
+void Collector::variants(Import &i, Adt &a, Visibility visibility)
+{
+    for (Variant &v : a.variants) {
+        if (!i.all && v.name != i.path->last().name)
+            continue;
+        Name name = v.name;
+        if (!i.all)
+            name = i.name;
+        Definitions from{.name = v.name, .struct_variant = &v, .variant = &v};
+        from.type.visibility = from.value.visibility = visibility;
+        for (Namespace n : {Namespace::Type, Namespace::Value})
+            bind(i, *unit.define(i.in, name), from, n);
+    }
+}
+
+/* `use A as _` where a `*` finds it: once for each trait */
+void Collector::nameless(Import &i, const Definitions &from)
+{
+    for (const Definitions *d = i.in->first; d; d = d->next_in_module)
+        if (!d->name && d->trait == from.trait)
+            return;
+    bind(i, *unit.define(i.in, {}), from, Namespace::Type);
+}
+
+/* what `use A::f` gives, or `use A::*`, of a trait
+   (import_trait_associated_functions) */
+void Collector::trait_items(Import &i, const Trait &t, Visibility visibility)
+{
+    for (Function *f : t.functions) {
+        if (!i.all && f->name != i.path->last().name)
+            continue;
+        Name name = f->name;
+        if (!i.all)
+            name = i.name;
+        Definitions from{.name = f->name, .function = f};
+        from.value.visibility = visibility;
+        bind(i, *unit.define(i.in, name), from, Namespace::Value);
+    }
+    for (Constant *c : t.constants) {
+        if (!i.all && c->name != i.path->last().name)
+            continue;
+        Name name = c->name;
+        if (!i.all)
+            name = i.name;
+        Definitions from{.name = c->name, .constant = c};
+        from.value.visibility = visibility;
+        bind(i, *unit.define(i.in, name), from, Namespace::Value);
+    }
+}
+
+void Collector::import_all(Import &i)
+{
+    Resolved r =
+        unit.resolve(*i.path, i.path->segments.count, Namespace::Type, false);
+    if (r.next != i.path->segments.count)
+        return;
+    if (r.found && r.found->adt && r.found->adt->is_enum)
+        variants(i, *r.found->adt, r.found->type.visibility);
+    if (r.found && r.found->trait) {
+        i.is_resolved = true;
+        trait_items(i, *r.found->trait, r.found->type.visibility);
+    }
+    if (!r.in)
+        return;
+    i.is_resolved = true;
+    i.is_narrowed = false;
+    if (r.in == i.in)
+        return;
+    for (const Definitions *d = r.in->first; d; d = d->next_in_module)
+        if (!d->name && d->trait && sees(i.in, d->type.visibility))
+            nameless(i, *d);
+    for (const Definitions *d = r.in->first; d; d = d->next_in_module)
+        for (Namespace n : {Namespace::Type, Namespace::Value})
+            if (d->name && d->has(n) && sees(i.in, d->binding(n).visibility))
+                bind(i, *unit.define(i.in, d->name), *d, n);
+}
+
+/* an alias of the language's type that i names */
+Alias *Collector::primitive(const Import &i)
+{
+    auto *a = unit.pool.make<Alias>();
+    a->name = i.path->last().name;
+    a->at = i.at;
+    a->module = i.in;
+    a->type = unit.pool.make<TypeSyntax>();
+    a->type->kind = TypeSyntax::Kind::Primitive;
+    a->type->at = i.at;
+    a->type->path = i.path;
+    return a;
+}
+
+void Collector::import(Import &i)
+{
+    uint32_t segments = i.path->segments.count;
+    for (Namespace n : {Namespace::Type, Namespace::Value}) {
+        if (n == Namespace::Value && i.type_only)
+            continue;
+        Resolved r = unit.resolve(*i.path, segments, n, false);
+        if (r.next != segments)
+            continue;
+        Definitions of_module{.submodule = r.in};
+        const Definitions *from = r.found;
+        /* (`use crate as c`: no name's; `extern crate c`: whoever knows of it) */
+        const bool is_crate =
+            i.path->is_crate ||
+            (i.path->is_global && segments == 1 && i.in->edition != 2015);
+        if ((!from || is_crate) && r.in && n == Namespace::Type)
+            from = &of_module;
+        if (!from || !from->has(n))
+            continue;
+        if (!i.made)
+            i.made = unit.define(i.in, i.name);
+        bind(i, *i.made, *from, n);
+    }
+    /* (`use u32;`: the language's, if nothing else has the name) */
+    if (segments == 1 && !i.is_resolved && !i.type_only &&
+        unit.is_primitive(i.path->last().name)) {
+        if (!i.made)
+            i.made = unit.define(i.in, i.name);
+        const Definitions from{.alias = primitive(i)};
+        bind(i, *i.made, from, Namespace::Type);
+    }
+    if (segments < 2 || i.type_only)
+        return;
+    Resolved r = unit.resolve(*i.path, segments - 1, Namespace::Type, false);
+    if (r.found && r.next == segments - 1 && r.found->adt &&
+        r.found->adt->is_enum)
+        variants(i, *r.found->adt, r.found->type.visibility);
+    if (r.found && r.next == segments - 1 && r.found->trait)
+        trait_items(i, *r.found->trait, r.found->type.visibility);
+}
+
+/* what is wrong with an import, once all are done */
+void Collector::report(Import &i)
+{
+    const Path &path = *i.path;
+    uint32_t segments = path.segments.count;
+    /* (the library is right, and what of it is not read is an error where the
+       name is used) */
+    if (i.in->in_core)
+        return;
+    if (i.is_resolved) {
+        /* (what is private on the way to it) */
+        Namespace n = Namespace::Type;
+        if (i.made && i.made->type.by != &i && i.made->value.by == &i)
+            n = Namespace::Value;
+        uint32_t before = unit.errors;
+        unit.resolve(path, segments, n, true);
+        if (!i.is_narrowed || unit.errors != before)
+            return;
+        unit.error(
+            i.at, "E0364", "`%.*s` is private, and cannot be re-exported",
+            unit.length_of(path.last().name), unit.text_of(path.last().name));
+        return;
+    }
+    if (imports_macro(unit, i))
+        return;
+    /* (one that no module here defines) */
+    for (const char *name :
+         {"offset_of", "requires", "ensures", "iter", "wrap_binder",
+          "unwrap_binder", "ConstParamTy", "CoercePointee"})
+        if (unit.is_named(path.last().name, name) &&
+            may_be_built_in(unit, path))
+            return;
+    const uint32_t before = unit.errors;
+    Resolved r = unit.resolve(path, segments, Namespace::Type, true);
+    uint32_t at = r.next;
+    if (unit.errors != before)
+        return;
+    if (at >= segments)
+        at = segments - 1;
+    const PathSegment &s = path.segments[at];
+    unit.error(s.at, "E0432", "unresolved import `%.*s`",
+               unit.length_of(s.name), unit.text_of(s.name));
+}
+
+void Collector::resolve_imports()
+{
+    /* (a round that names nothing new is the last; each other one settles an
+       import, or what a `*` found that another import then hid) */
+    size_t rounds = size_t{unit.imports.size()} * 2 + 2;
+    do {
+        changed = false;
+        for (Import *i : unit.imports)
+            if (!i->all)
+                import(*i);
+        for (Import *i : unit.imports)
+            if (i->all)
+                import_all(*i);
+    } while (changed && !unit.errors && --rounds);
+    /* (what is private everywhere is so said, and bound after all) */
+    takes_private = true;
+    for (Import *i : unit.imports)
+        if (!i->all && !i->is_resolved)
+            import(*i);
+    for (Import *i : unit.imports)
+        report(*i);
+}
+
+bool Collector::run()
+{
+    for (Module *m : unit.modules)
+        item(m->parent, m->name, m->at, Namespace::Type, m->visibility)
+            .submodule = m;
+    for (Adt *a : unit.adts)
+        adt(a);
+    for (Alias *a : unit.aliases)
+        item(a->module, a->name, a->at, Namespace::Type, a->visibility).alias =
+            a;
+    for (Trait *t : unit.traits) {
+        Trait *&named =
+            item(t->module, t->name, t->at, Namespace::Type, t->visibility)
+                .trait;
+        named = t;
+        if (t->stands_for) {
+            named = t->stands_for;
+            continue;
+        }
+        for (Function *f : t->functions)
+            add_method(f);
+        for (Constant *c : t->constants)
+            add_constant(c);
+    }
+    for (Function *f : unit.functions)
+        item(f->module, f->name, f->at, Namespace::Value, f->visibility)
+            .function = f;
+    for (Constant *c : unit.constants) {
+        /* (`const _`: checked, never named) */
+        if (unit.is_named(c->name, "_"))
+            continue;
+        item(c->module, c->name, c->at, Namespace::Value, c->visibility)
+            .constant = c;
+    }
+    uint32_t kept = 0;
+    for (Trait *t : unit.traits)
+        if (!t->stands_for)
+            unit.traits[kept++] = t;
+    unit.traits.resize(kept);
+    resolve_imports();
+    for (Trait *t : unit.traits)
+        check_supertraits(t, 0);
+    /* (every use of a name that is not known would be another error) */
+    if (unit.errors)
+        return false;
+    for (Impl *i : unit.impls)
+        impl(i);
+    for (Impl *i : unit.refusals)
+        refusal(i);
+    kept = 0;
+    for (Impl *i : unit.impls)
+        if (i->trait || !i->trait_path || i->module->in_core)
+            unit.impls[kept++] = i;
+    unit.impls.resize(kept);
+    return true;
+}
+
+} // namespace
+
+bool collect_items(Unit &unit)
+{
+    return Collector(unit).run();
+}
+
+} // namespace rust

@@ -1,0 +1,5 @@
+_Z8typedefsIiiEiT_T0_ weak comdat
+_ZL4text local
+_ZNK4wordcvjEv weak comdat
+_ZNK5countcviEv weak comdat
+main global

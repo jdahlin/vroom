@@ -1,0 +1,52 @@
+; FORMAT: diff
+-; PASSES: canon,thread-branches
+-; CHANGES: yes
+-; EQUIV: @f 0 5 9 ; @f 1 5 9 ; @f 1 5 0 ; @f 2 0 9
+-; a side goes to the meeting by a branch: a block of its own passes the value
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v0
+-  brif v3, b1, b2
++  brif v3, b1, b4
+b1:
+  v4:i64 = mul v1, 3
+-  br b3(v4)
++  v5:i64 = add v4, v2
++  v6:i32 = trunc v2
++  brif v6, b2, b3
+b2:
+-  v5:i64 = xor v1, 7
+-  br b3(v5)
+-b3(v6:i64):
+-  v7:i64 = add v6, v2
+-  brif v3, b4, b5
++  br b5(v5)
++b3:
++  ret v1
+b4:
+-  v13:i32 = trunc v2
+-  brif v13, b6, b7
+-b7:
+-  ret v1
+-b5:
+-  br b6
+-b6:
+-  v12:i64 = xor v7, 3
+-  ret v12
++  v7:i64 = xor v1, 7
++  v8:i64 = add v7, v2
++  br b5(v8)
++b5(v9:i64):
++  v10:i64 = xor v9, 3
++  ret v10
+}
++; pass thread-branches @f: changed, 21 instructions

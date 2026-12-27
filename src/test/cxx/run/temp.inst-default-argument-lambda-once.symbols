@@ -1,0 +1,22 @@
+_Z10inline_oneIcEii weak comdat
+_Z10inline_oneIiEii weak comdat
+_Z5countIZ10inline_oneIcEiiEUlvE_EiT_ weak comdat
+_Z5countIZ10inline_oneIiEiiEUlvE_EiT_ weak comdat
+_Z5countIZ8free_oneIiEiiE3$_0EiT_ local
+_Z5countIZN1CIiE8of_classEiEd_UlvE_EiT_ weak comdat
+_Z5countIZN1S5plainEiEd_UlvE_EiT_ weak comdat
+_Z5countIZN1S6memberIcEEiiEd_UlvE_EiT_ weak comdat
+_Z5countIZN1S6memberIiEEiiEd_UlvE_EiT_ weak comdat
+_Z8free_oneIiEii weak comdat
+_ZN1CIiE8of_classEi weak comdat
+_ZN1S5plainEi weak comdat
+_ZN1S6memberIcEEii weak comdat
+_ZN1S6memberIiEEii weak comdat
+_ZZ5countIZ10inline_oneIcEiiEUlvE_EiT_E1n weak comdat
+_ZZ5countIZ10inline_oneIiEiiEUlvE_EiT_E1n weak comdat
+_ZZ5countIZ8free_oneIiEiiE3$_0EiT_E1n local
+_ZZ5countIZN1CIiE8of_classEiEd_UlvE_EiT_E1n weak comdat
+_ZZ5countIZN1S5plainEiEd_UlvE_EiT_E1n weak comdat
+_ZZ5countIZN1S6memberIcEEiiEd_UlvE_EiT_E1n weak comdat
+_ZZ5countIZN1S6memberIiEEiiEd_UlvE_EiT_E1n weak comdat
+main global

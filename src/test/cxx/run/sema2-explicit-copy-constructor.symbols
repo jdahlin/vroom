@@ -1,0 +1,8 @@
+_Z5taken7Counted global
+_ZN4SpanIiE5firstEi weak comdat
+_ZN4SpanIiEC2EPii weak comdat
+_ZN4SpanIiEC2IS0_EERT_ weak comdat
+_ZN7CountedC2ERKS_ weak comdat
+_ZN7CountedC2ERS_ weak comdat
+_ZN7CountedC2Ei weak comdat
+main global

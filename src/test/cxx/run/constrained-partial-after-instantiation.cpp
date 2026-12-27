@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [temp.class.spec.match]/3: a constrained partial specialization declared
 // after an instantiation it does not match (its constraints are not
 // satisfied) is fine; clang accepts it.

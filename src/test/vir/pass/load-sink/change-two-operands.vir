@@ -1,0 +1,26 @@
+; FORMAT: diff
+-; PASSES: canon,load-sink
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; two loads for one sum come in the order it reads them
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+-  v10:f64 = load.8 v0
+-  v11:f64 = load.8 v1
+-  v20:f64 = fsub v11, v10
+-  store.8 v1, v20
++  v2:f64 = load.8 v1
++  v3:f64 = load.8 v0
++  v4:f64 = fsub v2, v3
++  store.8 v1, v4
+  ret
+}
++; pass load-sink @f: changed, 7 instructions

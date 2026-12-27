@@ -1,0 +1,32 @@
+_Z2fii weak comdat
+_Z3clsv global
+_Z7counterv global
+_ZL1PPKcii local
+_ZL6numberi local
+_ZN1DC2ERKS_ weak comdat
+_ZN1DC2Ei weak comdat
+_ZN1DD2Ev weak comdat
+_ZN1S3runEi weak comdat
+_ZN1SC2Ev weak comdat
+_ZZ2fiiENKUliE_clEi weak comdat
+_ZZ2fiiENKUlvE_clEv weak comdat
+_ZZ3clsvEN3$_0D2Ev local
+_ZZ3clsvENK3$_0clEv local
+_ZZ4mainENK3$_0clEv local
+_ZZ7countervEN3$_1clEv local
+_ZZ7countervENK3$_0clEi local
+_ZZ7countervENK3$_2clEv local
+_ZZ7countervENK3$_3clEv local
+_ZZ7countervENK3$_4clEv local
+_ZZ7countervENK3$_5clEv local
+_ZZ7countervENK3$_6clEv local
+_ZZ7countervENK3$_7clEv local
+_ZZN1S3runEiENKUlvE1_clEv weak comdat
+_ZZN1S3runEiENKUlvE2_clEv weak comdat
+_ZZN1S3runEiENKUlvE_clEv weak comdat
+_ZZN1S3runEiENUlvE0_clEv weak comdat
+_ZZZ7countervENK3$_6clEvENKUlvE_clEv local
+_ZZZN1S3runEiENKUlvE2_clEvENKUlvE_clEv weak comdat
+g global
+gl global
+main global

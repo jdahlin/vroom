@@ -1,7 +1,7 @@
 /*
  * explain.c: `vcc --explain [ID]`: print a diagnostic's page, or the list of ids.
  *
- * The pages are the Markdown files in doc/diag/, compiled into explain.inc by src/tools/gen-explain.py (`--check` says
+ * The pages are the Markdown files in doc/diag/, compiled into explain-pages.h by src/tools/gen-explain.py (`--check` says
  * whether it is current); the table is read only, so any thread can call explain.  driver_job_run tries it
  * first, and -1 means the command line had no --explain and the job goes on.  The id may be given as
  * -fdiagnostics-show-id prints it, `[id]`.  Output goes to env->outfd, an unknown id's error to
@@ -10,17 +10,14 @@
 #include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
+#include "explain-pages.h"
+#include "port/file.h"
 
 namespace driver
 {
 
 /* vcc --explain [ID]: the page of a diagnostic id (doc/diag, compiled in), or the
    list of ids; -1 when the command line has no --explain */
-static const struct {
-    const char *id, *text;
-} explain_pages[] = {
-#include "explain.inc"
-};
 
 VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
                                       const driver::Environment *env)
@@ -55,9 +52,8 @@ VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
 
         if (!strncmp(id, driver::explain_pages[i].id, l) &&
             (!id[l] || id[l] == ']')) {
-            if (driver::output_write_all(
-                    outfd, driver::explain_pages[i].text,
-                    strlen(driver::explain_pages[i].text))) {
+            if (!port::file_write_all(outfd, driver::explain_pages[i].text,
+                                      strlen(driver::explain_pages[i].text))) {
                 return 1;
             }
             return 0;

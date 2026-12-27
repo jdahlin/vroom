@@ -1,0 +1,8 @@
+_Z6twelvev global
+_ZN5TableIiE3addILi3EEEDai weak comdat
+_ZN5TableIiE3useEv weak comdat
+_ZN5TableIiE4callEi weak comdat
+_ZN5TableIiE4downEi weak comdat
+_ZN5TableIiE5addedEv weak comdat
+_ZN5TableIiE5twiceEi weak comdat
+main global

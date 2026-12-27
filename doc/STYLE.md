@@ -1,15 +1,16 @@
 # Style: files, names, comments
 
-The rules a module follows once it has had its quality pass
-(`PLAN-quality.md`).  The aim is that someone new can find the code for a
+The rules for vcc's source.  The aim is that someone new can find the code for a
 job from its name, and understand a file from its first lines.  Formatting is
 `src/.clang-format`'s and not covered here.
 
 vcc is C++ (gnu++23).  The base for what this file does not say is LLVM's
-coding standards; the reasons are `PLAN-cxx-style.md`'s.  Where one of
+coding standards.  Where one of
 `.clang-tidy`'s checks disagrees with a rule here, the check wins.  The tree
-does not meet every rule yet: `vtest check lint` holds what exists in
+does not meet every rule yet: `vtest --check lint` holds what exists in
 `src/scripts/cxx-lint-baseline.json`, whose counts may only fall.
+
+For the C++ semantic rules, see the [sema style guide](STYLE-sema.md).
 
 ## Files
 
@@ -79,10 +80,9 @@ For the modules still without a namespace, and the library's `v` names.
 | `diag/` | `diag_` | `obj/` | `obj_` |
 | AST and types (language-neutral) | `ast_` | `ld/` | `ld_` |
 | `frontend/c/` (parser, sema) | `cc_` | `driver/` | `driver_` |
-| `codegen/` shared | `codegen_` | `server/` | `vccd_` |
-| `codegen/walk/` | `walk_` | `utils/` | the tool: `ar_`, `shell_`, `fixdep_` |
-| `codegen/rec/` | `record_` | `arch/a64/` | `a64_` |
-| `platform/OS/` | the format: `elf_`, `macho_` | `arch/x64/` | `x64_` |
+| `codegen/` shared | `codegen_` | `arch/a64/` | `a64_` |
+| `codegen/walk/` | `walk_` | `arch/x64/` | `x64_` |
+| `codegen/rec/` | `record_` | `platform/OS/` | the format: `elf_`, `macho_` |
 
 A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 
@@ -127,12 +127,41 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 ## Library
 
 - Only the header-only, non-allocating standard headers that
-  `vtest check std-headers` allows (`RESEARCH-std-freestanding.md`).
+  `vtest --check std-headers` allows (`RESEARCH-std-freestanding.md`).
   Containers, strings, streams, `std::function` and smart pointers allocate
   and are banned.  `std::sort` gets a comparator; `std::atomic` only of
   lock-free sizes.
 - What replaces them is ours, in `common/`; the C++ front end's owning
   pointer is `include/frontend/cplusplus/owned.h`.
+- A type of ours that does what one of the standard library's does has its name,
+  its methods' names and its template parameters' order (`common::unordered_map`),
+  so that code can move from one to the other; what differs is written down
+  where it is defined.  `vtest --check type-names` lists the names.
+- Memory given back all at once comes from a `common::BlockArena`
+  (`common/block-arena.h`), or from a `common::Region` where address space is
+  reserved for it (`common/region.h`).  `vtest --check arenas` refuses another.
+- A growable array is `common/vector.h`'s `vector`, with an allocator where its
+  memory is a region's, and `Owned<vector<T>>` where the scope's end frees it.
+  One whose subscript is checked in every build, by an index type of its table, is
+  `common/owned-array.h`'s `OwnedArray` (the C++ front end's); one whose elements
+  never move is `common/stable-array.h`'s `StableArray`, on `port/stable-memory.h`.
+  `vtest --check arrays` refuses one grown by hand, as below.
+- Bytes or text that grow are a `common::Buffer` (`common/buffer.h`; the C++
+  front end's owner of one is `OwnedBuffer`, the code generator's fast appends to
+  one are `common/text-buffer.h`), written out by `port::file_write_all`.
+  `vtest --check buffers` refuses another.
+- A hash table is one of `common/hash-table.h`'s, used directly:
+  `unordered_map` and `unordered_set`, or `HashIndex`, which finds an entry of an
+  array by its hash.  `vtest --check hash-tables` refuses one written by hand;
+  its list of exceptions gives the reason for each.
+- A hash is one of `common/hash.h`'s functions: `hash_bytes` for text, `hash_u64`
+  for a key of one word, `hash_combine` for one of several, `hash_fnv1a` where the
+  value is printed, stored or stands for the text.  `vtest --check hashes`
+  refuses another.
+- Bytes are loaded, stored and aligned by `common/bytes.h`, LEB128 is
+  `common/leb128.h`'s, a hexadecimal digit's value `common/format.h`'s
+  `hex_digit_value`, and an object file's string table `common/string-table.h`'s.
+  `vtest --check bytes` refuses the first two written by hand.
 - Third-party code is vendored and pinned, builds under our flags, allocates
   through our allocator or not at all, and has a compatible licence.
 
@@ -148,21 +177,39 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 - A comment says why, or what must hold; code that needs a comment to say
   what it does gets a better name instead.
 - A comment that names another file, function or number is checked when
-  that thing moves (`src/scripts/quality.py` will check file names).
+  that thing moves.
 
 ## Errors
 
-From `PLAN-quality.md`'s decisions: bad input, a limit or out-of-memory
-ends the job with a diagnostic (`vjob_fail`) and never the server; `VBUG()`
+Bad input, a limit or out-of-memory
+ends the job with a diagnostic (`vjob_fail`); `VBUG()`
 is the one way to stop on an internal inconsistency; a standalone tool
 prints and exits through the same two.  No `abort()`, `exit()` or
 `fprintf(stderr, ...)` elsewhere.
+
+## Speed
+
+For code that runs per character, token, node, type or entity:
+
+- A type stored once per element asserts its size (`static_assert(sizeof(Token) == 40)`), has no padding and uses the
+  smallest enumeration types that hold its values.
+- Tables and 32-bit indexes, not pointers between nodes.  What the common path reads is one array; what few elements
+  have is a side table.
+- The per-token path makes and grows no owner: scratch storage is a member reused across calls or comes from a region.
+  A buffer's first allocation fits what it usually holds.
+- Nothing per character searches a table by comparing strings; a spelling is hashed once, after the lexer names are
+  numbers.
+- No virtual call, function pointer or type-erased callable per token.
+- At most 16 bytes are passed by value, more by reference; loops do not copy larger records.
+- The uncommon path is out of line: making a diagnostic is a call to a cold function.
+- A hint (`[[likely]]`, `always_inline`, `__restrict`) comes with a measurement in its commit.
 
 ## Glossary of reserved words
 
 | Word | Means only | Was also |
 |---|---|---|
-| region | a bump allocator over reserved address space (`vregion`) | arena (five things) |
+| region | a bump allocator over reserved address space (`common::Region`) | arena |
+| arena | a bump allocator that takes blocks as it fills (`common::BlockArena`) | pool, zone |
 | buffer | growable bytes (`vbuffer`); `text_buffer` for the emitter's fixed one | buf (ten types) |
 | append | add bytes at the end of a buffer | put, add, push, s |
 | store / load | write / read a value at a pointer, by width and byte order | put, wr, rd, p32 |

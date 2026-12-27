@@ -1,0 +1,3 @@
+alias-where.rs:4:22: error: where clauses are not allowed after the type for type aliases
+    4 | type After<T> = S<T> where T: A;
+      |                      ^

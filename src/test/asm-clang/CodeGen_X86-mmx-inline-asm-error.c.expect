@@ -1,0 +1,6 @@
+clang: reject
+vcc: reject
+verdict: other-lines
+error: invalid output constraint '=@' in asm
+reference lines: 7 12 13 14
+our lines: 7

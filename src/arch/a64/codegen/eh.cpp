@@ -11,6 +11,7 @@
  * The labels are external (CODEGEN_LABEL_EXTERNAL): the record passes keep them, and a pad is
  * entered from outside the function's branches.
  */
+#include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 namespace codegen
@@ -33,7 +34,7 @@ VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
         if (e->eh_nodes[k].pad == label)
             return k;
     if (e->eh_node_count + 1 >= e->eh_node_capacity)
-        codegen_fatal_report(e, 0, "too many landing landing_pads");
+        codegen_fatal_report(e, 0, "too many landing pads");
     uint32_t k = ++e->eh_node_count;
 
     e->eh_nodes[k] = VCC_LITERAL(struct CodegenEhNode, .symbol = 0, .parent = 0,
@@ -100,9 +101,9 @@ VPRIV bool a64_eh_wanted(const CodegenContext *e)
    Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
    landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
    the layout and names: codegen/eh-table.cpp */
-VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
+VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
     bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
     auto *cs_action = static_cast<uint32_t *>(
@@ -159,7 +160,7 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
         if (until)
             a64_print_label(b, s, until);
         else
-            common::vtext_format_append(b, ".Lfe%u", s);
+            common::buffer_format_append(b, ".Lfe%u", s);
         common::vtext_char_append(b, '-');
         if (after)
             a64_print_label(b, s, after);
@@ -191,7 +192,7 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_char_append(b, '\n');
         } else
             common::vtext_string_append(b, "\t.byte\t0\n");
-        common::vtext_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
+        common::buffer_format_append(b, "\t.uleb128 %u\n", cs_action[k]);
     }
     gap(0);
     codegen_lsda_tables_append(b, c, &e->eh_lsda, s);

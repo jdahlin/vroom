@@ -13,19 +13,19 @@ namespace pp
 static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
                                             const char *name, int nl)
 {
-    pp::DiagSpan r = {.b = loc, .e = loc};
-    pp::DiagFixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    pp::DiagInfo di = {.what = "warning",
-                       .loc = loc,
-                       .r = &r,
-                       .nr = 0,
-                       .fx = &fx,
-                       .nfx = 1,
-                       .ms = nullptr,
-                       .mlen = 0};
+    diag::Span r = {.b = loc, .e = loc};
+    diag::Fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    diag::Info di = {.what = "warning",
+                     .loc = loc,
+                     .r = &r,
+                     .nr = 0,
+                     .fx = &fx,
+                     .nfx = 1,
+                     .ms = nullptr,
+                     .mlen = 0};
 
-    pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
-                            "extra tokens at end of #%.*s directive", nl, name);
+    diag::warning_report(&p->diagnostics, "extra-tokens", true, nullptr, &di,
+                         "extra tokens at end of #%.*s directive", nl, name);
 }
 
 VPRIV VNOINLINE void directive_extra_token_warn(pp::Context *p,
@@ -33,21 +33,21 @@ VPRIV VNOINLINE void directive_extra_token_warn(pp::Context *p,
                                                 uint32_t name, uint32_t i)
 {
     uint32_t loc = c->location + c->lexed_tokens[i].off;
-    pp::DiagSpan r = {.b = loc, .e = loc};
-    pp::DiagFixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    pp::DiagInfo di = {.what = "warning",
-                       .loc = loc,
-                       .r = &r,
-                       .nr = 0,
-                       .fx = &fx,
-                       .nfx = 1,
-                       .ms = nullptr,
-                       .mlen = 0};
+    diag::Span r = {.b = loc, .e = loc};
+    diag::Fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    diag::Info di = {.what = "warning",
+                     .loc = loc,
+                     .r = &r,
+                     .nr = 0,
+                     .fx = &fx,
+                     .nfx = 1,
+                     .ms = nullptr,
+                     .mlen = 0};
     const lex::Token *n = &c->lexed_tokens[name];
 
-    pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
-                            "extra tokens at end of #%.*s directive",
-                            static_cast<int>(n->len), c->source + n->off);
+    diag::warning_report(&p->diagnostics, "extra-tokens", true, nullptr, &di,
+                         "extra tokens at end of #%.*s directive",
+                         static_cast<int>(n->len), c->source + n->off);
 }
 
 static void directive_extra_token_at_warn(pp::Context *p,
@@ -104,6 +104,9 @@ static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
                      "macro name missing");
             return false;
         }
+        if (pp::alternative_token_macro_name(
+                p, c->lexed_tokens[b].id, c->location + c->lexed_tokens[b].off))
+            return false;
         def = pp::macro_is_defined(p, c->lexed_tokens[b].id);
         if ((d->kind == pp::PpDirectiveIfdef ||
              d->kind == pp::PpDirectiveElifdef)) {
@@ -162,10 +165,12 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                pp::Macro *m, void *(*mem)(void *, size_t),
                                void *mc, uint32_t *eoff)
 {
-    std::array<uint32_t, 256> params;
-    uint32_t np = 0;
+    /* (C++ asks for 256, [implimits]; clang has no limit) */
+    common::Owned<common::vector<
+        uint32_t, common::InlineAllocator<256 * sizeof(uint32_t)>>>
+        params;
     uint32_t i = b + 1;
-    uint8_t *pidx = nullptr;
+    uint32_t *pidx = nullptr;
     bool va = false;
 
     memset(m, 0, sizeof(*m));
@@ -183,11 +188,11 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                 if (i >= e)
                     return "invalid macro parameter list";
                 if (vt[i].kind == lex::LexTokenEllipsis) {
-                    params[np++] = cc::KwVaArgs;
+                    params.push_back(cc::KwVaArgs);
                     va = true;
                     i++;
-                } else if (vt[i].kind == lex::LexTokenIdentifier && np < 256) {
-                    params[np++] = vt[i++].id;
+                } else if (vt[i].kind == lex::LexTokenIdentifier) {
+                    params.push_back(vt[i++].id);
                     if (i < e && vt[i].kind == lex::LexTokenEllipsis) {
                         va = true; /* GNU named variadic */
                         i++;
@@ -207,15 +212,9 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     m->body_count = e - i;
     if (m->kind == pp::PpMacroFunctionLike) {
         m->parameter_list = vt + b + 1;
-        uint16_t selected;
-        if (i - b - 1 < 0xffff) {
-            selected = static_cast<uint16_t>(i - b - 1);
-        } else {
-            selected = 0;
-        }
-        m->parameter_list_count = static_cast<uint16_t>(selected);
+        m->parameter_list_count = i - b - 1;
     }
-    m->parameter_count = static_cast<uint16_t>(np);
+    m->parameter_count = params.size();
     if (va)
         m->flags |= pp::PpMacroFlagVariadic;
     for (uint32_t j = i; j < e; j++) {
@@ -232,15 +231,16 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         (m->body[0].kind == lex::LexTokenHashHash ||
          m->body[m->body_count - 1].kind == lex::LexTokenHashHash))
         return "'##' cannot appear at either end of a macro expansion";
-    if (np) {
-        pidx = static_cast<uint8_t *>(mem(mc, m->body_count + 1));
+    if (!params.empty()) {
+        pidx = static_cast<uint32_t *>(
+            mem(mc, sizeof(uint32_t) * (m->body_count + 1)));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
             if (m->body[j].kind != lex::LexTokenIdentifier)
                 continue;
-            for (uint32_t k = 0; k < np; k++)
+            for (uint32_t k = 0; k < params.size(); k++)
                 if (params[k] == m->body[j].id) {
-                    pidx[j] = static_cast<uint8_t>(k + 1);
+                    pidx[j] = k + 1;
                     break;
                 }
         }
@@ -262,7 +262,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
 
 VPRIV void *memory_permanent_allocate(void *a, size_t n)
 {
-    return common::arena_alloc(static_cast<common::Arena *>(a), n);
+    return common::region_alloc(static_cast<common::Region *>(a), n);
 }
 VPRIV void *memory_shared_allocate(void *a, size_t n)
 {
@@ -288,7 +288,43 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
 
         memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
-        return common::intern_copy(b, static_cast<size_t>(q - s));
+        return port::intern_copy(b, static_cast<size_t>(q - s));
+    }
+}
+
+static bool poison_word_char(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '$';
+}
+
+/* #pragma GCC poison NAME...: a name that is a macro now is warned about (the
+   use of a poisoned name is not diagnosed here) */
+static void pragma_poison_warn(pp::Context *p, const char *text, const char *s,
+                               const char *e, uint32_t sloc, uint32_t loc)
+{
+    while (s < e) {
+        if (!poison_word_char(*s) || (*s >= '0' && *s <= '9')) {
+            s++;
+            continue;
+        }
+        const char *const w = s;
+
+        while (s < e && poison_word_char(*s))
+            s++;
+        auto n = static_cast<size_t>(s - w);
+        auto *b = VALLOCA(char, n + 17);
+
+        memcpy(b, w, n);
+        memset(b + n, 0, 17);
+        if (pp::macro_read(p, port::intern_copy(b, n)).macro()) {
+            PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not warn) */
+            uint32_t at = loc;
+
+            if (sloc)
+                at = sloc + static_cast<uint32_t>(w - text);
+            PP_WARN(p, at, "poisoning existing macro");
+        }
     }
 }
 
@@ -314,14 +350,14 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
 {
     const char *b, *m;
     bool par = false;
-    pp::DiagInfo d = {.what = err ? "error" : "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = nullptr,
-                      .mlen = 0};
+    diag::Info d = {.what = err ? "error" : "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = nullptr,
+                    .mlen = 0};
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -349,15 +385,17 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
             goto bad;
     }
     if (err) {
-        pp::diag_next_id = "err_pragma_message";
+        diag::next_id = "err_pragma_message";
     } else {
-        pp::diag_next_id = "warn_pragma_message";
+        diag::next_id = "warn_pragma_message";
     }
     if (err)
-        pp::diag_report_extended(p, &d, "%.*s", static_cast<int>(m - b), b);
-    else if (!pp::diag_warning_report(p, "#pragma-messages", true, nullptr, &d,
-                                      "%.*s", static_cast<int>(m - b), b))
-        pp::diag_next_id = nullptr; /* (off: no record took it) */
+        diag::report_extended(&p->diagnostics, &d, "%.*s",
+                              static_cast<int>(m - b), b);
+    else if (!diag::warning_report(&p->diagnostics, "#pragma-messages", true,
+                                   nullptr, &d, "%.*s", static_cast<int>(m - b),
+                                   b))
+        diag::next_id = nullptr; /* (off: no record took it) */
     return;
 bad:
     d.what = "error";
@@ -367,8 +405,94 @@ bad:
     } else {
         selected = "warning";
     }
-    pp::diag_report_extended(p, &d, "pragma %s requires parenthesized string",
-                             selected);
+    diag::report_extended(&p->diagnostics, &d,
+                          "pragma %s requires parenthesized string", selected);
+}
+
+/* the pragma's operands are macro-expanded ([impl.clang]: its handlers of
+   those that the front ends act on; #pragma STDC's and GCC's are not) */
+static bool pragma_expands(const char **q, const char *e)
+{
+    bool matched = false;
+
+    for (const char *name : {"pack", "weak", "redefine_extname", "ms_struct",
+                             "align", "options", "vtordisp"})
+        matched = matched || pp::pragma_word_match(q, e, name);
+    return matched;
+}
+
+/* the identifier's number (a frame of its own: callers loop over a line) */
+static VNOINLINE uint32_t pragma_word_id(const char *w, size_t n)
+{
+    auto *b = VALLOCA(char, n + 17);
+
+    memcpy(b, w, n);
+    memset(b + n, 0, 17);
+    return port::intern_copy(b, n);
+}
+
+static bool pragma_names_macro(pp::Context *p, const char *s, const char *e)
+{
+    bool found = false;
+
+    while (s < e) {
+        const char *const w = s;
+
+        while (s < e && poison_word_char(*s))
+            s++;
+        if (s == w)
+            s++;
+        else if (*w < '0' || *w > '9')
+            found =
+                pp::macro_read(p, pragma_word_id(w, static_cast<size_t>(s - w)))
+                    .macro() ||
+                found;
+    }
+    return found;
+}
+
+/* out, the pragma whose operands are out->s + operands .., with them expanded */
+static void pragma_operands_expand(pp::Context *p, pp::Ptok *out,
+                                   uint32_t operands)
+{
+    const char *const text = out->s + operands;
+    uint32_t const length = out->len - operands;
+    int const depth = p->context_depth;
+    lex::File lexed{};
+    common::Owned<common::vector<char>> made;
+
+    if (!pp::pragma_names_macro(p, text, text + length))
+        return;
+    PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would keep the text) */
+    pp::text_file_lex(p, &lexed, "<scratch space>", text, length);
+    pp::PpContext line{};
+    line.lexed_tokens = lexed.tok;
+    line.source = lexed.src;
+    line.location = out->loc;
+    pp::context_directive_line_push(p, &line, 0, lexed.ntok);
+    p->contexts[p->context_depth - 1].location_per_token = 0;
+    p->in_directive++;
+    for (pp::Ptok t{};;) {
+        pp::token_expanded_next(p, &t);
+        if (t.kind == lex::LexTokenEof)
+            break;
+        made.push_back(' ');
+        size_t const before = made.size();
+        made.resize_for_overwrite(before + t.len + 1);
+        const char *const end = pp::token_spell_to(made.data() + before, &t);
+        made.resize(static_cast<size_t>(end - made.data()));
+    }
+    p->in_directive--;
+    pp::context_pop_to(p, depth);
+    auto *kept = static_cast<char *>(common::region_alloc(
+        &p->permanent_region, operands + made.size() + 129));
+
+    memcpy(kept, out->s, operands);
+    memcpy(kept + operands, made.data(), made.size());
+    memset(kept + operands + made.size(), 0, 129);
+    out->s = kept;
+    out->len = operands + static_cast<uint32_t>(made.size());
+    out->flags &= static_cast<uint16_t>(~pp::PpTokenFlagSourceText);
 }
 
 /*
@@ -422,22 +546,34 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the
 			   next line with the system flag (from here on the file is a system header) */
             const pp::PpContext *fc =
-                p->markers_on && sloc ? pp::file_context_current(p) : nullptr;
+                sloc ? pp::file_context_current(p) : nullptr;
 
             if (fc && fc->lex_file != &p->builtin_file &&
                 !pp::location_is_in_main_file(p, loc)) {
-                if (!p->files[fc->file_index].is_system)
-                    p->files[fc->file_index].is_system = 1,
-                    p->marker_is_system = 1;
-                pp::line_marker_file_rename(p, nullptr, 0,
-                                            pp::location_line(p, loc) + 1);
+                if (!p->files[fc->file_index].is_system) {
+                    p->files[fc->file_index].is_system = 1;
+                    if (p->markers_on)
+                        p->marker_is_system = 1;
+                }
+                if (p->markers_on)
+                    pp::line_marker_file_rename(p, nullptr, 0,
+                                                pp::location_line(p, loc) + 1);
+                else /* the pragma says more than a marker before it */
+                    for (uint32_t i = 0; i < p->line_mark_count; i++)
+                        if (p->line_marks[i].file == fc->file_index)
+                            p->line_marks[i].system = pp::LineMarkSystem::None;
             }
             return 0;
         }
         r = q;
         if (pp::pragma_word_match(&r, e, "GCC") &&
-            (pp::pragma_word_match(&r, e, "poison") ||
-             pp::pragma_word_match(&r, e, "dependency")))
+            pp::pragma_word_match(&r, e, "poison")) {
+            pp::pragma_poison_warn(p, s, r, e, sloc, loc);
+            return 0;
+        }
+        r = q;
+        if (pp::pragma_word_match(&r, e, "GCC") &&
+            pp::pragma_word_match(&r, e, "dependency"))
             return 0;
         r = q;
         /* clang's macro pragmas: run by its preprocessor (only diagnostics, not modelled) and not
@@ -452,8 +588,9 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
              pp::pragma_word_match(&r, e, "GCC")) &&
             pp::pragma_word_match(&r, e, "diagnostic")) {
             PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not run it) */
-            pp::diag_pragma_handle(
-                p, r, e, loc); /* (and kept in the output, as clang -E) */
+            diag::pragma_handle(
+                &p->diagnostics, r, e,
+                loc); /* (and kept in the output, as clang -E) */
         }
         r = q;
         if (sloc &&
@@ -477,7 +614,30 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     out->len = static_cast<uint32_t>(n);
     out->loc = loc;
     out->flags = lex::LexTokenFlagLineStart;
+    /* C++: where the text is, for what its pragma handling says */
+    if (p->options->cxx && sloc) {
+        out->loc = sloc;
+        out->flags |= pp::PpTokenFlagSourceText;
+    }
+    if (!p->output_text_mode && pp::pragma_expands(&q, e))
+        pp::pragma_operands_expand(p, out, static_cast<uint32_t>(q - s));
     return 1;
+}
+
+/* the flags after a line marker's file name ([GNU cpp manual 9]): 3 is a
+   system header's lines */
+static pp::LineMarkSystem line_marker_flags_read(pp::Context *p)
+{
+    pp::LineMarkSystem system = pp::LineMarkSystem::User;
+    pp::Ptok x{};
+
+    for (;;) {
+        pp::token_raw_next(p, &x);
+        if (x.kind == lex::LexTokenEof)
+            return system;
+        if (x.len == 1 && x.s[0] == '3')
+            system = pp::LineMarkSystem::System;
+    }
 }
 
 /* #line N ["file"] (macro-expanded) or # N "file" flags (GNU line marker) */
@@ -501,6 +661,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::token_raw_next(p, &f);
     }
     if (n.kind != lex::LexTokenNumber) {
+        if (n.kind != lex::LexTokenEof)
+            loc = n.loc;
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc,
                  "#line directive requires a positive integer argument");
@@ -518,19 +680,21 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
+    m->system = pp::LineMarkSystem::None;
     if (f.kind == lex::LexTokenString) {
         char *tmp = VALLOCA(char, f.len + 1), *w;
         size_t l;
         const char *s = pp::token_spell(&f, tmp, &l);
 
         w = static_cast<char *>(
-            common::arena_alloc(&p->permanent_region, l + 1));
+            common::region_alloc(&p->permanent_region, l + 1));
         m->name = w;
         for (size_t i = 1; i + 1 < l; i++) {
             if (s[i] == '\\' && i + 2 < l)
                 i++;
             *w++ = s[i];
         }
+        *w = '\0';
         m->name_length = static_cast<uint32_t>(w - m->name);
         if (expand_line) {
             pp::Ptok x;
@@ -540,6 +704,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
             p->in_directive--;
             if (x.kind != lex::LexTokenEof)
                 pp::directive_extra_tokens_location(p, x.loc, "line", 4);
+        } else {
+            m->system = pp::line_marker_flags_read(p);
         }
     }
     pp::context_pop_to(p, d);
@@ -628,6 +794,15 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         pp::directive_extra_tokens_check(p, c, d);
         if (b + 1 < e &&
             c->lexed_tokens[b + 1].kind == lex::LexTokenIdentifier) {
+            if (c->lexed_tokens[b + 1].id == cc::KW_defined) {
+                PP_ERROR(p, c->location + c->lexed_tokens[b + 1].off,
+                         "'defined' cannot be used as a macro name");
+                return 0;
+            }
+            if (pp::alternative_token_macro_name(
+                    p, c->lexed_tokens[b + 1].id,
+                    c->location + c->lexed_tokens[b + 1].off))
+                return 0;
             /* -dD: the predefines' #undef of a macro they never defined (x86's feature macros) is
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =
@@ -637,6 +812,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                  static_cast<bool>(
                      pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
 
+            if (!p->unused_macros.empty()) [[unlikely]]
+                pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
                 pp::macro_define_event_record(p, c->lexed_tokens[b + 1].id,
@@ -649,23 +826,23 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveIncludeNext:
     case pp::PpDirectiveImport:
         if (p->collecting_arguments) [[unlikely]] {
-            pp::DiagInfo n = {.what = "note",
-                              .loc = p->collecting_location,
-                              .r = nullptr,
-                              .nr = 0,
-                              .fx = nullptr,
-                              .nfx = 0,
-                              .ms = nullptr,
-                              .mlen = 0};
+            diag::Info n = {.what = "note",
+                            .loc = p->collecting_location,
+                            .r = nullptr,
+                            .nr = 0,
+                            .fx = nullptr,
+                            .nfx = 0,
+                            .ms = nullptr,
+                            .mlen = 0};
 
             PP_ERROR(
                 p, loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off),
                 "embedding a #include directive within macro arguments is not "
                 "supported");
-            pp::diag_report_extended(
-                p, &n, "expansion of macro '%.*s' requested here",
-                static_cast<int>(common::intern_ents[p->collecting_name].len),
-                common::intern_ents[p->collecting_name].s);
+            diag::report_extended(
+                &p->diagnostics, &n, "expansion of macro '%.*s' requested here",
+                static_cast<int>(port::intern_ents[p->collecting_name].len),
+                port::intern_ents[p->collecting_name].s);
             return 0;
         }
         pp::include_run(p, c, b + 1, e, static_cast<int>(d->kind), loc);
@@ -684,7 +861,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         }
         if (p->options->asm_mode)
             goto pass;
-        PP_ERROR(p, loc, "invalid preprocessing directive");
+        PP_ERROR(p, c->location + c->lexed_tokens[b].off,
+                 "invalid preprocessing directive");
         return 0;
     case pp::PpDirectivePragma: {
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
@@ -717,12 +895,12 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         {
             int lv;
             if (d->kind == pp::PpDirectiveError) {
-                lv = pp::DiagLevelError;
+                lv = diag::LevelError;
             } else {
-                lv = pp::diag_warning_level(p, "#warnings", true, nullptr,
-                                            UINT32_MAX);
+                lv = diag::warning_level(&p->diagnostics, "#warnings", true,
+                                         nullptr, UINT32_MAX);
             }
-            pp::DiagRecord *r;
+            diag::Record *r;
 
             if (lv < 0)
                 return 0;
@@ -738,17 +916,17 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             } else {
                 selected_2 = "";
             }
-            r = pp::diag_record_begin(p, lv, nloc, "%.*s", selected,
-                                      selected_2);
+            r = diag::record_begin(&p->diagnostics, lv, nloc, "%.*s", selected,
+                                   selected_2);
             if (d->kind == pp::PpDirectiveError) {
                 r->id = "err_pp_hash_error";
             } else {
                 r->id = "pp_hash_warning";
             }
             if (d->kind == pp::PpDirectiveWarning)
-                pp::diag_record_flag_set(r, "#warnings"),
-                    r->werror = lv == pp::DiagLevelError;
-            pp::diag_record_emit(p, r);
+                diag::record_flag_set(r, "#warnings"),
+                    r->werror = lv == diag::LevelError;
+            diag::record_emit(&p->diagnostics, r);
         }
         return 0;
     }
@@ -770,7 +948,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     default:
         if (p->options->asm_mode)
             goto pass;
-        PP_ERROR(p, loc, "invalid preprocessing directive");
+        PP_ERROR(p, c->location + c->lexed_tokens[b].off,
+                 "invalid preprocessing directive");
         return 0;
     }
 pass:
@@ -790,7 +969,7 @@ pass:
             size_t n = 0,
                    cap = static_cast<size_t>(l->off + l->len - f->off) + 2;
             char *s = static_cast<char *>(
-                common::arena_alloc(&p->temporary_region, cap + 16));
+                common::region_alloc(&p->temporary_region, cap + 16));
             const char *q = c->source + l->off + l->len;
 
             for (uint32_t i = b; i < e; i++) {

@@ -1,6 +1,6 @@
 // [class.temporary]/4: a class temporary that is an asm operand is destroyed
 // at the end of the asm statement.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 int destroyed;

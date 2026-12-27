@@ -1,0 +1,9 @@
+_ZN5Point6originEv weak comdat
+_ZN6Hidden3setEi weak comdat
+_ZN8Labelled5scaleEi weak comdat
+_ZNK4Deep3allEv weak comdat
+_ZNK5Named4codeEv weak comdat
+_ZNK5Point3sumEv weak comdat
+_ZNK6Hidden3getEv weak comdat
+_ZNK8Labelled5totalEv weak comdat
+main global

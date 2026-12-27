@@ -1,0 +1,8 @@
+sema2-alias-enclosing-constraint.cpp:10:5: error: constraints not satisfied for an alias template named here [temp.names]
+   10 |     B<int> x;
+      |     ^
+   11 | };
+   12 | W<char> w;
+      |         - in instantiation of template class 'W<char>' requested here
+sema2-alias-enclosing-constraint.cpp:12:9: note: in instantiation of template class 'W<char>' requested here
+1 error generated.

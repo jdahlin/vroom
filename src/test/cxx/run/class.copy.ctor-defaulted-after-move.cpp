@@ -1,7 +1,5 @@
 /* [class.copy.ctor]: X(const X &) = default declared after a move
    constructor, deleted or user-provided */
-/* cxx-run-symbols-differ: vcc emits the trivial P(const P &) = default beside
-   a user-provided move constructor, in either declaration order */
 static int moves, member_copies;
 struct M {
     int v;

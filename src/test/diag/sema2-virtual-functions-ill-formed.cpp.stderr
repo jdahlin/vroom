@@ -1,0 +1,37 @@
+sema2-virtual-functions-ill-formed.cpp:10:13: error: only virtual member functions can be marked 'override' [class.virtual]
+   10 |     int h() override;
+      |             ^
+sema2-virtual-functions-ill-formed.cpp:11:14: error: only virtual member functions can be marked 'final' [class.virtual]
+   11 |     void k() final;
+      |              ^
+sema2-virtual-functions-ill-formed.cpp:12:12: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   12 |     static virtual void s();
+      |            ^
+sema2-virtual-functions-ill-formed.cpp:13:13: error: constructor cannot be declared 'virtual' [class.ctor]
+   13 |     virtual A(int);
+      |             ^
+sema2-virtual-functions-ill-formed.cpp:14:5: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   14 |     virtual int m;
+      |     ^
+sema2-virtual-functions-ill-formed.cpp:16:1: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   16 | virtual void free_function();
+      | ^
+sema2-virtual-functions-ill-formed.cpp:18:10: error: virtual function 'f' has a different return type ('long') than the function it overrides (which has return type 'int') [class.virtual]
+   18 |     long f() const;
+      |          ^
+sema2-virtual-functions-ill-formed.cpp:7:17: note: overridden virtual function is here
+    7 |     virtual int f() const;
+      |                 ^
+sema2-virtual-functions-ill-formed.cpp:19:10: error: declaration of 'g' overrides a 'final' function [class.virtual]
+   19 |     void g();
+      |          ^
+sema2-virtual-functions-ill-formed.cpp:8:18: note: overridden virtual function is here
+    8 |     virtual void g() final;
+      |                  ^
+sema2-virtual-functions-ill-formed.cpp:27:21: error: base 'Sealed' is marked 'final' [class.pre]
+   26 | struct Sealed final {};
+      |        - 'Sealed' declared here
+   27 | struct FromSealed : Sealed {};
+      |                     ^
+sema2-virtual-functions-ill-formed.cpp:26:8: note: 'Sealed' declared here
+9 errors generated.

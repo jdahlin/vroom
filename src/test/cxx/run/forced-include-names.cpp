@@ -1,4 +1,4 @@
-/* cxx-run-flags: -include src/test/cxx/run/units/forced-include.h */
+//% flags -include src/test/cxx/run/units/forced-include.h
 /* [cpp.include], clang's -include FILE: read as an #include at the top of
    the main file, so the names the file declares are the parser's: forced::,
    in a class template's alias, before any declaration of this file

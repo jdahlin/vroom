@@ -1,0 +1,6 @@
+_Z6scaledIiLi10EET_S0_ weak comdat
+_Z6scaledIiLi2EET_S0_ weak comdat
+_ZNK4PairIccLi3EE4sizeEv weak comdat
+_ZNK4PairIciLi3EE4sizeEv weak comdat
+_ZNK4PairIciLi7EE4sizeEv weak comdat
+main global

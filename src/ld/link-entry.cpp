@@ -1,7 +1,7 @@
 /* ld_main: the entry point vlink call for one link. */
 
 #include "port/sync.h"
-#include "common/response-files.h"
+#include "port/response-files.h"
 #include "ld-internal.h"
 
 namespace ld
@@ -12,8 +12,8 @@ static port::Mutex link_lock = PORT_MUTEX_INIT;
 
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
 {
-    common::ResponseMemory *rsp = nullptr;
-    common::response_files_expand(&argc, &argv, dirfd, &rsp);
+    common::Owned<common::BlockArena<>> response_memory;
+    port::response_files_expand(&argc, &argv, dirfd, &response_memory);
     int rc = 0;
     if (ld::first_input_is_macho(argc, argv, dirfd)) {
         rc = ld::macho_link(argc, argv, dirfd, err);
@@ -37,7 +37,6 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
         ld::regions_free();
         port::mutex_unlock(&ld::link_lock);
     }
-    common::response_files_free(rsp);
     return rc;
 }
 

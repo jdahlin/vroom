@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: reference to a bit-field in asm output with a memory constraint '+m'

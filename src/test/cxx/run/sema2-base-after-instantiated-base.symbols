@@ -1,0 +1,11 @@
+_ZN10PersistentC2Ev weak comdat
+_ZN4LeftC2Ev weak comdat
+_ZN4PoolILi5EE4Item5countEv weak comdat
+_ZN4PoolILi5EE4ItemC2Ev weak comdat
+_ZN4PoolILi6EE4Item5countEv weak comdat
+_ZN4PoolILi6EE4ItemC2Ev weak comdat
+_ZN5RightC2Ev weak comdat
+_ZN5ThreeC2Ev weak comdat
+_ZN6MiddleI5RightEC2Ev weak comdat
+_ZN7StorageC2Ev weak comdat
+main global

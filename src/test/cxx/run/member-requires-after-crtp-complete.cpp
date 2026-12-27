@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.constr.decl]/3, [temp.inst]/15: the trailing requires-clause of a
    member of a class template specialization named as a base is checked where
    the member is used, and its exception specification is instantiated then:

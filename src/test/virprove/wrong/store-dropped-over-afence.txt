@@ -1,0 +1,34 @@
+; expect refuted
+; function f after canon
+; slots
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  store.8 @g, 1:i64 align 8
+  afence
+  store.8 @g, 2:i64 align 8
+  ret 0:i64
+}
+; function f after dead-stores
+; slots
+vir 1
+target x86_64-linux
+extern @g
+extern @h
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  afence
+  store.8 @g, 2:i64 align 8
+  ret 0:i64
+}

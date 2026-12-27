@@ -1,0 +1,16 @@
+_Z12small_or_notIcEiv weak comdat
+_Z12small_or_notIlEiv weak comdat
+_Z3oneIcQeqstT_Li1EEiS0_ weak comdat
+_Z4kindITk8floatingdEiT_ weak comdat
+_Z4kindITk8integraliEiT_ weak comdat
+_Z4pickIdEiT_Qnt8integralIS0_E weak comdat
+_Z4pickIiEiT_Q8integralIS0_E weak comdat
+_Z6alwaysIiEiT_QLb1E weak comdat
+_Z7checkedIiEiT_ weak comdat
+_Z7fittingITk4fitsILi8EEiEiT_ weak comdat
+_Z7writtenIiEiT_Qoosr3libE6numberIS0_Ent8integralIPS0_E weak comdat
+_Z8declaredIiEiT_Q8integralIS0_E weak comdat
+_Z8measuredIiQaagtstT_Li2Eu13__is_integralS0_EEiS0_ weak comdat
+_Z8only_intITk7same_asIiEiEiT_ weak comdat
+_Z9qualifiedITkN3lib6numberEiEiT_ weak comdat
+main global

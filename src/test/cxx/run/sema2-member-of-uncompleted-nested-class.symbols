@@ -1,0 +1,3 @@
+_ZN5CacheIiE10by_pointerEPNS0_5EntryE weak comdat
+_ZN5CacheIiE12by_referenceERNS0_5OtherE weak comdat
+main global

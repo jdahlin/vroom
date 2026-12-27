@@ -192,7 +192,7 @@ VPRIV void virbuild_long_jump(CodegenContext *e, int rbuf)
 }
 /* A nonvolatile register-only CRC32Q has one tied accumulator and one
  * input. Keep both as SSA values so the x86 allocator sees the tie. */
-VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a)
+VPRIV bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
 {
     if (!CODEGEN_IS_X64(c) || !a->extended || a->go || a->vol || a->nout != 1 ||
         a->nin != 1 || a->nclob || a->nlabel ||
@@ -253,7 +253,7 @@ bool asm_template_equals(const char *t, const char *want)
    (PA_IMMEDIATE_CRASH's int3; ud2) */
 bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     bool memory = false;
     vir::BarrierKind kind = vir::BarrierKind::Compiler;
 
@@ -306,7 +306,7 @@ bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
 
 VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[N(n)->a];
     if (virbuild_asm_barrier(e, a))
         return;
@@ -349,7 +349,7 @@ namespace
    calls pass them), for gen's va_arg */
 gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     bool big = codegen_type_is_record_like(c, t) && size > 16;
     gen::Passing p;
@@ -377,9 +377,9 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         else
             p.pieces = a.eightbyte_count;
         for (uint32_t i = 0; i < p.pieces; i++) {
-            p.offsets[i] = static_cast<uint8_t>(8 * i);
+            p.offsets[i] = static_cast<uint8_t>(a.padding_bytes + 8 * i);
             p.classes[i] = vir::VirClassInt;
-            if (a.is_vector)
+            if (a.is_vector || a.piece_bytes == 16)
                 p.classes[i] = vir::VirClassV128;
             else if (a.classes[i] == WalkArgumentSse)
                 p.classes[i] = vir::VirClassF64;
@@ -556,7 +556,8 @@ VPRIV void virbuild_retrec(CodegenContext *e, int raddr, const WalkArgument *r,
                              .register_number = (uint8_t)(raddr),
                              .offset = codegen::virbuild_piece_offset(r, j));
             int bytes = 8;
-            uint64_t left = r->size - 8 * static_cast<uint64_t>(j);
+            uint64_t left = r->size - static_cast<uint64_t>(
+                                          codegen::virbuild_piece_offset(r, j));
 
             /* a piece of 1, 2 or 4 bytes: its own, as for an argument.  A word
              * would read past what was stored and stall */
@@ -673,10 +674,7 @@ VPRIV void virbuild_jumpr(CodegenContext *e, int r)
 VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
 {
     VirbuildContext *context = e->vir_builder;
-    VIRBUILD_ARRAY_GROW(context->indirect_targets, context->indirect_count,
-                        context->indirect_capacity, 1);
-    context->indirect_targets[context->indirect_count].reference = ref;
-    context->indirect_targets[context->indirect_count++].block = block;
+    context->indirect_targets.push_back({.reference = ref, .block = block});
 }
 
 VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)

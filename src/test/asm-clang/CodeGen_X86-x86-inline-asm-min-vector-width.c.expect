@@ -1,0 +1,4 @@
+clang: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'testYMMout': VIR: inline asm: a vector output of this type, or of asm goto

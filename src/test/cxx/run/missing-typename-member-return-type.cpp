@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 -Wno-c++20-extensions */
+//% flags -std=c++98 -Wno-c++20-extensions
 // [temp.res]/5 (C++20, CWG560): Outer<T>::Inner* as an out-of-class
 // member definition's return type without typename, compiled before
 // C++20 as clang's extension.

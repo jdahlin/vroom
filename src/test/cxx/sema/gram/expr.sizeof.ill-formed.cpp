@@ -1,7 +1,7 @@
 // [expr.sizeof], [expr.alignof] and [temp.variadic]'s sizeof...: operands
 // that make the program ill-formed, one per line, and their near misses that
 // are well-formed (clang's extensions among them: sizeof of void and of a
-// function type); vtest suite cxx-sema compares each verdict with clang's.
+// function type); vtest cxx-sema compares each verdict with clang's.
 struct Incomplete;
 template <class T> struct Declared;
 template <class T> struct Defined { T t; };

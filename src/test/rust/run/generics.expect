@@ -1,0 +1,16 @@
+vtest-expect exit=0
+Vector { x: 11, y: 22 } Vector { x: -10, y: -21 } false
+4
+square of 2.25
+shape of 3.14
+true
+Some(9) Some(1.5)
+Some("c") None
+Some(Version(1, 10)) true
+Version(2, 0)
+full at 16
+9 4 1 0 
+88
+0:3 1:5 2:8 
+5 s 7
+6 0.75

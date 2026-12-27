@@ -1,8 +1,7 @@
 // a cleanup of a parameter's object, reached by landing pads in several
 // branches: the pad reads the value from where it was stored
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-symbols-differ: the direct builder names its LSDA and personality reference differently */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fexceptions
+//% flags -fvir-cxx=only
 static int destroyed;
 struct D {
     int *where;

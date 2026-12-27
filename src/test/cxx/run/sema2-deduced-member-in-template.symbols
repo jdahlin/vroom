@@ -1,0 +1,28 @@
+_Z4picki global
+_Z4pickl global
+_ZN2ItppEv weak comdat
+_ZN5CallsIiE10overloadedERS0_ weak comdat
+_ZN5CallsIiE15member_templateEv weak comdat
+_ZN5CallsIiE3oneEv weak comdat
+_ZN5CallsIiE3refEv weak comdat
+_ZN5CallsIiE3twoEv weak comdat
+_ZN5CallsIiE4sameIcEEDaT_ weak comdat
+_ZN5CallsIiE4sameIiEEDaT_ weak comdat
+_ZN5CallsIiE4wideEv weak comdat
+_ZN5CallsIiE5afterEv weak comdat
+_ZN5CallsIiE6beforeEv weak comdat
+_ZN5CallsIiE8assignedEv weak comdat
+_ZN5CallsIiEC2Ev weak comdat
+_ZN9OperatorsIiE3useERS0_ weak comdat
+_ZN9OperatorsIiEclEi weak comdat
+_ZN9OperatorsIiEdeEv weak comdat
+_ZN9OperatorsIiEixEi weak comdat
+_ZN9OperatorsIiEngEv weak comdat
+_ZN9OperatorsIiEplERKS0_ weak comdat
+_ZNK2ItdeEv weak comdat
+_ZNK2ItneES_ weak comdat
+_ZNK5RangeIiE3endEv weak comdat
+_ZNK5RangeIiE3sumEv weak comdat
+_ZNK5RangeIiE5beginEv weak comdat
+_ZNK9OperatorsIiEeqERKS0_ weak comdat
+main global

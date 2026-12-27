@@ -1,0 +1,58 @@
+; FORMAT: diff
+-; PASSES: canon,unroll-counted
+-; CHANGES: yes
+-; EQUIV: @f 3 4 25 ; @f 3 4 5 ; @f 3 4 0 ; @f 3 4 8
+-; unsigned, down
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+-  v3:i32 = trunc v2
+-  br b1(v2, 1)
+-b1(v10:i64, v11:i64):
+-  v92:i32 = icmp.ule v10, 3
+-  brif v92, b3, b2
+-b2:
+-  v20:i64 = mul v11, 3
+-  v21:i64 = xor v20, v1
+-  v91:i64 = sub v10, 1
+-  br b1(v91, v21)
++  br b1
++b1:
++  br b2(v2, 1)
++b2(v3:i64, v4:i64):
++  v5:i32 = icmp.ugt v3, 6
++  brif v5, b3, b4
+b3:
+-  ret v11
++  v6:i64 = mul v4, 3
++  v7:i64 = xor v6, v1
++  v8:i64 = mul v7, 3
++  v9:i64 = xor v8, v1
++  v10:i64 = mul v9, 3
++  v11:i64 = xor v10, v1
++  v12:i64 = mul v11, 3
++  v13:i64 = xor v12, v1
++  v14:i64 = sub v3, 4
++  br b2(v14, v13)
++b4:
++  br b5(v3, v4)
++b5(v15:i64, v16:i64) short:
++  v17:i32 = icmp.ule v15, 3
++  brif v17, b7, b6
++b6:
++  v18:i64 = mul v16, 3
++  v19:i64 = xor v18, v1
++  v20:i64 = sub v15, 1
++  br b5(v20, v19)
++b7:
++  ret v16
+}
++; pass unroll-counted @f: changed, 34 instructions

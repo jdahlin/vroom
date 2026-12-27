@@ -1,0 +1,5 @@
+_Z4samei global
+_ZN4PoolImE4noneEm weak comdat
+_ZN4PoolImE5firstEv weak comdat
+_ZN4PoolImEC2Ev weak comdat
+main global

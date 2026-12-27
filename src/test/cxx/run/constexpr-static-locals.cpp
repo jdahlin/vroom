@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 // [expr.const]/5.2 (C++23): control flow through the definition of a
 // block variable of static or thread storage duration is a constant
 // expression only if the variable is usable in constant expressions.

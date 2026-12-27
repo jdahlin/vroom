@@ -1,0 +1,4 @@
+sema2-pack-in-statement-expression.cpp:8:5: error: expression contains unexpanded parameter pack 'xs' [temp.variadic]
+    8 |     f(xs, ({ g(); 0; }));
+      |     ^
+1 error generated.

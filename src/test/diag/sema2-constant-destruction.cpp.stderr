@@ -1,0 +1,33 @@
+sema2-constant-destruction.cpp:9:14: error: constexpr variable 'm3' must be initialized by a constant expression [dcl.constexpr]
+    9 | constexpr M3 m3;
+      |              ^ pointer to temporary is not a constant expression
+sema2-constant-destruction.cpp:9:14: note: pointer to temporary is not a constant expression
+sema2-constant-destruction.cpp:11:14: error: constexpr variable 'm4' must have constant destruction [expr.const]
+   10 | struct M4 { mutable int n = 0; constexpr ~M4() { if (n) throw 1; } };
+      |                         -                            - read of mutable member 'n' is not allowed in a constant expression
+      |                         |
+      |                         declared here
+   11 | constexpr M4 m4;
+      |              ^
+sema2-constant-destruction.cpp:10:54: note: read of mutable member 'n' is not allowed in a constant expression
+sema2-constant-destruction.cpp:10:25: note: declared here
+sema2-constant-destruction.cpp:13:14: error: constexpr variable 'm5' must have constant destruction [expr.const]
+   12 | struct M5 { int &&r; constexpr ~M5() { r = 1; } };
+      |                                          - assignment to temporary is not allowed in a constant expression outside the expression that created the temporary
+   13 | constexpr M5 m5 = {3};
+      |              ^
+sema2-constant-destruction.cpp:12:42: note: assignment to temporary is not allowed in a constant expression outside the expression that created the temporary
+sema2-constant-destruction.cpp:17:14: error: constexpr variable 'm7' must have constant destruction [expr.const]
+   14 | struct M6 { int n; constexpr ~M6() { n++; } };
+      |                                       - assignment to mutable member is not allowed in a constant expression
+  ...
+   17 | constexpr M7 m7 = {{3},{4}};
+      |              ^
+sema2-constant-destruction.cpp:14:39: note: assignment to mutable member is not allowed in a constant expression
+sema2-constant-destruction.cpp:19:14: error: constexpr variable 'm8' must have constant destruction [expr.const]
+   18 | int gg; struct M8 { int &r; constexpr ~M8() { r = 3; } };
+      |                                                 - a constant expression cannot modify an object that is visible outside that expression
+   19 | constexpr M8 m8 = {gg};
+      |              ^
+sema2-constant-destruction.cpp:18:49: note: a constant expression cannot modify an object that is visible outside that expression
+5 errors generated.

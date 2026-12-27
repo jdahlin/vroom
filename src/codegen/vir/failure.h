@@ -1,5 +1,5 @@
 /*
- * Why the VIR path gives up on a function (VIR-MIGRATION.md, gate G1).
+ * Why the VIR path gives up on a function.
  *
  * Every bail-out of the builder (codegen/vir/, not a64.c), of arm64's lowering (a64.c), of
  * x86-64's (arch/x64/codegen/vir.c) and of the driver (build-attempt.c) names one of
@@ -102,7 +102,6 @@ namespace codegen
     X(switch_lowering, "VIR lowering: switch")                                 \
     X(vector_fma_without_register,                                             \
       "VIR lowering: a vector fma without a free register")                    \
-    X(vector_select, "VIR lowering: select of vectors")                        \
     X(vector_compare_without_scratch,                                          \
       "VIR lowering: a vector compare without a scratch register")             \
     X(constant_remainder, "VIR lowering: a remainder of a constant")           \
@@ -120,7 +119,6 @@ namespace codegen
     X(x64_constant_kind, "VIR x86-64: a constant of a kind it cannot place")   \
     X(x64_constant_range,                                                      \
       "VIR x86-64: a symbol or slot address beyond the 32-bit range")          \
-    X(x64_too_many_call_arguments, "VIR x86-64: too many call arguments")      \
     X(x64_unsupported_instruction,                                             \
       "VIR x86-64: an instruction it does not lower")                          \
     X(x64_slot_size, "VIR x86-64: an over-aligned or huge slot")               \

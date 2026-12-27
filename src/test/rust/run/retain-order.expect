@@ -1,0 +1,16 @@
+vtest-expect exit=0
+ask 0
+ask 1
+drop 1
+ask 2
+ask 3
+drop 3
+ask 4
+3 left
+ask 0
+drop 1
+ask 2
+ask 4
+drop 5
+1 left: 3
+drop 3

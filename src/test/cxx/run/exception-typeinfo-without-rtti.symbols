@@ -1,0 +1,14 @@
+_Z7throweri global
+_ZN4Base1fEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN7Derived1fEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTI6Thrown weak comdat
+_ZTS6Thrown weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+main global

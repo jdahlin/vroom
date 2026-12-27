@@ -1,0 +1,6 @@
+_ZN3SumC2ESt16initializer_listIiE weak comdat
+_ZNK5ToIntcviEv weak comdat
+_ZNK8ToVectorcvDv4_iEv weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

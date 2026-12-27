@@ -1,0 +1,7 @@
+_Z5boundd global
+_Z5countIJicEEiRK4ListIJDpT_EE weak comdat
+_Z5sizesIiEiv weak comdat
+_ZN4ListIJcEEC2Ev weak comdat
+_ZN4ListIJicEEC2Ev weak comdat
+_ZN4PairC2Ev weak comdat
+main global

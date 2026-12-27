@@ -281,9 +281,10 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
     return false;
 }
 
-bool builtin_object_size(cc::Context *c, uint32_t pointer, unsigned mode,
+bool builtin_object_size(cc::Unit *unit, uint32_t pointer, unsigned mode,
                          I128 *size)
 {
+    cc::Context *c = cc::context_of(unit);
     cc::ObjectBound b;
     if (mode > 3 ||
         !cc::builtin_object_size_pointer_bound(c, pointer, &b, 0, mode))

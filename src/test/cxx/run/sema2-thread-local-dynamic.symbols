@@ -1,0 +1,91 @@
+_Z4eachIiE weak comdat
+_ZGR7changed_ local
+_ZGR8extended_ local
+_ZGRZL5localiE9reference_ local
+_ZGV4eachIiE weak
+_ZGV6shared weak
+_ZGVN6HolderIiE1cE weak
+_ZGVN6HolderIlE1tE weak
+_ZGVN7Members1bE weak
+_ZGVZL5localiE3two local
+_ZGVZL5localiE7counted local
+_ZGVZL5localiE9reference local
+_ZL3own local
+_ZL4gone local
+_ZL4made local
+_ZL4nextv local
+_ZL4pickv local
+_ZL5locali local
+_ZL5order local
+_ZL9in_threadPv local
+_ZN4SelfC2Ev weak comdat
+_ZN6HolderIiE1cE weak comdat
+_ZN6HolderIlE1tE weak comdat
+_ZN6HolderIlE5plainE weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZN7Members1aE global
+_ZN7Members1bE weak comdat
+_ZTH4eachIiE weak
+_ZTH4self global
+_ZTH5first global
+_ZTH6chosen global
+_ZTH6object global
+_ZTH6second global
+_ZTH6shared weak
+_ZTH7changed global
+_ZTH8extended global
+_ZTHL3own local
+_ZTHN6HolderIiE1cE weak
+_ZTHN6HolderIlE1tE weak
+_ZTHN7Members1aE global
+_ZTHN7Members1bE weak
+_ZTW4eachIiE weak comdat hidden
+_ZTW4self weak comdat hidden
+_ZTW5first weak comdat hidden
+_ZTW6chosen weak comdat hidden
+_ZTW6object weak comdat hidden
+_ZTW6second weak comdat hidden
+_ZTW6shared weak comdat hidden
+_ZTW7changed weak comdat hidden
+_ZTW8extended weak comdat hidden
+_ZTWL3own local
+_ZTWN6HolderIiE1cE weak comdat hidden
+_ZTWN6HolderIlE1tE weak comdat hidden
+_ZTWN6HolderIlE5plainE weak comdat hidden
+_ZTWN7Members1aE weak comdat hidden
+_ZTWN7Members1bE weak comdat hidden
+_ZZL5localiE3two local
+_ZZL5localiE5calls local
+_ZZL5localiE7counted local
+_ZZL5localiE9reference local
+__cxa_thread_atexit global
+__cxx_global_array_dtor local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.10 local
+__cxx_global_var_init.11 local
+__cxx_global_var_init.12 local
+__cxx_global_var_init.13 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+__cxx_global_var_init.5 local
+__cxx_global_var_init.6 local
+__cxx_global_var_init.7 local
+__cxx_global_var_init.8 local
+__cxx_global_var_init.9 local
+__tls_guard local
+__tls_init local
+changed global
+chosen global
+direct global
+extended global
+first global
+main global
+null_pointer global
+object global
+second global
+self global
+shared weak comdat
+target global

@@ -1,0 +1,19 @@
+_Z15through_virtualR4Basex global
+_Z17narrowed_unsignedx global
+_Z7doubledx global
+_Z8identityx global
+_Z8narrowedx global
+_Z9forwardedx global
+_ZN4Base5valueEx weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN7Derived5valueEx weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+call global
+call_pair global
+forward global
+main global
+narrow global
+narrow_unsigned global
+virtual_ global

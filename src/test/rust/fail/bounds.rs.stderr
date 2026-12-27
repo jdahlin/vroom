@@ -1,0 +1,9 @@
+bounds.rs:6:5: error: the trait bound `A: Named` is not satisfied [E0277]
+    6 |     takes(A);
+      |     ^
+bounds.rs:7:22: error: `A` doesn't implement `Debug` [E0277]
+    7 |     println!("{:?}", A);
+      |                      ^
+bounds.rs:8:18: error: operator `==` cannot be applied to type `A` [E0369]
+    8 |     let same = A == A;
+      |                  ^

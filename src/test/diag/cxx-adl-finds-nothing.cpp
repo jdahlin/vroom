@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++98 */
+//% flags -x c++ -std=c++98
 /* diag-differs: vcc's wording; a friend of T is found for f(t), not for f(s) */
 namespace test_friend1 {
   namespace N {

@@ -1,0 +1,7 @@
+_Z4madev weak comdat
+_ZN4TextC2Ev weak comdat
+_ZNSaI4TextE10deallocateEPS_m weak comdat
+_ZNSaI4TextE8allocateEm weak comdat
+_ZSt12construct_atI4TextEPT_S2_ weak comdat
+_ZSt12construct_atIcEPT_S1_ weak comdat
+main global

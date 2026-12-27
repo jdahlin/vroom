@@ -8,6 +8,10 @@
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
+#include "attrnames.h"
+#include "attrnames-x86.h"
+#include "attrnames-win64.h"
+#include <string_view>
 #include "frontend/c/ast-builder.h"
 
 namespace cc
@@ -47,6 +51,8 @@ enum {
     CcAttributeNocf,
     CcAttributeError,
     CcAttributeOverloadable,
+    CcAttributeEnableIf,
+    CcAttributePassObjectSize,
     CcAttributeNoinstr,
     CcAttributeTlsModel,
     CcAttributeExtVector,
@@ -83,6 +89,7 @@ enum {
     CcAttributeRegcall,
     CcAttributeMusttail,
     CcAttributeNodebug,
+    CcAttributeAddressSpace,
     CcAttributeCount
 };
 
@@ -117,10 +124,13 @@ static constexpr auto attribute_names =
          {cc::CcAttributeWeakref, "weakref"},
          {cc::CcAttributeNoinstr, "no_instrument_function"},
          {cc::CcAttributeNodebug, "nodebug"},
+         {cc::CcAttributeAddressSpace, "address_space"},
          {cc::CcAttributeNaked, "naked"},
          {cc::CcAttributeNocf, "nocf_check"},
          {cc::CcAttributeError, "error"},
          {cc::CcAttributeOverloadable, "overloadable"},
+         {cc::CcAttributeEnableIf, "enable_if"},
+         {cc::CcAttributePassObjectSize, "pass_object_size"},
          {cc::CcAttributeTlsModel, "tls_model"},
          {cc::CcAttributeExtVector, "ext_vector_type"},
          {cc::CcAttributeTarget, "target"},
@@ -179,12 +189,12 @@ CC_PRIVATE void attribute_table_init()
             } else {
                 selected = l;
             }
-            uint32_t id = common::intern_copy(b[k], selected);
+            uint32_t id = port::intern_copy(b[k], selected);
 
             if (!cc::attribute_directory[id >> CC_DIRECTORY_BITS])
                 cc::attribute_directory[id >> CC_DIRECTORY_BITS] =
-                    static_cast<uint32_t *>(
-                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t)));
+                    static_cast<uint32_t *>(common::allocated(
+                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
             cc::attribute_directory[id >> CC_DIRECTORY_BITS]
                                    [id & (CC_DIRECTORY_PAGE - 1)] =
                                        static_cast<uint32_t>(i);
@@ -304,9 +314,31 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
     return 0;
 }
 
-#include "attrnames.inc"
-#include "attrnames-x86.inc"
-#include "attrnames-win64.inc"
+/* the name tables are bisected: each sorted by name, no name twice */
+constexpr std::string_view attribute_row_name(const char *row)
+{
+    return row;
+}
+
+constexpr std::string_view attribute_row_name(const cc::KnownAttribute &row)
+{
+    return row.name;
+}
+
+template <typename Row, size_t N>
+constexpr bool attribute_names_sorted(const std::array<Row, N> &table)
+{
+    for (size_t i = 1; i < N; i++)
+        if (!(attribute_row_name(table[i - 1]) < attribute_row_name(table[i])))
+            return false;
+    return true;
+}
+static_assert(attribute_names_sorted(cc::attribute_gnu_names));
+static_assert(attribute_names_sorted(cc::attribute_c_names));
+static_assert(attribute_names_sorted(cc::attribute_gnu_x86_names));
+static_assert(attribute_names_sorted(cc::attribute_c_x86_names));
+static_assert(attribute_names_sorted(cc::attribute_gnu_win64_names));
+static_assert(attribute_names_sorted(cc::attribute_c_win64_names));
 
 /* x86-64: name in one of its sorted lists (gen-x86data.sh, gen-win64data.sh) */
 static bool attribute_x86_is_known(const char *const *tab, size_t n,
@@ -350,9 +382,9 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
                                size_t n)
 {
     int bit = 1 << c->o->target;
-    size_t lo = 0, hi = std::size(cc_attribute_c_names);
+    size_t lo = 0, hi = cc::attribute_c_names.size();
     if (scope < 0)
-        hi = std::size(cc_attribute_gnu_names);
+        hi = cc::attribute_gnu_names.size();
     std::array<char, 160> k;
 
     cc::attribute_name_normalize(&s, &n);
@@ -364,19 +396,20 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
         if (CC_WIN64(c))
-            return cc::attribute_x86_is_known(c_attrs_win64,
-                                              std::size(c_attrs_win64),
-                                              k.data(), static_cast<size_t>(l));
-        if (CC_X86_64(c))
             return cc::attribute_x86_is_known(
-                cc_attribute_c_x86_names, std::size(cc_attribute_c_x86_names),
-                k.data(), static_cast<size_t>(l));
+                cc::attribute_c_win64_names.data(),
+                cc::attribute_c_win64_names.size(), k.data(),
+                static_cast<size_t>(l));
+        if (CC_X86_64(c))
+            return cc::attribute_x86_is_known(cc::attribute_c_x86_names.data(),
+                                              cc::attribute_c_x86_names.size(),
+                                              k.data(), static_cast<size_t>(l));
         while (lo < hi) {
             size_t mid = (lo + hi) / 2;
-            int r = strcmp(cc_attribute_c_names[mid].name, k.data());
+            int r = strcmp(cc::attribute_c_names[mid].name, k.data());
 
             if (!r)
-                return cc_attribute_c_names[mid].on & bit;
+                return cc::attribute_c_names[mid].on & bit;
             if (r < 0)
                 lo = mid + 1;
             else
@@ -385,20 +418,21 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         return false;
     }
     if (CC_WIN64(c))
-        return cc::attribute_x86_is_known(gnu_attrs_win64,
-                                          std::size(gnu_attrs_win64), s, n);
-    if (CC_X86_64(c))
-        return cc::attribute_x86_is_known(cc_attribute_gnu_x86_names,
-                                          std::size(cc_attribute_gnu_x86_names),
+        return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
+                                          cc::attribute_gnu_win64_names.size(),
                                           s, n);
+    if (CC_X86_64(c))
+        return cc::attribute_x86_is_known(cc::attribute_gnu_x86_names.data(),
+                                          cc::attribute_gnu_x86_names.size(), s,
+                                          n);
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
-        int r = strncmp(cc_attribute_gnu_names[mid].name, s, n);
+        int r = strncmp(cc::attribute_gnu_names[mid].name, s, n);
 
-        if (!r && cc_attribute_gnu_names[mid].name[n])
+        if (!r && cc::attribute_gnu_names[mid].name[n])
             r = 1;
         if (!r)
-            return cc_attribute_gnu_names[mid].on & bit;
+            return cc::attribute_gnu_names[mid].on & bit;
         if (r < 0)
             lo = mid + 1;
         else
@@ -446,7 +480,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 
     cc::attribute_name_normalize(&s, &n);
     max = static_cast<unsigned>(n + 2) / 3, best = max + 1;
-    for (const auto *cc_attribute_spelling : cc_attribute_spellings) {
+    for (const auto *cc_attribute_spelling : cc::attribute_spellings) {
         size_t cn = strlen(cc_attribute_spelling),
                ld = cn > n ? cn - n : n - cn;
         unsigned d = 0;
@@ -509,35 +543,36 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_peek(c, 1)->kind == lex::LexTokenColonColon &&
                 srcbr && pp::location_spells(c->p, loc, "__clang__", 9)) {
                 /* [[__clang__::x]] as written (not through a macro): clang warns and takes it as clang:: */
-                pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
-                pp::DiagFixit fx = {
+                diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+                diag::Fixit fx = {
                     .b = loc,
                     .e = pp::token_end_find(c->p, loc),
                     .s = "_Clang",
-                    .app = DIAG_APPLICABILITY_NAME}; /* (__clang__ itself) */
+                    .app = diag::ApplicabilityOfName}; /* (__clang__ itself) */
 
-                pp::DiagInfo d = {.what = "warning",
-                                  .loc = loc,
-                                  .r = &r,
-                                  .nr = 1,
-                                  .fx = &fx,
-                                  .nfx = 1,
-                                  .ms = "1",
-                                  .mlen = 1}; /* the note at the macro's body */
+                diag::Info d = {.what = "warning",
+                                .loc = loc,
+                                .r = &r,
+                                .nr = 1,
+                                .fx = &fx,
+                                .nfx = 1,
+                                .ms = "1",
+                                .mlen = 1}; /* the note at the macro's body */
 
-                pp::diag_warning_report(
-                    c->p, "ignored-attributes", true, nullptr, &d,
+                diag::warning_report(
+                    pp::diagnostics(c->p), "ignored-attributes", true, nullptr,
+                    &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = lex::LexTokenIdentifier,
-                t->id = common::intern_cstr("_Clang");
+                t->id = port::intern_cstr("_Clang");
             }
             if (t->kind != lex::LexTokenIdentifier &&
                 !(std && cc::token_keyword(t)))
                 cc::token_expect(c, close, cs); /* clang: expected ']' or ')' */
             if (std && cc::token_peek(c, 1)->kind == lex::LexTokenColonColon) {
                 /* vendor::name: gnu and clang name GNU attributes, others are ignored */
-                const common::Vident *ns = &common::intern_ents[t->id];
+                const port::Vident *ns = &port::intern_ents[t->id];
                 bool cl = (ns->len == 5 && !memcmp(ns->s, "clang", 5)) ||
                           (ns->len == 6 && !memcmp(ns->s, "_Clang", 6));
                 bool gnu = (ns->len == 3 && !memcmp(ns->s, "gnu", 3)) ||
@@ -560,15 +595,15 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     cc::report_fatal(c, loc, "expected attribute name");
                 if (!gnu) { /* other vendors: ignored, with clang's warning */
                     uint32_t end = t->loc;
-                    const common::Vident *sn = &common::intern_ents[sid],
-                                         *nm = &common::intern_ents[t->id];
+                    const port::Vident *sn = &port::intern_ents[sid],
+                                       *nm = &port::intern_ents[t->id];
 
                     cc::next(c);
                     if (cc::token_is(c, lex::LexTokenLeftParen))
                         end = cc::token_skip_balanced(c);
                     {
-                        pp::DiagSpan r = {.b = sloc,
-                                          .e = pp::token_end_find(c->p, end)};
+                        diag::Span r = {.b = sloc,
+                                        .e = pp::token_end_find(c->p, end)};
 
                         cc::report_warning(
                             c, "unknown-attributes", true, nullptr, sloc, &r, 1,
@@ -583,9 +618,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             aid = t->id; /* t is gone after next() */
             an = cc::attribute_lookup(aid);
             /* cl's __declspec(align(N)) is __attribute__((aligned(N))) (predef.cpp's __declspec macro passes the name on) */
-            if (!an && c->o->microsoft_abi &&
-                common::intern_ents[aid].len == 5 &&
-                !memcmp(common::intern_ents[aid].s, "align", 5))
+            if (!an && c->o->microsoft_abi && port::intern_ents[aid].len == 5 &&
+                !memcmp(port::intern_ents[aid].s, "align", 5))
                 an = cc::CcAttributeAligned;
             if (!an && cc::token_keyword(t) == cc::KW_const)
                 an = cc::CcAttributeNone;
@@ -593,8 +627,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 t->id; /* t is the queue head: stale after next() */
 
             if (an >= cc::CcAttributeGccStruct &&
-                !cc::attribute_is_known(c, scope, common::intern_ents[tid].s,
-                                        common::intern_ents[tid].len))
+                !cc::attribute_is_known(c, scope, port::intern_ents[tid].s,
+                                        port::intern_ents[tid].len))
                 an = cc::
                     CcAttributeNone; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
             cc::next(c);
@@ -781,6 +815,22 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     a->pure = 2;
                 }
             } break;
+            case cc::CcAttributeAddressSpace: {
+                I128 space = 0;
+
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                cc::constant_expression_parse(c, &space, nullptr);
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
+                /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
+                   not one to drop; any other number is as no attribute */
+                if ((CC_X86_64(c) || CC_WIN64(c)) &&
+                    ((space >= 256 && space <= 258) ||
+                     (space >= 270 && space <= 272)))
+                    cc::report_error(c, loc,
+                                     "address space %d is not supported yet",
+                                     static_cast<int>(space));
+                continue;
+            }
             case cc::CcAttributeVectorSize: {
                 I128 v = 0;
 
@@ -936,9 +986,9 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributePascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
                 if (an == cc::CcAttributePascal || !CC_WIN64(c)) {
-                    const common::Vident *nm = &common::intern_ents[tid];
-                    pp::DiagSpan r = {.b = loc,
-                                      .e = pp::token_end_find(c->p, loc)};
+                    const port::Vident *nm = &port::intern_ents[tid];
+                    diag::Span r = {.b = loc,
+                                    .e = pp::token_end_find(c->p, loc)};
 
                     cc::report_warning(c, "ignored-attributes", true, nullptr,
                                        loc, &r, 1, nullptr, 0,
@@ -1014,6 +1064,13 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeOverloadable:
                 a->overloadable = 1;
                 break;
+            case cc::
+                CcAttributePassObjectSize: /* as enable_if for ranking: glibc's fortify wrappers have precedence */
+            case cc::
+                CcAttributeEnableIf: /* its arguments are skipped below; only the count ranks overloads */
+                if (a->enable_if < 255)
+                    a->enable_if++;
+                break;
             case cc::CcAttributeGnuInline:
                 a->gnu_inline = 1;
                 break;
@@ -1067,7 +1124,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             }
             {
                 uint32_t end = loc;
-                const common::Vident *nm = &common::intern_ents[tid];
+                const port::Vident *nm = &port::intern_ents[tid];
 
                 if (cc::token_is(c, lex::LexTokenLeftParen))
                     end = cc::token_skip_balanced(c);
@@ -1080,8 +1137,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     } else {
                         sp = "";
                     }
-                    pp::DiagSpan r = {.b = sloc,
-                                      .e = pp::token_end_find(c->p, end)};
+                    diag::Span r = {.b = sloc,
+                                    .e = pp::token_end_find(c->p, end)};
                     const char *fix =
                         cc::attribute_name_correction(c, scope, nm->s, nm->len);
                     const char *ns = nm->s;
@@ -1093,10 +1150,10 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     if (fix) {
                         std::array<char, 160> fb;
-                        pp::DiagFixit fx = {.b = sloc,
-                                            .e = pp::token_end_find(c->p, loc),
-                                            .s = fb.data(),
-                                            .app = 0};
+                        diag::Fixit fx = {.b = sloc,
+                                          .e = pp::token_end_find(c->p, loc),
+                                          .s = fb.data(),
+                                          .app = 0};
 
                         snprintf(fb.data(), sizeof(fb), "%s%s", sp, fix);
                         cc::report_warning(
@@ -1171,6 +1228,8 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         to->fmt = from->fmt;
     if (from->fmtarg)
         to->fmtarg = from->fmtarg;
+    to->enable_if =
+        static_cast<uint8_t>(std::min(255, to->enable_if + from->enable_if));
     if (from->counted_by)
         to->counted_by = from->counted_by;
     if (from->visibility)
@@ -1213,7 +1272,14 @@ CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     uint32_t loc = cc::tok(c)->loc;
 
+    /* clang: the label is an ordinary string literal, and not an empty one */
+    bool wide = cc::token_kind_is_string(cc::tok(c)->kind) &&
+                cc::tok(c)->kind != lex::LexTokenString;
     a->asmname = cc::attribute_string_parse(c, 0);
+    if (wide)
+        cc::report_error(c, loc, "cannot use wide string literal in 'asm'");
+    else if (a->asmname && !*c->strs[a->asmname - 1].s)
+        cc::report_error(c, loc, "cannot use an empty string literal in 'asm'");
     cc::token_expect(c, lex::LexTokenRightParen, "')'");
     return loc;
 }

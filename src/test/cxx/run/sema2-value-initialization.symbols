@@ -1,0 +1,9 @@
+_Z4take1P global
+_ZN1PC2Ev weak comdat
+_ZN1QC2Ev weak comdat
+_ZN4PolyC2Ev weak comdat
+_ZN6HiddenC2Ev weak comdat
+_ZNK4Poly3getEv weak comdat
+_ZNK6Hidden3sumEv weak comdat
+_ZTV4Poly weak comdat
+main global

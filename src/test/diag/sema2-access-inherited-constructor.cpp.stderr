@@ -1,0 +1,7 @@
+sema2-access-inherited-constructor.cpp:34:11: error: calling a protected constructor of class 'First' [class.access]
+   34 |     Third t(1);
+      |           ^
+sema2-access-inherited-constructor.cpp:8:5: note: declared protected here
+    8 |     First(int)
+      |     ^
+1 error generated.

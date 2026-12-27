@@ -1,0 +1,9 @@
+_Z4sizeIxE weak comdat
+_Z5sevenIiE weak comdat
+_Z5threeIlE weak comdat
+_Z6numberILi9EE weak comdat
+_Z7counterIcE weak comdat
+_Z7counterIiE weak comdat
+_ZL4readPKi local
+_ZN2ns6nestedIiEE weak comdat
+main global

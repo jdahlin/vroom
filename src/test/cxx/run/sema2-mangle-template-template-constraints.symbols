@@ -1,0 +1,18 @@
+_Z1g1SI2KAE global
+_Z2auI1UEvT_ILi1EE weak comdat
+_Z2auITtTnDaE1IEvT_ILi1EE weak comdat
+_Z2ccI2KCiEvT_IT0_E weak comdat
+_Z2ccITtTk1CE2KAiEvT_IT0_E weak comdat
+_Z2inITtTniE1UEvT_ILi1EE weak comdat
+_Z2pkITpTtTyEJ2KA1KEEvDpT_IiE weak comdat
+_Z3conI2KAiEvT_IT0_E weak comdat
+_Z3conITtTk1AE1KiEvT_IT0_E weak comdat
+_Z3oneI1KiEvT_IT0_E weak comdat
+_Z3oneITtTyE2K2iEvT_IT0_E weak comdat
+_Z3oneITtTyE2KAiEvT_IT0_E weak comdat
+_Z3oneITtTyE2KViEvT_IT0_E weak comdat
+_Z4manyI2KVJiEEvT_IJDpT0_EE weak comdat
+_Z4manyITtTpTyE1KJiEEvT_IJDpT0_EE weak comdat
+_Z4manyITtTpTyE2K2JiiEEvT_IJDpT0_EE weak comdat
+_Z4manyITtTpTyE2KAJiEEvT_IJDpT0_EE weak comdat
+main global

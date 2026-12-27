@@ -1,0 +1,9 @@
+_Z9destroyedv weak comdat
+_ZN1AC2EPi weak comdat
+_ZN1AD2Ev weak comdat
+_ZN2OfI1AED2Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5ArrayD2Ev weak comdat
+_ZN6MemberD2Ev weak comdat
+_ZN9DefaultedD2Ev weak comdat
+main global

@@ -1,0 +1,14 @@
+vtest-expect exit=0
+23
+6
+9
+[3, 4, 50, 30, 40]
+borrowed owned
+8
+own owned
+3
+called once
+back given
+hello
+drop given
+drop owned

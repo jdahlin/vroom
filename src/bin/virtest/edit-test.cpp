@@ -419,7 +419,7 @@ struct Inlining {
                    error.message);
             exit(1);
         }
-        vir::function_load(&f, &unit, unit.function_count - 1);
+        vir::function_load(&f, &unit, unit.functions.size() - 1);
     }
 
     ~Inlining()
@@ -431,7 +431,7 @@ struct Inlining {
     {
         const vir::Unit &u = static_cast<Inlining *>(context)->unit;
 
-        for (uint32_t i = 0; i + 1 < u.function_count; i++)
+        for (uint32_t i = 0; i + 1 < u.functions.size(); i++)
             if (u.function_symbols[i] == symbol)
                 return &u.functions[i];
         return nullptr;
@@ -531,7 +531,74 @@ int inline_calls()
             failures++;
         }
     }
+    {
+        /* a call through a slot written once is a call of what was written; written twice, or with
+           its address handed on, it is not */
+        struct Case {
+            const char *body;
+            uint32_t inlined;
+        };
+        constexpr auto cases = std::to_array<Case>({
+            {.body = "  store.8 $0, @a align 8\n", .inlined = 1},
+            {.body = "  store.8 $1, @a align 8\n  v1:ptr = load.8 $1 align 8\n"
+                     "  store.8 $0, v1 align 8\n",
+             .inlined = 1},
+            {.body = "  store.8 $0, @g align 8\n  store.8 $0, @a align 8\n",
+             .inlined = 0},
+            {.body = "  store.8 $0, @a align 8\n  store.8 $1, $0 align 8\n",
+             .inlined = 0},
+            {.body = "  store.8 $0, @a align 8 volatile\n", .inlined = 0},
+            {.body =
+                 "  store.8 $0, @a align 8\n  store.4 $0 + 4, 0:i32 align 4\n",
+             .inlined = 0},
+        });
+        for (const auto &test : cases) {
+            common::Buffer text = {.p = nullptr};
+            uint32_t next = 1;
+
+            if (strstr(test.body, "v1"))
+                next = 2;
+            common::buffer_format_append(
+                &text,
+                "%sfunc @a %%i {\nb0:\n  v0:i64 = param 0.0\n"
+                "  v1:i64 = add v0, 1\n  ret v1\n}\n"
+                "func @f %%i {\n  slot $0 size 8 align 8\n"
+                "  slot $1 size 8 align 8\nb0:\n  v0:i64 = param 0.0\n%s"
+                "  v%u:ptr = load.8 $0 align 8\n"
+                "  v%u:i64 = call v%u %%i (v0)\n  ret v%u\n}\n",
+                INLINE_HEAD, test.body, next, next + 1, next, next + 1);
+            Inlining t(text.p, text.n);
+            free(text.p);
+            if (t.run() != test.inlined) {
+                printf("selftest: inline: a call through a slot after\n%s",
+                       test.body);
+                failures++;
+            }
+        }
+    }
     return failures;
+}
+
+/* a full table of debug values: the function stays, without the values of its variables */
+int debug_values_full()
+{
+    Case t("debug values full",
+           "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n  ret v1\n");
+    vir::Function *f = &t.f;
+
+    while (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
+        vir::debug_value_add(f, 1, 2); /* (2: the parameter) */
+    t.check(f->debug_values[7].value == 2, "a record has no value");
+    t.check(!vir::debug_value_add(f, 2, 2), "a record past the end");
+    t.check(!vir::is_failed(), "the function failed");
+    bool without = true;
+    for (const auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        without = without && !d.value;
+    t.check(without, "a variable kept an old value");
+    f->debug_value_count = 1; /* (as after a pass that drops records) */
+    t.check(!vir::debug_value_add(f, 2, 2), "a value after some were lost");
+    f->debug_value_count = 0;
+    return t.failures;
 }
 
 } // namespace
@@ -540,5 +607,6 @@ int virtest::edit_selftest()
 {
     return split_block() + redirect_edge() + add_parameter() +
            remove_parameter() + unreachable_branch() + insert_and_drop() +
-           long_chain() + source_locations() + limits() + inline_calls();
+           long_chain() + source_locations() + limits() + inline_calls() +
+           debug_values_full();
 }

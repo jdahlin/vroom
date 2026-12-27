@@ -6,6 +6,7 @@
  * the cases that depend on the target are dropped on another host at collection.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "gcc-directives.h"
 #include <array>
@@ -276,24 +277,34 @@ constexpr std::array<DirectiveCase, 40> cases = {{
      .expected = "refused"},
 }};
 
+/* the fixture: the scratch directory, made empty */
 struct DirectiveContext {
-    CheckCases cases;
     char *directory = nullptr;
 };
 
-DirectiveContext context;
+Options suite_options;
+FixtureRef<DirectiveContext> workspace;
 
-char *joined(const char *head, Array<char *> &flags)
+const char *workspace_up(FixtureFrame &, DirectiveContext &c)
+{
+    c.directory = text_format("%s/gcc-directives", suite_options.out_directory);
+    if (!port::tree_remove(c.directory) || !port::tree_make(c.directory))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
+
+char *joined(const char *head, common::vector<char *> &flags)
 {
     char *text = text_dup(head);
-    for (int i = 0; i < flags.n; i++)
+    for (int i = 0; i < std::ssize(flags); i++)
         text = text_format("%s %s", text, flags[i]);
     return text;
 }
 
-char *judge_directives(void *, int index)
+char *judge_directives(void *, const Instance &instance)
 {
-    const char *name = context.cases.names.v[index];
+    const DirectiveContext &context = instance.get(workspace);
+    const char *name = instance.test;
     const DirectiveCase *c = nullptr;
     for (const DirectiveCase &k : cases)
         if (!strcmp(k.name, name))
@@ -315,12 +326,12 @@ char *judge_directives(void *, int index)
             return text_format("%s: cannot write %s", c->name, path);
         fputs(c->source, f);
         fclose(f);
-        Array<char *> flags;
+        common::vector<char *> flags;
         bool present = false;
         const char *why = dg_legacy_options(path, "0", &flags, &present);
         if (why)
             actual = text_dup("refused");
-        else if (flags.n)
+        else if (!flags.empty())
             actual = joined("flags", flags);
         else
             actual = text_dup("no flags");
@@ -333,22 +344,19 @@ char *judge_directives(void *, int index)
 
 int run_directives(const Host &h, const Options &o)
 {
-    context.directory = text_format("%s/gcc-directives", o.out_directory);
-    if (!port::tree_remove(context.directory) ||
-        !port::tree_make(context.directory))
-        return 1;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<DirectiveContext, workspace_up>(
+        "workspace", FixtureSuite);
     bool x86 = !strncmp(h.triple, "x86_64", 6);
-    context.cases.suite = "gcc-directives";
     for (const DirectiveCase &c : cases) {
-        if (c.x86_only && !x86) {
-            context.cases.skipped.add() =
-                text_format("%s: names x86-64 triples", c.name);
-            continue;
-        }
-        context.cases.names.add() = text_dup(c.name);
+        if (c.x86_only && !x86)
+            collector.drop(text_format("%s: names x86-64 triples", c.name));
+        else
+            collector.test(c.name).uses({workspace});
     }
-    context.cases.judge = judge_directives;
-    return check_run(&context.cases, o);
+    return collector_run("gcc-directives", collector, judge_directives, nullptr,
+                         o, false);
 }
 
 Suite directives_suite = {.name = "gcc-directives",

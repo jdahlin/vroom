@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * TEXT: f: \tmov[a-z]*\t-4\(%rbp\), %[re]ax\n\ttestl
+ * TEXT: f: \tcmpl\t\$0, -4\(%rbp\)
  * TEXT: f: \tcallq\tprintf
  */
 int printf(const char *, ...);

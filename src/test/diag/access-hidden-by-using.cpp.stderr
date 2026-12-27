@@ -1,0 +1,15 @@
+access-hidden-by-using.cpp:12:24: error: 'x' is a private member of 'Hides' [class.access]
+    9 |     using Base::x;
+      |                 - declared private here
+  ...
+   12 |     int get() { return x; }
+      |                        ^
+access-hidden-by-using.cpp:9:17: note: declared private here
+access-hidden-by-using.cpp:14:34: error: 'x' is a private member of 'Hides' [class.access]
+    9 |     using Base::x;
+      |                 - declared private here
+  ...
+   14 | int outside(Hides &h) { return h.x; }
+      |                                  ^
+access-hidden-by-using.cpp:9:17: note: declared private here
+2 errors generated.

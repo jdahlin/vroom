@@ -1,0 +1,22 @@
+sema2-bit-fields-ill-formed.cpp:4:9: error: bit-field 'neg' has negative width (-1) [class.bit]
+    4 |     int neg : -1;              /* negative width */
+      |         ^
+sema2-bit-fields-ill-formed.cpp:5:9: error: named bit-field 'zero' has zero width [class.bit]
+    5 |     int zero : 0;              /* a named one of no width */
+      |         ^
+sema2-bit-fields-ill-formed.cpp:6:12: error: bit-field 'd' has non-integral type 'double' [class.bit]
+    6 |     double d : 3;              /* not integral */
+      |            ^
+sema2-bit-fields-ill-formed.cpp:7:16: error: static member 'st' cannot be a bit-field [class.bit]
+    7 |     static int st : 2;         /* static */
+      |                ^
+sema2-bit-fields-ill-formed.cpp:10:29: error: address of bit-field requested [class.bit]
+   10 | int *address(S &s) { return &s.ok; }       /* /3: no address */
+      |                             ^
+sema2-bit-fields-ill-formed.cpp:11:28: error: non-const reference cannot bind to bit-field 'ok' [class.bit]
+   11 | int &bind(S &s) { return s.ok; }           /* /3: no non-const reference */
+      |                            ^
+sema2-bit-fields-ill-formed.cpp:12:41: error: invalid application of 'sizeof' to bit-field [expr.sizeof]
+   12 | unsigned long size(S &s) { return sizeof(s.ok); }   /* [expr.sizeof]/1 */
+      |                                         ^
+7 errors generated.

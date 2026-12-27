@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,vector-constants
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; equal words of 8 bytes: a splat
+vir 1
+target x86_64-linux
+-sig %s = (int) -> none
+-func @f %s {
++sig %s0 = (int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  store.4 $0, 7:i32
+  store.4 $0+4, 7:i32
+  store.4 $0+8, 7:i32
+  store.4 $0+12, 7:i32
+-  v1:i32x4 = load.4 $0
+-  store.4 v0, v1
++  v1:i64x2 = vsplat 30064771079
++  v2:i32x4 = bitcast v1
++  store.4 v0, v2
+  ret
+}
++; pass vector-constants @f: changed, 1 instructions

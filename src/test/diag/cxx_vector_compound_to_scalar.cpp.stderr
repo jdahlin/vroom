@@ -1,7 +1,7 @@
-cxx_vector_compound_to_scalar.cpp:7:3: error: a compound assignment to a scalar from a vector operand ([ext.gnu])
+cxx_vector_compound_to_scalar.cpp:7:6: error: assigning to 'unsigned int' from incompatible type '__attribute__((__vector_size__(2 * sizeof(unsigned int)))) unsigned int' [expr.ass]
     7 |   ua += v;
-      |   ^
-cxx_vector_compound_to_scalar.cpp:8:3: error: a compound assignment to a scalar from a vector operand ([ext.gnu])
+      |      ^
+cxx_vector_compound_to_scalar.cpp:8:6: error: assigning to 'unsigned int' from incompatible type 'unsigned int __attribute__((ext_vector_type(2)))' [expr.ass]
     8 |   ua <<= v;
-      |   ^
+      |      ^
 2 errors generated.

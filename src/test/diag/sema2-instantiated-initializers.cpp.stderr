@@ -1,0 +1,37 @@
+sema2-instantiated-initializers.cpp:7:16: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+    7 |     T *first = 1;
+      |                ^
+sema2-instantiated-initializers.cpp:8:17: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+    8 |     T *second = 2;
+      |                 ^
+sema2-instantiated-initializers.cpp:11:20: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   11 |         T *third = 3;
+      |                    ^
+sema2-instantiated-initializers.cpp:13:9: error: member reference base type 'int' is not a structure or union [expr.ref]
+   13 |     T().member;
+      |         ^
+   14 | }
+   15 | template void body<int>();
+      |               - in instantiation of function template specialization 'body' requested here
+sema2-instantiated-initializers.cpp:15:15: note: in instantiation of function template specialization 'body' requested here
+sema2-instantiated-initializers.cpp:19:16: error: cannot initialize a variable of type 'int' with an rvalue of type 'void' [dcl.init]
+   19 |     int none = (N, ...);
+      |                ^
+sema2-instantiated-initializers.cpp:20:21: error: unary fold expression has empty expansion for an operator with no fallback value [temp.variadic]
+   20 |     bool compared = (N < ...);
+      |                     ^
+   21 | }
+   22 | template void empty_fold<>();
+      |               - in instantiation of function template specialization 'empty_fold' requested here
+sema2-instantiated-initializers.cpp:22:15: note: in instantiation of function template specialization 'empty_fold' requested here
+sema2-instantiated-initializers.cpp:20:21: error: comparison in fold expression would evaluate to '(X < Y) < Z' which does not behave the same as a mathematical expression [temp.variadic]
+   20 |     bool compared = (N < ...);
+      |                     ^
+  ...
+   23 | template void empty_fold<1, 2, 3>();
+      |               - in instantiation of function template specialization 'empty_fold' requested here
+sema2-instantiated-initializers.cpp:23:15: note: in instantiation of function template specialization 'empty_fold' requested here
+sema2-instantiated-initializers.cpp:25:18: error: array is too large (4'611'686'018'427'387'904 elements) [expr.new]
+   25 | int *too_large = new int[1ull << 62];
+      |                  ^
+8 errors generated.

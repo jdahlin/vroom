@@ -5,6 +5,7 @@
  * and run by one `vtest run`, both children of this process (/proc/self/exe); x86-64 Linux hosts only.
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,12 +18,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the host the programs are built for */
 struct Context {
     const Host *host = nullptr;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = &suite_host;
+    return nullptr;
+}
 
 int shell(const char *command)
 {
@@ -59,9 +67,9 @@ bool wanted(const char *text, char *status, size_t cap, char *code,
     return true;
 }
 
-char *judge(void *ctx, int)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    const Context *c = &instance.get(workspace);
     const Host &h = *c->host;
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
@@ -76,10 +84,10 @@ char *judge(void *ctx, int)
     if (!m)
         return text_dup("cannot write the manifest");
     static constexpr std::array<const char *, 1> suffixes = {".c"};
-    Array<char *> files;
+    common::vector<char *> files;
     files_below(dir, suffixes.data(), 1, &files);
-    Array<char *> names, status, codes;
-    for (int i = 0; i < files.n; i++) {
+    common::vector<char *> names, status, codes;
+    for (int i = 0; i < std::ssize(files); i++) {
         char *path = text_format("%s/%s", dir, files[i]);
         size_t n = 0;
         char *text = file_text(path, &n);
@@ -89,9 +97,9 @@ char *judge(void *ctx, int)
             return text_format("%s: no `vtest: STATUS CODE` comment", files[i]);
         char *name = text_dup(files[i]);
         name[strlen(name) - 2] = 0;
-        names.add() = name;
-        status.add() = text_dup(st.data());
-        codes.add() = text_dup(code.data());
+        names.push_back(name);
+        status.push_back(text_dup(st.data()));
+        codes.push_back(text_dup(code.data()));
         fprintf(m,
                 "%s\x1f%s\x1f--target=x86_64-linux-gnu\x1f-fPIE\x1f-O2\x1f-"
                 "fexceptions\x1f%s\n",
@@ -100,13 +108,15 @@ char *judge(void *ctx, int)
     fclose(m);
     char *libvcc = text_format(
         "%.*s/libvcc.a", static_cast<int>(strrchr(self, '/') - self), self);
-    char *build = text_format("'%s' build '%s' -d '%s/o' --link '%s' --link "
-                              "'%s' --link '%s' > '%s/build.log' 2>&1",
-                              self, manifest, out, h.libm, h.libc, libvcc, out);
+    char *build =
+        text_format("'%s' --internal build '%s' -d '%s/o' --link '%s' --link "
+                    "'%s' --link '%s' > '%s/build.log' 2>&1",
+                    self, manifest, out, h.libm, h.libc, libvcc, out);
     if (shell(build))
         return text_format("vtest build failed (see %s/build.log)", out);
     char *run = text_format(
-        "'%s' run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self, out, out);
+        "'%s' --internal run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self,
+        out, out);
     if (shell(run))
         return text_format("vtest run failed (see %s/run.log)", out);
     size_t length = 0;
@@ -114,7 +124,7 @@ char *judge(void *ctx, int)
     if (!results)
         return text_dup("no results.tsv");
     char *bad = nullptr;
-    for (int i = 0; i < names.n; i++) {
+    for (int i = 0; i < std::ssize(names); i++) {
         char *line = text_format("%s\t%s\t%s", names[i], status[i], codes[i]);
         bool found = false;
         for (const char *p = results; *p;) {
@@ -148,17 +158,16 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "vtest-self: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = &h;
-    CheckCases &k = context.cases;
-    k.suite = "vtest-self";
-    k.names.add() = text_dup("build-and-run");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("build-and-run").uses({workspace});
+    return collector_run("vtest-self", collector, judge, nullptr, o, true);
 }
 
 Suite vtest_self_suite = {.name = "vtest-self",
+                          .covers = "src/bin/vtest src/test/vtest",
                           .about = "vtest's own build and run: exit status, "
                                    "libm, signals, a hang, a compile error",
                           .run = run_suite};

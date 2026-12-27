@@ -1,0 +1,2 @@
+f ("x":long:DW_ATE_signed:8) -> long:DW_ATE_signed:8
+main () -> int:DW_ATE_signed:4

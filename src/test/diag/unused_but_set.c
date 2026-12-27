@@ -1,4 +1,4 @@
-/* diag-flags: -Wall -Wno-unused-value -Wno-self-assign */
+//% flags -Wall -Wno-unused-value -Wno-self-assign
 int g(int);
 void f(int p) {
 	int a; a = 1;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.inst]/2: a class template specialization named in a partial or
    explicit specialization's head needs no completely-defined type, so it is
    not instantiated there: plus<void>'s members would declare a reference to

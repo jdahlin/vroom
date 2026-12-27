@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++2c */
+//% flags -std=c++2c
 // [expr.const]/5.18 (C++26): placement new into a variable, a member and
 // an element of a local array in a constant evaluation.
 void *operator new(decltype(sizeof 0), void *p) noexcept { return p; }

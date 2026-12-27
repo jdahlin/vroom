@@ -1,0 +1,13 @@
+_ZN7members1C1cE weak comdat
+_ZN7members1C1dE global
+_ZN7members1GILi1EE1gEi weak comdat
+_ZN7members1SIlLi2EE1aE weak comdat
+_ZN7members1SIlLi2EE1bE weak comdat
+_ZN7members1SIlLi2EE1dE weak comdat
+_ZN7members1SIlLi2EE1eE weak comdat
+_ZN7members1SIlLi2EE1fE weak comdat
+_ZN7members1SIlLi2EE1gE weak comdat
+_ZN7members1SIlLi2EE1vIcEE weak comdat
+_ZN7members3runEv global
+_ZTWN7members1SIlLi2EE1gE weak comdat hidden
+main global

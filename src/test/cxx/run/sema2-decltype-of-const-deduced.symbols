@@ -1,0 +1,6 @@
+_ZN8OperandsILi3EE4eachIZ4mainE3$_0EEvOT_ local
+_ZN8OperandsILi3EE5firstEv weak comdat
+_ZZ4mainENK3$_0clILi3ELi0EEEDav local
+_ZZ4mainENK3$_0clILi4ELi1EEEDav local
+_ZZN8OperandsILi3EE4eachIZ4mainE3$_0EEvOT_ENKUlTpTni8SequenceIJXspT_EEEE_clIJLi0ELi1EEEEDaS6_ local
+main global

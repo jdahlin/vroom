@@ -1,0 +1,3 @@
+_ZN6Hidden3setEi weak comdat
+_ZNK6Hidden3getEv weak comdat
+main global

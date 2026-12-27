@@ -1,6 +1,6 @@
 // [stmt.dcl]/3 a static local of a class without an initializer and without
 // a destructor needs no guard: zero-initialized storage
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct Slot {
     long value;
     virtual long get() { return value; }

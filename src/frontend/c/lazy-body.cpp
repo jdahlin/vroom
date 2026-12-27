@@ -1,4 +1,4 @@
-/* vcc front end: lazy bodies (see lztok in ccint.h) */
+/* vcc front end: lazy bodies (cc::LazyToken in context.h) */
 #include <array>
 #include "common/literal.h"
 #include <atomic>
@@ -63,7 +63,8 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
         std::atomic_ref(cc::lazy_body_disabled)
             .store(off = getenv("VCC_EAGER") != nullptr,
                    std::memory_order_relaxed);
-    if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
+    if (!c->prototype_tags
+             .empty()) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
     if (off || y->kind != cc::AstSymbolFunction ||
         y->sc != cc::AstStorageStatic ||
@@ -91,7 +92,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
             t->flags &
             ~lex::
                 LexTokenFlagSpliced; /* (the interned spelling has no splices) */
-        z->len = common::intern_ents[t->id].len;
+        z->len = port::intern_ents[t->id].len;
     } else {
         z->v = c->nlzs;
         z->flags = t->flags;
@@ -126,9 +127,10 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
     pp::Ptok t;
     bool eof = false;
 
-    *function = VCC_LITERAL(cc::LazyFunction, s, c->nlzt, 0, c->nsym, d->name,
-                            d->loc, d->psyms, d->npsyms, d->plb, d->ple, 0, 0,
-                            {0}, c->npack ? c->pack[c->npack - 1] : 0);
+    *function =
+        VCC_LITERAL(cc::LazyFunction, s, c->nlzt, 0, c->nsym, d->name, d->loc,
+                    d->psyms, d->npsyms, d->plb, d->ple, 0, 0, {0},
+                    c->npack ? c->pack[c->npack - 1] : 0, c->fp_state);
     if (pp::lazy_body_skip(c->p, &c->tk[0], &function->z)) {
         /* replayed from the header cache: the entry has the tokens, nothing passes through */
         function->hc = 1;
@@ -187,6 +189,7 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     std::array<pp::Ptok, 4> tk;
     int ntk = c->ntk, npack = c->npack;
     uint32_t pack0 = c->pack[0];
+    uint8_t fp_state0 = c->fp_state;
     uint64_t packid0 = c->packid[0];
     uint32_t prevloc = c->prevloc, s = function->sym;
     uint8_t prevflags = c->prevflags;
@@ -210,6 +213,7 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
         c->npack = 0;
     } /* the #pragma pack of the definition (MinGW-w64's headers are inside one) */
     c->pack[0] = function->pack, c->packid[0] = 0;
+    c->fp_state = function->fp_state;
     cc::token_fetch(c, &c->tk[0]);
     c->ntk = 1;
     c->syms[s].flags &= static_cast<uint32_t>(
@@ -232,6 +236,7 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     c->lz_wm = 0;
     c->npack = npack;
     c->pack[0] = pack0, c->packid[0] = packid0;
+    c->fp_state = fp_state0;
     memcpy(c->tk, tk.data(), sizeof(tk));
     c->ntk = ntk;
     c->prevloc = prevloc;

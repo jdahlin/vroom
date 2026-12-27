@@ -369,7 +369,7 @@ CC_PRIVATE void node_require_scalar(cc::Context *c, uint32_t n,
 /* n is assigned (or incremented) by the operator at loc */
 CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
 {
-    pp::DiagSpan
+    diag::Span
         r; /* the operand's range, for the diagnostics only (pp_token_end_find is not free) */
 
     if (!(AST_NODE(n)->flags & cc::AstNodeFlagLvalue)) {
@@ -383,11 +383,11 @@ CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
         r = cc::node_range(c, n);
         if (AST_NODE(n)->op == cc::AstNodeVariable) {
             const cc::Sym *v = &c->syms[AST_NODE(n)->a];
-            pp::DiagSpan vr = {.b = v->plb,
-                               .e = pp::token_end_find(c->p, v->ple)};
+            diag::Span vr = {.b = v->plb,
+                             .e = pp::token_end_find(c->p, v->ple)};
 
             if (!v->ple)
-                vr = VCC_LITERAL(pp::DiagSpan, v->loc, v->loc);
+                vr = VCC_LITERAL(diag::Span, v->loc, v->loc);
             cc::report(
                 c, "error", loc, &r, 1, nullptr, 0,
                 "cannot assign to variable '%.*s' with const-qualified type "

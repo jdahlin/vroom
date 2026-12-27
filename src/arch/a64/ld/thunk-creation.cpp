@@ -22,7 +22,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
 {
     uint32_t n = 0;
     for (auto section : d->sections) {
-        ld::InputSection *is = &ctx->inputs.sections.v[section];
+        ld::InputSection *is = &ctx->inputs.sections[section];
         if (is->object == LD_NONE)
             continue;
         for (const auto &rela : is->rela_range()) {
@@ -35,10 +35,10 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
     d->call_count = 0;
     for (auto section : d->sections) {
         uint32_t si = section;
-        ld::InputSection *is = &ctx->inputs.sections.v[si];
+        ld::InputSection *is = &ctx->inputs.sections[si];
         if (is->object == LD_NONE)
             continue;
-        ld::Object *o = ctx->inputs.objects.v[is->object];
+        ld::Object *o = ctx->inputs.objects[is->object];
         for (uint32_t r = 0; r < is->rela_count; r++) {
             const ld::ElfRela *rl = &is->rela[r];
             auto type = static_cast<uint32_t>(rl->r_info);
@@ -75,7 +75,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
             }
             if (sec == LD_NONE)
                 continue;
-            ld::InputSection *ds = &ctx->inputs.sections.v[sec];
+            ld::InputSection *ds = &ctx->inputs.sections[sec];
             if (ds->kind != ld::LdSectionKindNormal ||
                 ds->output_section == LD_NONE ||
                 ds->output_section == LD_OUTPUT_SECTION_DISCARD)
@@ -90,11 +90,11 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
 {
     bool changed = false;
     ld::RelocationTarget t;
-    for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
+    for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
+        if (ctx->script.commands[c].kind != ld::LdCommandOutputSection)
             continue;
-        uint32_t oi = ctx->script.commands.v[c].index;
-        ld::OutputSection *os = &ctx->script.sections.v[oi];
+        uint32_t oi = ctx->script.commands[c].index;
+        ld::OutputSection *os = &ctx->script.sections[oi];
         if (!os->live || (os->flags & (ld::ShfAlloc | ld::ShfExecinstr)) !=
                              (ld::ShfAlloc | ld::ShfExecinstr))
             continue;
@@ -103,10 +103,10 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                 continue;
             uint32_t di = command.index;
             ld::InputSectionDescription *d =
-                &ctx->script.input_descriptions.v[di];
-            if (pass == 0 && d->sections.n) {
+                &ctx->script.input_descriptions[di];
+            if (pass == 0 && !d->sections.empty()) {
                 ld::InputSection *last =
-                    &ctx->inputs.sections.v[d->sections.v[d->sections.n - 1]];
+                    &ctx->inputs.sections[d->sections[d->sections.size() - 1]];
                 d->thunk_offset = last->offset + last->size;
             }
             if (pass == 0)
@@ -116,8 +116,8 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
             for (uint32_t ci = 0; ci < d->call_count; ci++) {
                 A64LdCall *c2 = &d->calls[ci];
                 uint32_t si = c2->input_section, r = c2->relocation_index;
-                ld::InputSection *is = &ctx->inputs.sections.v[si];
-                ld::Object *o = ctx->inputs.objects.v[is->object];
+                ld::InputSection *is = &ctx->inputs.sections[si];
+                ld::Object *o = ctx->inputs.objects[is->object];
                 if (si != cur) {
                     cur = si;
                     base = ld::input_section_address(ctx, si, 0);
@@ -134,9 +134,9 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     if (c2->destination_section != LD_NONE) {
                         /* same value as ld_relocation_target_find(): a plain input section */
                         const ld::InputSection *ds =
-                            &ctx->inputs.sections.v[c2->destination_section];
+                            &ctx->inputs.sections[c2->destination_section];
                         t.address =
-                            ctx->script.sections.v[ds->output_section].address +
+                            ctx->script.sections[ds->output_section].address +
                             ds->offset + c2->destination_offset;
                     } else {
                         ld::relocation_target_find(ctx, o, rl->r_info >> 32,
@@ -164,8 +164,9 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                         dval = y->st_value;
                     }
                     uint32_t found = LD_NONE;
-                    for (uint32_t x = 0; x < ctx->relocations.thunks.n; x++) {
-                        ld::A64LdThunk *tx = &ctx->relocations.thunks.v[x];
+                    for (uint32_t x = 0; x < ctx->relocations.thunks.size();
+                         x++) {
+                        ld::A64LdThunk *tx = &ctx->relocations.thunks[x];
                         bool same = false;
                         if (dsec != LD_NONE) {
                             same = (tx->input_section == dsec &&
@@ -187,15 +188,13 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                                 ctx, ".text.thunk", ld::LdSectionKindThunk,
                                 ld::ShtProgbits,
                                 ld::ShfAlloc | ld::ShfExecinstr, 4);
-                            d = &ctx->script.input_descriptions.v[di];
-                            VVEC_PUSH(ctx->relocations.thunk_sections,
-                                      (VCC_LITERAL(ld::A64LdThunkSection, 0)),
-                                      ld::region_alloc);
-                            ctx->inputs.sections.v[ts].auxiliary_index =
-                                ctx->relocations.thunk_sections.n - 1;
-                            ctx->inputs.sections.v[ts].output_section = oi;
-                            ctx->inputs.sections.v[ts].input_description = di;
-                            ctx->inputs.sections.v[ts].offset = d->thunk_offset;
+                            d = &ctx->script.input_descriptions[di];
+                            ctx->relocations.thunk_sections.push_back({});
+                            ctx->inputs.sections[ts].auxiliary_index =
+                                ctx->relocations.thunk_sections.size() - 1;
+                            ctx->inputs.sections[ts].output_section = oi;
+                            ctx->inputs.sections[ts].input_description = di;
+                            ctx->inputs.sections[ts].offset = d->thunk_offset;
                             d->thunk_section = ts;
                         }
                         unsigned int selected = 0;
@@ -227,15 +226,14 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                         sprintf(nm, "__AArch64ADRPThunk_%s", dn);
                         tn.name = nm;
                         ld::A64LdThunkSection *tsx =
-                            &ctx->relocations.thunk_sections
-                                 .v[ctx->inputs.sections.v[d->thunk_section]
-                                        .auxiliary_index];
+                            &ctx->relocations
+                                 .thunk_sections[ctx->inputs
+                                                     .sections[d->thunk_section]
+                                                     .auxiliary_index];
                         tn.offset = 0;
-                        VVEC_PUSH(ctx->relocations.thunks, tn,
-                                  ld::region_alloc);
-                        VVEC_PUSH(tsx->list, ctx->relocations.thunks.n - 1,
-                                  ld::region_alloc);
-                        found = ctx->relocations.thunks.n - 1;
+                        ctx->relocations.thunks.push_back(tn);
+                        tsx->list.push_back(ctx->relocations.thunks.size() - 1);
+                        found = ctx->relocations.thunks.size() - 1;
                         changed = true;
                     }
                     ld::a64_ld_thunk_relocation_record(ctx, si, r, found);
@@ -244,13 +242,12 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
             }
             /* assign thunk offsets in this ld_input_section_description's thunk section */
             if (d->thunk_section != LD_NONE) {
-                ld::InputSection *ts =
-                    &ctx->inputs.sections.v[d->thunk_section];
+                ld::InputSection *ts = &ctx->inputs.sections[d->thunk_section];
                 ld::A64LdThunkSection *tsx =
-                    &ctx->relocations.thunk_sections.v[ts->auxiliary_index];
+                    &ctx->relocations.thunk_sections[ts->auxiliary_index];
                 uint64_t off = 0;
                 for (auto entry : tsx->list) {
-                    ld::A64LdThunk *tx = &ctx->relocations.thunks.v[entry];
+                    ld::A64LdThunk *tx = &ctx->relocations.thunks[entry];
                     tx->offset = static_cast<uint32_t>(off);
                     /* getMayUseShortThunk(): b if the destination is within
 					   +-128 MiB, decided against the current layout */
@@ -279,23 +276,22 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
         if (d->thunk_section == LD_NONE)
             continue;
         bool present = false;
-        for (uint32_t s = d->sections.n; s-- > 0;)
-            if (d->sections.v[s] == d->thunk_section) {
+        for (uint32_t s = d->sections.size(); s-- > 0;)
+            if (d->sections[s] == d->thunk_section) {
                 present = true;
                 break;
             }
         if (present)
             continue;
         /* before trailing sections that start at or after the thunk offset */
-        uint32_t pos = d->sections.n;
-        while (pos > 0 &&
-               ctx->inputs.sections.v[d->sections.v[pos - 1]].offset >=
-                   d->thunk_offset)
+        uint32_t pos = d->sections.size();
+        while (pos > 0 && ctx->inputs.sections[d->sections[pos - 1]].offset >=
+                              d->thunk_offset)
             pos--;
-        VVEC_PUSH(d->sections, 0, ld::region_alloc);
-        memmove(&d->sections.v[pos + 1], &d->sections.v[pos],
-                (d->sections.n - 1 - pos) * sizeof(uint32_t));
-        d->sections.v[pos] = d->thunk_section;
+        d->sections.push_back(0);
+        memmove(&d->sections[pos + 1], &d->sections[pos],
+                (d->sections.size() - 1 - pos) * sizeof(uint32_t));
+        d->sections[pos] = d->thunk_section;
     }
     return changed;
 }

@@ -1,0 +1,11 @@
+vtest-expect exit=0
+int 1
+double 1
+const char * 1
+int * 1
+9 5 5 11 1.5
+7
+4 6 0.25 3 2
+~Loud 1
+~Loud 0
+~Loud 4

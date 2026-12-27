@@ -23,5 +23,3 @@ int main(void)
 #endif
     return 0;
 }
-/* vcc-xfail-darwin: T-darwin-vtest, output: the output differs from /Users/johandahlin/dev/vroom/src/test/vcc/builtin-own-definition.e */
-/* vcc-xfail-levels: 123 */

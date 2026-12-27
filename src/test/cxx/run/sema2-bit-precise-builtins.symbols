@@ -1,0 +1,14 @@
+_Z12wrong_signedDB65_ weak comdat
+_Z5wrongILi127EEiDUT__ weak comdat
+_Z5wrongILi128EEiDUT__ weak comdat
+_Z5wrongILi33EEiDUT__ weak comdat
+_Z5wrongILi65EEiDUT__ weak comdat
+_Z5wrongILi7EEiDUT__ weak comdat
+_Z6hiddenIDB65_ET_S1_ weak comdat
+_Z6hiddenIDU127_ET_S1_ weak comdat
+_Z6hiddenIDU128_ET_S1_ weak comdat
+_Z6hiddenIDU33_ET_S1_ weak comdat
+_Z6hiddenIDU65_ET_S1_ weak comdat
+_Z6hiddenIDU7_ET_S1_ weak comdat
+_Z6hiddenIDU80_ET_S1_ weak comdat
+main global

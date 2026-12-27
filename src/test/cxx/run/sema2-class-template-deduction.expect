@@ -1,0 +1,13 @@
+vtest-expect exit=0
+int int long const char * double double
+int 3 long
+0 1 3
+1 1
+8 99 16 3
+3 2 x
+1 2
+1 2
+3 6
+long 7
+long 8 7
+7

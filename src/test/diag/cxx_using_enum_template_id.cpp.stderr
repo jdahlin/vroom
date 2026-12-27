@@ -1,0 +1,13 @@
+cxx_using_enum_template_id.cpp:10:12: error: 'int' is not an enumerated type [enum.udecl]
+   10 | using enum A<int>;
+      |            ^
+cxx_using_enum_template_id.cpp:11:12: error: 'W<int>' is not an enumerated type [enum.udecl]
+   11 | using enum W<int>;
+      |            ^
+cxx_using_enum_template_id.cpp:12:7: error: enumeration 'Opaque' is incomplete [enum.udecl]
+   12 | using enum B<Opaque>;
+      |       ^
+cxx_using_enum_template_id.cpp:6:12: note: declared here
+    6 | enum class Opaque : int;
+      |            ^
+3 errors generated.

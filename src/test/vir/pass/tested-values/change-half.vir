@@ -1,0 +1,32 @@
+; FORMAT: diff
+-; PASSES: canon,tested-values
+-; CHANGES: yes
+-; a number of 32 bits
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+-  v1:i64 = param 0.0
+-  v2:i64 = param 1.0
+-  v7:i32 = trunc v2
+-  v3:i32 = icmp.eq v7, 9
++  v0:i64 = param 0.0
++  v1:i64 = param 1.0
++  v2:i32 = trunc v1
++  v3:i32 = icmp.eq v2, 9
+  brif v3, b1, b2
+b1:
+-  v4:i32 = mul v7, v7
++  v4:i32 = mul 9, 9
+  v5:i64 = ext.4u v4
+  ret v5
+b2:
+-  v6:i64 = ext.4u v7
++  v6:i64 = ext.4u v2
+  ret v6
+}
++; pass tested-values @f: changed, 2 instructions

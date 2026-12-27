@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 // [expr.const]/4: constexpr variables and static data members of a 128-bit integer type whose
 // values 64 bits do not hold (libc++'s numeric_limits<__int128>::__min and __max): usable in
 // constant expressions, constant-initialized as data

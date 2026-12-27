@@ -1,0 +1,43 @@
+; FORMAT: diff
+-; PASSES: canon,lane-moves
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; v.xxxx
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+  slot $0 size 16 align 16
+  slot $1 size 16 align 16
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64x2 = load.8 v0
+  store.8 $0, v2
+-  v20:i64 = load.4u $0+8
+-  store.4 $1, v20
+-  v21:i64 = load.4u $0+8
+-  store.4 $1+4, v21
+-  v22:i64 = load.4u $0+8
+-  store.4 $1+8, v22
+-  v23:i64 = load.4u $0+8
+-  store.4 $1+12, v23
+-  v90:f32x4 = load.4 $1
+-  store.4 v1, v90
++  v3:i64 = load.4u $0+8
++  store.4 $1, v3
++  v4:i64 = load.4u $0+8
++  store.4 $1+4, v4
++  v5:i64 = load.4u $0+8
++  store.4 $1+8, v5
++  v6:i64 = load.4u $0+8
++  store.4 $1+12, v6
++  v7:i64x2 = vshuffle v2, v2, 8, 9, 10, 11, 8, 9, 10, 11, 8, 9, 10, 11, 8, 9, 10, 11
++  v8:f32x4 = bitcast v7
++  store.4 v1, v8
+  ret
+}
++; pass lane-moves @f: changed, 1 instructions

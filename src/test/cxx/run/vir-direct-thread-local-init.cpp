@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* cxx-run-symbols-differ: the numbering of __cxx_global_var_init */
 /* thread_local variables with dynamic initialization: the wrapper, __tls_init
    once, an inline variable under its own guard

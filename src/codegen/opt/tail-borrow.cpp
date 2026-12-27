@@ -12,6 +12,7 @@
  */
 #include <array>
 #include "../codegen-internal.h"
+#include "common/hash-table.h"
 #include "common/span.h"
 namespace codegen
 {
@@ -19,7 +20,7 @@ namespace codegen
 enum { EmBorrowDepthMax = 8 };
 
 struct EmBorrow {
-    cc::Context *c;
+    cc::Unit *c;
     uint32_t parameter;
     int depth;
     bool *
@@ -30,19 +31,19 @@ struct EmBorrow {
 };
 
 static bool em_borrow_derived(EmBorrow *borrow, uint32_t n);
-static int em_borrow_memory_kind(cc::Context *c, uint32_t callee, uint32_t ref);
+static int em_borrow_memory_kind(cc::Unit *c, uint32_t callee, uint32_t ref);
 static bool em_borrow_ok(EmBorrow *em_borrow, uint32_t n);
 static bool em_borrow_effect(EmBorrow *b, uint32_t n);
 static bool em_borrow_call(EmBorrow *b_borrow, uint32_t n, bool dropped);
 static bool em_borrow_rooted(EmBorrow *b_em_borrow, uint32_t n);
 static bool em_borrow_parts(EmBorrow *borrow, uint32_t n);
-static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
+static bool em_parameter_borrows(cc::Unit *c, uint32_t fn, uint32_t i,
                                  int depth, bool *returns);
 
 /* a direct call's value is derived: an argument is, and its callee may return it */
 static bool em_borrow_call_derived(EmBorrow *b_arg, uint32_t n)
 {
-    cc::Context *c = b_arg->c;
+    cc::Unit *c = b_arg->c;
     const cc::Node *x = N(n);
     uint32_t ref = 0, callee = codegen_call_direct_callee(c, x->a, &ref);
 
@@ -62,7 +63,7 @@ static bool em_borrow_call_derived(EmBorrow *b_arg, uint32_t n)
 /* n is an element of the tracked table */
 static bool em_borrow_element(const EmBorrow *borrow, uint32_t n)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Node *x = N(n);
 
     return borrow->table && x->op == cc::AstNodeIndex &&
@@ -74,7 +75,7 @@ static bool em_borrow_element(const EmBorrow *borrow, uint32_t n)
 
 static bool em_borrow_derived(EmBorrow *borrow, uint32_t n)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Node *x = nullptr;
 
     if (!n)
@@ -113,7 +114,7 @@ static bool em_borrow_derived(EmBorrow *borrow, uint32_t n)
 
 static bool em_borrow_rooted(EmBorrow *borrow, uint32_t n)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Node *x = nullptr;
 
     if (!n)
@@ -141,7 +142,7 @@ static bool em_borrow_rooted(EmBorrow *borrow, uint32_t n)
 /* the uses inside a derived expression or rooted lvalue n, which is itself used as allowed */
 static bool em_borrow_parts(EmBorrow *borrow, uint32_t n)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Node *x = N(n);
 
     if (em_borrow_element(borrow, n))
@@ -213,7 +214,7 @@ static bool em_borrow_discarded(EmBorrow *borrow, uint32_t n)
 
 /* the C library's memcpy, memmove and memset, by name or as builtins: they keep neither
    pointer, and return the first.  0: another function */
-static int em_borrow_memory_kind(cc::Context *c, uint32_t callee, uint32_t ref)
+static int em_borrow_memory_kind(cc::Unit *c, uint32_t callee, uint32_t ref)
 {
     int kind = 0;
 
@@ -236,7 +237,7 @@ static int em_borrow_memory_kind(cc::Context *c, uint32_t callee, uint32_t ref)
 
 static bool em_borrow_call(EmBorrow *borrow, uint32_t n, bool dropped)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Node *x = N(n);
     uint32_t ref = 0, callee = codegen_call_direct_callee(c, x->a, &ref);
     int kind = em_borrow_memory_kind(c, callee, ref);
@@ -270,7 +271,7 @@ static bool em_borrow_call(EmBorrow *borrow, uint32_t n, bool dropped)
 /* an expression whose value nothing reads */
 static bool em_borrow_effect(EmBorrow *borrow, uint32_t n)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
 
     if (!n)
         return true;
@@ -284,7 +285,7 @@ static bool em_borrow_effect(EmBorrow *borrow, uint32_t n)
 static bool em_borrow_list(EmBorrow *borrow, uint32_t first, uint32_t count,
                            uint32_t step, uint32_t at)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
 
     for (uint32_t i = 0; i < count; i++)
         if (!em_borrow_ok(borrow, c->lists[first + step * i + at]))
@@ -296,7 +297,7 @@ static bool em_borrow_list(EmBorrow *borrow, uint32_t first, uint32_t count,
    of them, whose own uses keep it inside the function too */
 static bool em_borrow_declaration(EmBorrow *borrow, const cc::Node *x)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Sym *y = &c->syms[x->a];
     const cc::Node *init = nullptr;
     bool table = false;
@@ -345,7 +346,7 @@ static bool em_borrow_declaration(EmBorrow *borrow, const cc::Node *x)
 /* every use of the parameter in n keeps the address inside the call */
 static bool em_borrow_ok(EmBorrow *borrow, uint32_t n)
 {
-    cc::Context *c = borrow->c;
+    cc::Unit *c = borrow->c;
     const cc::Node *x = nullptr;
 
     if (!n)
@@ -474,78 +475,41 @@ static bool em_borrow_definition_is_final(const cc::Sym *y)
 namespace
 {
 struct BorrowAnswer {
-    uint64_t key; /* 0: empty */
     bool borrows, returned;
 };
-thread_local BorrowAnswer *em_borrow_answers;
-thread_local size_t em_borrow_answer_capacity, em_borrow_answer_count;
+thread_local common::unordered_map<uint64_t, BorrowAnswer> em_borrow_answers;
 thread_local uint64_t em_borrow_answer_serial;
 
 uint64_t em_borrow_answer_key(uint32_t fn, uint32_t i, int depth,
                               bool with_returns)
 {
-    return (uint64_t{fn} << 32 | uint64_t{i & 0xffffff} << 8 |
-            static_cast<uint64_t>(depth) << 1 | uint64_t{with_returns}) +
-           1;
+    return uint64_t{fn} << 32 | uint64_t{i & 0xffffff} << 8 |
+           static_cast<uint64_t>(depth) << 1 | uint64_t{with_returns};
 }
 
-BorrowAnswer *em_borrow_answer_slot(uint64_t key)
-{
-    size_t mask = em_borrow_answer_capacity - 1;
-    size_t at = static_cast<size_t>((key * 0x9e3779b97f4a7c15ULL) >> 20) & mask;
-    while (em_borrow_answers[at].key && em_borrow_answers[at].key != key)
-        at = (at + 1) & mask;
-    return &em_borrow_answers[at];
-}
-
-void em_borrow_answer_keep(uint64_t key, bool borrows, bool returned)
-{
-    if (2 * (em_borrow_answer_count + 1) > em_borrow_answer_capacity) {
-        BorrowAnswer *old = em_borrow_answers;
-        size_t old_capacity = em_borrow_answer_capacity;
-        size_t selected = 1024;
-        if (old_capacity)
-            selected = 2 * old_capacity;
-        em_borrow_answers = static_cast<BorrowAnswer *>(
-            calloc(selected, sizeof *em_borrow_answers));
-        if (!em_borrow_answers)
-            common::out_of_memory();
-        em_borrow_answer_capacity = selected;
-        for (size_t j = 0; j < old_capacity; j++)
-            if (old[j].key)
-                *em_borrow_answer_slot(old[j].key) = old[j];
-        free(old);
-    }
-    BorrowAnswer *slot = em_borrow_answer_slot(key);
-    if (!slot->key)
-        em_borrow_answer_count++;
-    *slot = BorrowAnswer{.key = key, .borrows = borrows, .returned = returned};
-}
-
-bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
-                                int depth, bool *returns);
+bool em_parameter_borrows_proof(cc::Unit *c, uint32_t fn, uint32_t i, int depth,
+                                bool *returns);
 } // namespace
 
 /* parameter i of fn holds an address only during the call; with returns, fn may also return a
    derived value, which *returns then tells */
-static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
+static bool em_parameter_borrows(cc::Unit *c, uint32_t fn, uint32_t i,
                                  int depth, bool *returns)
 {
     uint64_t key = em_borrow_answer_key(fn, i, depth, returns != nullptr);
-    if (em_borrow_answer_capacity) {
-        const BorrowAnswer *known = em_borrow_answer_slot(key);
-        if (known->key == key) {
-            if (returns && known->returned)
-                *returns = true;
-            return known->borrows;
-        }
+    auto known = em_borrow_answers.find(key);
+    if (known != em_borrow_answers.end()) {
+        if (returns && known->second.returned)
+            *returns = true;
+        return known->second.borrows;
     }
     bool returned = false;
     bool *into = nullptr;
     if (returns)
         into = &returned;
     bool borrows = em_parameter_borrows_proof(c, fn, i, depth, into);
-    em_borrow_answer_keep(key, borrows, returned);
+    em_borrow_answers.insert_or_assign(
+        key, {.borrows = borrows, .returned = returned});
     if (returns && returned)
         *returns = true;
     return borrows;
@@ -553,8 +517,8 @@ static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
 
 namespace
 {
-bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
-                                int depth, bool *returns)
+bool em_parameter_borrows_proof(cc::Unit *c, uint32_t fn, uint32_t i, int depth,
+                                bool *returns)
 {
     const cc::Sym *y = &c->syms[fn];
     const cc::Node *body = nullptr;
@@ -586,18 +550,15 @@ bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
 
 /* call argument i of a direct call to fn: an address it holds only during the call.  Returns
    the node that takes the address (an address-of or a decay), else 0 */
-VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint64_t serial,
-                                    uint32_t fn, uint32_t i, uint32_t arg)
+VPRIV uint32_t em_argument_borrowed(cc::Unit *c, uint64_t serial, uint32_t fn,
+                                    uint32_t i, uint32_t arg)
 {
     uint32_t n = arg;
 
     /* (another round's answers are of another AST) */
     if (em_borrow_answer_serial != serial) {
         em_borrow_answer_serial = serial;
-        if (em_borrow_answer_capacity)
-            memset(em_borrow_answers, 0,
-                   em_borrow_answer_capacity * sizeof *em_borrow_answers);
-        em_borrow_answer_count = 0;
+        em_borrow_answers.clear();
     }
 
     while (N(n)->op == cc::AstNodeCast &&

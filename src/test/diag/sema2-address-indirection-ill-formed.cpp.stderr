@@ -1,0 +1,34 @@
+sema2-address-indirection-ill-formed.cpp:8:12: error: the address of an rvalue [expr.unary.op]
+    8 | int *b1 = &1;                  /* [expr.unary.op]/3: an rvalue */
+      |            ^
+sema2-address-indirection-ill-formed.cpp:9:11: error: indirection through an operand that is not a pointer [expr.unary.op]
+    9 | int b2 = *x;                   /* /1: not a pointer */
+      |           ^
+sema2-address-indirection-ill-formed.cpp:10:11: error: indirection through a pointer to void [expr.unary.op]
+   10 | int b3 = *vp;                  /* /1: void is no object type */
+      |           ^
+sema2-address-indirection-ill-formed.cpp:11:11: error: indirection through an operand that is not a pointer [expr.unary.op]
+   11 | int b4 = *nullptr;
+      |           ^
+sema2-address-indirection-ill-formed.cpp:12:7: error: cannot initialize a variable of type 'long *' with an rvalue of type 'int *' [dcl.init]
+   12 | long *b5 = &x;                 /* [conv] */
+      |       ^
+sema2-address-indirection-ill-formed.cpp:13:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'const int *' [dcl.init]
+   13 | int *b6 = &cx;                 /* [conv.qual]: const dropped */
+      |      ^
+sema2-address-indirection-ill-formed.cpp:14:7: error: cannot initialize a variable of type 'long *' with an lvalue of type 'int[3]' [dcl.init]
+   14 | long *b7 = a;
+      |       ^
+sema2-address-indirection-ill-formed.cpp:15:7: error: cannot initialize a variable of type 'int (*)[3]' with an lvalue of type 'int[3]' [dcl.init]
+   15 | int (*b8)[3] = a;
+      |       ^
+sema2-address-indirection-ill-formed.cpp:17:8: error: cannot initialize a variable of type 'long (*)(int)' with an lvalue of type 'int (int)': different return type ('long' vs 'int') [dcl.init]
+   17 | long (*b9)(int) = g;
+      |        ^
+sema2-address-indirection-ill-formed.cpp:18:7: error: cannot initialize a variable of type 'void *' with an lvalue of type 'int (int)' [dcl.init]
+   18 | void *b10 = g;                 /* a function is no object */
+      |       ^
+sema2-address-indirection-ill-formed.cpp:19:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int (*)(int)' [dcl.init]
+   19 | int *b11 = &g;
+      |      ^
+11 errors generated.

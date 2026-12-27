@@ -1,0 +1,43 @@
+_GLOBAL__sub_I_sema2_unnamed_class_implicit_members.cpp local
+_Z1fIiEiv weak comdat
+_Z1gv weak comdat
+_Z1hv global
+_ZGVN1O2stE weak
+_ZL1iv local
+_ZN12_GLOBAL__N_13$_2D2Ev local
+_ZN12_GLOBAL__N_14anonE local
+_ZN1MC2Ev weak comdat
+_ZN1MD2Ev weak comdat
+_ZN1O2stE weak comdat
+_ZN1OC2Ev weak comdat
+_ZN1OD2Ev weak comdat
+_ZN1OUt0_D2Ev weak comdat
+_ZN1OUt_C2Ev weak comdat
+_ZN1OUt_D2Ev weak comdat
+_ZN3$_1D2Ev local
+_ZN5NamedC2Ev weak comdat
+_ZN5NamedD2Ev weak comdat
+_ZN5OuterC2Ev weak comdat
+_ZN5OuterD2Ev weak comdat
+_ZN5OuterUt_C2Ev weak comdat
+_ZN5OuterUt_D2Ev weak comdat
+_ZNK3lamMUlvE_clEv weak comdat
+_ZZ1fIiEivENUt_C2Ev weak comdat
+_ZZ1fIiEivENUt_D2Ev weak comdat
+_ZZ1gvENUt0_C2Ev weak comdat
+_ZZ1gvENUt0_D2Ev weak comdat
+_ZZ1gvENUt_C2Ev weak comdat
+_ZZ1gvENUt_D2Ev weak comdat
+_ZZ1hvEN3$_0C2Ev local
+_ZZ1hvEN3$_0D2Ev local
+_ZZL1ivEN3$_0C2Ev local
+_ZZL1ivEN3$_0D2Ev local
+_ZZNK3lamMUlvE_clEvENUt_C2Ev weak comdat
+_ZZNK3lamMUlvE_clEvENUt_D2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local comdat
+count global
+lam weak comdat
+main global
+top local

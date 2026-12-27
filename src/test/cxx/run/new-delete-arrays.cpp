@@ -1,3 +1,4 @@
+//% xfail when=os:darwin bug=T-darwin-vtest
 // arrays of classes allocated by new[] and freed by delete[]: each element
 // constructed in order ([expr.new]/22) and destroyed in reverse order
 // ([expr.delete]/6); [abi:array-cookies]: the count stored before the

@@ -1,6 +1,6 @@
 // [ext:clang_builtin_functions] elementwise min and max of unsigned words in
 // a vector wider than SSE's are unsigned
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 typedef unsigned short U16 __attribute__((vector_size(32)));
 #ifdef __x86_64__
 #define WIDE __attribute__((noinline, target("avx2")))

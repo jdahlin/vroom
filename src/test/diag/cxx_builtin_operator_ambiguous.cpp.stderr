@@ -1,4 +1,4 @@
-cxx_builtin_operator_ambiguous.cpp:9:21: error: the operator is ambiguous: a built-in candidate and another one are equally good ([over.match.oper])
+cxx_builtin_operator_ambiguous.cpp:9:23: error: use of overloaded operator '+' is ambiguous (with operand types 'S' and 'int') [over.match.best]
     9 | int f(S s) { return s + 1; }
-      |                     ^
+      |                       ^
 1 error generated.

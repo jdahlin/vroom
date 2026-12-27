@@ -23,7 +23,7 @@ permissions:
   packages: read
 jobs:
   test:
-    name: debian13-arm64-clang23
+    name: debian13-clang23
     runs-on: ${{ matrix.os }}
     # .github/ci/Dockerfile: the tools are installed, setup only exports them
     container:
@@ -63,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: debian13-arm64-clang23-logs
+          name: debian13-clang23-logs
           path: build/linux/ci-logs/
           if-no-files-found: ignore

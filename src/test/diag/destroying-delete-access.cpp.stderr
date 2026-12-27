@@ -1,0 +1,8 @@
+destroying-delete-access.cpp:19:33: error: 'operator delete' is a private member of 'PrivateSized' [class.access]
+   14 |     void operator delete(PrivateSized *, std::destroying_delete_t, std::size_t) {}
+      |          - implicitly declared private here
+  ...
+   19 | void destroy(PrivateSized *p) { delete p; }
+      |                                 ^
+destroying-delete-access.cpp:14:10: note: implicitly declared private here
+1 error generated.

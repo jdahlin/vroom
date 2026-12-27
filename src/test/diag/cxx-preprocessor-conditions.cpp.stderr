@@ -1,0 +1,16 @@
+cxx-preprocessor-conditions.cpp:2:5: warning: 'NOT_A_MACRO' is not defined, evaluates to 0 [-Wundef]
+    2 | #if NOT_A_MACRO || true || false
+      |     ^
+cxx-preprocessor-conditions.cpp:7:5: error: 'ALSO_NOT' is not defined, evaluates to 0 [-Werror,-Wundef]
+    7 | #if ALSO_NOT
+      |     ^
+cxx-preprocessor-conditions.cpp:12:16: error: missing ')' after 'defined'
+   12 | #if defined( x y
+      |                ^
+cxx-preprocessor-conditions.cpp:15:7: error: token is not a valid binary operator in a preprocessor subexpression
+   15 | #if 1 junk
+      |     ~ ^
+cxx-preprocessor-conditions.cpp:18:10: error: empty filename
+   18 | #include ""
+      |          ^
+1 warning and 4 errors generated.

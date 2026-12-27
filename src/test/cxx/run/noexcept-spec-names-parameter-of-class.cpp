@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [class.mem]/6: a member's noexcept-specifier is a complete-class context
    also when it only names a parameter of the class's own type
    (libstdc++'s match_results(match_results&&, const _Alloc&)

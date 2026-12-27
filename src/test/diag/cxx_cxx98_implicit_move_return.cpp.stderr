@@ -1,4 +1,8 @@
-cxx_cxx98_implicit_move_return.cpp:11:14: error: a program that refers to a deleted function, other than to declare it, is ill-formed ([dcl.fct.def.delete])
+cxx_cxx98_implicit_move_return.cpp:11:21: error: call to deleted constructor of 'B' [dcl.fct.def.delete]
+   10 | struct B { B(); B(B &&) = delete; B(const B &); };
+      |                 - 'B' has been explicitly marked deleted here
    11 | B h() { B b; return b; }
-      |              ^
+      |                     ^
+cxx_cxx98_implicit_move_return.cpp:10:17: note: 'B' has been explicitly marked deleted here
 1 error generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

@@ -1,0 +1,25 @@
+sema2-statement-expressions.cpp:2:25: error: default argument may not use a GNU statement expression [ext:gnu_statement_expressions]
+    2 | void in_default(int x = ({ 1; }));
+      |                         ^
+sema2-statement-expressions.cpp:3:26: error: default argument may not use a GNU statement expression [ext:gnu_statement_expressions]
+    3 | auto lambda = [](int x = ({ 1; })) { return x; };
+      |                          ^
+sema2-statement-expressions.cpp:4:12: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+    4 | int file = ({ 1; });
+      |            ^
+sema2-statement-expressions.cpp:5:27: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
+    5 | struct S { int m; int d = ({ 1; }); S() : m(({ 2; })) {} };
+      |                           ^
+sema2-statement-expressions.cpp:7:46: error: variable has incomplete type 'void' [basic.def]
+    7 | template <class T> void f() { decltype(({})) x; }
+      |                                              ^
+    8 | template void f<int>();
+      |               - in instantiation of function template specialization 'f' requested here
+sema2-statement-expressions.cpp:8:15: note: in instantiation of function template specialization 'f' requested here
+sema2-statement-expressions.cpp:10:52: error: variable has incomplete type 'void' [basic.def]
+   10 | template <class T> void g() { decltype(value<T>()) x; }
+      |                                                    ^
+   11 | template void g<void>();
+      |               - in instantiation of function template specialization 'g' requested here
+sema2-statement-expressions.cpp:11:15: note: in instantiation of function template specialization 'g' requested here
+6 errors generated.

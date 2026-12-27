@@ -6,6 +6,7 @@
  * (include/host-windows/host/file.h is the other).  Thin inline wrappers: the
  * descriptor is the kernel's, a Dir is a descriptor of a directory.
  */
+#include "common/bytes.h"
 #include "port/file-chunk.h"
 #include <sys/uio.h>
 #include <algorithm>
@@ -276,7 +277,7 @@ inline const void *file_map_padded(int fd, size_t length, size_t total)
     if (at == MAP_FAILED)
         return nullptr;
     auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    size_t pages = (length + page - 1) / page * page;
+    size_t pages = common::align_up_power(length, page);
     if (mmap(at, pages, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0) ==
         MAP_FAILED) {
         munmap(at, total);
@@ -313,9 +314,12 @@ inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
                       .iov_len = chunks[static_cast<size_t>(i) + j].length};
         auto w = writev(fd, vec.data(), m);
 
+        if (w < 0 && errno == EINTR)
+            continue;
         if (w < 0)
             return false;
-        /* partial writes: finish the rest one by one */
+        /* partial writes: finish the rest one by one, each of them in as
+           many writes as it takes */
         auto done = static_cast<size_t>(w);
 
         for (int j = 0; j < m; j++) {
@@ -325,10 +329,20 @@ inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
                 done -= l;
                 continue;
             }
-            if (file_write_bytes(
+            while (done < l) {
+                intptr_t more = file_write_bytes(
                     fd, static_cast<const char *>(chunks[i + j].data) + done,
-                    l - done) < 0)
-                return false;
+                    l - done);
+
+                if (more < 0 && errno == EINTR)
+                    continue;
+                if (more <= 0) {
+                    if (more == 0)
+                        errno = EIO;
+                    return false;
+                }
+                done += static_cast<size_t>(more);
+            }
             done = 0;
         }
         i += m;

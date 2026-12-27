@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* D0: the destructor, then the class's operator delete, sized or not, also
    reached through a thunk */
 extern "C" int printf(const char *, ...);

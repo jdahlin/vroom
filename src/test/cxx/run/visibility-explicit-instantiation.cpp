@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fvisibility=hidden -fvisibility-inlines-hidden */
+//% flags -fvisibility=hidden -fvisibility-inlines-hidden
 /* [temp.explicit], [impl.clang]: what an explicit instantiation or
    specialization exports under -fvisibility=hidden (libc++'s
    _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS and _LIBCPP_EXPORTED_FROM_ABI): a

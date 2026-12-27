@@ -1,0 +1,6 @@
+vtest-expect exit=0
+0 true
+18446744073709551615 44
+Some(0) None None
+0 65535 0
+(18446744073709551615, true) (0, true)

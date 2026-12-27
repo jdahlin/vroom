@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 // [temp.deduct.type]/8: a value-dependent noexcept-specifier takes no part
 // in ordering function templates by their types: the explicit
 // specialization below is f(T*)'s, the more specialized one.

@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: invalid output constraint '=R' in asm

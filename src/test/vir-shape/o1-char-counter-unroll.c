@@ -6,7 +6,8 @@
 // LEVEL: -O1
 // STAGE: simplify-branches
 // CHECK-NOT: tally: icmp.sgt v\d+, 66
-// COUNT: tally: = add v\d+, v\d+: 2
+// (r += e of the first round is e)
+// COUNT: tally: = add v\d+, v\d+: 1
 int tally(int e, int *p)
 {
     int r = 0;

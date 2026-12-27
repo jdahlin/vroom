@@ -1,0 +1,28 @@
+_Z11of_templateI1AEiT_ weak comdat
+_Z5plainRK1A weak comdat
+_Z6in_cxxi global
+_Z6nestedN1B1CE weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1N3adlINS_6HolderI1AE4DeepEEEiRT_ weak comdat
+_ZN1N6HolderI1AE4DeepC2Ev weak comdat
+_ZN1XC2Ev weak comdat
+_ZN1YI1XE1fEv weak comdat
+_ZN1YI1XEC2Ev weak comdat
+_ZN8AbstractC2Ev weak comdat
+_ZN8AbstractD0Ev weak comdat
+_ZN8AbstractD1Ev weak comdat
+_ZN8AbstractD2Ev weak comdat
+_ZN8Concrete1gEv weak comdat
+_ZN8ConcreteC1Ev weak comdat
+_ZN8ConcreteD0Ev weak comdat
+_ZN8ConcreteD1Ev weak comdat
+_ZN8ConcreteD2Ev weak comdat
+_ZTC8Concrete0_8Abstract weak comdat
+_ZTT8Abstract weak comdat
+_ZTT8Concrete weak comdat
+_ZTV8Abstract weak comdat
+_ZTV8Concrete weak comdat
+array global
+in_c global
+main global

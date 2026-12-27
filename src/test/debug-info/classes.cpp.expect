@@ -1,0 +1,32 @@
+p {low = 5, middle = -9, set = true, {whole = 20, part = "\024\000\000"}, after = 1099511627776}
+row (int (&)[3]) @0x?: {1, 2, 3}
+inner.first 4
+single.held[0].first 0 '\000'
+plain (int (*)(int)) 0x? <twice<int>(int)>
+lanes {1, 2, 3, 4}
+wide 77
+text "abc"
+truth true
+extended 2.5
+thrown 5
+total 324
+m.base 8
+p.whole 20
+p.part[0] 20 '\024'
+closure {row = @0x?, p = {low = 5, middle = -9, set = true, {whole = 20, part = "\024\000\000"}, after = 1099511627776}}
+unseen 
+triples {{1, 2, 3}, {4, 5, 6}}
+masks {{5}, {2}}
+twelve {held = 12}
+twenty_five {held = 25}
+sizeof(triples) 32
+sizeof(masks) 2
+type:twelve type = Numbered<Literal{1, 2}>
+type:twenty_five type = Numbered<Literal{2, 5}>
+type:inner type = Outer<short, 2>::Inner
+type:single type = Outer<char, 1>
+type:row type = int (&)[3]
+type:wide type = __int128
+type:extended type = long double
+type:twice<int> type = int (int)
+type:work type = int (Packed, int (&)[3], Method &)

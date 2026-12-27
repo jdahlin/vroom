@@ -1,0 +1,4 @@
+_Z6createIicE3ctxIT_T0_ES1_4argsIS3_EO3optI3locE weak comdat
+_ZN3ctxIicEC2Ei4argsIS0_EO3optI3locE weak comdat
+_ZN4argsI3ctxIicEEC2Ev weak comdat
+main global

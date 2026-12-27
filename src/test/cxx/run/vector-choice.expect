@@ -1,0 +1,11 @@
+vtest-expect exit=0
+smaller c0000000 7fc00000 00000000 bf800000
+set second 0f34c6b8 0f34d7f8 0c37db4b 0d32db7e
+mask first 0f34c6b8 0f34d7f8 0c37db4b 0d32db7e
+clear first 0f34c6b8 0f34d7f8 0c37db4b 0d32db7e
+set first 0f34c6b8 0f34d7f8 0c37db4b 0d32db7e
+read again 9c702ed2 a617ad25 b3bb87f0 d34a3465
+one value 12345678 13355779 1436587a 1537597b
+positive 00000000 3f000000 40200000 00000000
+two masks 0f3d47b8 07b49ef0 03f7d94a 0f3a593a
+same mask 00fd0f31 01fc1e60 03fc18cc 07b85918

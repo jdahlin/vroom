@@ -1,0 +1,4 @@
+generic_builtin_not_called.c:1:22: error: builtin functions must be directly called
+    1 | int f(void) { return _Generic(1, int: __builtin_bswap32) != 0; }
+      |                      ^
+1 error generated.

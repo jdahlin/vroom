@@ -17,7 +17,7 @@ static const char *spelling_suggestion_try(ld::Context *ctx, const char *cand,
     if (g != LD_NONE &&
         ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
         ctx->symbols.globals[g].object != LD_NONE) {
-        *where = ctx->inputs.objects.v[ctx->symbols.globals[g].object]->path;
+        *where = ctx->inputs.objects[ctx->symbols.globals[g].object]->path;
         return ld::global_name(ctx, g);
     }
     (void)
@@ -114,6 +114,21 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
                                      static_cast<int>(lp - path), path);
 }
 
+/* the visibility in lld's "undefined hidden symbol: X", a space after it */
+static const char *visibility_word(uint8_t visibility)
+{
+    switch (visibility) {
+    case ld::StvInternal:
+        return "internal ";
+    case ld::StvHidden:
+        return "hidden ";
+    case ld::StvProtected:
+        return "protected ";
+    default:
+        return "";
+    }
+}
+
 /* "undefined symbol: X" and every reference to it (lld: the first 3, then "referenced N more times") */
 static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                                         ld::Object *first, bool spell)
@@ -122,8 +137,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
     uint32_t nref = 0;
     ld::Object *reffile = nullptr;
 
-    common::buffer_format_append(&b, "undefined symbol: %s",
-                                 ld::global_name(ctx, gid));
+    common::buffer_format_append(
+        &b, "undefined %ssymbol: %s",
+        ld::visibility_word(ctx->symbols.globals[gid].visibility),
+        ld::global_name(ctx, gid));
     for (auto *object : ctx->inputs.objects) {
         ld::Object *o = object;
 
@@ -133,6 +150,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
             if (h->sh_type != ld::ShtRela ||
                 h->sh_info >= o->section_header_count ||
                 !(o->section_headers[h->sh_info].sh_flags & ld::ShfAlloc))
+                continue;
+            if (ctx->options.garbage_collect_sections &&
+                ctx->inputs.sections[o->first_input_section + h->sh_info]
+                        .kind == ld::LdSectionKindNone)
                 continue;
             const auto *r = reinterpret_cast<const ld::ElfRela *>(
                 o->file_bytes + h->sh_offset);
@@ -176,24 +197,24 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
 VPRIV void undefined_symbols_report(ld::Context *ctx)
 {
     uint32_t n = 0;
-    for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
-        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
+    for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
         if (s->state != ld::LdSymbolStateUndefined ||
-            s->binding == ld::StbWeak || s->dso1)
+            s->binding == ld::StbWeak || s->dso1 || s->reference_dropped)
             continue;
         if ((ld::key_load(&s->first_occurrence) >> 32) >=
-            ctx->inputs.objects.n) /* referenced only by the script */
+            ctx->inputs.objects.size()) /* referenced only by the script */
             continue;
         /* x86-64 executables relax every GD/LD sequence to LE, and its call
 		   to __tls_get_addr goes with it (lld scans no relocation there) */
         if (ctx->inputs.x86 && !ctx->options.shared &&
-            !strcmp(ld::global_name(ctx, ctx->symbols.order.v[i]),
+            !strcmp(ld::global_name(ctx, ctx->symbols.order[i]),
                     "__tls_get_addr"))
             continue;
         if (ctx->options.no_undefined || !ctx->options.shared) {
             ld::undefined_references_report(
-                ctx, ctx->symbols.order.v[i],
-                ctx->inputs.objects.v[ld::key_load(&s->first_occurrence) >> 32],
+                ctx, ctx->symbols.order[i],
+                ctx->inputs.objects[ld::key_load(&s->first_occurrence) >> 32],
                 n < 2); /* (lld: spelling for the first two) */
             n++;
         }

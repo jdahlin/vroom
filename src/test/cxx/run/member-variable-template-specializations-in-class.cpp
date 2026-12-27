@@ -2,7 +2,7 @@
    explicit specialization declared in its class and defined after it,
    and a member class template of a class template's specialization
    defined in the class; each specialization has its own value. */
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 struct A {
     template <class T> static int N;
     template <> int N<int>;

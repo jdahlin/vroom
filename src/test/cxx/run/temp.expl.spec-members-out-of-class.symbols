@@ -1,0 +1,22 @@
+_Z6beforev global
+_ZN3BoxIcE3getEv weak comdat
+_ZN3BoxIcE4lastE weak comdat
+_ZN3BoxIcE7initialE weak comdat
+_ZN3BoxIcEC2Ec weak comdat
+_ZN3BoxIiE3getEv weak comdat
+_ZN3BoxIiE4pickEi global
+_ZN3BoxIiE4pickIcEEiT_ weak comdat
+_ZN3BoxIiE4pickIiEEiT_ global
+_ZN3BoxIiE4tagsEv weak comdat
+_ZN3BoxIiE5countE weak comdat
+_ZN3BoxIiE7initialE global
+_ZN3BoxIiEC1Ei global
+_ZN3BoxIiEC2Ei global
+_ZN3BoxIlE7initialE weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN5Outer4keptE global
+_ZN5Outer4readEv global
+_ZN5Outer4tagsEv weak comdat
+_ZNK3BoxIiE4peekEv global
+_ZNK3BoxIlE4peekEv weak comdat
+main global

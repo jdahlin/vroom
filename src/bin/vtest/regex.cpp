@@ -17,16 +17,16 @@ struct Sequence;
 struct Atom {
     Kind kind = Kind::Class;
     std::array<bool, 256> set = {};
-    Array<Sequence *> alternatives; /* a group */
-    int min = 1, max = 1;           /* max -1: unbounded */
-    int capture = 0;                /* a capturing group: its number (1..9) */
-    bool negative = false;          /* a lookahead: (?!...) */
-    int reference = 0;              /* \1 */
-    bool lazy = false;              /* *? +? ?? {m,n}? */
+    common::vector<Sequence *> alternatives; /* a group */
+    int min = 1, max = 1;                    /* max -1: unbounded */
+    int capture = 0;       /* a capturing group: its number (1..9) */
+    bool negative = false; /* a lookahead: (?!...) */
+    int reference = 0;     /* \1 */
+    bool lazy = false;     /* *? +? ?? {m,n}? */
 };
 
 struct Sequence {
-    Array<Atom *> atoms;
+    common::vector<Atom *> atoms;
 };
 
 struct Parser {
@@ -35,7 +35,7 @@ struct Parser {
     int groups = 0;
 };
 
-Sequence *parse_alternatives(Parser *ps, Array<Sequence *> *into,
+Sequence *parse_alternatives(Parser *ps, common::vector<Sequence *> *into,
                              bool in_group);
 
 void class_digits(Atom *a, bool negate)
@@ -200,17 +200,18 @@ Sequence *parse_sequence(Parser *ps)
             a->lazy = true;
             ps->p++;
         }
-        seq->atoms.add() = a;
+        seq->atoms.push_back(a);
     }
     return seq;
 }
 
-Sequence *parse_alternatives(Parser *ps, Array<Sequence *> *into, bool in_group)
+Sequence *parse_alternatives(Parser *ps, common::vector<Sequence *> *into,
+                             bool in_group)
 {
-    into->add() = parse_sequence(ps);
+    into->push_back(parse_sequence(ps));
     while (*ps->p == '|' && !ps->why) {
         ps->p++;
-        into->add() = parse_sequence(ps);
+        into->push_back(parse_sequence(ps));
     }
     if (in_group) {
         if (*ps->p != ')')
@@ -270,7 +271,7 @@ bool match_next(const Subject &s, const Next *n, const char *p)
     if (n->count < 0)
         return match_at(s, n->seq, n->index + 1, p, n->outer);
     /* a repetition of the quantified atom ended at p */
-    const Atom *a = n->seq->atoms.v[n->index];
+    const Atom *a = n->seq->atoms[n->index];
     if (p == n->started &&
         n->count >= a->min) /* an empty repetition: no more of them */
         return match_at(s, n->seq, n->index + 1, p, n->outer);
@@ -296,8 +297,8 @@ bool match_next(const Subject &s, const Next *n, const char *p)
             const Next *after = k;
             if (a->capture)
                 after = &closing;
-            for (int i = 0; i < a->alternatives.n; i++)
-                if (match_at(s, a->alternatives.v[i], 0, p, after))
+            for (int i = 0; i < std::ssize(a->alternatives); i++)
+                if (match_at(s, a->alternatives[i], 0, p, after))
                     return true;
         } else if (a->kind == Kind::Reference) {
             const Capture &c = (*s.captures)[static_cast<size_t>(a->reference)];
@@ -319,9 +320,9 @@ bool match_next(const Subject &s, const Next *n, const char *p)
 bool match_at(const Subject &s, const Sequence *seq, int index, const char *p,
               const Next *outer)
 {
-    if (index == seq->atoms.n)
+    if (index == std::ssize(seq->atoms))
         return match_next(s, outer, p);
-    const Atom *a = seq->atoms.v[index];
+    const Atom *a = seq->atoms[index];
     if (a->kind == Kind::Begin)
         return p == s.text && match_at(s, seq, index + 1, p, outer);
     if (a->kind == Kind::End) { /* (Python's $: also before a final newline) */
@@ -336,8 +337,8 @@ bool match_at(const Subject &s, const Sequence *seq, int index, const char *p,
     }
     if (a->kind == Kind::Look) {
         bool found = false;
-        for (int i = 0; i < a->alternatives.n && !found; i++)
-            found = match_at(s, a->alternatives.v[i], 0, p, nullptr);
+        for (int i = 0; i < std::ssize(a->alternatives) && !found; i++)
+            found = match_at(s, a->alternatives[i], 0, p, nullptr);
         return found != a->negative && match_at(s, seq, index + 1, p, outer);
     }
     Next start = {.close = 0,
@@ -352,7 +353,7 @@ bool match_at(const Subject &s, const Sequence *seq, int index, const char *p,
 } // namespace
 
 struct Regex {
-    Array<Sequence *> alternatives;
+    common::vector<Sequence *> alternatives;
 };
 
 Regex *regex_compile(const char *pattern, const char **why)
@@ -374,8 +375,8 @@ bool regex_search(const Regex *r, const char *text, size_t length)
     std::array<Capture, 10> captures = {};
     Subject s = {.text = text, .length = length, .captures = &captures};
     for (size_t start = 0; start <= length; start++)
-        for (int i = 0; i < r->alternatives.n; i++)
-            if (match_at(s, r->alternatives.v[i], 0, text + start, nullptr))
+        for (int i = 0; i < std::ssize(r->alternatives); i++)
+            if (match_at(s, r->alternatives[i], 0, text + start, nullptr))
                 return true;
     return false;
 }
@@ -384,8 +385,8 @@ bool regex_match(const Regex *r, const char *text, size_t length)
 {
     std::array<Capture, 10> captures = {};
     Subject s = {.text = text, .length = length, .captures = &captures};
-    for (int i = 0; i < r->alternatives.n; i++)
-        if (match_at(s, r->alternatives.v[i], 0, text, nullptr))
+    for (int i = 0; i < std::ssize(r->alternatives); i++)
+        if (match_at(s, r->alternatives[i], 0, text, nullptr))
             return true;
     return false;
 }
@@ -400,8 +401,8 @@ bool regex_find(const Regex *r, const char *text, size_t length, size_t from,
                  .captures = &captures,
                  .matched_end = &end};
     for (size_t start = from; start <= length; start++)
-        for (int i = 0; i < r->alternatives.n; i++)
-            if (match_at(s, r->alternatives.v[i], 0, text + start, nullptr)) {
+        for (int i = 0; i < std::ssize(r->alternatives); i++)
+            if (match_at(s, r->alternatives[i], 0, text + start, nullptr)) {
                 m->begin = start;
                 m->end = static_cast<size_t>(end - text);
                 for (size_t g = 0; g < 10; g++) {

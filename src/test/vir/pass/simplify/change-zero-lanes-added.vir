@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 3
+-; lanes of zeros and others added: the others
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32x4 = load.4 v0
+-  v3:i32x4 = vsplat 0:i32
+-  v4:i32x4 = add v3, v2
+-  store.4 v1, v4
++  store.4 v1, v2
+  ret
+}
++; pass simplify @f: changed, 3 instructions

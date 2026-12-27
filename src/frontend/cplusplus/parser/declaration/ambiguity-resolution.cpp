@@ -64,6 +64,10 @@ bool Parser::cast_expression_follows()
             return false;
         }
     }
+    /* [ext:gnu_labels_as_values]: (char *)&&label */
+    if (at(PreprocessingOpOrPunc::AmpersandAmpersand))
+        return at_identifier(1) &&
+               tokens.files.behavior.has(Extension::GnuLabelsAsValues);
     return at(PreprocessingOpOrPunc::LeftParenthesis) ||
            at(PreprocessingOpOrPunc::LeftBracket) ||
            at(PreprocessingOpOrPunc::ColonColon) ||
@@ -97,12 +101,15 @@ bool Parser::cast_expression_follows()
  * x).  Otherwise what they are depends on the names, and the parse fails
  * as a later step's.
  */
-bool Parser::parenthesized_type_id(bool cast)
+bool Parser::parenthesized_type_id(bool cast, bool sized_operand)
 {
     /* [ext:gnu_extension_keyword] __extension__ begins a unary-expression,
        never a type-id: ( __extension__ ... ) is a parenthesized expression
        (glibc's CPU_ISSET_S) */
     if (at(ExtensionKeyword::Extension, 1))
+        return false;
+    /* [ext:gnu_complex]: __real__ and __imag__ likewise */
+    if (at(ExtensionKeyword::Real, 1) || at(ExtensionKeyword::Imag, 1))
         return false;
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
@@ -143,6 +150,7 @@ bool Parser::parenthesized_type_id(bool cast)
             TentativeParse attempt(*this);
             unknown_names_are_types = true;
             add_token();
+            const TokenIndex inside = position;
             type_id();
             if (failed()) {
                 /* not for a name: a later step's grammar in the type-id */
@@ -150,6 +158,16 @@ bool Parser::parenthesized_type_id(bool cast)
             } else if (at(PreprocessingOpOrPunc::RightParenthesis)) {
                 position++;
                 possible = !cast || cast_expression_follows();
+                /* a qualified-id alone, sizeof(A::x): the same tokens as a
+                   type-id and as an expression.  It is parsed as the
+                   expression, and analysis, which knows what the name is,
+                   takes a type's for the type-id (size_of) */
+                if (sized_operand &&
+                    tokens[position - 2].kind == TokenKind::Identifier &&
+                    is_operator(tokens[position - 3],
+                                PreprocessingOpOrPunc::ColonColon) &&
+                    tokens[inside].kind != TokenKind::Keyword)
+                    possible = false;
             }
         }
         unknown_names_are_types = as_types;

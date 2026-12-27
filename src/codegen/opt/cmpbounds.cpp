@@ -16,7 +16,7 @@ namespace codegen
 /* Prove a small integer constant expression pure before asking the existing
  * constant evaluator to interpret it. Unknown forms and a depleted budget
  * fall back to ordinary lowering; no calls or volatile reads are traversed. */
-static bool em_bound_pure(cc::Context *c, uint32_t n, unsigned *budget)
+static bool em_bound_pure(cc::Unit *c, uint32_t n, unsigned *budget)
 {
     const cc::Node *x = nullptr;
 
@@ -55,7 +55,7 @@ static bool em_bound_pure(cc::Context *c, uint32_t n, unsigned *budget)
     }
 }
 
-VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value)
+VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
 {
     const cc::Node *x = N(n);
     unsigned budget = 16;
@@ -81,7 +81,7 @@ VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value)
 
 VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
     int op = 0;
     I128 v = 0, min = 0, max = 0;

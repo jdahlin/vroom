@@ -4,25 +4,22 @@ struct E {};
 struct B { char b; };
 struct A : B { E e[1]; };
 struct D : A, E { char x; };
-// LAYOUT: record E 1 1
-// LAYOUT: record B 1 1
-// LAYOUT: field B b 0
-// LAYOUT: record A 2 1
-// LAYOUT: field A base:B 0
-// LAYOUT: field A e 1
-// LAYOUT: record D 4 1
-// LAYOUT: field D base:A 0
-// LAYOUT: field D x 3
+static_assert(sizeof(E) == 1 && alignof(E) == 1);
+static_assert(sizeof(B) == 1 && alignof(B) == 1);
+static_assert(__builtin_offsetof(B, b) == 0);
+static_assert(sizeof(A) == 2 && alignof(A) == 1);
+static_assert(__builtin_offsetof(A, e) == 1);
+static_assert(sizeof(D) == 4 && alignof(D) == 1);
+static_assert(__builtin_offsetof(D, x) == 3);
 /* so does a class of zero-length arrays alone */
 struct Z { char a[0]; };
 struct F { E e; Z z; char c; };
 struct G : F, E { char x; };
-// LAYOUT: record Z 1 1
-// LAYOUT: field Z a 0
-// LAYOUT: record F 3 1
-// LAYOUT: field F e 0
-// LAYOUT: field F z 1
-// LAYOUT: field F c 2
-// LAYOUT: record G 5 1
-// LAYOUT: field G base:F 0
-// LAYOUT: field G x 4
+static_assert(sizeof(Z) == 1 && alignof(Z) == 1);
+static_assert(__builtin_offsetof(Z, a) == 0);
+static_assert(sizeof(F) == 3 && alignof(F) == 1);
+static_assert(__builtin_offsetof(F, e) == 0);
+static_assert(__builtin_offsetof(F, z) == 1);
+static_assert(__builtin_offsetof(F, c) == 2);
+static_assert(sizeof(G) == 5 && alignof(G) == 1);
+static_assert(__builtin_offsetof(G, x) == 4);

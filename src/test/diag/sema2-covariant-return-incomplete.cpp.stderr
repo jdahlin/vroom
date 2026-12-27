@@ -1,0 +1,14 @@
+sema2-covariant-return-incomplete.cpp:11:17: error: return type of virtual function 'get' is not covariant with the return type of the function it overrides ('Incomplete' is incomplete) [class.virtual]
+    8 |     virtual Node *get() const = 0;
+      |                   - overridden virtual function is here
+  ...
+   11 |     Incomplete *get() const override;
+      |                 ^
+sema2-covariant-return-incomplete.cpp:8:19: note: overridden virtual function is here
+sema2-covariant-return-incomplete.cpp:15:21: error: return type of virtual function 'get' is not covariant with the return type of the function it overrides ('NotDerived *' is not derived from 'Node *') [class.virtual]
+   15 |         NotDerived *get() const override;
+      |                     ^
+sema2-covariant-return-incomplete.cpp:8:19: note: overridden virtual function is here
+    8 |     virtual Node *get() const = 0;
+      |                   ^
+2 errors generated.

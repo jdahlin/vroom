@@ -1,0 +1,16 @@
+pragma_redefine_extname.c:3:12: warning: #pragma redefine_extname is applicable to external C declarations only; not applied to function 'inner' [-Wpragmas]
+    3 | static int inner(void) { return 1; }
+      |            ^
+pragma_redefine_extname.c:4:30: warning: expected identifier in '#pragma redefine_extname' - ignored [-Wignored-pragmas]
+    4 | #pragma redefine_extname only
+      |                              ^
+pragma_redefine_extname.c:5:25: warning: expected identifier in '#pragma redefine_extname' - ignored [-Wignored-pragmas]
+    5 | #pragma redefine_extname
+      |                         ^
+pragma_redefine_extname.c:6:34: warning: extra tokens at end of '#pragma redefine_extname' - ignored [-Wignored-pragmas]
+    6 | #pragma redefine_extname one two three
+      |                                  ^
+pragma_redefine_extname.c:7:26: warning: expected identifier in '#pragma redefine_extname' - ignored [-Wignored-pragmas]
+    7 | #pragma redefine_extname 3 three
+      |                          ^
+5 warnings generated.

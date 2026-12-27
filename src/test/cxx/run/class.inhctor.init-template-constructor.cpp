@@ -2,7 +2,7 @@
    template initializes the base subobject and the rest of the derived class,
    through every class between them, at run time and in constant
    evaluation */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 struct other {
     int o = 5;
 };

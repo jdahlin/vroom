@@ -220,7 +220,7 @@ VPRIV void x64_nofp(CodegenContext *e)
     if (x64_target_has_no_simd(e))
         codegen_fatal_report(e, e->current_location,
                              "x86-64: floating point with -mgeneral-regs-only "
-                             "or -mno-sse is not supported (PLAN-x86.md X3)");
+                             "or -mno-sse is not supported");
 }
 
 /* ---------------- memory ---------------- */
@@ -246,20 +246,12 @@ VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
 
     if (!codegen_debug_location_get(e, loc, &file, &line, &col))
         return;
-    if (e->debug_row_count && !e->debug_rows[e->debug_row_count - 1].mark &&
-        e->debug_rows[e->debug_row_count - 1].record_index >= nin)
-        e->debug_row_count--; /* nothing emitted for the previous one */
-    if (e->debug_row_count == e->debug_row_capacity) {
-        if (e->debug_row_capacity) {
-            e->debug_row_capacity = 2 * e->debug_row_capacity;
-        } else {
-            e->debug_row_capacity = 256;
-        }
-        e->debug_rows = static_cast<CodegenDebugRow *>(realloc(
-            e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
-    }
-    e->debug_rows[e->debug_row_count++] = VCC_LITERAL(
-        struct CodegenDebugRow, nin, file, line, col, inline_call, 0);
+    if (!e->debug_rows.empty() &&
+        !e->debug_rows[e->debug_rows.size() - 1].mark &&
+        e->debug_rows[e->debug_rows.size() - 1].record_index >= nin)
+        e->debug_rows.pop_back(); /* nothing emitted for the previous one */
+    e->debug_rows.push_back(VCC_LITERAL(struct CodegenDebugRow, nin, file, line,
+                                        col, inline_call, 0));
 }
 
 VPRIV void x64_label(CodegenContext *e, uint32_t l)
@@ -290,17 +282,19 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
         cc::CcFnabiMs;
     context->winframe = CODEGEN_IS_WIN64(e->compile_context) || context->msfn;
     context->csmask = 0;
+    context->allocated_callee_saved = 0;
     context->wsave = 0;
     context->stack_pointer_frame = false;
     context->frame_size = context->stack_pointer_delta = 0;
     context->float_pool_count = 0;
+    context->vector_pool_count = 0;
     context->temporaries_in_use = 0;
     context->outstanding_pushes = 0;
     e->discarded_scalar = false;
     memset(context->callee_save_slots, 0, sizeof context->callee_save_slots);
     memset(context->vector_save_slots, 0, sizeof context->vector_save_slots);
     context->vector_save_bytes = 0;
-    e->debug_row_count = 0;
+    e->debug_rows.clear();
     e->raw.n = 0;
     e->asm_statement_count = 0;
 }
@@ -324,9 +318,10 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
  * writes them all).  Those the result is in stay the result's; a result in
  * memory leaves rax as the caller had it (clang).
  */
-static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
+static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
+                                         uint32_t result)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
     AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
@@ -336,7 +331,6 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
         codegen_fatal_report(e, c->syms[s].loc,
                              "x86-64: preserve_most and preserve_all are not "
                              "supported with this calling convention");
-    uint32_t result = x64_abi_result_registers(e, T(c, c->syms[s].ty)->base);
     static const auto general =
         std::to_array<const uint8_t>({Rax, Rcx, Rdx, Rsi, Rdi, R8, R9, R10});
 
@@ -354,7 +348,23 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
                 walk_slot_permanent(e, context->vector_save_bytes, 16);
 }
 
-VPRIV void x64_finish(CodegenContext *e, uint32_t s)
+/* the save slots of the allocator's callee-saved registers, once the records are final */
+static void x64_allocated_registers_save(CodegenContext *e)
+{
+    const uint64_t saved = e->x64_context->allocated_callee_saved;
+
+    if (!saved)
+        return;
+    const uint64_t written = x64_registers_written(e);
+    for (int r = 0; r < 32; r++)
+        if (saved & written & UINT64_C(1) << r) {
+            x64_callee_save_use(e, r);
+            /* (x64_two_address_convert judged the body before there was a slot) */
+            e->x64_context->frame_free = false;
+        }
+}
+
+VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
 {
     static const RecordLayout layout = {
         .stride = sizeof(Record),
@@ -363,7 +373,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s)
         .jump_op = X64OpJmp,
         .label_op = X64OpLabel,
     };
-    common::Tbuf *b = &e->out;
+    common::Buffer *b = &e->out;
     size_t start = 0;
     X64CompactDebug d = {.context = e, .cursor = 0};
 
@@ -376,18 +386,20 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s)
         e->x64_context->record_count = record_unreachable_remove(
             e->x64_context->records, e->x64_context->record_count,
             sizeof(Record), offsetof(Record, opcode), x64_flow_table(),
-            X64OpCount, e->debug_row_count ? x64_compact_remap : nullptr, &d);
+            X64OpCount, !e->debug_rows.empty() ? x64_compact_remap : nullptr,
+            &d);
     d.cursor = 0;
-    x64_preserved_registers_save(e, s);
+    x64_preserved_registers_save(e, s, result);
     /* (every level: clang's -O0 instruction selection emits no jump to the next block either) */
     e->x64_context->record_count = record_fallthrough_drop(
         e->x64_context->records, e->x64_context->record_count, &layout,
-        e->debug_row_count ? x64_compact_remap : nullptr, &d);
+        !e->debug_rows.empty() ? x64_compact_remap : nullptr, &d);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_dead(e);
     x64_two_address_convert(e);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_zero_idioms(e);
+    x64_allocated_registers_save(e);
     b->n = (b->n + 7) & ~static_cast<size_t>(7);
     start = b->n;
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);

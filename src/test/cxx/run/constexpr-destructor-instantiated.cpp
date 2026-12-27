@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [dcl.constexpr]/6: the instantiation's destructor is not constexpr,
    and no error, when a subobject's implicit one is not */
 extern "C" int printf(const char *, ...);

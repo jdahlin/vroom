@@ -1,0 +1,5 @@
+_Z4readRK1WIiE weak comdat
+_Z5twiceIiEiT_ weak comdat
+_ZN1WIiE3setEi weak comdat
+_ZNK1WIiE3getEv weak comdat
+main global

@@ -1,0 +1,26 @@
+sema2-protected-through-base.cpp:10:52: error: 'at' is a protected member of 'Segment' [class.access]
+    6 |     int &at(int);
+      |          - member is declared here
+  ...
+   10 |     int through(External *o) { return o->External::at(1); }
+      |                                                    ^
+sema2-protected-through-base.cpp:6:10: note: member is declared here
+sema2-protected-through-base.cpp:11:48: error: 'entry' is a protected member of 'Segment' [class.protected]
+   11 |     int data(External *o) { return o->Segment::entry; }
+      |                                                ^
+sema2-protected-through-base.cpp:5:9: note: can only access this member on an object of type 'Table'
+    5 |     int entry;
+      |         ^
+sema2-protected-through-base.cpp:12:56: error: 'at' is a protected member of 'Segment' [class.access]
+   12 |     int cast() { return static_cast<External &>(*this).at(1); }
+      |                                                        ^
+sema2-protected-through-base.cpp:6:10: note: member is declared here
+    6 |     int &at(int);
+      |          ^
+sema2-protected-through-base.cpp:15:52: error: 'at' is a protected member of 'Segment' [class.protected]
+   15 |         return [](External &x) { return x.Segment::at(1); }(*this);
+      |                                                    ^
+sema2-protected-through-base.cpp:6:10: note: can only access this member on an object of type 'Table'
+    6 |     int &at(int);
+      |          ^
+4 errors generated.

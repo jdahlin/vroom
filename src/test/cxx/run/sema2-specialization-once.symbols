@@ -1,0 +1,32 @@
+_Z8friendlyILi97EEi8Friendly weak comdat
+_ZL5sizedIN1N1SEEiT_ local
+_ZL7friendsI8FriendlyEiT_ local
+_ZL9dependentIN1N1SEEiT_ local
+_ZN1N10enumeratedILNS_1EE1EEEiNS_1SE weak comdat
+_ZN1N1fILi1EEEiNS_1SE weak comdat
+_ZN1N1fILi97EEEiNS_1SE weak comdat
+_ZN1N3twoILi1ELi2EEEiNS_1SE weak comdat
+_ZN1N4flagILb1EEEiNS_1SE weak comdat
+_ZN1N4packIJLi97ELi2EEEEiNS_1SE weak comdat
+_ZN1N4peekILi1EEEiNS_1SE weak comdat
+_ZN1N4wideILl97EEEiNS_1SE weak comdat
+_ZN1N5boxedILi1EEEiNS_1SENS_3BoxIXT_EEE weak comdat
+_ZN1N5mixedIiLi97EEEiNS_1SE weak comdat
+_ZN1N5typedIcTnT_Lc97EEEiNS_1SE weak comdat
+_ZN1N7CounterILi97EE1nE weak comdat
+_ZN1N7CounterILi97EE4nextEv weak comdat
+_ZN1N8variableILi97EEE weak comdat
+_ZN5NamedILi1EE4callIN1N1SEEEiT_ weak comdat
+_ZZ8friendlyILi97EEi8FriendlyE1n weak comdat
+_ZZN1N10enumeratedILNS_1EE1EEEiNS_1SEE1n weak comdat
+_ZZN1N1fILi1EEEiNS_1SEE1n weak comdat
+_ZZN1N1fILi97EEEiNS_1SEE1n weak comdat
+_ZZN1N3twoILi1ELi2EEEiNS_1SEE1n weak comdat
+_ZZN1N4flagILb1EEEiNS_1SEE1n weak comdat
+_ZZN1N4packIJLi97ELi2EEEEiNS_1SEE1n weak comdat
+_ZZN1N4peekILi1EEEiNS_1SEE1n weak comdat
+_ZZN1N4wideILl97EEEiNS_1SEE1n weak comdat
+_ZZN1N5boxedILi1EEEiNS_1SENS_3BoxIXT_EEEE1n weak comdat
+_ZZN1N5mixedIiLi97EEEiNS_1SEE1n weak comdat
+_ZZN1N5typedIcTnT_Lc97EEEiNS_1SEE1n weak comdat
+main global

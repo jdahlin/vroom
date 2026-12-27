@@ -1,0 +1,4 @@
+_ZN1D9in_memberEv weak comdat
+_ZN6Deeper9in_memberEv weak comdat
+_ZN9Protected9in_memberEv weak comdat
+main global

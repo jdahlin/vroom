@@ -1,7 +1,7 @@
 /* [expr.dynamic.cast]/7, /8: dynamic_cast of pointers, to void * and to a
    class, null kept */
-/* cxx-run-vflags: -fvir-cxx=only */
-/* cxx-run-flags: -frtti */
+//% flags -fvir-cxx=only
+//% flags -frtti
 /* no C++ library in these tests: A and C start the complete object */
 extern "C" {
 extern const void *const _ZTVN10__cxxabiv117__class_type_infoE[4] = {};

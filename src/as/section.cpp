@@ -240,6 +240,8 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
             }
         }
     }
+    if (p < e && *p != ',')
+        return as::error_report(a, "unexpected token in directive");
     if ((flags & obj::ShfMerge) && !entsize)
         return as::error_report(a, "entry size not specified");
     if (!type) {

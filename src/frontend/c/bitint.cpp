@@ -1,6 +1,7 @@
 /* Wide constant values are constructed only while parsing. Published AST words
  * are immutable, including while emitters concurrently evaluate initializers. */
 #include <bit>
+#include "common/format.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/bigint.h"
@@ -61,10 +62,8 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
                                          size_t len, unsigned base, bool unsign,
                                          uint32_t loc)
 {
-    size_t cap = len / 8 + 4;
-    auto *a = static_cast<uint32_t *>(calloc(cap, 4));
-    if (!a)
-        cc::report_fatal(c, loc, "out of memory");
+    common::vector<uint32_t> a;
+    a.resize(static_cast<uint32_t>(len / 8 + 4));
     size_t used = 1;
     size_t start = 0;
     if (base == 16 || base == 2) {
@@ -73,18 +72,13 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
         start = 0;
     }
     for (size_t i = start; i < len; i++) {
-        unsigned d = 0;
-        auto ch = static_cast<unsigned char>(s[i]);
-        if (ch == '\'')
+        if (s[i] == '\'')
             continue;
-        if (ch >= '0' && ch <= '9')
-            d = ch - '0';
-        else if ((ch | 32) >= 'a' && (ch | 32) <= 'f')
-            d = (ch | 32) - 'a' + 10;
-        else
+        const int d = common::hex_digit_value(s[i]);
+        if (d < 0)
             break;
-        uint64_t carry = d;
-        for (auto &entry : common::vspan(a, used)) {
+        auto carry = static_cast<uint64_t>(d);
+        for (auto &entry : common::vspan(a.data(), used)) {
             carry += static_cast<uint64_t>(entry) * base;
             entry = static_cast<uint32_t>(carry);
             carry >>= 32;
@@ -104,25 +98,18 @@ CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
     }
     bits += !unsign;
     if (bits > 8388608) {
-        free(a);
+        a.release();
         cc::report_fatal(
             c, loc,
             "bit-precise integer literal exceeds maximum supported width");
     }
     cc::AstQualifiedType t = cc::type_bitint(c, bits, unsign);
     auto n = static_cast<size_t>(cc::type_size(c, t) / 4);
-    if (n > cap) {
-        auto *p = static_cast<uint32_t *>(realloc(a, n * 4));
-        if (!p) {
-            free(a);
-            cc::report_fatal(c, loc, "out of memory");
-        }
-        a = p;
-        memset(a + cap, 0, (n - cap) * 4);
-    }
-    common::vbi_norm(a, n, bits, !unsign);
-    uint32_t out = cc::bitint_node_new_words(c, a, t, loc);
-    free(a);
+    if (n > a.size())
+        a.resize(static_cast<uint32_t>(n));
+    common::vbi_norm(a.data(), n, bits, !unsign);
+    uint32_t out = cc::bitint_node_new_words(c, a.data(), t, loc);
+    a.release();
     return out;
 }
 static void bitint_operand_load(cc::Context *c, uint32_t *out, size_t n,
@@ -410,7 +397,7 @@ CC_PRIVATE char *bitint_value_format(cc::Context *c, const cc::Value *v,
 CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
 {
     const cc::Node *x = AST_NODE(n);
-    cc::Value a, b;
+    cc::Value a{}, b{};
     if (x->op == cc::AstNodeBitintNumber) {
         if (!x->b || x->a > c->nlist || x->b > c->nlist - x->a)
             return false;
@@ -504,7 +491,7 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
     const cc::Node *x = AST_NODE(node_index);
     cc::AstQualifiedType to = x->ty;
     bool large = cc::type_is_bitint(c, to);
-    cc::Value a, b, v;
+    cc::Value a{}, b{}, v{};
     if (x->op != cc::AstNodeCast && x->op != cc::AstNodeUnary &&
         x->op != cc::AstNodeBinary)
         return node_index;

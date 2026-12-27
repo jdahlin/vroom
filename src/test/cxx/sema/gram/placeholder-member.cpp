@@ -1,6 +1,6 @@
 // [dcl.spec.auto.general]/5: a placeholder type may not be the type of a
 // non-static data member (clang: "'auto' not allowed in non-static struct
-// member"); vtest suite cxx-sema compares each verdict with clang's.
+// member"); vtest cxx-sema compares each verdict with clang's.
 
 namespace plain {
 struct A {

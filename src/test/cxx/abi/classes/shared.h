@@ -1,4 +1,4 @@
-/* Classes both halves lay out, pass and return (doc/PLAN-cxx-sema.md C5.3):
+/* Classes both halves lay out, pass and return:
    the Itanium ABI's layout ([abi:class-types]), its symbols, and the
    classes that are non-trivial for the purposes of calls ([abi:calls]). */
 #ifndef SHARED_H

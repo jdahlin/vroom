@@ -22,7 +22,7 @@ int main(void)
 		int want = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
 			 : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
 
-		CHECK(common::vhex_digit_value(ch) == want);
+		CHECK(common::hex_digit_value(ch) == want);
 	}
 	return check_failures;
 }

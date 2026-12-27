@@ -1,0 +1,12 @@
+_Z4pickR4Base global
+_Z4pickR6Middle global
+_ZN1O4nearEl weak comdat
+_ZN4Base1fEl weak comdat
+_ZN6MemberplEi weak comdat
+_ZN6Middle1fEc weak comdat
+_ZN6Values2ofEh weak comdat
+_ZN8Inherits2goEv weak comdat
+_ZNK6Values2ofEc weak comdat
+_ZlsR1OPKc global
+_ZplR6Memberi global
+main global

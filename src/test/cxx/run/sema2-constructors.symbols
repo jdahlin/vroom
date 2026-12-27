@@ -1,0 +1,14 @@
+_Z4area3Box global
+_Z4notei global
+_ZN3BoxC2Ei weak comdat
+_ZN3BoxC2Ev weak comdat
+_ZN5PointC1Ei global
+_ZN5PointC1Eii global
+_ZN5PointC2Ei global
+_ZN5PointC2Eii global
+_ZN6HolderC2Ev weak comdat
+_ZN7Counter4nextEv weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZN7CounterC2Ev weak comdat
+main global
+trace global

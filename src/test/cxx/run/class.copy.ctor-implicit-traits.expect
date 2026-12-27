@@ -1,0 +1,40 @@
+vtest-expect exit=0
+__is_trivially_copyable(T) 1
+__is_trivially_copyable(NC) 0
+__is_trivially_copyable(MO) 0
+__is_trivially_copyable(HasMO) 0
+__is_trivially_copyable(Ref) 1
+__is_trivially_copyable(Cst) 1
+__is_trivially_copyable(VB) 0
+__is_trivially_copyable(Tmpl) 1
+__is_trivially_copyable(HNC) 0
+__is_trivial(T) 0
+__is_trivial(Ref) 1
+__is_constructible(NC, const NC &) 0
+__is_constructible(NC, NC) 1
+__is_constructible(HasMO, const HasMO &) 0
+__is_constructible(HasMO, HasMO) 1
+__is_constructible(HNC, const HNC &) 0
+__is_constructible(HNC, HNC &) 1
+__is_assignable(Ref &, const Ref &) 0
+__is_assignable(Cst &, const Cst &) 0
+__is_constructible(Ref, const Ref &) 1
+__is_assignable(HasMO &, HasMO) 1
+__is_assignable(HasMO &, const HasMO &) 0
+__is_nothrow_constructible(HasMO, HasMO) 1
+__is_nothrow_constructible(NC, NC) 0
+__is_nothrow_constructible(T, const T &) 1
+__is_trivially_constructible(T, const T &) 1
+__is_trivially_constructible(MO, MO) 0
+__is_trivially_assignable(T &, const T &) 1
+__is_constructible(VB, VB) 1
+__is_constructible(Mut, const Mut &) 0
+7 7 3
+7 7
+1
+tmpl
+4 4
+5 3
+4 3
+5
+9

@@ -1,0 +1,13 @@
+sema2-explicit-instantiation-forms.cpp:5:10: error: explicit template instantiation cannot have a definition [temp.explicit]
+    5 | template void f<int>(int) {}
+      |          ^
+sema2-explicit-instantiation-forms.cpp:10:10: error: explicit instantiation of the non-templated type 'C::B' [temp.explicit]
+   10 | template class C::B;
+      |          ^
+sema2-explicit-instantiation-forms.cpp:21:21: error: a constructor's declarator-id shall not be a template-id [class.ctor]
+   21 | template <> A<int>::A<int>(int) {}
+      |                     ^
+sema2-explicit-instantiation-forms.cpp:25:21: error: explicit instantiation declaration of 'internal', which has internal linkage [temp.explicit]
+   25 | extern template int internal<int>;
+      |                     ^
+4 errors generated.

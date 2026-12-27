@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,vector-constants
+-; CHANGES: no
+-; EQUIV: @f 3
+-; an array of 128 bytes is not followed
+vir 1
+target x86_64-linux
+-sig %s = (int) -> none
+-func @f %s {
++sig %s0 = (int) -> none
++
++func @f %s0 {
+  slot $0 size 128 align 16
+b0:
+  v0:ptr = param 0.0
+  store.4 $0, 1:i32
+  store.4 $0+4, 2:i32
+  store.4 $0+8, 3:i32
+  store.4 $0+12, 4:i32
+  v1:i32x4 = load.4 $0
+  store.4 v0, v1
+  ret
+}

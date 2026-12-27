@@ -1,0 +1,16 @@
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4BasedlEPS_St19destroying_delete_t weak comdat
+_ZN4LeafC2Ev weak comdat
+_ZN4LeafD0Ev weak comdat
+_ZN4LeafD2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV4Leaf weak comdat
+_ZTV7Derived weak comdat
+deleted global
+destroyed global
+main global

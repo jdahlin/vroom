@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* diag-differs: clang reports at the default argument, with the call in a
    note */
 /* [temp.inst]/5: a call that needs a default argument whose instantiation

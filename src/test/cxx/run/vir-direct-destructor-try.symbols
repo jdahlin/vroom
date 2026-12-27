@@ -12,4 +12,5 @@ _ZTS4Base weak comdat
 _ZTS5Quiet weak comdat
 _ZTV4Base weak comdat
 _ZTV5Quiet weak comdat
+__clang_call_terminate weak comdat hidden
 main global

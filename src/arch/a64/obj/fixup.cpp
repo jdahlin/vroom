@@ -30,12 +30,6 @@ static int is_pcrel(uint32_t t)
     return 0;
 }
 
-static uint32_t get32(uint8_t *p)
-{
-    return static_cast<uint32_t>(p[0] | p[1] << 8 | p[2] << 16) |
-           static_cast<uint32_t>(p[3]) << 24;
-}
-
 static int fits(int64_t v, int bits)
 {
     return v >> (bits - 1) == 0 || v >> (bits - 1) == -1;
@@ -54,27 +48,27 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
     switch (x->type) {
     case RAarch64Abs64:
     case RAarch64Prel64:
-        obj::put(p, static_cast<uint64_t>(v), 8);
+        common::bytes_store(p, static_cast<uint64_t>(v), 8);
         return;
     case RAarch64Abs32:
     case RAarch64Prel32:
         if (!(v >= INT32_MIN && v <= static_cast<int64_t>(UINT32_MAX)))
             obj::elf_error(o, "fixup value out of range");
-        obj::put(p, static_cast<uint64_t>(v), 4);
+        common::bytes_store(p, static_cast<uint64_t>(v), 4);
         return;
     case RAarch64Abs16:
     case RAarch64Prel16:
         if (!(v >= INT16_MIN && v <= static_cast<int64_t>(UINT16_MAX)))
             obj::elf_error(o, "fixup value out of range");
-        obj::put(p, static_cast<uint64_t>(v), 2);
+        common::bytes_store(p, static_cast<uint64_t>(v), 2);
         return;
     case RVccAbs8:
         if (!(v >= INT8_MIN && v <= static_cast<int64_t>(UINT8_MAX)))
             obj::elf_error(o, "fixup value out of range");
-        obj::put(p, static_cast<uint64_t>(v), 1);
+        common::bytes_store(p, static_cast<uint64_t>(v), 1);
         return;
     }
-    w = get32(p);
+    w = vbytes_load_u32(p);
     switch (x->type) {
     case RAarch64Jump26:
     case RAarch64Call26:
@@ -154,7 +148,7 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
         obj::elf_error(o, "cannot resolve fixup type %u", x->type);
         return;
     }
-    obj::put(p, w, 4);
+    common::bytes_store(p, w, 4);
 }
 
 VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)

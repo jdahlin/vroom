@@ -1,0 +1,9 @@
+vtest-expect exit=0
+unsigned char: 0 wrong
+signed char: 0 wrong
+unsigned short: 0 wrong
+short: 0 wrong
+512256
+121 60 -44 704
+227 120 5 4016
+12348 checked, 0 wrong

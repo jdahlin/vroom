@@ -1,4 +1,7 @@
-cxx_friend_nested_member_template.cpp:14:9: error: use of an undeclared identifier ([basic.lookup.unqual])
+cxx_friend_nested_member_template.cpp:10:18: warning: dependent nested name specifier for friend class declaration is not supported; turning off access control for 'C' [-Wunsupported-friend]
+   10 |   friend T A<T>::i();
+      |                  ^
+cxx_friend_nested_member_template.cpp:14:9: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
    14 | int x = undeclared;
       |         ^
-1 error generated.
+1 warning and 1 error generated.

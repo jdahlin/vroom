@@ -1,5 +1,5 @@
 /* [abi:closure-types] a lambda default argument of a member function template defined outside its class, passed to a constructor template (llvm's function_ref): the symbols are clang's, the program runs */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 namespace std {
 template <class T, T v> struct integral_constant { static constexpr T value = v; };
 typedef integral_constant<bool, true> true_type;

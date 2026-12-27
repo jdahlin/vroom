@@ -16,3 +16,12 @@ int use() { return h().v; }
 void pass(Abs &a) { f(a); } // expected-error {{allocating an object of abstract class type 'Abs'}}
 void def(Abs) {} // expected-error {{parameter type 'Abs' is an abstract class}}
 void obj() { Abs x = h(); } // expected-error {{variable type 'Abs' is an abstract class}}
+
+// A rejected definition still declares its function: a later declaration of
+// the name is judged on its own.
+void g(Abs) {} // expected-error {{parameter type 'Abs' is an abstract class}}
+void g(int);
+void k(Abs[1]) {} // expected-error {{abstract class}}
+void k(int);
+Abs r(int) { throw 0; } // expected-error {{return type 'Abs' is an abstract class}}
+void r(char);

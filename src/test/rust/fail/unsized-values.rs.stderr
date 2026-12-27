@@ -1,0 +1,6 @@
+unsized-values.rs:3:34: error: the size for values of type `T` cannot be known at compilation time [E0277]
+    3 | fn by_value<T: ?Sized>(x: &T) -> T {
+      |                                  ^
+unsized-values.rs:11:9: error: the size for values of type `str` cannot be known at compilation time [E0277]
+   11 |     let s = *"abc";
+      |         ^

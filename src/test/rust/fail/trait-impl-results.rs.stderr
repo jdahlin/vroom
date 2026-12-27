@@ -1,0 +1,6 @@
+trait-impl-results.rs:8:24: error: type mismatch resolving `<impl Iterator as Iterator>::Item == u32` [E0271]
+    8 |     fn items(&self) -> impl Iterator<Item = u8> {
+      |                        ^
+trait-impl-results.rs:11:24: error: the trait bound `&mut u8: Copy` is not satisfied [E0277]
+   11 |     fn small(&self) -> &mut u8 {
+      |                        ^

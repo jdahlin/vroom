@@ -1,0 +1,4 @@
+_ZN1HIiE4swapERS0_ weak comdat
+_ZNK1HIiE3getERS0_ weak comdat
+_ZNK1HIiE7throughEPS0_ weak comdat
+main global

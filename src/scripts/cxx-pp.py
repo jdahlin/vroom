@@ -180,9 +180,12 @@ def lex_diagnostics(used_only=False):
     used = set()
     for path in glob.glob(os.path.join(FRONTEND, '**', '*.cpp'), recursive=True):
         used.update(re.findall(r'DiagnosticId::(\w+)', open(path).read()))
-    inc = open(os.path.join(FRONTEND, 'intro', 'diagnostic-messages.inc')).read()
+    text = open(os.path.join(FRONTEND, '../../include/frontend/cplusplus/diagnostic-messages.h')).read()
+    # clang's rows: the second part between these comments (the first is the enumerators)
+    rows = text.split("/* clang's diagnostics: ")[2].split("/* end of clang's diagnostics */")[0]
     out = []
-    for m in re.finditer(r'^DIAGNOSTIC\((\w+), "\w+", (\w+), \w+, "[^"]*", "((?:[^"\\]|\\.)*)"\)$', inc, re.M):
+    for m in re.finditer(r'^    \{\.id = DiagnosticId::(\w+), \.name = "\w+", \.nature = \{\.kind = DiagnosticClass::(\w+), '
+                         r'\.mapping = DefaultMapping::\w+, \.group = "[^"]*"\}, \.format = "((?:[^"\\]|\\.)*)"\},$', rows, re.M):
         if m.group(2) == 'Note' or (used_only and m.group(1) not in used):
             continue
         fmt = bytes(m.group(3), 'utf-8').decode('unicode_escape')
@@ -298,17 +301,6 @@ def check(test, opts, clang, vxx, regexes, issued):
     return test, ' '.join(opts), res
 
 
-def known_differences():
-    path = os.path.join(SPEC, 'known-differences.txt')
-    out = {}
-    if os.path.exists(path):
-        for line in open(path):
-            if line.strip() and not line.startswith('#'):
-                test, kinds, _ = [f.strip() for f in line.split('|', 2)]
-                out[test] = set(kinds.split())
-    return out
-
-
 def tests():
     llvm = os.path.join(work_dir(), 'testsuites', 'llvm', 'clang', 'test')
     found = sorted(glob.glob(os.path.join(llvm, 'Preprocessor', '*.c')) +
@@ -337,11 +329,10 @@ def main():
     jobs = [(t, o) for t in found for o in runnable[t] or [['-std=gnu++17']]]
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
         results = list(pool.map(lambda j: check(j[0], j[1], clang, vxx, regexes, issued), jobs))
-    known = known_differences()
     kinds = ('tokens', 'errors', 'diags', 'macros')
     warnings_differ = 0
     passed = dict.fromkeys(kinds, 0)
-    all_ok = known_runs = 0
+    all_ok = 0
     per_test = {}
     skipped = sum(1 for _, _, res in results if res is None)
     results = [r for r in results if r[2] is not None]
@@ -349,20 +340,18 @@ def main():
         rel = os.path.relpath(test, llvm) if test.startswith(llvm) else os.path.relpath(test, SPEC)
         warnings_differ += res.pop('#warnings')
         bad = {k: v for k, v in res.items() if v}
-        excused = bad and set(bad) <= (known.get(f'{rel} [{opts}]') or known.get(rel) or set())
-        known_runs += bool(excused)
         for k in kinds:
-            passed[k] += not res[k] or bool(excused)
-        ok = not bad or excused
+            passed[k] += not res[k]
+        ok = not bad
         all_ok += ok
         per_test[rel] = per_test.get(rel, True) and ok
         if not ok or args.v:
-            print(f'{"known" if excused else "FAIL" if bad else "ok  "} {rel} [{opts}]')
+            print(f'{"FAIL" if bad else "ok  "} {rel} [{opts}]')
             for k, v in bad.items():
                 print(f'    {k}: {v[:300]}')
     n = len(results)
     print(f'{n} runs of {len(found)} tests: ' + ', '.join(f'{k} {v}/{n}' for k, v in passed.items()) +
-          f'; all three {all_ok}/{n} ({known_runs} known differences); '
+          f'; all three {all_ok}/{n}; '
           f'tests with every run passing {sum(per_test.values())}/{len(per_test)}' +
           (f' ({skipped} runs in editions vcc lacks)' if skipped else '') +
           f'; warnings differing (not compared): {warnings_differ}' +

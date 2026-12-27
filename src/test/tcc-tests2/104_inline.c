@@ -1,3 +1,4 @@
+/*% skip why=a program of two files */
 inline void inline_inline_2decl_only(void);
 inline void inline_inline_2decl_only(void);
 

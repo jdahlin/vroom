@@ -63,7 +63,7 @@ NodeIndex Parser::noexcept_specifier()
  * exception specification"), which clang still accepts in every edition,
  * without a diagnostic.  Other dynamic-exception-specifications are
  * parsed in every edition; the analysis diagnoses them as clang does
- * (semantic_analysis::dynamic_exception_types); throw ( ... ) is
+ * (DeclarationRules::dynamic_exceptions); throw ( ... ) is
  * Microsoft's in every edition.  The ... after a type-id is C++11's
  * (variadic templates), which clang accepts in C++03 too. [impl.clang]
  */
@@ -71,7 +71,6 @@ NodeIndex Parser::dynamic_exception_specification()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool empty = at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
                  at(PreprocessingOpOrPunc::RightParenthesis, 2);
     /* throw ( ... ): Microsoft's, which clang parses in every edition and
@@ -79,8 +78,9 @@ NodeIndex Parser::dynamic_exception_specification()
     bool any = at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
                at(PreprocessingOpOrPunc::Ellipsis, 2) &&
                at(PreprocessingOpOrPunc::RightParenthesis, 3);
-    if (!b.has(LanguageFeature::DynamicExceptionSpecifications) && empty) {
-        /* [diff.cpp17.except]/1: throw ( ) still means noexcept(true) */
+    /* [diff.cpp17.except]/1: throw ( ) means noexcept(true) (before C++17
+       it calls std::unexpected, whose default calls std::terminate) */
+    if (empty) {
         add_token(); /* throw */
         add_token(); /* ( */
         add_token(); /* ) */

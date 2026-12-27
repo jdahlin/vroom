@@ -1,0 +1,36 @@
+; FORMAT: diff
+-; PASSES: canon,unroll
+-; CHANGES: no
+-; EQUIV: @f 3
+-; p < end from the same p: known if p + 8 does not wrap, which the test does not say here
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, 8
+  br b1(v0)
+b1(v3:ptr):
+-  v5:i32 = load.4 v3
+-  v6:i32 = add v5, 1
+-  store.4 v3, v6
+-  v7:ptr = ptradd v3, 4
+-  v8:i32 = icmp.ult v7, v2
+-  brif v8, b2, b3
++  v4:i32 = load.4u v3
++  v5:i32 = add v4, 1
++  store.4 v3, v5
++  v6:ptr = ptradd v3, 4
++  v7:i32 = icmp.ult v6, v2
++  brif v7, b2, b3
+b2:
+-  br b1(v7)
++  br b1(v6)
+b3:
+  ret v1
+}

@@ -18,8 +18,6 @@ struct VirbuildWalkTarget {
     static constexpr auto op_mov = &virbuild_mov;
     static constexpr auto op_nfree = &virbuild_nfree;
     static constexpr auto op_ext = &virbuild_ext;
-    static constexpr auto op_smulhi = &virbuild_smulhi;
-    static constexpr auto op_umulhi = &virbuild_umulhi;
     static constexpr auto op_tkeep = &virbuild_tkeep;
     static constexpr auto op_cmp = &virbuild_cmp;
     static constexpr auto op_cmpbr = &virbuild_cmpbr;
@@ -27,6 +25,8 @@ struct VirbuildWalkTarget {
     static constexpr auto op_load = &virbuild_load;
     static constexpr auto op_jump = &virbuild_jump;
     static constexpr auto op_toreg = &virbuild_toreg;
+    static constexpr auto op_number = &virbuild_number;
+    static constexpr auto op_is_pointer = &virbuild_is_pointer;
     static constexpr auto op_tfree = &virbuild_tfree;
     static constexpr auto op_ret = &virbuild_ret;
     static constexpr auto op_alloca = &virbuild_stack_allocate;

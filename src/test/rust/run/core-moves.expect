@@ -1,0 +1,108 @@
+vtest-expect exit=0
+drop 1
+called
+1
+drop 2
+called
+2
+m 3
+m 3
+many
+drop 3
+s 4
+shared
+drop 4
+12
+drop 6
+--
+drop 7
+n 1
+one
+drop 1
+one
+drop 2
+same
+drop 3
+drop 3
+first
+drop 4
+drop 5
+chain
+drop 2
+drop 4
+drop 2
+drop 3
+drop 1
+nested
+b 2
+c 3
+drop 3
+drop 2
+drop 1
+drop 4
+drop 2
+drop 3
+1 4
+drop 5
+7
+drop 6
+drop 7
+drop 4
+drop 1
+drop 1
+i 0
+drop 10
+i 1
+ret
+drop 11
+drop 2
+t 100
+drop 100
+t 2
+drop 2
+out
+drop 1
+20
+w 21
+c 1
+c 2
+c 3
+c 4
+cloned Some(C(4))
+6 true
+6 true
+drop 4
+4
+true true
+back
+drop 30
+none true
+31
+i 31
+drop 41
+drop 40
+w
+while 50
+drop 50
+while 51
+drop 51
+drop 52
+drop 70
+71
+drop 80
+drop 81
+true
+drop 91
+drop 90
+181
+drop 92
+5
+drop 71
+drop 72
+drop 31
+w 21
+drop 21
+drop 20
+drop 8
+drop 9
+drop 5

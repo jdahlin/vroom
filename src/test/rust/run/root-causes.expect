@@ -1,0 +1,10 @@
+vtest-expect exit=0
+Left(1) Right { b: 2 } Neither true
+None
+3 8 30
+2
+dog 1 2 dog 3 4 5
+true
+["a", "c"] (1, Some([8, 2, 3]))
+Err(()) Ok(1)
+Ok("set")

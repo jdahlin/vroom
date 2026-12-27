@@ -46,6 +46,7 @@ int main()
 
    fclose(f);
 
+   remove("fred.txt");
    return 0;
 }
 

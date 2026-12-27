@@ -6,15 +6,40 @@
 #include "port/fd.h"
 #include "pp-internal.h"
 #include "frontend/builtin-fold.h"
-#include "ppdata.inc"
-#include "ppdata-cxx-has.inc"
-#define PPDATA_X86_HAS
-#include "ppdata-x86.inc"
-#define PPDATA_WIN64_HAS
-#include "ppdata-win64.inc"
+#include "ppdata.h"
+#include "ppdata-x86.h"
+#include "ppdata-win64.h"
 
 namespace pp
 {
+
+/* strcmp's sign, in a constant expression */
+constexpr int has_name_order(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return static_cast<unsigned char>(*a) - static_cast<unsigned char>(*b);
+}
+
+/* the answer tables are bisected: each sorted by (q, name), no pair twice */
+template <typename Row, size_t N>
+constexpr bool has_table_sorted(const std::array<Row, N> &table)
+{
+    for (size_t i = 1; i < N; i++) {
+        int order = has_name_order(table[i - 1].q, table[i].q);
+
+        if (!order)
+            order = has_name_order(table[i - 1].name, table[i].name);
+        if (order >= 0)
+            return false;
+    }
+    return true;
+}
+static_assert(has_table_sorted(pp::has_table));
+static_assert(has_table_sorted(pp::has_table_x86));
+static_assert(has_table_sorted(pp::has_table_win64));
 
 /* ---------------- builtin macros ---------------- */
 
@@ -29,7 +54,7 @@ VPRIV const pp::PpContext *file_context_current(const pp::Context *p)
 static void token_number_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
 {
     char *b =
-        static_cast<char *>(common::arena_alloc(&p->temporary_region, 40));
+        static_cast<char *>(common::region_alloc(&p->temporary_region, 40));
     int n = pp::unsigned_format(b, v);
 
     memset(b + n, 0, 16);
@@ -40,13 +65,26 @@ static void token_number_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
     t->ctr = 0;
     t->flags &= ~(lex::LexTokenFlagSpliced | lex::LexTokenFlagRawString |
                   pp::PpTokenFlagNoExpand);
+    t->flags |= pp::PpTokenFlagFromMacro; /* a builtin macro's value */
+}
+
+/* a feature test's answer: clang writes a version (201907L) as a long */
+static void token_answer_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
+{
+    pp::token_number_make(p, t, v);
+    if (v > 1) {
+        char *end = const_cast<char *>(t->s) + t->len;
+
+        *end = 'L';
+        t->len++;
+    }
 }
 
 static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
                               size_t n)
 {
     char *b = static_cast<char *>(
-             common::arena_alloc(&p->temporary_region, 2 * n + 24)),
+             common::region_alloc(&p->temporary_region, 2 * n + 24)),
          *w = b;
 
     *w++ = '"';
@@ -64,13 +102,14 @@ static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
     t->ctr = 0;
     t->flags &= ~(lex::LexTokenFlagSpliced | lex::LexTokenFlagRawString |
                   pp::PpTokenFlagNoExpand);
+    t->flags |= pp::PpTokenFlagFromMacro;
 }
 
 /* put t back: it is read again next */
 static void token_unread(pp::Context *p, const pp::Ptok *t)
 {
     auto *c = static_cast<pp::Ptok *>(
-        common::arena_alloc(&p->temporary_region, sizeof(pp::Ptok)));
+        common::region_alloc(&p->temporary_region, sizeof(pp::Ptok)));
 
     *c = *t;
     pp::context_tokens_push(p, c, 1, 0, 0, 0);
@@ -145,8 +184,10 @@ VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
 
 /* "(" ... ")" as one spelling, for the feature tests */
 static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
-                                  uint32_t loc)
+                                  uint32_t loc, bool identifier, bool expanded)
 {
+    const char *bad = nullptr;
+    bool first = true;
     size_t n = 0;
     int depth = 0;
     pp::Ptok t;
@@ -157,17 +198,33 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
         return false;
     }
     for (;;) {
-        pp::token_raw_next(p, &t);
+        if (expanded)
+            pp::token_expanded_next(p, &t);
+        else
+            pp::token_raw_next(p, &t);
         if (t.kind == lex::LexTokenEof)
             return false;
         if (t.kind == lex::LexTokenLeftParen)
             depth++;
         if (t.kind == lex::LexTokenRightParen && !depth--)
             break;
+        if (identifier && !bad) {
+            if (first && t.kind != lex::LexTokenIdentifier)
+                bad = "builtin feature check macro requires a parenthesized "
+                      "identifier";
+            else if (!depth && t.kind == lex::LexTokenComma)
+                bad = "too many arguments provided to function-like macro "
+                      "invocation";
+            if (bad)
+                PP_ERROR(p, t.loc, "%s", bad);
+        }
+        first = false;
         if (n + t.len + 1 >= cap)
             return false;
         n = static_cast<size_t>(pp::token_spell_to(buf + n, &t) - buf);
     }
+    if (bad) /* clang: the answer is 0 */
+        n = 0;
     buf[n] = 0;
     return true;
 }
@@ -235,70 +292,47 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
               "__is_target_variant_environment"},
              {pp::PpBuiltinBuildingModule, "__building_module"}});
 
-    size_t lo = 0, hi = std::size(has_tab);
+    size_t lo = 0, hi = pp::has_table.size();
 
+    /* C++: what the front end implements, not C's tables */
+    if (p->options->cxx && p->options->cxx_feature &&
+        b >= pp::PpBuiltinHasAttribute &&
+        b <= pp::PpBuiltinHasConstexprBuiltin && b != pp::PpBuiltinHasWarning)
+        return static_cast<int>(
+            p->options->cxx_feature(p->options, q[b], name));
     if ((b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
          b == pp::PpBuiltinHasCppAttribute) &&
         pp::convention_not_had(p, name))
         return 0;
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
+    if (b >= pp::PpBuiltinIsTargetArchitecture &&
+        b <= pp::PpBuiltinIsTargetVariantEnvironment)
+        return pp::target_query_answer(p->options, b, name);
     if (b == pp::PpBuiltinHasConstexprBuiltin) {
         int answer = pp::constexpr_builtin_answer(p, name);
 
         if (answer >= 0)
             return answer;
     }
-    if (p->options->cxx && (p->options->target == pp::PpLinuxX8664 ||
-                            p->options->target == pp::PpLinuxAarch64)) {
-        /* C++: clang++'s answers for what libc++, json and doctest ask (gen-cxxpredef.py) */
-        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr auto col = common::indexed_table<int, 27>(
-            {{11, 1}, {14, 2}, {17, 3}, {20, 4}, {23, 5}, {26, 6}});
-        int s = p->options->cxx == 98 ? 0 : col[p->options->cxx % 27],
-            t = p->options->target == pp::PpLinuxAarch64;
-        size_t cl = 0, ch = std::size(has_tab_cxx);
-
-        while (cl < ch) {
-            size_t mid = (cl + ch) / 2;
-            int c = strcmp(has_tab_cxx[mid].q, q[b]);
-
-            if (!c)
-                c = strcmp(has_tab_cxx[mid].name, name);
-            if (!c)
-                return static_cast<int>(has_tab_cxx[mid].v[t][s]);
-            if (c < 0)
-                cl = mid + 1;
-            else
-                ch = mid;
-        }
-        if (b == pp::PpBuiltinHasCppAttribute || b == pp::PpBuiltinHasFeature ||
-            b == pp::PpBuiltinHasExtension)
-            return 0; /* these differ from C: the table has every nonzero answer */
-    }
     if (PP_IS_X86_64(
             p->options
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh) */
-        bool win = p->options->target == pp::PpWin64;
-        size_t xl = 0, xh = std::size(has_tab_x86);
-        if (win)
-            xh = std::size(has_tab_win64);
+        const pp::HasTargetAnswer *table = pp::has_table_x86.data();
+        size_t xl = 0, xh = pp::has_table_x86.size();
+        if (p->options->target == pp::PpWin64) {
+            table = pp::has_table_win64.data();
+            xh = pp::has_table_win64.size();
+        }
 
         while (xl < xh) {
             size_t mid = (xl + xh) / 2;
-            const char *mq = win ? has_tab_win64[mid].q : has_tab_x86[mid].q,
-                       *mn = win ? has_tab_win64[mid].name
-                                 : has_tab_x86[mid].name;
-            int c = strcmp(mq, q[b]);
+            int c = strcmp(table[mid].q, q[b]);
 
             if (!c)
-                c = strcmp(mn, name);
-            if (!c) {
-                if (win) {
-                    return has_tab_win64[mid].v;
-                }
-                return has_tab_x86[mid].v;
-            }
+                c = strcmp(table[mid].name, name);
+            if (!c)
+                return table[mid].v;
             if (c < 0)
                 xl = mid + 1;
             else
@@ -309,12 +343,13 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
     /* the table holds the nonzero answers, sorted by (query, name) */
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
-        int c = strcmp(has_tab[mid].q, q[b]);
+        int c = strcmp(pp::has_table[mid].q, q[b]);
 
         if (!c)
-            c = strcmp(has_tab[mid].name, name);
+            c = strcmp(pp::has_table[mid].name, name);
         if (!c) {
-            return has_tab[mid].v[p->options->target];
+            return pp::has_table[mid]
+                .v[static_cast<size_t>(p->options->target)];
         }
         if (c < 0)
             lo = mid + 1;
@@ -347,17 +382,17 @@ static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
     static const auto g =
         std::to_array<const char *const>({"pedantic", nullptr});
-    pp::DiagInfo d = {.what = "warning",
-                      .loc = loc,
-                      .r = nullptr,
-                      .nr = 0,
-                      .fx = nullptr,
-                      .nfx = 0,
-                      .ms = "__COUNTER__",
-                      .mlen = 11};
+    diag::Info d = {.what = "warning",
+                    .loc = loc,
+                    .r = nullptr,
+                    .nr = 0,
+                    .fx = nullptr,
+                    .nfx = 0,
+                    .ms = "__COUNTER__",
+                    .mlen = 11};
 
-    if (pp::diag_warning_report(p, "c2y-extensions", false, g.data(), &d,
-                                "'__COUNTER__' is a C2y extension"))
+    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g.data(),
+                             &d, "'__COUNTER__' is a C2y extension"))
         PP_HEADER_CACHE_REGION_REJECT(p);
 }
 
@@ -445,7 +480,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         }
 
         PP_HEADER_CACHE_REGION_REJECT(p);
-        struct tm tm;
+        struct tm tm{};
         port::FileStat st;
 
         /* clang: __TIMESTAMP__ is the current file's mtime */
@@ -505,7 +540,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                 l--;
             }
             d = static_cast<char *>(
-                common::arena_alloc(&p->temporary_region, l + 16));
+                common::region_alloc(&p->temporary_region, l + 16));
             memcpy(d, "pragma ", 7);
             dn = 7;
             for (size_t i = 1; i + 1 < l; i++) {
@@ -515,6 +550,53 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             }
         }
         if (pp::pragma_run(p, d, dn, t->loc, t, 0)) {
+            t->flags = lex::LexTokenFlagLineStart;
+            return 1;
+        }
+        return 0;
+    }
+    case pp::PpBuiltinMicrosoftPragma: {
+        /* [ext:microsoft_pragma_operator] __pragma(tokens): a #pragma's */
+        std::array<char, 8192> text{"pragma "};
+        size_t n = 7;
+        unsigned depth = 0;
+        pp::Ptok r{};
+
+        if (p->argument_preexpansion)
+            return 1; /* runs when the result is rescanned */
+        pp::token_expanded_next(p, &r);
+        if (r.kind != lex::LexTokenLeftParen) {
+            PP_ERROR(p, t->loc, "expected '(' after '__pragma'");
+            return 1;
+        }
+        for (;;) {
+            pp::token_raw_next(p, &r);
+            if (r.kind == lex::LexTokenEof) {
+                PP_ERROR(p, t->loc, "unterminated __pragma");
+                return 1;
+            }
+            if (r.kind == lex::LexTokenLeftParen)
+                depth++;
+            else if (r.kind == lex::LexTokenRightParen && !depth--)
+                break;
+            char *tmp = VALLOCA(char, r.len + 1);
+            size_t l = 0;
+            const char *sp = pp::token_spell(&r, tmp, &l);
+
+            if (n + l + 1 >= text.size()) {
+                PP_ERROR(p, t->loc, "__pragma is too long");
+                return 1;
+            }
+            if (n > 7 && (r.flags & lex::LexTokenFlagSpaceBefore))
+                text[n++] = ' ';
+            memcpy(text.data() + n, sp, l);
+            n += l;
+        }
+        char *d = static_cast<char *>(
+            common::region_alloc(&p->temporary_region, n + 16));
+
+        memcpy(d, text.data(), n);
+        if (pp::pragma_run(p, d, n, t->loc, t, 0)) {
             t->flags = lex::LexTokenFlagLineStart;
             return 1;
         }
@@ -567,16 +649,22 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                                   pp::embed_has_query(p, fc, t->loc)));
         break;
     case pp::PpBuiltinIsIdentifier:
-        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc))
+        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc,
+                                       false, false))
             return 1;
         pp::token_number_make(p, t, 1);
         break;
     default:
-        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc)) {
+        /* (clang expands macros in the operand of these two alone) */
+        if (!pp::feature_argument_read(
+                p, buf.data(), sizeof(buf), t->loc,
+                m->builtin != pp::PpBuiltinHasWarning,
+                m->builtin == pp::PpBuiltinHasCppAttribute ||
+                    m->builtin == pp::PpBuiltinHasCAttribute)) {
             PP_ERROR(p, t->loc, "malformed feature test");
             return 1;
         }
-        pp::token_number_make(
+        pp::token_answer_make(
             p, t,
             static_cast<unsigned long long>(
                 pp::feature_query_answer(p, m->builtin, buf.data(), t->loc)));

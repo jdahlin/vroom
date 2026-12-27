@@ -1,21 +1,31 @@
 # Windows x64 MSVC target and self-hosting
 
+(Scripts named here that are no longer in the tree: `msvc-same-wine.py`, `vcc-msvc-throw.py`, `vcc-msvc-interop.py`.)
+
 **Goal:** Build vcc for Windows x64 with the Microsoft C++ ABI and Microsoft
 headers and libraries, run it on Windows, and use it to build itself and pass
 the applicable test suites. MSVC on the Windows VM is the reference for ABI
 and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
-This extends rather than replaces the MinGW target in PLAN-win64.md. The MSVC
-triple permits C and C++ syntax analysis using its scalar model and predefines;
-C++ analysis also applies plain record layout and the symbol dump. Assembly
-and object generation are still refused: emitting MinGW or Itanium objects would be incorrect.
+**State (2026-12-26): C++ on sema2 makes code for Windows.**  Microsoft's names
+(`sema2/lower/microsoft-*.cpp`, SPEC-msvc-mangling.md), member functions' class results, constructors' and destructors'
+symbols and results, array cookies, class layout (SPEC-msvc-layout.md), virtual tables, thunks, type information, and the
+initialization and destruction of global, inline and `thread_local` variables ([msvc.initializer]) and exceptions
+("Exceptions on the MSVC ABI" below) are made and tested; what is refused is in `src/test/cxx/target/msvc-refused.cpp`.  Those were written on the first
+C++ analysis, which is deleted; with it a self-hosted `v++` was made (last at commit `289b103f21`, with its tests).
+What is left is in TODO.md, R24-167.
+The stages below record what was done then.
+
+This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  `msvc.yml` compiles vcc's own
+sources with v++ in CI, links and runs them (below).  `windows.yml` tests something else, vcc built by MSVC
+([PLAN-msvc-host.md](PLAN-msvc-host.md)).  Scripts named below that are not in `src/scripts/` are in the git history.
 
 ## Stages
 
 - **M0 — reference and baseline (started):** Establish repeatable native MSVC
   object and execution tests, record tool versions, and compare clang's target.
-  `vtest suite cxx-target` checks the first symbol fixtures against both the
+  `vtest cxx-target` checks the first symbol fixtures against both the
   `microsoft-symbols` developer dump and a clang-compatible compiler. The
   expected symbols were checked against cl 19.52.37025 in the Windows VM and
   clang 23 on Linux. `SPEC-msvc-mangling.md` records the implemented rules,
@@ -32,8 +42,8 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   also models binary64 `long double` and Microsoft bit-fields. MSVC headers,
   object output, startup and diagnostics remain. Verify C
   objects and interoperability before enabling object generation. The native VM test
-  `src/scripts/vcc-msvc-interop.py` links C objects compiled for MinGW with MSVC
-  objects in both directions and runs them under the MSVC CRT. Integer and
+  `vcc-msvc-interop.py` (since removed) linked C objects compiled for MinGW with MSVC
+  objects in both directions and ran them under the MSVC CRT. Integer and
   floating-point arguments, stack and variadic arguments, callbacks, small and
   16-byte aggregate returns passed at -O0 through -O3 on MSVC 19.52. The test supplies
   `main` from MSVC: vcc's MinGW `main` references `__main`, which the MSVC CRT
@@ -76,7 +86,7 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   the 14 unit tests of `src/test/common` and `src/test/port` linked by vlink pass there
   (`src/scripts/msvc-self.py --tests --vlink build/msvc-sdk`). `vtest build --msvc` compiles and links
   MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. vtest also builds for Windows as a vxx-self-style program (`src/bin/vtest/vtest.cpp`: the loader stays POSIX-only, `vtest run` starts each image as a process; `src/scripts/msvc-vtest.ps1`): on the VM, 400 `src/test/cxx/run` sources at `-j 1` compile and link in 2.5 s (362 built, 38 refused by the front end, 1.7 s compile + 0.8 s link) and the 362 images run in 3.7 s (13 non-zero exits not yet compared with an oracle). Parallel jobs (`-j 2` and up) fail on Windows (job-region mapping errors, `vir: loops`): open. Shape test:
-  `vtest suite vlink-msvc-cmdline` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
+  `vtest vlink-msvc-cmdline` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
   than link.exe's), `/GL` objects, bigobj, CodeView/PDB (`/DEBUG` keeps symbols only), delay-load,
   manifests, the `src/test/cxx/run` set linked by vlink, and the extra vlink step in `msvc.yml`
   (that workflow is in PR #1323; `src/scripts/msvc-link-self.ps1 -Vlink PATH` is its hook). Microsoft headers and
@@ -108,10 +118,10 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
   the load.  Reader branches with edge arguments no longer count.  Test:
   `src/test/cxx/run/loop-bound-reload-fold.cpp`.  The `-O1` vxx-self.exe compiles in 0.08 s
   natively and writes the Linux-hosted v++'s objects (8 sources compared under Wine).
-- `src/scripts/msvc-same-wine.py`: the Windows-hosted `-O1` vxx-self.exe (Wine) against the Linux-hosted v++ on 410 of
+- `msvc-same-wine.py`: the Windows-hosted `-O1` vxx-self.exe (Wine) against the Linux-hosted v++ on 410 of
   src/test/cxx/run: same objects, 0 differ.  It found the 1 MiB default stack (a deep case overflowed): linked with
   `/STACK:67108864`.
-- `src/scripts/msvc-same-wine.py --suite vcc --ext c`: 483 of src/test/vcc (those without a path in their objects or Arm headers): 0 differ.
+- `msvc-same-wine.py --suite vcc --ext c`: 483 of src/test/vcc (those without a path in their objects or Arm headers): 0 differ.
   It found `long double` lowered as the 16-byte x87 type on the Microsoft ABI (the analysis had 8 bytes): the front end's own
   `strtold`/`sqrtl` calls crashed.  `lower/types.cpp` lowers it as double there; `test/common/long-double-test.c` runs on Windows.
   14 of 14 Windows unit tests pass.
@@ -136,121 +146,81 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
   `vcc` linking MSVC executables itself (vlink takes link.exe's command line since M3; the driver does not call it yet), the harnesses that need
   Python, clang or POSIX tools on Windows.
 
-## CI on a Windows runner (`.github/workflows/msvc.yml`, status 2026-12-13: written, first run pending)
+## CI on a Windows runner (`.github/workflows/msvc.yml`)
 
-Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local VM flow:
+Status 2026-12-26: all of its jobs run again, with sema2 (they were off from 2026-12-21).  All 818 sources compile and
+`vxx-self.exe` links with no symbol missing.  Under Wine it compiles the selected programs of `cxx/run`, and they pass; of
+all 3396 selectable ones, compiled on Linux at the job's flags and linked by lld-link, one fails, on a function that Wine
+does not have (`csqrtl`).  A new program shifts the selection, so run them all after changing one:
+`vtest --msvc-run emit TGZ -n 1000000`.
+
+Its jobs run in `premerge.yml`, the same scripts as the local VM flow:
 
 1. `headers` (windows-2025): `src/scripts/msvc-export-headers.ps1 -Out` copies the first five of vcvars' INCLUDE directories
    (MSVC, its VS include, UCRT, um, shared) into a one-day artifact (never committed: not redistributable).  The job
    also prints what the image has (clang++, link, vswhere, cores).
-2. `cross` (Linux, the CI image): `.github/ci/premerge.sh msvc` builds v++, makes libc++'s headers for the target
+2. `cross` (Linux, the CI image): `cmake --workflow --preset msvc` builds v++, makes libc++'s headers for the target
    (`src/scripts/msvc-libcxx-headers.sh`: the image's libc++ with a `__config_site` for the Microsoft ABI, Win32 threads, no
    localization/filesystem), cross-compiles vcc's sources and the unit tests (`src/scripts/msvc-self.py --out`), and selects the
-   cxx/run programs (`vtest msvc-run emit`, `-n 150`).
+   cxx/run programs (`vtest --msvc-run emit`, `-n 150`).
 3. `windows` (windows-2025): `link.exe` links `vxx-self.exe` and it runs (`msvc-link-self.ps1`, `msvc-run-self.ps1`); the
    unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vxx-self.exe` compiles the
    selected programs, link.exe links them and they run, against the exit status of each test's own `.expect` file
-   (`msvc-run-tests.ps1 -Compile`, judged by a Linux job, `vtest msvc-run judge`; the `cross` job ships its vtest in the archive).
+   (`msvc-run-tests.ps1 -Compile`, judged by a Linux job, `vtest --msvc-run judge`; the `cross` job ships its vtest in the archive).
 
 The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and find vcvars with vswhere
 (`src/scripts/msvc-common.ps1`).
 
 There is no list of known failures: any result but `PASS` fails the job.  The selection is the `cxx-run` suite's: a program whose values
 are the Microsoft ABI's has a twin in `src/test/cxx/run-msvc`, one the target has no form of says `cxx-run-requires: os!=windows`.
-On 2026-12-16 all 2504 selectable programs passed under Wine, compiled with the job's flags and linked with lld-link.
 
 Not covered by CI: `-n 150` of the 2350 programs (the VM runs all), the EH/interop tests that need cl.exe-built
-objects (`src/scripts/vcc-msvc-throw.py`, `src/scripts/vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics
+objects (`vcc-msvc-throw.py`, `vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics
 and mangling harnesses against cl.exe, and `msvc-same-wine.py`.
 
 Found while writing it (fixed in #1316, 158ed6b6a): at `8ae6c93c8` nothing that includes `<type_traits>` compiled for the target (591 of 658
 sources of `src/print-sources.cmake`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
 layout refused.
 
-## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
+## Exceptions on the MSVC ABI
 
-Decision: vcc emits what cl.exe emits, so that a throw crosses object files
-of both compilers and the MSVC STL's `std::exception` hierarchy works:
-`.xdata` with `UNW_FLAG_EHANDLER` and `__CxxFrameHandler3` (the version-3
-`FuncInfo`, magic `0x19930522`, uncompressed; vcruntime140 exports it, and
-`__CxxFrameHandler4`'s compressed format is not needed), `_CxxThrowException`
-with a `ThrowInfo`, and MS RTTI type descriptors (`??_R0`) for what is thrown
-or caught.  The 16 gaps behind it were `cxx/run`'s `try`/`throw` tests.  The VIR side
-(`invoke`, landing pads: `PLAN-vir-eh.md`) exists; this plan reuses it:
+A throw crosses object files of both compilers, in both directions, and the state of Microsoft's library
+(`std::current_exception`, `std::uncaught_exceptions`, `throw;` in a function a handler calls) is one.
 
-- EW0 (this text): the shape.  Cleanups and catch bodies become *funclets*,
-  separate functions the unwinder calls with `rdx` = the parent's establisher
-  frame (vcc's x64 frame is `rbp`-based and `.seh_setframe %rbp, 0`, so a
-  funclet sets `rbp = rdx` and reads the parent's slots at the same
-  offsets).  Anything a funclet uses from the parent must be in a frame slot,
-  not a register: a VIR pass (`eh-prepare`, as LLVM's WinEHPrepare) demotes
-  values live into a funclet to slots.  States come from `IPtoStateMap`
-  (code ranges, no state variable), `UnwindMap` (state -> parent state +
-  cleanup funclet), `TryBlockMap` and `HandlerType` (adjectives, type
-  descriptor, catch-object frame offset, catch funclet which returns the
-  address to continue at).
-- EW1: `throw e` : `ThrowInfo`, `CatchableTypeArray`, `CatchableType`s (copy
-  constructor, destructor), `??_R0` descriptors in COMDAT sections, the call
-  of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
-  (`src/scripts/vcc-msvc-throw.py`).  Status: done for integers, floating-point
-  types, enumerations and classes with or without a destructor and
-  non-virtual bases (a `CatchableType` per base), also with virtual
-  functions or a copy constructor of their own (`ThrowInfo`'s first catchable
-  names it; the handler copies the complete object by it) and object pointers
-  (`int *`, `const char *`, a pointer to a class without bases; a second
-  catchable makes `catch (void *)` take them, and a handler for a pointer type
-  is given the pointer) (`lower/ms-exceptions.cpp`, behind `-fexceptions` on
-  the MSVC target; the data uses a 4-byte image-relative relocation,
-  `RawRelocation::image_relative`).  Classes with virtual bases get a catchable
-  per virtual base at its constant offset in the thrown (most derived)
-  object; the layout of such a class is the Itanium one (not cl.exe's), so it
-  does not interoperate.  Pointers to functions and to classes with bases are
-  refused with a reason.  A
-  virtual call across vcc and cl.exe does not work (vcc's vftable is
-  Itanium-ordered), so the interop test calls none.
-- EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
-  data in `platform/win/unwind.cpp`) : destructors run while an exception
-  of cl.exe's passes through vcc frames.
-  Design finding (2026-12-14): the assembler already writes `.seh_handler` and
-  `.seh_handlerdata` (`as/coff-directives.cpp`, `platform/win/unwind.cpp`
-  `coff_seh_handler`), and VIR already has `invoke` and landing pads for
-  Itanium.  So EW2 can reuse those landing pads, as MinGW's GCC does
-  (`__gxx_personality_seh0`): the `.xdata` names a vcc handler in libvccrt with
-  the call-site table (LSDA) as its handler data; for an exception of cl.exe's
-  (code 0xE06D7363) in the unwind pass the handler finds the call site, and
-  runs the landing pad with `RtlUnwindEx`; the pad's resume continues the
-  unwind to the frame the catch chose (kept per thread).  That needs no
-  funclets, no `eh-prepare` pass and no FuncInfo tables for cleanups; the
-  `__CxxFrameHandler3` tables stay for EW3 (catch in vcc frames), where cl.exe's
-  throw must find vcc's handlers by type.
-  Status: done for cleanups (landing pads of the direct VIR lowering;
-  `__vccxx_handler` and `_Unwind_Resume` in `src/runtime/seh-handler.c` and
-  `seh-pad.S`: in the unwind pass the handler runs a cleanup pad through
-  `__vccxx_run_pad`, a function of its own on the stack below the unwinder's,
-  which returns to the handler, and the handler answers CONTINUE_SEARCH).  `src/scripts/vcc-msvc-throw.py`: a vcc
-  frame with two destructors between cl.exe's throw and its catch, at -O0..-O3.
-  A `noexcept` function terminates (the pad's abort runs), checked natively
-  (`f() noexcept { g(); }` called under a `catch (...)`).
-- EW3 design (2026-12-14), on EW2's handler: the catch pads of the direct
-  lowering keep their Itanium shape (`__cxa_begin_catch`, the type-index
-  chain).  In the search pass `__vccxx_handler` matches the thrown type
-  (`ExceptionInformation[2]` is the `ThrowInfo`; its `CatchableType`s hold the
-  descriptor, the base's offsets) against the call site's catch types, whose
-  LSDA entries name MS descriptors (`??_R0...`, image-relative) instead of
-  `_ZTI`; on a match it copies the object (the `CatchableType`'s size and copy
-  constructor) to the heap and `RtlUnwindEx`es to the pad with that copy in
-  `rax`; `__cxa_begin_catch` returns it, `__cxa_end_catch` frees it, a rethrow
-  is `_CxxThrowException(0, 0)` re-raising the saved record.  The throw side
-  needs `ThrowInfo` for classes with bases, destructors and copy constructors
-  (the 16 tests throw `Derived`, classes with destructors, ...).  Tests:
-  `except.throw-unwind`, `vir-direct-handlers` first.
-- EW3: `try`/`catch`, `catch (...)`, rethrow `throw;` in vcc frames, by the
-  handler above (no `TryBlockMap`).  Status: done (`except.*` tests natively,
-  `src/scripts/vcc-msvc-throw.py`).  `std::current_exception` helpers are open.
-- EW4: `noexcept` (terminate funclet), exception specifications, a destructor
-  that throws, `function-try-block`.
-- EW5: the 16 tests natively; `vtest suite cxx-run`'s EH tests as the Linux side.
-- EW6: cross-checks against cl.exe: the same tests built by cl.exe and by vcc
-  run in the VM with the outputs compared; the MS STL's `<exception>`.
+**Thrown** (`sema2/lower/microsoft-exceptions.cpp`): what cl emits, a call of `_CxxThrowException` with the object, which is in
+the frame that throws, and its `ThrowInfo` ([msvc.throw]).  cl's handlers copy and destroy the object by that.
+
+**Caught:** not cl's tables (`__CxxFrameHandler3`), whose handlers and cleanups are functions of their own, but the landing pads
+and call-site tables that Linux has too, read by our own handler `__vccxx_handler` (`runtime/seh-handler.c`; the
+entry of a pad is `seh-pad.S`).  A frame needs nothing else of the frames around it, whichever compiler made them.
+- The search pass compares the `ThrowInfo`'s types by name with the site's, `handler_type`: the descriptor and what a pointer
+  points to being const or volatile.  A match unwinds to the pad.
+- In the unwind pass a frame with cleanups has its pad run as a function, which `_Unwind_Resume` returns from.
+- The object is never copied to the heap, so the handler runs on top of the frames that were unwound, as cl's
+  does: its function's registers with the stack below them.  A try-block keeps the stack pointer in a slot (`keep_stack`), and
+  the end of the handler sets it back, after `__vccxx_end_catch` has destroyed the object.
+- `noexcept`: the pad calls `__vccxx_terminate`.  A coroutine's handler cannot suspend ([expr.await]/2); what is thrown by an
+  expression that awaits is refused.
+- An exception that is not a C++ one (an access violation that a `__except` around us recovers from) destroys nothing
+  (`/EHsc`) but what the handlers it leaves had caught; `-fasync-exceptions` (`/EHa`) is refused.  `__builtin_alloca` in a handler is refused,
+  as cl's: the handler's end would give it back.  A call of an `extern "C"` function may throw, as clang's
+  (cl's `/EHs`).  `longjmp` runs the cleanups it passes and ends the handlers it leaves; a call of
+  `_setjmp` or `_setjmpex` (`<setjmpex.h>`) passes its frame too, in C and C++.
+
+Checked by hand under Wine, at `-O0` to `-O2`: the programs of `cxx/run` that throw; three files, each by v++ or cl, in all 27
+mixes; the records of 30 types against cl's.  In the tree: `cxx/run` (on Linux, and a selection in the Windows jobs of `msvc.yml`),
+`asm-shape/x64-msvc-exceptions.cpp`, and `test/runtime/seh-handler-test.c`, the handler itself on Linux against a stand-in
+for the unwinder.  Not tried: `/MDd`, and exceptions between DLLs.
+
+The runtime calls functions of vcruntime that it exports for its own compiler and does not document
+(`_CreateFrameInfo`, `_FindAndUnlinkFrame`, `_IsExceptionObjectToBeDestroyed`, `__DestructExceptionObject`,
+`__processing_throw`): a later version may change them.
+
+Where the two differ: the exception a handler was entered for is destroyed, when the handler throws another, while
+`std::uncaught_exceptions()` is 1 (cl: 0); objects of a `noexcept` function are destroyed before it terminates, as clang's
+code does (cl: not); a handler's variable is copied after the frames are unwound (cl: before); when a constructor of
+`new N[3]` throws, the class's own `operator delete[]` is called, as [expr.new] says (cl: not); a handler's
+variable of an over-aligned class is aligned (cl: not always).  A copy constructor that throws while it makes a
+handler's variable terminates, as [except.terminate] says.
 
 Not planned: SEH (`__try`/`__except`), `/EHa`, `__CxxFrameHandler4`.

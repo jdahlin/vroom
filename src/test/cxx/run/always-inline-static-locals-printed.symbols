@@ -1,0 +1,20 @@
+_Z10call_afterv global
+_Z4makev global
+_Z4nextv global
+_Z5againv global
+_ZGVZL15with_destructorvE1n local
+_ZGVZL7guardedvE1n local
+_ZN5NotedC2Ei weak comdat
+_ZN5NotedD2Ev weak comdat
+_ZZL15with_destructorvE1n local
+_ZZL5aftervE1t local
+_ZZL5innervE1t local
+_ZZL5outervE1t local
+_ZZL6beforevE1t local
+_ZZL7countervE1n local
+_ZZL7guardedvE1n local
+_ZZN12_GLOBAL__N_14nameEvE5names local
+_ZZN12_GLOBAL__N_15TableIdE2atEiE1t local
+_ZZN12_GLOBAL__N_15TableIiE2atEiE1t local
+made global
+main global

@@ -1,6 +1,6 @@
 ; a rotation of three block arguments with every register taken: no free
-; register breaks the cycle, so the edge exchanges (VE_XCHG): two exchanges,
-; and the third move is then already done
+; register breaks the cycle, so it goes through the scratch register once: four
+; moves, where two exchanges would be six
 ; REGS: 3,2,0,0
 ; SWEEP: yes
 vir 1
@@ -38,6 +38,6 @@ b3:
   v7:i64 = add v6, v5                   ; r0, r2 -> r0
   ret v7                                ; r0
 }
-; edge b2.0 -> b1: r0 <-> r1 (v4); r1 <-> r2 (v5)
-; spills 0 reloads 0 remats 0 moves 0 swaps 0 stores 0; edges 1: moves 0 reloads 0 remats 0 stores 0 xchg 2; slots 0 callee 0
+; edge b2.0 -> b1: s0 <- r0 (v3); r0 <- r1 (v4); r1 <- r2 (v5); r2 <- s0 (v3)
+; spills 0 reloads 0 remats 0 moves 0 swaps 0 stores 0; edges 1: moves 4 reloads 0 remats 0 stores 0 xchg 0; slots 0 callee 0
 ; sweep @f: 12 configurations, 0 failed

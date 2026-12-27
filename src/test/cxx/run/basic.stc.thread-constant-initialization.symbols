@@ -1,0 +1,12 @@
+_Z4nextIiET_v weak comdat
+_ZL3runPv local
+_ZL4pair local
+_ZL4usedv local
+_ZL4wide local
+_ZL5bytes local
+_ZL5first local
+_ZL6second local
+_ZL7counter local
+_ZZ4nextIiET_vE5value weak comdat
+_ZZL4usedvE5calls local
+main global

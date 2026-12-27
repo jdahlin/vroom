@@ -1,0 +1,16 @@
+_ZL4ones local
+_ZN1n3endIiEEPNS_3TwoERNS_9NoMembersIT_EE weak comdat
+_ZN1n3endIiEEPiRNS_9OnlyBeginIT_EE weak comdat
+_ZN1n5beginIiEEPNS_3TwoERNS_9NoMembersIT_EE weak comdat
+_ZN1n5beginIiEEPiRNS_9OnlyBeginIT_EE weak comdat
+_ZN1n7MembersIiE3endEv weak comdat
+_ZN1n7MembersIiE3sumEv weak comdat
+_ZN1n7MembersIiE5beginEv weak comdat
+_ZN1n9NoMembersIiE3sumEv weak comdat
+_ZN1n9OnlyBeginIiE3sumEv weak comdat
+_ZN1n9TemplatedIiE3endIiEEPT_v weak comdat
+_ZN1n9TemplatedIiE3sumEv weak comdat
+_ZN1n9TemplatedIiE5beginIiEEPT_v weak comdat
+_ZN1nL4twosE local
+_ZN1nL6valuesE local
+main global

@@ -12,6 +12,8 @@
  * is non-zero exactly when an error is reported.
  */
 #include "collect.h"
+#include "collector.h"
+#include "directive.h"
 #include "port/fd.h"
 #include <array>
 #include <stdio.h>
@@ -24,13 +26,13 @@ namespace vtest_suite
 namespace
 {
 
-void words_push(Array<char *> *flags, const char *text)
+void words_push(common::vector<char *> *flags, const char *text)
 {
     char *copy = text_dup(text);
     char *rest = copy;
     for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
         if (*w)
-            flags->add() = text_dup(w);
+            flags->push_back(text_dup(w));
     free(copy);
 }
 
@@ -41,6 +43,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
     char **cpp_names = nullptr;
     int nc = directory_names(dir, ".c", &c_names);
     int ncpp = directory_names(dir, ".cpp", &cpp_names);
+    Collector collector;
     for (int i = 0; i < nc + ncpp; i++) {
         const char *file = c_names[0];
         if (i < nc)
@@ -51,59 +54,93 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", dir, file);
         size_t length = 0;
         char *source = file_text(path, &length);
-        Array<char *> flags;
-        flags.add() = text_dup("v++");
-        flags.add() = text_dup("--target=aarch64-linux-gnu");
+        common::vector<char *> flags;
+        flags.push_back(text_dup("v++"));
+        flags.push_back(text_dup("--target=aarch64-linux-gnu"));
+        /* (the snapshots are of every template's definition; a test's own
+           flags follow and may say otherwise) */
+        size_t path_length = strlen(path);
+        if (path_length > 4 && !strcmp(path + path_length - 4, ".cpp"))
+            flags.push_back(text_dup("-fcheck-uninstantiated-templates"));
         char *mode = directive_text(source, "diag-mode");
         if (mode && strstr(mode, "-c")) {
-            flags.add() = text_dup("-c");
-            flags.add() = text_dup("-o");
-            flags.add() = text_dup(port::NULL_DEVICE);
+            flags.push_back(text_dup("-c"));
+            flags.push_back(text_dup("-o"));
+            flags.push_back(text_dup(port::NULL_DEVICE));
         } else
-            flags.add() = text_dup("-fsyntax-only");
-        flags.add() = text_dup("-fno-color-diagnostics");
+            flags.push_back(text_dup("-fsyntax-only"));
+        flags.push_back(text_dup("-fno-color-diagnostics"));
         if (char *extra = directive_text(source, "diag-flags"))
             words_push(&flags, extra);
         if (char *extra = directive_text(source, "diag-vxx-flags"))
             words_push(&flags, extra);
-        flags.add() = text_dup(file);
-        Case &c = case_add(out, "diag", file, path, o);
-        for (char *p = c.id; *p; p++)
-            if (*p == '.')
-                *p = '_';
+        /* the `//%` directives (directive.h): flags, requires, xfail; the tags `formats` and `fix` are diag-formats and diag-fix */
+        DirectiveSpec spec;
+        char *directive_error = nullptr;
+        if (!directives_parse(source, path, &spec, &directive_error)) {
+            fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+            exit(2);
+        }
+        if (char *unmet = directive_unmet(spec, h, o)) {
+            collector.drop(text_format("%s: %s", file, unmet));
+            free(source);
+            continue;
+        }
+        bool want_formats = strstr(source, "diag-formats") != nullptr;
+        bool want_fix = strstr(source, "diag-fix") != nullptr;
+        for (char *tag : spec.tags) {
+            want_formats |= !strcmp(tag, "formats");
+            want_fix |= !strcmp(tag, "fix");
+        }
+        directive_row_flags(spec, 0, &flags);
+        flags.push_back(text_dup(file));
+        Test &test = collector.test(file).source(path);
+        for (char *tag : spec.tags)
+            test.tag(tag);
         unsigned checks = check_exit_matches_errors;
         if (!cplusplus) /* (the C++ front end's diagnostics have no ids, JSON, SARIF or fix-its) */
             checks |= check_every_diagnostic_has_id;
-        char *stderr_path = text_format("%s.stderr", path);
-        probe_add(&c, flags.v, flags.n, stderr_path).checks = checks;
-        if (!cplusplus && strstr(source, "diag-formats")) {
+        test.probe({.argv = {},
+                    .expectation = text_format("%s.stderr", path),
+                    .checks = checks});
+        for (char *f : flags)
+            test.probe_argument(f);
+        if (!cplusplus && want_formats) {
             const std::array<const char *, 3> names = {
                 "-fdiagnostics-format=json", "-fdiagnostics-format=sarif",
                 "-fdiagnostics-style=narrated"};
             const std::array<const char *, 3> suffixes = {"json", "sarif",
                                                           "narrated"};
             for (size_t k = 0; k < names.size(); k++) {
-                Array<char *> more;
-                more.add() = flags.v[0];
-                more.add() = text_dup(names[k]);
-                for (int a = 1; a < flags.n; a++)
-                    more.add() = flags.v[a];
-                char *expect = text_format("%s.%s", path, suffixes[k]);
-                probe_add(&c, more.v, more.n, expect);
+                test.probe(
+                    {.argv = {},
+                     .expectation = text_format("%s.%s", path, suffixes[k])});
+                test.probe_argument(flags[0]);
+                test.probe_argument(names[k]);
+                for (int a = 1; a < std::ssize(flags); a++)
+                    test.probe_argument(flags[a]);
             }
         }
-        if (!cplusplus && strstr(source, "diag-fix")) {
-            char *fixed = text_format("%s.fixed", path);
-            probe_add(&c, flags.v, flags.n, fixed).checks = check_fix_converges;
+        if (!cplusplus && want_fix) {
+            test.probe({.argv = {},
+                        .expectation = text_format("%s.fixed", path),
+                        .checks = check_fix_converges});
+            for (char *f : flags)
+                test.probe_argument(f);
         }
-        c.xfail = directive_text(source, "diag-xfail");
+        if (char *xfail = directive_text(source, "diag-xfail"))
+            test.xfail(xfail);
+        else
+            test.xfail(spec, h, o);
         free(source);
     }
+    collector_cases("diag", collector, h, o, out);
     free(dir);
 }
 
 Suite diag_suite = {
     .name = "diag",
+    .covers = "src/diag src/test/diag",
     .about =
         "vcc's diagnostics (src/test/diag): snapshots, ids, renderers, --fix",
     .collect = collect_diag,

@@ -3,7 +3,7 @@
 // that instantiates a class (a deduced one: LLVM's EXPECT_EQ(x,
 // xxh3_64bits(ArrayRef(a, n))) in a gtest condition declaration), whose
 // members (here a typedef) are declared after the variable.
-typedef unsigned long size_t;
+typedef __SIZE_TYPE__ size_t;
 
 template <typename T> struct Span {
     using difference_type = long;

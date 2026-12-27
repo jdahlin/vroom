@@ -1,0 +1,229 @@
+sema2-anonymous-unions-ill-formed.cpp:5:13: error: anonymous union at class scope must not have a storage specifier [class.union.anon]
+    5 | struct A1 { static union { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:6:13: error: anonymous union at class scope must not have a storage specifier [class.union.anon]
+    6 | struct A2 { mutable union { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:8:21: error: vcc does not analyse an unnamed class declared with these specifiers yet [class.union.anon]
+    8 | struct A4 { typedef union { int a; }; };
+      |                     ^
+sema2-anonymous-unions-ill-formed.cpp:9:13: error: 'inline' can only appear on functions and non-local variables [dcl.inline]
+    9 | struct A5 { inline union { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:10:13: error: union cannot be marked constexpr [dcl.constexpr]
+   10 | struct A6 { constexpr union { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:11:13: error: anonymous union at class scope must not have a storage specifier [class.union.anon]
+   11 | struct A7 { extern union { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:12:13: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+   12 | struct A8 { virtual union { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:14:32: error: static data member 'a' not allowed in anonymous union [class.static.data]
+   14 | struct B1 { union { static int a; }; };
+      |                                ^
+sema2-anonymous-unions-ill-formed.cpp:14:13: warning: declaration does not declare anything [-Wmissing-declarations]
+   14 | struct B1 { union { static int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:15:26: error: functions cannot be declared in an anonymous union [class.union.anon]
+   15 | struct B2 { union { void f(); int a; }; };
+      |                          ^
+sema2-anonymous-unions-ill-formed.cpp:16:28: error: types cannot be declared in an anonymous union [class.union.anon]
+   16 | struct B3 { union { struct N { int x; }; int a; }; };
+      |                            ^
+sema2-anonymous-unions-ill-formed.cpp:18:33: error: types cannot be declared in an anonymous union [class.union.anon]
+   18 | struct B5 { union { typedef int T; int a; }; };
+      |                                 ^
+sema2-anonymous-unions-ill-formed.cpp:19:26: error: types cannot be declared in an anonymous union [class.union.anon]
+   19 | struct B6 { union { enum E { e0 }; int a; }; };
+      |                          ^
+sema2-anonymous-unions-ill-formed.cpp:20:41: error: anonymous union cannot contain a private data member [class.union.anon]
+   20 | struct B7 { union { int a; private: int b; }; };
+      |                                         ^
+sema2-anonymous-unions-ill-formed.cpp:21:44: error: anonymous struct cannot contain a protected data member [class.union.anon]
+   21 | struct B8 { struct { int a; protected: int b; }; };
+      |                                            ^
+sema2-anonymous-unions-ill-formed.cpp:22:34: error: anonymous union cannot contain a private data member [class.union.anon]
+   22 | struct B9 { union { private: int a : 3; int : 3; }; };
+      |                                  ^
+sema2-anonymous-unions-ill-formed.cpp:23:32: error: member of anonymous union redeclares 'a' [class.union.anon]
+   23 | struct C1 { int a; union { int a; }; };
+      |                 -              ^
+      |                 |
+      |                 previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:23:17: note: previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:24:35: error: a member declared twice [class.mem]
+   24 | struct C2 { union { int a; }; int a; };
+      |                                   ^
+sema2-anonymous-unions-ill-formed.cpp:25:43: error: member of anonymous union redeclares 'a' [class.union.anon]
+   25 | struct C3 { union { int a; }; union { int a; }; };
+      |                         -                 ^
+      |                         |
+      |                         previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:25:25: note: previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:26:36: error: a member declared twice [class.mem]
+   26 | struct C4 { union { int a; }; void a(); };
+      |                                    ^
+sema2-anonymous-unions-ill-formed.cpp:27:25: error: member of anonymous union redeclares 'C5' [class.union.anon]
+   27 | struct C5 { union { int C5; }; };
+      |                         ^
+sema2-anonymous-unions-ill-formed.cpp:28:23: error: expected the class name after '~' to name the enclosing class [class.dtor]
+   28 | struct C6 { struct { ~C6(); int q; }; };
+      |                       ^
+sema2-anonymous-unions-ill-formed.cpp:29:27: error: types cannot be declared in an anonymous union [class.union.anon]
+   29 | struct C7 { union { using X = int; int a; }; };
+      |                           ^
+sema2-anonymous-unions-ill-formed.cpp:31:39: error: member of anonymous union redeclares 'T' [class.union.anon]
+   31 | struct C9 { struct T { }; union { int T; }; };
+      |                    -                  ^
+      |                    |
+      |                    previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:31:20: note: previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:32:13: warning: declaration does not declare anything [-Wmissing-declarations]
+   32 | struct D1 { union { }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:33:13: warning: declaration does not declare anything [-Wmissing-declarations]
+   33 | struct D2 { struct { }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:35:25: error: anonymous struct cannot contain a private data member [class.union.anon]
+   35 | struct D4 { class { int z; }; };
+      |                         ^
+sema2-anonymous-unions-ill-formed.cpp:37:13: error: vcc does not analyse an anonymous struct with a base class yet [class.union.anon]
+   37 | struct D6 { struct : S { int a; }; };
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:38:35: error: functions cannot be declared in an anonymous struct [class.union.anon]
+   38 | struct D7 { struct { virtual void f(); int a; }; };
+      |                                   ^
+sema2-anonymous-unions-ill-formed.cpp:39:45: error: functions cannot be declared in an anonymous union [class.union.anon]
+   39 | struct D8 { union { template <class T> void f(); int a; }; };
+      |                                             ^
+sema2-anonymous-unions-ill-formed.cpp:40:26: error: union member 'r' has reference type 'int &' [class.union]
+   40 | struct D9 { union { int &r; int a; }; };
+      |                          ^
+sema2-anonymous-unions-ill-formed.cpp:41:1: error: anonymous unions at namespace or global scope must be declared 'static' [class.union.anon]
+   41 | union { int g1; };
+      | ^
+sema2-anonymous-unions-ill-formed.cpp:43:1: error: anonymous structs and classes must be class members [class.union.anon]
+   43 | struct { int g3; };
+      | ^
+sema2-anonymous-unions-ill-formed.cpp:44:8: error: anonymous structs and classes must be class members [class.union.anon]
+   44 | static struct { int g4; };
+      |        ^
+sema2-anonymous-unions-ill-formed.cpp:46:8: error: call to implicitly-deleted default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' [class.default.ctor]
+   46 | static union { S g6; };
+      |        ^         - default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' is implicitly deleted because variant field 'g6' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:46:18: note: default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' is implicitly deleted because variant field 'g6' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:47:14: error: vcc does not analyse a dependent or cv-qualified anonymous union variable yet [class.union.anon]
+   47 | static const union { int g7; };
+      |              ^
+sema2-anonymous-unions-ill-formed.cpp:48:8: error: anonymous unions at namespace or global scope must be declared 'static' [class.union.anon]
+   48 | extern union { int g8; };
+      |        ^
+sema2-anonymous-unions-ill-formed.cpp:49:45: error: redefinition as a different kind of entity [basic.scope.declarative]
+   49 | namespace N { static union { int n1; }; int n1; }
+      |                                             ^
+sema2-anonymous-unions-ill-formed.cpp:50:28: error: member of anonymous union redeclares 'h1' [class.union.anon]
+   50 | int h1; static union { int h1; };
+      |     -                      ^
+      |     |
+      |     previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:50:5: note: previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:52:20: error: vcc does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
+   52 | void f2() { static union { int a; }; a = 1; } /* SR4: 'a' propagates the refusal */
+      |                    ^
+sema2-anonymous-unions-ill-formed.cpp:52:38: error: use of undeclared identifier 'a' [basic.lookup.unqual]
+   52 | void f2() { static union { int a; }; a = 1; } /* SR4: 'a' propagates the refusal */
+      |                                      ^
+sema2-anonymous-unions-ill-formed.cpp:53:13: error: anonymous structs and classes must be class members [class.union.anon]
+   53 | void f3() { struct { int a; }; }
+      |             ^
+sema2-anonymous-unions-ill-formed.cpp:54:41: error: anonymous union cannot contain a private data member [class.union.anon]
+   54 | void f4() { union { int a; private: int b; }; }
+      |                                         ^
+sema2-anonymous-unions-ill-formed.cpp:55:32: error: member of anonymous union redeclares 'a' [class.union.anon]
+   55 | void f5() { int a; union { int a; }; }
+      |                 -              ^
+      |                 |
+      |                 previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:55:17: note: previous declaration is here
+sema2-anonymous-unions-ill-formed.cpp:56:64: error: redefinition as a different kind of entity [basic.scope.declarative]
+   56 | void f6() { union { int a; }; { union { int a; }; a = 1; } int a; }
+      |                                                                ^
+sema2-anonymous-unions-ill-formed.cpp:57:13: error: call to implicitly-deleted default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:57:13)' [class.default.ctor]
+   57 | void f7() { union { S s; }; }
+      |             ^         - default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:57:13)' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:57:23: note: default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:57:13)' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:58:20: error: vcc does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
+   58 | void f8() { extern union { int a; }; }
+      |                    ^
+sema2-anonymous-unions-ill-formed.cpp:59:35: error: call to implicitly-deleted default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:59:35)' [class.default.ctor]
+   59 | void f9() { union { int a = 3; }; union { NT n; }; }
+      |                                   ^          - default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:59:35)' is implicitly deleted because variant field 'n' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:59:46: note: default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:59:35)' is implicitly deleted because variant field 'n' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:60:36: error: initializing multiple members of union [class.union]
+   60 | struct E1 { union { int a = 1; int b = 2; }; };
+      |                                    ^
+sema2-anonymous-unions-ill-formed.cpp:61:60: error: initializing multiple members of union [class.union]
+   61 | union E2 { int x = 0; union { int k; }; union { int z; int y = 1; }; };
+      |                                                            ^
+sema2-anonymous-unions-ill-formed.cpp:62:36: error: initializing multiple members of union [class.union]
+   62 | union E3 { int x = 0; struct { int a = 1, b = 2; }; };
+      |                                    ^
+sema2-anonymous-unions-ill-formed.cpp:65:47: error: initializing multiple members of union [class.base.init]
+   65 | struct E6 { union { int a, b; }; E6() : a(1), b(2) { } };
+      |                                               ^
+sema2-anonymous-unions-ill-formed.cpp:66:91: error: initializing multiple members of union [class.base.init]
+   66 | struct E7 { union { int a; struct { int b, c; }; }; E7() : b(1), c(2) { } E7(int) : a(1), c(2) { } };
+      |                                                                                           ^
+sema2-anonymous-unions-ill-formed.cpp:67:44: error: multiple initializations given for non-static member 'a' [class.base.init]
+   67 | struct E8 { union { int a; }; E8() : a(1), a(2) { } };
+      |                                            ^
+sema2-anonymous-unions-ill-formed.cpp:68:46: error: constructor for 'E9' must explicitly initialize the reference member 'r' [class.base.init]
+   68 | struct E9 { struct { int &r; const int c; }; E9() { } };
+      |                           -                  ^
+      |                           |
+      |                           declared here
+sema2-anonymous-unions-ill-formed.cpp:68:27: note: declared here
+sema2-anonymous-unions-ill-formed.cpp:69:56: error: call to implicitly-deleted default constructor of 'F1' [class.default.ctor]
+   69 | struct F1 { union { const int c; const int d; }; }; F1 f1_;
+      |                               -                        ^
+      |                               |
+      |                               default constructor of 'F1' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
+sema2-anonymous-unions-ill-formed.cpp:69:31: note: default constructor of 'F1' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
+sema2-anonymous-unions-ill-formed.cpp:70:44: error: call to implicitly-deleted default constructor of 'F2' [class.default.ctor]
+   70 | struct F2 { struct { const int c; }; }; F2 f2_;
+      |                                -           ^
+      |                                |
+      |                                default constructor of 'F2' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
+sema2-anonymous-unions-ill-formed.cpp:70:32: note: default constructor of 'F2' is implicitly deleted because field 'c' of const-qualified type 'const int' would not be initialized
+sema2-anonymous-unions-ill-formed.cpp:71:42: error: call to implicitly-deleted default constructor of 'F3' [class.default.ctor]
+   71 | struct F3 { union { S s; int i; }; }; F3 f3_;
+      |                       -                  ^
+      |                       |
+      |                       default constructor of 'F3' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:71:23: note: default constructor of 'F3' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:72:69: error: call to implicitly-deleted copy constructor of 'F4' [class.copy.ctor]
+   72 | struct F4 { union { S s; int i; }; F4() { } ~F4() { } }; F4 f4_; F4 f4c(f4_);
+      |                       -                                             ^
+      |                       |
+      |                       copy constructor of 'F4' is implicitly deleted because variant field 's' has a non-trivial copy constructor
+sema2-anonymous-unions-ill-formed.cpp:72:23: note: copy constructor of 'F4' is implicitly deleted because variant field 's' has a non-trivial copy constructor
+sema2-anonymous-unions-ill-formed.cpp:73:52: error: call to implicitly-deleted default constructor of 'F5' [class.default.ctor]
+   73 | struct F5 { union { S s; int i; }; ~F5() { } }; F5 f5_;
+      |                       -                            ^
+      |                       |
+      |                       default constructor of 'F5' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:73:23: note: default constructor of 'F5' is implicitly deleted because variant field 's' has a non-trivial default constructor
+sema2-anonymous-unions-ill-formed.cpp:74:55: error: attempt to use a deleted function [dcl.fct.def.delete]
+   74 | struct F6 { union { S s; int i = 1; }; F6() { } }; F6 f6_;
+      |                       -                               ^
+      |                       |
+      |                       destructor of 'F6' is implicitly deleted because variant field 's' has a non-trivial destructor
+sema2-anonymous-unions-ill-formed.cpp:74:23: note: destructor of 'F6' is implicitly deleted because variant field 's' has a non-trivial destructor
+sema2-anonymous-unions-ill-formed.cpp:75:64: error: call to implicitly-deleted copy constructor of 'F7' [class.copy.ctor]
+   75 | struct F7 { union { S s; int i = 1; }; ~F7() { } }; F7 f7_; F7 f7c(f7_); void f7a(F7 &a, F7 &b) { a = b; }
+      |                       -                                        ^
+      |                       |
+      |                       copy constructor of 'F7' is implicitly deleted because variant field 's' has a non-trivial copy constructor
+sema2-anonymous-unions-ill-formed.cpp:75:23: note: copy constructor of 'F7' is implicitly deleted because variant field 's' has a non-trivial copy constructor
+3 warnings and 59 errors generated.

@@ -1,0 +1,46 @@
+; expect assumed: a number made of one address stays in that object
+; function f after canon
+; slots
+vir 1
+target x86_64-linux
+extern @ext
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = p2i @g:ptr
+  v2:ptr = i2p v1
+  v3:ptr = ptradd v2, v0
+  v4:i64 = load.1u v3 align 1
+  v6:ptr = i2p v1
+  v7:ptr = ptradd v6, v0
+  v8:i64 = load.1u v7 align 1
+  v9:i64 = xor v4, v8
+  ret v9
+}
+; function f after simplify
+; slots
+vir 1
+target x86_64-linux
+extern @ext
+extern @g
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = p2i @g:ptr
+  v2:ptr = i2p v1
+  v3:ptr = ptradd v2, v0
+  v4:i64 = load.1u v3 align 1
+  v7:ptr = ptradd @g, v0
+  v8:i64 = load.1u v7 align 1
+  v9:i64 = xor v4, v8
+  ret v9
+}

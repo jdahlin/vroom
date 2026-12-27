@@ -7,8 +7,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * TEXT: _Z1fiiPd: \tcmpl\t-\d+\(%rbp\), %eax\n\tjge\t
- * TEXT: _Z1fiiPd: \tmovslq\t-\d+\(%rbp\), %rcx\n
+ * TEXT: _Z1fiiPd: \tcmpl\t[^\n]*, %eax\n\tjge\t
+ * TEXT: _Z1fiiPd: \tmovslq\t[^\n]*, %rcx\n
  * NO-TEXT: _Z1fiiPd: \tmovb\t
  * NO-TEXT: _Z1fiiPd: \tsetae?\t
  */

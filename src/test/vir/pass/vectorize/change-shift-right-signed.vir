@@ -1,0 +1,89 @@
+; FORMAT: diff
+-; PASSES: canon,vectorize
+-; CHANGES: yes
+-; a[i] = b[i] >> 31, signed: psrad
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> none
+-func @f %s {
++sig %s0 = (int, int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+-  br b1(0:i64)
+-b1(v3:i64):
+-  v4:i32 = icmp.sge v3, v2
+-  brif v4, b4, b2
++  br b1
++b1:
++  v3:i32 = icmp.slt 0, v2
++  v4:i32 = icmp.sge v2, 8
++  v5:i32 = and v4, v3
++  brif v5, b3, b2
+b2:
+-  v5:i64 = mul v3, 4
+-  v6:ptr = ptradd v1, v5
+-  v8:ptr = ptradd v0, v5
+-  v7:i32 = load.4u v6 align 4
+-  v10:i32 = ashr v7, 31:i32
+-  store.4 v8, v10 align 4
+-  br b3
++  br b9(0)
+b3:
+-  v90:i64 = add v3, 1 nsw
+-  br b1(v90)
++  v6:i64 = and v2, -8
++  v7:i64 = shl v6, 2
++  v8:i64 = shl v6, 2
++  v9:i64 = psub v0, v1
++  v10:i64 = add v9, 15
++  v11:i32 = icmp.ult v10, 31
++  v12:i32 = icmp.ne v9, 0
++  v13:i32 = and v11, v12
++  brif v13, b4, b5
+b4:
++  br b9(0)
++b5:
++  br b6(v6, 0, 0)
++b6(v14:i64, v15:i64, v16:i64):
++  v17:ptr = ptradd v1, v16
++  v18:i32x4 = load.4 v17 align 4
++  v19:i32x4 = ashr v18, 31:i32
++  v20:ptr = ptradd v0, v16
++  store.4 v20, v19 align 4
++  v21:i64 = add v16, 16
++  v22:ptr = ptradd v1, v21
++  v23:i32x4 = load.4 v22 align 4
++  v24:i32x4 = ashr v23, 31:i32
++  v25:ptr = ptradd v0, v21
++  store.4 v25, v24 align 4
++  v26:i64 = add v16, 32
++  v27:i32 = icmp.ne v26, v7
++  brif v27, b7, b8
++b7:
++  br b6(v14, v15, v26)
++b8:
++  br b9(v6)
++b9(v28:i64):
++  br b10(v28)
++b10(v29:i64) short:
++  v30:i32 = icmp.sge v29, v2
++  brif v30, b13, b11
++b11:
++  v31:i64 = mul v29, 4
++  v32:ptr = ptradd v1, v31
++  v33:ptr = ptradd v0, v31
++  v34:i32 = load.4u v32 align 4
++  v35:i32 = ashr v34, 31
++  store.4 v33, v35 align 4
++  br b12
++b12:
++  v36:i64 = add v29, 1 nsw
++  br b10(v36)
++b13:
+  ret
+}
++; pass vectorize @f: changed, 54 instructions

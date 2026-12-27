@@ -63,12 +63,14 @@ static bool declarator_parameter_list_parse(cc::Context *c,
         voidat =
             0; /* the '('; a 'void' that is not alone (clang: after the list) */
 
-    cc::id_list_init(&ptys);
-    cc::id_list_init(&psyms);
+    uint32_t prefer = 0;
+
+    cc::id_list_init(c, &ptys);
+    cc::id_list_init(c, &psyms);
     cc::scope_open(c);
     op->kr = false;
     if (!c->in_proto)
-        c->nptag = 0;
+        c->prototype_tags.clear();
     if (cc::token_is(c, lex::LexTokenRightParen)) {
         if (cc::keyword_map != cc::keyword_map_c23)
             fl |= cc::AstTypeFlagNoPrototype;
@@ -93,14 +95,14 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                                cc::type_basic(cc::AstTypeInt), cc::tok(c)->loc);
             c->syms[s].flags |= cc::AstSymbolFlagParameter;
             c->syms[s].sc = cc::AstStorageAuto;
-            cc::id_list_append(c, &psyms, s);
+            cc::id_list_append(&psyms, s);
             cc::next(c);
             if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
     } else {
         if (!c->in_proto)
-            c->nptag = 0;
+            c->prototype_tags.clear();
         c->in_proto++;
         for (;;) {
             cc::DeclarationSpecifiers ds;
@@ -128,7 +130,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                                      "expected parameter declarator");
                 }
             }
-            if (leading && !ptys.n) {
+            if (leading && ptys.empty()) {
                 cc::attribute_merge(&ds.at, leading);
                 if (leading->mode) {
                     int kind = cc::attribute_mode_kind(
@@ -146,6 +148,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     cc::tok(c)
                         ->loc; /* an unnamed parameter: where its name would be (clang) */
             cc::attribute_list_parse(c, &d.at);
+            prefer += d.at.enable_if + ds.at.enable_if;
             t = cc::declarator_apply(c, ds.ty, first, nops);
             c->ndops = first;
             {
@@ -213,7 +216,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             } else if (pk == cc::AstTypeFunction) {
                 t = cc::type_pointer(c, t);
             } else if (pk == cc::AstTypeVoid) [[unlikely]] {
-                if (!d.name && !ptys.n &&
+                if (!d.name && ptys.empty() &&
                     !cc::token_is(c, lex::LexTokenComma) &&
                     !AST_QUALIFIED_TYPE_QUALIFIERS(t))
                     break; /* "(void void)" after its error, "(void;": still no parameters */
@@ -226,7 +229,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     voidat = cc::tok(c)->loc;
                 ds.invalid = true;
             }
-            cc::id_list_append(c, &ptys, t);
+            cc::id_list_append(&ptys, t);
             if (d.name) {
                 uint32_t o = cc::symbol_lookup(c, d.name);
 
@@ -266,7 +269,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 c->syms[s].sc = cc::AstStorageAuto;
             }
             cc::symbol_bind(c, s);
-            cc::id_list_append(c, &psyms, s);
+            cc::id_list_append(&psyms, s);
             if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
@@ -277,17 +280,34 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c, voidat,
             "'void' must be the first and only parameter if specified");
     cc::scope_close_prototype(c);
+    c->param_prefer = prefer;
     bool ok = cc::token_is(c, lex::LexTokenRightParen);
 
     cc::token_expect_match(c, lex::LexTokenRightParen, open);
     op->kind = 2;
     op->fl = static_cast<uint16_t>(fl);
     op->a = cc::id_list_freeze(c, &ptys);
-    op->b = ptys.n;
-    op->np = psyms.n;
+    op->b = ptys.size();
+    op->np = psyms.size();
     /* the parameter syms follow the types */
     cc::id_list_freeze(c, &psyms);
     return ok;
+}
+/* the digits of n in groups of three, as clang writes a count: 1'099'511'627'776 */
+static const char *grouped_digits(U128 n, std::array<char, 64> *text)
+{
+    size_t at = text->size() - 1;
+    int digits = 0;
+
+    (*text)[at] = 0;
+    do {
+        if (digits && digits % 3 == 0)
+            (*text)[--at] = '\'';
+        (*text)[--at] = static_cast<char>('0' + n % 10);
+        digits++;
+        n /= 10;
+    } while (n);
+    return text->data() + at;
 }
 
 static void declarator_array_suffix_parse(cc::Context *c,
@@ -341,7 +361,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
 
         cc::token_expect(c, lex::LexTokenRightSquare, "']'");
         if (!cc::type_is_integer(c, AST_NODE(n)->ty)) {
-            pp::DiagSpan r = cc::node_range(c, n);
+            diag::Span r = cc::node_range(c, n);
 
             cc::report(c, "error", AST_NODE(n)->loc, &r, 1, nullptr, 0,
                        "size of array has non-integer type '%s'",
@@ -359,8 +379,16 @@ static void declarator_array_suffix_parse(cc::Context *c,
         } else {
             v = bound.i;
         }
-        if (v < 0) {
-            pp::DiagSpan r = cc::node_range(c, n);
+        bool negative = v < 0 && cc::type_is_signed(c, AST_NODE(n)->ty);
+        if (!negative && static_cast<U128>(v) >> 64) {
+            std::array<char, 64> text{};
+
+            cc::report_error(c, op->np, "array is too large (%s elements)",
+                             cc::grouped_digits(static_cast<U128>(v), &text));
+            v = 1;
+        }
+        if (negative) {
+            diag::Span r = cc::node_range(c, n);
 
             if (name)
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
@@ -612,6 +640,15 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     }
 }
 
+/* clang's limit (ASTContext::getSizeType's 64 bits less the 3 a size in bits takes) */
+static bool array_is_too_large(cc::Context *c, cc::AstQualifiedType element,
+                               uint64_t count)
+{
+    U128 bytes = static_cast<U128>(count) * cc::type_size(c, element);
+
+    return bytes >> 61 != 0;
+}
+
 CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                                  cc::AstQualifiedType t,
                                                  uint32_t first, uint32_t nops)
@@ -664,11 +701,21 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                         static_cast<I128>(static_cast<uint64_t>(o->a) |
                                           static_cast<uint64_t>(o->b) << 32),
                         c->t_size, o->np));
-            else
-                t = cc::type_array(c, t,
-                                   static_cast<uint64_t>(o->a) |
-                                       static_cast<uint64_t>(o->b) << 32,
-                                   o->fl);
+            else {
+                uint64_t count = static_cast<uint64_t>(o->a) |
+                                 static_cast<uint64_t>(o->b) << 32;
+
+                if (!(o->fl & cc::AstTypeFlagIncomplete) &&
+                    cc::array_is_too_large(c, t, count)) {
+                    std::array<char, 64> text{};
+
+                    cc::report_error(c, o->np,
+                                     "array is too large (%s elements)",
+                                     cc::grouped_digits(count, &text));
+                    count = 1;
+                }
+                t = cc::type_array(c, t, count, o->fl);
+            }
             break;
         case 2:
             if (cc::type_is_array(c, t) || cc::type_is_function(c, t))

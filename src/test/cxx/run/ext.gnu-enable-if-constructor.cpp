@@ -1,3 +1,5 @@
+/* cxx-run-requires: os!=windows */
+/* (Microsoft's names have no condition: overloads that differ in one alone are refused) */
 // [ext:gnu_attributes] enable_if: a constructor with it is another than the
 // one without of the same type ([class.mem]/5, abseil's SpinLock), preferred
 // where its condition holds and removed where it "cannot be constant

@@ -28,7 +28,7 @@ VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e, const char *why)
 static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
                                              uint32_t function, uint32_t callee)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     const cc::Node *x = N(call);
     SymbolInfo own_info = SymbolInfo::of(c, function, false);
     const Attrs *own = codegen_symbol_attributes(c, function);
@@ -75,7 +75,7 @@ static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
 VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
                                   uint32_t function)
 {
-    cc::Context *c = e->compile_context;
+    cc::Unit *c = e->compile_context;
     uint32_t callee = N(call)->a;
 
     e->current_location = N(call)->loc; /* (the errors' place) */

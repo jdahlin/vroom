@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=gnu++98 */
+//% flags -std=gnu++98
 /* [ext:gnu_complex] an imaginary constant keeps both its parts */
 int main()
 {

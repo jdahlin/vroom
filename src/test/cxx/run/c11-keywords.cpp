@@ -1,7 +1,6 @@
 /* [ext:clang_c11_keywords] _Static_assert, _Alignas and _Alignof in C++:
    other spellings of static_assert, alignas and alignof (clang:
-   -Wc11-extensions), as vcc's own vir.h, ccint.h, intern.cpp and
-   header-cache-internal.h use them */
+   -Wc11-extensions) */
 typedef unsigned long uint64_t;
 typedef struct chunk {
     _Alignas(16) uint64_t h;

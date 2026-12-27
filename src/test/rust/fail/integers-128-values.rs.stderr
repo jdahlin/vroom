@@ -1,0 +1,6 @@
+integers-128-values.rs:3:11: error: non-exhaustive patterns: some values are not covered [E0004]
+    3 |     match x {
+      |           ^
+integers-128-values.rs:10:11: error: non-exhaustive patterns: some values are not covered [E0004]
+   10 |     match x {
+      |           ^

@@ -1,6 +1,6 @@
 // Function bodies the rules of S1c find ill-formed (statements, block
 // scope, jumps, switch, return, calls), one per line, and their near
-// misses that are well-formed: vtest suite cxx-sema compares each verdict
+// misses that are well-formed: vtest cxx-sema compares each verdict
 // with clang's.
 void v1() { return 1; }
 int i1() { return; }

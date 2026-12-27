@@ -1,0 +1,64 @@
+_Z2tkILi5EE weak comdat
+_Z2vtILi9EE weak comdat
+_Z4takeRK1CILi8EE global
+_Z6insideI1SILi10EEEiv weak comdat
+_Z8expectedi global
+_Z9constantsv global
+_ZGV2vtILi9EE weak
+_ZGVN1SILi10EE1mE weak
+_ZGVN1SILi11EE1mE weak
+_ZGVN1SILi12EE1mE weak
+_ZGVN1SILi14EE1mE weak
+_ZGVN1SILi1EE1mE weak
+_ZGVN1SILi2EE1mE weak
+_ZGVN1SILi5EE1mE weak
+_ZGVN1SILi6EE1mE weak
+_ZGVN1SILi7EE1mE weak
+_ZGVN1SILi8EE1mE weak
+_ZGVN1UIiE1mE weak
+_ZGVN1UIiE3arrE weak
+_ZN1CILi10EEC2Ev weak comdat
+_ZN1CILi11EEC2Ev weak comdat
+_ZN1CILi12EEC2Ev weak comdat
+_ZN1CILi14EEC2Ev weak comdat
+_ZN1CILi1EEC2Ev weak comdat
+_ZN1CILi2EEC2Ev weak comdat
+_ZN1CILi3EEC2Ev weak comdat
+_ZN1CILi4EEC2Ev weak comdat
+_ZN1CILi5EEC2Ev weak comdat
+_ZN1CILi6EEC2Ev weak comdat
+_ZN1CILi7EEC2Ev weak comdat
+_ZN1CILi8EEC2Ev weak comdat
+_ZN1CILi9EEC2Ev weak comdat
+_ZN1KILi1EE1kE weak comdat
+_ZN1KILi2EE1kE weak comdat
+_ZN1KILi3EE2ciE weak comdat
+_ZN1KILi4EE1iE weak comdat
+_ZN1SILi10EE1mE weak comdat
+_ZN1SILi11EE1mE weak comdat
+_ZN1SILi12EE1mE weak comdat
+_ZN1SILi14EE1mE weak comdat
+_ZN1SILi1EE1mE weak comdat
+_ZN1SILi2EE1mE weak comdat
+_ZN1SILi5EE1mE weak comdat
+_ZN1SILi6EE1mE weak comdat
+_ZN1SILi7EE1mE weak comdat
+_ZN1SILi8EE1mE weak comdat
+_ZN1UIiE1mE weak comdat
+_ZN1UIiE3arrE weak comdat
+_ZNK1CILi2EE3getEv weak comdat
+__cxx_global_var_init local comdat
+__cxx_global_var_init.1 local comdat
+__cxx_global_var_init.10 local comdat
+__cxx_global_var_init.11 local comdat
+__cxx_global_var_init.12 local comdat
+__cxx_global_var_init.2 local comdat
+__cxx_global_var_init.3 local comdat
+__cxx_global_var_init.4 local comdat
+__cxx_global_var_init.5 local comdat
+__cxx_global_var_init.6 local comdat
+__cxx_global_var_init.7 local comdat
+__cxx_global_var_init.8 local comdat
+__cxx_global_var_init.9 local comdat
+made global
+main global

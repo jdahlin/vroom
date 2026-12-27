@@ -21,24 +21,24 @@ CC_PRIVATE uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty,
 }
 
 /* the character range of n for a diagnostic (implicit conversions: their operand's) */
-CC_PRIVATE pp::DiagSpan node_range_bare(cc::Context *c, uint32_t n)
+CC_PRIVATE diag::Span node_range_bare(cc::Context *c, uint32_t n)
 {
     while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
            AST_NODE(n)->a)
         n = AST_NODE(n)->a;
     if (!n)
-        return VCC_LITERAL(pp::DiagSpan, 0, 0);
+        return VCC_LITERAL(diag::Span, 0, 0);
     if (!c->span[n].e)
-        return VCC_LITERAL(pp::DiagSpan, AST_NODE(n)->loc,
+        return VCC_LITERAL(diag::Span, AST_NODE(n)->loc,
                            pp::token_end_find(c->p, AST_NODE(n)->loc));
-    return VCC_LITERAL(pp::DiagSpan, c->span[n].b,
+    return VCC_LITERAL(diag::Span, c->span[n].b,
                        pp::token_end_find(c->p, c->span[n].e));
 }
 
 /* ... with its outermost parentheses (clang's ParenExpr) */
-CC_PRIVATE pp::DiagSpan node_range(cc::Context *c, uint32_t n)
+CC_PRIVATE diag::Span node_range(cc::Context *c, uint32_t n)
 {
-    pp::DiagSpan r;
+    diag::Span r;
 
     while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
            AST_NODE(n)->a)
@@ -64,33 +64,26 @@ CC_PRIVATE uint32_t node_new_operands(cc::Context *c, int op,
     return i;
 }
 
-CC_PRIVATE void id_list_init(cc::IdList *v)
+CC_PRIVATE void id_list_init(cc::Context *c, cc::IdList *v)
 {
-    v->v = v->inl, v->n = 0, v->cap = 16;
+    *v = cc::IdList(common::InlineAllocator<64, cc::HeapTableAllocator>(
+        cc::HeapTableAllocator{c}));
 }
 
-CC_PRIVATE void id_list_append(cc::Context *c, cc::IdList *v, uint32_t x)
+CC_PRIVATE void id_list_append(cc::IdList *v, uint32_t x)
 {
-    if (v->n == v->cap) [[unlikely]] {
-        auto *nv = static_cast<uint32_t *>(
-            cc::heap_allocate(c, v->cap * 2 * sizeof(uint32_t)));
-
-        memcpy(nv, v->v, v->n * sizeof(uint32_t));
-        v->v = nv;
-        v->cap *= 2;
-    }
-    v->v[v->n++] = x;
+    v->push_back(x);
 }
 
 CC_PRIVATE uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v)
 {
     uint32_t at = c->nlist, *d = &c->lists[at];
 
-    /* 16-byte blocks, inline: v->v has room for n rounded up to 16 (inl[16], doubling),
+    /* 16-byte blocks, inline: a list has room for n rounded up to 8 (vector_capacity),
 	   and c->lists past nlist is free (reserved) */
-    for (uint32_t i = 0; i < v->n; i += 4)
-        memcpy(d + i, v->v + i, 16);
-    c->nlist += v->n;
+    for (uint32_t i = 0; i < v->size(); i += 4)
+        memcpy(d + i, v->data() + i, 16);
+    c->nlist += v->size();
     return at;
 }
 

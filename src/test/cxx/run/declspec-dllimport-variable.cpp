@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fms-extensions */
+//% flags -fms-extensions
 /* cxx-run-units: declspec-dllimport-variable-2.cpp */
 /* [ext:microsoft_declspec] on clang's target __declspec(dllimport) is
    ignored (a warning), except that a variable declared with it and no

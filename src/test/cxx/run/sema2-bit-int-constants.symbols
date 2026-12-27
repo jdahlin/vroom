@@ -1,0 +1,7 @@
+_Z6countsx weak comdat
+_Z9overflowsIDB10_Eyxx weak comdat
+_Z9overflowsIDB65_Eyxx weak comdat
+_Z9overflowsIDU100_Eyxx weak comdat
+_Z9overflowsIDU10_Eyxx weak comdat
+main global
+seed global

@@ -1,0 +1,10 @@
+cxx-omitted-element-constructor-template.cpp:13:5: error: calling a private constructor of class 'Pr' [class.access]
+   13 | MPr private_one{};
+      |     ^
+cxx-omitted-element-constructor-template.cpp:4:37: note: implicitly declared private here
+    4 | class Pr { template <class U = int> Pr() {} };
+      |                                     ^
+cxx-omitted-element-constructor-template.cpp:14:5: error: no matching constructor for initialization of 'Ar' [over.match.viable]
+   14 | MAr needs_one{};
+      |     ^
+2 errors generated.

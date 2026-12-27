@@ -1,0 +1,6 @@
+unsafe.rs:5:13: error: dereference of raw pointer is unsafe and requires unsafe block [E0133]
+    5 |     let x = *p;
+      |             ^
+unsafe.rs:6:5: error: use of mutable or extern static is unsafe and requires unsafe block [E0133]
+    6 |     COUNT = 1;
+      |     ^

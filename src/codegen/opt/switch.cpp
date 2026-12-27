@@ -57,8 +57,8 @@ VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
     return true;
 }
 
-VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
-                                 uint32_t nlabels, unsigned bits, bool sg,
+VPRIV bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
+                                 unsigned bits, bool sg,
                                  EmSwitchBitsetRecipe *out)
 {
     const cc::Node *b = &c->nodes[body];

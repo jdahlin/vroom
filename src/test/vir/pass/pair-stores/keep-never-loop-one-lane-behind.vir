@@ -1,0 +1,39 @@
+; FORMAT: diff
+-; PASSES: canon,pair-stores
+-; CHANGES: no
+-; EQUIV: @f 3
+-; the low lane every round, the high one once after them
+vir 1
+target x86_64-linux
+-sig %p = (int, int) -> none
+-func @f %p {
++sig %s0 = (int, int) -> none
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f32x4 = load.4 v0
+  v3:f64x2 = bitcast v2
+  v4:f64 = vextract v3, 0
+  v5:f64 = vextract v3, 1
+  v6:ptr = ptradd v1, 8
+-  br b1(0:i32)
+-b1(v90:i32):
++  br b1(0)
++b1(v7:i32):
+  store.8 v1, v4
+-  v91:i32 = add v90, 1
+-  v92:i32 = icmp.slt v91, 3
+-  brif v92, b3, b2
++  v8:i32 = add v7, 1
++  v9:i32 = icmp.slt v8, 3
++  brif v9, b2, b3
++b2:
++  br b1(v8)
+b3:
+-  br b1(v91)
+-b2:
+  store.8 v6, v5
+  ret
+}

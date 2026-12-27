@@ -1,0 +1,40 @@
+; FORMAT: diff
+-; PASSES: canon,math-calls
+-; CHANGES: yes
+-; EQUIV: @f 1
+-; the block of a loop: its back edge leaves from the new last block
+vir 1
+target x86_64-linux
+extern @sqrtf
+-sig %s = (f32) -> f32
+-func @f %s {
++sig %s0 = (f32) -> f32
++
++func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  br b1(v0)
+b1(v1:f32):
+-  v2:f32 = call @sqrtf %s (v1)
+-  v3:i32 = fcmp.ogt v2, 0x1.8p+0:f32
+-  brif v3, b2, b3
++  v2:i32 = fcmp.oge v1, 0x0p+0
++  brif v2, b2, b3 likely
+b2:
+-  br b1(v2)
+-b3:
+-  ret v2
++  v3:f32 = fsqrt v1
++  br b4(v3)
++b3 cold:
++  v4:f32 = call @sqrtf %s0 (v1)
++  br b4(v4)
++b4(v5:f32):
++  v6:i32 = fcmp.ogt v5, 0x1.8p+0
++  brif v6, b5, b6
++b5:
++  br b1(v5)
++b6:
++  ret v5
+}
++; pass math-calls @f: changed, 1 instructions

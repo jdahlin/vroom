@@ -1,0 +1,29 @@
+_GLOBAL__sub_I_sema2_generated_function_features.cpp local
+_Z4callP5Other global
+_Z4lasti global
+_Z5againj global
+_Z5plaini global
+_Z6beforei global
+_Z7betweeni global
+_ZN4Both1gEDv4_x global
+_ZN5First1fEv weak comdat
+_ZN5Other1gEDv4_x global
+_ZN6MemberC2Ev weak comdat
+_ZTH4each global
+_ZTV4Both global
+_ZTV5Other global
+_ZTW4each weak comdat hidden
+_ZThn16_N4Both1gEDv4_x global
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__tls_guard local
+__tls_init local
+both global
+count global
+counted global
+each global
+input global
+main global
+member global

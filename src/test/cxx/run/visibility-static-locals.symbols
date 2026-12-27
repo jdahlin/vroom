@@ -1,0 +1,46 @@
+_Z1gv weak comdat
+_Z2hfv weak comdat hidden
+_Z3finv weak comdat
+_Z3fntIiERT_v weak comdat
+_Z3lamv weak comdat
+_Z3locv weak comdat
+_Z4attrv weak comdat
+_Z4fhidv weak comdat hidden
+_Z4hidtIiERT_v weak comdat hidden
+_Z5plainv global
+_Z6normalv weak comdat
+_ZGVZ1gvE2gg weak comdat
+_ZN2ns1qEv weak comdat hidden
+_ZN3Hid1mEv weak comdat
+_ZN3Hid1pEv weak comdat hidden
+_ZN4TRegI3HidE8instanceEv weak comdat hidden
+_ZN4TRegIiE8instanceEv weak comdat
+_ZN5Outer6beforeEv weak comdat
+_ZN7GuardedC2Ev weak comdat hidden
+_ZN7GuardedD2Ev weak comdat hidden
+_ZN8Registry2nmEv weak comdat
+_ZN8Registry8instanceEv weak comdat
+_ZZ1gvE2gg weak comdat
+_ZZ2hfvE2hd weak comdat hidden
+_ZZ3finvE2fi weak comdat
+_ZZ3fntIiERT_vE2ft weak comdat
+_ZZ3lamvENKUlvE_clEv weak comdat
+_ZZ3locvEN1L1gEv weak comdat
+_ZZ4attrvE2ah weak comdat
+_ZZ4cin_E2ci weak comdat
+_ZZ4fhidvE2fh weak comdat hidden
+_ZZ4hidtIiERT_vE2hh weak comdat hidden
+_ZZ5plainvE2pl local
+_ZZ6normalvE2na weak comdat
+_ZZN2ns1qEvE2nq weak comdat hidden
+_ZZN3Hid1mEvE2hm weak comdat
+_ZZN3Hid1pEvE2hp weak comdat hidden
+_ZZN4TRegI3HidE8instanceEvE2tr weak comdat hidden
+_ZZN4TRegIiE8instanceEvE2tr weak comdat
+_ZZN5Outer6beforeEvE3out weak comdat
+_ZZN8Registry2nmEvE3loc weak comdat
+_ZZN8Registry8instanceEvE1r weak comdat
+_ZZZ3lamvENKUlvE_clEvE2la weak comdat
+_ZZZ3locvEN1L1gEvE2ll weak comdat
+cin_ weak comdat
+main global

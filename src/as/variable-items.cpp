@@ -34,23 +34,7 @@ VPRIV void fragment_offsets_cache(obj::ElfObj *o)
 /* close the current frag with a variable-size item; what follows goes to a new frag */
 VPRIV as::VariableItem *variable_item_add(as::Context *a, int kind)
 {
-    if (a->variable_item_count == a->variable_item_capacity) {
-        uint32_t nc;
-        if (a->variable_item_capacity) {
-            nc = a->variable_item_capacity * 2;
-        } else {
-            nc = 64;
-        }
-        void *t =
-            as::region_alloc(&a->definitions, sizeof *a->variable_items * nc);
-        if (a->variable_item_count)
-            memcpy(t, a->variable_items,
-                   sizeof *a->variable_items * a->variable_item_count);
-        a->variable_items = static_cast<as::VariableItem *>(t);
-        a->variable_item_capacity = nc;
-    }
-    as::VariableItem *v = &a->variable_items[a->variable_item_count++];
-    memset(v, 0, sizeof *v);
+    as::VariableItem *v = &a->variable_items.emplace_back();
     v->kind = static_cast<uint8_t>(kind);
     v->fragment = a->fragment_current;
     a->fragment_current = obj::elf_split(a->object, a->fragment_current);
@@ -199,13 +183,10 @@ static int value_fits_int8(int64_t v)
 
 static int leb128_length(int64_t v, int sgn)
 {
-    std::array<uint8_t, 16> t;
-    as::ByteSpan b = {.p = t.data(), .n = 0};
     if (sgn)
-        as::leb128_signed_append(&b, v);
-    else
-        as::leb128_unsigned_append(&b, static_cast<uint64_t>(v));
-    return static_cast<int>(b.n);
+        return static_cast<int>(common::leb128_signed_length(v));
+    return static_cast<int>(
+        common::leb128_unsigned_length(static_cast<uint64_t>(v)));
 }
 
 /* v under the current layout: label differences in one section, deferred expressions */
@@ -265,17 +246,17 @@ static int variable_item_evaluate(as::Context *a, as::VariableItem *v,
 VPRIV void variable_items_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    for (uint32_t i = 0; i < a->variable_item_count; i++)
+    for (uint32_t i = 0; i < a->variable_items.size(); i++)
         obj::elf_frag(o, a->variable_items[i].fragment)->aux = i + 1;
     uint32_t count =
         o->nsec + static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) -
         1 - o->nfrag;
     a->variable_rank = static_cast<uint32_t *>(
-        as::region_alloc(&a->definitions, sizeof(uint32_t) * count));
+        common::region_push(&a->definitions, sizeof(uint32_t) * count, 8));
     a->variable_size_tree = static_cast<uint64_t *>(
-        as::region_alloc(&a->definitions, sizeof(uint64_t) * count));
+        common::region_push(&a->definitions, sizeof(uint64_t) * count, 8));
     a->variable_offsets_previous = static_cast<uint64_t *>(
-        as::region_alloc(&a->definitions, sizeof(uint64_t) * count));
+        common::region_push(&a->definitions, sizeof(uint64_t) * count, 8));
     memset(a->variable_size_tree, 0, sizeof(uint64_t) * count);
     a->variable_rank_count = count - 1;
     uint32_t rank = 0;
@@ -289,13 +270,13 @@ VPRIV void variable_items_finish(as::Context *a)
                                ? a->variable_items[p->aux - 1].size
                                : 0));
         }
-    auto *prev = static_cast<uint64_t *>(as::region_alloc(
-        &a->definitions, sizeof(uint64_t) * (a->variable_item_count + 1)));
+    auto *prev = static_cast<uint64_t *>(common::region_push(
+        &a->definitions, sizeof(uint64_t) * (a->variable_items.size() + 1), 8));
     /* pass -1 lays out the items with every jump short (MC's first layout); then each pass
 	   relaxes the jumps against the previous pass's layout and lays the rest out again */
     for (int it = -1;; it++) {
         int changed = 0;
-        for (uint32_t i = 0; i < a->variable_item_count; i++)
+        for (uint32_t i = 0; i < a->variable_items.size(); i++)
             prev[i] = a->variable_items[i].size;
         /* Jumps see the whole previous pass, while alignments/LEBs see the
 		 * live layout, including size changes earlier in this pass. */
@@ -308,7 +289,7 @@ VPRIV void variable_items_finish(as::Context *a)
                 off += p->size + (p->cont && p->aux ? prev[p->aux - 1] : 0);
             }
         }
-        for (uint32_t i = 0; i < a->variable_item_count; i++) {
+        for (uint32_t i = 0; i < a->variable_items.size(); i++) {
             as::VariableItem *v = &a->variable_items[i];
             uint64_t end = as::fragment_base(a, v->fragment) +
                            obj::elf_frag(o, v->fragment)->size,
@@ -436,7 +417,7 @@ VPRIV void variable_items_finish(as::Context *a)
             return;
         }
     }
-    for (uint32_t i = 0; i < a->variable_item_count; i++) {
+    for (uint32_t i = 0; i < a->variable_items.size(); i++) {
         as::VariableItem *v = &a->variable_items[i];
         uint64_t pad = v->size;
         obj::elf_frag(o, v->fragment)->aux = 0;

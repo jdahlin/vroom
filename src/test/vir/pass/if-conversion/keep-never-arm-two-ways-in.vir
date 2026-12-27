@@ -1,0 +1,25 @@
+; FORMAT: diff
+-; PASSES: canon,if-conversion
+-; CHANGES: no
+-; the inner block is reached from elsewhere too: it is no arm of the branch
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
+-func @f %s {
++sig %s0 = (int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = icmp.slt v0, -100
+  brif v2, b1, b2
+b1:
+  v3:i32 = icmp.eq v0, -200
+  brif v3, b3, b2
+b2:
+  store.4 v1, 1:i32
+  br b3
+b3:
+  ret v0
+}

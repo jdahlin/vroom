@@ -1,0 +1,26 @@
+--- a/Source/WebKit/CMakeLists.txt
++++ b/Source/WebKit/CMakeLists.txt
+@@ -1431,6 +1431,11 @@
+     list(REMOVE_ITEM WebKit_SOURCES ${WebKit_SWIFT_INTEROP_SOURCES})
+ endif ()
+ 
++# The subtargets' prefix headers include generated headers, which only WebKit itself has among its sources.
++set(WebKit_GENERATED_HEADERS ${WebKit_SOURCES})
++list(FILTER WebKit_GENERATED_HEADERS INCLUDE REGEX "^${WebKit_DERIVED_SOURCES_DIR}/.*\\.h$")
++add_custom_target(WebKitGeneratedHeaders DEPENDS ${WebKit_GENERATED_HEADERS})
++
+ WEBKIT_DEFINE_SUBTARGET_WITH_PREFIX(WebKit WebKitUIProcess
+     PREFIX WebKitUIProcessPrefix.h
+     PREFIX_LANGUAGES CXX OBJCXX
+@@ -1451,6 +1456,11 @@
+     PREFIX WebKitSharedPrefix.h
+     PREFIX_LANGUAGES CXX OBJCXX
+     DIRS DerivedSources)
++foreach (_subtarget WebKitUIProcess WebKitWebProcess WebKitGPUProcess WebKitNetworkProcess WebKitShared)
++    if (TARGET ${_subtarget})
++        add_dependencies(${_subtarget} WebKitGeneratedHeaders)
++    endif ()
++endforeach ()
+ 
+ WEBKIT_FRAMEWORK(WebKit)
+ if (USE_APPLE_INTERNAL_SDK)

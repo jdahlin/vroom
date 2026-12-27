@@ -1,8 +1,7 @@
 // a returned local whose scope also holds a destructor that throws: the
 // exception still destroys the returned object ([except.ctor]/2)
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-vflags: -fvir-cxx=only */
-/* cxx-run-symbols-differ: the direct builder names its LSDA and personality reference differently */
+//% flags -fexceptions
+//% flags -fvir-cxx=only
 static int result_destroyed;
 struct R {
     int n = 0;

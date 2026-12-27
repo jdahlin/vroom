@@ -1,3 +1,3 @@
-/* diag-formats: JSON and SARIF snapshots (.json, .sarif) */
+//% tags formats
 #include "inc_err.h"
 int x;

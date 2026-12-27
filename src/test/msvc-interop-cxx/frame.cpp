@@ -1,4 +1,4 @@
-/* a vcc frame with destructors between cl.exe's throw and cl.exe's catch (doc/PLAN-msvc.md EW2) */
+/* a vcc frame with destructors between cl.exe's throw and cl.exe's catch (doc/PLAN-msvc.md) */
 extern int log_count;
 extern int log_order[8];
 void note(int);

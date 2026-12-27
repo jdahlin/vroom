@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 /* [except.spec]/2: before C++17 noexcept is no part of the type: a noexcept delegating constructor still cannot
    throw, so its body's calls need no landing pad (libstdc++'s _Bvector_impl_data) */
 struct D {

@@ -1,0 +1,71 @@
+; FORMAT: diff
+-; PASSES: canon,unroll-counted
+-; CHANGES: yes
+-; EQUIV: @f 3 4 25
+-; each round keeps its debug values, read as the round reads them
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
+-func @f %s {
++sig %s0 = (int, int, int) -> int
++
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+-  br b1(0, 1)
+-b1(v10:i64, v11:i64):
+-  dbg 1 = v10
+-  v92:i32 = icmp.sge v10, v2
+-  brif v92, b3, b2
++  v3:i64 = add v2, -3
++  v4:i32 = icmp.slt v3, v2
++  brif v4, b2, b1
++b1:
++  br b6(0, 1)
+b2:
+-  v20:i64 = mul v11, 3
++  br b3(0, 1)
++b3(v5:i64, v6:i64):
++  v7:i32 = icmp.slt v5, v3
++  brif v7, b4, b5
++b4:
++  dbg 1 = v5
++  v8:i64 = mul v6, 3
++  dbg 2 = v8
++  v9:i64 = xor v8, v1
++  dbg 1 = none
++  v10:i64 = mul v9, 3
++  dbg 2 = v10
++  v11:i64 = xor v10, v1
++  dbg 1 = none
++  v12:i64 = mul v11, 3
++  dbg 2 = v12
++  v13:i64 = xor v12, v1
++  dbg 1 = none
++  v14:i64 = mul v13, 3
++  dbg 2 = v14
++  v15:i64 = xor v14, v1
++  v16:i64 = add v5, 4
++  br b3(v16, v15)
++b5:
++  br b6(v5, v6)
++b6(v17:i64, v18:i64) short:
++  dbg 1 = v17
++  v19:i32 = icmp.sge v17, v2
++  brif v19, b8, b7
++b7:
++  v20:i64 = mul v18, 3
+  dbg 2 = v20
+  v21:i64 = xor v20, v1
+-  v91:i64 = add v10, 1
+-  br b1(v91, v21)
+-b3:
+-  ret v11
++  v22:i64 = add v17, 1
++  br b6(v22, v21)
++b8:
++  ret v18
+}
++; pass unroll-counted @f: changed, 35 instructions

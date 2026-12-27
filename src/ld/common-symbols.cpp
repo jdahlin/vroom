@@ -10,7 +10,9 @@ namespace ld
 /* lld replaceCommonSymbols: each common symbol one NOBITS "COMMON" section
  * (after every file's sections), of the largest size and alignment among its
  * commons, in the first file with that size; placed in the order of the files
- * that have commons, each file's globals in order, at the first mention */
+ * that have commons, each file's globals in order, at the first mention.
+ * A shared object's definition of the name counts for the size: the loader
+ * gives the object the executable's */
 VPRIV void common_symbols_replace(ld::Context *ctx)
 {
     bool any = false;
@@ -26,7 +28,7 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
             ctx->symbols.globals[g].size = 0, ctx->symbols.globals[g].value = 1,
             ctx->symbols.globals[g].object = LD_NONE;
     for (uint32_t i = 0; i < ctx->inputs.real_object_count; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+        ld::Object *o = ctx->inputs.objects[i];
 
         for (uint32_t k = o->file_bytes ? o->first_global_index : 0;
              o->file_bytes && k < o->symbol_count; k++) {
@@ -44,8 +46,19 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
                 s->object = i, s->symbol_index = k, s->size = y->st_size;
         }
     }
+    for (const ld::Dso *so : ctx->dso.dsos)
+        for (uint32_t k = 1; k < so->ndsym; k++) {
+            if (!ld::dso_sym_def(so, k))
+                continue;
+            uint32_t g =
+                ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
+            if (g != LD_NONE && ctx->symbols.globals[g].common &&
+                ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
+                ctx->symbols.globals[g].size =
+                    std::max(so->dsym[k].st_size, ctx->symbols.globals[g].size);
+        }
     for (uint32_t i = 0; i < ctx->inputs.real_object_count; i++) {
-        ld::Object *o = ctx->inputs.objects.v[i];
+        ld::Object *o = ctx->inputs.objects[i];
         bool has = false;
 
         for (uint32_t k = o->file_bytes ? o->first_global_index : 0;
@@ -71,8 +84,8 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
                 ctx, "COMMON", ld::LdSectionKindNormal, ld::ShtNobits,
                 ld::ShfAlloc | ld::ShfWrite, align);
 
-            ctx->inputs.sections.v[is].size = s->size;
-            ctx->inputs.sections.v[is].object = s->object;
+            ctx->inputs.sections[is].size = s->size;
+            ctx->inputs.sections[is].object = s->object;
             s->input_section = is;
             s->value = 0;
         }

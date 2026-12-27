@@ -1,0 +1,4 @@
+_Z9addressedIiEiv weak comdat
+_ZN5first1fITnDaLb1EiEEiT0_ weak comdat
+_ZN6second1fITnDaLb1EiEEiT0_ weak comdat
+main global

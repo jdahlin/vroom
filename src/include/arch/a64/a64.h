@@ -191,10 +191,14 @@ struct A64Fix {
     obj::ElfVal v;
 }; /* type 0 = no fixup */
 
+namespace as
+{
+/* SVE predicate pattern (pow2, vl1 ... all) -> its number, else -1 */
+int sve_pattern(const char *s, size_t n);
+} // namespace as
+
 /* Assemble one instruction.  Returns 0 and sets *out (and *fix) or returns
  * -1 with *err pointing at a static message. */
-/* SVE predicate pattern (pow2, vl1 ... all) -> its number, else -1 */
-int a64_svepat(const char *s, size_t n);
 int a64_asm(const char *mn, size_t mnlen, const A64Op *op, int nop,
             uint32_t *out, A64Fix *fix, const char **err);
 

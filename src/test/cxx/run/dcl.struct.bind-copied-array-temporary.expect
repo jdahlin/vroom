@@ -1,0 +1,5 @@
+vtest-expect exit=0
+34 56 56 134 34
+copy 1 copy 2 ~Whole ~2 ~1 in 1 2 ~2 ~1 
+0 1 2
+0 3 4

@@ -1,0 +1,9 @@
+_ZNK4HeldeqERKS_ weak comdat
+_ZNK6UnusedeqERKS_ global
+_ZNK7GenericIsEeqERKS0_ weak comdat
+_ZeqIcEbRK3RefIT_ES4_ weak comdat
+_ZeqIiEbRK3RefIT_ES4_ weak comdat
+_ZeqIlEbRK5InnerIT_ES4_ weak comdat
+_ZeqIsEbRK3RefIT_ES4_ weak comdat
+_ZeqRK10BefriendedS1_ global
+main global

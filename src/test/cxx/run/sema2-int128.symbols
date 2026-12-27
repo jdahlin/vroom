@@ -1,0 +1,30 @@
+D global
+G global
+H global
+NEG global
+_GLOBAL__sub_I_sema2_int128.cpp local
+_Z1fl global
+_Z1fn global
+_Z1fo global
+_Z2swn global
+_Z2vaiz global
+_Z3dynv global
+_Z3thri global
+_Z4add5lllllnln global
+_Z4facti weak comdat
+_Z4maken global
+_Z4swap1P global
+_Z5main1v global
+_Z5main2v global
+_Z5twiceInET_S0_ weak comdat
+_Z5twiceIoET_S0_ weak comdat
+_Z6valuesPVi global
+_ZGVZ5main1vE2st local
+_ZL2pro local
+_ZL3pr2o local
+_ZZ5main1vE2st local
+_ZZ5main1vENK3$_0clEn local
+__cxx_global_var_init local
+arr global
+gs global
+main global

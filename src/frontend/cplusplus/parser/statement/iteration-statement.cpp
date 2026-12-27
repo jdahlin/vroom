@@ -52,6 +52,8 @@ NodeIndex Parser::iteration_statement()
             return expected("';' after the do statement", "stmt.do");
         return finish_node(SyntaxKind::IterationStatement, mark, first);
     }
+    /* [ext:clang_for_co_await] */
+    bool awaits = k == StandardKeyword::For && accept(StandardKeyword::CoAwait);
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'('", "stmt.iter");
     DeclarativeRegion statement_scope(names, ScopeKind::Block);
@@ -61,6 +63,9 @@ NodeIndex Parser::iteration_statement()
             return 0;
     } else {
         ParenthesizedParts parts = scan_parenthesized(*this);
+        if (awaits && !parts.range_colon)
+            return violates("for co_await only of a range-based for statement",
+                            "ext.clang", position);
         if (parts.range_colon) {
             if (parts.semicolons) {
                 if (!b.has(LanguageFeature::RangeForInitStatement))
@@ -136,7 +141,8 @@ NodeIndex Parser::for_range_declaration()
         structured_binding_identifiers();
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::ForRangeDeclaration, mark, first);
+        return finish_node(SyntaxKind::ForRangeDeclaration, mark, first,
+                           SyntaxFact::StructuredBinding);
     }
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Concrete, facts);

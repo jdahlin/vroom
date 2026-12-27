@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [ext:clang_atomic] _Atomic(double) through the __c11 builtins, as
    libc++'s std::atomic<double> (Highway's spin_test): init, store, load,
    exchange, compare-exchange, assignment and compound assignment */

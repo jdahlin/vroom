@@ -51,7 +51,7 @@ VPRIV const char *shared_base()
         .load(std::memory_order_acquire);
 }
 
-static int token_spelling_equals(const lex::File *f, const lex::Token *v,
+VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
                                  const char *s)
 {
     size_t n = strlen(s);
@@ -136,18 +136,18 @@ static inline bool token_starts_directive(const lex::Token *t)
 static pp::Skeleton *skeleton_build(const lex::File *f)
 {
     const lex::Token *t = f->tok;
-    uint32_t n = f->ntok, count = 0, sp = 0, *stk;
+    uint32_t n = f->ntok, sp = 0, *stk;
     auto *fi =
         static_cast<pp::Skeleton *>(pp::shared_allocate(sizeof(pp::Skeleton)));
     pp::DirectiveSpan *d;
 
     /* Keep just the directive positions. The second pass only needs
 	 * these tokens and their lines, even in a large amalgamation. */
-    uint32_t *positions = nullptr;
-    size_t capacity = 0;
+    common::vector<uint32_t> positions;
     for (uint32_t i = 0; i < n; i++)
         if (pp::token_starts_directive(&t[i]))
-            VVECTOR_APPEND(positions, count, capacity, i);
+            positions.push_back(i);
+    uint32_t count = positions.size();
     d = static_cast<pp::DirectiveSpan *>(
         pp::shared_allocate((static_cast<size_t>(count) + 1) * sizeof(*d)));
     stk = static_cast<uint32_t *>(
@@ -192,7 +192,7 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
         fi->unbalanced = 2,
         fi->unbalanced_token = d[stk[sp - 1]].hash_token + 1;
     free(stk);
-    free(positions);
+    positions.release();
     fi->directives = d;
     fi->macros = static_cast<std::atomic<const pp::Macro *> *>(
         pp::shared_allocate((static_cast<size_t>(count) + 1) *
@@ -263,6 +263,7 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
     if (!l) {
         uint32_t *z = nullptr, c = 0;
 
+        lex::file_bytes_need(f);
         const char *end = f->src + f->size;
         for (const char *p = f->src;
              (p = static_cast<const char *>(
@@ -296,6 +297,40 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
             hi = mid;
     }
     return lo + 1;
+}
+
+VPRIV uint32_t file_line_start_of_offset(const lex::File *f,
+                                         const pp::Skeleton *cfi, uint32_t off)
+{
+    uint32_t line = pp::file_line_of_offset(f, cfi, off);
+    if (line == 1)
+        return 0;
+    return std::atomic_ref(VUNCONST(pp::Skeleton *, cfi)->line_offsets)
+               .load(std::memory_order_acquire)[line - 2] +
+           1;
+}
+
+void line_tables_complete(const pp::Context *p)
+{
+    for (uint32_t i = 0; i < p->file_count; i++)
+        if (p->files[i].lex_file && p->files[i].skeleton)
+            pp::file_line_of_offset(p->files[i].lex_file, p->files[i].skeleton,
+                                    0);
+}
+
+VPRIV void file_text_need(const pp::FileEntry *e)
+{
+    const uint32_t *ends = nullptr;
+    uint32_t count = 0;
+    if (e->skeleton) {
+        auto *skeleton = VUNCONST(pp::Skeleton *, e->skeleton);
+        ends = std::atomic_ref(skeleton->line_offsets)
+                   .load(std::memory_order_acquire);
+        if (ends)
+            count = std::atomic_ref(skeleton->line_count)
+                        .load(std::memory_order_acquire);
+    }
+    lex::file_bytes_need(e->lex_file, ends, count);
 }
 
 } // namespace pp

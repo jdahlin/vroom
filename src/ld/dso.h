@@ -9,6 +9,7 @@ namespace ld
 {
 struct Dso {
     const char *path, *soname;
+    const char *identity; /* DT_SONAME, else the path: read once in a link */
     const uint8_t *buf;
     size_t size;
     const ld::ElfSymbol *dsym;
@@ -25,18 +26,14 @@ struct Dso {
 
 /* name -> first default-version definition among the shared objects */
 struct DsoSym {
-    const char *name;
-    uint32_t len, h, dso, idx;
+    uint32_t dso, idx;
 };
 struct DsoState {
-    VVEC(ld::Dso *) dsos;
-    struct {
-        ld::DsoSym *v;
-        uint32_t mask, n;
-    } symbols;
+    ld::Vector<ld::Dso *> dsos;
+    ld::RegionMap<common::StringKey, ld::DsoSym> symbols;
 };
 
-using InputVector = VVEC(ld::InputArgument);
+using InputVector = ld::Vector<ld::InputArgument>;
 struct Context;
 VPRIV void dso_add(ld::Context *, const char *, const uint8_t *, size_t, bool);
 VPRIV const ld::DsoSym *dso_lookup(ld::Context *, const char *);

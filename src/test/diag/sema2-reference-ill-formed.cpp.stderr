@@ -1,0 +1,38 @@
+sema2-reference-ill-formed.cpp:5:6: error: a pointer to a reference [dcl.ref]
+    5 | int &*a;                       /* [dcl.ref]/5: no pointer to a reference */
+      |      ^
+sema2-reference-ill-formed.cpp:6:6: error: a reference to void [dcl.ref]
+    6 | void &b = x;                   /* [dcl.ref]/1: no reference to void */
+      |      ^
+sema2-reference-ill-formed.cpp:7:6: error: a reference without an initializer [dcl.ref]
+    7 | int &c;                        /* [dcl.ref]/5: an initializer is needed */
+      |      ^
+sema2-reference-ill-formed.cpp:8:6: error: binding reference of type 'int' to value of type 'const int' drops 'const' qualifier [dcl.init.ref]
+    8 | int &d = cx;                   /* [dcl.init.ref]/5.2: drops const */
+      |      ^
+sema2-reference-ill-formed.cpp:9:6: error: non-const lvalue reference to type 'int' cannot bind to a temporary of type 'int' [dcl.init.ref]
+    9 | int &e = 1;                    /* 5.2: a temporary */
+      |      ^
+sema2-reference-ill-formed.cpp:10:11: error: an rvalue reference bound to an lvalue [dcl.init.ref]
+   10 | int &&f = x;                   /* 5.4.4: an rvalue reference, an lvalue */
+      |           ^
+sema2-reference-ill-formed.cpp:11:21: error: volatile lvalue reference to type 'const volatile int' cannot bind to a temporary of type 'int' [dcl.init.ref]
+   11 | volatile const int &g = 1;     /* 5.2: volatile */
+      |                     ^
+sema2-reference-ill-formed.cpp:13:3: error: a pointer to a reference [dcl.ref]
+   13 | L *h;                          /* [dcl.ref]/5 through a typedef */
+      |   ^
+sema2-reference-ill-formed.cpp:15:14: error: a variable redeclared with another type [basic.link]
+   15 | extern int &&i;                /* [dcl.ref]/2: distinct types */
+      |              ^
+sema2-reference-ill-formed.cpp:17:19: error: a variable redeclared with another type [basic.link]
+   17 | extern const int &j;
+      |                   ^
+sema2-reference-ill-formed.cpp:19:15: error: constexpr variable 'l' must be initialized by a constant expression [dcl.constexpr]
+   18 | int &k();
+      |      - declared here
+   19 | constexpr int l = k();         /* [expr.const]/5.2: no constant */
+      |               ^   - non-constexpr function 'k' cannot be used in a constant expression
+sema2-reference-ill-formed.cpp:19:19: note: non-constexpr function 'k' cannot be used in a constant expression
+sema2-reference-ill-formed.cpp:18:6: note: declared here
+11 errors generated.

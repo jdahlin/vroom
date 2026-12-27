@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 // [dcl.init]/17.6.3 before C++17: copy-initialization from another class
 // calls its conversion function; the result initializes the object by
 // the copy constructor, which is elided.

@@ -1,0 +1,28 @@
+asm_constraints.c:5:28: error: invalid input constraint 'k' in asm
+    5 |     __asm__("" : "=r"(a) : "k"(b));
+      |                            ^
+asm_constraints.c:7:18: error: invalid output constraint '' in asm
+    7 |     __asm__("" : ""(a));
+      |                  ^
+asm_constraints.c:8:18: error: invalid output constraint '=&' in asm
+    8 |     __asm__("" : "=&"(a));
+      |                  ^
+asm_constraints.c:9:18: error: invalid output constraint '=n' in asm
+    9 |     __asm__("" : "=n"(a));
+      |                  ^
+asm_constraints.c:12:20: error: invalid input constraint '&r' in asm
+   12 |     __asm__("" : : "&r"(a));
+      |                    ^
+asm_constraints.c:13:20: error: invalid input constraint '{rsi}' in asm
+   13 |     __asm__("" : : "{rsi}"(a));
+      |                    ^
+asm_constraints.c:19:28: error: invalid input constraint '1' in asm
+   19 |     __asm__("" : "=r"(a) : "1"(b));
+      |                            ^
+asm_constraints.c:20:28: error: invalid input constraint '0' in asm
+   20 |     __asm__("" : "+r"(a) : "0"(b));
+      |                            ^
+asm_constraints.c:22:32: error: invalid input constraint '[y]' in asm
+   22 |     __asm__("" : [x] "=r"(a) : "[y]"(b));
+      |                                ^
+9 errors generated.

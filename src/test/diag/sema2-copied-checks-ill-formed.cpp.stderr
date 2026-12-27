@@ -1,0 +1,17 @@
+sema2-copied-checks-ill-formed.cpp:4:5: error: 'virtual' can only appear on non-static member functions [dcl.fct.spec]
+    4 |     virtual int x : 3;
+      |     ^
+sema2-copied-checks-ill-formed.cpp:9:26: error: function cannot return the type 'int[2]' [dcl.fct]
+    9 |     template <class U> T f();
+      |                          ^
+   10 | };
+   11 | A<int[2]> a;
+      |           - in instantiation of template class 'A<int[2]>' requested here
+sema2-copied-checks-ill-formed.cpp:11:11: note: in instantiation of template class 'A<int[2]>' requested here
+sema2-copied-checks-ill-formed.cpp:16:24: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   16 |     for (auto [b, c] : undeclared) {
+      |                        ^
+sema2-copied-checks-ill-formed.cpp:17:14: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+   17 |         int *p = 1;
+      |              ^
+4 errors generated.

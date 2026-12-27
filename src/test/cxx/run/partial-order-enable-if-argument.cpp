@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.class.order], [temp.deduct.type]/5.1: a typename-specifier argument
    (enable_if_t<C<From>::value>) is a non-deduced context in partial
    ordering: a specialization for one From is more specialized (llvm's

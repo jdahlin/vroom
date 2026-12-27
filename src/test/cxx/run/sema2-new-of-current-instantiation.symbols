@@ -1,0 +1,11 @@
+_ZN5QueueIlE4NodeC2El weak comdat
+_ZN5QueueIlE4NodeC2Ev weak comdat
+_ZN5QueueIlE4pushEl weak comdat
+_ZN5QueueIlE5Sized9allocatedE weak comdat
+_ZN5QueueIlE5SizedC2Ei weak comdat
+_ZN5QueueIlE5SizednwEm weak comdat
+_ZN5QueueIlE5sizedEv weak comdat
+_ZN5QueueIlEC2Ev weak comdat
+_ZN5QueueIlED2Ev weak comdat
+_ZN6AtomicIPN5QueueIlE4NodeEEC2ES3_ weak comdat
+main global

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 /* An input of asm goto in the register of an output (the C test's functions), and an asm goto
    with more register outputs than 16 inputs' worth: each is an input and its slot's address. */
 #define main c_main

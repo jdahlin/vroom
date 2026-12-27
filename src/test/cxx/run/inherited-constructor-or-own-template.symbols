@@ -1,0 +1,10 @@
+_Z6chosenI3OwnEi6Runner weak comdat
+_Z6chosenI8InheritsEi6Runner weak comdat
+_ZN3OwnC2IJEEE6RunnerDpOT_ weak comdat
+_ZN3OwnC2IJiiEEE6RunnerDpOT_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseC2IJEEE6RunnerDpOT_ weak comdat
+_ZN4BaseC2IJiEEE6RunnerDpOT_ weak comdat
+_ZN8InheritsCI24BaseIJEEE6RunnerDpOT_ weak comdat
+_ZN8InheritsCI24BaseIJiEEE6RunnerDpOT_ weak comdat
+main global

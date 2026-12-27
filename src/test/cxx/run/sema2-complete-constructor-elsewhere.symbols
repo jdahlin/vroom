@@ -1,0 +1,9 @@
+_ZN1AC1ERKS_ global
+_ZN1AC1Ev global
+_ZN1AD1Ev global
+_ZN6HolderC2ERKS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+gone global
+made global
+main global

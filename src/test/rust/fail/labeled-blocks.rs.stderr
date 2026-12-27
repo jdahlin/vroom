@@ -1,0 +1,6 @@
+labeled-blocks.rs:4:9: error: `continue` pointing to a labeled block [E0696]
+    4 |         continue 'a;
+      |         ^
+labeled-blocks.rs:7:9: error: unlabeled `break` or `continue` inside of a labeled block [E0695]
+    7 |         break;
+      |         ^
