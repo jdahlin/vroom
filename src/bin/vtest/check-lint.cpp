@@ -113,9 +113,11 @@ struct JsonReader {
 };
 
 constexpr const char *baseline_name = "src/scripts/cxx-lint-baseline.json";
+#ifdef __APPLE__
 /* on macOS a count may be this one's instead: the NEON paths, Apple's va_list and uint64_t and what only a Mac
    compiles; only what is above baseline_name */
 constexpr const char *macos_name = "src/scripts/cxx-lint-baseline-macos.json";
+#endif
 
 bool baseline_load(const Context &c, const char *name,
                    common::vector<Entry> *out)
@@ -292,6 +294,7 @@ char *missing_pch(const char *text)
     return nullptr;
 }
 
+#ifdef __APPLE__
 /* the database DATABASE without its precompiled headers, as a file of DIRECTORY; the header each stands for is
    still included as text (-Xclang -include).  On macOS vcc is built by Apple's clang, whose .pch another clang-tidy
    refuses. */
@@ -313,6 +316,7 @@ bool database_without_pch(const char *database, const char *directory)
     fputs(from, f);
     return fclose(f) == 0;
 }
+#endif
 
 /* FILE:LINE:COL: warning: ... [check,check]  -> checks and position */
 bool warning_line(char *line, char **file, char **position, char **checks)
