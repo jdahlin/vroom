@@ -275,6 +275,10 @@ struct SharedGroup {
     // the group's compiles that are dirty and not started (the builder's)
     int waiting = 0;
     bool begun = false;
+    // ... and those not finished: the server ends with the last
+    int unfinished = 0;
+    // what its commands have in common (shared_compile_key)
+    std::string key;
     // the -include file the server is given beyond the command's own, or
     // empty: a child's result is the compile's only if the unit has of the
     // file just what it includes itself (boundary-server.cpp, "added")
@@ -318,8 +322,9 @@ struct LinesInError {
     int line[32] = {};
 };
 
+// (`group`: what tells the group's file from another's of the same text)
 std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
-                          const std::string &under);
+                          const std::string &under, const std::string &group);
 // Line `line` (from 1) of a chosen file is made empty; false when it is
 bool drop_prefix_lines(const std::string &path, const LinesInError &lines);
 // what stands for a group's prefix until it is chosen

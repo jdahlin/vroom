@@ -629,10 +629,13 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                 p, fc, buf.data(), n, angled,
                 m->builtin == pp::PpBuiltinHasIncludeNext, &sd, &path, nullptr);
 
-            if (hf && p->options->deps)
-                pp::dependency_add(p, path,
-                                   pp::include_system_kind(
-                                       p, sd)); /* a dependency, as clang's */
+            if (hf) {
+                const uint8_t sys = pp::include_system_kind(p, sd);
+                if (p->options->deps) /* a dependency, as clang's */
+                    pp::dependency_add(p, path, sys);
+                if (p->prefix) [[unlikely]]
+                    pp::prefix_named(p, fc, path, sys);
+            }
             pp::token_number_make(p, t, hf != nullptr);
         }
         break;

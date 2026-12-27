@@ -34,6 +34,10 @@ struct BoundaryFiles {
        at the boundary is the analysis of */
     const char *const *read;
     size_t read_count;
+    /* the paths an #include or __has_include looked at and found no file at,
+       which are to stay without one */
+    const char *const *absent;
+    size_t absent_count;
 };
 
 struct Environment {
@@ -51,8 +55,9 @@ struct Environment {
        callee may give the job other names, strings that live until the job
        returns: the main file is read then, and the object, the depfile and
        -g's file name are those of a job started with these names.  It may
-       fork: the job goes on in both.  Null: no stop.  Not for an output
-       opened before the compile (-S, -fcxx-dump=) */
+       fork: the job goes on in both.  Null: no stop.  A job that has no
+       boundary (of another language, or whose output is opened before the
+       compile: -S, -fcxx-dump=) fails, and writes nothing */
     void (*cxx_boundary)(void *context, BoundaryFiles *files);
     void *cxx_boundary_context;
     /* with cxx_boundary: set when the job is not that of the same command

@@ -384,14 +384,17 @@ std::string shared_directory(const std::vector<PrefixScan> &scans)
 // after it began, which one written just before could be for all it can tell
 bool write_prefix(const std::string &path, const std::string &text)
 {
-    std::ofstream file(path);
+    // (another vbuild of the directory may have a server reading it)
+    const std::string made = path + "." + std::to_string(getpid());
+    std::ofstream file(made);
     file << text;
     file.close();
     struct timespec times[2];
     clock_gettime(CLOCK_REALTIME, &times[0]);
     times[0].tv_sec -= 24 * 60 * 60;
     times[1] = times[0];
-    return file && utimensat(AT_FDCWD, path.c_str(), times, 0) == 0;
+    return file && utimensat(AT_FDCWD, made.c_str(), times, 0) == 0 &&
+           rename(made.c_str(), path.c_str()) == 0;
 }
 
 // How many compiles are asked whether they reach a header that their text
@@ -448,7 +451,7 @@ void note_reached(const PrefixScan &scan,
 } // namespace
 
 std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
-                          const std::string &under)
+                          const std::string &under, const std::string &group)
 {
     // (a scan runs in its compile's directory)
     std::string directory = absolute(std::string(), under);
@@ -547,7 +550,8 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
     for (const auto &[order, name] : chosen)
         text += text_of.include_line(name);
     char hash[32];
-    std::snprintf(hash, sizeof hash, "%016zx", std::hash<std::string>()(text));
+    std::snprintf(hash, sizeof hash, "%016zx",
+                  std::hash<std::string>()(group + text));
     std::string path = directory + "/prefix-" + hash + ".h";
     if (!write_prefix(path, text))
         return std::string();

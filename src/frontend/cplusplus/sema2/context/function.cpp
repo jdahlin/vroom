@@ -30,8 +30,12 @@ void Declaration::add_symbol_attributes(Context &context,
 {
     if (added == SymbolAttributes() && !added.no_debug.asked)
         return;
-    SymbolAttributes merged = symbol_attributes();
+    const SymbolAttributes before = symbol_attributes();
+    SymbolAttributes merged = before;
     merged.merge(added);
+    /* (a library's namespaces say the same each time they are reopened) */
+    if (merged != before)
+        context.altered(*this);
     context.set_symbol_attributes(*this, merged);
     if (added.asks(SymbolRequest::InternalLinkage) &&
         (as_function() || as_variable()))
@@ -77,12 +81,16 @@ void Context::used_undefined(Declaration entity, Location at)
 
 void Declaration::mark_internal(Context &context) const
 {
+    if (!context.storage.declarations[slot].internal)
+        context.altered(*this);
     context.storage.declarations[slot].internal = true;
 }
 
 void Function::mark_inline(Context &context)
 {
     auto &record = mutable_record(context);
+    if (!record.inline_)
+        context.altered(*this);
     record.inline_ = true;
 }
 

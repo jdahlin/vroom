@@ -1420,8 +1420,10 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
         if (!ps.empty() && !ps[ps.size() - 1].expansion)
             while (as.size() > ps.size() &&
                    as.size() <= actual->of().parameter_count() &&
-                   actual->of().parameter(as.size() - 1).default_argument)
+                   actual->of().parameter(as.size() - 1).default_argument) {
+                context.uses_default(actual->of().parameter(as.size() - 1));
                 as.truncate(as.size() - 1);
+            }
         return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()},
                            deduced);
     }

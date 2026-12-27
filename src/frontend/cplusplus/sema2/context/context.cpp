@@ -386,20 +386,162 @@ void Context::lowering_begins()
 }
 
 /* [basic.lookup]: what a lookup finds the unit's declarations depend on,
-   but for functions, of which the one called is told (append), and a
-   namespace, which each file that has it declares again */
+   but for functions, of which the one called is told (append); a
+   using-declaration that brings one, too */
 void Context::uses(const LookupResult &found) const
 {
     if (instantiation_depth)
         return;
-    for (Declaration d : found) {
-        if (d.as_function() || d.as_namespace())
+    for (auto it = found.begin(); it != found.end(); ++it) {
+        Declaration d = *it;
+        if (d.as_function())
             return;
         if (auto t = d.as_template();
             t && t->templated() == DeclarationKind::Function)
             return;
+        /* (a namespace alias too) */
+        if (it.entry().is_using())
+            uses(it.entry().introduction());
         uses(d);
     }
+}
+
+bool Context::may_convert(Class from) const
+{
+    if (!from.is_defined() || Declaration(from).is_pattern())
+        return true;
+    for (Declaration d :
+         lookup_in(from.members(), Name::conversion_function())) {
+        auto f = d.as_function();
+        if (!f || !f->is_explicit())
+            return true;
+    }
+    bool may = false;
+    for (BaseClass base : from.bases())
+        may = may || may_convert(base.base);
+    return may;
+}
+
+/* the operator function may be viable for the operands: not one of another
+   number of parameters, nor of an enumeration that an operand neither is of
+   nor converts to ([over.best.ics]) */
+bool Context::may_take(Function function, const Hiding &by) const
+{
+    if (!by.operands[0])
+        return true;
+    ParameterList parameters = function.parameters();
+    if (parameters.size() != 1 + uint32_t{by.operands[1].has_value()})
+        return false;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        Type to = parameter.type;
+        if (auto reference = to.as_reference())
+            to = reference->referred();
+        if (!to.as_array())
+            to = to.unqualified();
+        const Type passed = bound_type(*by.operands[i++]);
+        if (!to.is_enumeration() || passed.is_dependent())
+            continue;
+        if (passed.as_array())
+            return false;
+        if (to == passed.unqualified())
+            continue;
+        auto converted = passed.as_class();
+        if (!converted || !may_convert(*converted))
+            return false;
+    }
+    return true;
+}
+
+/* what a lookup finds that searches the scope, unless it is in `known`: in
+   it and its inline namespaces, and (`nominated`) in what they nominate.
+   [namespace.udir]/2: to an unqualified lookup a namespace nominated in one
+   that encloses it is as that one's own, and not hidden */
+void Context::found_in(Scope region, const Hiding &by, bool nominated,
+                       IndexSet<ScopeIndex> &known,
+                       OwnedArray<PrefixEntity> &out) const
+{
+    bool together = false;
+    if (nominated && by.unqualified)
+        for (Optional<Scope> at = region; at; at = at->enclosing())
+            together = together || at->index() == by.region;
+    if (known.insert(region.index()) && !together) {
+        LookupResult found = lookup_in(region, by.name);
+        for (auto it = found.begin(); it != found.end(); ++it) {
+            auto f = (*it).as_function();
+            if (auto t = (*it).as_template(); t && t->pattern())
+                f = t->pattern()->as_function();
+            if (!f || may_take(*f, by))
+                out.append(it.entry().introduction().watched());
+        }
+    }
+    for (auto cursor = region.first_directive(); cursor && nominated;) {
+        Scope named = next_directive(cursor).members();
+        if (!known.contains(named.index()))
+            found_in(named, by, true, known, out);
+    }
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        found_in(inner->members(), by, nominated, known, out);
+}
+
+void Context::uses_as_hiding(const LookupResult &found, const Hiding &by,
+                             Location at)
+{
+    if (!storage.watch || found.empty())
+        return;
+    /* (a name was looked up where the template wrote it, an operator is now
+       that its operands have types) */
+    uint32_t from = UINT32_MAX;
+    if (instantiation_depth && !by.operands[0])
+        return;
+    if (instantiation_depth)
+        from = at.token_number();
+    for (Declaration d : found) {
+        auto t = d.as_template();
+        if (!d.as_function() &&
+            !(t && t->templated() == DeclarationKind::Function))
+            return;
+    }
+    auto [number, is_new] = hiding_numbers.try_emplace(by, hidings.size());
+    if (is_new)
+        hidings.append(by);
+    const Declaration first = found.begin().entry().introduction();
+    /* (the unit's own lookup sees what is there now) */
+    if (early_end) {
+        if (!first.index().precedes(*early_end))
+            return;
+        tell_end(number->second);
+    }
+    (*storage.watch).uses_end(number->second, first.watched().token, from);
+}
+
+void Context::tell_end(uint32_t number) const
+{
+    const Hiding &by = hidings[number];
+    const Scope region = {storage, by.region};
+    Hiding ending = by;
+    ending.operands = {};
+    OwnedArray<PrefixEntity> at;
+    OwnedArray<PrefixEntity> hidden;
+    IndexSet<ScopeIndex> known;
+    aside(true);
+    found_in(region, ending, false, known, at);
+    found_in(region, by, true, known, hidden);
+    if (by.unqualified)
+        for (auto outer = region.enclosing(); outer; outer = outer->enclosing())
+            found_in(*outer, by, true, known, hidden);
+    aside(false);
+    if (!hidden.empty())
+        (*storage.watch)
+            .ends(number, {.first = at.data(), .count = at.size()},
+                  {.first = hidden.data(), .count = hidden.size()});
+}
+
+void Context::hidings_settled() const
+{
+    for (uint32_t i = 0; i < hidings.size(); i++)
+        tell_end(i);
 }
 
 Expression Context::append(const Storage::ExpressionRecord &record)
@@ -996,13 +1138,19 @@ bool Context::declared_unbounded(Variable variable) const
     return false;
 }
 
-void Context::nominate(Namespace nominated)
+void Context::nominate(Namespace nominated, Location at)
 {
+    /* (an unnamed namespace's is written nowhere: it comes with whichever
+       definition of the namespace is first) */
+    uint32_t token = UINT32_MAX;
+    if (!nominated.is_unnamed())
+        token = at.token_number();
     Storage::ScopeRecord &here = storage.scopes[current.index()];
     here.directives =
         storage.using_directives.append({.nominated = nominated.index(),
                                          .before = next_declaration(),
-                                         .next = here.directives});
+                                         .next = here.directives,
+                                         .token = token});
 }
 
 DeclarationIndex Context::declared_after(UsingDirectiveIndex directive) const
@@ -1144,6 +1292,8 @@ void Context::set_default_argument(Function function, uint32_t i,
     ParameterRecord &record =
         storage.parameters[storage.functions[d.detail.function_record()]
                                .parameters.first.after(i)];
+    if (!record.has_default)
+        altered(function);
     record.has_default = true;
     if (value)
         record.default_argument = value->index();
@@ -1848,6 +1998,7 @@ void Context::define_outside(Variable variable, bool initialized)
 
 void Context::declare_inline(Variable variable, bool inline_)
 {
+    altered(variable);
     storage
         .variables[storage.declarations[variable.index()]
                        .detail.variable_record()]
@@ -1856,6 +2007,7 @@ void Context::declare_inline(Variable variable, bool inline_)
 
 void Context::declare_constexpr(Variable variable)
 {
+    altered(variable);
     storage
         .variables[storage.declarations[variable.index()]
                        .detail.variable_record()]

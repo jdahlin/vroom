@@ -571,4 +571,14 @@ Token SourceFiles::convert_string_literals(const PreprocessingToken *pieces,
     return conversion.lex.convert_string_literals(pieces, count);
 }
 
+bool SourceFiles::pragmas_in_effect() const
+{
+    return !(layout_pragma == LayoutPragmas()) || target_pragma ||
+           visibility_pragma.push ||
+           floating_point_pragma != FloatingRoundingMode::Default ||
+           !pack_stack.empty() || !displacement_stack.empty() ||
+           !target_stack.empty() || !visibility_stack.empty() ||
+           !floating_point_pragma_stack.empty();
+}
+
 } // namespace cplusplus

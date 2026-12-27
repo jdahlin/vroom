@@ -487,6 +487,8 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     }
     if (p->options->deps && !pp::embed_path_is_main(p, path))
         pp::dependency_add(p, path, false);
+    if (p->prefix && !pp::embed_path_is_main(p, path)) [[unlikely]]
+        pp::prefix_named(p, c, path, false);
     if (!pp::embed_file_map(p, path, &raw_)) {
         diag::Info di = {.what = "fatal error",
                          .loc = floc,
@@ -597,6 +599,8 @@ VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
         return 0;
     if (p->options->deps && !pp::embed_path_is_main(p, path))
         pp::dependency_add(p, path, false);
+    if (p->prefix && !pp::embed_path_is_main(p, path)) [[unlikely]]
+        pp::prefix_named(p, fc, path, false);
     port::FileMapping raw_{};
 
     if (!pp::embed_file_map(p, path, &raw_))

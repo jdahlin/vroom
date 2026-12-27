@@ -247,10 +247,10 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
         /* [namespace.udecl]/9: "A using-declaration is a declaration and
            can therefore be used repeatedly where (and only where) multiple
            declarations are allowed": the same entity again */
-        if (earlier == target)
+        if (earlier == target || NameLookup::same_entity(earlier, target)) {
+            context.declared_again(entry.entry().introduction(), id);
             return Optional<Declaration>();
-        if (NameLookup::same_entity(earlier, target))
-            return Optional<Declaration>();
+        }
         if (earlier.kind() == DeclarationKind::UnresolvedUsing &&
             target.kind() == DeclarationKind::UnresolvedUsing)
             return Optional<Declaration>();

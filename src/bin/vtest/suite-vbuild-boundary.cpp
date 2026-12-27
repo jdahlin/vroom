@@ -28,6 +28,10 @@
  *   ordered     ordered-*.cpp with ordered.h, whose files are in another order than the units have them, and
  *               declare what another defines
  *   leaning     leaning-*.cpp with leaning.h, whose files use what others of it declare and do not include them
+ *   altered     altered-*.cpp with altered.h, whose files redeclare, hide or bring in what altered-base.h, the
+ *               one file each unit includes, has
+ *   completed   completed-*.cpp with completed.h, their commands' own: a unit that defines a class the
+ *               definitions made for completed.h found undefined is missed
  *   started     started-*.cpp with started.h: the same of objects with an initialization
  *   chosen      chosen-*.cpp, with no file named anywhere: vbuild chooses the group's, the headers, the library's
  *               (src/test/vbuild/boundary-library, found by -I) and the sources' own, that two of the sources
@@ -37,6 +41,12 @@
  *   changed     changed-*.cpp with changed.h, which includes a file that the build writes again between the
  *               `before` compiles and the `after` ones: the server ends, the after compiles run alone or with
  *               another server
+ *   rewritten   the same compiles, whose header is vbuild's own
+ *   appearing   appearing-*.cpp with appearing.h, which asks __has_include of that file: there is none until the
+ *               build writes it
+ *   instantiated  instantiated-*.cpp with instantiated.h, a file of which instantiates a template explicitly
+ *   packed, weakened, diagnosed   with a file that leaves a #pragma in effect: nothing is shared
+ *   language    language-*.cpp compiled as C: nothing is shared, each is its own object
  */
 #include "check.h"
 #include "check-internal.h"
@@ -92,6 +102,7 @@ struct Build {
     bool added = false;   /* the -include file is vbuild's, not the command's */
     bool chosen = false;  /* ... and vbuild chooses it */
     bool changed = false; /* the build rewrites changed-generated.h */
+    bool appearing = false; /* ... and there is none before */
     char *directory = nullptr;
 };
 
@@ -222,6 +233,24 @@ char *report_of(const char *report, const char *output)
     return value;
 }
 
+/* changed-generated.h as it is before the build rewrites it, or after */
+bool write_generated(const Build &build, bool after)
+{
+    char *generated = text_format("%s/changed-generated.h", build.directory);
+    const char *text = "changed-first.h.in";
+    if (after)
+        text = "changed-second.h.in";
+    char *from = text_format("%s/%s", suite.fixtures, text);
+    bool written = true;
+    if (build.appearing && !after)
+        remove(generated);
+    else
+        written = copy_file(from, generated);
+    free(from);
+    free(generated);
+    return written;
+}
+
 /* vbuild builds the units with `jobs`; null when the build is what the compiles alone are */
 char *build_and_compare(Build &build, int jobs)
 {
@@ -266,10 +295,7 @@ char *build_and_compare(Build &build, int jobs)
     }
     fclose(f);
     if (build.changed) {
-        char *first = text_format("%s/changed-first.h.in", suite.fixtures);
-        char *generated =
-            text_format("%s/changed-generated.h", build.directory);
-        copy_file(first, generated);
+        write_generated(build, false);
         /* (the server takes a file written as it begins for one being
            written) */
         struct timespec pause = {.tv_sec = 0, .tv_nsec = 50 * 1000 * 1000};
@@ -499,6 +525,37 @@ void run_units(Build *build)
         build->units.push_back(unit);
 }
 
+/* whose the -include file is (Named: the command's own), and whether the
+   build writes a header of it meanwhile */
+enum class How { Named, Changed, Added, Rewritten, Appearing, Chosen };
+struct Kind {
+    const char *tag;
+    const char *fixtures;
+    How how;
+};
+constexpr std::array<Kind, 20> kinds = {{
+    {.tag = "cxx-run", .fixtures = "", .how = How::Named},
+    {.tag = "warn", .fixtures = "warn", .how = How::Named},
+    {.tag = "dated", .fixtures = "dated", .how = How::Named},
+    {.tag = "completed", .fixtures = "completed", .how = How::Named},
+    {.tag = "changed", .fixtures = "changed", .how = How::Changed},
+    {.tag = "rewritten", .fixtures = "rewritten", .how = How::Rewritten},
+    {.tag = "appearing", .fixtures = "appearing", .how = How::Appearing},
+    {.tag = "added", .fixtures = "added", .how = How::Added},
+    {.tag = "emitted", .fixtures = "emitted", .how = How::Added},
+    {.tag = "ordered", .fixtures = "ordered", .how = How::Added},
+    {.tag = "started", .fixtures = "started", .how = How::Added},
+    {.tag = "leaning", .fixtures = "leaning", .how = How::Added},
+    {.tag = "altered", .fixtures = "altered", .how = How::Added},
+    {.tag = "instantiated", .fixtures = "instantiated", .how = How::Added},
+    {.tag = "defined", .fixtures = "defined", .how = How::Added},
+    {.tag = "packed", .fixtures = "packed", .how = How::Added},
+    {.tag = "weakened", .fixtures = "weakened", .how = How::Added},
+    {.tag = "diagnosed", .fixtures = "diagnosed", .how = How::Added},
+    {.tag = "language", .fixtures = "language", .how = How::Added},
+    {.tag = "chosen", .fixtures = "chosen", .how = How::Chosen},
+}};
+
 char *judge_build(void *, const Instance &instance)
 {
     Build build;
@@ -507,39 +564,31 @@ char *judge_build(void *, const Instance &instance)
     if (!port::tree_make(build.directory))
         return text_format("cannot make %s", build.directory);
     const bool run = !strcmp(build.tag, "cxx-run");
+    const Kind *kind = kinds.data();
+    while (strcmp(kind->tag, build.tag))
+        kind++;
+    build.appearing = kind->how == How::Appearing;
+    build.changed = kind->how == How::Changed || kind->how == How::Rewritten ||
+                    build.appearing;
+    build.chosen = kind->how == How::Chosen;
+    build.added = kind->how != How::Named && kind->how != How::Changed;
     if (run) {
         build.quiet = true;
         run_units(&build);
     } else {
-        fixture_units(&build, build.tag);
+        fixture_units(&build, kind->fixtures);
     }
-    build.changed = !strcmp(build.tag, "changed");
-    build.chosen = !strcmp(build.tag, "chosen");
-    build.added =
-        !strcmp(build.tag, "added") || !strcmp(build.tag, "emitted") ||
-        !strcmp(build.tag, "ordered") || !strcmp(build.tag, "started") ||
-        !strcmp(build.tag, "leaning") || !strcmp(build.tag, "defined") ||
-        build.chosen;
     if (build.units.size() < 2)
         return text_format("%s: no compiles to share", build.tag);
     /* the compiles alone; of `changed`, those after the header's second
        text first, so that the build begins with the first */
-    char *generated = text_format("%s/changed-generated.h", build.directory);
     for (const bool after : {true, false}) {
-        if (build.changed) {
-            const char *text = "changed-first.h.in";
-            if (after)
-                text = "changed-second.h.in";
-            char *from = text_format("%s/%s", suite.fixtures, text);
-            if (!copy_file(from, generated))
-                return text_format("cannot write %s", generated);
-            free(from);
-        }
+        if (build.changed && !write_generated(build, after))
+            return text_format("%s: cannot write its header", build.tag);
         for (Unit &unit : build.units)
             if (unit.after == after)
                 compile_alone(build, unit);
     }
-    free(generated);
     char *why = build_and_compare(build, 1);
     if (!why && run)
         why = build_and_compare(build, 6);
@@ -579,10 +628,8 @@ int run_vbuild_boundary(const Host &h, const Options &o)
         return 1;
     }
     Collector collector;
-    for (const char *build :
-         {"cxx-run", "warn", "dated", "changed", "added", "emitted", "ordered",
-          "started", "leaning", "defined", "chosen"})
-        collector.test(build);
+    for (const Kind &kind : kinds)
+        collector.test(kind.tag);
     return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
 }
 

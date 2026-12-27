@@ -258,6 +258,11 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
     bool was =
         kind == Explicitly::Instantiated || kind == Explicitly::Specialized;
     kind = declared;
+    /* (a member instantiated with its class has it from the class) */
+    auto owner = of.scope().owner();
+    if (declared != Explicitly::InstantiatedElsewhere || !owner ||
+        !owner->as_class() || owner->as_class()->explicitly() != declared)
+        context.altered_explicitly(of);
     if (defined_here && !was)
         context.made_explicitly(of);
 }

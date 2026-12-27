@@ -1866,6 +1866,7 @@ TemplateRules::default_argument(Template of, uint32_t i,
         return Optional<TemplateArgument>();
     if (parameter.default_refused)
         return context.refused_quietly();
+    context.uses_default(parameter);
     /* [temp.deduct]/8: "Access checking is done as part of the substitution
        process", also in a declaration whose own names' access waits
        ([class.access]/6) */

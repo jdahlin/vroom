@@ -100,6 +100,8 @@ class NameLookup
         outermost = last;
         return unqualified(name, at);
     }
+    /* the name is that of an operator with these operands */
+    void of_operands(CheckedSpan<const Expression> given);
     /* [over.match.oper]/3.2: "except that all member functions are ignored":
        no class is searched */
     void ignore_members()
@@ -157,6 +159,9 @@ class NameLookup
     struct Nominated {
         Scope region;
         Scope appears_in;
+        /* the using-directive, and that of the list whose namespace has it */
+        uint32_t token = UINT32_MAX;
+        Optional<uint32_t> through;
     };
     struct Nominations {
         explicit Nominations(Scratch &scratch) : list(scratch)
@@ -176,7 +181,10 @@ class NameLookup
     /* the namespaces the using-directives of `region` nominate, and
        (/4: "is transitive") theirs, into `nominated`; `directive`: the
        namespace the first directive is in */
-    void nominations(Scope directive, Scope region, Nominations &nominated);
+    void nominations(Scope directive, Scope region, Nominations &nominated,
+                     Optional<uint32_t> through = none_value);
+    /* the unit depends on the directives that nominated the i'th */
+    void found_through(const Nominations &nominated, uint32_t i) const;
     /* the introductions of `name` that `region` and its inline namespace
        set declare and the lookup considers, each entity once */
     void collect(Scope region, Name name, Found &found);
@@ -205,6 +213,7 @@ class NameLookup
     LookupFor which;
     Optional<Scope> outermost;
     Optional<DeclarationIndex> horizon;
+    std::array<Optional<StoredType>, 2> operands = {};
     bool members_ignored = false;
 };
 

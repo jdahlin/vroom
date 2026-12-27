@@ -5,6 +5,7 @@
  * for the compile's result is the caller's to decide.
  */
 #pragma once
+#include <cstddef>
 #include <cstdint>
 namespace cplusplus
 {
@@ -74,6 +75,12 @@ struct PrefixWatch {
        ([namespace.memdef]/3).  Defines: the class is complete from there */
     enum class Again : uint8_t { Redeclares, Befriends, Defines };
     virtual void named_again(uint64_t number, uint32_t token, Again how) = 0;
+    /* the top-level declaration in analysis gives an entity declared before
+       it something that its uses then have: an attribute, a default argument,
+       inline, an explicit instantiation or specialization.  `token`: the
+       earlier declaration instead, whose linkage a later one takes;
+       UINT32_MAX: none */
+    virtual void altered(uint64_t number, uint32_t token) = 0;
     /* what a friend declaration first declared is made visible */
     virtual void revealed(uint64_t number) = 0;
     /* the next explicit instantiation or specialization is made */
@@ -82,6 +89,27 @@ struct PrefixWatch {
     /* the unit depends on the entity; on what is written at `token` */
     virtual void uses(PrefixEntity entity) = 0;
     virtual void uses_text(uint32_t token) = 0;
+    /* ... on a lookup having ended where it did, at functions (whichever is
+       then called): on one of the name being declared there.  That matters
+       where the lookup would go on to find something else: `ends` says so,
+       with the declarations there are and those it would go on to, at any
+       time until lowers.
+       `lookup`: which name, where.  `token`: a declaration found.  `from`:
+       where a template wrote it that is instantiated now, or UINT32_MAX */
+    virtual void uses_end(uint64_t lookup, uint32_t token, uint32_t from) = 0;
+    struct Entities {
+        const PrefixEntity *first;
+        std::size_t count;
+        const PrefixEntity *begin() const
+        {
+            return first;
+        }
+        const PrefixEntity *end() const
+        {
+            return first + count;
+        }
+    };
+    virtual void ends(uint64_t lookup, Entities at, Entities hidden) = 0;
     /* ... on a class being defined; `from`: what it is an instantiation of,
        else itself.  asks_defined: it was asked, by whatever is in progress */
     virtual void uses_defined(PrefixEntity class_, PrefixEntity from) = 0;

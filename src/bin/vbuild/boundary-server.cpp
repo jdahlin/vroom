@@ -43,6 +43,8 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "driver/driver.h"
@@ -76,13 +78,24 @@ struct FileState {
     struct timespec modified;
 };
 
+// a directory that paths without a file are in
+struct AbsentFrom {
+    std::string directory;
+    bool is_directory = false;
+    // the names were looked for when it had this time, and it has not
+    // changed unseen since
+    bool is_settled = false;
+    struct timespec modified = {};
+    std::vector<std::string> paths = {};
+};
+
 struct Server {
     // when the compile began, by the clock file times are taken from
     struct timespec began;
     // what the compile printed before the boundary: each child prints it
     int printed = -1;
     std::vector<FileState> read;
-    bool reached = false;
+    std::vector<AbsentFrom> absent;
     bool missed = false;
     // in a child: where its record goes, and its job's names
     int record = -1;
@@ -154,6 +167,58 @@ bool before(const struct timespec &a, const struct timespec &b)
     if (a.tv_sec != b.tv_sec)
         return a.tv_sec < b.tv_sec;
     return a.tv_nsec < b.tv_nsec;
+}
+
+bool is_there(const std::string &path)
+{
+    struct stat st;
+    return stat(path.c_str(), &st) == 0;
+}
+
+// Nothing was made at a path where the analysis found no file, or in a
+// directory it found missing.  A name is looked for again only when its
+// directory was written to since
+bool still_absent()
+{
+    for (AbsentFrom &from : server.absent) {
+        struct stat st;
+        bool is_directory = stat(from.directory.c_str(), &st) == 0;
+        if (is_directory != from.is_directory)
+            return false;
+        if (!is_directory ||
+            (from.is_settled && st.st_mtim.tv_sec == from.modified.tv_sec &&
+             st.st_mtim.tv_nsec == from.modified.tv_nsec))
+            continue;
+        struct timespec now;
+        clock_gettime(CLOCK_REALTIME_COARSE, &now);
+        from.modified = st.st_mtim;
+        // (made in the tick of the clock that it is: another file may be)
+        from.is_settled = before(st.st_mtim, now);
+        for (const std::string &path : from.paths)
+            if (is_there(path))
+                return false;
+    }
+    return true;
+}
+
+void note_absent(const driver::BoundaryFiles *files)
+{
+    std::unordered_map<std::string, size_t> of;
+    std::unordered_set<std::string> known;
+    for (size_t i = 0; i < files->absent_count; i++) {
+        std::string path = files->absent[i];
+        if (!known.insert(path).second)
+            continue;
+        size_t slash = path.rfind('/');
+        std::string directory = ".";
+        if (slash != std::string::npos)
+            directory = path.substr(0, slash + 1);
+        auto [found, is_new] = of.emplace(directory, server.absent.size());
+        if (is_new)
+            server.absent.push_back(
+                {.directory = directory, .is_directory = is_there(directory)});
+        server.absent[found->second].paths.push_back(path);
+    }
 }
 
 // the files are those the boundary's analysis read
@@ -356,7 +421,6 @@ void take_free_memory()
 // child, once, with the job's names
 void at_boundary(void *, driver::BoundaryFiles *files)
 {
-    server.reached = true;
     // (a thread would not be in the child: the compile has none here, and
     // this keeps it so)
     if (server.missed || thread_count() != 1)
@@ -376,6 +440,10 @@ void at_boundary(void *, driver::BoundaryFiles *files)
             _exit(3);
         server.read.push_back(state);
     }
+    // (none read: not told, and nothing would be seen to change)
+    if (files->read_count == 0)
+        _exit(3);
+    note_absent(files);
     std::fflush(nullptr);
     // (what each child would do again, and copy pages for)
     cc::tables_ready();
@@ -386,7 +454,7 @@ void at_boundary(void *, driver::BoundaryFiles *files)
     sigaction(SIGCHLD, &reap, nullptr);
     for (;;) {
         Request request;
-        if (!receive(&request) || !files_unchanged())
+        if (!receive(&request) || !files_unchanged() || !still_absent())
             _exit(0);
         write_all(request.record, "F", 1);
         pid_t child = fork();
@@ -564,7 +632,10 @@ bool shared_compile_key(const std::vector<std::string> &argv,
         if (main) {
             mains++;
             job->main_file = word;
+            // (its suffix says the language)
             *key += std::string(1, '\0') + "<main>";
+            if (size_t dot = word.rfind('.'); dot != std::string::npos)
+                *key += word.substr(dot);
             continue;
         }
         *key += '\0' + word;
@@ -739,6 +810,19 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             return SharedResult::NoServer;
         }
     }
+    // (first that there is a child, which the server says before it forks:
+    // others may find the server gone while this one runs)
+    char answer[1 + sizeof(ChildRecord)];
+    ssize_t begins;
+    do {
+        begins = read(record[0], answer, 1);
+    } while (begins < 0 && errno == EINTR);
+    size_t have = size_t(std::max<ssize_t>(begins, 0));
+    if (have) {
+        std::lock_guard<std::mutex> lock(mu);
+        if (process == served)
+            forked++;
+    }
     char buf[65536];
     for (;;) {
         ssize_t n = read(output[0], buf, sizeof buf);
@@ -749,9 +833,7 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
         r->output.append(buf, size_t(n));
     }
     close(output[0]);
-    char answer[1 + sizeof(ChildRecord)];
-    size_t have = 0;
-    while (have < sizeof answer) {
+    while (have && have < sizeof answer) {
         ssize_t n = read(record[0], answer + have, sizeof answer - have);
         if (n < 0 && errno == EINTR)
             continue;
@@ -767,10 +849,6 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
         gone(served);
         r->output.clear();
         return SharedResult::NoServer;
-    }
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        forked++;
     }
     ChildRecord child = {.status = 1};
     if (have == sizeof answer)

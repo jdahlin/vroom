@@ -475,6 +475,9 @@ Analysed<Variable> VariableRules::variable_defined(
         declared = first_declared(object, type);
     if (!declared || (*earlier && !object.defines))
         return declared;
+    /* (what its other declarations gave it, the definition has) */
+    if (object.defines && !object.block)
+        context.uses(*declared);
     if (deduced.later) {
         if (Checked checked = expanded(context, *deduced.initial,
                                        deduced.initial->where(), "initializer");

@@ -54,6 +54,8 @@ class ArgumentDependentLookup
     bool found_before(Declaration d);
     bool met_before(Declaration d);
     void found_in(Scope region);
+    /* `of_class` has no definition so far: Context::EarlyLookup */
+    void record_undefined(Scope of_class);
 
     Context &context;
     Name name;

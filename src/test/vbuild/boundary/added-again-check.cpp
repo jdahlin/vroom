@@ -1,6 +1,6 @@
-// missed: the header is read again with another macro, as <assert.h> after
-// NDEBUG.  Each inclusion is the unit's own, and what added.h's reading of
-// it declared is not the unit's: its redeclaration depends on that.
+// shared: the header is read again with another macro, as <assert.h> after
+// NDEBUG.  Each inclusion is the unit's own, which declares again what
+// added.h's reading of it declared, and gets nothing from that.
 #include "added-check.h"
 int checked(int x)
 {

@@ -138,6 +138,18 @@ class UnitWatch final : public cplusplus::PrefixWatch
         mark_renamed(number);
     }
 
+    void altered(uint64_t number, uint32_t token) override
+    {
+        // (what the unit alters is altered in it alone too)
+        if (text)
+            return;
+        if (token == no_token)
+            token = within;
+        std::vector<uint32_t> &at = alterations[number];
+        if (at.empty() || at.back() != token)
+            at.push_back(token);
+    }
+
     void revealed(uint64_t number) override
     {
         made_visible.insert(number);
@@ -157,6 +169,21 @@ class UnitWatch final : public cplusplus::PrefixWatch
     void uses_text(uint32_t token) override
     {
         ask({.kind = Question::Text, .of = {UINT64_MAX, token}, .from = {}});
+    }
+
+    void uses_end(uint64_t lookup, uint32_t token, uint32_t from) override
+    {
+        ask({.kind = Question::End,
+             .of = {uint64_t{from} << 32 | lookup, token},
+             .from = {}});
+    }
+
+    void ends(uint64_t lookup, Entities at, Entities hidden) override
+    {
+        ended[lookup] = {{at.begin(), at.end()},
+                         {hidden.begin(), hidden.end()}};
+        for (const Asked &asked : asked_end[lookup])
+            check_end(ended[lookup], asked);
     }
 
     void uses_defined(PrefixEntity class_, PrefixEntity from) override
@@ -269,11 +296,22 @@ class UnitWatch final : public cplusplus::PrefixWatch
     // where the unit has something: when it reaches it, then the token
     using Place = std::pair<uint64_t, uint32_t>;
     using Placed = std::pair<Place, uint32_t>;
+    // The declarations a lookup ends at, and those it then does not find
+    struct Ended {
+        std::vector<PrefixEntity> at;
+        std::vector<PrefixEntity> hidden;
+    };
+    // ... asked of at a place, having found the declaration at `token`
+    struct Asked {
+        uint32_t token;
+        Place limit;
+    };
 
     // What the analysis asked, to be answered as in the unit alone
     struct Question {
         // Found: a lookup finds what it did (`of` has its number)
-        enum Kind : uint8_t { Uses, Defined, Text, Answer, Found } kind;
+        // End: something ends a lookup (`of` has its number)
+        enum Kind : uint8_t { Uses, Defined, Text, Answer, Found, End } kind;
         PrefixEntity of;
         PrefixEntity from; // Defined: what the class is an instantiation of
         // asked for this candidate alone: one the unit does not have asks
@@ -325,7 +363,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
         if (asides)
             return;
         // (what the unit itself made has nothing behind it but an answer)
-        if (text && q.kind != Question::Text && q.of.number >= leading &&
+        if (text && q.kind != Question::Text && q.kind != Question::End &&
+            q.of.number >= leading &&
             (q.kind != Question::Defined || q.from.number >= leading) &&
             !answers.contains(q.of.number))
             return;
@@ -362,8 +401,24 @@ class UnitWatch final : public cplusplus::PrefixWatch
             found_by_unit.insert(uint32_t(q.of.number));
             return;
         }
-        if (q.kind == Question::Uses && !holds(q.of, limit))
-            missed("depends-on", text->file(q.of.token));
+        if (q.kind == Question::End) {
+            const uint32_t from = uint32_t(q.of.number >> 32);
+            Asked asked = {.token = q.of.token, .limit = limit};
+            if (from != no_token && section(from) != UINT64_MAX)
+                asked.limit = std::min(limit, place(from));
+            const uint64_t lookup = uint32_t(q.of.number);
+            asked_end[lookup].push_back(asked);
+            if (auto found = ended.find(lookup); found != ended.end())
+                check_end(found->second, asked);
+            return;
+        }
+        if (q.kind == Question::Uses) {
+            if (!holds(q.of, limit))
+                missed("depends-on", text->file(q.of.token));
+        }
+        if (q.kind == Question::Uses || q.kind == Question::Defined)
+            if (uint32_t by = altered_by(q.of.number, limit); by != no_token)
+                missed("altered", text->file(by));
         uint32_t written = q.of.token;
         if (q.kind == Question::Defined)
             written = defined_at(q.from);
@@ -401,6 +456,37 @@ class UnitWatch final : public cplusplus::PrefixWatch
         return false;
     }
 
+    // The lookup ends in the unit too, or would find nothing more
+    void check_end(const Ended &found, const Asked &asked) const
+    {
+        if (!holds_any(found.at, asked.limit) &&
+            holds_any(found.hidden, asked.limit))
+            missed("depends-on", text->file(asked.token));
+    }
+
+    bool holds_any(const std::vector<PrefixEntity> &of, Place limit) const
+    {
+        for (const PrefixEntity &entity : of)
+            if (holds(entity, limit))
+                return true;
+        return false;
+    }
+
+    // The token of a declaration that altered the entity for whoever asked at
+    // `limit`, and does not in the unit: it has no such declaration, or has
+    // it after what asked, which came after it here
+    uint32_t altered_by(uint64_t number, Place limit) const
+    {
+        auto found = alterations.find(number);
+        if (found == alterations.end())
+            return no_token;
+        for (uint32_t token : found->second)
+            if (!is_before(token, limit) &&
+                (place(token).first == UINT64_MAX || token < limit.second))
+                return token;
+        return no_token;
+    }
+
     bool is_before(uint32_t token, Place limit) const
     {
         if (section(token) == UINT64_MAX)
@@ -425,7 +511,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     // wherever it is: from the same file, with nothing behind it
     bool is_beside(const Question &q, const char *path) const
     {
-        if (answers.contains(q.of.number))
+        if (answers.contains(q.of.number) || alterations.contains(q.of.number))
             return false;
         uint32_t at = q.of.token;
         if (q.kind == Question::Defined)
@@ -513,6 +599,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
     // string for each), and the token of the unit each was reached before
     std::unordered_map<const char *, uint32_t> reached;
     std::unordered_map<uint64_t, std::vector<Named>> again;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> alterations;
+    // the lookups that would go on to find something else, each with what
+    // ends it; and where each was asked of, first, with the token it found
+    std::unordered_map<uint64_t, Ended> ended;
+    std::unordered_map<uint64_t, std::vector<Asked>> asked_end;
     std::unordered_set<uint64_t> made_visible;
     std::vector<bool> renamed; // by number: in one of the two
     std::vector<Asker> open;

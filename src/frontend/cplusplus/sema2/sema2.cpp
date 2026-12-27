@@ -31,6 +31,12 @@ struct Analysis::State {
     /* a definition made with them (leading_declarations) was ill-formed */
     bool early_errors = false;
     bool early_ones_stale = false;
+    /* a #pragma weak or redefine_extname whose entity they do not declare: a
+       unit that does not include the pragma may declare that */
+    bool names_waiting = false;
+    /* the classes one of them asked for that had no definition: one that the
+       translation unit defines may give another answer */
+    OwnedArray<DeclarationIndex> undefined_early;
 };
 
 /* Context::define_function */
@@ -98,10 +104,20 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
        tells when this one may differ */
     const uint32_t errors = context.errors();
     context.early_definitions = true;
+    OwnedArray<DeclarationIndex> undefined;
+    context.collect_undefined(undefined);
     TemplateRules(context).define_used(false);
+    context.collect_undefined(none_value);
     context.early_definitions = false;
+    for (DeclarationIndex asked : undefined)
+        if (!context.declaration(asked).is_defined())
+            s.undefined_early.append(asked);
     context.early_end = context.next_declaration();
     s.early_errors = context.errors() != errors;
+    s.names_waiting =
+        context.watch() &&
+        (!context.symbol_pragmas_waiting.empty() ||
+         context.symbol_pragmas_read < context.symbol_pragma_count());
 }
 
 void Analysis::watched_by(PrefixWatch &watch)
@@ -122,7 +138,7 @@ void Analysis::unit_begins(uint32_t token)
 bool Analysis::leading_missed() const
 {
     const State &s = *state;
-    return s.early_errors || s.early_ones_stale;
+    return s.early_errors || s.early_ones_stale || s.names_waiting;
 }
 
 void Analysis::translation_unit(Optional<SyntaxRelease &> release)
@@ -142,6 +158,10 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
         context, syntax::TranslationUnit(context.translation_unit), s.leading);
     end_of_translation_unit(context);
     s.early_ones_stale = ArgumentDependentLookup::early_ones_stale(context);
+    context.hidings_settled();
+    for (DeclarationIndex asked : s.undefined_early)
+        s.early_ones_stale =
+            s.early_ones_stale || context.declaration(asked).is_defined();
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),
                            "ext:gnu_attributes",

@@ -719,9 +719,13 @@ class ExpressionRules
         Type type = operand.type();
         return type.as_class() || type.is_enumeration();
     }
-    Analysed<LookupResult> operator_lookup(Location at, Name name);
-    Analysed<LookupResult> operator_lookup(Location at, Name name, Scope from,
-                                           Optional<DeclarationIndex> before);
+    Analysed<LookupResult>
+    operator_lookup(Location at, Name name,
+                    CheckedSpan<const Expression> operands);
+    Analysed<LookupResult>
+    operator_lookup(Location at, Name name,
+                    CheckedSpan<const Expression> operands, Scope from,
+                    Optional<DeclarationIndex> before);
     Checked consider_operators(OverloadResolution &resolution,
                                OperatorForm form, bool reversed,
                                const ScratchFrame<Declaration> &functions,

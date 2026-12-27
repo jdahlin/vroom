@@ -62,6 +62,8 @@ struct Opts : diag::Options {
     size_t main_len;
     const char *const
         *dirs; /* search path: -iquote dirs, then -I, -isystem, -idirafter */
+    /* or NULL: where each path is added that was looked at and has no file */
+    common::vector<const char *> *absent;
     const char *const *edirs; /* --embed-dir: #embed's search path */
     int nedirs;
     int ndirs, nquote; /* dirs[0..nquote) only for "" includes */
@@ -174,6 +176,10 @@ void prefix_share(Context *p, const Context *from);
    includes it */
 void prefix_hide(Context *p);
 bool prefix_hides(const Context *p);
+/* the files read so far, as spelled: those prefix_hide hid too */
+void prefix_file_names(const Context *p, common::vector<const char *> *names);
+/* a #pragma push_macro or diagnostic, not undone, is in effect here */
+bool pragmas_in_effect(const Context *p);
 bool location_is_hidden(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);

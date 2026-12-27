@@ -759,7 +759,7 @@ struct Builder {
                     continue;
                 }
                 SharedGroup *made =
-                    make_group(command.argv, defines, command.added);
+                    make_group(key, command.argv, defines, command.added);
                 add_to_group(made, command.edges);
                 made->alike = command.edges.size();
                 if (command.edges.size() > most) {
@@ -769,7 +769,7 @@ struct Builder {
             }
             if (!largest && alone.size() > 1) {
                 auto &[defines, command] = *by_defines.begin();
-                largest = make_group(command.argv, defines, command.added);
+                largest = make_group(key, command.argv, defines, command.added);
                 largest->alike = alone.size();
             }
             if (largest)
@@ -777,12 +777,16 @@ struct Builder {
         }
     }
 
-    SharedGroup *make_group(const std::vector<std::string> &argv,
+    SharedGroup *make_group(const std::string &key,
+                            const std::vector<std::string> &argv,
                             const std::map<std::string, std::string> &defines,
                             const std::string &added)
     {
         groups.push_back(std::make_unique<SharedGroup>());
         SharedGroup *made = groups.back().get();
+        made->key = key;
+        for (const auto &[name, value] : defines)
+            made->key += '\0' + name + "=" + value;
         made->argv = argv;
         made->defines = defines;
         made->added = added;
@@ -794,6 +798,7 @@ struct Builder {
     {
         for (Edge *e : edges) {
             group_of[e] = to;
+            to->unfinished++;
             if (to->choose)
                 to_choose[to].push_back(e);
         }
@@ -822,8 +827,8 @@ struct Builder {
         }
         group->choose = false;
         group->chosen = true;
-        group->added =
-            choose_prefix(scans, jobs, log.path.substr(0, log.path.rfind('/')));
+        group->added = choose_prefix(
+            scans, jobs, log.path.substr(0, log.path.rfind('/')), group->key);
         for (Edge *e : edges) {
             e->prefix = group->added;
             if (group->added.empty())
@@ -1157,7 +1162,8 @@ struct Builder {
                 // compiles as it did)
                 SharedGroup *g = group(e);
                 // (chosen once a second compile of the group waits)
-                if (g && g->choose && g->waiting > 1 && !choose(g, jobs))
+                if (g && g->choose && g->waiting > 1 &&
+                    !choose(g, std::max(jobs - runner.running, 1)))
                     g = nullptr;
                 if (g) {
                     g->waiting--;
@@ -1182,6 +1188,9 @@ struct Builder {
                 e->pool->running--;
             finished++;
             ran_any = true;
+            if (auto in = group_of.find(e);
+                in != group_of.end() && --in->second->unfinished == 0)
+                in->second->end();
             if (f.peak_rss_kb > peak_job_rss) {
                 peak_job_rss = f.peak_rss_kb;
                 peak_job = e->outputs[0]->path;

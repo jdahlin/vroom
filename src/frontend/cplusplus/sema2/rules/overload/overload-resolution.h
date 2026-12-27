@@ -305,6 +305,7 @@ class OverloadResolution
                                                        const Attempt &attempt);
     /* no viable function, and why each candidate is not (by its row of
        `sequences` when it has one) */
+    void tell_used(const Candidate &c) const;
     [[gnu::cold, gnu::noinline]] Failed none_viable(const char *message,
                                                     const Attempt &attempt);
 

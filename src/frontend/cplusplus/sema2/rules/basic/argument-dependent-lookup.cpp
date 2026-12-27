@@ -151,12 +151,17 @@ void ArgumentDependentLookup::associate(Type type)
    function templates are ignored." */
 void ArgumentDependentLookup::associate_class(Class c, bool base)
 {
+    /* (one without a definition so far: next records what it may add) */
+    const auto undefined = context.undefined_collected();
+    if (!c.specialization())
+        context.collect_undefined(none_value);
     /* [temp.inst]/2: its bases and friends are associated (a failure is
        reported there; the lookup goes on without them) */
     (void)TemplateRules(context).complete(c);
     /* (a class met as a base class before: the class it is a member of is
        associated now) */
     if (!with_bases.insert(c.index())) {
+        context.collect_undefined(undefined);
         if (!base)
             associate_namespace_of(c);
         return;
@@ -169,6 +174,7 @@ void ArgumentDependentLookup::associate_class(Class c, bool base)
     context.aside(true);
     BaseList bases = c.bases();
     context.aside(false);
+    context.collect_undefined(undefined);
     if (context.watch() && bases.begin() != bases.end())
         derived.append(c);
     for (BaseClass of : bases)
@@ -342,6 +348,31 @@ static bool may_be_viable(Context &context, Declaration d,
     return in_order || reversed;
 }
 
+/* the class of `searched`, which had no definition then, has one now that
+   gives the lookup something: a friend of its own or of a base class, or a
+   function of a base class's namespace */
+static bool gives_since(Context &context, Class c, Scope around,
+                        const Context::EarlyLookup &searched)
+{
+    if (!c.is_defined())
+        return false;
+    auto friends = c.first_friend();
+    while (auto hidden = context.next_hidden_friend(searched.name, friends))
+        if (may_be_viable(context, *hidden, searched))
+            return true;
+    Scope region = Declaration(c).scope();
+    while (region.kind() != ScopeKind::Namespace)
+        region = *region.enclosing();
+    if (region.index() != around.index())
+        for (Declaration d : context.lookup_in(region, searched.name))
+            if (may_be_viable(context, d, searched))
+                return true;
+    for (BaseClass of : c.bases())
+        if (gives_since(context, of.base, around, searched))
+            return true;
+    return false;
+}
+
 bool ArgumentDependentLookup::early_ones_stale(Context &context)
 {
     if (!context.early_end)
@@ -349,8 +380,16 @@ bool ArgumentDependentLookup::early_ones_stale(Context &context)
     uint32_t number = 0;
     for (const Context::EarlyLookup &searched : context.early_lookups) {
         bool is_stale = false;
-        for (Declaration d : context.lookup_in(
-                 context.scope_at(searched.region), searched.name))
+        Scope region = context.scope_at(searched.region);
+        if (region.kind() == ScopeKind::Class) {
+            Scope around = region;
+            while (around.kind() != ScopeKind::Namespace)
+                around = *around.enclosing();
+            is_stale = gives_since(context, *region.owner()->as_class(), around,
+                                   searched);
+            region = around;
+        }
+        for (Declaration d : context.lookup_in(region, searched.name))
             is_stale = is_stale || (!d.index().precedes(*context.early_end) &&
                                     may_be_viable(context, d, searched));
         if (is_stale && !context.watch())
@@ -361,6 +400,26 @@ bool ArgumentDependentLookup::early_ones_stale(Context &context)
         number++;
     }
     return false;
+}
+
+void ArgumentDependentLookup::record_undefined(Scope of_class)
+{
+    if (!context.early_definitions)
+        return;
+    const auto undefined = context.undefined_collected();
+    context.collect_undefined(none_value);
+    context.aside(true);
+    const bool is_defined = of_class.owner()->is_defined();
+    context.aside(false);
+    context.collect_undefined(undefined);
+    if (is_defined)
+        return;
+    context.early_lookups.append({.region = of_class.index(),
+                                  .name = name,
+                                  .operand_count = operand_count,
+                                  .operands = operand_types});
+    if (context.watch())
+        (*context.watch()).looks_up(context.early_lookups.size() - 1);
 }
 
 /* the next declaration is found in `region`: perhaps only because these
@@ -375,6 +434,7 @@ void ArgumentDependentLookup::found_in(Scope region)
 
 Optional<Declaration> ArgumentDependentLookup::next()
 {
+    const Name equal = Name::operator_of(PreprocessingOpOrPunc::EqualEqual);
     for (;;) {
         /* [basic.lookup.argdep]/4.3: "Any namespace-scope friend functions
            or friend function templates ([class.friend]) declared in classes with reachable
@@ -395,6 +455,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 return none_value;
             Scope region = namespaces[searched++];
             if (region.kind() == ScopeKind::Class) {
+                record_undefined(region);
                 befriending = region.owner()->as_class();
                 friend_at = befriending->first_friend();
                 break;
@@ -412,6 +473,16 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 context.early_lookups.append(searching);
             if (context.early_definitions && context.watch())
                 (*context.watch()).looks_up(context.early_lookups.size() - 1);
+            /* (overloaded-operators.cpp, matched_by_not_equal) */
+            Context::EarlyLookup unequal = searching;
+            unequal.name =
+                Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
+            if (context.early_definitions && name == equal) {
+                context.early_lookups.append(unequal);
+                if (context.watch())
+                    (*context.watch())
+                        .looks_up(context.early_lookups.size() - 1);
+            }
             at = context.lookup_in(region, name).begin();
         }
         if (befriending)

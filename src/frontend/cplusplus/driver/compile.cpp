@@ -444,6 +444,13 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                                "ill-formed");
         }
     }
+    /* (one that a file leaves in effect would be in effect in a unit that
+       does not include that file) */
+    if (o->prefix_watch &&
+        (tokens.files.pragmas_in_effect() || pp::pragmas_in_effect(p))) {
+        part.missed = true;
+        boundary_missed(o, "they leave a pragma in effect");
+    }
     /* (only what was analysed is told of: else the unit's analysis does
        all of it, and the caller is told that it missed) */
     if (o->prefix_watch && part.analysed) {

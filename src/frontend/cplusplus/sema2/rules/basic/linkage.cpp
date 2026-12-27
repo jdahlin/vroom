@@ -96,15 +96,15 @@ void LinkageRules::declared(Function function)
 Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
 {
     Declaration before(earlier);
-    /* (what the earlier declaration gave the function is this one's too) */
-    context.uses(before);
     context.declared_again(before, context.location(id));
     /* (/5: "A C language linkage is ignored in determining the language
        linkage of the names of class members", in or outside the class) */
+    bool c = before.has_c_language_linkage();
+    if (before.has_internal_linkage() || c)
+        context.altered_by_first(before);
     if (before.has_internal_linkage() ||
         before.scope().kind() == ScopeKind::Class)
         return done;
-    bool c = before.has_c_language_linkage();
     if (c == context.c_linkage() || (c && !context.cxx_linkage_written()))
         return done;
     Failed failed = context.ill_formed(

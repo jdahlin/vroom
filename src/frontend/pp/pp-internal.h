@@ -378,9 +378,11 @@ struct UnusedMacro {
    includes and defines other things each time); the first is the one
    prefix_file_find gives. */
 struct PrefixLink {
-    uint32_t item, next; /* an edge's included file, or a macro's name */
+    uint32_t item, next; /* an edge's included file, or a macro's name;
+                            prefix_no_record: a file named, not included */
     const char *path;    /* an edge's: the file as that #include spelled it */
-    uint8_t entered;     /* an edge's: the file was read there, not skipped */
+    uint8_t entered;     /* an edge's: the file was read there, not skipped
+                            (one only named: it is a system header) */
     uint32_t at;         /* an edge's: the location behind that #include */
 };
 struct PrefixFile {
@@ -494,7 +496,8 @@ struct PrefixState {
        whether any */
     uint64_t *unit_macros;
     bool unit_macros_any;
-    pp::PrefixShown shown; /* pp::prefix_shown_set's */
+    pp::PermanentVector<const char *> read; /* prefix_file_names */
+    pp::PrefixShown shown;                  /* pp::prefix_shown_set's */
     void *shown_context;
 };
 struct Context {
@@ -791,6 +794,8 @@ VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
                           bool skipped);
 VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
                            const lex::File *to, const char *path, uint8_t sys);
+VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
+                        const char *path, uint8_t sys);
 VPRIV bool macro_is_same(const pp::Macro *a, const pp::Macro *b);
 VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
                                 const pp::Macro *now);

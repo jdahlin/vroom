@@ -33,6 +33,7 @@ static void sequence_declaration(Context &context,
                                  syntax::Declaration d)
 {
     context.analysed_declaration = d;
+    context.declaration_begins = context.next_declaration();
     if (context.watch())
         (*context.watch()).analyses(context.location(d).token_number());
     declarations.declaration(d);

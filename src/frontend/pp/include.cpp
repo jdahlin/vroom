@@ -112,6 +112,8 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
 {
     const lex::File *f = pp::path_try_inner(o->cwd, path, len);
 
+    if (!f && o->absent) [[unlikely]]
+        o->absent->push_back(strdup(path));
     if (f && o->trigraphs)
         f = lex::file_trigraphs_replace(f, o->cxx != 0);
     if (f && o->c89)

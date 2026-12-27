@@ -1258,6 +1258,9 @@ bool Declaration::is_defined() const
     if (home->watch && record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         tell_defined_asked();
+    if (home->found_undefined && !record.defined &&
+        record.detail.kind() == DeclarationKind::Class) [[unlikely]]
+        (*home->found_undefined).append(slot);
     return record.defined;
 }
 
@@ -3140,6 +3143,8 @@ BaseList Class::bases() const
     /* (one that is not complete has none either) */
     if (home->watch && c.base_count) [[unlikely]]
         tell_defined_asked();
+    if (home->found_undefined && !c.base_count) [[unlikely]]
+        (void)is_defined();
     return {*home, c.first_base, c.base_count};
 }
 

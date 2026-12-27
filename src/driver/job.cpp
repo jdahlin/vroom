@@ -266,6 +266,7 @@ static void job_pp_options_finish(driver::Job *job,
            ends; the main file is entered at the boundary (pp::main_enter) */
         job->pp_options.main_src = "";
         job->pp_options.main_len = 0;
+        job->pp_options.absent = &job->absent;
     }
     if (job->rust) {
         /* (it only reports the code generator's diagnostics) */
@@ -347,6 +348,7 @@ struct CxxBoundary {
     const driver::Environment *env;
     pp::Context *p;
     cc::Options *options; /* the code generator's: -g's file name */
+    const common::vector<const char *> &absent; /* BoundaryFiles::absent */
 };
 
 /* CplusplusCompileOptions::boundary: Environment::cxx_boundary, and the
@@ -362,9 +364,11 @@ static void cxx_boundary_reached(void *context, const char **path,
                                    .depfile_target = job->depfile_target,
                                    .definitions = nullptr};
     common::vector<const char *> read;
-    pp::file_names(b->p, &read, 0);
+    pp::prefix_file_names(b->p, &read);
     files.read = read.data();
     files.read_count = read.size();
+    files.absent = b->absent.data();
+    files.absent_count = b->absent.size();
     if (b->env->cxx_boundary_missed && pp::names_time_or_main(b->p))
         *b->env->cxx_boundary_missed = true;
     /* (files the unit may not include: its own __COUNTER__ begins at 0) */
@@ -419,7 +423,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
     driver::CxxBoundary boundary = {
-        .job = job, .env = env, .p = p, .options = co};
+        .job = job, .env = env, .p = p, .options = co, .absent = job->absent};
     if (driver::stops_at_boundary(job, env)) {
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
@@ -996,6 +1000,8 @@ static bool job_parse_and_validate(driver::Job *job, int argc, char **argv,
     common::job_name = job->main_file;
     common::job_internal_error = false;
     if (driver::cmdline_check(job, env->outfd))
+        return false;
+    if (env->cxx_boundary && !driver::stops_at_boundary(job, env))
         return false;
     if (driver::warning_groups_check(job))
         return false;

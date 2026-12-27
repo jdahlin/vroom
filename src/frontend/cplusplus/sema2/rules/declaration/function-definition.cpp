@@ -914,6 +914,9 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
         Function(*defined).await_body(context, placeholder);
         return placeholder;
     }
+    /* (what its other declarations gave it, the definition has) */
+    if (defined && !Declaration(*defined).instantiated_from())
+        context.uses(*defined);
     /* (written_signature reads the declarator this body is of) */
     if (defined)
         context.open_definitions.append(

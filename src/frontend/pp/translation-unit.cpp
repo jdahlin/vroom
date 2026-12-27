@@ -570,6 +570,8 @@ static uint32_t prefix_file_find(pp::PrefixState *s, const lex::File *f)
     return 0;
 }
 
+inline constexpr uint32_t prefix_no_record = UINT32_MAX;
+
 static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item,
                         const char *path = nullptr)
 {
@@ -747,7 +749,8 @@ static bool prefix_record_runs(pp::PrefixState *s, uint32_t k, uint32_t definer)
     s->files[k].visited = s->visit_serial;
     for (uint32_t link = s->files[k].includes; link;
          link = s->links[link - 1].next)
-        if (pp::prefix_record_runs(s, s->links[link - 1].item, definer))
+        if (s->links[link - 1].item != pp::prefix_no_record &&
+            pp::prefix_record_runs(s, s->links[link - 1].item, definer))
             return true;
     return false;
 }
@@ -780,8 +783,6 @@ static bool prefix_record_fits(const pp::Context *p, uint32_t k)
     }
     return true;
 }
-
-inline constexpr uint32_t prefix_no_record = UINT32_MAX;
 
 /* the record to show where an #include names the file of record i.
    entered: the files of the -include read the file there, at record i,
@@ -830,6 +831,12 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
        no link, but the vector is the unit's own from prefix_share on) */
     pp::PrefixLink link = p->prefix->links[k - 1];
 
+    if (link.item == pp::prefix_no_record) {
+        uint32_t before = pp::prefix_show_included(p, reader, link.next);
+        if (p->options->deps)
+            pp::dependency_add(p, link.path, link.entered);
+        return before;
+    }
     uint32_t step = pp::prefix_show_included(p, reader, link.next);
     pp::prefix_reads_hold(p, reader, step);
     pp::prefix_effects_apply(p, reader, step);
@@ -973,6 +980,25 @@ VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
         s->last_link = s->links.size();
         s->links[s->last_link - 1].at =
             from->location + from->lexed_tokens[from->index - 1].off;
+    }
+}
+
+/* a file is looked for in the file of `from` and found, but not included: a
+   dependency of whatever includes that one */
+VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
+                        const char *path, uint8_t sys)
+{
+    pp::PrefixState *s = p->prefix;
+
+    if (s->hiding)
+        return;
+    if (uint32_t includer = p->files[from->file_index].prefix_file) {
+        pp::prefix_link(p, &s->files[includer - 1].includes,
+                        pp::prefix_no_record,
+                        pp::string_copy(p, path, strlen(path)));
+        pp::PrefixLink &link = s->links[s->links.size() - 1];
+        link.entered = sys;
+        link.at = from->location + from->lexed_tokens[from->index - 1].off;
     }
 }
 
@@ -1286,6 +1312,7 @@ void prefix_track(pp::Context *p)
     p->prefix->orders = decltype(p->prefix->orders)(permanent);
     p->prefix->declared_once = decltype(p->prefix->declared_once)(permanent);
     p->prefix->read_start = decltype(p->prefix->read_start)(permanent);
+    p->prefix->read = decltype(p->prefix->read)(permanent);
 }
 
 /* a copy of count of the prefix's records, with room for capacity */
@@ -1343,7 +1370,11 @@ void prefix_share(pp::Context *p, const pp::Context *from)
 void prefix_hide(pp::Context *p)
 {
     pp::PrefixState *s = p->prefix;
+    common::vector<const char *> names;
 
+    pp::file_names(p, &names, 0);
+    for (const char *name : names)
+        s->read.push_back(name);
     s->hiding = true;
     s->hidden_ids = port::intern_count() + 1;
     size_t words = (s->hidden_ids + 63) / 64;
@@ -1403,6 +1434,22 @@ void prefix_hide(pp::Context *p)
     }
 }
 
+void prefix_file_names(const pp::Context *p,
+                       common::vector<const char *> *names)
+{
+    if (!pp::prefix_hides(p)) {
+        pp::file_names(p, names, 0);
+        return;
+    }
+    for (const char *name : p->prefix->read)
+        names->push_back(name);
+}
+
+bool pragmas_in_effect(const pp::Context *p)
+{
+    return p->pushed_macro_count || p->diagnostics.pragma_state;
+}
+
 bool prefix_hides(const pp::Context *p)
 {
     return p->prefix && p->prefix->hiding;
@@ -1430,7 +1477,8 @@ uint64_t prefix_section_at(const pp::Context *p, uint32_t loc)
     uint32_t step = file.include_count;
     for (uint32_t k = file.includes; k && s->links[k - 1].at > loc;
          k = s->links[k - 1].next)
-        step--;
+        if (s->links[k - 1].item != pp::prefix_no_record)
+            step--;
     return uint64_t{e->prefix_file - 1} << 32 | step;
 }
 

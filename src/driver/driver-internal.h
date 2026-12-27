@@ -53,6 +53,7 @@ constexpr size_t max_unimplemented_options = 32;
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
    locals before it was cut by job (Q-drv-02). */
 struct Job {
+    common::vector<const char *> absent; /* BoundaryFiles::absent */
     /* search path lists (searchpath.c): each holds at most argc entries */
     const char **quote_directories, **include_directories, **system_directories,
         **after_directories, **search_directories;

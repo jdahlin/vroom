@@ -946,6 +946,38 @@ class Context : public Diagnostics
         (*storage.watch)
             .named_again(earlier.index().hashed(), at.token_number(), how);
     }
+    /* Storage::found_undefined */
+    void collect_undefined(Optional<OwnedArray<DeclarationIndex> &> into)
+    {
+        storage.found_undefined = into;
+    }
+    Optional<OwnedArray<DeclarationIndex> &> undefined_collected() const
+    {
+        return storage.found_undefined;
+    }
+    /* where the top-level declaration in analysis begins */
+    Optional<DeclarationIndex> declaration_begins;
+    /* prefix-fact.h: this declaration gives `of`, which an earlier one
+       declared, what it did not have */
+    void altered(Declaration of) const
+    {
+        if (storage.watch && declaration_begins &&
+            of.index().precedes(*declaration_begins)) [[unlikely]]
+            altered_explicitly(of);
+    }
+    /* ... or declares it by what it gives: an explicit instantiation */
+    void altered_explicitly(Declaration of) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).altered(of.index().hashed(), UINT32_MAX);
+    }
+    /* ... or takes something from the first declaration of it */
+    void altered_by_first(Declaration of) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch)
+                .altered(of.index().hashed(), of.where().token_number());
+    }
     void uses(Declaration used) const
     {
         if (storage.watch) [[unlikely]]
@@ -953,6 +985,40 @@ class Context : public Diagnostics
     }
     void tell_use(Declaration used) const;
     void uses(const LookupResult &found) const;
+    /* ... on the parameter having its default argument, which the
+       declaration that gives it may not have been the first to declare */
+    void uses_default(const TemplateParameter &parameter) const
+    {
+        if (storage.watch && parameter.default_argument) [[unlikely]]
+            (*storage.watch)
+                .uses_text(parameter.default_argument->token_number());
+    }
+    /* a lookup that ends in `region`: functions there hide what is further
+       out, the scopes around (unqualified) and the namespaces nominated */
+    struct Hiding {
+        ScopeIndex region;
+        Name name;
+        bool unqualified = false;
+        /* the types of an operator's operands: a function that takes no
+           such ones is none to hide */
+        std::array<Optional<StoredType>, 2> operands = {};
+        friend bool operator==(const Hiding &, const Hiding &) = default;
+        uint32_t hashed() const
+        {
+            uint32_t number = common::hash_u64(
+                common::pair_key(region.hashed(), name.hashed()));
+            for (const Optional<StoredType> &type : operands)
+                if (type)
+                    number = common::hash_u64(
+                        common::pair_key(number, (*type).hashed()));
+            return number;
+        }
+    };
+    /* ... on that lookup having ended there, at `found` */
+    void uses_as_hiding(const LookupResult &found, const Hiding &by,
+                        Location at);
+    /* the end of the unit: what each of them hid */
+    void hidings_settled() const;
     /* a definition, which may be in another file than the entity's first
        declaration */
     void uses_definition(Location at) const
@@ -994,6 +1060,15 @@ class Context : public Diagnostics
     }
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
+    OwnedArray<Hiding> hidings;
+    unordered_map<Hiding, uint32_t> hiding_numbers;
+    bool may_take(Function function, const Hiding &by) const;
+    /* a conversion function converts an object of it implicitly, or may */
+    bool may_convert(Class from) const;
+    void tell_end(uint32_t number) const;
+    void found_in(Scope region, const Hiding &by, bool nominated,
+                  IndexSet<ScopeIndex> &known,
+                  OwnedArray<PrefixEntity> &out) const;
     Optional<DeclarationIndex> early_end;
     /* [basic.def.odr]/10: the functions and variables used before a
        definition (rules/basic/linkage.cpp) */
@@ -1337,7 +1412,11 @@ class Context : public Diagnostics
     Optional<Template> friend_template(Scope region, Name name,
                                        DeclarationKind templated) const;
     /* [namespace.udir]/1: a using-directive in the current scope */
-    void nominate(Namespace nominated);
+    void nominate(Namespace nominated, Location at);
+    uint32_t written_at(UsingDirectiveIndex directive) const
+    {
+        return storage.using_directives[directive].token;
+    }
     /* the namespace the using-directive at `cursor` (from
        Scope::first_directive) nominates; `cursor` moves to the next */
     Namespace next_directive(Optional<UsingDirectiveIndex> &cursor) const;
