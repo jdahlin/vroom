@@ -1,0 +1,6 @@
+vtest-expect exit=0
+true
+alloc::vec::Vec<&str>
+alloc::boxed::Box<dyn core::ops::function::Fn(u8) -> bool>
+1 2
+1 2 3 4

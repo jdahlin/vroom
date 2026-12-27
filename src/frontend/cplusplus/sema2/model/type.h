@@ -319,6 +319,8 @@ enum class CompoundKind : uint8_t {
     RvalueReference,
     /* [dcl.array]/1: "array of N T"; /4: "array of unknown bound of T" */
     Array,
+    /* ... of more than 2^32 - 1 elements, `bound` the place of its N */
+    WideArray,
     ArrayOfUnknownBound,
     /* [ext:clang_vla] an array whose bound is a run-time value: `bound`
        the position of the expression of it (a std::size_t prvalue,
@@ -505,7 +507,7 @@ class Type
     static Type reference_to(Storage &storage, Type referred, bool lvalue);
     /* [dcl.array]/1: "array of `n` `element`", interned in `storage`;
        [basic.type.qualifier]/3: the element keeps the cv */
-    static Type array_of(Storage &storage, Type element, uint32_t n);
+    static Type array_of(Storage &storage, Type element, uint64_t n);
     /* `type` with `added` qualifiers too, an array's on its elements
        ([basic.type.qualifier]/3), its records interned in `storage` */
     static Type qualified_in(Storage &storage, Type type, CvQualifiers added);
@@ -1027,7 +1029,7 @@ class ArrayType
     Type element() const;
     /* [dcl.array]/4: the bound N, absent for an unknown bound */
     bool has_bound() const;
-    uint32_t bound() const;
+    uint64_t bound() const;
     /* [ext:clang_vla] a variable length array, and the expression of its
        bound */
     bool is_variable() const;

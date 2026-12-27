@@ -86,6 +86,11 @@ foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc arm64-apple-macos)
   vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target}-status PROPERTIES LABELS fast WILL_FAIL TRUE)
 endforeach()
+# rustc's options are no options of a C program, as in clang
+foreach(option -Cpanic=abort -Zcrate-attr=no_std)
+  vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/v++ ${option} -fsyntax-only ${SRC}/test/driver/link-linux.c)
+  vcc_test_properties(driver-rust-option${option} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "error: unknown argument: '${option}'")
+endforeach()
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
 vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups
@@ -236,6 +241,33 @@ vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/v++ -fdollars-in-
   ${SRC}/test/pp/assembler-dollars.S)
 vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_EXPRESSION
   "\\[.name.x\\] \\[a.name\\] \\[..name\\] \\[.name.x\\] \\[.1.x\\] .FOUR.FOUR a.FOUR\n")
+
+# an output that is a device is written to, not replaced: a link to /dev/null is still one afterwards, for a program, a
+# relocatable file and vobjcopy's
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  set(special "${OUT}/special-output")
+  vcc_test(special-output-object "x86;fast" ${OUT}/v++ -c ${SRC}/test/driver/special-output.c -o ${special}.o)
+  vcc_test_properties(special-output-object PROPERTIES FIXTURES_SETUP special-output-object)
+  foreach(kind program relocatable copy)
+    if(kind STREQUAL "program")
+      set(command ${OUT}/vlink ${special}.o)
+    elseif(kind STREQUAL "relocatable")
+      set(command ${OUT}/vlink -r ${special}.o)
+    else()
+      set(command ${OUT}/vobjcopy -O binary ${special}.o)
+    endif()
+    if(NOT kind STREQUAL "copy")
+      list(APPEND command -o)
+    endif()
+    vcc_test(special-output-${kind}-link "x86;fast" ${CMAKE_COMMAND} -E create_symlink /dev/null ${special}-${kind})
+    vcc_test_properties(special-output-${kind}-link PROPERTIES FIXTURES_SETUP special-output-${kind}-link)
+    vcc_test(special-output-${kind}-write "x86;fast" ${command} ${special}-${kind})
+    vcc_test_properties(special-output-${kind}-write PROPERTIES FIXTURES_SETUP special-output-${kind}
+      FIXTURES_REQUIRED "special-output-object;special-output-${kind}-link")
+    vcc_test(special-output-${kind} "x86;fast" ${CMAKE_COMMAND} -E compare_files ${special}-${kind} /dev/null)
+    vcc_test_properties(special-output-${kind} PROPERTIES FIXTURES_REQUIRED special-output-${kind})
+  endforeach()
+endif()
 
 # -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
@@ -548,7 +580,7 @@ if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on
 endif()
 
 # generated-code speed against clang (needs work/testsuites/llvm-test-suite, perf, clang; not in CI): the
-# instructions of llvm-test-suite's benchmarks under src/test/llvm-test-suite/limits-OL.tsv, a ratchet
+# instructions of llvm-test-suite's benchmarks under the limits in the suite's PROGRAMS, a ratchet
 if(vtest_dep)
   vtest_suite(llvm-test-suite-O1 "vtest;speed" llvm-test-suite -O 1 -d ${OUT}/vtest-out/llvm-test-suite-O1)
   # opt-in: the suite needs work/testsuites, perf and clang, so ordinary presets leave it out

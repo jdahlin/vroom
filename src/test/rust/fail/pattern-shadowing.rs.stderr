@@ -22,3 +22,6 @@ pattern-shadowing.rs:23:9: error: bindings cannot shadow tuple structs [E0530]
 pattern-shadowing.rs:24:9: error: bindings cannot shadow constants [E0530]
    24 |     let mut A = 1;
       |         ^
+pattern-shadowing.rs:13:9: error: constant parameters cannot be referenced in patterns [E0158]
+   13 |         N => 1,
+      |         ^

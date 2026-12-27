@@ -1,0 +1,10 @@
+_Z10not_inlinev global
+_Z10runs_firstv global
+_Z7inline_v global
+_ZL11constructed local
+_ZN1S8functionEv weak comdat
+aligned_variable global
+hidden global hidden
+in_section global
+main global
+weak_variable weak

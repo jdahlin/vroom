@@ -248,6 +248,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
         [&](ClangSourceLocationExpression e) -> Result {
             return SourceLocationRules(context).written(e);
         },
+        [&](MicrosoftUuidofExpression e) -> Result { return uuidof(e); },
         [&](ClangPackIndexExpression e) -> Result {
             return pack_index_expression(e);
         },
@@ -419,7 +420,7 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     }
     if (context.is_refused_parameter(*found))
         return context.refused_quietly(context.last_report());
-    return named_entity(identifier, *looked_up, true);
+    return named_entity(identifier, *looked_up, WrittenQualifier());
 }
 
 /* [impl.clang]: with -fms-compatibility, the undeclared `name` is a member of
@@ -518,8 +519,9 @@ Expression ExpressionRules::dependent_base_member(SyntaxElement id,
    found for the name `identifier` */
 Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                                    LookupResult found,
-                                                   bool unqualified)
+                                                   WrittenQualifier before)
 {
+    bool unqualified = before.levels == 0 && !before.global;
     /* [temp.dep.type]/6: a using-declaration's of a dependent base */
     if (found.base_using())
         return dependent_base_member(identifier, found);
@@ -644,8 +646,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         declarations++;
     }
     if (declarations != 1 || !function)
-        return overload_set(identifier, found, none_value, none_value,
-                            {.levels = WrittenQualifier::Unnamed});
+        return overload_set(identifier, found, none_value, none_value, before);
     if (function->object_class())
         return non_static_named(identifier);
     return function_value(context.location(identifier), *function);
@@ -1093,7 +1094,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             return data_member_access(place, base, *data_member, false);
         }
     }
-    return named_entity(identifier, *found);
+    return named_entity(identifier, *found, named->written);
 }
 
 /* clang: "use of undeclared identifier 'x'" */

@@ -412,11 +412,13 @@ class ExpressionRules
     Optional<Expression> unknown_base_member(SyntaxElement id, Name name);
     Expression dependent_base_member(SyntaxElement id,
                                      const LookupResult &found);
-    /* (unqualified: its access is checked here, a qualified-id's by
+    /* (`before`: the nested-name-specifier it is written with; the access of
+       an unqualified name is checked here, a qualified-id's by
        qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
                                       LookupResult found,
-                                      bool unqualified = false);
+                                      WrittenQualifier before = {
+                                          .levels = WrittenQualifier::Unnamed});
     bool names_function(SyntaxElement id);
     Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [over.over]: the function templates and functions `found` as a
@@ -763,6 +765,8 @@ class ExpressionRules
     /* ... its steps */
     Checked deduce_allocated(NewParts &parts,
                              const ScratchFrame<Expression> &clauses);
+    Checked deduce_placeholder(NewParts &parts,
+                               const ScratchFrame<Expression> &clauses);
     Expression new_in_template(const NewParts &parts, NewForm form,
                                const ScratchFrame<Expression> &placement,
                                const ScratchFrame<Expression> &clauses);
@@ -771,9 +775,9 @@ class ExpressionRules
     Analysed<Optional<Function>>
     new_deallocation(const NewParts &parts, Function allocation,
                      Optional<Expression> initializer, NewForm form);
-    Analysed<Optional<uint32_t>> constant_count(Expression count);
+    Analysed<Optional<uint64_t>> constant_count(Expression count);
     Checked enumeration_complete(Location at, Type type);
-    Analysed<uint32_t> new_array_bound(const NewParts &parts, ArrayType array,
+    Analysed<uint64_t> new_array_bound(const NewParts &parts, ArrayType array,
                                        const ScratchFrame<Expression> &clauses);
     Analysed<Expression> array_bound(Location at, Expression bound,
                                      Type element);
@@ -800,6 +804,13 @@ class ExpressionRules
     type_identification(PostfixOperationTypeidOperation written);
     Analysed<Expression> typeid_value(Location at, Type type,
                                       Optional<Expression> operand);
+    /* [ext:microsoft_uuidof] (uuidof.cpp); ... of a type, or of the
+       analysed operand's */
+    Analysed<Expression> uuidof(MicrosoftUuidofExpression written);
+    Analysed<Expression> guid_of(Location at, Type type,
+                                 Optional<Expression> operand);
+    /* the object of the GUID `name` names, of type const `guid` */
+    Analysed<Variable> guid_object(Location at, Class guid, Name name);
     /* [expr.dynamic.cast] */
     Analysed<Expression> dynamic_cast_value(Location at, Type to,
                                             Expression operand);
@@ -994,7 +1005,8 @@ class ExpressionRules
                              Name name, const QualifiedRegion &region,
                              const ScratchFrame<Expression> &arguments);
     Expression dependent_call(Location at, Expression callee,
-                              const ScratchFrame<Expression> &arguments);
+                              const ScratchFrame<Expression> &arguments,
+                              DependentCallee written = DependentCallee::Plain);
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments)
     {

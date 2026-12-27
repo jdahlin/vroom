@@ -87,22 +87,36 @@ SourceLocation SourceReader::source_location(Location at) const
 
 /* [over.oper]/1: an operator-function-id's spelling, operator and the
    operator's (of () and [], both tokens) */
+using OperatorSpelling = std::array<char, 16>;
+using OperatorSpellings =
+    std::array<OperatorSpelling, op_or_punc_descriptions.size()>;
+
+/* "operator" before each spelling of the lexer's table (a spelling too
+   long for OperatorSpelling does not compile) */
+static constexpr OperatorSpellings make_operator_spellings()
+{
+    OperatorSpellings spellings{};
+    for (size_t i = 0; i < spellings.size(); i++) {
+        size_t n = 0;
+        for (const char *s = "operator"; *s; s++)
+            spellings[i][n++] = *s;
+        for (const char *s = op_or_punc_descriptions[i].spelling; *s; s++)
+            spellings[i][n++] = *s;
+        spellings[i][n] = 0;
+    }
+    return spellings;
+}
+
 static const char *operator_spelling(PreprocessingOpOrPunc op)
 {
-    static constexpr auto spellings = std::to_array<const char *>({
-    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the lexer's table
-#define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
-    "operator" spelling,
-#include "frontend/cplusplus/operator-or-punctuator.inc"
-#undef PREPROCESSING_OP_OR_PUNC
-    });
+    static constexpr OperatorSpellings spellings = make_operator_spellings();
     if (op == PreprocessingOpOrPunc::Count)
         return "operator co_await";
     if (op == PreprocessingOpOrPunc::LeftParenthesis)
         return "operator()";
     if (op == PreprocessingOpOrPunc::LeftBracket)
         return "operator[]";
-    return spellings[static_cast<size_t>(op)];
+    return spellings[static_cast<size_t>(op)].data();
 }
 
 const char *SourceReader::spelling(Name name, size_t *length) const
@@ -711,6 +725,28 @@ bool SourceReader::is_windows() const
            tokens.files.behavior.pointer_width;
 }
 
+bool SourceReader::is_imported(Declaration declared) const
+{
+    if (!is_windows())
+        return false;
+    if (declared.asks(SymbolRequest::Imported))
+        return true;
+    /* (a template's specializations are, but for an explicit one) */
+    Optional<Specialization> made;
+    Explicitly explicitly = Explicitly::No;
+    if (auto f = declared.as_function()) {
+        made = f->specialization();
+        explicitly = f->explicitly();
+    } else if (auto v = declared.as_variable()) {
+        made = v->specialization();
+        explicitly = v->explicitly();
+    }
+    if (!made || explicitly == Explicitly::Specialized)
+        return false;
+    auto pattern = made->of().pattern();
+    return pattern && pattern->asks(SymbolRequest::Imported);
+}
+
 bool SourceReader::exceptions() const
 {
     return tokens.files.behavior.exceptions;
@@ -719,6 +755,11 @@ bool SourceReader::exceptions() const
 bool SourceReader::builtin_memcpy() const
 {
     return tokens.files.behavior.builtin_memcpy;
+}
+
+bool SourceReader::builtin_alloca() const
+{
+    return tokens.files.behavior.builtin_alloca;
 }
 
 VaListForm SourceReader::va_list_form() const

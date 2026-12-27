@@ -1,0 +1,4 @@
+cxx-operator-delete-after-use.cpp:12:6: warning: function previously declared with an explicit exception specification redeclared with an implicit exception specification [-Wimplicit-exception-spec-mismatch]
+   12 | void operator delete[](void *);
+      |      ^
+1 warning generated.

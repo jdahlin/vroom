@@ -535,6 +535,32 @@ void keep_pretty_function_name(Context &context, Declaration in)
             keep_written_signature(context, *f);
 }
 
+/* declared in a templated class: a class template's member */
+static bool in_templated_class(Function member)
+{
+    /* (the class's scope: a member template's own parameters are around
+       it in an ordinary class too) */
+    Optional<Scope> in = member.scope();
+    while (in && in->kind() == ScopeKind::TemplateParameters)
+        in = in->enclosing();
+    return in && in->kind() == ScopeKind::Class && in->is_templated();
+}
+
+/* [impl.clang] a class template's member is spelled as its class declares
+   it; any other function from the last declaration there was when it, a
+   template's specialization, was made */
+static void keep_declarator(Context &context, Function function,
+                            SyntaxElement declaration, bool definition)
+{
+    if (!context.kept_declaration(function.where()))
+        context.keep_declaration(function.where(),
+                                 context.kept_syntax(declaration, true),
+                                 definition);
+    else if (!in_templated_class(function))
+        context.keep_redeclaration(
+            function, context.kept_syntax(declaration, true), definition);
+}
+
 void keep_function_declarator(Context &context, Function function,
                               SyntaxElement definition)
 {
@@ -543,21 +569,18 @@ void keep_function_declarator(Context &context, Function function,
     if (!function.is_templated() && !context.scope().is_templated() &&
         !FunctionDefinition(definition).function_body().defaulted())
         return;
-    /* (a class template's member is kept as its class declares it) */
-    if (context.kept_declaration(function.where()))
-        return;
-    context.keep_declaration(function.where(),
-                             context.kept_syntax(definition, true));
+    keep_declarator(context, function, definition, true);
+}
+
+void keep_template_declarator(Context &context, Function pattern,
+                              SyntaxElement declaration)
+{
+    keep_declarator(context, pattern, declaration, false);
 }
 
 void keep_member_declarator(Context &context, Function member)
 {
-    /* (the class's scope: a member template's own parameters are around
-       it in an ordinary class too) */
-    Optional<Scope> in = member.scope();
-    while (in && in->kind() == ScopeKind::TemplateParameters)
-        in = in->enclosing();
-    if (!in || !in->is_templated())
+    if (!in_templated_class(member) && !member.is_templated())
         return;
     if (!context.declaring_member)
         keep_written_signature(context, member);

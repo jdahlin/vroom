@@ -7,12 +7,12 @@ closures.rs:18:10: error: expected a closure that is `Fn` of `(i32,)`, found one
 closures.rs:21:10: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
    21 |     call(|_: u8| ());
       |          ^
-closures.rs:25:10: error: expected a closure that is `Fn`, but this one changes a variable [E0525]
+closures.rs:25:14: error: cannot assign to `n`, as it is captured by a `Fn` closure [E0594]
    25 |     call(|x| n += x);
-      |          ^
-closures.rs:29:12: error: expected a closure that is `FnMut`, but this one moves a variable out of it [E0525]
+      |              ^
+closures.rs:29:19: error: cannot move out of `s`, a captured variable in an `Fn` or `FnMut` closure [E0507]
    29 |     change(|| eat(s));
-      |            ^
+      |                   ^
 closures.rs:32:31: error: mismatched types: expected `i32`, found `&str` [E0308]
    32 |     let f = |x: i32| -> i32 { "a" };
       |                               ^
@@ -22,7 +22,7 @@ closures.rs:37:5: error: this function takes 1 arguments but 2 were supplied [E0
 closures.rs:42:7: error: mismatched types: expected `{integer}`, found `&str` [E0308]
    42 |     f("a");
       |       ^
-closures.rs:47:5: error: cannot change `f`, as it is not declared as mutable [E0596]
+closures.rs:47:5: error: cannot borrow `f` as mutable, as it is not declared as mutable [E0596]
    47 |     f();
       |     ^
 closures.rs:51:20: error: `break` or `continue` outside of a loop [E0267]

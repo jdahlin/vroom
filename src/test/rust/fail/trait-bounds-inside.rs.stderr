@@ -1,0 +1,33 @@
+trait-bounds-inside.rs:21:27: error: cannot find type `String` in this scope [E0425]
+   21 | struct Standard<T: Copy = String>(T);
+      |                           ^
+trait-bounds-inside.rs:22:25: error: cannot find type `String` in this scope [E0425]
+   22 | struct Known<T = IsCopy<String>>(T);
+      |                         ^
+trait-bounds-inside.rs:23:30: error: cannot find type `Box` in this scope [E0425]
+   23 | struct Fine<T: ?Sized = str>(Box<T>);
+      |                              ^
+trait-bounds-inside.rs:24:18: error: cannot find type `String` in this scope [E0425]
+   24 | struct Later<T = String>(T)
+      |                  ^
+trait-bounds-inside.rs:42:22: error: the trait bound `u8: MayBe` is not satisfied [E0277]
+   42 | fn unnamed(x: <u8 as MayBe>::Is) {}
+      |                      ^
+trait-bounds-inside.rs:8:17: error: the trait bound `T: Copy` is not satisfied [E0277]
+    8 | trait Lacks<T>: AsksCopy<T> {}
+      |                 ^
+trait-bounds-inside.rs:10:15: error: the size for values of type `Self` cannot be known at compilation time [E0277]
+   10 | trait OfSelf: AsksCopy<Self> {}
+      |               ^
+trait-bounds-inside.rs:14:16: error: the trait bound `<Self as Types>::One: Copy` is not satisfied [E0277]
+   14 |     type Two = (IsCopy<Self::One>, bool);
+      |                ^
+trait-bounds-inside.rs:15:18: error: the size for values of type `[u8]` cannot be known at compilation time [E0277]
+   15 |     type Three = [u8];
+      |                  ^
+trait-bounds-inside.rs:17:23: error: cannot find type `String` in this scope [E0425]
+   17 |     type Five: Copy = String;
+      |                       ^
+trait-bounds-inside.rs:40:9: error: the size for values of type `<T as MayBe>::Is` cannot be known at compilation time [E0277]
+   40 |     let x = *t.is();
+      |         ^

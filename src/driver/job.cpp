@@ -377,9 +377,19 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
     o.is_test = job->rust_test;
+    o.panic_aborts = job->rust_panic_aborts;
+    o.has_debug_assertions = !co.opt;
+    if (job->rust_debug_assertions)
+        o.has_debug_assertions = job->rust_debug_assertions == 1;
+    o.checks_overflow = o.has_debug_assertions;
+    o.checks_contracts = job->rust_contract_checks == 1;
+    if (job->rust_overflow_checks)
+        o.checks_overflow = job->rust_overflow_checks == 1;
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
+    if (job->rust_attributes.n)
+        o.attributes = {job->rust_attributes.p, job->rust_attributes.n};
     if (job->rust_externals.n)
         o.externals = {job->rust_externals.p, job->rust_externals.n};
     if (job->rust_edition)
@@ -399,17 +409,41 @@ static int job_finite_loops(const driver::Job *job)
     return job->cxx || (job->standard != 89 && job->standard != 99);
 }
 
+/* -fsanitize=array-bounds asks for checks that are not made: clang's calls of
+   its run-time library, and any in C */
+static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
+{
+    if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given)
+        return;
+    const char *missing = nullptr;
+    if (!job->cxx)
+        missing = "in C";
+    else if (!job->sanitize_trap_array_bounds)
+        missing = "without -fsanitize-trap=array-bounds";
+    if (!missing)
+        return;
+    diag::Info at = {.what = "warning"};
+    diag::warning_report(pp::diagnostics(p), "unused-command-line-argument",
+                         true, nullptr, &at,
+                         "-fsanitize=array-bounds checks nothing %s", missing);
+}
+
 /* Build the code generator and front-end options from the parsed job. */
 static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
                                         char *dbgdir, size_t dbgdir_size)
 {
+    bool ms_extensions =
+        job->ms_extensions > 0 || (job->target_msvc && !job->ms_extensions);
     cc::Options co = {
         .target = job->pp_options.target,
         .microsoft_abi = job->target_msvc,
         .unsigned_char = job->pp_options.unsigned_char,
-        .ms_anon = job->ms_anonymous_structs || job->target_msvc,
+        .ms_anon = job->ms_anonymous_structs || ms_extensions,
+        .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
+        .trap_array_bounds =
+            job->sanitize_array_bounds && job->sanitize_trap_array_bounds,
         .short_wchar = job->short_wchar || job->target_win64,
         .ms_bitfields =
             job->ms_bitfields >= 0 ? job->ms_bitfields : job->target_win64,
@@ -558,6 +592,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
+        driver::warn_of_unchecked_bounds(job, p);
         if (job->rust)
             job->status = driver::job_compile_rust(job, p, env, co);
         else if (job->cxx)
@@ -854,6 +889,12 @@ static bool job_parse_and_validate(driver::Job *job, int argc, char **argv,
 static bool job_resolve_mode_and_outputs(driver::Job *job,
                                          const driver::Environment *env)
 {
+    if (job->rust_option && !job->rust) { /* (as clang, which has none) */
+        dprintf(job->errfd, "clang: error: unknown argument: '%s'\n",
+                job->rust_option);
+        job->status = 1;
+        return false;
+    }
     if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
         job->object_mode = 0;
         job->emit_assembly = 0;
@@ -981,6 +1022,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->include_text);
     common::buffer_release(&job->include_macros_text);
     common::buffer_release(&job->rust_configuration);
+    common::buffer_release(&job->rust_attributes);
     common::buffer_release(&job->rust_externals);
     driver::object_state_release();
 }

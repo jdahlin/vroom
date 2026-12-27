@@ -1,0 +1,36 @@
+lifetimes-asked.rs:7:28: error: lifetime may not live long enough
+    7 | fn constant<'a>() -> i32 { A::<'a>::N }
+      |                            ^
+lifetimes-asked.rs:15:37: error: lifetime may not live long enough
+   15 | fn of_trait<'a>() -> &'static u32 { <() as Holds<'a>>::C }
+      |                                     ^
+lifetimes-asked.rs:19:9: error: lifetime may not live long enough
+   19 |         <() as Holds<'a>>::C => {}
+      |         ^
+lifetimes-asked.rs:29:28: error: borrowed data escapes outside of function [E0521]
+   29 | fn proven<'a>(a: &'a ()) { needs_root(a); }
+      |                            ^
+lifetimes-asked.rs:37:36: error: implementation of `Takes` is not general enough
+   37 | fn general() { takes_any::<Any>(); takes_any::<Fixed>(); }
+      |                                    ^
+lifetimes-asked.rs:39:49: error: lifetime may not live long enough
+   39 | fn led<'a, 'b>(x: &&'a i32) -> *const &'b i32 { x }
+      |                                                 ^
+lifetimes-asked.rs:42:5: error: lifetime may not live long enough
+   42 |     y
+      |     ^
+lifetimes-asked.rs:44:65: error: lifetime may not live long enough
+   44 | fn compared<'a, 'b>(x: *mut &'a i32, y: *mut &'b i32) -> bool { x == y }
+      |                                                                 ^
+lifetimes-asked.rs:44:65: error: lifetime may not live long enough
+   44 | fn compared<'a, 'b>(x: *mut &'a i32, y: *mut &'b i32) -> bool { x == y }
+      |                                                                 ^
+lifetimes-asked.rs:47:5: error: lifetime may not live long enough
+   47 |     g
+      |     ^
+lifetimes-asked.rs:56:48: error: lifetime may not live long enough
+   56 |     async fn of_self(&self, x: &u32) -> &u32 { x }
+      |                                                ^
+lifetimes-asked.rs:16:55: error: lifetime may not live long enough
+   16 | fn of_parameter<'a, T: Holds<'a>>() -> &'static u32 { T::C }
+      |                                                       ^

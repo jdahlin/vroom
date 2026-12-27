@@ -1,0 +1,45 @@
+moves.rs:25:9: error: use of moved value: `x` [E0382]
+   25 |     eat(x);
+      |         ^
+moves.rs:30:9: error: use of partially moved value: `x` [E0382]
+   30 |     eat(x);
+      |         ^
+moves.rs:38:20: error: used binding `x` isn't initialized [E0381]
+   38 |     println!("{}", x);
+      |                    ^
+moves.rs:43:13: error: use of moved value: `x` [E0382]
+   43 |         eat(x);
+      |             ^
+moves.rs:52:9: error: use of partially moved value: `x` [E0382]
+   52 |     eat(x);
+      |         ^
+moves.rs:57:20: error: borrow of moved value: `x` [E0382]
+   57 |     println!("{}", x.len());
+      |                    ^
+moves.rs:63:10: error: borrow of moved value: `x.0` [E0382]
+   63 |     let (ref a, _) = x;
+      |          ^
+moves.rs:74:7: error: assign to part of moved value: `x` [E0382]
+   74 |     x.a = String::new();
+      |       ^
+moves.rs:79:7: error: partially assigned binding `x` isn't fully initialized [E0381]
+   79 |     x.a = String::new();
+      |       ^
+moves.rs:84:14: error: use of moved value: `v` [E0382]
+   84 |     for s in v {}
+      |              ^
+moves.rs:91:13: error: use of moved value: `s` [E0382]
+   91 |         eat(s);
+      |             ^
+moves.rs:102:9: error: use of moved value: `x` [E0382]
+  102 |         y => eat(y),
+      |         ^
+moves.rs:109:10: error: use of moved value: `v[..]` [E0382]
+  109 |     let [b, c, _] = v;
+      |          ^
+moves.rs:115:9: error: use of partially moved value: `x` [E0382]
+  115 |     eat(x);
+      |         ^
+moves.rs:69:9: error: use of moved value: `x` [E0382]
+   69 |     eat(x);
+      |         ^

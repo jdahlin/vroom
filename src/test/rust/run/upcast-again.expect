@@ -1,0 +1,8 @@
+vtest-expect exit=0
+200 50000
+50000 Pair(200, 50000)
+Some(Pair(200, 50000))
+-3 true / "w" true
+4 true
+4 <4>
+<5>

@@ -101,12 +101,18 @@ struct Job {
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
     int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
-    const char *sysroot;               /* --sysroot= */
-    int rust_edition;                  /* --edition=, or 0 */
-    int rust_library;                  /* --crate-type=lib */
-    int rust_test;                     /* --test */
+    const char *sysroot;       /* --sysroot= */
+    const char *rust_option;   /* the last -C or -Z option */
+    int rust_edition;          /* --edition=, or 0 */
+    int rust_library;          /* --crate-type=lib */
+    int rust_test;             /* --test */
+    int rust_panic_aborts;     /* -Cpanic=abort */
+    int rust_overflow_checks;  /* -Coverflow-checks=: 1 on, 2 off; 0: by -O */
+    int rust_debug_assertions; /* -Cdebug-assertions=, likewise */
+    int rust_contract_checks;  /* -Zcontract-checks=: 1 on */
     common::Buffer rust_externals;     /* CompileOptions::externals */
     common::Buffer rust_configuration; /* --cfg, each with its NUL */
+    common::Buffer rust_attributes;    /* -Zcrate-attr=, as those */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
@@ -165,9 +171,12 @@ struct Job {
     int comments, no_line_markers;
     int dump_macros, show_includes, dump_defines, syntax_only,
         preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
-        short_wchar, strict_flex_arrays, token_hash, token_count_only,
-        compare_no_cache, report_time, codegen_threads, emit_assembly,
-        object_mode;
+        ms_extensions, /* 0: the target's default, -1: none */
+        short_wchar, strict_flex_arrays,
+        /* array-bounds among -fsanitize= and among -fsanitize-trap= */
+        sanitize_array_bounds, sanitize_trap_array_bounds, token_hash,
+        token_count_only, compare_no_cache, report_time, codegen_threads,
+        emit_assembly, object_mode;
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,

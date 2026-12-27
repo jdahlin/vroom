@@ -1,0 +1,9 @@
+vtest-expect exit=0
+u t
+drop x
+drop u
+drop t
+drop s
+1 2 25
+owner [7, 8, 9]
+7 9

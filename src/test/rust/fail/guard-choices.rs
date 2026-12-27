@@ -9,7 +9,7 @@ fn main() {
 }
 
 /* ... in guards of guards, each lowered again for every choice around it */
-#[no_mangle]
+#[unsafe(no_mangle)]
 fn nested() -> i32 {
     let t = (1, 1, 1, 1, 1, 1, 1);
     match t {

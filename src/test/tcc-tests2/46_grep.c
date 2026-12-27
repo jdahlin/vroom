@@ -1,3 +1,4 @@
+/*% skip why=needs program arguments and files */
 /*
  * The  information  in  this  document  is  subject  to  change
  * without  notice  and  should not be construed as a commitment

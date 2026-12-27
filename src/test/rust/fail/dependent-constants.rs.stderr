@@ -1,0 +1,21 @@
+dependent-constants.rs:2:22: error: the type of const parameters must not depend on other generic parameters [E0770]
+    2 | struct A<T, const N: T>(T);
+      |                      ^
+dependent-constants.rs:3:40: error: the type of const parameters must not depend on other generic parameters [E0770]
+    3 | struct B<const N: usize, const M: [u8; N]>;
+      |                                        ^
+dependent-constants.rs:3:35: error: this type is forbidden as the type of a const generic parameter
+    3 | struct B<const N: usize, const M: [u8; N]>;
+      |                                   ^
+dependent-constants.rs:4:24: error: the type of const parameters must not depend on other generic parameters [E0770]
+    4 | struct C<'a, const N: &'a u8>(&'a u8);
+      |                        ^
+dependent-constants.rs:5:24: error: the type of const parameters must not depend on other generic parameters [E0770]
+    5 | struct D<const N: [u8; N]>;
+      |                        ^
+dependent-constants.rs:5:19: error: this type is forbidden as the type of a const generic parameter
+    5 | struct D<const N: [u8; N]>;
+      |                   ^
+dependent-constants.rs:6:28: error: the type of const parameters must not depend on other generic parameters [E0770]
+    6 | trait E<T> { fn f<const N: T>(); }
+      |                            ^

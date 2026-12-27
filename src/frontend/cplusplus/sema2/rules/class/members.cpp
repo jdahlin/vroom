@@ -94,6 +94,8 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
         }
         Restore<Optional<MemberAccess>> specified(context.specified_access,
                                                   access);
+        /* (no member-declaration of an enclosing class is this member's) */
+        Restore<SyntaxElement> declaring(context.declaring_member, {});
         /* [ext:gnu_extension_keyword]: it silences warnings of extensions */
         while (GnuExtensionDeclaration::accepts(e.kind()))
             e = syntax::extended(e);
@@ -122,7 +124,7 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
                                 syntax_kind_name(d.kind()));
             },
             [&](MemberSimpleDeclaration d) {
-                Restore<SyntaxElement> declaring(context.declaring_member, d);
+                context.declaring_member = d;
                 if (!TemplateDeclarationRules(rules, {.deferred = deferred})
                          .abbreviated_template(d)
                          .declared)
@@ -394,7 +396,8 @@ void MemberRules::static_member_declarator(
         return;
     auto variable =
         VariableRules(rules, {.in_class = true})
-            .variable_definition(meaning.id, type, flags, parts.initializer);
+            .variable_definition(meaning.id, type, flags, parts.initializer,
+                                 meaning.effects.symbol);
     if (variable)
         (void)VariableRules(rules).variable_effects(*variable, meaning.effects);
 }
@@ -487,9 +490,6 @@ void MemberRules::member_declarator(SyntaxElement member,
     SyntaxElement gnu = syntax::gnu_declarator(member);
     member = syntax::declarator_of_gnu(member);
     syntax::MemberDeclaratorParts parts{.declarator = member};
-    /* [class.mem]/1: a bit-field's attribute-specifier-seq, after its
-       identifier, appertains to it */
-    SyntaxElement own_attributes;
     VirtualSpecifiers virtuals{
         .virtual_ = flags.virtual_, .override_ = {}, .final_ = {}};
     if (!member.is_token() &&
@@ -501,7 +501,6 @@ void MemberRules::member_declarator(SyntaxElement member,
                 if (!requires_clause)
                     requires_clause = with.requires_clause();
                 virtuals.pure = SyntaxElement(with.pure_specifier());
-                own_attributes = with.attribute_specifier_seq();
                 VirtualFunctionRules(context).virt_specifiers(
                     parts.virt_specifiers, virtuals);
             },
@@ -512,8 +511,12 @@ void MemberRules::member_declarator(SyntaxElement member,
         return;
     }
     AttributeEffects own;
-    if (!attributes(context, own_attributes, AttributeSubject::DataMember,
+    /* [class.mem]/1: a bit-field's attribute-specifier-seq appertains to
+       it */
+    if (!attributes(context, parts.attributes, AttributeSubject::DataMember,
                     own) ||
+        !attributes(context, parts.attributes_after_width,
+                    AttributeSubject::DataMember, own) ||
         (!parts.bit_field && !no_effects(context, own)))
         return;
     /* [dcl.inline]/1: not on a bit-field or a non-static data member

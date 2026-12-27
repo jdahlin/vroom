@@ -312,7 +312,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
   the arguments; the C++ front end reaches it from `ast_builder_builtin_call`
   with the nodes it built.  The C++ side keeps its own overload and
   constant-evaluation story: `constexpr` calls fold through the fold table
-  (`builtin-fold.inc`) before lowering; the body is what the code generators
+  (`builtin-fold.h`) before lowering; the body is what the code generators
   see.
 - **Constant evaluation (C).**  The substituted tree is ordinary C, so
   `cc_eval` folds it when the arguments are constants; the bodies are
@@ -391,25 +391,16 @@ literals as a constant expression (a file-scope array bound in C,
 ones for the `.` rows: atomics, overflow, elementwise, classification);
 excluded as special forms: `__builtin_counted_by_ref`, `__builtin_os_log_format*`,
 `__builtin_matrix_*` (each needs a type or layout no typed call can state),
-and the `fprintf`/`fscanf` family whose `FILE *` is not decoded. Known
-violations are in `src/test/builtins/consistency-failures.txt` (`--check`:
-no new line, no line that passes now; `--bless` rewrites it).
-
-| invariant | known lines (2026-12-24) |
-| --- | --- |
-| claimed-not-callable (`__has_builtin` 1, call rejected) | 10 |
-| c-only-callable (callable in C, rejected in C++) | 7 |
-| not-compiled (callable, `-c` fails at -O0/-O1/-O2) | 3 |
-| crash; constexpr-claimed-not-folded; constexpr-folds-unclaimed; fold-c-only | 0 |
-| fold-cxx-only (folds in C++ only) | 2 |
-
-Each step that fixes a violation removes its lines in the same commit.
+and the `fprintf`/`fscanf` family whose `FILE *` is not decoded. A
+builtin C's `__has_builtin` denies is not compared between the languages.
+What is violated today is `known_gaps` in the suite's source, each with its
+`TODO.md` item: C++ has no `ms_abi` functions, so none of `__builtin_ms_va_*`
+(x86-64).  A new violation fails, and so does a gap that is closed.
 
 ### The fold table
 
 Whether a builtin folds in a constant expression, and as which operation, is
-one fact: [`builtin-fold.inc`](../src/include/frontend/builtin-fold.inc) (with
-`integer-builtins.inc`'s rows), read through
+one fact: `vfold_spelling_rows` (with `integer-builtins.h`'s rows) in
 [`builtin-fold.h`](../src/include/frontend/builtin-fold.h).  A row is a
 spelling, a named operation (`vfold_op`: the operation is the key, not the
 spelling: `clz`, `clzl` and `clzll` are one, so are `fabs`, `fabsf` and
@@ -417,8 +408,8 @@ spelling: `clz`, `clzl` and `clzll` are one, so are `fabs`, `fabsf` and
 
 - `__has_constexpr_builtin(NAME)` answers `vfold_claim` for every builtin vcc
   implements: the row's bit for the language, 0 when vcc implements the
-  builtin and has no row; clang's generated table (`ppdata*.inc`,
-  `feature-checks.inc`) answers only for names vcc does not implement
+  builtin and has no row; clang's generated table (`ppdata*.h`,
+  `feature-checks.h`) answers only for names vcc does not implement
   (`frontend/pp/builtin.cpp`, `frontend/cplusplus/ext/clang/feature-checks.cpp`).
   A claim cannot drift from the fold by being a second table.
 - the C++ evaluator folds a registry row only where the row has the C++ bit

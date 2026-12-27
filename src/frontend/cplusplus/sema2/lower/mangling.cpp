@@ -54,8 +54,7 @@ static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
-    if (entity.has_c_language_linkage() && !entity.has_internal_linkage() &&
-        !entity.symbol_attributes().overloadable)
+    if (entity.has_c_symbol() && !entity.symbol_attributes().overloadable)
         return true;
     if (auto function = entity.as_function())
         return function->is_main();
@@ -1313,6 +1312,10 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
        constraint in its body names) */
     while (region.kind() == ScopeKind::TemplateParameters)
         region = *region.enclosing();
+    /* [dcl.link]/6: one entity, whatever namespace declares it */
+    if ((entity.as_function() || entity.as_variable()) &&
+        entity.has_c_language_linkage() && !entity.has_internal_linkage())
+        region = context.global_scope();
     /* [impl.clang]: a constrained friend, "member-like"
        ([temp.friend]/9), is F <unqualified-name> of its class (a
        template's: specialization_encoding) */
@@ -2079,33 +2082,146 @@ void Mangler::unnamed_type_name(Declaration entity)
     writer.ordinal_underscore(before);
 }
 
+/* the preprocessing_op_or_punc each operator of operators.h is written
+   with, in its order (Count: none, an allocation function or co_await, a
+   keyword) */
+struct OperatorToken {
+    itanium::OperatorName name;
+    PreprocessingOpOrPunc token;
+};
+
+static constexpr auto operator_tokens = std::to_array<OperatorToken>({
+    {.name = itanium::OperatorName::NwNew,
+     .token = PreprocessingOpOrPunc::Count},
+    {.name = itanium::OperatorName::NaNewArray,
+     .token = PreprocessingOpOrPunc::Count},
+    {.name = itanium::OperatorName::DlDelete,
+     .token = PreprocessingOpOrPunc::Count},
+    {.name = itanium::OperatorName::DaDeleteArray,
+     .token = PreprocessingOpOrPunc::Count},
+    {.name = itanium::OperatorName::AwCoAwait,
+     .token = PreprocessingOpOrPunc::Count},
+    {.name = itanium::OperatorName::PsUnaryPlus,
+     .token = PreprocessingOpOrPunc::Plus},
+    {.name = itanium::OperatorName::NgNegate,
+     .token = PreprocessingOpOrPunc::Minus},
+    {.name = itanium::OperatorName::AdAddressOf,
+     .token = PreprocessingOpOrPunc::Ampersand},
+    {.name = itanium::OperatorName::DeDereference,
+     .token = PreprocessingOpOrPunc::Star},
+    {.name = itanium::OperatorName::CoComplement,
+     .token = PreprocessingOpOrPunc::Tilde},
+    {.name = itanium::OperatorName::PlPlus,
+     .token = PreprocessingOpOrPunc::Plus},
+    {.name = itanium::OperatorName::MiMinus,
+     .token = PreprocessingOpOrPunc::Minus},
+    {.name = itanium::OperatorName::MlMultiply,
+     .token = PreprocessingOpOrPunc::Star},
+    {.name = itanium::OperatorName::DvDivide,
+     .token = PreprocessingOpOrPunc::Slash},
+    {.name = itanium::OperatorName::RmRemainder,
+     .token = PreprocessingOpOrPunc::Percent},
+    {.name = itanium::OperatorName::AnBitwiseAnd,
+     .token = PreprocessingOpOrPunc::Ampersand},
+    {.name = itanium::OperatorName::OrBitwiseOr,
+     .token = PreprocessingOpOrPunc::Bar},
+    {.name = itanium::OperatorName::EoExclusiveOr,
+     .token = PreprocessingOpOrPunc::Caret},
+    {.name = itanium::OperatorName::ASAssign,
+     .token = PreprocessingOpOrPunc::Equal},
+    {.name = itanium::OperatorName::PLPlusAssign,
+     .token = PreprocessingOpOrPunc::PlusEqual},
+    {.name = itanium::OperatorName::MIMinusAssign,
+     .token = PreprocessingOpOrPunc::MinusEqual},
+    {.name = itanium::OperatorName::MLMultiplyAssign,
+     .token = PreprocessingOpOrPunc::StarEqual},
+    {.name = itanium::OperatorName::DVDivideAssign,
+     .token = PreprocessingOpOrPunc::SlashEqual},
+    {.name = itanium::OperatorName::RMRemainderAssign,
+     .token = PreprocessingOpOrPunc::PercentEqual},
+    {.name = itanium::OperatorName::ANAndAssign,
+     .token = PreprocessingOpOrPunc::AmpersandEqual},
+    {.name = itanium::OperatorName::OROrAssign,
+     .token = PreprocessingOpOrPunc::BarEqual},
+    {.name = itanium::OperatorName::EOExclusiveOrAssign,
+     .token = PreprocessingOpOrPunc::CaretEqual},
+    {.name = itanium::OperatorName::LsLeftShift,
+     .token = PreprocessingOpOrPunc::LessLess},
+    {.name = itanium::OperatorName::RsRightShift,
+     .token = PreprocessingOpOrPunc::GreaterGreater},
+    {.name = itanium::OperatorName::LSLeftShiftAssign,
+     .token = PreprocessingOpOrPunc::LessLessEqual},
+    {.name = itanium::OperatorName::RSRightShiftAssign,
+     .token = PreprocessingOpOrPunc::GreaterGreaterEqual},
+    {.name = itanium::OperatorName::EqEqual,
+     .token = PreprocessingOpOrPunc::EqualEqual},
+    {.name = itanium::OperatorName::NeNotEqual,
+     .token = PreprocessingOpOrPunc::ExclamationEqual},
+    {.name = itanium::OperatorName::LtLess,
+     .token = PreprocessingOpOrPunc::Less},
+    {.name = itanium::OperatorName::GtGreater,
+     .token = PreprocessingOpOrPunc::Greater},
+    {.name = itanium::OperatorName::LeLessEqual,
+     .token = PreprocessingOpOrPunc::LessEqual},
+    {.name = itanium::OperatorName::GeGreaterEqual,
+     .token = PreprocessingOpOrPunc::GreaterEqual},
+    {.name = itanium::OperatorName::SsThreeWayCompare,
+     .token = PreprocessingOpOrPunc::Spaceship},
+    {.name = itanium::OperatorName::NtLogicalNot,
+     .token = PreprocessingOpOrPunc::Exclamation},
+    {.name = itanium::OperatorName::AaLogicalAnd,
+     .token = PreprocessingOpOrPunc::AmpersandAmpersand},
+    {.name = itanium::OperatorName::OoLogicalOr,
+     .token = PreprocessingOpOrPunc::BarBar},
+    {.name = itanium::OperatorName::PpIncrement,
+     .token = PreprocessingOpOrPunc::PlusPlus},
+    {.name = itanium::OperatorName::MmDecrement,
+     .token = PreprocessingOpOrPunc::MinusMinus},
+    {.name = itanium::OperatorName::CmComma,
+     .token = PreprocessingOpOrPunc::Comma},
+    {.name = itanium::OperatorName::PmPointerToMember,
+     .token = PreprocessingOpOrPunc::ArrowStar},
+    {.name = itanium::OperatorName::PtArrow,
+     .token = PreprocessingOpOrPunc::Arrow},
+    {.name = itanium::OperatorName::DsDotStar,
+     .token = PreprocessingOpOrPunc::DotStar},
+    {.name = itanium::OperatorName::ClCall,
+     .token = PreprocessingOpOrPunc::LeftParenthesis},
+    {.name = itanium::OperatorName::IxSubscript,
+     .token = PreprocessingOpOrPunc::LeftBracket},
+    {.name = itanium::OperatorName::QuConditional,
+     .token = PreprocessingOpOrPunc::Question},
+});
+
+/* row i is the row of the operator of value i, as operators.h's */
+static consteval bool operator_tokens_in_order()
+{
+    for (size_t i = 0; i < operator_tokens.size(); i++)
+        if (operator_tokens[i].name != itanium::operator_encodings[i].kind)
+            return false;
+    return true;
+}
+static_assert(operator_tokens.size() == itanium::operator_encodings.size(),
+              "operator_tokens: a row for each operator");
+static_assert(operator_tokens_in_order(),
+              "operator_tokens: a row out of OperatorName's order");
+
 /* the <operator-name> of the operator function `f`: the row of
-   operators.inc of its operator and operand count (the object operand of
+   operators.h of its operator and operand count (the object operand of
    a non-static member function counted); () and [] by their first
    token */
 itanium::OperatorName Mangler::operator_name(Name name, uint32_t operands)
 {
-    struct Row {
-        itanium::OperatorName name;
-        uint32_t arity;
-        PreprocessingOpOrPunc token;
-    };
-    static constexpr auto rows = std::to_array<Row>({
-    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): operators.inc's rows
-#define ITANIUM_OPERATOR(name, code, arity, token)                             \
-    {itanium::OperatorName::name, arity, PreprocessingOpOrPunc::token},
-#include "frontend/itanium/operators.inc"
-#undef ITANIUM_OPERATOR
-    });
     PreprocessingOpOrPunc token = name.operator_token();
     Optional<itanium::OperatorName> any;
-    for (const Row &row : rows) {
-        if (row.token != token)
+    for (size_t i = 0; i < operator_tokens.size(); i++) {
+        if (operator_tokens[i].token != token)
             continue;
-        if (row.arity == operands)
-            return row.name;
+        itanium::OperatorName candidate = operator_tokens[i].name;
+        if (itanium::operator_encodings[i].arity == operands)
+            return candidate;
         if (!any)
-            any = row.name;
+            any = candidate;
     }
     if (!any)
         VBUG("an operator function of no operator name");

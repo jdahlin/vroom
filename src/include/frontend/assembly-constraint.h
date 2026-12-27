@@ -255,6 +255,9 @@ inline bool assembly_reference_next(const char *&text,
             break;
         text++;
     }
+    /* (clang's one modifier of two letters: %cc, as %c) */
+    if (text[0] == 'c' && text[1] == 'c')
+        text++;
     if ((*text >= 'a' && *text <= 'z') || (*text >= 'A' && *text <= 'Z'))
         text++;
     if (*text == '[') {

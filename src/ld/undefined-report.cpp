@@ -114,6 +114,21 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
                                      static_cast<int>(lp - path), path);
 }
 
+/* the visibility in lld's "undefined hidden symbol: X", a space after it */
+static const char *visibility_word(uint8_t visibility)
+{
+    switch (visibility) {
+    case ld::StvInternal:
+        return "internal ";
+    case ld::StvHidden:
+        return "hidden ";
+    case ld::StvProtected:
+        return "protected ";
+    default:
+        return "";
+    }
+}
+
 /* "undefined symbol: X" and every reference to it (lld: the first 3, then "referenced N more times") */
 static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                                         ld::Object *first, bool spell)
@@ -122,8 +137,10 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
     uint32_t nref = 0;
     ld::Object *reffile = nullptr;
 
-    common::buffer_format_append(&b, "undefined symbol: %s",
-                                 ld::global_name(ctx, gid));
+    common::buffer_format_append(
+        &b, "undefined %ssymbol: %s",
+        ld::visibility_word(ctx->symbols.globals[gid].visibility),
+        ld::global_name(ctx, gid));
     for (auto *object : ctx->inputs.objects) {
         ld::Object *o = object;
 

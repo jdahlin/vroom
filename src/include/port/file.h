@@ -28,6 +28,7 @@
 #include "common/attributes.h"
 #include "common/scoped-cleanup.h"
 #include "port/fd.h"
+#include "port/path.h"
 #include "port/reserve.h"
 
 namespace port
@@ -186,7 +187,8 @@ static inline VNONNULL_ALL bool vpath_join(const char *dir, const char *path,
 {
     size_t dn = strlen(dir), pn = strlen(path);
 
-    if (port::path_is_separator(path[0]) || !dn) {
+    if (port::path_is_separator(path[0]) || port::path_is_absolute(path) ||
+        !dn) {
         if (pn + 1 > cap)
             return false;
         memcpy(out, path, pn + 1);

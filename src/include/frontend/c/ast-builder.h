@@ -266,6 +266,8 @@ void ast_builder_symbol_preserve(cc::Unit *unit, uint32_t s,
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a
    function with a cleanup variable is emitted; no effect without options->eh (doc/PLAN-vir-eh.md). */
 void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx);
+/* ... with a personality routine of the unit's own */
+void ast_builder_exceptions_ready_with(cc::Unit *unit, uint32_t personality);
 /* after ast_builder_exceptions_ready(c, true): the personality routine,
    __cxa_begin_catch and std::terminate */
 void ast_builder_exception_symbols(const cc::Unit *unit, uint32_t *personality,
@@ -328,6 +330,8 @@ void ast_builder_symbol_visibility(cc::Unit *unit, uint32_t s, const char *name,
    alignment in bytes */
 void ast_builder_symbol_align(cc::Unit *unit, uint32_t s, uint32_t alignment);
 /* CcAttributeFlag* added to the symbol's attributes */
+/* Windows' dllimport: reached through the import table's __imp_NAME */
+void ast_builder_symbol_imported(cc::Unit *unit, uint32_t s);
 void ast_builder_symbol_attribute_flags_add(cc::Unit *unit, uint32_t s,
                                             uint32_t flags);
 /* tls_model: CcTls* (0: none) set, and read */

@@ -1,0 +1,24 @@
+implicit-borrows.rs:10:10: error: cannot mutably bind by value within an implicitly-borrowing pattern
+   10 |     let (mut a, _) = &(1, 2);
+      |          ^
+implicit-borrows.rs:11:10: error: cannot explicitly borrow within an implicitly-borrowing pattern
+   11 |     let (ref a, _) = &(1, 2);
+      |          ^
+implicit-borrows.rs:12:10: error: cannot explicitly borrow within an implicitly-borrowing pattern
+   12 |     let (ref mut a, _) = &mut (1, 2);
+      |          ^
+implicit-borrows.rs:13:10: error: cannot explicitly dereference within an implicitly-borrowing pattern
+   13 |     let (&a, _) = &(&1, 2);
+      |          ^
+implicit-borrows.rs:14:10: error: cannot explicitly dereference within an implicitly-borrowing pattern
+   14 |     let (&mut a, _) = &mut (&mut 1, 2);
+      |          ^
+implicit-borrows.rs:15:10: error: cannot explicitly borrow or dereference within an implicitly-borrowing pattern
+   15 |     let [&(mut a), ref b] = &[&1, &2];
+      |          ^
+implicit-borrows.rs:16:19: error: cannot mutably bind by value within an implicitly-borrowing pattern
+   16 |     let One::Some(mut a) = &mut One::Some(1) else {
+      |                   ^
+implicit-borrows.rs:19:13: error: cannot explicitly dereference within an implicitly-borrowing pattern
+   19 |     let (a, &(_, mut b)) = &(1, &(1, 2));
+      |             ^

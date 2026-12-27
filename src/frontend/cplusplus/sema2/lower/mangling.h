@@ -211,6 +211,8 @@ class Mangler
     bool builtin_reference(Expression unresolved);
     void requires_expression(Expression e);
     void measured(Expression e);
+    void vendor_operator(const char *name, Optional<Expression> operand,
+                         Type of);
     void decltype_type(Expression operand);
     /* the requires-expressions around the expression being written,
        outermost first */

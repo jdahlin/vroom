@@ -356,12 +356,15 @@ class Context : public Diagnostics
     }
     /* [dcl.array]/1, /4: an array of `element`, of `bound` elements or
        (none) of unknown bound */
-    Type array_of(Type element, Optional<uint32_t> bound)
+    Type array_of(Type element, Optional<uint64_t> bound)
     {
         if (bound)
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* [impl.clang]: an array of `n` elements of type `element` is no larger
+       than an object can be (2^61 - 1 bytes) */
+    bool array_fits(Type element, common::UInt128 n) const;
     /* [impl.clang], [msvc.function]: Microsoft's names write a parameter of a
        function type as the program did, an array or a cv-qualified pointer,
        which the type does not keep ([dcl.fct]/5): whether `function` was
@@ -982,6 +985,10 @@ class Context : public Diagnostics
        layer above, which sets this */
     using DefineFunction = Checked (*)(Context &context, Function function);
     Optional<DefineFunction> define_function;
+    /* [class.prop]/1: ... and whether a class is trivially copyable, which
+       memcpy in a constant expression asks of the objects it finds */
+    using IsTriviallyCopyable = bool (*)(Context &context, Class c);
+    Optional<IsTriviallyCopyable> is_trivially_copyable;
     /* [temp.inst]/8: ... and a static data member's initializer, which a
        constant expression in an unevaluated operand reads */
     using DefineVariable = Checked (*)(Context &context, Variable variable);
@@ -1207,6 +1214,8 @@ class Context : public Diagnostics
     /* the namespace the using-directive at `cursor` (from
        Scope::first_directive) nominates; `cursor` moves to the next */
     Namespace next_directive(Optional<UsingDirectiveIndex> &cursor) const;
+    /* the declaration that followed the directive, or will */
+    DeclarationIndex declared_after(UsingDirectiveIndex directive) const;
     /* a lookup's result of declarations found in several namespaces
        (introductions, two or more) */
     LookupResult found_together(CheckedSpan<const Declaration> found);
@@ -1923,11 +1932,44 @@ class Context : public Diagnostics
        were analysed, a template's or a defaulted function's: each by where
        it is declared; an element that is none for what was asked about and
        has no such syntax */
-    unordered_map<uint32_t, SyntaxElement> kept_declarations;
+    struct KeptDeclaration {
+        SyntaxElement written;
+        /* the declaration that was made next, and whether a body follows */
+        DeclarationIndex next;
+        bool definition = false;
+        /* its place's last entry of redeclarations, plus one; 0: none */
+        uint32_t later = 0;
+    };
+    unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
-    void keep_declaration(Location where, SyntaxElement written);
+    void keep_declaration(Location where, SyntaxElement written,
+                          bool definition = false);
+    /* [impl.clang] a function template declared again: a specialization
+       is spelled from the declaration its name found, the last there was
+       then; each later one is kept in a chain from its place's first, the
+       last made first */
+    struct Redeclaration {
+        KeptDeclaration kept;
+        uint32_t earlier = 0;
+        /* the class it declares a member of: an explicit specialization's
+           member shares its place with the class template's */
+        Optional<Class> member_of;
+    };
+    OwnedArray<Redeclaration> redeclarations;
+    void keep_redeclaration(Function declared, SyntaxElement written,
+                            bool definition);
+    /* ... a specialization made while a template's body is instantiated
+       was named by that body: where the body was defined, for those of
+       templates declared again */
+    unordered_map<DeclarationIndex, DeclarationIndex> named_before;
+    void specialization_made(Function made);
+    /* [temp.inst]: the template's function whose body is being
+       instantiated, the innermost */
+    Optional<Function> body_instantiated;
+    /* ... the declaration `function` is spelled from, if one was kept */
+    Optional<SyntaxElement> kept_declaration_of(Function function) const;
     /* [dcl.fct.def.general]: the functions whose bodies are being
        analysed from their syntax, the innermost last, each with its
        function-body */
@@ -1936,6 +1978,98 @@ class Context : public Diagnostics
         SyntaxElement body;
     };
     OwnedArray<OpenDefinition> open_definitions;
+    /* [temp.res]/8: the function templates defined whose body no
+       specialization has needed yet (-fno-check-uninstantiated-templates),
+       by the function's index: its function-body, kept, and where it is
+       analysed from */
+    struct WaitingBody {
+        Function function;
+        SyntaxElement body;
+        Type return_type;
+        FunctionParameters parameters;
+        Scope around;
+        Location at;
+        /* the declarations made from here on were not there for it */
+        DeclarationIndex next;
+    };
+    unordered_map<uint32_t, WaitingBody> waiting_bodies;
+    /* [temp.res]/9: "When looking for the declaration of a name used in a
+       template definition, the usual lookup rules are used for non-
+       dependent names": as they were at the definition.  The body that
+       waited and is being analysed: the namespaces are as they were before
+       `next`; and of each that was, by its function's index, the same for
+       the dependent names it wrote, looked up from its scopes when it is
+       instantiated */
+    struct WaitedBody {
+        DeclarationIndex next;
+    };
+    Optional<WaitedBody> waiting_body;
+    unordered_map<uint32_t, DeclarationIndex> waited_bodies;
+    /* types substituted lately (Substitution::type), each in the place its
+       key's hash gives, the last one there */
+    class SubstitutedTypes
+    {
+      public:
+        struct Key {
+            uint64_t generation = 0;
+            uint32_t findings = 0;
+            Optional<uint32_t> element;
+            uint32_t how = 0;
+            StoredType pattern;
+            friend bool operator==(const Key &, const Key &) = default;
+        };
+        uint64_t next_generation()
+        {
+            return ++generations;
+        }
+        /* a class is completed or a friend declared ([temp.inst]/3): an
+           expression in a type may be valid now, or find another function */
+        void found_otherwise()
+        {
+            findings++;
+        }
+        uint32_t current_findings() const
+        {
+            return findings;
+        }
+        Optional<StoredType> find(const Key &key) const
+        {
+            const Entry &entry = entries[place(key)];
+            if (!(entry.key == key))
+                return none_value;
+            return entry.made;
+        }
+        void keep(const Key &key, StoredType made)
+        {
+            entries[place(key)] = {.key = key, .made = made};
+        }
+
+      private:
+        struct Entry {
+            Key key;
+            StoredType made;
+        };
+        static constexpr uint32_t count = 1024;
+        static uint32_t place(const Key &key)
+        {
+            return static_cast<uint32_t>(
+                (key.generation * 61 + key.pattern.hashed()) % count);
+        }
+        uint64_t generations = 0;
+        uint32_t findings = 0;
+        std::array<Entry, count> entries;
+    };
+    SubstitutedTypes substituted_types;
+    /* the limit of a lookup in a namespace: `before` (the point a dependent
+       name was written at, none: here) as its template's definition had
+       it */
+    Optional<DeclarationIndex>
+    namespace_limit(Optional<DeclarationIndex> before) const;
+    /* the point a dependent name written here and looked up from `scope` is
+       looked up at when it is instantiated; from a namespace (a qualified
+       name's), which does not tell the body it is in, what follows the
+       definition */
+    DeclarationIndex written_at(Scope scope) const;
     Optional<Location> open_definition(Function f) const;
     Optional<Function> enclosing_function() const
     {

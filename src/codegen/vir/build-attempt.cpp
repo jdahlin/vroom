@@ -261,7 +261,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     /* (while one is measured no other's measure is asked for, so that it does
        not depend on which was first) */
     if (!always && c->prebuilt_functions->inline_cost(s) > max &&
-        (e->measures_inline_cost ||
+        ((e->measures_inline_cost && !e->reduces_functions) ||
          c->prebuilt_functions->optimized_cost(s) > optimized_max))
         return nullptr;
     /* a callee that calls setjmp is not inlined, as the walker's rule and
@@ -462,6 +462,67 @@ VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
     e->vir_failure_reason = nullptr;
     e->measures_inline_cost = false;
     e->vir_try = false;
+}
+
+/* s's function with what it calls inlined, optimized and kept in its place;
+   as it was where that fails */
+static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
+{
+    auto *c = e->compile_context;
+    const uint32_t cost =
+        std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1);
+    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed())
+        c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
+    else
+        c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+}
+
+VPRIV void virbuild_functions_reduce(CodegenContext *e)
+{
+    const codegen::gen::PrebuiltFunctions &functions =
+        *e->compile_context->prebuilt_functions;
+    const uint32_t span = functions.symbol_span();
+    /* the calls are followed depth first: a function is reduced behind all
+       that it calls, but one of those that is on the way to it */
+    struct Visit {
+        uint32_t symbol, next;
+    };
+    common::AutoFree way =
+        static_cast<Visit *>(malloc((size_t{span} + 1) * sizeof(Visit)));
+    common::AutoFree seen = static_cast<uint8_t *>(calloc(size_t{span} + 1, 1));
+    if (!way || !seen)
+        common::out_of_memory();
+    e->vir_try = e->measures_inline_cost = e->reduces_functions = true;
+    for (uint32_t root = 0; root < span; root++) {
+        uint32_t depth = 0;
+        if (functions.find(root) && !seen[root]) {
+            seen[root] = 1;
+            way[depth++] = {.symbol = root, .next = 1};
+        }
+        while (depth) {
+            Visit &at = way[depth - 1];
+            const vir::Function *f = functions.find(at.symbol);
+            uint32_t callee = span;
+            while (callee == span && at.next < f->constant_count) {
+                const vir::Insn &in = f->insns[at.next++];
+                if (in.op == vir::Op::Symaddr && in.a < span && !seen[in.a] &&
+                    functions.find(in.a))
+                    callee = in.a;
+            }
+            if (callee != span) {
+                seen[callee] = 1;
+                way[depth++] = {.symbol = callee, .next = 1};
+                continue;
+            }
+            /* (once: a unit is emitted in several rounds) */
+            e->vir_failure_reason = nullptr;
+            if (functions.optimized_cost(at.symbol) == UINT32_MAX)
+                virbuild_function_reduce(e, at.symbol);
+            depth--;
+        }
+    }
+    e->vir_failure_reason = nullptr;
+    e->vir_try = e->measures_inline_cost = e->reduces_functions = false;
 }
 
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)

@@ -408,20 +408,30 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     }
     /* a standard name means the library's function, whether or not this unit
        defines it, as clang (-fno-builtin-NAME: the program's own) */
-    if (!c->o->no_builtin && AST_NODE(callee)->op == cc::AstNodeVariable &&
+    if (AST_NODE(callee)->op == cc::AstNodeVariable &&
         !(aflags & cc::AstNodeFlagError)) {
         const cc::Sym *y = &c->syms[AST_NODE(callee)->a];
+        const char *name = cc::identifier_string(y->name);
+        auto length = static_cast<size_t>(cc::identifier_length(y->name));
+        bool known = !c->o->no_builtin &&
+                     !cc::library_builtin_is_disabled(c->o, name, length);
+        /* (clang: GNU's name of it, no strict mode's; one of another type is
+           the program's) */
+        if (known && length == 6 && !memcmp(name, "alloca", 6))
+            known = !c->o->strict_std && cc::has_type_of_alloca(c, y->ty);
 
-        if (y->kind == cc::AstSymbolFunction &&
+        if (cc::is_microsoft_alloca(c, y->name)) {
+            name = "alloca";
+            length = 6;
+            known = true;
+        }
+
+        if (known && y->kind == cc::AstSymbolFunction &&
             (y->flags & cc::AstSymbolFlagGlobal) &&
             y->sc != cc::AstStorageStatic &&
-            !(y->attrs && c->attr[y->attrs].asmname) &&
-            !cc::library_builtin_is_disabled(
-                c->o, cc::identifier_string(y->name),
-                static_cast<size_t>(cc::identifier_length(y->name)))) {
+            !(y->attrs && c->attr[y->attrs].asmname)) {
             uint32_t made = cc::library_forward_build(
-                c, cc::identifier_string(y->name),
-                static_cast<size_t>(cc::identifier_length(y->name)),
+                c, name, length,
                 AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base),
                 args.data(), args.size(), loc);
             if (made)

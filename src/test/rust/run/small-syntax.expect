@@ -1,0 +1,14 @@
+vtest-expect exit=0
+42
+40 ('a', 'a')
+4 true false
+5 wide
+[0, 1, 4, 9, 16]
+["right", "left"]
+drop 2
+drop 1
+true
+drop 2
+drop 3
+drop 1
+true

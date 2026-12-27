@@ -95,7 +95,7 @@ enum {
     CcBuiltinIslessgreater,
     CcBuiltinIsunordered,
     /* x86-64's CPU queries, expanded by the front end into reads of the C
-       runtime's tables (builtins-x86.cpp, frontend/c/cpu-supports.inc) */
+       runtime's tables (builtins-x86.cpp, frontend/c/cpu-supports.h) */
     CcBuiltinCpuSupports,
     CcBuiltinCpuIs,
     CcBuiltinCpuInit,
@@ -170,11 +170,11 @@ enum {
     CcBuiltinIsfpclass,
     CcBuiltinBody, /* has a C body (builtin-body.cpp): substituted at the call, never reaches a code generator */
     CcBuiltinX86Simd,
-    /* one instruction of frontend/x86-instructions.inc; a last argument,
+    /* one instruction of frontend/x86-instructions.h; a last argument,
        added here, is its row */
     CcBuiltinX86Instruction,
     CcBuiltinX86Stencil,
-    CcBuiltinX86Generic,
+    CcBuiltinLaneGeneric,
     CcBuiltinNondeterministic,
     CcBuiltinNontemporalStore,
     CcBuiltinNontemporalLoad,

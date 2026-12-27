@@ -17,14 +17,8 @@
 #include "common/hash-table.h"
 #include "common/span.h"
 
-struct SysReg {
-    const char *name;
-    uint16_t enc;
-    uint8_t rw;
-};
-static const auto sysregs = std::to_array<const SysReg>({
-#include "../a64sysreg.inc"
-});
+#include "../a64sysreg.h"
+#include "enc-internal.h"
 
 static int lc_cmp(const char *a, size_t n, const char *b)
 {
@@ -68,10 +62,11 @@ static port::Once sysreg_index_once = PORT_ONCE_INIT;
 
 static void sysreg_index_build()
 {
-    for (uint32_t i = 0; i < std::size(sysregs); i++)
-        sysreg_index.insert(common::hash_spelling_caseless(
-                                sysregs[i].name, strlen(sysregs[i].name)),
-                            i);
+    for (uint32_t i = 0; i < std::size(as::sysregs); i++)
+        sysreg_index.insert(
+            common::hash_spelling_caseless(as::sysregs[i].name,
+                                           strlen(as::sysregs[i].name)),
+            i);
 }
 
 int a64_sysreg(const char *name, size_t len, int write)
@@ -80,9 +75,9 @@ int a64_sysreg(const char *name, size_t len, int write)
     port::once(&sysreg_index_once, sysreg_index_build);
     uint32_t at = sysreg_index.find(
         common::hash_spelling_caseless(name, len),
-        [&](uint32_t i) { return !lc_cmp(name, len, sysregs[i].name); });
+        [&](uint32_t i) { return !lc_cmp(name, len, as::sysregs[i].name); });
     if (at != common::no_index)
-        return sysregs[at].enc;
+        return as::sysregs[at].enc;
     /* generic S<op0>_<op1>_C<n>_C<m>_<op2> */
     if (len >= 11 && (name[0] == 's' || name[0] == 'S')) {
         std::array<int, 5> f;
@@ -181,14 +176,14 @@ int a64_logimm(uint64_t imm, int is64)
 
 /* ---------------------------------------------------------------- helpers */
 
-struct Ctx {
-    const A64Op *op;
-    int n;
-    uint32_t *out;
-    A64Fix *fix;
-    const char **err;
-    const char *mn;
-};
+/* (enc-internal.h's, shared with sve.cpp) */
+using as::Ctx;
+using as::fp_imm8;
+using as::gpr_nosp;
+using as::iscimm;
+using as::isgpr;
+using as::isreg;
+using as::isx;
 
 #define FAIL(msg)                                                              \
     do {                                                                       \
@@ -197,18 +192,6 @@ struct Ctx {
     } while (0)
 #define BADOPS FAIL("invalid operand for instruction")
 
-static int isreg(const A64Op *o)
-{
-    return o->kind == A64oReg;
-}
-static int isgpr(const A64Op *o)
-{
-    return o->kind == A64oReg && (o->cls == A64X || o->cls == A64W);
-}
-static int isx(const A64Op *o)
-{
-    return o->kind == A64oReg && o->cls == A64X;
-}
 static int isw(const A64Op *o)
 {
     return o->kind == A64oReg && o->cls == A64W;
@@ -225,10 +208,7 @@ static int isimm(const A64Op *o)
 {
     return o->kind == A64oImm;
 }
-static int iscimm(const A64Op *o)
-{
-    return o->kind == A64oImm && !o->hassym && !o->mod;
-}
+
 static unsigned R(const A64Op *o)
 {
     return o->reg;
@@ -239,12 +219,6 @@ static int setfix(Ctx *c, uint32_t type, const A64Op *o)
     c->fix->type = type;
     c->fix->v = o->v;
     return 0;
-}
-
-/* register-number checks: no SP where ZR is meant and vice versa */
-static int gpr_nosp(const A64Op *o)
-{
-    return isgpr(o) && !o->sp;
 }
 
 static unsigned arr_q(unsigned arr)
@@ -2985,8 +2959,10 @@ static int ftype(const A64Op *o)
     return -1;
 }
 
+namespace as
+{
 /* fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh */
-static int fp_imm8(double v, unsigned *imm8)
+VPRIV int fp_imm8(double v, unsigned *imm8)
 {
     unsigned sgn = v < 0;
     if (sgn)
@@ -3005,6 +2981,7 @@ static int fp_imm8(double v, unsigned *imm8)
             }
     return -1;
 }
+} // namespace as
 
 static int k_fp(Ctx *c, const Mn *m)
 {
@@ -4995,8 +4972,6 @@ static int k_simd(Ctx *c, const Vf *v)
 
 /* ---------------------------------------------------------------- dispatch */
 
-#include "sve.inc"
-
 int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             A64Fix *fix, const char **err)
 {
@@ -5023,8 +4998,8 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         if (k_lsui(&c, mn, n, &r))
             return r;
     }
-    if (sve_insn(mn, n, op, nop)) {
-        int r = k_sve(&c, mn, n);
+    if (as::sve_insn(mn, n, op, nop)) {
+        int r = as::k_sve(&c, mn, n);
         if (r != 1)
             return r;
     }

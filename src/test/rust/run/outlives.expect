@@ -1,0 +1,5 @@
+vtest-expect exit=0
+shown 1 shown 2
+8
+3 4
+5

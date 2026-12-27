@@ -109,7 +109,7 @@ Evaluated Evaluator::pointer_sum(Expression at, Type pointer,
     if (!found.count)
         return stated(at, "indexing of array without known bound is not "
                           "allowed in a constant expression");
-    int64_t count = *found.count;
+    auto count = static_cast<int64_t>(*found.count);
     int64_t index = (int64_t{from.offset()} - found.first) / size;
     if (elements < -index || elements > count - index) {
         (void)violated(Violation::ElementRange, at);
@@ -312,16 +312,19 @@ Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
     bool different = op == BinaryOperator::NotEqual;
     if (left.is_null() || right.is_null())
         return value(static_cast<uint64_t>(different));
-    /* [impl.clang]: two arrays of unknown bound may be the same place */
-    auto unbounded = [&](ConstantAddress of) {
+    /* [impl.clang]: an array of unknown bound may be of no elements (a
+       section's __start_ and __stop_), and an object of no bytes may be where
+       another is */
+    auto of_no_size = [&](ConstantAddress of) {
+        if (of.base() != Base::Variable)
+            return false;
         auto root = root_type(of);
-        Optional<ArrayType> array;
-        if (root)
-            array = root->as_array();
-        return of.base() == Base::Variable && !of.offset() && array &&
-               !array->has_bound();
+        if (!root || !root->as_array())
+            return false;
+        auto layout = context.layout(*root);
+        return !layout || !layout->size;
     };
-    if (unbounded(left) && unbounded(right))
+    if (of_no_size(left) || of_no_size(right))
         return stated(at, "comparison of pointers to unrelated zero-sized "
                           "objects");
     /* [expr.eq]/3.1: "If one pointer represents the address of a complete

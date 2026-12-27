@@ -1,3 +1,4 @@
+/*% skip why=a variable length array in a struct (T-c-vla-member) overwrites the stack: the run is lost */
 /* PR c/82210 */
 
 void

@@ -1,20 +1,32 @@
 /* vcc front end: clang's library builtins and standard functions, and implicit declarations of them */
 #include <array>
+#include <string_view>
 #include "common/literal.h"
 #include "port/cpu.h"
 #include "cc-internal.h"
+#include "libbuiltins.h"
+#include "libfuncs.h"
+#include "libnames.h"
 #include "frontend/microsoft-long-double.h"
 
 namespace cc
 {
 
-/* ---------------- library builtins (frontend/c/libbuiltins.inc, from clang) ---------------- */
+/* ---------------- library builtins (frontend/c/libbuiltins.h, from clang) ---------------- */
 
-static const struct LibraryBuiltinEntry {
-    const char *name, *lib, *sig;
-} library_builtins[] = {
-#include "libbuiltins.inc"
-};
+/* the tables are searched by bisection: each is in strcmp order of its names, none twice */
+template <typename Table>
+static consteval bool library_table_sorted(const Table &table)
+{
+    for (size_t i = 1; i < table.size(); i++)
+        if (std::string_view(table[i - 1].name) >=
+            std::string_view(table[i].name))
+            return false;
+    return true;
+}
+static_assert(library_table_sorted(library_builtins));
+static_assert(library_table_sorted(library_functions));
+static_assert(library_table_sorted(library_names));
 
 /* one type of a clang builtin type string at *p (Builtins.def's encoding); false: not one vcc reads */
 static bool library_signature_type(cc::Context *c, const char **p,
@@ -217,7 +229,7 @@ static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
  * Unknown names have no builtin semantics to disable. */
 static_assert(std::size(cc::library_builtins) <=
                   cc::CcDisabledBuiltinWords * 64,
-              "increase the disabled-builtin bitset for libbuiltins.inc");
+              "increase the disabled-builtin bitset for libbuiltins.h");
 
 static const struct cc::LibraryBuiltinEntry *
 library_disabled_find(const char *name, size_t len)
@@ -236,7 +248,7 @@ void builtin_disable(uint64_t *bits, const char *name)
     const struct cc::LibraryBuiltinEntry *b =
         cc::library_disabled_find(name, strlen(name));
     if (b) {
-        auto i = static_cast<size_t>(b - cc::library_builtins);
+        auto i = static_cast<size_t>(b - cc::library_builtins.data());
         bits[i / 64] |= UINT64_C(1) << (i % 64);
     }
 }
@@ -253,7 +265,7 @@ CC_PRIVATE bool library_builtin_is_disabled(const cc::Options *o,
         cc::library_disabled_find(name, len);
     if (!b)
         return false;
-    auto i = static_cast<size_t>(b - cc::library_builtins);
+    auto i = static_cast<size_t>(b - cc::library_builtins.data());
     return (o->disabled_builtins[i / 64] >> (i % 64)) & 1;
 }
 
@@ -409,23 +421,12 @@ CC_PRIVATE uint32_t implicit_function_declare(cc::Context *c, uint32_t id,
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
 
-/* clang's library functions with their header (frontend/c/libfuncs.inc, gen-libbuiltins.py) */
-static const struct LibraryFunctionEntry {
-    const char *name, *hdr, *sig;
-    uint8_t gnu;
-} library_functions[] = {
-#include "libfuncs.inc"
-};
-/* other names standard headers declare (frontend/c/libnames.inc, by hand) */
-static const struct LibraryNameEntry {
-    const char *name, *hdr;
-} library_names[] = {
-#include "libnames.inc"
-};
+/* clang's library functions with their header (frontend/c/libfuncs.h) and the
+   other names standard headers declare (frontend/c/libnames.h, by hand) */
 
 #define CC_LIBRARY_BSEARCH(tab, n, nl, out)                                    \
     do {                                                                       \
-        size_t lo_ = 0, hi_ = sizeof(tab) / sizeof((tab)[0]);                  \
+        size_t lo_ = 0, hi_ = std::size(tab);                                  \
         (out) = NULL;                                                          \
         while (lo_ < hi_) {                                                    \
             size_t m_ = (lo_ + hi_) / 2;                                       \

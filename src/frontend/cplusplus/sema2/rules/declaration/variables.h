@@ -62,6 +62,8 @@ class VariableRules
         bool defines = false;
         /* [ext:gnu_attributes] no_destroy: its destructor is not used */
         bool destruction_omitted = false;
+        /* [ext:microsoft_declspec] dllimport */
+        bool imported = false;
         bool has_constexpr() const
         {
             return specifiers.constexpr_.kind != ConstexprKind::None;

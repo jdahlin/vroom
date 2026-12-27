@@ -1,0 +1,4 @@
+cxx-check-uninstantiated-templates.cpp:6:12: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+    6 |     return undeclared(1);
+      |            ^
+1 error generated.

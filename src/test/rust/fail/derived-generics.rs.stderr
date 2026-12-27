@@ -1,0 +1,18 @@
+derived-generics.rs:22:18: error: the trait `Copy` cannot be implemented for this type: a field of `Vector` is not `Copy` [E0204]
+   22 | impl<T> Copy for Vector<T> {}
+      |                  ^
+derived-generics.rs:5:13: error: the trait bound `Plain<T>: Clone`, which a derive needs, is not satisfied [E0277]
+    5 | struct A<T>(Plain<T>);
+      |             ^
+derived-generics.rs:8:5: error: the trait bound `&mut T: Clone`, which a derive needs, is not satisfied [E0277]
+    8 |     changed: &'a mut T,
+      |     ^
+derived-generics.rs:13:9: error: the trait bound `Plain<T>: PartialEq`, which a derive needs, is not satisfied [E0369]
+   13 |     X { it: Plain<T> },
+      |         ^
+derived-generics.rs:24:8: error: the trait `Copy` cannot be implemented for this type: a field of `F` is not `Copy` [E0204]
+   24 | struct F(Vector<u8>, String);
+      |        ^
+derived-generics.rs:24:22: error: the trait bound `String: Clone`, which a derive needs, is not satisfied [E0277]
+   24 | struct F(Vector<u8>, String);
+      |                      ^

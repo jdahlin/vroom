@@ -1,0 +1,6 @@
+vtest-expect exit=0
+16 1
+own inner inner
+7 42
+2 1
+Square(2)

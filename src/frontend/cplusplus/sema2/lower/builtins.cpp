@@ -1093,6 +1093,29 @@ Value Lowering::os_log(Expression e, FunctionBuilder &b)
     return buffer;
 }
 
+/* __builtin_alloca: `size` bytes that the function's end gives back */
+Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b)
+{
+    /* [ext:clang_vla]: a variable length array's end gives the stack
+       back, a later alloca's block with it */
+    for (const LiveObject &object : live)
+        if (object.kind == LiveObject::Kind::Object && !object.of)
+            refuse(e.where(), "expr",
+                   "lowering __builtin_alloca where a variable length "
+                   "array is in scope");
+    /* (the handler's end gives the stack back; cl refuses it too) */
+    for (const LiveObject &object : live)
+        if (object.kind == LiveObject::Kind::Handled &&
+            context.microsoft_layout()) {
+            refuse(e.where(), "except.handle",
+                   "__builtin_alloca in a handler, by Microsoft's ABI");
+            break;
+        }
+    Value space = zeroed_allocation(size, b);
+    keep_stack(b);
+    return space;
+}
+
 /* [impl.clang]: the operation of a builtin function's call */
 Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                              Optional<Value> into)
@@ -1387,26 +1410,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                layout->size);
         return none;
     }
-    case BuiltinId::Alloca: {
-        /* [ext:clang_vla]: a variable length array's end gives the stack
-           back, a later alloca's block with it */
-        for (const LiveObject &object : live)
-            if (object.kind == LiveObject::Kind::Object && !object.of)
-                refuse(e.where(), "expr",
-                       "lowering __builtin_alloca where a variable length "
-                       "array is in scope");
-        /* (the handler's end gives the stack back; cl refuses it too) */
-        for (const LiveObject &object : live)
-            if (object.kind == LiveObject::Kind::Handled &&
-                context.microsoft_layout()) {
-                refuse(e.where(), "except.handle",
-                       "__builtin_alloca in a handler, by Microsoft's ABI");
-                break;
-            }
-        Value space = zeroed_allocation(values[0], b);
-        keep_stack(b);
-        return space;
-    }
+    case BuiltinId::Alloca:
+        return stack_space(e, values[0], b);
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

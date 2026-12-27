@@ -334,8 +334,24 @@ const Expression *Program::overflowing(const Expression *e,
          e->kind == Expression::Kind::Negate) &&
         evaluate(*e, e->type, in, bits) == Evaluation::Overflow)
         found = e;
+    if (!found && e->kind == Expression::Kind::Index && e->right->type &&
+        e->left->type && is_past_end(*e, in))
+        found = e;
     depth--;
     return found;
+}
+
+/* a[i], where both the length and i are known */
+bool Program::is_past_end(const Expression &e, const Environment &in)
+{
+    const Type *of = TypeTable::known(e.left->type);
+    const Type *by = TypeTable::known(e.right->type);
+    if (!of->is(Type::Kind::Array) || !by->is_size ||
+        !TypeTable::known(of->arguments[0])->is(Type::Kind::Constant))
+        return false;
+    Bits bits = 0;
+    return evaluate(*e.right, types.usize, in, bits) == Evaluation::Done &&
+           bits >= of->length;
 }
 
 Evaluation Program::evaluate(const Expression &e, Type *type,
@@ -354,7 +370,12 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     case Expression::Kind::Character:
         bits = e.value;
         done = Evaluation::Done;
-        if (type->is(Type::Kind::Integer) && bits > integer_greatest(*type))
+        if (e.offset)
+            bits = offset_of(*e.offset, in);
+        if (type->is(Type::Kind::Integer) && e.may_overflow)
+            bits = integer_wrapped(bits, *type);
+        else if (type->is(Type::Kind::Integer) &&
+                 bits > integer_greatest(*type))
             done = Evaluation::Overflow;
         break;
     case Expression::Kind::Negate:
@@ -382,6 +403,12 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         done = evaluate_binary(e, type, in, bits);
         break;
     case Expression::Kind::Cast: {
+        uint32_t variant = 0;
+        if (Adt *a = enum_of_path(*e.left, variant)) {
+            done = number_of_variant(*a, variant, number_of(*a, types), bits);
+            bits = integer_wrapped(bits, *type);
+            break;
+        }
         Type *from = stated_type(*e.left, in);
         if (!from)
             from = types.i32;
@@ -413,8 +440,15 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
-        if (constant_parameter(path, in))
+        if (Type *parameter = constant_parameter(path, in)) {
+            parameter = types.erase(parameter);
+            if (parameter->is(Type::Kind::Constant) && is_number(*type)) {
+                bits = integer_wrapped(TypeTable::bits_of(*parameter), *type);
+                done = Evaluation::Done;
+                break;
+            }
             uses_parameter = true;
+        }
         /* (what the checker found: a T of the function's is not in `in`) */
         if (!in.is_stale && e.is_known) {
             bits = e.value;
@@ -438,7 +472,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
             if (done != Evaluation::NotConstant)
                 break;
             const TraitRef from = environment_of(found.definition).trait;
-            if (from && find_impl(from, false, impl) == Match::Several) {
+            if (from && !found.definition->function->impl &&
+                find_impl(from, false, impl) == Match::Several) {
                 unit.error(path.last().at, "E0283",
                            "type annotations needed: several impls have the "
                            "constant");
@@ -457,15 +492,71 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     return done;
 }
 
+/* the enum whose variant without fields e names */
+Adt *Program::enum_of_path(const Expression &e, uint32_t &variant)
+{
+    if (e.kind != Expression::Kind::Path || e.path->of ||
+        e.path->segments.count < 2)
+        return nullptr;
+    const uint32_t segments = e.path->segments.count - 1;
+    const Resolved r = unit.resolve(*e.path, segments, Namespace::Type, true);
+    if (!r.found || r.next != segments || !r.found->adt ||
+        !r.found->adt->is_enum)
+        return nullptr;
+    for (const Variant &v : r.found->adt->variants)
+        if (v.name == e.path->last().name && v.fields.empty()) {
+            variant = v.index;
+            return r.found->adt;
+        }
+    return nullptr;
+}
+
 Constant *Program::constant_of_path(const Path &path)
 {
     if (path.of)
         return nullptr;
     uint32_t segments = path.segments.count;
     Resolved r = unit.resolve(path, segments, Namespace::Value, true);
-    if (!r.found || r.next != segments)
+    if (!r.found || r.next != segments || !r.found->constant ||
+        r.found->constant->function)
         return nullptr;
     return r.found->constant;
+}
+
+/* the constant that is f's value, with the arguments s gives it */
+Type *Program::constant_definition(Function *f, List<Type *> outer,
+                                   const PathSegment &s, const Environment &in)
+{
+    if (f->generics.empty())
+        return types.definition(f, outer);
+    OwnedArray<Type *> arguments;
+    for (Type *argument : outer)
+        arguments.push_back(argument);
+    for (uint32_t i = 0; i < f->generics.count; i++) {
+        if (i < s.arguments.count)
+            arguments.push_back(convert_argument(
+                *s.arguments[i], f->generics[i], in,
+                constant_kind(
+                    f->generics[i], f->generics,
+                    {.items = arguments.data() + outer.count, .count = i})));
+        else
+            arguments.push_back(types.unknown());
+    }
+    return types.definition(f, unit.pool.list(arguments));
+}
+
+/* an item's, `const N<T>: usize = 1;` */
+Type *Program::generic_constant(const Path &path, const Environment &in)
+{
+    if (path.of)
+        return nullptr;
+    const uint32_t segments = path.segments.count;
+    const Resolved r = unit.resolve(path, segments, Namespace::Value, true);
+    if (!r.found || r.next != segments || !r.found->constant ||
+        !r.found->constant->function)
+        return nullptr;
+    return constant_definition(r.found->constant->function, {}, path.last(),
+                               in);
 }
 
 Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
@@ -490,12 +581,13 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
 }
 
 void Program::add_candidate(const Constant &c, const TraitRef &from,
-                            Location at, AssociatedConstant &out)
+                            const PathSegment &s, const Environment &in,
+                            AssociatedConstant &out)
 {
     if (out.definition)
-        unit.error(at, "E0034", "multiple applicable items in scope");
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
     else
-        out.definition = types.definition(c.function, from.arguments);
+        out.definition = constant_definition(c.function, from.arguments, s, in);
 }
 
 bool Program::associated_constant(Type *of, const PathSegment &s,
@@ -503,7 +595,6 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
                                   AssociatedConstant &out)
 {
     const Name name = s.name;
-    const Location at = s.at;
     Constant *first = unit.entry(name).first_constant;
     if (TypeTable::known(of)->is(Type::Kind::Parameter))
         for (const Constant *c = first; c; c = c->same_name) {
@@ -512,7 +603,7 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
             TraitRef from = open_ref(*c->function->trait, of);
             const Bound *by = nullptr;
             if (match_bounds(from, true, by) != Match::None)
-                add_candidate(*c, from, at, out);
+                add_candidate(*c, from, s, in, out);
         }
     if (out.definition)
         return true;
@@ -523,7 +614,7 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
         List<Type *> arguments;
         if (!i || i->trait_path || !match_self(*i, of, arguments))
             continue;
-        out.definition = types.definition(c->function, arguments);
+        out.definition = constant_definition(c->function, arguments, s, in);
         return true;
     }
     for (const Constant *c = first; c; c = c->same_name) {
@@ -532,7 +623,7 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
         TraitRef from = open_ref(*c->function->trait, of);
         if (is_in_scope(*c->function->trait, in) &&
             satisfies(from, true) != Match::None)
-            add_candidate(*c, from, at, out);
+            add_candidate(*c, from, s, in, out);
     }
     return out.definition != nullptr;
 }
@@ -542,6 +633,9 @@ bool Program::associated_constant(const Path &path, const Environment &in,
 {
     const Name name = path.last().name;
     uint32_t segments = path.segments.count;
+    out.definition = generic_constant(path, in);
+    if (out.definition)
+        return true;
     if (!path.as_trait) {
         if (segments < 2 && !path.of)
             return false;
@@ -556,29 +650,172 @@ bool Program::associated_constant(const Path &path, const Environment &in,
         return false;
     for (const Constant *c : from.trait->constants)
         if (c->name == name)
-            out.definition = types.definition(c->function, from.arguments);
+            out.definition = constant_definition(c->function, from.arguments,
+                                                 path.last(), in);
     return out.definition != nullptr;
 }
 
-Type *Program::constant_of(Expression &e, Type *of, const Environment &in)
+/* whether e, a type's constant, is of a generic parameter; open: one that is
+   not known yet */
+bool Program::is_generic(const Expression &e, const Environment &in,
+                         bool open) const
 {
+    bool is = false;
+    TokenKind before = TokenKind::End;
+    for (const Token &t : e.written) {
+        const bool is_first =
+            before != TokenKind::PathSeparator && before != TokenKind::Dot;
+        before = t.kind;
+        if (t.kind == TokenKind::SelfType && in.self) {
+            const Type *self = TypeTable::known(in.self);
+            is = is || self->has_unknown ||
+                 (!open && (in.outer.count || self->has_parameter));
+        }
+        if (t.kind != TokenKind::Identifier || !is_first)
+            continue;
+        for (uint32_t i = 0; i < in.arguments.count; i++) {
+            const Generic *g = nullptr;
+            if (i < in.outer.count)
+                g = &in.outer[i];
+            else
+                g = &in.inner[i - in.outer.count];
+            is = is ||
+                 (g->name == t.name &&
+                  (!open || TypeTable::known(in.arguments[i])->has_unknown));
+        }
+    }
+    return is;
+}
+
+bool Program::names_constant(const Expression &e, const Environment &in) const
+{
+    bool names = false;
+    for (const Token &t : e.written)
+        for (const Generics *generics : {&in.outer, &in.inner})
+            for (const Generic &g : *generics)
+                names = names || (g.constant && g.name == t.name &&
+                                  t.kind == TokenKind::Identifier);
+    return names;
+}
+
+/* rustc's const_evaluatable_unchecked: a repeat's count may be of a type
+   parameter.  Its value is known where what the parameter stands for is;
+   for any type it is taken to be 0 */
+Type *Program::repeat_of(Expression &e, const Environment &asked)
+{
+    if (!asked.module || asked.module->root()->has_generic_constants ||
+        !is_generic(e, asked, false) || names_constant(e, asked))
+        return length_of(e, asked);
+    if (is_for_any || (scope && scope->is_for_any))
+        return types.constant(types.usize, 0);
+    Environment in = asked;
+    OwnedArray<Type *> known;
+    for (Type *argument : in.arguments)
+        known.push_back(types.erase(argument));
+    in.arguments = {.items = known.data(), .count = known.size()};
+    if (in.self)
+        in.self = types.erase(in.self);
+    Bits value = 0;
+    const Evaluation done = evaluate_whole(e, types.usize, in, value);
+    if (done == Evaluation::Done)
+        return types.constant(types.usize, value);
+    if (done == Evaluation::NotConstant)
+        unit.unsupported(e.at, "this expression as an array's length");
+    else
+        unit.error(e.at, "E0080", "evaluation of constant value failed");
+    return types.unknown();
+}
+
+/* e says no other type than `of`; reported otherwise */
+bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
+{
+    Type *stated = stated_type(e, in);
+    if (!stated || stated == of)
+        return true;
+    Spelled wanted(types, of), given(types, stated);
+    unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
+               wanted.c_str(), given.c_str());
+    return false;
+}
+
+Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
+{
+    Module *where = asked.module;
+    if (!where)
+        where = unit.root;
+    Environment in = asked;
+    in.module = where;
     const Expression *named = &e;
     while (named->kind == Expression::Kind::Block &&
            named->block->statements.empty() && named->block->tail)
         named = named->block->tail;
-    Type *stated = stated_type(*named, in);
-    if (stated && stated != of) {
-        Spelled wanted(types, of), given(types, stated);
-        unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
-                   wanted.c_str(), given.c_str());
+    /* (`[x; _]`: as in a type) */
+    if (named->kind == Expression::Kind::Path && !named->path->of &&
+        named->path->segments.count == 1 &&
+        unit.is_named(named->path->last().name, "_"))
         return types.unknown();
+    /* (core has parameters that are of an enum: a variant's number) */
+    if (of->is(Type::Kind::Adt) && of->adt->is_enum &&
+        of->adt->module->in_core && named->kind == Expression::Kind::Path) {
+        const Path &path = *named->path;
+        if (path.segments.count > 1 &&
+            type_of_path(path, path.segments.count - 1, in) == of)
+            for (uint32_t i = 0; i < of->adt->variants.count; i++)
+                if (of->adt->variants[i].name == path.last().name)
+                    return types.constant(of, i);
     }
     if (named->kind == Expression::Kind::Path)
         if (Type *t = constant_parameter(*named->path, in))
             return t;
+    OwnedArray<Type *> known;
+    if (!where->root()->has_generic_constants) {
+        if (is_generic(e, in, false)) {
+            unit.error(e.at, nullptr,
+                       "generic parameters may not be used in const "
+                       "operations");
+            return types.unknown();
+        }
+    } else {
+        /* (nothing is known of what is for any type: what is asked of the
+           constant is taken to hold) */
+        const bool is_any = is_for_any || (scope && scope->is_for_any);
+        if (is_generic(e, in, !is_any)) {
+            has_open_constants = true;
+            Type *result = types.unknown();
+            if (is_any || matching)
+                return result;
+            in.arguments =
+                unit.pool.list(in.arguments.items, in.arguments.count);
+            open_constants.push_back(
+                {.e = &e, .of = of, .in = in, .result = result});
+            return result;
+        }
+        /* (evaluated for what the parameters stand for) */
+        for (Type *argument : in.arguments)
+            known.push_back(types.erase(argument));
+        in.arguments = {.items = known.data(), .count = known.size()};
+        if (in.self)
+            in.self = types.erase(in.self);
+    }
+    if (of->is(Type::Kind::Unknown))
+        if (Type *stated = stated_type(*named, in))
+            if (!stated->is_open())
+                of = stated;
+    if (!is_number(*of) && (!of->is(Type::Kind::Unknown) ||
+                            (named->kind != Expression::Kind::Integer &&
+                             where->root()->has_generic_constants))) {
+        if (Type *t = constant_of_parts(e, of, in))
+            return t;
+        return types.unknown();
+    }
+    if (!is_stated_as(*named, of, in))
+        return types.unknown();
     uses_parameter = false;
     Bits value = 0;
+    const uint32_t failures = unit.failures();
     Evaluation done = evaluate_whole(e, of, in, value);
+    if (done == Evaluation::Done && unit.failures() != failures)
+        return types.unknown();
     if (uses_parameter) {
         unit.error(e.at, nullptr,
                    "generic parameters may not be used in const operations");

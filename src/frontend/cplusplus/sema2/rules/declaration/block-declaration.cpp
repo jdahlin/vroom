@@ -190,8 +190,11 @@ FunctionRules::block_function(const DeclaratorMeaning &meaning, Type returns,
         earlier = context.declare_hidden_function(
             target, context.location(id), name, returns, meaning.parameters,
             specifiers.constexpr_.kind);
-    if (first)
+    if (first) {
         LinkageRules(context).declared(*earlier);
+        if (Checked checked = alloca_declared(meaning, *earlier); !checked)
+            return checked.failure();
+    }
     if (first && pattern)
         Function(*earlier).mark_befriended_pattern(context);
     if (!first)

@@ -1,0 +1,21 @@
+match-guards.rs:17:25: error: cannot move out of `v` in pattern guard [E0507]
+   17 |         Some(v) if gone(v) => (),
+      |                         ^
+match-guards.rs:24:21: error: cannot move out of `v` in pattern guard [E0507]
+   24 |         Some(v) if (|| gone(v))() => (),
+      |                     ^
+match-guards.rs:32:16: error: cannot assign `x` in match guard [E0510]
+   32 |         _ if { x = None; false } => (),
+      |                ^
+match-guards.rs:39:19: error: cannot mutably borrow `x` in match guard [E0510]
+   39 |         _ if gone(&mut x) => (),
+      |                   ^
+match-guards.rs:47:18: error: cannot assign `x.0` in match guard [E0510]
+   47 |         _ if { x.0 = 3; false } => (),
+      |                  ^
+match-guards.rs:54:16: error: cannot assign `*x` in match guard [E0510]
+   54 |         _ if { *x = &None; false } => (),
+      |                ^
+match-guards.rs:60:23: error: use of moved value: `x` [E0382]
+   60 |         1 | 2 if gone(x) => (),
+      |                       ^

@@ -181,7 +181,7 @@ class DeclarationRules
     Analysed<Type> range_bindings(cplusplus::ForRangeDeclaration written,
                                   ScratchFrame<BoundName> *names);
     /* [ext:clang_vla] the number of elements a variable bound folds to */
-    Optional<uint32_t> folded_bound(Expression bound);
+    Optional<uint64_t> folded_bound(Expression bound);
     /* (placeholder: a trailing-return-type may have one) */
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false,
                            Optional<AliasAlignment &> alias = none_value);

@@ -1,0 +1,87 @@
+attribute-forms.rs:2:12: error: malformed `feature` attribute input [E0565]
+    2 | #![feature(a(b), rust_2018_preview = "x", generators)]
+      |            ^
+attribute-forms.rs:2:18: error: malformed `feature` attribute input [E0565]
+    2 | #![feature(a(b), rust_2018_preview = "x", generators)]
+      |                  ^
+attribute-forms.rs:2:43: error: feature has been removed [E0557]
+    2 | #![feature(a(b), rust_2018_preview = "x", generators)]
+      |                                           ^
+attribute-forms.rs:28:3: error: malformed `macro_use` attribute input [E0565]
+   28 | #[macro_use(a = "b")] extern crate core as b9;
+      |   ^
+attribute-forms.rs:4:3: error: malformed `inline` attribute input [E0539]
+    4 | #[inline(sometimes)] fn a0() {}
+      |   ^
+attribute-forms.rs:5:3: error: malformed `inline` attribute input [E0805]
+    5 | #[inline()] fn a1() {}
+      |   ^
+attribute-forms.rs:7:3: error: malformed `cold` attribute input [E0565]
+    7 | #[cold(1)] fn a3() {}
+      |   ^
+attribute-forms.rs:8:3: error: malformed `must_use` attribute input [E0539]
+    8 | #[must_use(a)] fn a4() {}
+      |   ^
+attribute-forms.rs:9:3: error: malformed `must_use` attribute input [E0539]
+    9 | #[must_use = 1] fn a5() {}
+      |   ^
+attribute-forms.rs:10:3: error: unsafe attribute used without unsafe
+   10 | #[link_section] static A6: u8 = 1;
+      |   ^
+attribute-forms.rs:10:3: error: malformed `link_section` attribute input [E0539]
+   10 | #[link_section] static A6: u8 = 1;
+      |   ^
+attribute-forms.rs:11:10: error: malformed `export_name` attribute input [E0539]
+   11 | #[unsafe(export_name = 1)] fn a7() {}
+      |          ^
+attribute-forms.rs:12:3: error: malformed `deprecated` attribute input [E0538]
+   12 | #[deprecated(since = "a", since = "b")] fn a8() {}
+      |   ^
+attribute-forms.rs:13:3: error: malformed `deprecated` attribute input [E0539]
+   13 | #[deprecated(sins = "a")] fn a9() {}
+      |   ^
+attribute-forms.rs:14:3: error: malformed `deprecated` attribute input [E0565]
+   14 | #[deprecated("a")] fn b0() {}
+      |   ^
+attribute-forms.rs:15:3: error: malformed `deprecated` attribute input [E0539]
+   15 | #[deprecated(note)] fn b1() {}
+      |   ^
+attribute-forms.rs:16:9: error: malformed lint attribute input [E0452]
+   16 | #[allow("unused")] fn b2() {}
+      |         ^
+attribute-forms.rs:17:9: error: malformed lint attribute input [E0452]
+   17 | #[allow(unused = "x")] fn b3() {}
+      |         ^
+attribute-forms.rs:18:9: error: malformed lint attribute input [E0452]
+   18 | #[allow(reason = "x", unused)] fn b4() {}
+      |         ^
+attribute-forms.rs:19:9: error: unknown tool name `tool` found in scoped lint [E0710]
+   19 | #[allow(tool::unused, clippy::all)] fn b5() {}
+      |         ^
+attribute-forms.rs:20:3: error: malformed `allow` attribute input
+   20 | #[allow] fn b6() {}
+      |   ^
+attribute-forms.rs:22:3: error: malformed `target_feature` attribute input [E0539]
+   22 | #[target_feature(sse2)] fn b8() {}
+      |   ^
+attribute-forms.rs:23:3: error: malformed `link` attribute input [E0539]
+   23 | #[link(name = "a", kind = "b")] extern "C" {}
+      |   ^
+attribute-forms.rs:24:3: error: `#[link]` attribute requires a `name = "string"` argument [E0459]
+   24 | #[link(kind = "static")] extern "C" {}
+      |   ^
+attribute-forms.rs:25:3: error: link name must not be empty [E0454]
+   25 | #[link(name = "")] extern "C" {}
+      |   ^
+attribute-forms.rs:26:3: error: invalid linking modifier syntax, expected '+' or '-' prefix
+   26 | #[link(name = "a", modifiers = "bundle")] extern "C" {}
+      |   ^
+attribute-forms.rs:27:3: error: malformed `link` attribute input [E0539]
+   27 | #[link = "a"] extern "C" {}
+      |   ^
+attribute-forms.rs:6:3: error: valid forms for the attribute are `#[inline(always)]`, `#[inline(never)]`, and `#[inline]`
+    6 | #[inline = "always"] fn a2() {}
+      |   ^
+attribute-forms.rs:21:3: error: unused attribute
+   21 | #[allow()] fn b7() {}
+      |   ^

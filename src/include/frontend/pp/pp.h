@@ -86,7 +86,7 @@ struct Opts : diag::Options {
     long long (*cxx_feature)(const Opts *o, const char *query,
                              const char *operand);
     unsigned cxx_dialect;
-    int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
+    int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_table_x86, Windows: has_table_win64) */
     const char *
         target_triple; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
     int error_limit;    /* -ferror-limit=: 0 default (20), -1 none */

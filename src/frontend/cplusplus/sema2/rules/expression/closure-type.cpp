@@ -72,11 +72,36 @@ LambdaRules::instantiated_capture(const Capture &capture, Expression value,
     return add(where, Declaration(capture.member).name(), *held, kind, lambda);
 }
 
+/* [expr.prim.lambda.closure]/2: "The closure type is declared in the smallest
+   block scope, class scope, or namespace scope that contains the corresponding
+   lambda-expression".  One in the parameters or the return type of another,
+   whose call operator is being instantiated in its closure type, is of the
+   scope and the function that one is of */
+static Class declare_instance(Context &context, Location at)
+{
+    Scope around = context.scope();
+    Optional<Function> function = context.closure_function();
+    for (;;) {
+        auto owner = around.outside_template_parameters().owner();
+        if (!owner)
+            break;
+        auto type = owner->as_class();
+        if (!type || !type->is_closure())
+            break;
+        around = Declaration(*type).scope();
+        function = none_value;
+        if (auto within = type->closure()->context())
+            function = within->as_function();
+    }
+    EnteredScope entered(context, around);
+    return context.declare_closure(at, function);
+}
+
 Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
                                                Substitution &substitution)
 {
     Optional<LambdaBody &> outer = context.active_lambda();
-    Class made_class = context.declare_closure(at, context.closure_function());
+    Class made_class = declare_instance(context, at);
     Closure closure = *made_class.closure();
     ClosureIndex inner = context.next_closure();
     context.closure_pattern(closure, from, substitution.at_element());

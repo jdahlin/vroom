@@ -94,21 +94,20 @@ TIMEOUT = 20
 LLVM_TEST = os.path.join(cxxpp.work_dir(), 'testsuites', 'llvm', 'clang', 'test')
 
 
-def known_differences():
-    """src/test/cxx/parse/known-differences.txt: PATH:LINE reason, a line
-    where our declaration and clang's AST are known to differ"""
-    known = {}
-    path = os.path.join(OURS, 'known-differences.txt')
-    if not os.path.exists(path):
-        return known
-    for line in open(path):
-        m = re.match(r'^(\S+):(\d+)\s', line)
-        if m:
-            known.setdefault(m.group(1), set()).add(int(m.group(2)))
-    return known
+COPIES = os.path.join(OURS, 'clang')
 
 
-KNOWN = known_differences()
+def marked_copy(test):
+    """the copy in src/test/cxx/parse/clang of one of clang's tests in which a
+    line says why it is judged otherwise than clang does; else the test"""
+    copy = os.path.join(COPIES, os.path.relpath(test, LLVM_TEST))
+    return copy if os.path.exists(copy) else test
+
+
+def known_differences(test):
+    """the lines of a test that end in /*% differs why=REASON */"""
+    with open(test, errors='surrogateescape') as f:
+        return {i for i, line in enumerate(f, 1) if '/*% differs why=' in line}
 
 
 CACHE = os.path.join(cxxpp.work_dir(), 'cxx-parse-ref')
@@ -148,6 +147,7 @@ def tests():
     found = sorted(glob.glob(os.path.join(llvm, 'Parser', '*.cpp')) +
                    [f for f in glob.glob(os.path.join(llvm, 'CXX', '**', '*.cpp'), recursive=True)
                     if os.sep + 'cpp' + os.sep not in f and os.sep + 'lex' + os.sep not in f])
+    found = [marked_copy(f) for f in found]
     if not os.path.isdir(EXAMPLES):
         sys.exit(f'cxx-parse: no {EXAMPLES}; src/scripts/fetch-testsuites.sh spec makes it')
     found += sorted(glob.glob(os.path.join(EXAMPLES, '**', '*.cpp'), recursive=True) +
@@ -416,7 +416,7 @@ def check(test, opts, clang, vxx):
     def about_pragma(p):
         return p[0] in pragma_lines or p[0] - 1 in pragma_lines
 
-    known_lines = KNOWN.get(os.path.relpath(test, LLVM_TEST), set())
+    known_lines = known_differences(test)
     for kind, b, e, flags, opaque in decls:
         if any(b[0] <= line <= e[0] for line in known_lines):
             res['syntax']['not_comparable'] += 1
@@ -479,7 +479,7 @@ def check(test, opts, clang, vxx):
     # cannot say (the dump shows where the macro's tokens are spelled)
     macros = {m.group(1) for m in re.finditer(rb'^\s*#\s*define\s+(\w+)', open(test, 'rb').read(), re.M)}
     macros = {m.decode() for m in macros} | {o[2:].split('=')[0] for o in opts if o.startswith('-D')}
-    known = KNOWN.get(os.path.relpath(test, LLVM_TEST), set())
+    known = known_differences(test)
     error_lines |= known
     why = compare_declarations(our_declarations(ours[1], test), theirs, test, error_lines, macros)
     res['compared'] = True
@@ -793,7 +793,9 @@ def main():
             declarators[k] += r.get('declarators', {}).get(k, 0)
         if r['fail'] or a.v:
             rel = os.path.relpath(r['test'], os.path.join(cxxpp.work_dir(), 'testsuites', 'llvm', 'clang', 'test'))
-            if rel.startswith('..'):
+            if r['test'].startswith(COPIES):
+                rel = os.path.relpath(r['test'], COPIES)
+            elif rel.startswith('..'):
                 rel = os.path.relpath(r['test'], R)
             for k, why in r['fail'] or [('ok', '')]:
                 print(f'{k:7} {rel} {" ".join(r["opts"])}: {why}')

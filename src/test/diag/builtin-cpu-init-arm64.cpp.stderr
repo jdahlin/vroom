@@ -1,0 +1,7 @@
+builtin-cpu-init-arm64.cpp:6:15: error: builtin is not supported on this target [expr.call]
+    6 | void init() { __builtin_cpu_init(); }
+      |               ^
+builtin-cpu-init-arm64.cpp:7:19: error: builtin is not supported on this target [expr.call]
+    7 | int is() { return __builtin_cpu_is("intel"); }
+      |                   ^
+2 errors generated.

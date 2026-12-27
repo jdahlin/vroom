@@ -440,9 +440,50 @@ bool handle_crate_type(Job *job, const char *a, const char *val)
     return false;
 }
 
+/* 1: on, 2: off, 0: neither */
+int on_or_off(std::string_view text)
+{
+    if (text.empty() || text == "=on" || text == "=yes" || text == "=true" ||
+        text == "=y")
+        return 1;
+    if (text == "=off" || text == "=no" || text == "=false" || text == "=n")
+        return 2;
+    return 0;
+}
+
+/* rustc's -C and -Z options for what a program does */
+bool handle_rust_codegen(Job *job, const char *a, const char *val)
+{
+    std::string_view value = val;
+    bool is_known = false;
+    job->rust_option = a;
+    if (std::string_view(a).starts_with("-Cpanic")) {
+        job->rust_panic_aborts = value == "=abort";
+        is_known = value == "=abort" || value == "=unwind";
+    } else {
+        int *into = &job->rust_overflow_checks;
+        if (std::string_view(a).starts_with("-Cdebug"))
+            into = &job->rust_debug_assertions;
+        else if (std::string_view(a).starts_with("-Zcontract"))
+            into = &job->rust_contract_checks;
+        *into = on_or_off(value);
+        is_known = *into != 0;
+    }
+    if (!is_known)
+        dprintf(job->errfd, "error: invalid value in '%s'\n", a);
+    return is_known;
+}
+
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
     common::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    return true;
+}
+
+bool handle_crate_attribute(Job *job, const char *a, const char *val)
+{
+    job->rust_option = a;
+    common::buffer_append(&job->rust_attributes, val, strlen(val) + 1);
     return true;
 }
 
@@ -580,6 +621,36 @@ bool handle_strict_flex_arrays(Job *job, const char *, const char *val)
         return false;
     }
     job->strict_flex_arrays = val[0] - '0';
+    return true;
+}
+
+/* the one sanitizer there is, clang's array-bounds with a trap: whether
+   `list`, separated by commas, has it (itself or in a group) */
+bool names_array_bounds(const char *list)
+{
+    bool found = false;
+    for (const char *at = list; at;) {
+        size_t length = strcspn(at, ",");
+        for (const char *name : {"array-bounds", "bounds", "undefined", "all"})
+            found =
+                found || (strlen(name) == length && !strncmp(at, name, length));
+        at = strchr(at, ',');
+        if (at)
+            at++;
+    }
+    return found;
+}
+
+/* -fsanitize=, -fno-sanitize=, -fsanitize-trap= and -fno-sanitize-trap= */
+bool handle_sanitize(Job *job, const char *a, const char *list)
+{
+    if (!names_array_bounds(list))
+        return true;
+    int on = static_cast<int>(strncmp(a, "-fno-", 5) != 0);
+    if (strstr(a, "sanitize-trap="))
+        job->sanitize_trap_array_bounds = on;
+    else
+        job->sanitize_array_bounds = on;
     return true;
 }
 
@@ -1058,9 +1129,24 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Language, "--test",
              "Make a program that runs a Rust crate's #[test] functions.",
              &Job::rust_test, 1),
+    opt_fn(OptionGroup::Language, "-Cpanic", "=abort|=unwind",
+           "What a Rust program's panic does: unwind (default) or abort.",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Coverflow-checks", "=on|=off",
+           "Whether an overflow panics in a Rust program (default: at -O0).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Cdebug-assertions", "=on|=off",
+           "Whether a Rust program has its debug_assert! (default: at -O0).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zcontract-checks", "=yes|=no",
+           "Whether a Rust program checks its functions' contracts.",
+           ArgKind::Prefix, handle_rust_codegen),
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),
+    opt_fn(OptionGroup::Language, "-Zcrate-attr=", "ATTRIBUTE",
+           "Give a Rust crate #![ATTRIBUTE], as if its file started with it.",
+           ArgKind::Prefix, handle_crate_attribute),
     opt_fn(OptionGroup::Language, "--extern", "NAME=FILE",
            "Compile the Rust crate whose root is FILE with this one, which "
            "knows it as NAME.  A crate comes after those it uses.",
@@ -1095,8 +1181,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Language, "-fshort-wchar",
              "Force wchar_t to be 16-bit unsigned.", &Job::short_wchar, 1),
     opt_flag(OptionGroup::Language, "-fms-extensions",
-             "Enable Microsoft language extensions.",
-             &Job::ms_anonymous_structs, 1),
+             "Enable Microsoft language extensions.", &Job::ms_extensions, 1),
+    opt_flag(OptionGroup::Language, "-fno-ms-extensions", nullptr,
+             &Job::ms_extensions, -1),
     opt_flag(OptionGroup::Language, "-fms-anonymous-structs", nullptr,
              &Job::ms_anonymous_structs, 1),
     opt_bitor(OptionGroup::Language, "-pthread",
@@ -1315,6 +1402,23 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::unwind_tables, 1),
     opt_flag(OptionGroup::Optimization, "-fno-unwind-tables", nullptr,
              &Job::unwind_tables, 0),
+    opt_fn(OptionGroup::C, "-fsanitize=", "NAMES",
+           "Check at run time: array-bounds, with -fsanitize-trap, in C++.",
+           ArgKind::Equals, handle_sanitize),
+    opt_fn(OptionGroup::C, "-fno-sanitize=", nullptr, nullptr, ArgKind::Equals,
+           handle_sanitize),
+    opt_fn(OptionGroup::C, "-fsanitize-trap=", "NAMES",
+           "Trap where these checks fail.", ArgKind::Equals, handle_sanitize),
+    opt_fn(OptionGroup::C, "-fno-sanitize-trap=", nullptr, nullptr,
+           ArgKind::Equals, handle_sanitize),
+    opt_flag(OptionGroup::C, "-fsanitize-trap", "Trap where any check fails.",
+             &Job::sanitize_trap_array_bounds, 1),
+    opt_flag(OptionGroup::C, "-fno-sanitize-trap", nullptr,
+             &Job::sanitize_trap_array_bounds, 0),
+    opt_flag(OptionGroup::C, "-fsanitize-undefined-trap-on-error", nullptr,
+             &Job::sanitize_trap_array_bounds, 1),
+    opt_flag(OptionGroup::C, "-fno-sanitize-undefined-trap-on-error", nullptr,
+             &Job::sanitize_trap_array_bounds, 0),
     opt_flag(OptionGroup::Optimization, "-fwrapv",
              "Treat signed integer overflow as two's complement wrap.",
              &Job::wrapv, 1),
@@ -1725,9 +1829,12 @@ bool is_cxx_argument(const char *a)
         "-pedantic-errors",
         "--pedantic-errors",
         "-fms-extensions",
+        "-fno-ms-extensions",
         "-fms-compatibility",
         "-faligned-new",
         "-fno-aligned-new",
+        "-fcheck-uninstantiated-templates",
+        "-fno-check-uninstantiated-templates",
         "-fchar8_t",
         "-fno-char8_t",
         "-trigraphs",

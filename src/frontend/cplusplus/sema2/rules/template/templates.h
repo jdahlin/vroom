@@ -323,6 +323,10 @@ class TemplateRules
     void note_substituting(Template of, const ScratchFrame<Deduced> &deduced,
                            uint32_t errors);
     void define_used();
+    /* -fno-check-uninstantiated-templates: the body of `pattern` that
+       waited, analysed now; and those `used` is instantiated from */
+    void analyse_waiting(Function pattern);
+    void analyse_waiting_origins(Function used);
     /* [temp.inst]/11: the destructors and virtual functions of the class template
        specializations the program makes objects of */
     void define_constructed_members(uint32_t &next);
@@ -1090,6 +1094,8 @@ class Substitution
        leaves these as they were */
     void rename(Declaration from, Declaration to)
     {
+        if (renamed(from))
+            forget_types();
         bindings.append({.from = from, .to = to});
     }
     /* [temp.variadic]/3: the function parameter pack `from`, whose
@@ -1097,10 +1103,12 @@ class Substitution
     void rename_pack(Declaration from)
     {
         packs.append({.from = from, .first = pack_variables.size()});
+        forget_types();
     }
     void pack_element(Declaration to)
     {
         pack_variables.append(to);
+        forget_types();
         packs[packs.size() - 1].count++;
     }
     /* [expr.prim.lambda.capture]/17: the captures the pack expansion of
@@ -1126,6 +1134,7 @@ class Substitution
     void current_instantiation(Class pattern, Class instance)
     {
         instances.append({.pattern = pattern, .instance = instance});
+        forget_types();
     }
     /* [over.match.class.deduct]/1: of a constructor's declaration outside its
        class template's definition: `pattern` is the simple-template-id
@@ -1185,6 +1194,7 @@ class Substitution
         {
             substitution.levels_around = around;
             substitution.outers.truncate(count);
+            substitution.forget_types();
         }
         EnclosingLevels(const EnclosingLevels &) = delete;
         EnclosingLevels &operator=(const EnclosingLevels &) = delete;
@@ -1207,6 +1217,7 @@ class Substitution
     void enclosing(uint16_t outer_depth, Specialization outer_arguments)
     {
         outers.append({.depth = outer_depth, .arguments = outer_arguments});
+        forget_types();
     }
     /* the argument of the parameter at `position` (none: a parameter
        this substitution leaves), a whole pack for a pack */
@@ -1243,6 +1254,26 @@ class Substitution
   private:
     Context &context;
     Restore<bool> instantiating;
+    /* Types substituted are kept (Context::substituted_types), so that one
+       written again in the pattern is not substituted again: by the
+       `generation` of this substitution, another once what a type made
+       before may name has changed (0: not begun), and by how the type is
+       asked for.  Not kept in this object, one of which each nested
+       instantiation has on the stack.  A declaration of the body itself
+       changes none: what was written before it does not name it.  A class
+       completed or a friend declared since may (SubstitutedTypes::
+       found_otherwise): none kept before that is used */
+    uint64_t generation = 0;
+    uint16_t generation_levels = 0;
+    void forget_types()
+    {
+        generation = 0;
+    }
+    uint32_t how_asked() const;
+    /* whether nothing else than those and the pattern makes the type, and
+       substituting it notes nothing for the one who asks */
+    bool keeps_types() const;
+    Substituted<Type> type_anew(Type pattern);
     Location point;
     uint16_t depth;
     SubstitutedArguments arguments;
@@ -1280,6 +1311,9 @@ class Substitution
     };
     OwnedArray<VariableBound> variable_bounds;
     Analysed<VariableBound> variable_bound(ExpressionIndex from);
+    /* [temp.deduct]/8: ... of an array in a function template's signature
+       (none: invalid there) */
+    Analysed<Optional<VariableBound>> signature_bound(ExpressionIndex from);
     /* a substituted value-dependent bound: as std::size_t, none when it is
        a constant */
     Analysed<Optional<Expression>> run_time_bound(Expression bound);

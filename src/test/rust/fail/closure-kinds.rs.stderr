@@ -1,0 +1,6 @@
+closure-kinds.rs:22:5: error: use of moved value: `c` [E0382]
+   22 |     c();
+      |     ^
+closure-kinds.rs:25:5: error: cannot borrow `c` as mutable, as it is not declared as mutable [E0596]
+   25 |     c();
+      |     ^

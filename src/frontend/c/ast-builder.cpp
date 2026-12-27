@@ -626,6 +626,12 @@ void ast_builder_symbol_align(cc::Unit *unit, uint32_t s, uint32_t alignment)
     common::keep_max(unit->syms[s].align, alignment);
 }
 
+void ast_builder_symbol_imported(cc::Unit *unit, uint32_t s)
+{
+    cc::Context *c = cc::context_of(unit);
+    ast_builder_attributes(c, s)->dll = cc::CcDllimport;
+}
+
 void ast_builder_symbol_attribute_flags_add(cc::Unit *unit, uint32_t s,
                                             uint32_t flags)
 {
@@ -708,6 +714,22 @@ void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx)
         c->eh_personality_sym =
             ast_builder_runtime_function(c, c->eh_personality, false);
     }
+}
+
+void ast_builder_exceptions_ready_with(cc::Unit *unit, uint32_t personality)
+{
+    cc::Context *c = cc::context_of(unit);
+    const std::string_view name = ast_builder_symbol_name(c, personality);
+    auto *kept = static_cast<char *>(cc::heap_allocate(c, name.size() + 1));
+    memcpy(kept, name.data(), name.size());
+    kept[name.size()] = 0;
+    c->eh_personality = kept;
+    c->eh_personality_sym = personality;
+    /* (only the tail of the unit's text names it) */
+    ast_builder_symbol_keep(c, personality);
+    if (!c->eh_resume_sym)
+        c->eh_resume_sym =
+            ast_builder_runtime_function(c, "_Unwind_Resume", true);
 }
 
 void ast_builder_symbol_flags_add(cc::Unit *unit, uint32_t s, uint32_t flags)
@@ -1113,7 +1135,7 @@ uint32_t ast_builder_x86_generic(cc::Unit *unit, const char *name,
                                  const uint32_t *values, uint32_t n)
 {
     cc::Context *c = cc::context_of(unit);
-    return cc::x86_generic_build(c, name, values, n, 0);
+    return cc::lane_generic_build(c, name, values, n, 0);
 }
 
 /* the node an operand stands for: a constant itself, a value by a local of

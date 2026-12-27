@@ -9,7 +9,7 @@ namespace cplusplus::sema2
 void ObjectElements::walk(Type type, uint32_t &next)
 {
     if (auto array = type.as_array()) {
-        for (uint32_t i = 0; i < array->bound(); i++)
+        for (uint64_t i = 0; i < array->bound(); i++)
             element(array->element(), next, none_value);
         return;
     }

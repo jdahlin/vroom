@@ -867,7 +867,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 op->shift = A64Mul;
                 op->imm = amt;
                 op->hasamt = 1;
-            } else if ((names || (nop >= 2 && a64_svepat(t, tn) >= 0)) &&
+            } else if ((names || (nop >= 2 && as::sve_pattern(t, tn) >= 0)) &&
                        (q >= e || *q == ',')) {
                 op->kind = A64oName;
                 op->name = t;

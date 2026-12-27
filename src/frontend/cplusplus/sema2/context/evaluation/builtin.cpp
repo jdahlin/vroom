@@ -338,6 +338,95 @@ Evaluated Evaluator::not_copied(Violation violation, Expression call, Type type)
     return {};
 }
 
+void Evaluator::note_void_pointer(ConstantAddress at, Type type)
+{
+    if (at.is_null() || type.is_void())
+        return;
+    Optional<uint32_t> last;
+    if (auto kept = kept_in(last_void_pointed, at.value()))
+        last = *kept;
+    Optional<uint32_t> known = last;
+    while (known) {
+        if (same_object_type(void_pointed[*known].type, type))
+            return;
+        known = void_pointed[*known].before;
+    }
+    last_void_pointed[at.value()] = void_pointed.size();
+    void_pointed.append({.type = type, .before = last});
+}
+
+bool Evaluator::may_be_to(ConstantAddress at, Type type) const
+{
+    auto last = kept_in(last_void_pointed, at.value());
+    if (!last)
+        return true;
+    Optional<uint32_t> known = *last;
+    while (known) {
+        if (same_object_type(void_pointed[*known].type, type))
+            return true;
+        known = void_pointed[*known].before;
+    }
+    return false;
+}
+
+/* `bytes` from `at` on are objects of `type`, all of one array */
+bool Evaluator::copies_whole(ConstantAddress at, Type type, uint64_t bytes)
+{
+    auto layout = context.layout(type);
+    FoundSubobject array;
+    if (!layout || !layout->size || bytes % layout->size ||
+        !array_of(at, type, array))
+        return false;
+    uint64_t index = (at.offset() - array.first) / layout->size;
+    return array.count && bytes / layout->size <= *array.count - index;
+}
+
+/* [impl.clang]: the types of the objects memcpy's pointers designate, those
+   `pointed` where that is not void.  A pointer to void designates one of the
+   objects that begin there: the outermost whose type both sides have and of
+   which `bytes` are a whole number, else (the copy is refused) the
+   outermost; void of an address of no object */
+Evaluator::CopiedTypes Evaluator::copied_types(ConstantAddress to,
+                                               ConstantAddress from,
+                                               CopiedTypes pointed,
+                                               Optional<uint64_t> bytes)
+{
+    struct Side {
+        ConstantAddress at;
+        Type given;
+        OwnedArray<Type> types;
+    };
+    std::array<Side, 2> sides{
+        Side{.at = to, .given = pointed.to, .types = {}},
+        Side{.at = from, .given = pointed.from, .types = {}}};
+    for (Side &side : sides) {
+        if (!side.given.is_void()) {
+            side.types.append(side.given);
+            continue;
+        }
+        OwnedArray<Type> there;
+        if (auto root = root_type(side.at))
+            objects_at(context, *root, side.at.offset(), side.at.is_past_end(),
+                       there);
+        for (Type type : there)
+            if (may_be_to(side.at, type))
+                side.types.append(type);
+    }
+    if (bytes)
+        for (Type type : sides[0].types)
+            for (Type other : sides[1].types)
+                if (context.unqualified(type) == context.unqualified(other) &&
+                    copies_whole(to, type, *bytes) &&
+                    copies_whole(from, other, *bytes))
+                    return {.to = type, .from = other};
+    CopiedTypes outermost = pointed;
+    if (!sides[0].types.empty())
+        outermost.to = sides[0].types[0];
+    if (!sides[1].types.empty())
+        outermost.from = sides[1].types[0];
+    return outermost;
+}
+
 /* [impl.clang]: memcpy and memmove: a whole number of "trivially copyable"
    objects ([basic.types]/3) of one type; `counted`: wmemcpy's and
    wmemmove's count is of elements */
@@ -368,10 +457,18 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
                 static_cast<uint64_t>(from.address().base() != Base::Null);
             return {};
         }
-    Type type = pointed_type(destination);
-    Type read = pointed_type(source);
+    CopiedTypes copied{.to = pointed_type(destination),
+                       .from = pointed_type(source)};
+    if (copied.to.is_void() || copied.from.is_void()) {
+        Optional<uint64_t> bytes = count;
+        if (counted)
+            bytes = none_value;
+        copied = copied_types(to.address(), from.address(), copied, bytes);
+    }
+    Type type = copied.to;
+    Type read = copied.from;
     if (type.is_void() || read.is_void())
-        return unsupported(call, "a copy of these objects");
+        return violated(Violation::None, call);
     if (!(context.unqualified(type) == context.unqualified(read))) {
         (void)not_copied(Violation::CopyConversion, call, read);
         failure.other = type;
@@ -380,9 +477,9 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
     auto layout = context.layout(type);
     if (!layout)
         return not_copied(Violation::CopyIncomplete, call, type);
-    /* (ExpressionRules::builtin_call asked) */
     if (auto c = type.element_type().as_class();
-        c && !c->is_trivially_copyable())
+        c && context.is_trivially_copyable &&
+        !(*context.is_trivially_copyable)(context, *c))
         return not_copied(Violation::CopyNontrivial, call, type);
     if (!layout->size)
         return violated(Violation::None, call);
@@ -397,8 +494,10 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
     }
     for (ConstantAddress side : {from.address(), to.address()}) {
         FoundSubobject array;
+        /* (the storage of objects of another type, through a cast that is no
+           constant expression: known at run time) */
         if (!array_of(side, type, array))
-            return unsupported(call, "a copy of these objects");
+            return violated(Violation::None, call);
         uint64_t index = (side.offset() - array.first) / layout->size;
         if (!array.count || count > *array.count - index) {
             (void)not_copied(Violation::CopyRange, call, type);
@@ -432,7 +531,9 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
         auto by = static_cast<uint32_t>(moved * step);
         ConstantAddress there = to.address().moved(by);
         ConstantAddress here = from.address().moved(by);
-        if (element.as_class()) {
+        /* (a vector or a complex value is more than a scalar holds) */
+        if (element.as_class() || element.atomic_value().as_vector() ||
+            element.atomic_value().as_complex()) {
             if (!copy(there, here, element, call))
                 return {};
             continue;

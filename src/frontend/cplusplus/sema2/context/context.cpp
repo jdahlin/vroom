@@ -190,12 +190,70 @@ SyntaxElement Context::kept_syntax(SyntaxElement written, bool declaration)
 
 Optional<SyntaxElement> Context::kept_declaration(Location where) const
 {
-    return kept_in(kept_declarations, SourceReader::number(where));
+    auto kept = kept_declarations.find(SourceReader::number(where));
+    if (kept == kept_declarations.end())
+        return none_value;
+    return kept->second.written;
 }
 
-void Context::keep_declaration(Location where, SyntaxElement written)
+void Context::keep_declaration(Location where, SyntaxElement written,
+                               bool definition)
 {
-    (void)kept_declarations.try_emplace(SourceReader::number(where), written);
+    (void)kept_declarations.try_emplace(
+        SourceReader::number(where),
+        KeptDeclaration{.written = written,
+                        .next = storage.declarations.next(),
+                        .definition = definition});
+}
+
+void Context::keep_redeclaration(Function declared, SyntaxElement written,
+                                 bool definition)
+{
+    auto first = kept_declarations.find(SourceReader::number(declared.where()));
+    if (first == kept_declarations.end())
+        return;
+    redeclarations.append({.kept = {.written = written,
+                                    .next = storage.declarations.next(),
+                                    .definition = definition},
+                           .earlier = first->second.later,
+                           .member_of = declared.member_of()});
+    first->second.later = redeclarations.size();
+}
+
+void Context::specialization_made(Function made)
+{
+    if (redeclarations.empty() || !body_instantiated)
+        return;
+    auto named = kept_declarations.find(SourceReader::number(made.where()));
+    if (named == kept_declarations.end() || !named->second.later)
+        return;
+    /* where the body that names it was defined */
+    auto defined = kept_declarations.find(
+        SourceReader::number(body_instantiated->where()));
+    if (defined == kept_declarations.end())
+        return;
+    const KeptDeclaration *at = &defined->second;
+    for (uint32_t later = at->later; later && !at->definition;
+         later = redeclarations[later - 1].earlier)
+        at = &redeclarations[later - 1].kept;
+    if (at->definition)
+        (void)named_before.try_emplace(made.index(), at->next);
+}
+
+Optional<SyntaxElement> Context::kept_declaration_of(Function function) const
+{
+    auto kept = kept_declarations.find(SourceReader::number(function.where()));
+    if (kept == kept_declarations.end())
+        return none_value;
+    DeclarationIndex made = function.index();
+    if (auto named = kept_in(named_before, made))
+        made = *named;
+    for (uint32_t later = kept->second.later; later;
+         later = redeclarations[later - 1].earlier)
+        if (!made.precedes(redeclarations[later - 1].kept.next) &&
+            redeclarations[later - 1].member_of == function.member_of())
+            return redeclarations[later - 1].kept.written;
+    return kept->second.written;
 }
 
 Optional<Location> Context::open_definition(Function f) const
@@ -468,6 +526,39 @@ bool Context::in_template() const
     return false;
 }
 
+Optional<DeclarationIndex>
+Context::namespace_limit(Optional<DeclarationIndex> before) const
+{
+    if (!before) {
+        if (waiting_body)
+            return waiting_body->next;
+        return none_value;
+    }
+    if (waited_bodies.empty())
+        return before;
+    /* (written in a body that waited, or in a lambda's or a local class's
+       function there) */
+    for (Optional<Scope> region = current; region;
+         region = region->enclosing()) {
+        if (region->kind() != ScopeKind::FunctionParameters)
+            continue;
+        auto function = region->function();
+        if (!function)
+            continue;
+        auto waited = waited_bodies.find(function->index().hashed());
+        if (waited != waited_bodies.end())
+            return waited->second;
+    }
+    return before;
+}
+
+DeclarationIndex Context::written_at(Scope scope) const
+{
+    if (waiting_body && scope.kind() == ScopeKind::Namespace)
+        return waiting_body->next;
+    return next_declaration();
+}
+
 DeclarationIndex Context::next_declaration() const
 {
     return storage.declarations.next();
@@ -572,13 +663,18 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
     bool unnamed = enclosing && storage.scopes[*enclosing].unnamed;
     if (kind == ScopeKind::Namespace && owner)
         unnamed = unnamed || storage.declarations[*owner].name == Name(0);
-    return storage.scopes.append({.owner = owner,
-                                  .enclosing = enclosing,
-                                  .kind = kind,
-                                  .unnamed = unnamed,
-                                  .template_levels = levels,
-                                  .first = none_value,
-                                  .last = none_value});
+    bool in_template_parameters =
+        kind == ScopeKind::TemplateParameters ||
+        (enclosing && storage.scopes[*enclosing].in_template_parameters);
+    return storage.scopes.append(
+        {.owner = owner,
+         .enclosing = enclosing,
+         .kind = kind,
+         .unnamed = unnamed,
+         .in_template_parameters = in_template_parameters,
+         .template_levels = levels,
+         .first = none_value,
+         .last = none_value});
 }
 
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
@@ -761,8 +857,15 @@ bool Context::declared_unbounded(Variable variable) const
 void Context::nominate(Namespace nominated)
 {
     Storage::ScopeRecord &here = storage.scopes[current.index()];
-    here.directives = storage.using_directives.append(
-        {.nominated = nominated.index(), .next = here.directives});
+    here.directives =
+        storage.using_directives.append({.nominated = nominated.index(),
+                                         .before = next_declaration(),
+                                         .next = here.directives});
+}
+
+DeclarationIndex Context::declared_after(UsingDirectiveIndex directive) const
+{
+    return storage.using_directives[directive].before;
 }
 
 Namespace Context::next_directive(Optional<UsingDirectiveIndex> &cursor) const
@@ -1082,6 +1185,7 @@ void Context::befriend(Class of, Declaration friend_)
         storage.classes[storage.declarations[of.index()].detail.class_record()];
     c.friends = storage.friends.append(
         {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
+    substituted_types.found_otherwise();
 }
 
 Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
@@ -1702,6 +1806,10 @@ void Context::enclose_members(Class c, Scope around)
 {
     Storage::ScopeRecord &members = storage.scopes[c.members().index()];
     members.enclosing = around.index();
+    /* (asked before it has a member: no scope within it holds the answer
+       of its earlier place) */
+    members.in_template_parameters =
+        storage.scopes[around.index()].in_template_parameters;
     /* (its member templates' parameters are below those around it) */
     members.template_levels = around.template_levels();
 }
@@ -2616,6 +2724,7 @@ void Context::settle_vtable_slots(Class laid_out)
 
 void Context::define_class(Class defined)
 {
+    substituted_types.found_otherwise();
     storage.declarations[defined.index()].defined = true;
     get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
@@ -2865,6 +2974,18 @@ bool Context::involves_narrow_pointer(Type type) const
     return true;
 }
 
+bool Context::array_fits(Type element, common::UInt128 n) const
+{
+    constexpr uint64_t too_large = uint64_t{1} << 61;
+    if (n >= too_large)
+        return false;
+    uint64_t size = 1;
+    if (!element.is_dependent())
+        if (auto known = layout(element))
+            size = known->size;
+    return !size || n <= (too_large - 1) / size;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.is_narrow_pointer())
@@ -2960,7 +3081,7 @@ Type Context::builtin_va_list(Location at)
         va_list_class = declare_va_list_class(at, form);
     Type record = Type::of_class(*va_list_class);
     if (form == VaListForm::TagArray)
-        return array_of(record, Optional<uint32_t>(1u));
+        return array_of(record, Optional<uint64_t>(1u));
     return record;
 }
 

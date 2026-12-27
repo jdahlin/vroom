@@ -14,34 +14,19 @@
 namespace cplusplus
 {
 
-namespace
-{
-
-struct SyntaxKindDescription {
-    const char *nonterminal, *subclause;
-};
-
-constexpr EnumArray<SyntaxKind, SyntaxKindDescription> syntax_kinds = {{
-#define SYNTAX_NODE(name, nonterminal, subclause) {nonterminal, subclause},
-#include "frontend/cplusplus/syntax-kinds.inc"
-#undef SYNTAX_NODE
-}};
-
-} // namespace
-
 /* (a reference to no node has kind count) */
 const char *syntax_kind_name(SyntaxKind kind)
 {
     if (kind >= SyntaxKind::Count)
         return "no node";
-    return syntax_kinds[kind].nonterminal;
+    return syntax_kind_descriptions[std::to_underlying(kind)].nonterminal;
 }
 
 const char *syntax_kind_subclause(SyntaxKind kind)
 {
     if (kind >= SyntaxKind::Count)
         return "dcl.pre";
-    return syntax_kinds[kind].subclause;
+    return syntax_kind_descriptions[std::to_underlying(kind)].subclause;
 }
 
 bool syntax_kind_is_expression(SyntaxKind kind)
@@ -82,6 +67,7 @@ bool syntax_kind_is_expression(SyntaxKind kind)
     case SyntaxKind::ClangConvertvectorExpression:
     case SyntaxKind::ClangGenericSelection:
     case SyntaxKind::ClangSourceLocationExpression:
+    case SyntaxKind::MicrosoftUuidofExpression:
         return true;
     default:
         return false;

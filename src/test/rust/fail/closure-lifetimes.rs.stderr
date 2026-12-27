@@ -1,0 +1,57 @@
+closure-lifetimes.rs:8:28: error: lifetime may not live long enough
+    8 | fn a() { let f = |x: &i32| x; }
+      |                            ^
+closure-lifetimes.rs:9:41: error: borrowed data escapes outside of closure [E0521]
+    9 | fn c() { let mut v: &u32 = &1; call(|x| v = x); }
+      |                                         ^
+closure-lifetimes.rs:10:19: error: borrowed data escapes outside of closure [E0521]
+   10 | fn d() { call(|x| stat(x)); }
+      |                   ^
+closure-lifetimes.rs:11:33: error: lifetime may not live long enough
+   11 | fn e<'a>(y: &'a u32) { give(|x| y); }
+      |                                 ^
+closure-lifetimes.rs:13:35: error: borrowed data escapes outside of function [E0521]
+   13 | fn g<'a>(y: &'a u32) { let g = || stat(y); }
+      |                                   ^
+closure-lifetimes.rs:14:28: error: borrowed data escapes outside of function [E0521]
+   14 | fn h(y: &u32) { let g = || stat(y); }
+      |                            ^
+closure-lifetimes.rs:15:65: error: lifetime may not live long enough
+   15 | fn i<'a, 'b>(y: &'a u32, z: &'b u32) -> &'b u32 { let g = || y; g() }
+      |                                                                 ^
+closure-lifetimes.rs:16:59: error: `x` does not live long enough [E0597]
+   16 | fn j() { let mut v = &1; { let x = 2; let mut c = || v = &x; c(); } drop(v); }
+      |                                                           ^
+closure-lifetimes.rs:17:54: error: borrowed data escapes outside of closure [E0521]
+   17 | fn k() { let mut v = &1; let mut c = || { let x = 2; v = &x; }; c(); drop(v); }
+      |                                                      ^
+closure-lifetimes.rs:18:40: error: captured variable cannot escape `FnMut` closure body
+   18 | fn l() { let mut v = 1; let mut c = || &mut v; c(); }
+      |                                        ^
+closure-lifetimes.rs:19:45: error: captured variable cannot escape `FnMut` closure body
+   19 | fn m() { let mut v = 1; let mut c = move || &mut v; c(); }
+      |                                             ^
+closure-lifetimes.rs:20:42: error: lifetime may not live long enough
+   20 | fn o<'a>(y: &'a u32) { call(|x| { let z: &'a u32 = x; }); }
+      |                                          ^
+closure-lifetimes.rs:21:59: error: lifetime may not live long enough
+   21 | fn p() { let c = |x: &mut u32, y: &mut u32| -> &mut u32 { x }; }
+      |                                                           ^
+closure-lifetimes.rs:22:74: error: lifetime may not live long enough
+   22 | fn r<'a, 'b>(x: &'a u32, y: &'b u32) { let c = |z: &'a u32| -> &'b u32 { z }; }
+      |                                                                          ^
+closure-lifetimes.rs:23:39: error: borrowed data escapes outside of closure [E0521]
+   23 | fn t<'a>(c: Cell<&'a u32>) { call(|x| c.set(x)); }
+      |                                       ^
+closure-lifetimes.rs:24:43: error: lifetime may not live long enough
+   24 | fn u(c: Cell<&u32>, y: &u32) { let g = || c.set(y); }
+      |                                           ^
+closure-lifetimes.rs:27:32: error: borrowed data escapes outside of closure [E0521]
+   27 | fn own(mut v: List) { call(|x| v.put(x)); }
+      |                                ^
+closure-lifetimes.rs:28:76: error: `y` does not live long enough [E0597]
+   28 | fn late() { let mut v = List(&1); let mut c = |x| v.put(x); { let y = 1; c(&y); } c(&2); }
+      |                                                                            ^
+closure-lifetimes.rs:29:38: error: lifetime may not live long enough
+   29 | fn annotated<'a>(y: &'a u32) { call(|x: &'a u32| {}); }
+      |                                      ^

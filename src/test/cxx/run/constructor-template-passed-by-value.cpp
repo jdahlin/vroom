@@ -4,7 +4,7 @@
    overload resolution), so it leaves the class trivially copyable.  Called through a pointer of
    another type, the value must arrive in the integer register: vcc passed such a class by
    address, which a clang-built caller does not, and a vcc built by vcc crashed when mixed with
-   clang's objects (the views of its syntax tree, syntax-views.inc, have constructor templates). */
+   clang's objects (the views of its syntax tree, syntax-views.h, have constructor templates). */
 struct base {
     unsigned n = 0;
     unsigned get() const { return n; }

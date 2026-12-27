@@ -55,6 +55,7 @@
 
 #include "vir/vir.h"
 #include "vir/build.h"
+#include "vir/coroutine.h"
 #include "vir/interpret.h"
 #include "vir/layout.h"
 #include "vir/pass.h"
@@ -64,6 +65,7 @@
 #include "virtest.h"
 #include "edit-test.h"
 #include "gen-test.h"
+#include "program-test.h"
 #include "rule-units.h"
 
 /* the streams of the call in progress (one per thread: run_to) */
@@ -539,6 +541,7 @@ static int virtest_selftest()
     free(ver.p);
     vir_alloc_check_failure_add += virtest::edit_selftest();
     vir_alloc_check_failure_add += virtest::gen_selftest();
+    vir_alloc_check_failure_add += virtest::program_selftest();
     if (!vir_alloc_check_failure_add)
         fprintf(virtest_out, "selftest: ok\n");
     if (vir_alloc_check_failure_add) {
@@ -552,6 +555,7 @@ constexpr auto MAX_STEPS =
     160; /* (the compiler's order has more than a hundred) */
 struct Step {
     const vir::PassInfo *pass; /* NULL: canon */
+    bool splits;               /* ... and coroutine_split */
 };
 
 /* the names in s[0..n) (separated by commas, spaces or tabs) appended to steps; false (and a message in err) for an unknown one */
@@ -577,6 +581,8 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
         }
         if (e - i == 5 && !memcmp(s + i, "canon", 5)) {
             steps[(*ns)++].pass = nullptr;
+        } else if (std::string_view(s + i, e - i) == "coroutine-split") {
+            steps[(*ns)++] = {.pass = nullptr, .splits = true};
         } else {
             const vir::PassInfo *p = vir::pass_find(s + i, e - i);
             uint32_t np{};
@@ -597,6 +603,24 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
     }
     return true;
 }
+
+namespace
+{
+
+/* f, canonical, without its suspends; what its frame is, as a comment */
+bool split(const vir::Unit *u, vir::Function *f, common::Buffer *report)
+{
+    vir::CoroutineFrame frame{.size = 4, .align = 4};
+    if (!vir::coroutine_split(f, frame))
+        return false;
+    common::buffer_format_append(
+        report, "; coroutine @%s: a frame of %llu bytes, aligned to %u\n",
+        vir::function_name(u, f), static_cast<unsigned long long>(frame.size),
+        frame.align);
+    return true;
+}
+
+} // namespace
 
 /* the lines of a verifier report, each with `after PASS: ` inserted after its location (`@f bN.I: `) */
 static void report_after(common::Buffer *dst, const char *pass,
@@ -2018,6 +2042,20 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                         "%s: @%s: the function cannot be put "
                         "in canonical form\n",
                         path, vir::function_name(&u, &f));
+                    nbad++;
+                    break;
+                }
+                /* (always: what it is given has to be right) */
+                if (entry.splits) {
+                    const uint32_t nb = vir::verify(&f, &u, &ver, 20, true);
+                    nbad += nb;
+                    if (nb)
+                        break;
+                }
+                if (entry.splits && !split(&u, &f, &chg)) {
+                    common::buffer_format_append(
+                        &ver, "@%s: coroutine_split failed\n",
+                        vir::function_name(&u, &f));
                     nbad++;
                     break;
                 }

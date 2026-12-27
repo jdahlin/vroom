@@ -1,7 +1,7 @@
 /*
  * syntax.h: the parse as sema2's rules read it (doc/PLAN-sema2.md).
  *
- * The grammar views of syntax-views.inc under the name `syntax::`, so that a
+ * The grammar views of syntax-views.h under the name `syntax::`, so that a
  * rule says syntax::Statement for what was written and Statement for what
  * it means.  Where the views do not yet tell an alternative's parts apart,
  * a reader below names the production it reads; each moves into the views
@@ -324,23 +324,27 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
 {
     for (SyntaxElement e : node.elements()) {
         if (e.is_token()) {
-            if (e.is(PreprocessingOpOrPunc::Comma)) {
+            switch (e.punctuator()) {
+            case PreprocessingOpOrPunc::Comma:
                 attribute_finish(s, visit);
                 continue;
-            }
             /* attribute-namespace :: : the name before is the scope */
-            if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+            case PreprocessingOpOrPunc::ColonColon:
                 s.current.scope = s.current.name;
                 s.current.name = {};
                 continue;
-            }
             /* the specifier's [ [ ] ], __attribute__ ( ( ) ) */
-            if (e.is(PreprocessingOpOrPunc::LeftBracket,
-                     PreprocessingOpOrPunc::RightBracket) ||
-                e.is(PreprocessingOpOrPunc::LeftParenthesis,
-                     PreprocessingOpOrPunc::RightParenthesis) ||
-                e.extension_keyword() == ExtensionKeyword::Attribute ||
-                e.extension_keyword() == ExtensionKeyword::Declspec)
+            case PreprocessingOpOrPunc::LeftBracket:
+            case PreprocessingOpOrPunc::RightBracket:
+            case PreprocessingOpOrPunc::LeftParenthesis:
+            case PreprocessingOpOrPunc::RightParenthesis:
+                continue;
+            default:
+                break;
+            }
+            ExtensionKeyword keyword = e.extension_keyword();
+            if (keyword == ExtensionKeyword::Attribute ||
+                keyword == ExtensionKeyword::Declspec)
                 continue;
             if (s.open && !s.current.name) {
                 s.current.name = e;
@@ -2508,6 +2512,12 @@ inline SyntaxElement location_builtin(ClangSourceLocationExpression written)
     return written[0];
 }
 
+/* [ext:microsoft_uuidof]: the type-id or expression, a token alone too */
+inline SyntaxElement uuidof_operand(MicrosoftUuidofExpression written)
+{
+    return written[2];
+}
+
 /* [ext:clang_convertvector]: the assignment-expression, a token alone
    too */
 inline SyntaxElement converted_vector(ClangConvertvectorExpression written)
@@ -2986,7 +2996,7 @@ inline SyntaxElement noexcept_argument(SyntaxElement spec)
 
 /*
  * The readers below name what a rule takes from a node whose view (the
- * generated syntax-views.inc) does not: a token child, or the run of a
+ * generated syntax-views.h) does not: a token child, or the run of a
  * node's items.  A list is read through a named reader of its items, a
  * single child through a named reader of it; rules/ reads no child by its
  * position (syntax-audit.clang-tidy, vcc-sema2-raw-syntax).
@@ -3054,6 +3064,9 @@ struct MemberDeclaratorParts {
     /* the virt-specifier-seq: a node, or its one virt-specifier as a
        token */
     SyntaxElement virt_specifiers;
+    /* a bit-field's attribute-specifier-seqs: after its identifier, and
+       [ext:gnu_attributes] after its width */
+    SyntaxElement attributes, attributes_after_width;
     bool bit_field = false;
 };
 inline MemberDeclaratorParts
@@ -3068,6 +3081,13 @@ member_declarator_parts(MemberDeclaratorWithParts d)
         }
         if (!e.is_token() && BraceOrEqualInitializer::accepts(e.kind())) {
             parts.initializer = BraceOrEqualInitializer(e);
+            continue;
+        }
+        if (!e.is_token() && AttributeSpecifierSeq::accepts(e.kind())) {
+            if (parts.width)
+                parts.attributes_after_width = e;
+            else
+                parts.attributes = e;
             continue;
         }
         if ((!e.is_token() && VirtSpecifierSeq::accepts(e.kind())) ||

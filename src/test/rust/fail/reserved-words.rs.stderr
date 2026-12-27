@@ -1,0 +1,3 @@
+reserved-words.rs:2:4: error: expected identifier, found reserved keyword `abstract`
+    2 | fn abstract() {}
+      |    ^

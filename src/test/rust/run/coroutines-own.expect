@@ -1,0 +1,32 @@
+vtest-expect exit=0
+yielded 10
+drop turn
+yielded 21
+drop turn
+yielded 33
+drop turn
+yielded 10
+yielded 4
+drop kept
+drop own
+ended with sums
+yielded 10
+drop turn
+yielded 21
+left
+drop turn
+drop own
+drop kept
+left
+drop kept
+drop twice
+drop twice
+drop unnamed
+ready after 2
+Some([5, 10, 25])
+drop twice
+drop twice
+drop unnamed
+None
+drop unnamed
+None

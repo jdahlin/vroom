@@ -1,0 +1,9 @@
+binding-modes.rs:8:22: error: cannot move out of `p.1` which is behind a shared reference [E0507]
+    8 |     let (a, mut b) = p;
+      |                      ^
+binding-modes.rs:16:9: error: mismatched types: expected `&mut u8`, found `&u8` [E0308]
+   16 |     let &a = p;
+      |         ^
+binding-modes.rs:17:9: error: mismatched types: expected `&u8`, found `&mut u8` [E0308]
+   17 |     let &mut b = q;
+      |         ^

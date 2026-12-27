@@ -576,7 +576,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         }
         return;
     case ExpressionKind::TypeId:
-        out.append("typeid(");
+        if (e.identifies_guid())
+            out.append("__uuidof(");
+        else
+            out.append("typeid(");
         if (auto object = e.identified_object())
             print(*object);
         else

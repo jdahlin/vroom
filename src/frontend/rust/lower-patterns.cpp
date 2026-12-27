@@ -19,42 +19,101 @@ void FunctionLowering::test(Value condition, Label no)
 Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
-    if (layout.is_tagless) {
-        Value pointer = load_scalar(
-            layout.niche,
-            b.offset(address, static_cast<int64_t>(layout.niche_offset)));
-        Compare is_one = Compare::Ne;
-        if (!layout.pointer_variant)
-            is_one = Compare::Eq;
-        return b.compare(is_one, pointer, b.integer(pointer.type, 0), false);
+    if (layout.is_single)
+        return b.integer(codegen::gen::scalar_type(t->adt->tag),
+                         t->adt->variants[layout.largest].value);
+    if (t->adt->has_wide_tag) {
+        Value index = size_constant(0);
+        for (const Variant &v : t->adt->variants)
+            if (v.index)
+                index = b.select(wide_compare(Compare::Eq, types.usize, address,
+                                              wide_number(v.bits)),
+                                 size_constant(v.index), index);
+        return index;
     }
-    return load_scalar(t->adt->tag, address);
+    if (!layout.is_tagless)
+        return load_scalar(t->adt->tag, address);
+    const Scalar scalar = layout.tag.scalar;
+    const auto at = static_cast<int64_t>(layout.tag.offset);
+    Value value = load_scalar(scalar, b.offset(address, at));
+    if (layout.tag.is_wide)
+        value = combine(Binary::Or, value,
+                        load_scalar(scalar, b.offset(address, at + 8)));
+    const Value first =
+        b.integer(value.type, static_cast<int64_t>(layout.first_value));
+    if (t->adt->variants.count == 2) {
+        Compare is_one = Compare::Ne;
+        if (!layout.largest)
+            is_one = Compare::Eq;
+        return b.compare(is_one, value, first, false);
+    }
+    /* Layout::variant_at */
+    Value number = combine(Binary::Sub, value, first);
+    constexpr uint64_t most = UINT32_MAX;
+    if (layout.tag.mask() < most)
+        number = combine(
+            Binary::And, number,
+            b.integer(number.type, static_cast<int64_t>(layout.tag.mask())));
+    const Value is_empty = b.compare(
+        Compare::Lt, number, b.integer(number.type, layout.empty_count), false);
+    number = b.convert(number, scalar, Scalar::U32);
+    number = combine(Binary::Add, number,
+                     b.integer(vir::Type::I32, layout.first_empty));
+    return b.select(is_empty, number,
+                    b.integer(vir::Type::I32, layout.largest));
 }
 
 /* its variant's discriminant, as an isize */
 Value FunctionLowering::discriminant(Type *t, Value address)
 {
+    if (t->is_coroutine())
+        program.layout_of(t);
+    if (t->is_coroutine()) {
+        const ClosureType &c = *t->closure;
+        return b.convert(
+            load_scalar(c.state_scalar,
+                        b.offset(address, static_cast<int64_t>(c.state))),
+            Scalar::U32, Scalar::I64);
+    }
     if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->variants.empty())
         return size_constant(0);
-    if (!program.layout_of(t).size)
-        return size_constant(static_cast<uint64_t>(t->adt->variants[0].value));
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return size_constant(
+            static_cast<uint64_t>(t->adt->variants[layout.largest].value));
     Scalar tag = t->adt->tag;
-    if (program.layout_of(t).is_tagless)
+    if (layout.is_tagless)
         tag = Scalar::I32;
     return b.convert(load_tag(t, address), tag, Scalar::I64);
+}
+
+/* ... of an enum whose are of 128 bits */
+Value FunctionLowering::wide_discriminant(Type *t, Value address)
+{
+    const Layout &layout = program.layout_of(t);
+    if (layout.is_single)
+        return wide_number(t->adt->variants[layout.largest].bits);
+    return make_wide(open_wide(address));
 }
 
 Value FunctionLowering::local_slot(Local *local)
 {
     if (local->slot_of != self) {
         local->slot_of = self;
-        local->slot = slot_of(local->type);
+        /* (it may get its value in a block of its scope) */
+        const Layout &layout = program.layout_of(local->type);
+        if (local->is_late && layout.size)
+            local->slot = b.slot(layout.size, layout.align);
+        else
+            local->slot = slot_of(local->type);
     }
     return local->slot;
 }
 
 Reached FunctionLowering::matched_at(Expression *e)
 {
+    if (const Value whole = captured_whole(*e); whole.id)
+        return {.address = whole};
     Reached at = reach(e);
     if (program.unsized_tail(used_type(e)))
         return {.address = reference_to(at, {})};
@@ -149,7 +208,8 @@ void FunctionLowering::require_aligned(const Expression &matched,
 void FunctionLowering::require_aligned(const Pattern &p, Type *t,
                                        uint32_t packed)
 {
-    if (p.peeled || p.kind == Pattern::Kind::Reference)
+    if (p.peeled || p.kind == Pattern::Kind::Reference ||
+        p.kind == Pattern::Kind::Dereferenced)
         return;
     if (p.kind == Pattern::Kind::Binding && p.binds_reference &&
         !program.unsized_tail(t) && program.layout_of(t).align > packed)
@@ -196,6 +256,19 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
     case Pattern::Kind::Reference:
         match_pattern(p->element, t->element, load(t, address), no);
         return;
+    case Pattern::Kind::Dereferenced: {
+        if (!p->callee) {
+            match_pattern(p->element, t->arguments[0], box_pointer(t, address),
+                          no);
+            return;
+        }
+        Type *callee = p->callee;
+        const Value to = call_function(callee, &address, {});
+        match_pattern(p->element,
+                      program.lowered_signature(callee).result->element, to,
+                      no);
+        return;
+    }
     case Pattern::Kind::Or: {
         if (p->tried != Pattern::every) {
             match_pattern(p->alternatives[p->tried], t, address, no);
@@ -245,8 +318,17 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         }
         const Layout &layout = program.layout_of(t);
         const List<FieldLayout> &fields = layout.variants[v.index];
+        const bool is_unsized = program.unsized_tail(t) != nullptr;
         for (const FieldPattern &f : p->fields) {
             const FieldLayout &field = fields[f.position];
+            if (is_unsized) {
+                const Reached part = field_of(t, open_fat(address), f.position);
+                Value at = part.address;
+                if (program.unsized_tail(field.type))
+                    at = reference_to(part, {});
+                match_pattern(f.pattern, field.type, at, no);
+                continue;
+            }
             if (layout.packed)
                 require_aligned(*f.pattern, field.type, layout.packed);
             match_pattern(f.pattern, field.type,
@@ -256,9 +338,18 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
         return;
     }
     }
+    /* (check_pattern: a str is compared by a reference to it) */
+    if (t->is(Type::Kind::Str))
+        t = types.reference(t, false);
     Value v = load(t, address);
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Float)) {
         test(equals(t, v, evaluate(p->first)), no);
+        return;
+    }
+    if (t->is(Type::Kind::Pointer)) {
+        const Value address_of = convert_number(
+            size_constant(static_cast<uint64_t>(p->low)), types.usize, t);
+        test(equals(t, v, address_of), no);
         return;
     }
     VCHECK(t->is(Type::Kind::Integer) || t->is(Type::Kind::Bool) ||

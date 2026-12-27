@@ -53,11 +53,9 @@ TemplateArgumentRules::template_template_argument(SyntaxElement written)
                                    "implementation");
     } else if (!name.is_token() && !SimpleTemplateId::accepts(name.kind())) {
         auto [nested, identifier] = syntax::qualified_name(name);
-        if (!nested)
+        /* (N::A<int> names a class, N::operator+ functions) */
+        if (!nested || !identifier)
             return no_class_template(context, written);
-        if (!identifier)
-            return context.not_yet(written, "temp.arg.template",
-                                   "this template template-argument");
         auto region = qualifier(context, NestedNameSpecifier(nested));
         if (!region)
             return region.failure();

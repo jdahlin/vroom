@@ -1,0 +1,13 @@
+vtest-expect exit=0
+Some(101)
+assertion `left matches right` failed
+  left: Line(4)
+ right: Shape::Dot
+Some(101)
+assertion `left matches right` failed: the line is 4
+  left: Line(4)
+ right: Shape::Line(n) if *n > 4
+Some(101)
+assertion `left matches right` failed
+  left: 5
+ right: 1 | 2..=4

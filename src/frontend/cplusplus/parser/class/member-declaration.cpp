@@ -743,13 +743,11 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         constant_expression();
         if (failed())
             return 0;
-        /* [ext.gnu] after the width: those the parser passes over (one
-           with an effect, packed, is not read) */
-        while (at_ignored_gnu_attribute_specifier()) {
-            gnu_attribute_specifier();
-            if (failed())
-                return 0;
-        }
+        /* [ext:gnu_attributes] clang takes GCC's after the width too */
+        if (extension_keyword_of(peek(0)) == ExtensionKeyword::Attribute)
+            attribute_specifier_seq();
+        if (failed())
+            return 0;
         if (at(PreprocessingOpOrPunc::Equal) ||
             at(PreprocessingOpOrPunc::LeftBrace)) {
             /* P0683R1 (C++20); before it [ext.clang] clang's extension */

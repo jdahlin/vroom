@@ -22,12 +22,12 @@ trait-objects.rs:37:24: error: only auto traits can be used as additional traits
 trait-objects.rs:38:20: error: the value of the associated type `B` in `Pair` must be specified [E0191]
    38 | fn unbound(_: &dyn Pair<A = u8>) {}
       |                    ^
+trait-objects.rs:28:24: error: the size for values of type `str` cannot be known at compilation time [E0277]
+   28 |     fn eat(self) where Self: Sized {}
+      |                        ^
 trait-objects.rs:40:10: error: cannot move a value of type `dyn Eats`, whose size is not known [E0161]
    40 |     (*e).eat_all();
       |          ^
-trait-objects.rs:44:5: error: cannot borrow this as mutable, as it is behind a `&` reference [E0596]
-   44 |     g.change();
-      |     ^
 trait-objects.rs:45:7: error: no method named `nothing` found for type `dyn Good` [E0599]
    45 |     g.nothing();
       |       ^
@@ -54,7 +54,4 @@ trait-objects.rs:64:44: error: type mismatch resolving `<Range<u8> as Iterator>:
       |                                            ^
 trait-objects.rs:65:12: error: expected a closure that is `Fn` of `(i32,)`, found one of `(u8,)` [E0631]
    65 |     calls(&|a: u8| 1);
-      |            ^
-trait-objects.rs:28:12: error: the size for values of type `str` cannot be known at compilation time [E0277]
-   28 |     fn eat(self) where Self: Sized {}
       |            ^

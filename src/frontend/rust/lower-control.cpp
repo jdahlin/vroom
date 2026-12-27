@@ -1,31 +1,35 @@
 /*
  * lower-control.cpp: blocks, branches, loops and returns.
  */
+#include "flow.h"
 #include "lower.h"
 
 namespace rust
 {
 
-/* let p = value */
-void FunctionLowering::lower_let(const Statement &s)
+/* let p = value; is_extended: the block it is in is of an extending `let` */
+void FunctionLowering::lower_let(const Statement &s, bool is_extended)
 {
     const size_t first = scheduled.size();
+    /* (a `super let`'s value keeps the temporaries for the scope around the
+       block, and extends the lives of those that the block's value would) */
+    const bool ends = !s.is_super;
     Type *t = used_type(s.value);
     OwnedArray<PlaceStep> steps;
     /* (a closure need not have what this does not use) */
     if (s.pattern->kind == Pattern::Kind::Wildcard && s.value->is_whole() &&
         place_of(program, *s.value, 0, steps))
         return;
-    extend(s.value);
+    if (ends || is_extended)
+        extend_temporaries(s.value);
     if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
         !s.pattern->binds_reference) {
         Value slot = local_slot(s.pattern->local);
         store(t, slot, evaluate(s.value, slot));
-        end_scope(first);
     } else {
         /* a place's value is looked at where it is: `let ref x = y`; what
            the pattern takes it copies */
-        if (extends(s.pattern))
+        if (binds_by_reference(s.pattern))
             s.value->is_extended = true;
         const Reached at = matched_at(s.value);
         plan_value(*s.value, at.owned, s.pattern);
@@ -53,33 +57,48 @@ void FunctionLowering::lower_let(const Statement &s)
             match_all(s.pattern, t, at.address);
             take(s.pattern, t, at.address, at.owned);
         }
-        end_scope(first);
     }
+    /* (before the temporaries go, whose destructors may panic) */
+    const size_t bound = scheduled.size();
+    own_bindings(s.pattern);
+    for (size_t i = bound; i < scheduled.size(); i++)
+        scheduled[i].is_extended = true;
+    if (!ends)
+        return;
+    end_scope(first);
     /* (those that live longer are the block's now) */
     for (size_t i = first; i < scheduled.size(); i++)
         scheduled[i].is_extended = false;
-    own_bindings(s.pattern);
 }
 
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
-    const size_t outer = scheduled.size();
+    size_t outer = scheduled.size();
+    const size_t outer_slots = slots.size();
     const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
             continue;
         if (s.pattern && !s.value) {
-            if (s.pattern->kind == Pattern::Kind::Binding)
-                own_local(s.pattern->local, false);
+            own_bindings(s.pattern, false);
             continue;
         }
         if (b.is_terminated())
             break;
         if (s.pattern) {
-            lower_let(s);
+            const size_t from = scheduled.size();
+            lower_let(s, block->is_extended);
+            for (size_t i = from; i < scheduled.size() && s.is_super; i++) {
+                scheduled[i].outlives = 1;
+                /* (its own block and the loop it is) */
+                if (block->is_labeled)
+                    scheduled[i].outlives = 2;
+                scheduled[i].is_extended =
+                    scheduled[i].is_extended && block->is_extended;
+            }
             continue;
         }
-        const size_t first = scheduled.size();
+        const size_t first = scheduled.size(), first_slot = slots.size();
         Type *t = used_type(s.value);
         const Value unused = evaluate(s.value);
         if (program.needs_drop(t) && !b.is_terminated()) {
@@ -87,25 +106,34 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
             drop_at(t, spill(t, unused));
         }
         end_scope(first);
+        release_slots(first_slot);
     }
     Value made;
-    const size_t last = scheduled.size();
+    size_t last = scheduled.size();
     /* (until 2024 the tail's temporaries are the statement's around the
        block) */
-    const bool ends_first = block->scope->edition >= 2024;
+    const bool ends_first = block->ends_tail;
     if (!ends_first)
         scope = outer_scope;
     if (block->tail)
         made = evaluate(block->tail, into);
     scope = outer_scope;
     if (ends_first) {
+        leave_block(outer, last);
         end_scope(outer);
     } else {
+        leave_block(outer, last);
         drop_scheduled(outer, last);
         for (size_t i = last; i < scheduled.size(); i++)
             scheduled[outer + i - last] = scheduled[i];
         scheduled.resize(outer + scheduled.size() - last);
     }
+    /* (its value may be where a variable of it was, and until 2024 the tail's
+       temporaries are still there) */
+    const bool is_apart = !block->tail || made.id == into.id ||
+                          form_of(used_type(block->tail)) != Form::Memory;
+    if (is_apart && (ends_first || !block->tail))
+        release_slots(outer_slots);
     return made;
 }
 
@@ -131,7 +159,7 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             condition(e->right, yes, fails);
             if (has_scheduled(first)) {
                 b.place(fails);
-                drop_scheduled(first, end);
+                drop_failed(first, end);
                 b.branch(no);
             }
             return;
@@ -151,7 +179,7 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             b.branch(yes);
             if (has_scheduled(first) && end > first) {
                 b.place(fails);
-                drop_scheduled(first, end);
+                drop_failed(first, end);
                 b.branch(no);
             }
             return;
@@ -174,19 +202,21 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     Type *t = e->type;
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
+    const Branches branches = begin_branches(*e);
     const size_t first = scheduled.size();
     const uint32_t outer = open_scope();
     condition(e->left, yes, no);
     b.place(yes);
     store(t, into, evaluate(e->third, into));
-    end_branch(first, e->at);
+    end_branch(first);
     b.branch(end);
     b.place(no);
     if (e->right)
         store(t, into, evaluate(e->right, into));
-    end_branch(first, e->at);
+    end_branch(first);
     scope = outer;
     b.place(end);
+    end_branches(branches);
     if (t->is(Type::Kind::Never)) {
         b.trap();
         return {};
@@ -324,7 +354,15 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
 Value FunctionLowering::evaluate_match(Expression *e, Value into)
 {
     Type *t = e->type, *matched = used_type(e->left);
-    const Reached at = matched_at(e->left);
+    bool is_used = false;
+    for (const Arm &arm : e->arms)
+        is_used = is_used || arm.pattern->kind != Pattern::Kind::Wildcard;
+    OwnedArray<PlaceStep> steps;
+    Reached at;
+    /* (as in `let _ = x`) */
+    if (is_used || !e->left->is_whole() ||
+        !place_of(program, *e->left, 0, steps))
+        at = matched_at(e->left);
     for (const Arm &arm : e->arms) {
         plan_value(*e->left, at.owned, arm.pattern);
         require_aligned(*e->left, *arm.pattern);
@@ -332,6 +370,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
     Label end = b.label();
+    const Branches branches = begin_branches(*e);
     const size_t first = scheduled.size();
     const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
@@ -344,7 +383,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
         }
         own_bindings(arm.pattern);
         store(t, into, evaluate(arm.body, into));
-        end_branch(first, arm.body->at);
+        end_branch(first);
         b.branch(end);
         b.place(next);
     }
@@ -352,6 +391,7 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     /* (some arm matches: checked) */
     b.trap();
     b.place(end);
+    end_branches(branches);
     if (t->is(Type::Kind::Never)) {
         b.trap();
         return {};
@@ -377,7 +417,9 @@ void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
     loops = &target;
     evaluate_block(e->block, {});
     loops = target.outer;
-    end_scope(target.scheduled);
+    size_t first = target.scheduled, last = scheduled.size();
+    leave_block(first, last);
+    end_scope(first);
     scope = target.scope;
     b.place(target.next);
 }
@@ -455,11 +497,11 @@ void FunctionLowering::lower_for_range(Expression *e)
     const bool is_character = t->is(Type::Kind::Character);
     if (is_character && !range.right)
         panic_if(compare_numbers(Compare::Eq, t, at, number(t, 0x10FFFF)),
-                 range.at, "overflow in `Step::forward`");
+                 "overflow in `Step::forward`");
     if (range.right || is_character)
         store(t, counter, integer_arithmetic(Binary::Add, t, at, one, nullptr));
     else
-        store(t, counter, arithmetic(Operator::Add, t, at, one, t, range.at));
+        store(t, counter, arithmetic(Operator::Add, t, at, one, t));
     if (is_character) {
         /* (char has no value between these) */
         Label skips = b.label();
@@ -489,10 +531,10 @@ void FunctionLowering::lower_for_elements(Expression *e)
     }
     if (!all.address.id)
         all.address = slot_of(t);
-    Value counter = b.slot(8, 8);
+    Value counter = make_slot(8, 8);
     store_scalar(Scalar::U64, counter, size_constant(0));
     if (all.owned) {
-        all.owned->gone = b.slot(8, 8);
+        all.owned->gone = make_slot(8, 8);
         store_scalar(Scalar::U64, all.owned->gone, size_constant(0));
     }
     LoopTarget target;
@@ -580,6 +622,10 @@ void FunctionLowering::return_value(Value v)
 {
     if (b.is_terminated())
         return;
+    if (resumption.frame.id) {
+        finish_coroutine(v);
+        return;
+    }
     switch (form_of(result)) {
     case Form::Nothing:
         if (result->is(Type::Kind::Never))
@@ -606,7 +652,7 @@ void FunctionLowering::return_value(Value v)
 
 Value FunctionLowering::evaluate_jump(Expression *e)
 {
-    if (e->kind == Expression::Kind::Return) {
+    if (e->kind == Expression::Kind::Return && !e->loop) {
         Value v;
         if (e->left)
             v = evaluate(e->left);
@@ -629,7 +675,19 @@ Value FunctionLowering::evaluate_jump(Expression *e)
             return {};
         store(target->type, target->result, v);
     }
+    /* (a labeled block's `super let`s are of what is around it) */
+    OwnedArray<Owned *> kept;
+    uint32_t least = 2;
+    if (e->is_labeled_block)
+        least = 1;
+    for (size_t i = target->scheduled; i < scheduled.size(); i++) {
+        kept.push_back(scheduled[i].value);
+        if (target->loop->is_labeled_block && scheduled[i].outlives >= least)
+            scheduled[i].value = nullptr;
+    }
     drop_scheduled(target->scheduled, scheduled.size());
+    for (size_t i = 0; i < kept.size(); i++)
+        scheduled[target->scheduled + i].value = kept[i];
     b.branch(target->end);
     return {};
 }
@@ -654,6 +712,12 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
         good_at = 1;
         bad_at = 0;
     }
+    const LoopTarget *block = loops;
+    while (e->loop && block->loop != e->loop)
+        block = block->outer;
+    Type *leaves_with = result;
+    if (e->loop)
+        leaves_with = block->type;
     Label good = b.label(), bad = b.label();
     Value tag = load_tag(t, from);
     if (is_option)
@@ -669,21 +733,27 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
         if (e->helpers[0])
             error = call_function(e->helpers[0], &error, {});
     }
+    Value returned;
     if (e->helpers[1]) {
-        Value returned = call_function(e->helpers[1], &error, {});
-        drop_scheduled(0, scheduled.size());
-        return_value(returned);
+        returned = call_function(e->helpers[1], &error, {});
     } else {
-        Value returned = slot_of(result);
-        set_tag(result, result->adt->variants[bad_at], returned);
+        returned = slot_of(leaves_with);
+        set_tag(leaves_with, leaves_with->adt->variants[bad_at], returned);
         if (!is_option) {
             const FieldLayout &to =
-                program.layout_of(result).variants[bad_at][0];
+                program.layout_of(leaves_with).variants[bad_at][0];
             store(to.type, b.offset(returned, static_cast<int64_t>(to.offset)),
                   error);
         }
+        returned = load(leaves_with, returned);
+    }
+    if (e->loop) {
+        store(leaves_with, block->result, returned);
+        drop_scheduled(block->scheduled, scheduled.size());
+        b.branch(block->end);
+    } else {
         drop_scheduled(0, scheduled.size());
-        return_value(load(result, returned));
+        return_value(returned);
     }
     b.place(good);
     const FieldLayout &field = program.layout_of(t).variants[good_at][0];

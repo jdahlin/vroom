@@ -18,13 +18,13 @@ a declaration the parser cannot finish is kept as tokens and reported as unsuppo
    "is this declaration syntactically valid?" and "what does this declarator
    declare?".  Its wording, its recovery and the number of its diagnostics
    are not matched.  Where clang and the standard differ, the standard is
-   followed and the case goes into `known-differences.txt` with the
+   followed and the case goes into the test's copy in `src/test/cxx/parse/clang` (`/*% differs why=... */` on the line) with the
    paragraph.
 3. **Extensions stay apart.**  The parser of the standard's grammar accepts
-   no extension.  Each extension is a row of `extensions.inc`, its code
+   no extension.  Each extension is a row of `extensions.h`, its code
    in `ext/VENDOR/`, entered through one call at the place in the grammar
    where it applies and only when `behavior.has(extension::NAME)`.  The syntax an extension adds
-   is explicit, as the standard's is: productions in `ext/grammar.inc`
+   is explicit, as the standard's is: productions in `ext/grammar.h`
    (an alternative added to a standard nonterminal, or a nonterminal of the
    extension's own named with its vendor's prefix, `gnu-attribute-list`),
    which the code that parses it cites as `[ext:NAME]` and quotes;

@@ -27,9 +27,9 @@ bool ObjectUnit::is_windows() const
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
 }
 
-bool ObjectUnit::is_unoptimized() const
+bool ObjectUnit::verifies() const
 {
-    return !cc::ast_builder_options(&unit)->opt;
+    return cc::ast_builder_options(&unit)->vir_aid.verify;
 }
 
 /* the C type of every function: VIR has the signature */
@@ -69,12 +69,14 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
                                   features.size());
 }
 
-Symbol ObjectUnit::declare_function(const OwnedArray<char> &name)
+Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
 {
-    Symbol s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolFunction, name.data(), name.size(),
-        function_type(unit), cc::AstStorageExtern,
-        cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
+    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
+    if (is_weak)
+        flags |= cc::AstSymbolFlagWeak;
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
+                                      name.size(), function_type(unit),
+                                      cc::AstStorageExtern, flags, 0);
     cc::ast_builder_toplevel(&unit, s);
     return s;
 }
@@ -82,13 +84,20 @@ Symbol ObjectUnit::declare_function(const OwnedArray<char> &name)
 void ObjectUnit::function_body(Symbol function, const vir::Function &body,
                                const codegen::gen::NamedBlocks &named)
 {
-    codegen::codegen_prebuilt_functions(&unit, target())
-        ->add(function, &body, named);
+    codegen::gen::PrebuiltFunctions *functions =
+        codegen::codegen_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    functions->add(function, &body, named);
 }
 
 const vir::Function *ObjectUnit::function(Symbol symbol) const
 {
     return codegen::codegen_prebuilt_functions(&unit, target())->find(symbol);
+}
+
+void ObjectUnit::personality(Symbol function)
+{
+    cc::ast_builder_exceptions_ready_with(&unit, function);
 }
 
 bool ObjectUnit::data(Symbol symbol, cc::RawData &out) const
@@ -167,6 +176,34 @@ Symbol ObjectUnit::declare_data(const OwnedArray<char> &name, uint64_t size,
     cc::ast_builder_symbol_align(&unit, s, align);
     cc::ast_builder_toplevel(&unit, s);
     return s;
+}
+
+void ObjectUnit::place(Symbol s, std::string_view section, bool is_weak,
+                       bool is_kept)
+{
+    if (!section.empty())
+        cc::ast_builder_symbol_section(&unit, s, section.data(),
+                                       section.size());
+    if (is_weak)
+        cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagWeak);
+    if (is_kept)
+        cc::ast_builder_symbol_keep(&unit, s);
+}
+
+void ObjectUnit::make_thread(Symbol s)
+{
+    cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagThread);
+}
+
+/* (FunctionBuilder::thread_address's: local-exec, initial-exec, general
+   dynamic) */
+int ObjectUnit::thread_model(bool is_defined) const
+{
+    if (cc::ast_builder_options(&unit)->pic == 2)
+        return 2;
+    if (is_defined)
+        return 0;
+    return 1;
 }
 
 } // namespace rust

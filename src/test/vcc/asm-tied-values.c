@@ -143,7 +143,7 @@ __attribute__((noinline)) static int low_bytes(wide i)
 __attribute__((noinline)) static int in_memory(void)
 {
     int second;
-    long low;
+    long long low; /* (a long is 32 bits on Windows) */
 
 #if defined(__cplusplus)
     __asm__(LOAD32 : "=r"(second) : "X"(Pair{5, 6}));

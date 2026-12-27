@@ -62,6 +62,13 @@ VPRIV bool dso_sym_def(const ld::Dso *d, uint32_t k)
     return true;
 }
 
+/* an undefined .dynsym entry that names no version (`f@V` is another name to lld) */
+VPRIV bool dso_sym_undefined(const ld::Dso *d, uint32_t k)
+{
+    return d->dsym[k].st_shndx == ld::ShnUndef &&
+           (!d->versym || d->versym[k] <= 1);
+}
+
 VPRIV const char *dso_vername(const ld::Dso *d, uint32_t k)
 {
     if (!d->versym)
@@ -210,6 +217,15 @@ VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
     }
     if (!ld::dso_read(ctx, d))
         return;
+    d->identity = d->soname;
+    if (!d->identity)
+        d->identity = path;
+    /* one named again is not read again, as lld (-lc twice): only its --no-as-needed counts */
+    for (ld::Dso *before : ctx->dso.dsos)
+        if (!strcmp(before->identity, d->identity)) {
+            before->as_needed = before->as_needed && as_needed;
+            return;
+        }
     if (!d->soname) {
         const char *sl = strrchr(path, '/');
 

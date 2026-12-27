@@ -14,6 +14,7 @@
 #include "frontend/pp/pp.h"
 #include "port/fd.h"
 #include "port/file.h"
+#include "port/path.h"
 
 namespace rust
 {
@@ -78,6 +79,22 @@ uint32_t Unit::add_source(const char *path, const char *text, size_t length)
     return sources.size() - 1;
 }
 
+bool Unit::is_absolute(std::string_view text)
+{
+    std::array<char, 3> starts{};
+    for (size_t i = 0; i < text.size() && i + 1 < starts.size(); i++)
+        starts[i] = text[i];
+    return port::path_is_absolute(starts.data());
+}
+
+size_t Unit::directory_length(const char *path)
+{
+    const char *last = port::path_last_separator(path);
+    if (!last)
+        return 0;
+    return static_cast<size_t>(last - path) + 1;
+}
+
 bool Unit::is_readable(const char *path) const
 {
     std::array<char, 4096> joined{};
@@ -88,7 +105,7 @@ bool Unit::is_readable(const char *path) const
            port::path_access(joined.data(), port::ACCESS_READ) == 0;
 }
 
-bool Unit::load(const char *path, uint32_t &source)
+bool Unit::load(const char *path, uint32_t &source, bool is_raw)
 {
     std::array<char, 4096> joined{};
     const char *from = directory;
@@ -105,6 +122,14 @@ bool Unit::load(const char *path, uint32_t &source)
     auto *kept = static_cast<char *>(pool.allocate(length + 1));
     memcpy(kept, read, length + 1);
     free(read);
+    if (!is_raw && memchr(kept, '\r', length)) {
+        size_t to = 0;
+        for (size_t i = 0; i < length; i++)
+            if (kept[i] != '\r' || kept[i + 1] != '\n')
+                kept[to++] = kept[i];
+        kept[to] = '\0';
+        length = to;
+    }
     source = add_source(path, kept, length);
     port::FileStat st{};
     if (!port::path_stat(joined.data(), &st)) {
@@ -153,6 +178,26 @@ std::string_view Unit::text_at(const Token &token) const
     return {source.text + (token.at.at - source.base), token.length};
 }
 
+Trait *Unit::lang_trait(Name name) const
+{
+    for (const LangItem &item : lang_items)
+        if (item.name == name && item.trait)
+            return item.trait;
+    return nullptr;
+}
+
+uint32_t Unit::edition_at(Location at, const Module &in) const
+{
+    uint32_t edition = in.edition;
+    /* (a macro that a macro defines has the edition of that one) */
+    while (at.expansion) {
+        const MacroRules &by = *expansions[at.expansion].macro;
+        edition = by.scope->root()->edition;
+        at = by.at;
+    }
+    return edition;
+}
+
 Location Unit::outermost_call(Location at) const
 {
     while (at.expansion)
@@ -190,6 +235,10 @@ void Unit::report(Location at, const char *code, const char *format,
                   va_list arguments)
 {
     constexpr uint32_t most_errors = 50;
+    if (quiet) {
+        hushed++;
+        return;
+    }
     if (errors++ >= most_errors)
         return;
     /* (what a macro of the library writes is not the user's to read) */

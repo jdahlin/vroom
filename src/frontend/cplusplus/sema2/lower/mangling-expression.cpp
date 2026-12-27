@@ -182,7 +182,7 @@ void Mangler::entity_reference(Declaration named)
     writer.write(itanium::Terminal::LZExternalName);
     /* (a built-in function's too, whatever declares it) */
     auto function = named.as_function();
-    if (named.has_c_language_linkage() ||
+    if (named.has_c_symbol() ||
         (function && function->builtin() != BuiltinId::None))
         source_name(named.name());
     else
@@ -639,8 +639,15 @@ void Mangler::dependent(Expression e)
     case DependentForm::Cast:
         written_cast(static_cast<WrittenCast>(op), e.type());
         break;
+    /* [abi:expressions]: "cp <base-unresolved-name> <expression>* E  #
+       (name) (expr-list), call that would use argument-dependent lookup but
+       for the parentheses" */
     case DependentForm::Call:
-        writer.write(itanium::OperatorName::ClCall);
+        if (static_cast<DependentCallee>(op) ==
+            DependentCallee::ParenthesizedName)
+            writer.write(itanium::Terminal::CpParenthesizedCall);
+        else
+            writer.write(itanium::OperatorName::ClCall);
         callee_arguments = e.operand_count() - 1;
         for (Expression operand : e.operands()) {
             expression(operand);
@@ -695,6 +702,9 @@ void Mangler::dependent(Expression e)
     case DependentForm::Fold:
         fold(e);
         return;
+    /* (its operand's, "[gs] nw <expression>* _ <type> ...") */
+    case DependentForm::DeducedNew:
+        break;
     case DependentForm::VaArg:
     case DependentForm::Suspend:
     case DependentForm::GenericSelection:
@@ -815,6 +825,23 @@ void Mangler::requires_expression(Expression e)
     writer.write(itanium::Terminal::EEnd);
 }
 
+/* [impl.clang]: __alignof__ and __uuidof, vendor extended expressions: u
+   <source-name>, the operand (a type, or X <expression> E), E */
+void Mangler::vendor_operator(const char *name, Optional<Expression> operand,
+                              Type of)
+{
+    writer.write(itanium::Terminal::UVendorType);
+    writer.source_name(name);
+    if (operand) {
+        writer.write(itanium::Terminal::XTemplateArgExpression);
+        expression(*operand);
+        writer.write(itanium::Terminal::EEnd);
+    } else {
+        type(of);
+    }
+    writer.write(itanium::Terminal::EEnd);
+}
+
 /* "<expression> ::= sz <expression>  # sizeof (expression)", st <type>
    of a type-id, az and at alignof's; [impl.clang]: one that depends on
    nothing is its value, a <expr-primary> */
@@ -838,19 +865,8 @@ void Mangler::measured(Expression e)
             type(e.measured_type());
         return;
     }
-    /* [impl.clang]: __alignof__ a vendor extended expression,
-       u11__alignof__ and its operand (a type, or X <expression> E), E */
     if (e.spelled_vendor_alignof()) {
-        writer.write(itanium::Terminal::UVendorType);
-        writer.source_name("__alignof__");
-        if (operand) {
-            writer.write(itanium::Terminal::XTemplateArgExpression);
-            expression(*operand);
-            writer.write(itanium::Terminal::EEnd);
-        } else {
-            type(e.measured_type());
-        }
-        writer.write(itanium::Terminal::EEnd);
+        vendor_operator("__alignof__", operand, e.measured_type());
         return;
     }
     if (operand) {
@@ -1008,6 +1024,23 @@ void Mangler::expression(Expression e)
         member_access(e.object(), e.accessed_member().name(),
                       e.through_arrow());
         return;
+    case ExpressionKind::MemberPointerAccess: {
+        /* (the conversion to the pointer's class is not written) */
+        Expression object = e.left();
+        if (object.kind() == ExpressionKind::Conversion &&
+            object.conversion() == ConversionKind::DerivedToBase &&
+            object.written_cast() == WrittenCast::Implicit)
+            object = object.operand();
+        if (e.through_arrow()) {
+            writer.write(itanium::OperatorName::PmPointerToMember);
+            object = object.operand();
+        } else {
+            writer.write(itanium::OperatorName::DsDotStar);
+        }
+        expression(object);
+        expression(e.right());
+        return;
+    }
     case ExpressionKind::DependentMember:
         dependent_member_access(e);
         return;
@@ -1092,7 +1125,8 @@ void Mangler::expression(Expression e)
             writer.write(itanium::OperatorName::AdAddressOf);
         written_scope(e.overload(0).scope(), e.written_qualifier());
         base_unresolved_name(e.overload(0).name());
-        written_args(context.specialization(*e.overload_arguments()));
+        if (auto arguments = e.overload_arguments())
+            written_args(context.specialization(*arguments));
         return;
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());
@@ -1127,6 +1161,11 @@ void Mangler::expression(Expression e)
     }
     /* "<expression> ::= ti <type>  # typeid (type)", "::= te <expression>" */
     case ExpressionKind::TypeId:
+        if (e.identifies_guid()) {
+            vendor_operator("__uuidof", e.identified_object(),
+                            e.identified_type());
+            return;
+        }
         if (auto object = e.identified_object()) {
             writer.write(itanium::Terminal::TeTypeidExpression);
             expression(*object);

@@ -1,0 +1,6 @@
+vtest-expect exit=0
+i32 &mut [u8; 3] core::option::Option<&str>
+core_type_names::Own core_type_names::E core_type_names::inner::P<(core_type_names::Own, char)>
+dyn core_type_names::inner::Q fn(u8) -> *const bool
+core_type_names::inner::f core_type_names::name<u8>
+core_type_names::main::{{closure}} 1

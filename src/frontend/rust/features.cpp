@@ -61,6 +61,7 @@ static constexpr auto x86_features = std::to_array<FeatureRow>({
     {.name = "xsavec", .on = "xsave"},
     {.name = "xsaveopt", .on = "xsave"},
     {.name = "xsaves", .on = "xsave"},
+    {.name = "x87"},
 });
 
 /* ....aarch64: the code generator is not told of them */
@@ -106,7 +107,8 @@ Features common_features(bool is_arm)
 {
     if (is_arm)
         return feature_named("neon", is_arm);
-    return feature_named("sse2", is_arm) | feature_named("fxsr", is_arm);
+    return feature_named("sse2", is_arm) | feature_named("fxsr", is_arm) |
+           feature_named("x87", is_arm);
 }
 
 void write_features(Features of, common::Owned<common::vector<char>> &out)

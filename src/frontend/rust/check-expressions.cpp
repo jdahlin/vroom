@@ -52,6 +52,24 @@ bool Checker::coerce_struct(Expression *e, Type *from, Type *to)
 /* e, a pointer to a `from`, as one of type `whole` to a `to` without a size: an
    array as a slice, a value as an object, or a struct that ends in one as the
    same that ends in the other */
+/* no field of struct t but the last names its type parameter i: a change of it
+   is one of the last field alone */
+bool Checker::only_in_tail(const Type &t, uint32_t i)
+{
+    OwnedArray<Type *> arguments;
+    for (Type *argument : t.arguments)
+        arguments.push_back(argument);
+    Type *any = types.unknown();
+    arguments[i] = any;
+    Type *own = types.adt(t.adt, unit.pool.list(arguments));
+    const Variant &v = t.adt->variants[0];
+    bool is_only = true;
+    for (uint32_t f = 0; f + 1 < v.fields.count; f++)
+        is_only =
+            is_only && !types.contains(program.field_type(own, v, f), any);
+    return is_only;
+}
+
 bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
 {
     from = settled(from);
@@ -67,11 +85,14 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
     }
     if (!from->is(Type::Kind::Adt) || !to->is(Type::Kind::Adt))
         return coerce_to_object(e, from, to, whole);
+    const Type *old = program.unsized_tail(from);
     if (from->adt != to->adt || from == to || !program.unsized_tail(to) ||
-        program.unsized_tail(from))
+        (old && !old->is(Type::Kind::Object)))
         return false;
     for (uint32_t i = 0; i < from->arguments.count; i++) {
         if (program.unsized_tail(to->arguments[i])) {
+            if (!only_in_tail(*from, i))
+                return false;
             if (unsizes(e, from->arguments[i], to->arguments[i], whole))
                 continue;
         } else if (types.unify(from->arguments[i], to->arguments[i])) {
@@ -93,15 +114,23 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
     if (from->is(Type::Kind::Object)) {
         /* (dyn A as dyn B, where trait A: B) */
         const size_t mark = types.mark();
-        Type *super = nullptr;
-        if (to->trait != from->trait)
-            super = program.object_of_super(from, to->trait);
-        if (super && types.unify(super, to)) {
+        if (from != to && !to->trait) {
             adjust(e, Adjustment::Unsize, whole);
             return true;
         }
-        types.undo(mark);
-        return false;
+        OwnedArray<TraitRef> supers;
+        program.object_supers(from, supers);
+        bool found = false;
+        for (const TraitRef &super : supers) {
+            if (found || super.trait != to->trait)
+                continue;
+            found = types.unify(program.object_of_super(*from, super), to);
+            if (!found)
+                types.undo(mark);
+        }
+        if (found)
+            adjust(e, Adjustment::Unsize, whole);
+        return found;
     }
     adjust(e, Adjustment::Unsize, whole);
     Unmet missing{.trait = program.standard_ref(*program.sized_trait, from)};
@@ -112,10 +141,11 @@ bool Checker::coerce_to_object(Expression *e, Type *from, Type *to, Type *whole)
         holds = program.satisfies(wanted, true) != Match::None;
         const List<ObjectType> names = program.object_types(*to->trait);
         for (uint32_t i = 0; i < names.count && holds; i++) {
-            missing.trait = program.super_named(wanted, *names[i].trait);
+            missing.trait = program.owner_of(wanted, names[i]);
             missing.binding = names[i].name;
             missing.wanted = to->arguments[to->trait->generics.count + i];
-            Type *got = program.associated_type(missing.trait, names[i].name);
+            Type *got =
+                program.associated_type(missing.trait, {.name = names[i].name});
             holds = got && types.unify(got, missing.wanted);
         }
     }
@@ -191,7 +221,7 @@ bool Checker::coerce(Expression *e, Type *to)
     to = TypeTable::known(to);
     /* (what an associated type is, or refers to, says whether e is
        dereferenced first) */
-    if (!program.projections.empty()) {
+    if (!program.projections.empty() || !program.open_constants.empty()) {
         from = settled(from);
         if (from->is(Type::Kind::Reference))
             settled(from->element);
@@ -199,8 +229,15 @@ bool Checker::coerce(Expression *e, Type *to)
         if (to->is(Type::Kind::Reference))
             settled(to->element);
     }
-    e->is_reborrowed = from->is_mutable && to->is(Type::Kind::Reference) &&
-                       from->is(Type::Kind::Reference);
+    /* (as what a Vec has, which an impl may say: v.extend(names)) */
+    if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference) &&
+        !TypeTable::known(to->element)->is_open())
+        settled(from->element);
+    const bool is_lent =
+        from->is(Type::Kind::Reference) &&
+        (to->is(Type::Kind::Reference) || to->is(Type::Kind::Pointer));
+    e->is_reborrowed = is_lent && from->is_mutable;
+    e->is_lent_again = is_lent && !from->is_mutable;
     if (from == to)
         return true;
     if (from->is(Type::Kind::Never)) {
@@ -237,7 +274,8 @@ bool Checker::coerce(Expression *e, Type *to)
         adjust(e, Adjustment::FunctionValue, to);
         return true;
     }
-    if (from->is(Type::Kind::Closure) && to->is(Type::Kind::Function)) {
+    if (from->is(Type::Kind::Closure) && !from->is_coroutine() &&
+        to->is(Type::Kind::Function)) {
         /* (whether it captures anything is known later) */
         const ClosureType &c = *from->closure;
         if (!types.unify(
@@ -266,6 +304,12 @@ bool Checker::coerce(Expression *e, Type *to)
 void Checker::demand(Expression *e, Type *to)
 {
     const uint32_t errors = unit.errors;
+    if (e->is_ascribed) {
+        check(e, to);
+        if (!types.unify(e->type, to))
+            mismatch(e->at, to, e->type);
+        return;
+    }
     if (e->kind == Expression::Kind::Block || e->kind == Expression::Kind::If ||
         e->kind == Expression::Kind::Match ||
         e->kind == Expression::Kind::Loop) {
@@ -384,22 +428,18 @@ void Checker::without_implicit(Expression *&e)
         e = e->left;
 }
 
-/* reference.expressions.mut: e may be written to, or borrowed as &mut */
-void Checker::require_mutable(Expression *e, Location at)
+/* reference.expressions.mut: e is written to, or borrowed as &mut.  Here only
+   what a trait has to give for it is asked; the rest is check_moves' */
+void Checker::require_mutable(Expression *e, Location at, bool is_assigned)
 {
-    /* the reference the place is reached through, if any */
-    Type *through = nullptr;
+    const char *code = "E0596", *how = "borrow";
+    const char *as = " as mutable";
+    if (is_assigned) {
+        code = "E0594";
+        how = "assign to";
+        as = "";
+    }
     switch (e->kind) {
-    case Expression::Kind::Path:
-        if (e->local && !e->local->is_mutable)
-            unit.error(at, "E0596",
-                       "cannot change `%.*s`, as it is not declared as mutable",
-                       unit.length_of(e->local->name),
-                       unit.text_of(e->local->name));
-        else if (e->constant && e->constant->is_static &&
-                 !e->constant->is_mutable)
-            unit.error(at, "E0594", "cannot assign to immutable static item");
-        return;
     case Expression::Kind::Dereference:
         if (e->callee) {
             Type *of = settled(used_type(e->left));
@@ -407,47 +447,38 @@ void Checker::require_mutable(Expression *e, Location at)
                 of = settled(of->element);
             if (!dereferenced(of, true, e->callee)) {
                 Spelled spelled(types, of);
-                unit.error(at, "E0596",
-                           "cannot borrow data in a dereference of `%s` as "
-                           "mutable",
-                           spelled.c_str());
+                unit.error(at, code,
+                           "cannot %s data in a dereference of `%s`%s", how,
+                           spelled.c_str(), as);
                 return;
             }
+            is_assigned = false;
         } else {
-            through = TypeTable::known(used_type(e->left));
+            const Type *through = TypeTable::known(used_type(e->left));
             for (uint32_t i = 0; i < e->peeled; i++)
                 through = TypeTable::known(through->element);
             if (!program.is_box(*through))
-                break;
+                return;
         }
         [[fallthrough]];
     case Expression::Kind::Field:
     case Expression::Kind::Index:
-        if (e->kind == Expression::Kind::Index && e->callee &&
-            !index_mutable(e)) {
-            Spelled spelled(types, TypeTable::known(e->callee->arguments[0]));
-            unit.error(at, "E0596",
-                       "cannot borrow data in an index of `%s` as mutable",
-                       spelled.c_str());
-            return;
+        if (e->kind == Expression::Kind::Index && e->callee) {
+            if (!index_mutable(e)) {
+                Spelled spelled(types,
+                                TypeTable::known(e->callee->arguments[0]));
+                unit.error(at, code, "cannot %s data in an index of `%s`%s",
+                           how, spelled.c_str(), as);
+                return;
+            }
+            is_assigned = false;
         }
-        if (!e->peeled) {
-            if (is_place(e->left))
-                require_mutable(e->left, at);
-            return;
-        }
-        through = TypeTable::known(used_type(e->left));
-        /* (one shared reference on the way makes the place shared) */
-        for (uint32_t i = 1; i < e->peeled && through->is_mutable; i++)
-            through = TypeTable::known(through->element);
-        break;
+        if (!e->peeled && is_place(e->left))
+            require_mutable(e->left, at, is_assigned);
+        return;
     default:
         return;
     }
-    if (!through->is_mutable && (through->is(Type::Kind::Reference) ||
-                                 through->is(Type::Kind::Pointer)))
-        unit.error(at, "E0594",
-                   "cannot change this place, which is behind a `&` reference");
 }
 
 Type *Checker::peel(Type *t, uint32_t &peeled)
@@ -531,6 +562,46 @@ bool Checker::check_comparison(Expression *e)
     return true;
 }
 
+/* two numbers of the same kind are said to be mismatched too */
+void Checker::refuse_operands(const Expression *e, Type *left, Type *right)
+{
+    left = TypeTable::known(left);
+    right = TypeTable::known(right);
+    if (left->is_number() && right->is_number() &&
+        left->is_integral() == right->is_integral())
+        mismatch(e->right->at, left, right);
+    const char *assigns = "";
+    if (e->kind == Expression::Kind::CompoundAssign)
+        assigns = "=";
+    unit.error(e->at, "E0277", "no implementation for `%s %s%s %s`",
+               Spelled(types, left).c_str(), operator_spelling(e->op), assigns,
+               Spelled(types, right).c_str());
+}
+
+/* what is on the right is only wanted to be one type if there is one impl */
+void Checker::refuse_comparison(Expression *e, Type *left)
+{
+    const Trait *t = program.compare_trait;
+    if (e->op == Operator::Equal || e->op == Operator::NotEqual)
+        t = program.equal_trait;
+    left = TypeTable::known(left);
+    const Type *right = TypeTable::known(e->right->type);
+    std::array<Type *, 2> arguments = {left, types.unknown()};
+    const TraitRef any{.trait = t,
+                       .arguments = {.items = arguments.data(), .count = 2}};
+    const Match found = program.satisfies(any, false);
+    if (found == Match::None) {
+        finish_operator(e);
+        return;
+    }
+    if (found == Match::One || (left->is_number() && right->is_number()))
+        mismatch(e->right->at, left, e->right->type);
+    if (found == Match::Several)
+        unit.error(e->at, "E0277", "can't compare `%s` with `%s`",
+                   Spelled(types, left).c_str(),
+                   Spelled(types, e->right->type).c_str());
+}
+
 /* 2.0 * v, x += v: a number on the left, and an impl of t for a right operand
    that is none */
 bool Checker::check_right_operand(Expression *e, const Trait &t, Type *left)
@@ -555,6 +626,9 @@ Type *Checker::check_binary(Expression *e)
         hint = types.pointer(types.unknown(), false);
     Type *left = check(e->left, hint);
     if (operator_compares(e->op)) {
+        /* (a call's associated type is known once its parameters are) */
+        if (TypeTable::known(left)->is(Type::Kind::Unknown))
+            left = settled(left);
         check(e->right, left);
         if (TypeTable::known(left)->is(Type::Kind::Never))
             return types.boolean;
@@ -565,7 +639,7 @@ Type *Checker::check_binary(Expression *e)
         if (check_comparison(e))
             return types.boolean;
         if (!coerce(e->right, left))
-            mismatch(e->right->at, left, e->right->type);
+            refuse_comparison(e, left);
         return types.boolean;
     }
     const Trait &t = *program.operators[static_cast<size_t>(e->op)];
@@ -575,7 +649,10 @@ Type *Checker::check_binary(Expression *e)
         return operator_result(e, t);
     /* (2.0 * v: what the right one is decides) */
     hint = left;
-    if (count || operator_shifts(e->op))
+    /* (nor does the left one say that -1 is no number of its type) */
+    const bool is_negative = e->right->kind == Expression::Kind::Negate &&
+                             e->right->left->kind == Expression::Kind::Integer;
+    if (count || operator_shifts(e->op) || is_negative)
         hint = nullptr;
     check(e->right, hint);
     if (check_right_operand(e, t, left))
@@ -589,7 +666,7 @@ Type *Checker::check_binary(Expression *e)
     if (TypeTable::known(right)->is(Type::Kind::Never))
         adjust(e->right, Adjustment::Diverges, left);
     else if (!types.unify(left, right))
-        mismatch(e->right->at, left, right);
+        refuse_operands(e, left, right);
     return left;
 }
 
@@ -603,15 +680,22 @@ Type *Checker::operator_result(Expression *e, const Trait &t)
     return used_type(e->left);
 }
 
+/* a temporary's field, which may be assigned to too */
+static bool is_part_of_value(const Expression &e)
+{
+    return e.kind == Expression::Kind::Field;
+}
+
 Type *Checker::check_compound(Expression *e)
 {
     Type *left = check(e->left, nullptr);
-    if (!is_place(e->left))
+    if (!is_place(e->left) && !is_part_of_value(*e->left))
         unit.error(e->at, "E0067",
                    "invalid left-hand side of a compound assignment");
-    else
-        require_mutable(e->left, e->left->at);
-    if (!has_operators(*settled(left))) {
+    const bool is_builtin = has_operators(*settled(left));
+    if (is_place(e->left) && !(is_builtin && e->left->local))
+        require_mutable(e->left, e->left->at, is_builtin);
+    if (!is_builtin) {
         operator_result(e, *program.assigning[static_cast<size_t>(e->op)]);
         return types.unit_type;
     }
@@ -624,13 +708,13 @@ Type *Checker::check_compound(Expression *e)
         return types.unit_type;
     read_operand(e->right);
     if (wanted && !types.unify(wanted, used_type(e->right)))
-        mismatch(e->right->at, wanted, used_type(e->right));
+        refuse_operands(e, wanted, used_type(e->right));
     return types.unit_type;
 }
 
 Type *Checker::check_cast(Expression *e, Type *wanted)
 {
-    Type *to = TypeTable::known(program.convert(*e->annotation, environment));
+    Type *to = TypeTable::known(written_type(*e->annotation));
     /* (f(p as *const _): f says what it points to, or another argument of f,
        not p) */
     if (wanted)
@@ -696,7 +780,8 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         is_later = TypeTable::known(from->element)->is(Type::Kind::Array) &&
                    TypeTable::known(to->element)->is(Type::Kind::Unknown);
     if (to->is(Type::Kind::Pointer) && from->is(Type::Kind::Pointer))
-        is_later = TypeTable::known(from->element)->is(Type::Kind::Unknown);
+        is_later = TypeTable::known(from->element)->is(Type::Kind::Unknown) ||
+                   TypeTable::known(to->element)->is(Type::Kind::Unknown);
     if (is_later) {
         open_casts.push_back({.value = e->left, .to = to});
         return to;
@@ -727,13 +812,6 @@ void Checker::coerce_cast(Expression *value, Type *to)
 }
 
 /* ---- parts of values ---- */
-
-static bool names_field(const Variant &v, uint32_t i, const Expression &e)
-{
-    if (v.shape == Variant::Shape::Tuple)
-        return !e.name && e.value == i;
-    return v.fields[i].name == e.name;
-}
 
 /* whether t itself has the field that e names, and it may be named there */
 bool Checker::has_field(const Type &t, const Expression &e) const
@@ -768,8 +846,7 @@ Type *Checker::check_field(Expression *e)
             if (!names_field(v, i, *e))
                 continue;
             e->field = i;
-            require_visible(e->at, "E0616", "field", v.fields[i].name,
-                            v.fields[i].visibility);
+            require_field(e->at, "E0616", v, v.fields[i]);
             if (t->adt->is_union && !e->is_assigned)
                 require_unsafe(e->at, "access to union field");
             return program.field_type(t, v, i);
@@ -778,14 +855,7 @@ Type *Checker::check_field(Expression *e)
         unit.error(e->at, "E0282", "type annotations needed");
         return types.unknown();
     }
-    Spelled spelled(types, t);
-    if (e->name)
-        unit.error(e->at, "E0609", "no field `%.*s` on type `%s`",
-                   unit.length_of(e->name), unit.text_of(e->name),
-                   spelled.c_str());
-    else
-        unit.error(e->at, "E0609", "no field `%llu` on type `%s`",
-                   static_cast<unsigned long long>(e->value), spelled.c_str());
+    program.no_field(*e, t);
     return types.unknown();
 }
 
@@ -802,7 +872,14 @@ Type *Checker::index_by_trait(Expression *e, Type *t)
     if (!types.unify(wanted.arguments[1], e->right->type) ||
         program.satisfies(wanted, true) == Match::None) {
         types.undo(mark);
-        return nullptr;
+        /* (the only impl says what the index is coerced to) */
+        wanted = program.open_ref(*index, t);
+        if (program.satisfies(wanted, true) != Match::One ||
+            TypeTable::known(wanted.arguments[1])->is_open() ||
+            !coerce(e->right, wanted.arguments[1])) {
+            types.undo(mark);
+            return nullptr;
+        }
     }
     e->callee =
         instance(types.definition(index->functions[0], wanted.arguments));
@@ -824,6 +901,21 @@ bool Checker::index_mutable(Expression *e)
     return true;
 }
 
+/* an end of a range that is of a t's elements */
+void Checker::demand_index(Expression *e, const Type &t)
+{
+    if (!e)
+        return;
+    const uint32_t failures = unit.failures();
+    Type *index = settled(check(e, types.usize));
+    if (unit.failures() != failures || coerce(e, types.usize))
+        return;
+    Spelled spelled(types, types.slice(t.element)), by(types, index);
+    unit.error(e->at, "E0277",
+               "the type `%s` cannot be indexed by a range of `%s`",
+               spelled.c_str(), by.c_str());
+}
+
 /* a[i], a place; a[i..j], a slice's; both the language's own for a usize and
    an array or a slice (reference.expressions.array.index) */
 Type *Checker::check_index(Expression *e)
@@ -843,10 +935,8 @@ Type *Checker::check_index(Expression *e)
             range->type = types.unit_type;
             range->adjusted = nullptr;
             range->adjustment = Adjustment::None;
-            if (range->left)
-                demand(range->left, types.usize);
-            if (range->right)
-                demand(range->right, types.usize);
+            demand_index(range->left, *t);
+            demand_index(range->right, *t);
             return types.slice(t->element);
         }
         const bool may_index =
@@ -955,13 +1045,19 @@ Type *Checker::check_array(Expression *e, Type *expected)
             demand(e->left, element);
         else
             element = check(e->left, nullptr);
-        return types.array(element, program.length_of(*e->right, environment));
+        return types.array(element, program.repeat_of(*e->right, environment));
     }
+    /* (`[_; 2]` of two functions' names: a pointer is what both are) */
+    Type *wanted = element;
+    if (element && TypeTable::known(element)->is(Type::Kind::Unknown))
+        element = nullptr;
     Join j{.type = element, .is_demanded = element != nullptr};
     for (Expression *item : e->items)
         join(j, item, element);
     if (e->items.empty() && !element)
         j.type = types.unknown();
+    if (wanted && !element && !types.unify(wanted, joined(j)))
+        mismatch(e->at, wanted, j.type);
     return types.array(joined(j), e->items.count);
 }
 
@@ -970,18 +1066,23 @@ Type *Checker::check_array(Expression *e, Type *expected)
 Type *Checker::check_constant_block(Expression *e, Type *expected)
 {
     Type *outer_result = result;
-    OpenLoop *outer_loops = loops;
+    OpenLoop *outer_loops = loops, *outer_around = loops_around;
+    if (loops)
+        loops_around = loops;
+    Type *outer_closure = std::exchange(closure, nullptr);
     const size_t was_outside = outside_constant;
-    const bool was_constant = is_constant, was_ended = ended;
+    const bool was_ended = ended;
     result = nullptr;
     loops = nullptr;
     outside_constant = scope.size();
-    is_constant = true;
+    const Constness was_from = std::exchange(called_from, Constness::Always);
     Type *t = check(e->left, expected);
     result = outer_result;
     loops = outer_loops;
+    loops_around = outer_around;
+    closure = outer_closure;
     outside_constant = was_outside;
-    is_constant = was_constant;
+    called_from = was_from;
     ended = was_ended;
     return t;
 }
@@ -989,11 +1090,13 @@ Type *Checker::check_constant_block(Expression *e, Type *expected)
 Type *Checker::check_struct(Expression *e, Type *expected)
 {
     Type *t = nullptr;
+    const uint32_t failures = unit.failures();
     e->variant = variant_of_path(*e->path, Namespace::Type, t);
     if (!e->variant) {
-        unit.error(e->at, "E0422", "cannot find struct or variant `%.*s`",
-                   unit.length_of(e->path->last().name),
-                   unit.text_of(e->path->last().name));
+        if (unit.failures() == failures)
+            unit.error(e->at, "E0422", "cannot find struct or variant `%.*s`",
+                       unit.length_of(e->path->last().name),
+                       unit.text_of(e->path->last().name));
         for (const FieldValue &f : e->fields)
             check(f.value, nullptr);
         return types.unknown();
@@ -1004,12 +1107,17 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             types.undo(mark);
     }
     const Variant &v = *e->variant;
+    if (is_open_to(*environment.module, *v.adt, v.is_open))
+        unit.error(e->at, "E0639",
+                   "cannot create what is non-exhaustive with a struct "
+                   "expression");
     if (v.adt->is_union && (e->fields.count != 1 || e->left))
         unit.error(e->at, "E0784",
                    "union expressions should have exactly one field");
     OwnedArray<bool> given;
     given.resize(v.fields.count);
     bool has_unknown = false;
+    bounds_decide(t);
     open_values.push_back(t);
     for (const FieldValue &f : e->fields) {
         uint32_t at = 0;
@@ -1027,8 +1135,7 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             unit.error(f.at, "E0062", "field `%.*s` specified more than once",
                        unit.length_of(f.name), unit.text_of(f.name));
         given[at] = true;
-        require_visible(f.at, "E0451", "field", f.name,
-                        v.fields[at].visibility);
+        require_field(f.at, "E0451", v, v.fields[at]);
         demand(f.value, program.field_type(t, v, at));
     }
     open_values.pop_back();
@@ -1069,16 +1176,25 @@ Type *Checker::check_try(Expression *e)
                    "`Option` or `Result`");
         return types.unknown();
     }
-    Type *returned = types.unit_type;
-    if (result)
-        returned = settled(result);
+    Type *returned = types.unit_type, *leaves_with = result;
+    const OpenLoop *block = loops;
+    while (block && !block->loop->is_try_block)
+        block = block->outer;
+    e->loop = nullptr;
+    if (block) {
+        e->loop = block->loop;
+        block->loop->broken = true;
+        leaves_with = block->join->type;
+    }
+    if (leaves_with)
+        returned = settled(leaves_with);
     if (is_known && returned->is_open()) {
         /* (a closure's: what `?` returns says it) */
         std::array<Type *, 2> arguments = {types.unknown(), types.unknown()};
         static_cast<void>(types.unify(
             returned, types.adt(t->adt, {.items = arguments.data(),
                                          .count = t->arguments.count})));
-        returned = TypeTable::known(result);
+        returned = TypeTable::known(leaves_with);
     }
     if (is_known && returned->is(Type::Kind::Adt) && returned->adt == t->adt) {
         if (t->adt == of_result)
@@ -1094,6 +1210,24 @@ Type *Checker::check_try(Expression *e)
         if (is_known)
             return t->arguments[0];
         return types.unknown();
+    }
+    if (unit.has_newer_library) {
+        /* match e.branch() { Continue(v) => v,
+                              Break(r) => return from_residual(r) } */
+        e->callee =
+            instance(program.method_named(*program.try_trait, "branch", t));
+        const Type *flow = settled(program.signature_of(e->callee).result);
+        const Trait *residual = program.library_item("FromResidual").trait;
+        const std::array<Type *, 2> of = {returned, flow->arguments[0]};
+        const TraitRef from{.trait = residual,
+                            .arguments = unit.pool.list(of.data(), 2)};
+        if (program.satisfies(from, false) == Match::None)
+            unit.error(e->at, "E0277",
+                       "the `?` operator can only be used in a function that "
+                       "returns the same `Option` or `Result`");
+        e->helpers[1] =
+            instance(types.definition(residual->functions[0], from.arguments));
+        return flow->arguments[1];
     }
     /* match e.into_result() { Ok(v) => v,
                                Err(e) => return from_error(from(e)) } */
@@ -1159,14 +1293,17 @@ Type *Checker::check(Expression *e, Type *expected)
     e->constant = nullptr;
     e->variant = nullptr;
     e->is_known = false;
+    e->known = nullptr;
     e->is_reborrowed = false;
+    e->is_refused = false;
+    e->is_lent_again = false;
     if (depth > deepest_nesting || port::stack_guard_low()) {
         unit.unsupported(e->at, "an expression nested this deep");
         e->type = types.unknown();
         return e->type;
     }
     expressions.push_back(e);
-    e->is_in_constant = is_constant;
+    e->called_from = called_from;
     reached = e->at;
     depth++;
     e->type = check_kind(e, expected);
@@ -1180,6 +1317,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
 {
     switch (e->kind) {
     case Expression::Kind::Integer:
+        if (e->offset) {
+            e->value = program.offset_of(*e->offset, environment);
+            return types.usize;
+        }
         return check_integer(e, expected);
     case Expression::Kind::Float: {
         Type *t = types.unknown(Type::Unknown::Float);
@@ -1202,7 +1343,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     case Expression::Kind::ByteString:
         return types.reference(types.array(types.u8, e->text.count), false);
     case Expression::Kind::CString:
-        unit.unsupported(e->at, "a C string literal");
+        if (program.c_string)
+            return types.reference(types.adt(program.c_string, {}), false);
+        unit.unsupported(e->at,
+                         "a C string literal without the library's files");
         return types.unknown();
     case Expression::Kind::Path: {
         const size_t mark = types.mark();
@@ -1225,6 +1369,12 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             if (!has_operators(*peel(e->left->type, count)))
                 return operator_result(e, *t);
             read_operand(e->left);
+            Type *of = used_type(e->left);
+            if (e->kind == Expression::Kind::Negate &&
+                of->is(Type::Kind::Integer) && !of->is_signed) {
+                refuse_operator(e, of, "E0600", "-");
+                e->is_refused = true;
+            }
             return used_type(e->left);
         }
     case Expression::Kind::Dereference: {
@@ -1263,9 +1413,21 @@ Type *Checker::check_kind(Expression *e, Type *expected)
                 expected->is(Type::Kind::Pointer))
                 element = expected->element;
         }
-        element = check(e->left, element);
+        if (e->is_raw)
+            raw_operand = e->left;
+        /* (a value that is made there is coerced where it is made: &{ x }) */
+        if (element && !e->is_raw &&
+            (e->left->kind == Expression::Kind::Block ||
+             e->left->kind == Expression::Kind::If) &&
+            !TypeTable::known(element)->is_open() &&
+            !TypeTable::known(element)->is_unsized()) {
+            demand(e->left, element);
+            element = e->left->type;
+        } else {
+            element = check(e->left, element);
+        }
         if (e->is_mutable && is_place(e->left))
-            require_mutable(e->left, e->at);
+            require_mutable(e->left, e->at, false);
         if (e->is_raw && !is_place(e->left))
             unit.error(e->at, "E0745", "cannot take address of a temporary");
         if (e->is_raw)
@@ -1294,17 +1456,18 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         e->field = 0;
         e->left->is_assigned = true;
         check(e->left, nullptr);
-        if (!is_place(e->left)) {
+        if (e->left->variant &&
+            e->left->variant->shape == Variant::Shape::Unit) {
+            /* `S = e`: a pattern that takes nothing */
+            demand(e->right, e->left->type);
+            e->field = 1;
+            return types.unit_type;
+        }
+        if (!is_place(e->left) && !is_part_of_value(*e->left)) {
             unit.error(e->at, "E0070", "invalid left-hand side of assignment");
-        } else if (e->left->local && e->left->local->is_late) {
-            /* (`let x; x = 1;`: whether it has a value is not looked at) */
-        } else if (e->left->local && !e->left->local->is_mutable) {
-            const Local &local = *e->left->local;
-            unit.error(e->left->at, "E0384",
-                       "cannot assign twice to immutable variable `%.*s`",
-                       unit.length_of(local.name), unit.text_of(local.name));
-        } else {
-            require_mutable(e->left, e->left->at);
+        } else if (is_place(e->left) && !e->left->local) {
+            /* (a variable that is not `mut` may be given one value: moves.cpp) */
+            require_mutable(e->left, e->left->at, true);
         }
         demand(e->right, e->left->type);
         return types.unit_type;
@@ -1359,6 +1522,10 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         return check_closure(e, expected);
     case Expression::Kind::Constant:
         return check_constant_block(e, expected);
+    case Expression::Kind::Await:
+        return check_await(e);
+    case Expression::Kind::Yield:
+        return check_yield(e);
     }
     return types.unknown();
 }

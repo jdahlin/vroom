@@ -667,6 +667,11 @@ bool Expression::identifies_dynamic_type() const
         .identified.evaluated;
 }
 
+bool Expression::identifies_guid() const
+{
+    return home->expressions[slot].of(ExpressionKind::TypeId).identified.guid;
+}
+
 Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
@@ -751,7 +756,7 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Noexcept:
         /* ([impl.clang]: typeid of a type never throws) */
         if (operand().kind() == ExpressionKind::TypeId &&
-            !operand().identified_object())
+            !operand().identifies_guid() && !operand().identified_object())
             return false;
         return operand().is_value_dependent() ||
                operand().has_dependent_exception();
@@ -1305,6 +1310,8 @@ bool Function::is_templated() const
                     .is_pattern();
     if (!kept && (specialization() || instantiated_from()))
         return false;
+    if (!home->scopes[scope().index()].in_template_parameters)
+        return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         ScopeKind kind = s->kind();
         if (kind == ScopeKind::TemplateParameters)
@@ -1816,6 +1823,12 @@ bool Declaration::has_c_language_linkage() const
     return home->declarations[slot].c_language;
 }
 
+bool Declaration::has_c_symbol() const
+{
+    return has_c_language_linkage() && !has_internal_linkage() &&
+           name().is_identifier();
+}
+
 /* (the bit beside a MemberAccess's that marks it written) */
 static constexpr uint8_t access_written_bit = 8;
 
@@ -2074,7 +2087,8 @@ ConstantValue Expression::value() const
             .as_enumerator()
             ->value();
     case ExpressionKind::SizeOf:
-        return ConstantValue::of(record.payload.measured.value);
+        return ConstantValue::of(uint64_t{record.payload.measured.high} << 32 |
+                                 record.payload.measured.low);
     case ExpressionKind::OffsetOf:
         return ConstantValue::of(uint64_t{record.payload.evaluated.high} << 32 |
                                  record.payload.evaluated.low);
@@ -2138,7 +2152,10 @@ Expression Expression::designated_object() const
 
 bool Expression::through_arrow() const
 {
-    return home->expressions[slot].of(ExpressionKind::Member).member.arrow;
+    const Storage::ExpressionRecord &e = home->expressions[slot];
+    if (e.kind == ExpressionKind::MemberPointerAccess)
+        return e.payload.sequenced.arrow;
+    return e.of(ExpressionKind::Member).member.arrow;
 }
 
 bool Expression::spelled_vendor_alignof() const
@@ -2266,10 +2283,17 @@ Optional<Declaration> Scope::class_or_enumeration(Name name) const
     if (auto found = find(name))
         if (found->as_class() || found->as_enumeration())
             return found;
+    if (auto hidden = hidden_type(name))
+        return Declaration(*home, through_using(*home, hidden->index()));
+    return none_value;
+}
+
+Optional<Declaration> Scope::hidden_type(Name name) const
+{
     for (Optional<DeclarationIndex> d = home->scopes[slot].hidden_types; d;
          d = home->declarations[*d].same_name)
         if (home->declarations[*d].name == name)
-            return Declaration(*home, through_using(*home, *d));
+            return Declaration(*home, *d);
     return none_value;
 }
 
@@ -2296,6 +2320,8 @@ Scope Scope::namespace_or_block() const
 
 bool Scope::is_templated() const
 {
+    if (!home->scopes[slot].in_template_parameters)
+        return false;
     for (Optional<Scope> region = *this; region; region = region->enclosing()) {
         /* (each test is of one kind of scope: most are of neither) */
         ScopeKind kind = region->kind();
@@ -2908,6 +2934,8 @@ bool Declaration::is_pattern() const
        same scope) */
     if (auto c = as_class(); c && c->is_closure())
         return !c->is_defined();
+    if (!home->scopes[scope().index()].in_template_parameters)
+        return false;
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         ScopeKind kind = s->kind();
         if (kind == ScopeKind::TemplateParameters)
@@ -4693,11 +4721,20 @@ Optional<PointerType> Type::compound_as_pointer() const
     return PointerType(*this);
 }
 
-Type Type::array_of(Storage &storage, Type element, uint32_t n)
+Type Type::array_of(Storage &storage, Type element, uint64_t n)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
-        .kind = CompoundKind::Array, .element = element.stored_, .bound = n});
+    if (n > UINT32_MAX) {
+        CompoundTypeIndex wide = storage.compound_types.intern(
+            CompoundTypeRecord{.kind = CompoundKind::WideArray,
+                               .element = element.stored_,
+                               .bound = storage.compound_types.wide_bound(n)});
+        return Type::bound(storage, StoredType::compound(wide));
+    }
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Array,
+                           .element = element.stored_,
+                           .bound = static_cast<uint32_t>(n)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -4886,7 +4923,7 @@ Optional<ArrayType> Type::compound_as_array() const
     if (!record)
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
-    if (kind != CompoundKind::Array &&
+    if (kind != CompoundKind::Array && kind != CompoundKind::WideArray &&
         kind != CompoundKind::ArrayOfUnknownBound &&
         kind != CompoundKind::VariableLengthArray &&
         kind != CompoundKind::DependentBoundArray)
@@ -4924,8 +4961,9 @@ Type ArrayType::element() const
 bool ArrayType::has_bound() const
 {
     const Storage &storage = *array.home;
-    return storage.compound_types[*array.stored_.compound_record()].kind ==
-           CompoundKind::Array;
+    CompoundKind kind =
+        storage.compound_types[*array.stored_.compound_record()].kind;
+    return kind == CompoundKind::Array || kind == CompoundKind::WideArray;
 }
 
 bool ArrayType::is_variable() const
@@ -4956,10 +4994,14 @@ ExpressionIndex ArrayType::dependent_bound() const
         storage.compound_types[*array.stored_.compound_record()].bound);
 }
 
-uint32_t ArrayType::bound() const
+uint64_t ArrayType::bound() const
 {
     const Storage &storage = *array.home;
-    return storage.compound_types[*array.stored_.compound_record()].bound;
+    const CompoundTypeRecord &record =
+        storage.compound_types[*array.stored_.compound_record()];
+    if (record.kind == CompoundKind::WideArray)
+        return storage.compound_types.wide_bound_at(record.bound);
+    return record.bound;
 }
 
 Optional<ReferenceType> Type::compound_as_reference() const

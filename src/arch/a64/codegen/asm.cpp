@@ -88,6 +88,9 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                 common::vtext_char_append(rb, *p);
                 continue;
             }
+            /* %cc is %c ([impl.clang]) */
+            if (p[0] == 'c' && p[1] == 'c')
+                p++;
             if (*p && strchr("wxcalHnPQRsqdbh", *p) &&
                 (p[1] == '[' || (p[1] >= '0' && p[1] <= '9')))
                 mod = *p++;

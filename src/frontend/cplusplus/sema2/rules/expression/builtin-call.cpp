@@ -56,6 +56,12 @@ spelled_builtin(const Context &context, Name name)
 {
     size_t length = 0;
     const char *spelled = context.spelling(name, &length);
+    /* ([impl.clang]: Microsoft's name of it, declared by <malloc.h> or not) */
+    if (context.microsoft_extensions() &&
+        std::string_view(spelled, length) == "_alloca") {
+        spelled = "__builtin_alloca";
+        length = strlen(spelled);
+    }
     if (length < 3 || spelled[0] != '_' || spelled[1] != '_')
         return none_value;
     std::string_view whole(spelled, length);
@@ -640,18 +646,19 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return made.failure();
         return Optional<Expression>(*made);
     }
-    /* ([impl.clang]: a constant evaluation of it asks) */
-    case BuiltinId::MemCpy:
-    case BuiltinId::MemMove: {
-        Type copied = arguments[0].type().element_type();
-        if (auto pointer = copied.as_pointer())
-            copied = pointer->pointee().element_type();
-        if (auto c = copied.as_class(); c && c->is_defined())
-            (void)SpecialMemberRules(context).is_trivially_copyable(*c);
-        break;
-    }
     /* [impl.clang]: a CPU's or a system register's name */
+    case BuiltinId::CpuInit:
+        if (!context.is_x86_64())
+            return context.ill_formed(place, "expr.call",
+                                      "builtin is not supported on this "
+                                      "target");
+        break;
     case BuiltinId::CpuIs:
+        if (!context.is_x86_64())
+            return context.ill_formed(place, "expr.call",
+                                      "builtin is not supported on this "
+                                      "target");
+        [[fallthrough]];
     case BuiltinId::CpuSupports:
     case BuiltinId::ArmRsr64: {
         Expression text = arguments[0].without_conversions();

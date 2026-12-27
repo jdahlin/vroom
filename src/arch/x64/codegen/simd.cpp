@@ -14,6 +14,9 @@
 #include "../../../codegen/walk/proto.h"
 #include "common/span.h"
 #include "codegen/x86-stencil.h"
+#include "frontend/x86-instructions.h"
+#include "frontend/x86-stencil-names.h"
+#include "x86-stencils.h"
 namespace codegen
 {
 
@@ -420,144 +423,22 @@ VPRIV bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes)
            x64_shuffle_plan_for(bytes).kind != X64ShuffleNone;
 }
 
-/* ---- builtins that are one instruction (frontend/x86-instructions.inc) */
+/* ---- builtins that are one instruction (frontend/x86-instructions.h) */
 
-enum X64Form {
-    Binary,        /* op b, a */
-    Unary,         /* op a, a */
-    BinaryControl, /* op $k, b, a */
-    UnaryControl,  /* op $k, a, a */
-    BinaryXmm0,    /* op b, a with the third operand in xmm0 */
-    Shift,         /* op count, a: the count in an xmm */
-    Load,          /* op (p), a */
-    ToGeneral,     /* op a, r */
-    Compare,       /* the mask's lowest bit of cmp b, a */
-    CompareSwapped,
-    Ptest /* ptest b, a, then the mnemonic's condition */
-};
+using X64Form = frontend::X86InstructionForm;
+using X64Instruction = frontend::X86Instruction;
 
-struct X64Instruction {
-    const char *name, *signature, *mnemonic;
-    X64Form form;
-    const char *feature;
-};
-
-/* frontend/x86-stencil-names.inc's spellings, by row */
+/* frontend/x86-stencil-names.h's spellings, by row, without "__builtin_" */
 VPRIV const char *x64_x86_stencil_name(unsigned row)
 {
-    static constexpr const char *const names[] = {
-#define X86_STENCIL(name, signature) name,
-#include "frontend/x86-stencil-names.inc"
-#undef X86_STENCIL
-    };
-    if (row >= sizeof names / sizeof *names)
+    if (row >= frontend::x86_stencil_names.size())
         return "";
-    return names[row];
+    return frontend::x86_stencil_names[row].name + strlen("__builtin_");
 }
-
-static const auto x64_instructions = std::to_array<const X64Instruction>({
-#define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
-    {name, signature, mnemonic, form, feature},
-#include "frontend/x86-instructions.inc"
-#undef X86_INSTRUCTION
-});
 
 /* ---- builtins that are a stencil of clang's code (tools/gen-x86stencils.py) */
 
-/* the names, one after another */
-static constexpr char x64_stencil_names[] =
-#define X86_STENCIL(name, signature) name "\0"
-#include "frontend/x86-stencil-names.inc"
-#undef X86_STENCIL
-    ;
-
-static const char *x64_stencil_name(unsigned row)
-{
-    const char *name = x64_stencil_names;
-
-    while (row--)
-        name += strlen(name) + 1;
-    return name; /* (without "__builtin_") */
-}
-
-struct X64Stencil {
-    uint8_t features;  /* in x64_stencil_features_names */
-    uint8_t constants; /* the constant operands, as a mask */
-    uint8_t groups;
-};
-
-/* a builtin's variants of one length: one code, and what differs */
-struct X64StencilGroup {
-    uint32_t code;    /* in the code bytes: constants, then code */
-    uint32_t columns; /* ... : `stored` bytes per variant */
-    uint16_t shape;   /* in x64_stencil_shapes */
-};
-
-struct X64StencilShape {
-    uint16_t fixups; /* in x64_stencil_fixups: stored, then patched */
-    uint16_t keys;   /* in x64_stencil_keys */
-    uint16_t length;
-    uint16_t constants;
-    uint16_t stored;
-    uint16_t patched;
-    uint16_t ranges;
-};
-
-struct X64StencilKey {
-    uint32_t key; /* the constants, a byte each */
-    uint16_t keys;
-};
-
-/* (no pointers in these tables but the few feature lists: no relocations) */
-static const auto x64_stencil_features_names =
-    std::to_array<const char *const>({
-#define X86_STENCIL_FEATURES
-#include "x86-stencils.inc"
-#undef X86_STENCIL_FEATURES
-    });
-
-static const auto x64_stencil_kinds = std::to_array<const X64Stencil>({
-#define X86_STENCIL_KINDS
-#include "x86-stencils.inc"
-#undef X86_STENCIL_KINDS
-});
-
-static const auto x64_stencil_rows = std::to_array<const uint8_t>({
-#define X86_STENCIL_ROWS
-#include "x86-stencils.inc"
-#undef X86_STENCIL_ROWS
-});
-
-static const auto x64_stencil_shapes = std::to_array<const X64StencilShape>({
-#define X86_STENCIL_SHAPES
-#include "x86-stencils.inc"
-#undef X86_STENCIL_SHAPES
-});
-
-static const auto x64_stencil_groups = std::to_array<const X64StencilGroup>({
-#define X86_STENCIL_GROUPS
-#include "x86-stencils.inc"
-#undef X86_STENCIL_GROUPS
-});
-
-static const auto x64_stencil_keys = std::to_array<const X64StencilKey>({
-#define X86_STENCIL_KEYS
-#include "x86-stencils.inc"
-#undef X86_STENCIL_KEYS
-});
-
-static const auto x64_stencil_fixups = std::to_array<const uint32_t>({
-#define X86_STENCIL_FIXUPS
-#include "x86-stencils.inc"
-#undef X86_STENCIL_FIXUPS
-});
-
-static const auto x64_stencil_words = std::to_array<const uint64_t>({
-#define X86_STENCIL_WORDS
-#include "x86-stencils.inc"
-#undef X86_STENCIL_WORDS
-});
-
+/* (the tables are x86-stencils.h's) */
 static const uint8_t *x64_stencil_bytes()
 {
     return static_cast<const uint8_t *>(
@@ -675,7 +556,7 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
     if (!have)
         codegen_fatal_report(e, x->loc,
                              "'__builtin_%s' needs target feature %s",
-                             x64_stencil_name(row), features);
+                             x64_x86_stencil_name(row), features);
     *key = 0;
     unsigned constants = 0;
     for (unsigned i = 0; i < count; i++) {
@@ -686,18 +567,18 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
             codegen_fatal_report(
                 e, x->loc,
                 "argument to '__builtin_%s' must be a constant integer",
-                x64_stencil_name(row));
+                x64_x86_stencil_name(row));
         *key |= static_cast<uint32_t>(value.i & 0xff) << (8 * constants++);
     }
     const X64StencilGroup *found = x64_stencil_find(row, *key, variant);
     if (!found)
         codegen_fatal_report(
             e, x->loc, "constant argument to '__builtin_%s' is out of range",
-            x64_stencil_name(row));
+            x64_x86_stencil_name(row));
     return found;
 }
 
-/* builtin call n of frontend/x86-instructions.inc: its row, the target's
+/* builtin call n of frontend/x86-instructions.h: its row, the target's
    feature checked */
 static const X64Instruction *x64_instruction_select(CodegenContext *e,
                                                     uint32_t n)
@@ -705,7 +586,7 @@ static const X64Instruction *x64_instruction_select(CodegenContext *e,
     cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
-    const X64Instruction *in = &x64_instructions[row];
+    const X64Instruction *in = &frontend::x86_instructions[row];
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
@@ -715,14 +596,15 @@ static const X64Instruction *x64_instruction_select(CodegenContext *e,
                                         static_cast<unsigned>(feature)))
         codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
                              in->name, in->feature);
-    if (in->form == Shift)
+    if (in->form == X64Form::Shift)
         codegen_fatal_report(e, x->loc, "'%s' is not supported", in->name);
     return in;
 }
 
 static bool x64_instruction_has_control(const X64Instruction *in)
 {
-    return in->form == BinaryControl || in->form == UnaryControl;
+    return in->form == X64Form::BinaryControl ||
+           in->form == X64Form::UnaryControl;
 }
 
 /* the instruction of builtin call n on the block at rdi (the result at 0,
@@ -749,7 +631,7 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
                                  in->name);
         immediate = static_cast<unsigned>(value.i & 0xff);
     }
-    if (in->form == Load) {
+    if (in->form == X64Form::Load) {
         snprintf(text.data(), sizeof text,
                  "\tmovq\t16(%%rdi), %%rax\n\t%s\t(%%rax), "
                  "%%xmm1\n",
@@ -764,36 +646,36 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
     }
     text[0] = 0;
     switch (in->form) {
-    case Binary:
-    case Compare:
+    case X64Form::Binary:
+    case X64Form::Compare:
         snprintf(text.data(), sizeof text, "\t%s\t%%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
-    case Unary:
+    case X64Form::Unary:
         snprintf(text.data(), sizeof text, "\t%s\t%%xmm1, %%xmm1\n",
                  in->mnemonic);
         break;
-    case BinaryControl:
+    case X64Form::BinaryControl:
         snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm2, %%xmm1\n",
                  in->mnemonic, immediate);
         break;
-    case UnaryControl:
+    case X64Form::UnaryControl:
         snprintf(text.data(), sizeof text, "\t%s\t$%u, %%xmm1, %%xmm1\n",
                  in->mnemonic, immediate);
         break;
-    case BinaryXmm0:
+    case X64Form::BinaryXmm0:
         snprintf(text.data(), sizeof text, "\t%s\t%%xmm0, %%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
-    case CompareSwapped:
+    case X64Form::CompareSwapped:
         snprintf(text.data(), sizeof text,
                  "\t%s\t%%xmm1, %%xmm2\n\tmovdqa\t%%xmm2, %%xmm1\n",
                  in->mnemonic);
         break;
-    case Shift:
-    case Load:
-    case ToGeneral:
-    case Ptest:
+    case X64Form::Shift:
+    case X64Form::Load:
+    case X64Form::ToGeneral:
+    case X64Form::Ptest:
         break;
     }
     common::vtext_string_append(rb, text.data());
@@ -805,10 +687,10 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
             ax = "%rax";
             mov = "movq";
         }
-        if (in->form == ToGeneral) {
+        if (in->form == X64Form::ToGeneral) {
             snprintf(text.data(), sizeof text, "\t%s\t%%xmm1, %s\n",
                      in->mnemonic, ax);
-        } else if (in->form == Ptest) {
+        } else if (in->form == X64Form::Ptest) {
             snprintf(text.data(), sizeof text,
                      "\tptest\t%%xmm2, %%xmm1\n\t%s\t%%al\n\tandl\t$255, "
                      "%%eax\n",
@@ -833,8 +715,9 @@ static bool x64_stencil_operand_in_block(cc::Unit *c, uint32_t n, unsigned i)
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
 
     if (x->aux == cc::CcBuiltinX86Instruction)
-        return !(x64_instruction_has_control(&x64_instructions[row]) &&
-                 i == x->c - 2);
+        return !(
+            x64_instruction_has_control(&frontend::x86_instructions[row]) &&
+            i == x->c - 2);
     return !(x64_stencil_kinds[x64_stencil_rows[row]].constants & (1u << i));
 }
 
@@ -987,7 +870,7 @@ VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code)
 VPRIV const char *x64_x86_code_mnemonic(uint32_t code)
 {
     if (code & X64X86Table)
-        return x64_instructions[code & 0xfff].mnemonic;
+        return frontend::x86_instructions[code & 0xfff].mnemonic;
     return x64_x86_operators[code & 0xfff];
 }
 
@@ -1253,7 +1136,7 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
     auto row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
-    const X64Instruction *in = &x64_instructions[row];
+    const X64Instruction *in = &frontend::x86_instructions[row];
     int feature = x86_feature_find(in->feature);
 
     if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
@@ -1262,13 +1145,13 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     *code = row | X64X86Table;
     *operands = count;
     switch (in->form) {
-    case Binary:
+    case X64Form::Binary:
         return true;
-    case Unary:
+    case X64Form::Unary:
         *code |= X64X86Unary;
         return true;
-    case BinaryControl:
-    case UnaryControl: {
+    case X64Form::BinaryControl:
+    case X64Form::UnaryControl: {
         cc::Value value;
         if (e) {
             if (!x64_x86_constant_argument(e, arg[count - 1], &value))
@@ -1278,20 +1161,21 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
             return false;
         }
         *code |= X64X86Immediate | static_cast<uint32_t>(value.i & 0xff) << 16;
-        if (in->form == UnaryControl)
+        if (in->form == X64Form::UnaryControl)
             *code |= X64X86Unary;
         *operands = count - 1;
         return true;
     }
-    case ToGeneral: /* (movmsk: the x86 operation with a scalar result) */
+    case X64Form::
+        ToGeneral: /* (movmsk: the x86 operation with a scalar result) */
         *code |= X64X86Unary;
         return true;
-    case BinaryXmm0:
-    case Shift:
-    case Load:
-    case Compare:
-    case CompareSwapped:
-    case Ptest:
+    case X64Form::BinaryXmm0:
+    case X64Form::Shift:
+    case X64Form::Load:
+    case X64Form::Compare:
+    case X64Form::CompareSwapped:
+    case X64Form::Ptest:
         break;
     }
     return false;
@@ -1342,7 +1226,7 @@ static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 3)
         return false;
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
-    const char *name = x64_stencil_name(row);
+    const char *name = x64_x86_stencil_name(row);
     size_t length = strlen(name);
     unsigned feature = X86_FEATURE_AVX2;
 
@@ -1513,7 +1397,7 @@ static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     const uint32_t *arg = &c->lists[x->b];
     const unsigned count = x->c - 1;
     const char *name =
-        x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
     const X86Features features = cc::x86_features_get(c, fn);
     auto held = [&](cc::AstQualifiedType type) {
         const uint64_t bytes = codegen_type_size(c, type);
@@ -1594,7 +1478,7 @@ static bool x64_gather_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         return false;
     const uint32_t *arg = &c->lists[x->b];
     const char *name =
-        x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[5])->a]));
+        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[5])->a]));
     const Gather *found = nullptr;
     for (const Gather &gather : gathers)
         if (!strcmp(name, gather.builtin))
@@ -1669,7 +1553,7 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
     const char *name =
-        x64_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
     auto constant = [&](unsigned i, int64_t *known) {
         return x64_known_argument(c, e, arg[i], known);
     };
@@ -1892,7 +1776,7 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
     unsigned operands = 0;
     /* vmovmskps of a whole ymm register */
     if (x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
-        !strcmp(x64_stencil_name(
+        !strcmp(x64_x86_stencil_name(
                     static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a])),
                 "ia32_movmskps256") &&
         x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2) &&
@@ -1964,10 +1848,10 @@ bool x64_instruction_named(const char *mnemonic, bool is_unary, int immediate,
 {
     if (!x64_x86_operator_find(mnemonic, code)) {
         uint32_t row = 0;
-        while (row < x64_instructions.size() &&
-               strcmp(x64_instructions[row].mnemonic, mnemonic) != 0)
+        while (row < frontend::x86_instructions.size() &&
+               strcmp(frontend::x86_instructions[row].mnemonic, mnemonic) != 0)
             row++;
-        if (row == x64_instructions.size())
+        if (row == frontend::x86_instructions.size())
             return false;
         *code = row | X64X86Table;
     }
@@ -1990,7 +1874,7 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
     if (x->aux != cc::CcBuiltinX86Stencil || x->c < 2)
         return 0;
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
-    const char *name = x64_stencil_name(row);
+    const char *name = x64_x86_stencil_name(row);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;

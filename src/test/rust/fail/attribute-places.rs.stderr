@@ -1,0 +1,90 @@
+attribute-places.rs:4:3: error: `#[inline]` attribute cannot be used on structs
+    4 | #[inline] struct A;
+      |   ^
+attribute-places.rs:9:3: error: unsafe attribute used without unsafe
+    9 | #[no_mangle] fn e() {}
+      |   ^
+attribute-places.rs:10:10: error: `inline` is not an unsafe attribute
+   10 | #[unsafe(inline)] fn f() {}
+      |          ^
+attribute-places.rs:11:3: error: `#[non_exhaustive]` attribute cannot be used on traits
+   11 | #[non_exhaustive] trait G { #[inline] fn a(); #[inline] fn b() {} #[target_feature(enable = "sse2")] type C; }
+      |   ^
+attribute-places.rs:11:69: error: `#[target_feature]` attribute cannot be used on associated types
+   11 | #[non_exhaustive] trait G { #[inline] fn a(); #[inline] fn b() {} #[target_feature(enable = "sse2")] type C; }
+      |                                                                     ^
+attribute-places.rs:13:43: error: `#[inline]` attribute cannot be used on foreign statics
+   13 | extern "C" { #[link_name = "x"] fn h(); #[inline] static H: u8; }
+      |                                           ^
+attribute-places.rs:14:3: error: `derive` may only be applied to `struct`s, `enum`s and `union`s [E0774]
+   14 | #[derive(Clone)] fn i() {}
+      |   ^
+attribute-places.rs:15:17: error: multiple `deprecated` attributes
+   15 | #[deprecated] #[deprecated = "x"] fn j(#[inline] x: u8, #[allow(unused)] y: u8) {}
+      |                 ^
+attribute-places.rs:15:42: error: allow, cfg, cfg_attr, deny, expect, forbid, and warn are the only allowed built-in attributes in function parameters
+   15 | #[deprecated] #[deprecated = "x"] fn j(#[inline] x: u8, #[allow(unused)] y: u8) {}
+      |                                          ^
+attribute-places.rs:15:42: error: `#[inline]` attribute cannot be used on function params
+   15 | #[deprecated] #[deprecated = "x"] fn j(#[inline] x: u8, #[allow(unused)] y: u8) {}
+      |                                          ^
+attribute-places.rs:20:12: error: `#[inline]` attribute cannot be used on enum variants
+   20 | enum N { #[inline] A, #[non_exhaustive] B { #[derive(Clone)] x: u8 } }
+      |            ^
+attribute-places.rs:20:47: error: expected non-macro attribute, found attribute macro `derive`
+   20 | enum N { #[inline] A, #[non_exhaustive] B { #[derive(Clone)] x: u8 } }
+      |                                               ^
+attribute-places.rs:21:12: error: `#[inline]` attribute cannot be used on type parameters
+   21 | struct O<#[inline] T, #[cold] const X: u8>(T);
+      |            ^
+attribute-places.rs:22:3: error: cannot find attribute `no_such` in this scope
+   22 | #[no_such] fn p() {}
+      |   ^
+attribute-places.rs:23:3: error: the `#[proc_macro]` attribute is only usable with crates of the `proc-macro` crate type
+   23 | #[proc_macro] pub fn q() {}
+      |   ^
+attribute-places.rs:24:10: error: cannot find derive macro `NoSuch` in this scope
+   24 | #[derive(NoSuch)] struct Q;
+      |          ^
+attribute-places.rs:26:7: error: `#[inline]` attribute cannot be used on statements
+   26 |     #[inline] let x = 1;
+      |       ^
+attribute-places.rs:27:7: error: `#[inline]` attribute cannot be used on expressions
+   27 |     #[inline] match x { #[inline] _ => {} }
+      |       ^
+attribute-places.rs:29:12: error: attribute should be applied to a struct, enum, or union [E0517]
+   29 |     #[repr(C)] loop { break; }
+      |            ^
+attribute-places.rs:5:13: error: unused attribute
+    5 | #[inline] #[inline(never)] fn a() {}
+      |             ^
+attribute-places.rs:7:3: error: `#[cold]` attribute cannot be used on modules
+    7 | #[cold] mod c {}
+      |   ^
+attribute-places.rs:8:3: error: `#[must_use]` attribute cannot be used on type aliases
+    8 | #[must_use] type D = u8;
+      |   ^
+attribute-places.rs:11:31: error: `#[inline]` attribute cannot be used on required trait methods
+   11 | #[non_exhaustive] trait G { #[inline] fn a(); #[inline] fn b() {} #[target_feature(enable = "sse2")] type C; }
+      |                               ^
+attribute-places.rs:12:18: error: `#[cold]` attribute cannot be used on associated types
+   12 | impl G for A { #[cold] type C = u8; fn a() {} }
+      |                  ^
+attribute-places.rs:16:3: error: `#[automatically_derived]` attribute cannot be used on inherent impl blocks
+   16 | #[automatically_derived] impl A {}
+      |   ^
+attribute-places.rs:17:3: error: `#[path]` attribute cannot be used on use statements
+   17 | #[path = "x"] use c as k;
+      |   ^
+attribute-places.rs:18:3: error: `#[macro_export]` attribute cannot be used on constants
+   18 | #[macro_export] const L: u8 = 1;
+      |   ^
+attribute-places.rs:19:3: error: crate-level attribute should be an inner attribute
+   19 | #[crate_name = "x"] static M: u8 = 1;
+      |   ^
+attribute-places.rs:21:25: error: `#[cold]` attribute cannot be used on const parameters
+   21 | struct O<#[inline] T, #[cold] const X: u8>(T);
+      |                         ^
+attribute-places.rs:27:27: error: `#[inline]` attribute cannot be used on match arms
+   27 |     #[inline] match x { #[inline] _ => {} }
+      |                           ^

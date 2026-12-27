@@ -365,6 +365,36 @@ void rust_sysroot()
     }
 }
 
+/* -fsanitize=array-bounds where nothing is checked says so */
+void unchecked_bounds()
+{
+    const char *said = "warning: -fsanitize=array-bounds checks nothing";
+
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", "a.c"}) == 0);
+    CHECK(contains("messages", said));
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fsanitize-trap=undefined",
+               "a.c"}) == 0);
+    CHECK(contains("messages", said));
+    /* it is an ordinary warning */
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-w", "a.c"}) == 0);
+    CHECK(!contains("messages", said));
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=undefined", "-Werror",
+               "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-Werror",
+               "-Wno-unused-command-line-argument", "a.c"}) == 0);
+    for (const char *trap :
+         {"-fsanitize-trap", "-fsanitize-trap=all",
+          "-fsanitize-trap=array-bounds", "-fsanitize-undefined-trap-on-error"}) {
+        CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", trap,
+                   "a.c"}) == 0);
+        CHECK(!contains("messages", "warning"));
+    }
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fno-sanitize=array-bounds",
+               "a.c"}) == 0);
+    CHECK(!contains("messages", "warning"));
+}
+
 } // namespace
 
 /* the page of a unit's diagnostics, with one and with none */
@@ -415,8 +445,8 @@ int main(int argc, char **argv)
     port::path_make_directory(directory); /* (it may be there) */
     write_text("a.c", "int in_a(void) { return 1; }\n");
     write_text("b.c", "int in_b(void) { return 2; }\n");
-    write_text("r.txt", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
-    write_text("r.rs", "#[no_mangle]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("r.txt", "#[unsafe(no_mangle)]\npub fn in_r() {}\nfn main() {}\n");
+    write_text("r.rs", "#[unsafe(no_mangle)]\npub fn in_r() {}\nfn main() {}\n");
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     several_inputs();
@@ -429,5 +459,6 @@ int main(int argc, char **argv)
     sysroot_headers();
     precompiled_header();
     diagnostics_page();
+    unchecked_bounds();
     return check_failures != 0;
 }

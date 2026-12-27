@@ -242,14 +242,28 @@ ExpressionRules::subscripts_values(Location at,
    type-dependent, made at instantiation */
 Expression
 ExpressionRules::dependent_call(Location at, Expression callee,
-                                const ScratchFrame<Expression> &arguments)
+                                const ScratchFrame<Expression> &arguments,
+                                DependentCallee written)
 {
     ScratchFrame<Expression> operands(context.scratch);
     operands.append(callee);
     for (Expression argument : arguments)
         operands.append(argument);
-    return made_dependent(at, DependentForm::Call, 0, operands.span(),
+    return made_dependent(at, DependentForm::Call,
+                          static_cast<uint8_t>(written), operands.span(),
                           none_value);
+}
+
+/* the callee of a dependent call that is the name of `first` and the others
+   lookup found beside it, `parenthesized` or not */
+static DependentCallee written_callee(bool parenthesized,
+                                      WrittenQualifier qualifier,
+                                      Declaration first)
+{
+    if (parenthesized && qualifier.levels == 0 && !qualifier.global &&
+        first.scope().kind() != ScopeKind::Class)
+        return DependentCallee::ParenthesizedName;
+    return DependentCallee::Plain;
 }
 
 /* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current
@@ -785,10 +799,13 @@ Analysed<Expression> ExpressionRules::template_id_call(
         } else
             unresolved_id = *unfound;
         Expression unresolved = new (context)
-            UnresolvedNameNode(id, name, scope, context.next_declaration(),
+            UnresolvedNameNode(id, name, scope, context.written_at(scope),
                                unresolved_id, qualifier);
+        auto form = DependentCallee::Plain;
+        if (auto one = found.first())
+            form = written_callee(!argument_dependent, qualifier, *one);
         auto call = dependent_call(context.location(written.node), unresolved,
-                                   arguments);
+                                   arguments, form);
         if (Checked captured = LambdaRules(context).dependent_member_call(
                 context.location(id), found, call, arguments, given.span());
             !captured)
@@ -1109,9 +1126,10 @@ Analysed<Expression> ExpressionRules::waiting_qualified_call(
                 written_before, found.only_function()),
             call.arguments));
     }
-    Expression unresolved = new (context) UnresolvedNameNode(
-        identifier, name, region.members(), context.next_declaration(),
-        written_before, false, found.only_function());
+    Expression unresolved = new (context)
+        UnresolvedNameNode(identifier, name, region.members(),
+                           context.written_at(region.members()), written_before,
+                           false, found.only_function());
     return capturing(
         dependent_call(call.written.node, unresolved, call.arguments));
 }
@@ -1971,8 +1989,12 @@ ExpressionRules::call_through(PostfixOperationCall call,
                                      arguments, written);
         analysed = *target;
         if (dependent && target->kind() == ExpressionKind::OverloadSet)
-            return dependent_call(context.location(call.node), *target,
-                                  arguments);
+            return dependent_call(
+                context.location(call.node), *target, arguments,
+                written_callee(
+                    !target->overload_address() &&
+                        !(syntax::without_parentheses(callee) == callee),
+                    target->written_qualifier(), target->overload(0)));
     }
     /* [temp.dep.expr]/1: made at instantiation; [temp.variadic]/7: so is
        one of as many arguments as a pack has elements */

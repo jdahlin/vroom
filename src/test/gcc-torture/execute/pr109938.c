@@ -1,3 +1,4 @@
+/*% skip why=includes a file of gcc.dg that is not in this tree */
 /* { dg-require-effective-target int32plus } */
 /* PR tree-opt/109938 */
 

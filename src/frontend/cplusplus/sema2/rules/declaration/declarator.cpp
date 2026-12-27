@@ -693,6 +693,12 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             if (!meaning)
                 return meaning;
             DeclaratorMeaning with = *meaning;
+            /* (they change nothing where a function is not declared) */
+            if (!with.function) {
+                passed.symbol.always_inline = false;
+                passed.symbol.take_back(SymbolRequest::Noinline);
+                passed.settle();
+            }
             with.effects.merge(passed);
             return with;
         },
@@ -1018,7 +1024,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         !checked)
         return checked.failure();
     if (!bound)
-        return context.array_of(element, Optional<uint32_t>());
+        return context.array_of(element, Optional<uint64_t>());
     /* [dcl.array]/1: N is "a converted constant expression of type
        std::size_t ([expr.const])" whose value is greater than zero */
     ExpressionRules expressions(context);
@@ -1087,15 +1093,12 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     }
     /* [ext:gnu_zero_length_array]: an array of no elements, of no bytes */
     auto n = static_cast<common::UInt128>(asked);
-    if (n >= uint64_t{1} << 61)
+    if (!context.array_fits(element, n))
         return context.ill_formed(bound, "dcl.array",
                                   "array is too large ({} elements)",
                                   GroupedInteger{asked});
-    if (n > UINT32_MAX)
-        return context.not_yet(bound, "dcl.array",
-                               "an array of more than 2^32 - 1 elements");
     return context.array_of(element,
-                            Optional<uint32_t>(static_cast<uint32_t>(n)));
+                            Optional<uint64_t>(static_cast<uint64_t>(n)));
 }
 
 /*
@@ -1120,7 +1123,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
        appertains to the pointer and not to the object pointed to" */
     AttributeEffects of_pointer;
     of_pointer.sizes_only = true;
-    of_pointer.passes_target = declared.has_value();
+    of_pointer.passes_declared = declared.has_value();
     Optional<AttributeEffects &> taking;
     if (parameter || declared ||
         makes_type(context, written.attribute_specifier_seq()))
@@ -1132,13 +1135,13 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
     if (of_pointer.object_size && parameter)
         parameter->merge(of_pointer);
     /* [ext:gnu_attributes]: `void *__attribute__((target("x"))) f()` asks
-       it of f, as clang */
-    if (declared && of_pointer.symbol.target)
-        declared->symbol.target = of_pointer.symbol.target;
-    /* (`T *__attribute__((cleanup(f))) v`: of v) */
-    if (declared && of_pointer.cleanup) {
-        declared->cleanup = of_pointer.cleanup;
-        declared->at = of_pointer.at;
+       it of f, `T *__attribute__((cleanup(f))) v` of v, as clang */
+    if (declared) {
+        declared->symbol.merge(of_pointer.symbol);
+        if (of_pointer.cleanup)
+            declared->cleanup = of_pointer.cleanup;
+        if (of_pointer.cleanup || !(of_pointer.symbol == SymbolAttributes()))
+            declared->at = of_pointer.at;
     }
     AttributeEffects::AddressSpace space = of_pointer.take_space();
     bool block =
@@ -2663,14 +2666,14 @@ static Analysed<Type> variable_length_array(Context &context,
 
 /* [ext:clang_vla] the number of elements a bound that is no constant
    expression folds to, if it does */
-Optional<uint32_t> DeclarationRules::folded_bound(Expression bound)
+Optional<uint64_t> DeclarationRules::folded_bound(Expression bound)
 {
     EvaluationResult folded =
         Evaluator(context, EvaluationPurpose::StaticData).fold_integer(bound);
     uint64_t n = folded.value.low;
     if (folded.status != EvaluationStatus::Value || n > INT32_MAX)
         return none_value;
-    return static_cast<uint32_t>(n);
+    return n;
 }
 
 Name DeclarationRules::declared_name(const DeclaratorMeaning &meaning,

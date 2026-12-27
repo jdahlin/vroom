@@ -23,6 +23,45 @@ struct FieldLayout {
     uint64_t offset = 0;
 };
 
+/* a scalar in a type that has only the values from first to last, wrapping
+   around: a bool, a reference, an enum's tag */
+struct Niche {
+    uint64_t offset = 0;
+    codegen::gen::Scalar scalar = codegen::gen::Scalar::Ptr;
+    /* two U64: a NonZeroU128, which is not 0 */
+    bool is_wide = false;
+    uint64_t first = 0, last = UINT64_MAX;
+
+    uint64_t mask() const
+    {
+        constexpr uint32_t bits_per_byte = 8;
+        const uint64_t size = codegen::gen::scalar_size(scalar);
+        if (size == sizeof(uint64_t))
+            return UINT64_MAX;
+        return (uint64_t{1} << (bits_per_byte * size)) - 1;
+    }
+    /* how many values it never has */
+    uint64_t count() const
+    {
+        return (first - last - 1) & mask();
+    }
+    uint64_t end() const
+    {
+        const uint64_t size = codegen::gen::scalar_size(scalar);
+        if (is_wide)
+            return offset + 2 * size;
+        return offset + size;
+    }
+};
+
+/* in which order fields are placed */
+enum class FieldOrder : uint8_t {
+    Declared,
+    AlignedFirst, /* the least padding: behind nothing */
+    AlignedLast,  /* ... behind a tag */
+    KeepsLast,    /* AlignedFirst, but for the last: it may have no size */
+};
+
 struct Layout {
     uint64_t size = 0;
     uint32_t align = 1;
@@ -30,12 +69,39 @@ struct Layout {
     uint32_t packed = 0;
     /* a tuple's or struct's fields; an enum's variants in order */
     List<List<FieldLayout>> variants;
-    /* an enum of a pointer, or a number that is not 0, or nothing has no tag:
-       that, at niche_offset, is 0 in the variant that is not pointer_variant */
+    /* what an enum around it may use */
+    Niche niche;
+    /* an enum without a tag: its largest variant has a scalar, `tag`, that is
+       never some values, and those are the other variants, from first_empty
+       on */
     bool is_tagless = false;
-    uint64_t niche_offset = 0;
-    codegen::gen::Scalar niche = codegen::gen::Scalar::Ptr;
-    uint32_t pointer_variant = 0;
+    /* an enum that is its variant `largest` alone, without a tag: no value of
+       another one can be made */
+    bool is_single = false;
+    Niche tag;
+    uint64_t first_value = 0;
+    uint32_t largest = 0, first_empty = 0, empty_count = 0;
+
+    /* the enum may be its n-th variant, as far as its size says */
+    bool may_be(uint32_t n) const
+    {
+        return !is_single || n == largest;
+    }
+    /* what tag is in a variant that is not the largest */
+    uint64_t value_of(uint32_t variant) const
+    {
+        return (first_value + variant - first_empty) & tag.mask();
+    }
+    /* the variant whose tag is value */
+    uint32_t variant_at(uint64_t value) const
+    {
+        if (is_single)
+            return largest;
+        const uint64_t number = (value - first_value) & tag.mask();
+        if (number < empty_count)
+            return first_empty + static_cast<uint32_t>(number);
+        return largest;
+    }
 };
 
 /* Trait<A, B> for a type: Self, then the trait's own arguments, as the first
@@ -74,12 +140,20 @@ struct Capture {
     /* the place in the closure's body: the variable, if it is captured whole */
     Local *held = nullptr;
     Use use = Use::Read;
+    /* where the closure uses it */
+    Location at;
+    /* a `&mut T` of which it changes only the T: nobody else has it, but it is
+       not borrowed as mutable */
+    bool is_unique = false;
     /* the place's type, or a reference to it */
     Type *type = nullptr;
     bool is_reference = false;
 };
 
 /* the type of a closure in one instance of the function it is written in */
+/* for a hash of what types and items are, each at one address */
+uint64_t address_of(const void *p);
+
 struct ClosureType {
     Expression *expression = nullptr;
     /* the function's instance, or the constant whose value has it */
@@ -89,11 +163,43 @@ struct ClosureType {
     uint32_t number = 0;   /* among those in it */
     List<Type *> parameters;
     Type *result = nullptr;
+    /* a coroutine's: what it gives each time it stops, and what `yield` is
+       then.  result is what it ends with */
+    Coroutine coroutine = Coroutine::None;
+    Type *yielded = nullptr, *resumed = nullptr;
+    /* ... where its captures are, and the number that says where it goes on;
+       both are known before its body is made, its size is not */
+    List<FieldLayout> placed;
+    uint64_t state = 0;
+    codegen::gen::Scalar state_scalar{};
+    uint32_t stops = 0; /* how many places it stops at, or more */
+    bool is_made = false;
     /* what is found once its body's types are known */
     bool has_captures = false;
     List<Capture> captures;
-    /* Read: it is Fn; Write: FnMut; Move: FnOnce */
+    bool is_erased = false; /* ... and are those of the instance */
+    /* an async closure's: Program::once_made(), and the function that makes
+       one */
+    Type *once = nullptr;
+    uint32_t once_symbol = 0;
+    bool is_once = false; /* it is one's `once` */
+    /* the bound on what it is written as the argument for, Fn(A) -> B, and what
+       its names are; null: there is none, or it is not known */
+    const Path *bound = nullptr;
+    const Environment *bound_in = nullptr;
+    /* that of the predicate that has it: for<'a> F: Fn(&'a u8) */
+    List<LifetimeParameter> bound_binder;
+    /* it is written for a dyn Fn or a fn, whose lifetimes are not known */
+    bool has_wanted = false;
+    /* ... or something else that says what it takes, but not of lifetimes */
+    bool is_unsure = false;
+    bool is_flow_checked = false;
+    /* Read: it is Fn; Write: FnMut; Move: FnOnce.  At most `most`, which is
+       what it is written as the argument for: a body that needs more is wrong
+       itself (check_moves) */
     Use use = Use::Read;
+    Use most = Use::Move;
+    bool is_most = false; /* a bound says which of them it is */
     Type *next = nullptr; /* Expression::closure_types */
 };
 
@@ -107,6 +213,7 @@ struct TypeParameter {
     Name name;
     /* <T as from>::name; none: a parameter */
     TraitRef from;
+    List<Type *> own; /* name's own arguments */
     Type *stands_for = nullptr;
     /* a const parameter's type */
     Type *constant = nullptr;
@@ -139,10 +246,13 @@ struct Type {
                        function: Self, the trait's, then its own) */
         Parameter,
         Closure,
-        Opaque,   /* a function's `impl A`, the length-th, for its arguments */
-        Object,   /* dyn A<B, C = D>: trait's arguments but Self, then its
+        Opaque, /* a function's `impl A`, the length-th, for its arguments */
+        Object, /* dyn A<B, C = D>: trait's arguments but Self, then its
                      types (Program::object_types) */
-        Constant, /* a const parameter's value: length, of type element */
+        /* a const parameter's value, of type element: length, a variant's
+           number or how many elements there are, and the parts of it
+           (Constants too) as arguments */
+        Constant,
         Unknown,
     };
     enum class Unknown : uint8_t { Any, Integer, Float };
@@ -155,6 +265,7 @@ struct Type {
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
     bool has_parameter = false;
+    bool has_closure = false;
     /* how many types it is written with, at most most_parts */
     static constexpr uint32_t most_parts = 1u << 30;
     static constexpr uint8_t wide_bits = 128;
@@ -183,6 +294,9 @@ struct Type {
     /* a definition's symbol in the object, and the instance whose lowering
        asked for it first (lower.cpp) */
     uint32_t symbol = 0;
+    /* the function that is called with where the call is behind its arguments:
+       #[track_caller] */
+    uint32_t tracked_symbol = 0;
     uint32_t drop_symbol = 0; /* of the function that drops one */
     /* an associated constant's value, once it is run (0: it has no bytes) */
     uint32_t value_symbol = 0;
@@ -191,10 +305,16 @@ struct Type {
     const Type *asked_by = nullptr;
     /* a definition's: the types behind its opaque ones, found by its body */
     List<Type *> hidden;
+    /* ... the same while that is checked, as the body has them */
+    List<Type *> unerased;
     bool is_revealing = false;
     /* an opaque type's: where its bounds are written */
     const Environment *bounds_in = nullptr;
 
+    bool is_coroutine() const
+    {
+        return kind == Kind::Closure && closure->coroutine != Coroutine::None;
+    }
     bool is(Kind k) const
     {
         return kind == k;
@@ -272,6 +392,10 @@ class TypeTable
         return array(element, constant(usize, length));
     }
     Type *constant(Type *of, Bits value);
+    /* ... one that has parts */
+    Type *constant_of_parts(Type *of, uint64_t number, List<Type *> parts);
+    /* the number a constant is */
+    static Bits bits_of(const Type &constant);
     Type *slice(Type *element);
     Type *reference(Type *element, bool is_mutable);
     Type *pointer(Type *element, bool is_mutable);
@@ -298,7 +422,10 @@ class TypeTable
     /* makes a and b the same type by finding their unknowns; false: they
        differ (some may have been found) */
     /* (a difference that is dropped is a wrong type that nobody reports) */
+    /* the one type that is as given */
+    Type *make(const Type &given);
     [[nodiscard]] bool unify(Type *a, Type *b);
+    bool contains(Type *t, const Type *variable);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be
        more than another unknown that stands for as little */
@@ -320,18 +447,34 @@ class TypeTable
     void find_again(const List<Found> &found);
 
     void spell(Type *t, OwnedArray<char> &out);
+    /* ... as core::any::type_name does, with the paths of its names */
+    void spell_paths(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */
     void spell(const TraitRef &t, OwnedArray<char> &out);
 
   private:
-    Type *make(const Type &given);
     void bind(Type *variable, Type *to);
-    bool contains(Type *t, const Type *variable);
     void write(OwnedArray<char> &out, const char *text);
     void write_list(List<Type *> list, OwnedArray<char> &out);
+    void spell_parts(const Type &constant, OwnedArray<char> &out);
+    List<Type *> without_defaults(const Type &t);
+    void write_lifetimes(uint32_t count, OwnedArray<char> &out);
+    void write_function(const Function &f, OwnedArray<char> &out);
+    void write_module(const Module *m, OwnedArray<char> &out);
+    void write_closure(const Type &t, OwnedArray<char> &out);
+
+    bool writes_paths = false;
 
     Unit &unit;
     Program &program;
+    void name_type(const char *name, Type *type);
+
+    struct NamedType {
+        Name name;
+        Type *type = nullptr;
+    };
+    OwnedArray<NamedType> named_types;
+
     /* a type without unknowns, by its content */
     struct Interned {
         Type *type;

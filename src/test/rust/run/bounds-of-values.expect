@@ -1,0 +1,5 @@
+vtest-expect exit=0
+i64 i64
+3 i64
+4 i64
+5 true

@@ -552,6 +552,8 @@ class FunctionBuilder
     bool constant_offset(Value v, uint64_t &bytes) const;
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
+    /* yes where condition, an i32, is not 0 */
+    Value select(Value condition, Value yes, Value no);
     /* the value of a as type to (from's signedness extends) */
     Value convert(Value a, Scalar from, Scalar to);
 
@@ -640,6 +642,9 @@ class FunctionBuilder
     Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
                      Value *selector);
     void resume(Value exception);
+    /* returns; the next call of the function goes on at l (SPEC-vir.md 8.9).
+       What is in the slots `over` is not needed there */
+    void suspend(Label l, const Value *over, uint32_t count);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
        (SPEC-vir.md 7, va_start) */
@@ -794,6 +799,20 @@ class PrebuiltFunctions
             return UINT32_MAX;
         return optimized_costs[by_symbol[s] - 1];
     }
+    /* the functions are to be optimized before they are inlined, each after
+       those it calls (virbuild_functions_reduce), so that a caller takes in
+       what is left of them.  For a front end whose functions are many, small
+       and full of calls: Rust's */
+    void reduce_note()
+    {
+        are_reduced = true;
+    }
+    bool reduces() const
+    {
+        return are_reduced;
+    }
+    /* f, s's function reduced, in its place, and its cost */
+    void reduced_set(uint32_t s, const vir::Function *f, uint32_t cost);
     void optimized_cost_set(uint32_t s, uint32_t cost)
     {
         optimized_costs[by_symbol[s] - 1] = cost;
@@ -854,6 +873,7 @@ class PrebuiltFunctions
   private:
     vir::Unit unit{};
     bool always_inline; /* always_inline_note */
+    bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
         stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */

@@ -220,6 +220,9 @@ class BackEnd final : public codegen::gen::LaneTables
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
+    /* -fsanitize=array-bounds, a trap; -fstrict-flex-arrays=N */
+    bool checks_array_bounds() const;
+    int strict_flexible_arrays() const;
     /* -fwrapv: signed arithmetic wraps round */
     bool signed_wraps() const;
     /* -mstrict-align */
@@ -304,6 +307,7 @@ class BackEnd final : public codegen::gen::LaneTables
     void weak(Symbol symbol);
     /* [ext:microsoft_declspec]: one of its definitions is kept */
     void selectany(Symbol symbol);
+    void imported(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);

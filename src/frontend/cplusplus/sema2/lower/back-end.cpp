@@ -63,6 +63,16 @@ bool BackEnd::zeroes_variables() const
     return cc::ast_builder_options(&unit)->autozero != 0;
 }
 
+bool BackEnd::checks_array_bounds() const
+{
+    return cc::ast_builder_options(&unit)->trap_array_bounds != 0;
+}
+
+int BackEnd::strict_flexible_arrays() const
+{
+    return cc::ast_builder_options(&unit)->strict_flex_arrays;
+}
+
 bool BackEnd::signed_wraps() const
 {
     return cc::ast_builder_options(&unit)->wrapv != 0;
@@ -490,6 +500,11 @@ void BackEnd::selectany(Symbol symbol)
     cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
                                      cc::AstSymbolFlagWeak |
                                          cc::AstSymbolFlagComdat);
+}
+
+void BackEnd::imported(Symbol symbol)
+{
+    cc::ast_builder_symbol_imported(&unit, symbol.reference());
 }
 
 void BackEnd::weak(Symbol symbol)

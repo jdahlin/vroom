@@ -13,9 +13,7 @@ namespace
 
 void collect_fault(const Host &h, const Options &o, Collected *out)
 {
-    static common::vector<SkipEntry> no_skips;
     Collector collector;
-    collector.skip_table(&no_skips);
     collector.test("segv")
         .source(text_format("%s/src/test/probe-fault/segv.c", h.source_root))
         .native({"-O0"});

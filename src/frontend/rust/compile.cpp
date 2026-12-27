@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "codegen/emit.h"
+#include "common/span.h"
 #include "lower.h"
 
 namespace rust
@@ -19,6 +20,7 @@ namespace rust
 struct Sources {
     bool has_core = false; /* and alloc */
     bool has_standard = false;
+    bool is_newer = false; /* 1.97's, not 1.49's */
     /* where `library/core` and the like are, ended by a slash */
     const char *directory = "";
 };
@@ -35,6 +37,38 @@ static constexpr auto vendored = std::to_array<Vendored>({
     {.name = "libc", .path = "vendor/libc/src/lib.rs", .edition = 2015},
     {.name = "hashbrown", .path = "vendor/hashbrown/src/lib.rs"},
 });
+
+static constexpr const char *unwinding = "panic_unwind";
+static constexpr auto newer_vendored = std::to_array<Vendored>({
+    {.name = "libc",
+     .path = "library/vendor/libc-0.2.185/src/lib.rs",
+     .edition = 2021},
+    {.name = "hashbrown",
+     .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
+     .edition = 2024},
+    {.name = "unwind", .path = "library/unwind/src/lib.rs", .edition = 2021},
+    {.name = unwinding,
+     .path = "library/panic_unwind/src/lib.rs",
+     .edition = 2021},
+});
+/* ... in its place with -Cpanic=abort */
+static constexpr Vendored aborting = {.name = "panic_abort",
+                                      .path = "library/panic_abort/src/lib.rs",
+                                      .edition = 2021};
+/* those that are read if the program names them, each after what it uses */
+static constexpr auto on_demand = std::to_array<Vendored>({
+    {.name = "getopts",
+     .path = "library/vendor/getopts-0.2.24/src/lib.rs",
+     .edition = 2021},
+    {.name = "test", .path = "library/test/src/lib.rs", .edition = 2024},
+});
+
+static common::VspanRange<const Vendored> crates_of(const Sources &sources)
+{
+    if (sources.is_newer)
+        return newer_vendored;
+    return vendored;
+}
 
 static const char *file_of(Unit &unit, const Sources &sources,
                            std::string_view path)
@@ -53,18 +87,28 @@ static Sources find_library(Unit &unit, const CompileOptions &options)
                                      directory.data(), directory.size(), "");
     found.has_core =
         unit.is_readable(file_of(unit, found, "library/core/src/lib.rs"));
+    found.is_newer =
+        unit.is_readable(file_of(unit, found, "library/core/src/range.rs"));
     found.has_standard = found.has_core;
-    for (const Vendored &crate : vendored)
+    for (const Vendored &crate : crates_of(found))
         found.has_standard = found.has_standard &&
                              unit.is_readable(file_of(unit, found, crate.path));
     return found;
 }
 
-static Module *library_crate(Unit &unit)
+/* the library's own */
+static uint32_t edition_of(const Sources &sources)
+{
+    if (sources.is_newer)
+        return 2024;
+    return 2018;
+}
+
+static Module *library_crate(Unit &unit, uint32_t edition)
 {
     auto *root = unit.pool.make<Module>();
     root->in_core = true;
-    root->edition = 2018;
+    root->edition = edition;
     return root;
 }
 
@@ -104,6 +148,8 @@ static void leave_out(Unit &unit, const Module *of, const char *name)
 /* what the modules of core or alloc that are there have in later versions */
 static void read_newer(Unit &unit, const Sources &sources, Module *crate)
 {
+    if (sources.is_newer)
+        return;
     for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {
         Module *into = nullptr;
         for (Module *m : unit.modules)
@@ -131,20 +177,52 @@ static bool read_library(Unit &unit, const CompileOptions &options,
         return false;
     read_newer(unit, sources, unit.alloc);
     if (sources.has_standard)
-        for (const Vendored &crate : vendored) {
-            Module *root = library_crate(unit);
-            root->edition = crate.edition;
+        for (Vendored crate : crates_of(sources)) {
+            if (options.panic_aborts && crate.name == unwinding)
+                crate = aborting;
+            Module *root = library_crate(unit, crate.edition);
             define_crate(unit, unit.library_externs, crate.name, root);
             if (!parse_file(unit, options, file_of(unit, sources, crate.path),
                             root, source))
                 return false;
         }
-    const std::string_view text = standard_source(sources.has_standard);
-    parse_crate(unit,
+    const StandardSource standard =
+        standard_source(sources.has_standard, sources.is_newer);
+    for (const std::string_view text : standard)
+        if (!text.empty())
+            parse_crate(
+                unit,
                 unit.add_source(file_of(unit, sources, "library/std/src/<std>"),
                                 text.data(), text.size()),
                 unit.standard);
     return true;
+}
+
+Module *crate_on_demand(Unit &unit, Name name)
+{
+    const Definitions *known = unit.definitions(unit.library_externs, name);
+    if (known)
+        return known->submodule;
+    bool is_listed = false;
+    for (const Vendored &crate : on_demand)
+        is_listed = is_listed || unit.is_named(name, crate.name);
+    if (!is_listed || !unit.library_directory)
+        return nullptr;
+    const Sources sources{.directory = unit.library_directory};
+    for (const Vendored &crate : on_demand) {
+        const Name own = unit.intern(crate.name);
+        if (!unit.definitions(unit.library_externs, own)) {
+            Module *root = library_crate(unit, crate.edition);
+            define_crate(unit, unit.library_externs, crate.name, root);
+            uint32_t source = 0;
+            if (!unit.load(file_of(unit, sources, crate.path), source))
+                return nullptr;
+            parse_crate(unit, source, root);
+        }
+        if (own == name)
+            break;
+    }
+    return unit.definitions(unit.library_externs, name)->submodule;
 }
 
 /* the words of one --cfg, read as Rust: an identifier, which = and a string may
@@ -201,7 +279,7 @@ struct External {
     Module *root = nullptr;
 };
 
-static bool is_crate_name(std::string_view text)
+bool is_crate_name(std::string_view text)
 {
     bool is_name = !text.empty() && (text[0] < '0' || text[0] > '9');
     for (const char c : text)
@@ -252,6 +330,8 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             known = &found[found.size() - 1];
             known->root->name = id;
             known->root->edition = options.edition;
+            /* (what cargo asks for in a crate that is not the user's) */
+            known->root->allows_overflow = true;
             break;
         case ExternalOption::Edition:
             if (!known)
@@ -307,15 +387,17 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (!read_conditions(unit, options.configuration) ||
         !find_externals(unit, options, externals))
         return false;
-    unit.core = library_crate(unit);
+    unit.nestings.push_back(0);
     unit.externs = unit.pool.make<Module>();
     unit.library_externs = unit.pool.make<Module>();
     const Sources sources = find_library(unit, options);
+    const uint32_t edition = edition_of(sources);
+    unit.core = library_crate(unit, edition);
     Module *standard = unit.core;
     const char *path = "<core>";
     if (sources.has_core) {
-        unit.alloc = library_crate(unit);
-        standard = unit.standard = library_crate(unit);
+        unit.alloc = library_crate(unit, edition);
+        standard = unit.standard = library_crate(unit, edition);
         define_crate(unit, unit.externs, "alloc", unit.alloc);
         define_crate(unit, unit.library_externs, "alloc", unit.alloc);
         define_crate(unit, unit.library_externs, "alloc_crate", unit.alloc);
@@ -325,7 +407,14 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "core", unit.core);
         define_crate(unit, among, "std", standard);
     }
-    const std::string_view text = prelude_source(sources.has_core);
+    unit.has_library = sources.has_core;
+    unit.has_newer_library = sources.is_newer;
+    unit.unwinds =
+        sources.is_newer && sources.has_standard && !options.panic_aborts;
+    if (unit.has_newer_library)
+        unit.library_directory = sources.directory;
+    const std::string_view text =
+        prelude_source(unit.pool, sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
                 unit.core);
     const std::string_view arch = arch_source(unit.architecture() == "aarch64");
@@ -361,7 +450,18 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     if (!read_externals(unit, options, externals))
         return false;
     uint32_t &source = unit.main_source;
-    if (options.text) {
+    bool is_there = true;
+    for (std::string_view left = options.attributes; !left.empty();) {
+        const size_t end = left.find('\0');
+        is_there =
+            parse_crate_attribute(unit, left.substr(0, end), unit.root) &&
+            is_there;
+        left.remove_prefix(end + 1);
+    }
+    if (!is_there) {
+        source = unit.add_source(options.path, "", 0);
+        parse_crate(unit, source, unit.root);
+    } else if (options.text) {
         source =
             unit.add_source(options.path, options.text, options.text_length);
         parse_crate(unit, source, unit.root);
@@ -370,8 +470,9 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     }
     if (unit.errors)
         return false;
-    collect_items(unit);
-    return !unit.errors;
+    const bool is_right = collect_items(unit);
+    check_ambiguous(unit);
+    return is_right;
 }
 
 int compile(const CompileOptions &options, pp::Context *p,
@@ -383,19 +484,26 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.is_msvc = options.is_msvc;
     unit.is_library = options.is_library;
     unit.is_test = options.is_test;
-    unit.has_debug_assertions = !code->opt;
+    unit.has_debug_assertions = options.has_debug_assertions;
+    unit.checks_overflow = options.checks_overflow;
+    unit.checks_contracts = options.checks_contracts;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
     /* (-MD: its modules' files; the root is the job's main file) */
     for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
         if (i != unit.main_source)
             pp::dependency_note(p, unit.sources[i].path, 0);
-    if (!is_read)
+    if (!is_read) {
+        unit.report_gates();
         return 1;
+    }
     Program program(unit);
     cc::Unit *c = cc::ast_builder_open(p, code);
     ObjectUnit object(*c);
     bool is_lowered = CrateLowering(program, object).run();
+    unit.report_gates();
+    unit.report_lints();
+    is_lowered = is_lowered && !unit.errors;
     int failed = 1;
     if (is_lowered) {
         failed = 0;

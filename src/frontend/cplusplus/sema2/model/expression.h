@@ -360,6 +360,8 @@ enum class DependentForm : uint8_t {
                            the last operand */
     GenericAssociation, /* operands[0] for the expression's type; `op` 1:
                            default's */
+    DeducedNew, /* [dcl.type.auto.deduct]: operands[0] the New of a type whose
+                   placeholder is deduced from a dependent initializer */
 };
 
 enum class CoroutineKeyword : uint8_t { Await, Yield, Return };
@@ -431,6 +433,10 @@ struct FoldOperator {
         return made;
     }
 };
+
+/* how the callee of a dependent call is written: [basic.lookup.argdep]/1
+   looks nothing up by the arguments of (f)(a), nor does its instantiation */
+enum class DependentCallee : uint8_t { Plain, ParenthesizedName };
 
 /* how a dependent T(operands...) is written, or that it initializes a base
    class subobject ([class.base.init]) */
@@ -716,6 +722,8 @@ class Expression : public Handle<ExpressionIndex>
     Type identified_type() const;
     Optional<Expression> identified_object() const;
     bool identifies_dynamic_type() const;
+    /* ... __uuidof of a dependent operand, not typeid */
+    bool identifies_guid() const;
     /* a node `new (context)` just made (context/expression-nodes.h),
        appended to the table */
     Expression(const ExpressionNode *made);
@@ -814,6 +822,7 @@ class Expression : public Handle<ExpressionIndex>
     /* [ext:gnu_offsetof]: the DeclaredValue an offsetof's designator
        starts from */
     Expression designated_object() const;
+    /* ... a MemberPointerAccess with ->* */
     bool through_arrow() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;

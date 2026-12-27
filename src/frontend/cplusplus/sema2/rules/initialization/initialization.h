@@ -304,7 +304,7 @@ class InitializationRules
     /* [expr.new]/22: the initializer of a new array of `element`, of `bound`
        elements when that is constant, from the clauses given: the elements
        they initialize, then the one after them */
-    Analysed<Expression> new_array_list(Type element, Optional<uint32_t> bound,
+    Analysed<Expression> new_array_list(Type element, Optional<uint64_t> bound,
                                         const ScratchFrame<Expression> &clauses,
                                         bool braced, Location at);
     /* [dcl.init]/16.1: an object initialized from a braced-init-list,

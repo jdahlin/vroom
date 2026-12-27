@@ -641,6 +641,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     }
     debug.define(f, body->where());
     body_block = *body;
+    checks_bounds =
+        back_end.checks_array_bounds() && !asked_of(f).unchecked_bounds;
     instrument(symbol, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
@@ -958,6 +960,17 @@ Optional<int64_t> Lowering::constant(Expression e)
     return modelled_value(e, folding.evaluate(e));
 }
 
+bool Lowering::designates_function(Expression e)
+{
+    if (!e.type().as_pointer())
+        return false;
+    /* (the fold of the code's values makes no addresses) */
+    EvaluationResult held = initialization.evaluate(e);
+    return held.status == EvaluationStatus::Value &&
+           ConstantAddress::from_value(held.value.low).base() ==
+               ConstantAddress::Base::Function;
+}
+
 void Lowering::statement(Statement s, FunctionBuilder &b)
 {
     /* (what follows a jump is not reached: not built, but for what a jump
@@ -1245,6 +1258,21 @@ void Lowering::run_cleanup(const LiveObject &entry, FunctionBuilder &b)
     b.unwind_to({});
 }
 
+/* where the object of a variable held in memory is: [class.copy.elision]/1.1
+   the function's result, or a slot of the frame */
+Value Lowering::variable_object(Variable v, FunctionBuilder &b)
+{
+    bool in_result = is_elided(v);
+    Value object;
+    if (in_result)
+        object = *result_object;
+    else
+        object = object_slot(v, b);
+    place_local(v, object);
+    debug.variable(v, object, in_result, b);
+    return object;
+}
+
 void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
 {
     /* [dcl.constexpr]/10: the value its constant evaluation found; a const
@@ -1267,14 +1295,7 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
                    "lowering a local of this type");
             return;
         }
-        bool in_result = is_elided(v);
-        Value object;
-        if (in_result)
-            object = *result_object;
-        else
-            object = object_slot(v, b);
-        place_local(v, object);
-        debug.variable(v, object, in_result, b);
+        Value object = variable_object(v, b);
         if (auto layout = context.layout(v.type());
             layout->size && zeroed_first(v))
             b.fill(object, layout->alignment, 0, layout->size);
@@ -1290,7 +1311,8 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
             default_initialize(v.type(), object, b);
         end_full_expression(mark, b);
         if (!trivially_destructible(v.type()))
-            live.append({.of = v.type(), .at = object, .is_result = in_result});
+            live.append(
+                {.of = v.type(), .at = object, .is_result = is_elided(v)});
         return;
     }
     Optional<Scalar> scalar = scalar_of(v.type());
@@ -1360,9 +1382,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     auto scalar = scalar_of(type);
     /* (one of two words is kept as an object, whatever holds it) */
     if (!scalar || has_two_words(type.atomic_value().representation())) {
-        Value object = object_slot(v, b);
-        place_local(v, object);
-        debug.variable(v, object, false, b);
+        Value object = variable_object(v, b);
         if (is_half(wide_kind(type))) {
             store_wide_constant(object, ConstantValue::of(v.constant_value()),
                                 type, b);
@@ -1377,7 +1397,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
         copy_constant(static_cast<uint32_t>(v.constant_value()), object,
                       v.where(), b, context.layout(type)->size);
         if (!trivially_destructible(type))
-            live.append({.of = type, .at = object});
+            live.append({.of = type, .at = object, .is_result = is_elided(v)});
         return;
     }
     Value slot = local_slot(v, *scalar, b);
@@ -1721,8 +1741,10 @@ Value Lowering::object_bytes(Location at, Type type, FunctionBuilder &b)
     ArrayType array = *type.as_array();
     Value element = object_bytes(at, array.element(), b);
     if (!array.is_variable())
-        return b.binary(Binary::Mul, element,
-                        b.integer(vir::Type::I64, array.bound()), false, false);
+        return b.binary(
+            Binary::Mul, element,
+            b.integer(vir::Type::I64, static_cast<int64_t>(array.bound())),
+            false, false);
     for (const VariableCount &held : variable_counts)
         if (held.bound == array.variable_bound())
             return b.binary(Binary::Mul, b.load(held.count), element, false,
@@ -1824,9 +1846,15 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         }
         discarded(e.operand(), b);
         return;
+    case ExpressionKind::Indirection:
+        /* (its index is checked all the same) */
+        if (checks_bounds && e.is_array_element())
+            (void)address(e, b);
+        else
+            discarded(e.operand(), b);
+        return;
     case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
     case ExpressionKind::BitCast:
@@ -2101,6 +2129,11 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             return *made;
         if (e.called().library_builtin() == BuiltinId::VaStart)
             return microsoft_list_start(e, b);
+        /* (an asm label, any declaration's, names a function of the
+           program's) */
+        if (e.called().library_builtin() == BuiltinId::Alloca &&
+            !e.called().symbol_attributes().asm_label)
+            return stack_space(e, expression(e.argument(0), b), b);
         if (!into)
             if (auto made = library_copy(e, b))
                 return *made;
@@ -2464,6 +2497,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         back_end.weak(made);
     if (asked.selectany && entity.is_defined())
         back_end.selectany(made);
+    if (context.is_imported(entity))
+        back_end.imported(made);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     back_end.requests(made, asked);
@@ -2587,9 +2622,10 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
     /* ([ext:gnu_attributes]: an always_inline one is made where it is used
        too, [temp.explicit]/12: an inline function's instantiation is not
        suppressed, and no unit need define it) */
-    emitted = !f || (f->body() && !inlined_alone(*f) &&
-                     (f->explicitly() != Explicitly::InstantiatedElsewhere ||
-                      asked_of(*f).always_inline));
+    emitted =
+        !f || (f->body() && !inlined_alone(*f) && !context.is_imported(*f) &&
+               (f->explicitly() != Explicitly::InstantiatedElsewhere ||
+                asked_of(*f).always_inline));
     if (!emitted)
         return back_end.declared_function(name.data(), name.size());
     bool instantiated = f && f->explicitly() == Explicitly::Instantiated;
@@ -2902,6 +2938,7 @@ Value Lowering::converted(Expression e, FunctionBuilder &b)
     /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
        "a pointer to the function": the glvalue's address */
     case ConversionKind::ArrayToPointer:
+        return array_address(e, b);
     case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
         return address(e.operand(), b);
@@ -3061,7 +3098,7 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
         for (const LateConstant &late : late_constants)
             if (glvalue.named() == Declaration(late.of))
                 return constant_value(scalar, late.value, b);
-    Value at = address(glvalue, b);
+    Value at = accessed_address(glvalue, b);
     Value read = b.load({.address = at,
                          .scalar = scalar,
                          .align = access_alignment(glvalue, scalar),
@@ -3386,6 +3423,8 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
         /* [expr.add]/5.1: both point into one array */
         return b.exact_quotient(bytes, scale);
     }
+    if (checks_bounds)
+        check_bounds(e, right, b);
     Value bytes = b.binary(Binary::Mul, right, scale, true, true);
     if (op == BinaryOperator::Subtract)
         bytes = b.negate(bytes);
@@ -3748,11 +3787,11 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         return b.symbol_address(string_symbol(e).reference());
     /* [expr.unary.op]/1: the object the pointer points to */
     case ExpressionKind::Indirection:
-        return expression(e.operand(), b);
+        return element_address(e, b);
     /* [expr.ref]/6.2: the member subobject, at its offset in the object
        ([abi:class-types]) */
     case ExpressionKind::Member: {
-        Value object = address(e.object(), b);
+        Value object = accessed_address(e.object(), b);
         uint64_t offset = e.accessed_member().offset();
         Value at = object;
         if (offset)
@@ -3923,7 +3962,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         /* (the analysis bound the parameter: the value is the glvalue,
            a materialized temporary of a prvalue among them) */
         Value right = address(e.assigned_value(), b);
-        Value left = address(object, b);
+        Value left = accessed_address(object, b);
         /* (it may be a base class subobject, whose tail padding may hold
            what comes after it, [abi:class-types]) */
         Class assigned = *object.type().as_class();
@@ -3971,7 +4010,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     if (points_to_member_function(object.type()) &&
         held_in_memory(object.type())) {
         Value right = expression(e.assigned_operand(), b);
-        Value left = address(object, b);
+        Value left = accessed_address(object, b);
         Restore<Optional<AssignmentState>> active(
             assignment,
             AssignmentState{.operand = e.assigned_operand(), .right = right});
@@ -4007,7 +4046,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
        the object, then of E1 op= E2 E1's value and the operation */
     Value right = expression(e.assigned_operand(), b);
     const codegen::gen::Place access = {
-        .address = address(object, b),
+        .address = accessed_address(object, b),
         .scalar = *scalar,
         .align = access_alignment(object, *scalar),
         .is_volatile = object.type().is_volatile()};

@@ -1,3 +1,4 @@
+/*% skip why=needs <sys/mman.h>, which the test runtime does not have */
 #include <stdio.h>
 
 struct big_struct { char a[262144]; };

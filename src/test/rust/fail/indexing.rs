@@ -35,4 +35,7 @@ fn main() {
     b[0] = 5;
     let c = Both(1);
     c["x"];
+    a[1u8];
+    a[&0usize];
+    a[..1u8];
 }

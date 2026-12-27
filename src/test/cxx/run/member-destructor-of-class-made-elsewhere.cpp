@@ -40,6 +40,19 @@ inline int through(Handle h)
     return two.handle.read();
 }
 
+/* (an aggregate that holds one, each member given: the default constructor is not used) */
+struct Data {
+    Handle handle;
+    bool flag;
+};
+inline bool given(Handle h)
+{
+    Data *made = new Data(Data{static_cast<Handle &&>(h), true});
+    Data local{Handle::make(), made->flag};
+    delete made;
+    return local.flag;
+}
+
 /* the defaulted default constructor destroys what it made when a later member throws */
 struct Loud { Loud() { throw 1; } };
 template <int N> struct Counted { Counted() {} ~Counted() { printf("~Counted %d\n", N); } };

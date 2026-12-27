@@ -55,7 +55,7 @@ applies to.  Each gate must have a script with a clear green/red result
 | G6 | Diagnostics | `vtest diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `src/scripts/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), cold in its own process. The numbers are in the README |
 | G8 | ~~vccd as default~~ | Dropped: there is no compile server (removed before 1.0). Was: TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest stress --vccd` run for hours; works in CI and containers |
-| G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`ppdata*.inc`, `src/third_party/clang-builtins/`), gcc c-torture and tcc tests2 |
+| G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`ppdata*.h`, `predef-data*.h`, `src/third_party/clang-builtins/`), gcc c-torture and tcc tests2 |
 
 ## Order
 

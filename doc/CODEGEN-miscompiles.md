@@ -65,6 +65,119 @@ Template:
 
 ## Entries
 
+### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
+- **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
+  more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-memcpy-vectors.cpp`; found by review of the copies through `void *`.
+- **Root cause**: `Evaluator::copied_bytes` copied everything but classes as a scalar, which holds two words, and the second one is
+  only read for the arithmetic types.
+- **Why nothing caught it**: the tests of memcpy had integers, classes and arrays of them.
+- **Fix and test**: vectors and complex values are copied as classes are, by their bytes (`Evaluator::copy`).  The test has six lane
+  types at 8 to 64 bytes, complex values, and scalars of two words.
+- **Class**: a value wider than what carries it, cut without a message.
+- **Structure**: only what fits a `ConstantValue` is loaded as one.
+
+### 2026-12-26 C++: a constant initializer with memcpy between pointers to void is run at start-up
+- **Symptom**: `int early = late; int late = f();`, where `f` copies through two `void *`, gave `early` 0; it is `late`'s value.  The
+  same cause refused `constexpr int v = f();`.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-memcpy-contexts.cpp`; found by review of the change that first evaluated such copies.
+- **Root cause**: before that change no copy with a pointer that was still `void *` was evaluated, so no such initializer was constant
+  ([basic.start.static]/3).  The change left two forms: a class whose trivial copyability nobody had asked for was taken for one that
+  is not, and the copied type was always the whole object's, never that of the member, row or base class pointed to.
+- **Why nothing caught it**: the first test copied whole objects, and its `static_assert` settled the class for the rest of the file.
+- **Fix and test**: the evaluator asks through `Context::is_trivially_copyable`, and `Evaluator::copied_types` looks among the objects
+  that begin at the address for those a converted pointer was to.  The test has a class for each context and a copy of each kind of part.
+- **Class**: "not known yet" read as "no".
+- **Structure**: the evaluator asks for an answer it lacks; its callers do not evaluate again.
+
+### 2026-12-26 x86-64 assembler: `{vex}` drops what only EVEX encodes
+- **Symptom**: `{vex} vpmadd52luq %xmm17,%xmm2,%xmm3` was assembled with `%xmm1`; `%xmm3{%k1}` lost its mask and
+  `(%rax){1to4}` its broadcast.  The same for the VNNI instructions once they had a VEX form.
+- **Reduced**: `vas-obj/x86-err-vex-operands.s`; found by review of the change that added the VNNI forms.
+- **Why nothing caught it**: the tests of `{vex}` had operands it takes.
+- **Fix and test**: under `{vex}` an operand or mnemonic that needs EVEX is an error, as clang's; the mnemonics whose VEX
+  form is had only by `{vex}` are a list of their own.
+- **Class**: input cut to what the encoding holds.
+- **Structure**: a prefix that picks the encoding asks the same question as the choice without it.
+
+### 2026-12-26 C++: a constexpr local returned by value leaves the result uninitialized
+- **Symptom**: `constexpr T made(...); return made;` gave the caller an object of whatever bytes were there.  All levels and targets.
+- **Reduced**: `cxx/run/constexpr-local-returned.cpp`; found by Chromium's `ImmutableStringTest.LargeStringAtCompileTimeCopy`.
+- **Root cause**: the variable was found to be the function's result object ([class.copy.elision]/1.1), so the `return` copied nothing, but
+  `Lowering::constant_local` wrote the value to a frame slot of its own; only `automatic_variable` knew of the elision.
+- **Why nothing caught it**: the elision tests had no constexpr locals.
+- **Fix and test**: `Lowering::variable_object` places the variable for both.  The program exits with 1 without it.
+- **Class**: one decision (where a variable lives) taken in one place and assumed in another.
+- **Structure**: one function answers where a variable's object is.
+
+### 2026-12-26 C++: `&object == __start_section` is folded to false
+- **Symptom**: a comparison with the address of an array of unknown bound was false at compile time, so a section's first object was not where
+  `__start_` said.  All levels and targets.
+- **Reduced**: `cxx/run/address-of-array-of-unknown-bound.cpp`; found while writing a test for another fix.
+- **Root cause**: two different objects were taken to have different addresses, except two arrays of unknown bound; one such array is enough, as is
+  an array of no elements.
+- **Why nothing caught it**: the only test compared `__start_` with `__stop_`.
+- **Fix and test**: `Evaluator::pointer_comparison`, clang's rule.  The program exits with 1 without it.
+- **Class**: a fold whose exception was written for the one case that had been seen.
+- **Structure**: none known.
+
+### 2026-12-26 C++: `(f<T>)(t)` in a template finds functions in t's namespace
+- **Symptom**: a dependent call whose callee is in parentheses called a better match from the argument's namespace.  All levels and targets.
+- **Reduced**: `cxx/run/parenthesized-callee-in-template.cpp` (`better_by_argument`); found by quiche's tests in Chromium, whose symbols were wrong too.
+- **Root cause**: [basic.lookup.argdep]/1 applies to an unqualified name only.  The parentheses were gone once the call was dependent, and
+  the instantiation searched as for `f<T>(t)`.
+- **Why nothing caught it**: outside templates the parentheses were seen; no test had them inside one.
+- **Fix and test**: `DependentCallee::ParenthesizedName` on the call, mangled `cp`.  `better_by_argument` gives 2 without it.
+- **Class**: what the source said is dropped before its last reader.
+- **Structure**: a dependent expression keeps all of its form that a rule of instantiation or mangling reads.
+
+### 2026-12-26 C++: the base's constructor template instead of the class's own
+- **Symptom**: with `using Base::Base` and a constructor template of the same form in both classes, `Derived d(x)` called the base's from the
+  second time on, or where the one argument is of class type.  All levels and targets.
+- **Reduced**: `cxx/run/inherited-constructor-or-own-template.cpp`; found by Chromium's `sequence_bound_unittest`.
+- **Root cause**: a shortcut skips the templates when a function that is no template matches exactly.  An inherited specialization of an earlier
+  pass counted as such a function.
+- **Why nothing caught it**: tests had constructors inherited or of their own, not both of one form.
+- **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
+- **Class**: a shortcut that decides by a list which holds more than its rule is about.
+- **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
+
+### 2026-12-26 C on arm64: `__builtin_ms_va_copy` copies the target's own va_list
+- **Symptom**: `char *to; __builtin_ms_va_copy(to, from);` for arm64 Linux copied 32 bytes, over the stack beside `to`; `__builtin_va_arg` of
+  such a list read a `struct __va_list`.
+- **Reduced**: `diag/c-ms-va-list-arm64.c`; found by review of the change that declared `__builtin_ms_va_list` there.
+- **Root cause**: `cc::valist_is_ms` is false for any target but x86-64, so the code generator took the size of the target's `va_list`.
+- **Why nothing caught it**: `vtest builtin-consistency` compiles the call for arm64 and does not run it; the assembly read by hand was of a
+  copy that the optimizer had removed.
+- **Fix and test**: the `__builtin_ms_va_*` builtins are an error for arm64 (`TODO.md`, T-cxx-ms-abi).  The test fails without it.
+- **Class**: a builtin accepted for a target whose code generation does not know its type.
+- **Structure**: none asked for.
+
+### 2026-12-26 An inherited constructor leaves a virtual base to its default constructor
+- **Symptom**: `struct B { using A::A; }; struct V : virtual B { using B::B; }; struct D : V { using V::V; };`: `D(3)` initialized `B` by
+  `B()`, not with 3; with no `B()` it was an error, and so was a constructor inherited through two classes with the same virtual base.
+- **Reduced**: `cxx/run/class.inhctor.init-through-virtual-base.cpp`; found through a row of the list of examples `vtest cxx-spec` gets wrong.
+- **Root cause**: `define_inherited` initialized the direct base class only; the constructor of a class between leaves its virtual base
+  class to the most derived object ([class.base.init]/13).
+- **Why nothing caught it**: the tests inherited from virtual bases directly.
+- **Fix and test**: `subobject_constructors`, every base class subobject that the constructor is inherited through.  The test fails without it.
+- **Class**: a rule for "each base class subobject" applied to the direct ones.
+- **Structure**: none asked for.
+
+### 2026-12-26 C: a long floating constant loses its last digits and its exponent
+- **Symptom**: `2.47...e-324` with 768 digits is `2.47`, at every level and target; no
+  diagnostic.  Found in GCC's `gcc.dg/float-exact-1.c`, which stood in a skip table as a
+  test that fails, without a reason.
+- **Reduced**: `double d = 1.` and 300 zeros and `e-300;` is `1.0`.
+- **Root cause**: the constant was copied into a buffer of 256 characters for `strtod`
+  and cut to fit, for the parsers of the wider types too, which need no copy.
+- **Why nothing caught it**: no other test has a constant that long.  The C++ front end
+  had a limit too (512), and said that it did not analyse a longer one.
+- **Fix and test**: no limit in either; `test/vcc/float-constant-long.c`,
+  `test/cxx/run/lex.fcon-long-literal.cpp` (exit status 1, and an error, without it).
+- **Class**: input cut to a fixed size.
+- **Structure**: a copy into a fixed buffer that does not fit is an error, never shorter.
+
 ### 2026-12-26 x86-64 assembler: Intel syntax's "size ptr" dropped; x87 pops and VEX operands
 - **Symptom**: `.intel_syntax`: `fld dword ptr [rax]` loaded 8 bytes and `fstp dword ptr [rax]` stored 8; `cvtsi2sd xmm0, qword ptr
   [rax]` read 4; `vcvtpd2ps xmm0, ymmword ptr [rax]` was the 128-bit form; `mov ecx, [rax][rbx*4]` read address 0; `fsub`/`fdiv`
@@ -452,6 +565,44 @@ Template:
   `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+### 2026-12-25 Rust: a `let`'s variable is not dropped if a temporary's destructor panics
+- **Symptom**: a destructor does not run, for a program that catches the panic; every level and target.
+- **Reduced**: `let (_x, _) = (Loud(1), Loud(2));` where dropping `Loud(2)` panics: `_x` leaked.
+- **Root cause**: the variables were given to the block after the statement's temporaries were dropped,
+  so the way out of a panic in between knew neither owner.
+- **Why nothing caught it**: the tests of unwinding panic in a call, not in the drop at a `let`'s end.
+  rustc's `drop/dynamic-drop.rs` does.
+- **Fix and test**: `FunctionLowering::lower_let`.  `rust/run/small-syntax.rs`, which fails without the fix.
+- **Class**: a new one: a value has no owner for a while.
+- **Structure**: a value's old owner gives it up in the call that names the new one.
+
+### 2026-12-25 Rust: `==` of two wide raw pointers calls itself
+- **Symptom**: the stack overflows.  Rust only, found by a program with regex and Rust 1.97's library; every
+  level and target.
+- **Reduced**: `p == q` or `p < q` of a `p: *const [u8]` or `*const dyn Display`, `ptr::eq` of two `Arc<[u8]>`.
+- **Root cause**: the operator was made a call of the pointer's `PartialEq`, which core writes with the
+  operator.  Only a pointer of one word was compared here.
+- **Why nothing caught it**: the suite compared thin pointers.
+- **Fix and test**: `FunctionLowering::compare_wide`.  `rust/run/wide-pointers.rs`, which fails without
+  the fix.
+- **Class**: a new one: an operator the language has is left to an impl that is written with it.
+- **Structure**: a call that lowering makes for an operator of a type that has it in the language is an
+  internal error.
+
+### 2026-12-25 Rust: `Deref::deref` of an unsized struct gets no length
+- **Symptom**: a wrong length, then a crash.  Rust only, found by the `Debug` of Rust 1.97's `CStr`; every
+  level and target, in programs without the library's files too.
+- **Reduced**: `struct B([u8]);` with a `Deref` to `[u8]`, and `b.len()` or `(**b).len()` of a `b: &B`.
+- **Root cause**: a place that is dereferenced by a function handed it its own address alone, as if what
+  has a `Deref` of its own had a size.  The function read the two words of a reference to it at the bytes
+  themselves.
+- **Why nothing caught it**: the suite's types with a `Deref` were all sized; where a reference is
+  coerced (`Adjustment::Dereference`), the whole reference was passed.
+- **Fix and test**: `FunctionLowering::reach_place` passes the length or table too.
+  `rust/run/dereferenced-unsized.rs`, which fails without the fix.
+- **Class**: a new one: an address stands for a wide reference.
+- **Structure**: a value that is a pair is a type of its own in the front end's lowering, so that an
+  address cannot be passed where one is wanted.
 
 ### 2026-12-25 Rust: a value in a packed type is dropped where it is not aligned
 - **Symptom**: a destructor runs with a `self` that is not aligned.  Rust only, found by a review; every
@@ -1996,3 +2147,93 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
+### 2026-12-25 `let (u, b);`, given values later, drops what was never there (Rust)
+- **Symptom**: a crash in the destructor of the old `u` at `u = make();`, at every level.
+- **Reduced**: `late` of `test/rust/run/late-and-unsized-patterns.rs`; found by rustc's own `tests/ui/issues/issue-27240.rs`.
+- **Root cause**: a `let` without a value made only a variable that is its whole pattern one that has no value yet
+  (`FunctionLowering::evaluate_block`).  One inside a tuple pattern was taken to have one.
+- **Why nothing caught it**: the tests declared one variable at a time.
+- **Fix and test**: `own_bindings` takes whether the variables have their values, and is asked for any pattern.  The test crashed without it.
+- **Class**: a case that only the simplest form of a pattern had.
+- **Structure**: one function schedules the variables of a pattern, whichever statement they come from.
+
+### 2026-12-25 A pattern on a struct whose last field has no size reads another address (Rust)
+- **Symptom**: `let &Foo { a: _, b: ref bar } = f;`, with `f: &Foo<dyn Bar>`, crashed: `bar` was the address of the reference.
+- **Reduced**: `main` of the same test; found by rustc's own `tests/ui/dst/dst-field-align.rs`.
+- **Root cause**: `match_pattern` added a field's offset to the address it was given, which for a type without a size is where a
+  reference to it is; the last field's offset depends on the alignment the table says besides.
+- **Fix and test**: the fields of such a type are found by `field_of`, as an expression's are.  The test crashed without it.
+- **Class**: an address of two meanings, of which a function knew one.
+- **Structure**: none asked for: `Reached` in place of the address would keep the two apart.
+
+### 2026-12-25 A temporary of which one field is read is never dropped (Rust)
+- **Symptom**: `match D(3).0 { n => .. }`, `if let 6 = make(6).0` and `let 7 = make(7).0 else ..` did not run the destructor of
+  the `D`, at every level.
+- **Reduced**: `test/rust/run/drop-read-field.rs`; found by rustc's own `tests/ui/let-else/let-else-temporary-lifetime.rs`.
+- **Root cause**: looking up what owns a place (`FunctionLowering::owned_place`) made the temporary's field a part of its own, as
+  if something could move out of it.  A value with parts is dropped part by part, and its own destructor was left out.
+- **Why nothing caught it**: the tests moved a part out of a temporary, which only a type without a destructor allows, or read it
+  as an operand.
+- **Fix and test**: a type with a destructor has no parts when it is looked up.  The test failed without it.
+- **Class**: a question that changes what it asks about.
+- **Structure**: parts are made where a move is planned, and only looked for elsewhere.
+
+### 2026-12-25 Of three impls the most general one's function is called (Rust)
+- **Symptom**: `a.iter().zip(b).zip(c)` panicked with 1.97's library: "Always specialized".
+- **Reduced**: `test/rust/run/iterator-zip-nested.rs`; found by rustc's own `tests/ui/let-else/let-else-drop-order.rs`.
+- **Root cause**: a matched impl had room for one more general impl, and the last that fitted was kept.  `Zip` has three in a row,
+  and the function is in the middle one.
+- **Why nothing caught it**: no test zipped twice; 1.49's library has two.
+- **Fix and test**: all of them are kept, from the most special to the most general.  The test failed without it.
+- **Class**: a list kept as one element.
+- **Structure**: none asked for.
+
+### 2026-12-25 A panic among operands drops them after the temporaries (Rust)
+- **Symptom**: `(D(4), &D(5), D(6), &D(7), panic!())` dropped 7, 6, 5, 4; rustc 6, 4, 7, 5.
+- **Reduced**: `test/rust/run/drop-order-chains.rs`; found by rustc's own `tests/ui/mir/mir_drop_order.rs`.
+- **Root cause**: the landing pads (`FunctionLowering::unwinds_to`) followed the order in which values were made, where
+  `drop_scheduled` follows their scopes.
+- **Why nothing caught it**: the tests of unwinding had operands or temporaries, not both.
+- **Fix and test**: the pads are in the order of the scopes.  The test failed without it.
+- **Class**: one order decided in two places.
+- **Structure**: one function gives the order, for both.
+
+### 2026-12-25 A call through an object of a supertrait it has twice calls the first one's function (Rust)
+- **Symptom**: with `trait Both: Gives<u8> + Gives<u16>`, `let x: u16 = both.give();` called `Gives<u8>`'s function.
+- **Reduced**: `test/rust/run/upcast-again.rs`, `large` left out; found by writing that test.
+- **Root cause**: `FunctionLowering::call_dispatched` found the table's slot by the trait's function alone, though the table has
+  one for each instance of the trait.
+- **Why nothing caught it**: rustc's tests with a supertrait twice convert the object first, which was refused.
+- **Fix and test**: the slot is that of the same arguments; several that fit and none that is the same is an error.  The test
+  failed without it.
+- **Class**: a key that leaves out the arguments.
+- **Structure**: tables are looked up by definition, never by `Function`.
+
+### 2026-12-26 A constant behind a reference is gone when the function returns (Rust)
+- **Symptom**: a function returned a pointer to its dead frame, silently, for `&((None::<D>, 4).0, 7)` and
+  `&{ K }`, where `D` has a destructor.
+- **Reduced**: `test/rust/run/promoted-parts.rs`; found by a review of the front end's first version.
+- **Root cause**: `CrateLowering::is_promotable` asked whether the type may have a destructor, where Rust asks whether the value has
+  one; what it did not promote became a temporary, and nothing said that a reference to it was returned.
+- **Why nothing caught it**: references to temporaries were not checked at all, so a wrong answer looked like any other temporary.
+- **Fix and test**: a part and a block's value are promoted as the value they are, and the borrow checker (`loans.cpp`) refuses a
+  returned reference to a temporary (E0515), promoted or not.  The test failed without it.
+- **Class**: a check left out where the code relies on it.
+- **Structure**: what the lowering promotes is what the borrow checker takes as static: both ask one function.
+
+### 2026-12-26 A library keeps calling its own version of a function the program replaces (vlink)
+- **Symptom**: `vlink`, dynamic executables on x86-64 and arm64: a program's `operator delete(void *)` is not
+  called by libstdc++'s sized form, so memory from the program's allocator reaches the library's `free`.  The
+  same for any function or object that the program and a shared library both define.
+- **Reduced**: `test/vlink-dyn/interposed_operator_delete.cpp`; found by the review of #1724.
+- **Root cause**: an executable's `.dynsym` had the definitions that a shared object leaves undefined, not those
+  it defines too, which its own calls reach through its PLT.  lld exports both.  The archive rules had the same
+  view: a library's reference extracted no member, and its definition did not take an archive's place.  And a hidden
+  reference, which only this link may satisfy, was bound to a library's definition.
+- **Why nothing caught it**: `malloc` was exported, since libgcc_s leaves it undefined.  `vlink-dyn` had
+  programs that use a library's symbols, none that replaces one, and nothing compared `.dynsym` with lld's.
+- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.x86_64.c`, the `dyn-export-*` cases of
+  `vtest vlink-opts` (lld's `.dynsym`) and the reduced program fail without the fix.  `vlink-dyn/interposed_malloc.c`
+  passed before it.
+- **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
+- **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.

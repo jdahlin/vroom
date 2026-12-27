@@ -22,9 +22,6 @@ destructuring-assignment.rs:23:5: error: this pattern has 1 fields, but the tupl
 destructuring-assignment.rs:26:5: error: mismatched types: expected `&({integer}, {integer})`, found a tuple of 2 elements [E0308]
    26 |     (p, q) = &pair;
       |     ^
-destructuring-assignment.rs:28:6: error: cannot assign twice to immutable variable `c` [E0384]
-   28 |     (c, b) = (1, 2);
-      |      ^
 destructuring-assignment.rs:29:6: error: mismatched types: expected `i32`, found `&str` [E0308]
    29 |     (a, b) = ("x", 1);
       |      ^

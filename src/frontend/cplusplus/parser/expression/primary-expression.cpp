@@ -104,6 +104,8 @@ NodeIndex Parser::primary_expression()
     if (at(ExtensionKeyword::SourceLocation) || /* [ext.clang] */
         at(ExtensionKeyword::SourceLocationValue))
         return clang_source_location_expression();
+    if (at(ExtensionKeyword::Uuidof)) /* [ext.microsoft] */
+        return microsoft_uuidof_expression();
     switch (keyword_of(peek())) {
     /* an extension's keyword (__builtin_va_arg, __is_same, ...): P9 */
     case StandardKeyword::Template:

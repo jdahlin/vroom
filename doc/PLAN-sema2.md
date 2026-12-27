@@ -10,7 +10,7 @@ It was written from nothing, one rule at a time, because the first analysis
 had one class that owned practically everything (145k lines).  What sema2
 shares with the rest of the front end is what comes before analysis: the
 parser's syntax tree read through the grammar views (`syntax.h`,
-`syntax-views.inc`) and the token stream.  Output parameters, sentinel
+`syntax-views.h`) and the token stream.  Output parameters, sentinel
 indexes, positional child access, manual state restoration and raw table
 indexing stay out.
 
@@ -20,9 +20,9 @@ not analyse X yet [label]").
 ## Scope: C++20, measured on clang's tests
 
 sema2 follows C++20 (n4861).  An older `-std=` is analysed by the same rules,
-except where `language-features.inc` says that an edition lacks or still
+except where `language-features.h` says that an edition lacks or still
 has a feature.  What a later edition adds is a rule asked for by
-its row of `language-features.inc` (`context.has(LanguageFeature::X)`),
+its row of `language-features.h` (`context.has(LanguageFeature::X)`),
 so C++20 refuses it as clang does; today: `auto(x)`, explicit object
 parameters and `operator[]` of any number of arguments (C++23), what libc++
 and libc++abi need in V8's C++26 build.  Not yet: an explicit object
@@ -34,16 +34,17 @@ sema2's measure is `vtest sema2`: the C++20 runs (1,017 on 2026-12-24) (last `-s
 clang's tests and ours (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
 against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
 no clang runs): agree, not yet (a refusal), not parsed (the parser's or
-preprocessor's errors stop sema2), wrong and crash (always failures).
-`src/test/cxx/sema2/clang-cxx20.tsv` is the ratchet: an agreeing run must go
-on agreeing, a new one is blessed in the commit that made it.  The summary
+preprocessor's errors stop sema2), wrong and crash; all but the first are failures.
+Where sema2 differs from clang 23 and the test's own `-verify` directives agree with
+sema2, the run agrees; where both are wrong, a copy of the test in
+`src/test/cxx/sema2/clang` has the reason on the line (`/*% differs why=... */`).  The summary
 tallies refusals by subclause in the tests' own files: what to write next.
 
 ## Layers
 
 | Layer | Responsibility | Where |
 |---|---|---|
-| Syntax | typed grammar productions | `syntax-views.inc` (exists) |
+| Syntax | typed grammar productions | `syntax-views.h` (exists) |
 | Rules | the standard as executable pseudocode | `sema2/rules/CLAUSE/` |
 | Model | types, declarations, scopes, expressions, statements | `sema2/model/` |
 | Context | what a rule may ask: diagnostics, scopes, instantiation, evaluation | `sema2/context/` |

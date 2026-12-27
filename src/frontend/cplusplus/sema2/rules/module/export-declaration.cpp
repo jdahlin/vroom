@@ -212,12 +212,17 @@ Checked redeclared_in_module(Context &context, SyntaxElement id,
     /* [module.interface]/6: "A redeclaration of an exported declaration of
        an entity is implicitly exported.  An exported redeclaration of a
        non-exported declaration of an entity is ill-formed" */
-    if (!context.exports() || !earlier.has_module_linkage())
+    const char *linkage = "";
+    if (earlier.has_internal_linkage())
+        linkage = "internal";
+    else if (earlier.has_module_linkage())
+        linkage = "module";
+    if (!context.exports() || !*linkage)
         return done;
     context.ill_formed(id, "module.interface",
                        "cannot export redeclaration '{}' here since the "
-                       "previous declaration has module linkage",
-                       earlier.name());
+                       "previous declaration has {} linkage",
+                       earlier.name(), linkage);
     context.note(earlier.where(), "previous declaration is here");
     return done;
 }

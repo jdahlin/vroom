@@ -1,3 +1,4 @@
+/*% xfail stage=signal why=the scalar_storage_order attribute, which clang does not have either */
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 #define REVERSE_SSO __attribute__((scalar_storage_order("big-endian")));
 #else

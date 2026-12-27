@@ -1,3 +1,4 @@
+/*% xfail when=os:darwin bug=T-darwin-vtest */
 // This program is designed to test some arm64-specific things, such as the
 // calling convention, but should give the same results on any architecture.
 

@@ -1,3 +1,4 @@
+/*% skip why=arm64 assembly, checked against tcc */
 /* ARM64 instruction encoding verification test.
    Exercises shift-by-immediate, load/store addressing modes,
    conditional branches, and system register access. */

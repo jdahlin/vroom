@@ -40,6 +40,8 @@ class FunctionDefinitionRules
     /* [dcl.fct.def.general]/1: function-body */
     /* (defined: the function the body defines; none for a template's) */
     /* (`at`: where it is defined, when not where it is declared) */
+    /* whether the body `written` of `defined` is analysed later */
+    bool waits(syntax::FunctionBody written, Function defined) const;
     Analysed<Statement> function_body(syntax::FunctionBody written,
                                       Type return_type,
                                       FunctionParameters parameters,

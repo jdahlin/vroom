@@ -31,12 +31,7 @@ ImplementationDefinedBehavior::for_edition(StandardEdition edition,
 
 const char *fundamental_type_name(FundamentalType type)
 {
-    static constexpr auto names = enum_table<FundamentalType, const char *>({
-#define FUNDAMENTAL_TYPE(name, spelling) spelling,
-#include "frontend/cplusplus/fundamental-types.inc"
-#undef FUNDAMENTAL_TYPE
-    });
-    return names[type];
+    return fundamental_types[std::to_underlying(type)].spelling;
 }
 
 /* [basic.fundamental]/4: the width is the number of value bits plus the sign

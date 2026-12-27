@@ -1,0 +1,15 @@
+ambiguous-macros.rs:17:9: error: `line` is ambiguous [E0659]
+   17 |         line!() + own!()
+      |         ^
+ambiguous-macros.rs:34:9: error: `made` is ambiguous [E0659]
+   34 |         made!()
+      |         ^
+ambiguous-macros.rs:51:13: error: `own` is ambiguous [E0659]
+   51 |             own!()
+      |             ^
+ambiguous-macros.rs:15:9: error: `core` is ambiguous [E0659]
+   15 |     use core::mem;
+      |         ^
+ambiguous-macros.rs:57:5: error: `std` is ambiguous [E0659]
+   57 | use std::mem as other;
+      |     ^

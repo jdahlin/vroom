@@ -27,6 +27,11 @@
 
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/enum-array.h"
+#include "frontend/cplusplus/diagnostic-messages.h"
+#include "frontend/cplusplus/extensions.h"
+#include "frontend/cplusplus/fundamental-types.h"
+#include "frontend/cplusplus/language-features.h"
+#include "frontend/cplusplus/operator-or-punctuator.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/identifier-table.h"
@@ -72,38 +77,12 @@ template <class T> inline const char *object_bytes(const T *p)
 
 /* ---- [intro.scope], [intro.defs], [intro.compliance] ------------------- */
 
-/* [intro.scope]/1: "This document specifies requirements for implementations
-   of the C++ programming language."  The editions, by year of publication. */
-enum class StandardEdition : uint16_t {
-    Cplusplus98 = 1998,
-    Cplusplus11 = 2011,
-    Cplusplus14 = 2014,
-    Cplusplus17 = 2017,
-    Cplusplus20 = 2020,
-    Cplusplus23 = 2023,
-    Cplusplus26 = 2026,
-    Never = 0xFFFF,
-};
+/* [intro.scope]/1: the editions, StandardEdition, and [diff]: the changes
+   between editions the front end asks about, LanguageFeature, each with its
+   editions and where the standard records it: language-features.h */
 
-/* [diff]: the changes between editions the front end asks about, named
-   (include/frontend/cplusplus/language-features.inc has each one's edition and
-   where the standard records it) */
-enum class LanguageFeature : uint8_t {
-#define LANGUAGE_FEATURE(name, text, since, until, reference) name,
-#include "frontend/cplusplus/language-features.inc"
-#undef LANGUAGE_FEATURE
-    Count
-};
-
-/* [intro.compliance]/8: the extensions, by the implementation they come
-   from (include/frontend/cplusplus/extensions.inc) */
-enum class ExtensionVendor : uint8_t { Gnu, Clang, Microsoft, Vcc };
-enum class Extension : uint8_t {
-#define EXTENSION(name, text, vendor, reference) name,
-#include "frontend/cplusplus/extensions.inc"
-#undef EXTENSION
-    Count
-};
+/* [intro.compliance]/8: the extensions, Extension, by the implementation
+   they come from, ExtensionVendor: extensions.h */
 
 /*
  * [intro.defs] "implementation-defined behavior: behavior, for a well-formed
@@ -119,12 +98,18 @@ struct ImplementationDefinedBehavior {
     /* -fcxx-analysis-statistics: the analysis's sizes and records made, to
        stderr */
     bool analysis_statistics = false;
+    /* -fcheck-uninstantiated-templates: a function template's body is
+       analysed where it is defined.  Off: on its first instantiation, and
+       never without one ([temp.res]/8: "no diagnostic required") */
+    bool check_uninstantiated_templates = false;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin
        (no -fno-builtin or -fno-builtin-memcpy) */
     bool builtin_memcpy = true;
+    /* ... and alloca, in a GNU mode alone */
+    bool builtin_alloca = true;
     StandardEdition edition = StandardEdition::Cplusplus17;
     /* [intro.compliance]/8 extensions: GNU (-std=gnu++NN), Microsoft */
     bool gnu_extensions = true;
@@ -318,14 +303,8 @@ class SourceFile
 
 /* ---- diagnostics: [intro.compliance] ---------------------------------- */
 
-enum class DiagnosticId : uint16_t {
-#define DIAGNOSTIC(name, text, class, mapping, group, format) name,
-#include "frontend/cplusplus/diagnostic-messages.inc"
-#include "frontend/cplusplus/parser-messages.inc"
-#include "frontend/cplusplus/analysis-messages.inc"
-#undef DIAGNOSTIC
-    Count
-};
+/* DiagnosticId, and what each diagnostic is before the options and pragmas
+   (DiagnosticNature): diagnostic-messages.h */
 
 enum class DiagnosticSeverity : uint8_t {
     Ignored,
@@ -364,23 +343,6 @@ struct DiagnosticMessage {
     }
     DiagnosticMessage &text(const char *text, size_t length);
     DiagnosticMessage &operator<<(const char *text);
-};
-
-enum class DiagnosticClass : uint8_t {
-    Error,
-    Warning,
-    Extension,
-    ExtensionWarning,
-    Note,
-    Remark
-};
-enum class DefaultMapping : uint8_t { Ignore, Warning, Error, Fatal, None };
-
-/* what a diagnostic is before the options and pragmas: all they go by */
-struct DiagnosticNature {
-    DiagnosticClass kind;
-    DefaultMapping mapping;
-    const char *group; /* its -W group; "": none */
 };
 
 /* how the command line maps diagnostics to severities (clang's -W, -pedantic) */
@@ -550,15 +512,8 @@ template <>
 inline constexpr size_t enum_count<EncodingPrefix> =
     std::to_underlying(EncodingPrefix::L) + 1;
 
-/* [lex.operators]: preprocessing-op-or-punc, in the order of the grammar; a
-   digraph of [lex.digraph] Table 1 is an entry of its own whose primary token
-   the table records */
-enum class PreprocessingOpOrPunc : uint8_t {
-#define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name) name,
-#include "frontend/cplusplus/operator-or-punctuator.inc"
-#undef PREPROCESSING_OP_OR_PUNC
-    Count
-};
+/* [lex.operators]: preprocessing-op-or-punc, PreprocessingOpOrPunc, in the
+   order of the grammar: operator-or-punctuator.h */
 
 struct PreprocessingToken {
     PreprocessingTokenKind kind = PreprocessingTokenKind::EndOfFile;
@@ -605,14 +560,8 @@ struct LexerOptions {
 
 /* ---- [lex.token], phase 7 --------------------------------------------- */
 
-/* [basic.fundamental]: the fundamental types, the ones a literal can have
-   first */
-enum class FundamentalType : uint16_t {
-#define FUNDAMENTAL_TYPE(name, spelling) name,
-#include "frontend/cplusplus/fundamental-types.inc"
-#undef FUNDAMENTAL_TYPE
-    Count
-};
+/* [basic.fundamental]: the fundamental types, FundamentalType:
+   fundamental-types.h */
 
 /* [ext:clang_bit_int]: a _BitInt(N) of sema2's is a value past Count that
    holds its width and signedness, so that what asks a type's width is

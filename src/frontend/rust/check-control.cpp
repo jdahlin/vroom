@@ -13,7 +13,7 @@ namespace rust
 Type *Checker::pointer_to(Type *callable)
 {
     callable = TypeTable::known(callable);
-    if (callable->is(Type::Kind::Closure))
+    if (callable->is(Type::Kind::Closure) && !callable->is_coroutine())
         return types.function(callable->closure->parameters,
                               callable->closure->result, {});
     if (!callable->is(Type::Kind::Definition))
@@ -23,6 +23,19 @@ Type *Checker::pointer_to(Type *callable)
     if (callable->function->features & ~features)
         convention.is_unsafe = true;
     return types.function(signature.parameters, signature.result, convention);
+}
+
+/* `&&str`, then `&str`: the earlier ones become what e, the later, is */
+bool Checker::join_references(Join &j, Expression *e)
+{
+    Type *later = TypeTable::known(e->type);
+    if (j.references.empty() || !later->is(Type::Kind::Reference))
+        return false;
+    for (Expression *earlier : j.references)
+        if (!coerce(earlier, later))
+            return false;
+    j.type = later;
+    return true;
 }
 
 /* e is one of j's: a value of j's type, or it does not end */
@@ -53,12 +66,28 @@ void Checker::join(Join &j, Expression *e, Type *expected)
         j.type = pointer;
         j.callables.clear();
     }
+    /* (a function's name, then a pointer to one) */
+    if (!j.callables.empty() &&
+        TypeTable::known(e->type)->is(Type::Kind::Function)) {
+        for (Expression *callable : j.callables)
+            if (!coerce(callable, e->type))
+                mismatch(callable->at, e->type, callable->type);
+        j.type = TypeTable::known(e->type);
+        j.callables.clear();
+    }
+    /* (a *mut T, then a *const T: both are a *const T) */
+    const Type *later = TypeTable::known(e->type);
+    if (j.type && j.type->is(Type::Kind::Pointer) && j.type->is_mutable &&
+        later->is(Type::Kind::Pointer) && !later->is_mutable)
+        j.type = types.pointer(j.type->element, false);
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
         j.endless.push_back(e);
     else if (!j.type)
         j.type = TypeTable::known(e->type);
-    else if (!coerce(e, j.type))
+    else if (!coerce(e, j.type) && !join_references(j, e))
         mismatch(e->at, j.type, e->type);
+    if (later->is(Type::Kind::Reference))
+        j.references.push_back(e);
     if (pointer && j.type == TypeTable::known(e->type))
         j.callables.push_back(e);
 }
@@ -77,6 +106,8 @@ Type *Checker::joined(Join &j)
 /* demanded: the value is coerced to expected, where it is made */
 Type *Checker::check_block(Block *b, Type *expected, bool demanded)
 {
+    if (b->refused)
+        unit.unsupported(b->at, b->refused);
     size_t outer = scope.size();
     Module *around = environment.block;
     environment.block = b->scope;
@@ -128,19 +159,20 @@ void Checker::check_statement(Statement &s)
         return;
     }
     Type *t = nullptr;
+    const uint32_t failures = unit.failures();
     if (!s.value) {
         t = types.unknown();
         if (s.annotation)
-            t = program.convert(*s.annotation, environment);
-        irrefutable.push_back(s.pattern);
+            t = written_type(*s.annotation);
+        destructured.push_back({.pattern = s.pattern});
         pattern_scope = scope.size();
-        check_pattern(s.pattern, t, Binding::Value);
+        check_whole_pattern(s.pattern, t);
         for (size_t i = pattern_scope; i < scope.size(); i++)
             scope[i]->is_late = true;
         return;
     }
     if (s.annotation) {
-        t = program.convert(*s.annotation, environment);
+        t = written_type(*s.annotation);
         demand(s.value, t);
     } else {
         t = check(s.value, nullptr);
@@ -163,11 +195,14 @@ void Checker::check_statement(Statement &s)
             unit.error(s.otherwise->at, "E0308",
                        "`else` clause of `let...else` does not diverge");
         ended = before;
-    } else {
-        irrefutable.push_back(s.pattern);
     }
+    destructured.push_back({.pattern = s.pattern,
+                            .value = s.value,
+                            .may_fail = s.otherwise != nullptr});
     pattern_scope = scope.size();
     check_matched(s.value, s.pattern, t);
+    for (size_t i = pattern_scope; i < scope.size(); i++)
+        scope[i]->is_doubtful = unit.failures() != failures;
 }
 
 /* ---- if, match ---- */
@@ -233,6 +268,13 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
 Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
 {
     Type *matched = check(e->left, nullptr);
+    /* (`match return { 1 => a }`: a value of any type) */
+    if (!e->arms.empty() &&
+        TypeTable::known(e->left->type)->is(Type::Kind::Never) &&
+        e->left->adjustment == Adjustment::None && !is_place(e->left)) {
+        matched = types.unknown();
+        adjust(e->left, Adjustment::Diverges, matched);
+    }
     bool before = ended, ends = true;
     Join j;
     j.is_demanded = demanded;
@@ -273,8 +315,12 @@ Type *Checker::check_loop(Expression *e, Type *expected, bool demanded)
         open.is_in_condition = false;
     } else {
         j.is_demanded = demanded;
-        if (demanded)
+        if (e->takes_returns)
+            j.type = result;
+        else if (demanded)
             j.type = expected;
+        else if (e->is_try_block)
+            j.type = types.unknown(); /* (a `?` in it may say it) */
         open.join = &j;
     }
     bool before = ended;
@@ -354,8 +400,8 @@ Type *Checker::check_for(Expression *e)
     size_t outer = scope.size();
     Type *element = for_element(e);
     pattern_scope = outer;
-    check_pattern(e->pattern, element, Binding::Value);
-    irrefutable.push_back(e->pattern);
+    check_whole_pattern(e->pattern, element);
+    destructured.push_back({.pattern = e->pattern});
     OpenLoop open{.loop = e, .outer = loops};
     e->broken = false;
     loops = &open;
@@ -392,6 +438,14 @@ bool Checker::is_label(const Expression &jump, const Expression &loop) const
 Type *Checker::check_jump(Expression *e)
 {
     if (e->kind == Expression::Kind::Return) {
+        const OpenLoop *body = loops;
+        while (body && !body->loop->takes_returns)
+            body = body->outer;
+        e->loop = nullptr;
+        if (body) {
+            e->loop = body->loop;
+            body->loop->broken = true;
+        }
         if (!result)
             unit.error(e->at, "E0572",
                        "return statement outside of a function");
@@ -405,6 +459,10 @@ Type *Checker::check_jump(Expression *e)
     OpenLoop *target = loops;
     while (e->name && target && !is_label(*e, *target->loop))
         target = target->outer;
+    while (!e->name && target &&
+           (target->loop->is_try_block != e->is_try_block ||
+            (target->loop->takes_returns && !e->is_try_block)))
+        target = target->outer;
     if (!e->name && target && target->is_in_condition) {
         unit.error(e->at, "E0590",
                    "`break` or `continue` with no label in the condition of a "
@@ -417,7 +475,13 @@ Type *Checker::check_jump(Expression *e)
         const char *code = "E0268";
         if (closure)
             code = "E0267";
-        if (e->name)
+        const OpenLoop *around = loops_around;
+        while (e->name && around && !is_label(*e, *around->loop))
+            around = around->outer;
+        if (e->name && around)
+            unit.error(e->at, "E0767", "use of unreachable label `%.*s`",
+                       unit.length_of(e->name), unit.text_of(e->name));
+        if (e->name && !around)
             unit.error(e->at, "E0426", "use of undeclared label `%.*s`",
                        unit.length_of(e->name), unit.text_of(e->name));
         else
@@ -427,7 +491,7 @@ Type *Checker::check_jump(Expression *e)
         return types.never;
     }
     e->loop = target->loop;
-    if (!e->name && e->loop->is_labeled_block)
+    if (!e->name && e->loop->is_labeled_block && !e->is_try_block)
         unit.error(e->at, "E0695",
                    "unlabeled `break` or `continue` inside of a labeled block");
     else if (e->kind == Expression::Kind::Continue && e->loop->is_labeled_block)

@@ -1,0 +1,18 @@
+union-moves.rs:16:9: error: use of moved value: `u` [E0382]
+   16 |     let b = u.one;
+      |         ^
+union-moves.rs:20:9: error: use of moved value: `u` [E0382]
+   20 |     let b = u.two;
+      |         ^
+union-moves.rs:30:13: error: cannot borrow `u.two` as mutable more than once at a time [E0499]
+   30 |     let b = &mut u.two;
+      |             ^
+union-moves.rs:39:7: error: cannot assign to `u.one` because it is borrowed [E0506]
+   39 |     u.one = 1;
+      |       ^
+union-moves.rs:44:7: error: partially assigned binding `u` isn't fully initialized [E0381]
+   44 |     u.one = 1;
+      |       ^
+union-moves.rs:48:11: error: partially assigned binding `u` isn't fully initialized [E0381]
+   48 |     u.two.0 = 1;
+      |           ^

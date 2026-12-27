@@ -180,6 +180,7 @@ enum class SymbolRequest : uint16_t {
 /* those only a function takes */
 inline constexpr uint16_t function_requests = static_cast<uint16_t>(
     ~(static_cast<unsigned>(SymbolRequest::Retain) |
+      static_cast<unsigned>(SymbolRequest::Imported) |
       static_cast<unsigned>(SymbolRequest::Excluded) |
       static_cast<unsigned>(SymbolRequest::Unavailable) |
       static_cast<unsigned>(SymbolRequest::Uninitialized) |
@@ -243,6 +244,8 @@ struct SymbolAttributes {
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
+    /* no_sanitize("array-bounds") */
+    bool unchecked_bounds = false;
     uint16_t requests = 0;
     NoDebug no_debug;
     /* tls_model("NAME"): of a thread_local variable */
@@ -286,6 +289,9 @@ struct SymbolAttributes {
     /* [ext:microsoft_declspec] empty_bases: a class's bases of no bytes lie at
        its start */
     bool empty_bases = false;
+    /* [ext:microsoft_declspec] uuid("..."): a class's or enumeration's; and
+       of the object __uuidof names: the symbol of the GUID's object */
+    Optional<Name> guid;
     /* [dcl.attr.nouniqueaddr]: a non-static data member's */
     bool no_unique_address = false;
     /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
@@ -373,6 +379,7 @@ struct SymbolAttributes {
         always_inline = always_inline || other.always_inline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)
@@ -404,6 +411,8 @@ struct SymbolAttributes {
         if (other.displacement != ConstructionDisplacement::Unsaid)
             displacement = other.displacement;
         empty_bases = empty_bases || other.empty_bases;
+        if (other.guid)
+            guid = other.guid;
         no_unique_address = no_unique_address || other.no_unique_address;
         trivial_abi = trivial_abi || other.trivial_abi;
         if (other.signs_vtable)
@@ -505,6 +514,9 @@ class Declaration : public Handle<DeclarationIndex>
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;
+    /* ... whose symbol is its name ([impl.clang]: an operator function's is
+       mangled all the same) */
+    bool has_c_symbol() const;
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol */
     SymbolAttributes symbol_attributes() const;

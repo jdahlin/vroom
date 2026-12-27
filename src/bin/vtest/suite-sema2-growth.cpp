@@ -441,27 +441,39 @@ constexpr std::array<Shape, 26> shapes = {{
     {.name = "parameters", .size = 8000, .most = 8, .write = parameters},
 }};
 
-/* what this thread has spent, in the counter's own unit */
-uint64_t spent()
+/* what this thread has spent: its counters, and its processor time in
+   nanoseconds (0 where the host has no such clock) */
+struct Spent {
+    port::Perf counters{};
+    uint64_t time = 0;
+};
+
+Spent spent()
 {
-    port::Perf now = port::performance_now();
-    if (now.ins)
-        return now.ins;
-    if (now.cyc)
-        return now.cyc;
-#ifdef _WIN32
-    return 0;
-#else
+    Spent now{.counters = port::performance_now()};
+#ifndef _WIN32
     timespec t{};
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
-    return static_cast<uint64_t>(t.tv_sec) * 1000000000u +
-           static_cast<uint64_t>(t.tv_nsec);
+    now.time = static_cast<uint64_t>(t.tv_sec) * 1000000000u +
+               static_cast<uint64_t>(t.tv_nsec);
 #endif
+    return now;
+}
+
+/* the count a cost is read from: instructions, else cycles (0: neither) */
+uint64_t count_of(const port::Perf &counters)
+{
+    if (counters.ins)
+        return counters.ins;
+    return counters.cyc;
 }
 
 struct Cost {
     char *why = nullptr;
-    uint64_t least = UINT64_MAX;
+    /* the least count of the compiles the counters counted all of
+       (UINT64_MAX: of none), and the least processor time of all */
+    uint64_t count = UINT64_MAX;
+    uint64_t time = UINT64_MAX;
 };
 
 /* the least of three compiles of the shape at size N */
@@ -483,14 +495,21 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
     Cost cost;
     for (int i = 0; i < 3; i++) {
         char *err = nullptr;
-        uint64_t before = spent();
+        Spent before = spent();
         int status = compile_capture(directory, argv.data(),
                                      static_cast<int>(argv.size()), &err);
-        cost.least = std::min(cost.least, spent() - before);
+        Spent after = spent();
         if (status)
             return {.why = text_format("%s: exited %d: %.600s", path, status,
                                        text_or_empty(err))};
         free(err);
+        cost.time = std::min(cost.time, after.time - before.time);
+        /* a counter the kernel gave to another user meanwhile read less
+           than the compile ran, or nothing: that is no measurement */
+        if (count_of(after.counters) &&
+            port::performance_counted(before.counters, after.counters))
+            cost.count = std::min(cost.count, count_of(after.counters) -
+                                                  count_of(before.counters));
     }
     return cost;
 }
@@ -507,14 +526,22 @@ char *judge(void *context, const Instance &instance)
         Cost large = cost_of(shape, shape.size * 4, directory);
         if (large.why)
             return large.why;
-        if (large.least <= small.least * static_cast<uint64_t>(shape.most))
+        /* both sizes in one unit: the counters' where each has a compile
+           they counted, else processor time */
+        const char *unit = "ns";
+        uint64_t less = small.time, more = large.time;
+        if (small.count != UINT64_MAX && large.count != UINT64_MAX) {
+            unit = "counted";
+            less = small.count;
+            more = large.count;
+        }
+        if (more <= less * static_cast<uint64_t>(shape.most))
             return nullptr;
         return text_format(
-            "size %d cost %llu, size %d cost %llu: more than %d "
+            "size %d cost %llu, size %d cost %llu (%s): more than %d "
             "times as much",
-            shape.size, static_cast<unsigned long long>(small.least),
-            shape.size * 4, static_cast<unsigned long long>(large.least),
-            shape.most);
+            shape.size, static_cast<unsigned long long>(less), shape.size * 4,
+            static_cast<unsigned long long>(more), unit, shape.most);
     }
     return text_dup("no such shape");
 }
