@@ -6,14 +6,15 @@
 namespace vir
 {
 
-bool division_is_pure(const vir::Function *f, const vir::Insn &in)
+bool pure_where_defined(const vir::Function *f, const vir::Insn &in)
 {
-    if (in.op != vir::Op::Sdiv && in.op != vir::Op::Udiv &&
-        in.op != vir::Op::Srem && in.op != vir::Op::Urem)
+    if (vir::opcode_info(in.op).effects != vir::VirEffectU ||
+        in.type == vir::Type::Void)
         return false;
-    const vir::Insn &by = f->insns[in.b];
-    return by.op == vir::Op::Iconst &&
-           (by.b || (by.type == vir::Type::I64 && by.c));
+    /* (a conversion raises inexact, and invalid where it is undefined) */
+    const bool conversion = in.op == vir::Op::F2s || in.op == vir::Op::F2u ||
+                            in.op == vir::Op::Vf2s;
+    return !conversion || !(f->flags & vir::VirFunctionFlagFenv);
 }
 
 /* v may go when nothing uses it: a pure instruction (a non-volatile load too), not a parameter
@@ -30,7 +31,7 @@ bool value_removable(const vir::Function *f, uint32_t v)
         return false;
     if (op == vir::Op::Load)
         return !(f->insns[v].flags & vir::VirInsnFlagVol);
-    if (vir::division_is_pure(f, f->insns[v]))
+    if (vir::pure_where_defined(f, f->insns[v]))
         return true;
     return (effects &
             static_cast<uint32_t>(~(vir::VirEffectUf | vir::VirEffectF))) ==
@@ -75,6 +76,14 @@ uint32_t dead_values_remove(vir::Function *f)
     if (removed && !vir::canon(f))
         return 0;
     return removed;
+}
+
+bool dead_values_run(vir::Function *f, vir::PassContext *ctx)
+{
+    const uint32_t removed = dead_values_remove(f);
+
+    ctx->changes += removed;
+    return removed != 0;
 }
 
 } // namespace vir

@@ -2,7 +2,7 @@
 -; PASSES: canon,constant-division
 -; CHANGES: yes
 -; EQUIV: @f 0 ; @f 5 ; @f 1234567
--; the digits of a number
+-; the digits of a number: a digit and the rest take one quotient
 vir 1
 target x86_64-linux
 -sig %s = (int) -> int
@@ -24,13 +24,11 @@ b1(v1:i64, v2:i64):
 +  v5:i64 = mul v4, 10
 +  v6:i64 = sub v1, v5
 +  v7:i64 = add v2, v6
-+  v8:i64 = umulhi v1, -3689348814741910323
-+  v9:i64 = lshr v8, 3
-+  v10:i32 = icmp.ne v9, 0
-+  brif v10, b2, b3
++  v8:i32 = icmp.ne v4, 0
++  brif v8, b2, b3
 b2:
 -  br b1(v5, v4)
-+  br b1(v9, v7)
++  br b1(v4, v7)
 b3:
 -  ret v4
 +  ret v7

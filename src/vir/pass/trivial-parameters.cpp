@@ -3,11 +3,14 @@
  * flagged ThenTrivial ran after them; on VIR the passes that were such rows call
  * it after their edits): a parameter all of whose arguments are one value (or itself) is that
  * value, to a fixed point; the parameter and its arguments go (one whose arguments are all
- * itself, in an unreachable cycle, stays).  A brif to an edge block whose target lost every
+ * itself, in an unreachable cycle, stays), and one that is passed what another parameter of the
+ * block is, every time, is that parameter.  A brif to an edge block whose target lost every
  * parameter goes to the target: on the pre-IR, split ran after this and made no block there.
  *
  * On the editing layer (vir/edit.h); f->scratch, a byte per value: the parameter goes.
  */
+#include <algorithm>
+
 #include "../vir-internal.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -21,6 +24,8 @@ namespace
 {
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
+/* how many parameters before one are compared with it */
+constexpr uint32_t TWIN_DISTANCE = 8;
 
 using vir::snapshot::blocks;
 using vir::snapshot::blocks_save;
@@ -48,6 +53,30 @@ uint32_t trivial_value(const vir::Function *f, const vir::Editor *ed,
         same = o;
     }
     return same;
+}
+
+/* the parameter before i that every predecessor passes the same as i (or itself where that
+   passes itself); NONE */
+uint32_t twin(const vir::Function *f, const vir::Editor *ed,
+              const uint32_t *gone, uint32_t b, uint32_t i)
+{
+    const uint32_t first = blocks[b].first;
+
+    for (uint32_t k = i - std::min(i, TWIN_DISTANCE); k < i; k++) {
+        bool same = !gone[first + k] &&
+                    f->insns[first + k].type == f->insns[first + i].type;
+        for (uint32_t j = 0; same && j < blocks[b].predecessor_count; j++) {
+            const uint32_t t = terminator(f, predecessor(f, b, j));
+            if (!t || f->insns[t].op != vir::Op::Br)
+                return NONE;
+            const uint32_t x = ed->resolve(br_argument(f, t, i)),
+                           y = ed->resolve(br_argument(f, t, k));
+            same = x == y || (x == first + i && y == first + k);
+        }
+        if (same)
+            return first + k;
+    }
+    return NONE;
 }
 
 /* e is an edge block (a br alone, one predecessor) into a block all of whose parameters go:
@@ -119,6 +148,7 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
     using vir::trivial_parameters::predecessor;
     using vir::trivial_parameters::terminator;
     using vir::trivial_parameters::trivial_value;
+    using vir::trivial_parameters::twin;
 
     if (!vir::cfg_build(f))
         return false;
@@ -145,6 +175,8 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
                 if (gone[p])
                     continue;
                 same = trivial_value(f, &ed, b, i);
+                if (same == NONE)
+                    same = twin(f, &ed, gone, b, i);
                 if (same == NONE)
                     continue;
                 if (!same)

@@ -702,7 +702,8 @@ Step insn_number(State *state, uint32_t q)
             return Step::Next;
         uint32_t literal = 0;
 
-        if (literal_load_value(state, q, &literal)) {
+        if (literal_load_value(state, q, &literal) ||
+            constant_data_load_value(state, q, &literal)) {
             value_forward(state, q, literal);
             return Step::Next;
         }
@@ -742,7 +743,7 @@ Step insn_number(State *state, uint32_t q)
                     vir::VirEffectP &&
                 op != vir::Op::Bparam && op != vir::Op::Param &&
                 op != vir::Op::Proj) ||
-               vir::division_is_pure(f, f->insns[q])) {
+               vir::pure_where_defined(f, f->insns[q])) {
         key = pure_key(state, q);
     } else {
         return Step::Next;
@@ -761,7 +762,10 @@ Step insn_number(State *state, uint32_t q)
         if (address.off > -FAR_LOAD_OFFSET_MAX &&
             address.off < FAR_LOAD_OFFSET_MAX) {
             bool ok = false;
+            const uint32_t word = far_word_find(state, q, &address);
 
+            if (word && load_from_store_rewrite(state, q, word))
+                return Step::Again;
             /* this memory state's entry first: the two lookups may meet in one empty slot */
             state->value_add(t);
             *t = key;

@@ -1,0 +1,59 @@
+; PASSES: canon,group-invariants
+; CHANGES: no
+; EQUIV: @f 0 3 5 6 7 ; @f 0 1 100 2 9
+; the sum on the way is read too: it would have to be made as well
+vir 1
+target x86_64-linux
+sig %s = (int, int, int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
+  v4:i64 = param 4.0
+  v5:f64 = s2f v1
+  v6:f64 = s2f v2
+  v7:f64 = s2f v3
+  br b1(0, 0)
+b1(v10:i64, v11:i64) loop:
+  v20:i64 = mul v10, v10
+  v21:i64 = add v20, v1
+  v22:i64 = add v21, v2
+  v23:i64 = mul v21, v22
+  v90:i64 = add v11, v23
+  v91:i64 = add v10, 1
+  v92:i32 = icmp.slt v91, 4
+  brif v92, b2, b3
+b2:
+  br b1(v91, v90)
+b3:
+  ret v90
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
+  v4:i64 = param 4.0
+  br b1(0, 0)
+b1(v5:i64, v6:i64) loop:
+  v7:i64 = mul v5, v5
+  v8:i64 = add v7, v1
+  v9:i64 = add v8, v2
+  v10:i64 = mul v8, v9
+  v11:i64 = add v6, v10
+  v12:i64 = add v5, 1
+  v13:i32 = icmp.slt v12, 4
+  brif v13, b2, b3
+b2:
+  br b1(v12, v11)
+b3:
+  ret v11
+}

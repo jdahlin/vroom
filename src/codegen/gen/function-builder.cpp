@@ -1545,6 +1545,13 @@ void FunctionBuilder::branch(Label to)
         emit<vir::Op::Br>(0, to, vir::Extra{vir::extra_add(f, &none, 1)}));
 }
 
+void FunctionBuilder::branch_back(Label to)
+{
+    uint32_t none = 0;
+    terminate(emit<vir::Op::Br>(uint16_t{vir::VirInsnFlagFinite}, to,
+                                vir::Extra{vir::extra_add(f, &none, 1)}));
+}
+
 void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
 {
     terminate(emit<vir::Op::Brif>(0, condition, if_true, if_false));
@@ -1659,12 +1666,15 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     argument_words.push_back(count);
     for (uint32_t i = 0; i < count; i++)
         argument_words.push_back(arguments[i].id);
+    uint32_t flags = 0;
+    if (allocation)
+        flags = vir::VirInsnFlagCallAllocation;
+    allocation = false;
     if (!unwind.id) {
         uint32_t list =
             vir::extra_add(f, argument_words.data(), argument_words.size());
-        uint32_t flags = 0;
         if (musttail)
-            flags = vir::VirInsnFlagCallMusttail;
+            flags |= vir::VirInsnFlagCallMusttail;
         musttail = false;
         return emit<vir::Op::Call>(t, flags, callee, vir::Extra{sig},
                                    vir::Extra{list});
@@ -1674,8 +1684,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     argument_words.push_back(unwind.id);
     uint32_t list =
         vir::extra_add(f, argument_words.data(), argument_words.size());
-    Value made =
-        emit<vir::Op::Invoke>(t, 0, callee, vir::Extra{sig}, vir::Extra{list});
+    Value made = emit<vir::Op::Invoke>(t, flags, callee, vir::Extra{sig},
+                                       vir::Extra{list});
     terminate(made);
     /* (an invoke's normal block has the invoke as its only predecessor) */
     place_alone(normal);
@@ -1799,6 +1809,12 @@ void FunctionBuilder::suspend(Label l, const Value *over, uint32_t count)
 void FunctionBuilder::resume(Value exception)
 {
     emit<vir::Op::Resume>(0, exception);
+    terminated = true;
+}
+
+void FunctionBuilder::resume(Value exception, Value selector)
+{
+    emit<vir::Op::Unwind>(0, exception, selector);
     terminated = true;
 }
 

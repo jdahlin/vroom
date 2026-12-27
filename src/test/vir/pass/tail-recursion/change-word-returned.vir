@@ -1,0 +1,45 @@
+; PASSES: canon,tail-recursion
+; CHANGES: yes
+; the result as it is, behind the conversions of an int (Shootout/ackermann); no accumulator
+vir 1
+target x86_64-linux
+sig %f = (int) -> int
+func @g %f{
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  brif v1, b2, b1
+b1:
+  br b3(7:i64)
+b2:
+  v3:i32 = lshr v1, 1:i32
+  v4:i64 = ext.4u v3
+  v5:i64 = call @g %f(v4)
+  v6:i32 = trunc v5
+  v7:i64 = ext.4u v6
+  br b3(v7)
+b3(v9:i64):
+  ret v9
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @g %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(v0)
+b1(v1:i64):
+  v2:i32 = trunc v1
+  brif v2, b2, b3
+b2:
+  v3:i32 = lshr v2, 1
+  v4:i64 = ext.4u v3
+  br b1(v4)
+b3:
+  br b4(7)
+b4(v5:i64):
+  ret v5
+}
+; pass tail-recursion @g: changed, 1 instructions

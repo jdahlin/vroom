@@ -1,0 +1,59 @@
+; PASSES: canon,widen-counters
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 1 ; @f 9
+; an int counter extended for an index is counted in 64 bits; the test reads its low half
+; (McGill/queens, whose bound is a global: induction-offsets wants one from outside the loop)
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+  slot $0 size 64 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:ptr = slotaddr $0
+  memset v2, 1, 64
+  br b1(0, 0)
+b1(v3:i32, v4:i32):
+  v5:i64 = ext.4s v3
+  v6:i64 = mul v5, 4
+  v7:ptr = ptradd v2, v6
+  v8:i32 = load.4u v7 align 4
+  v9:i32 = add v4, v8
+  v10:i32 = add v3, 1 nsw
+  v11:i32 = icmp.slt v10, v1
+  brif v11, b2, b3
+b2:
+  br b1(v10, v9)
+b3:
+  v12:i64 = ext.4u v9
+  ret v12
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 64 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  memset $0, 1, 64
+  br b1(0, 0)
+b1(v2:i64, v3:i32):
+  v4:i64 = mul v2, 4
+  v5:ptr = ptradd $0, v4
+  v6:i32 = load.4u v5 align 4
+  v7:i32 = add v3, v6
+  v8:i64 = add v2, 1
+  v9:i32 = trunc v8
+  v10:i32 = icmp.slt v9, v1
+  brif v10, b2, b3
+b2:
+  br b1(v8, v7)
+b3:
+  v11:i64 = ext.4u v7
+  ret v11
+}
+; pass widen-counters @f: changed, 24 instructions

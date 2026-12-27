@@ -15,8 +15,9 @@
  *     covers a field in part;
  *   - stores of different types (a pointer and an i64 are one i64 field), a load that needs more
  *     than one conversion of the stored value, a vector field never written;
- *   - a load in a block a landing pad reaches (a pad takes no parameters, 8.8);
- *   - a field that needs a parameter at a block an indirect branch or asm goto reaches.
+ *   - a field that needs a parameter at a landing pad (it takes none, 8.8) or at a block an
+ *     indirect branch or asm goto reaches.  One with the same value at each invoke of the pad
+ *     needs none: a cleanup's record of the object it destroys.
  *
  * Integer accesses of different widths that overlap within 8 bytes are one mixed field
  * (std::optional's engaged byte, stored as a byte and copied as a word; a pair's second int
@@ -86,7 +87,6 @@ struct State {
     uint32_t *block_of;   /* per instruction */
     uint32_t *slot_first; /* per slot: its first field + 1 */
     uint8_t *bad;         /* per slot */
-    uint8_t *pad_reached; /* per block */
     Field *fields;
     Memset *memsets;
     uint32_t *access_first,
@@ -130,7 +130,6 @@ void state_reserve()
     reserve(state.block_of, VIR_MAX_INS, "vir: promote");
     reserve(state.slot_first, VIR_MAX_SLOT, "vir: promote");
     reserve(state.bad, VIR_MAX_SLOT, "vir: promote");
-    reserve(state.pad_reached, VIR_MAX_BLK, "vir: promote");
     reserve(state.fields, PROMOTE_FIELDS, "vir: promote");
     reserve(state.memsets, PROMOTE_FIELDS, "vir: promote");
     reserve(state.access_first, PROMOTE_FIELDS + 1, "vir: promote");
@@ -195,30 +194,6 @@ bool load_conversion(vir::Type st, vir::Type ty, uint32_t fl, vir::Op *op)
     else
         return false;
     return true;
-}
-
-/* blocks a landing pad reaches */
-void pads_reach(const vir::Function *f, const uint32_t *off,
-                const uint32_t *succ)
-{
-    uint32_t n = 0;
-
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        state.pad_reached[b] = 0;
-        if (f->blocks[b].flags & vir::VirBlockFlagLpad) {
-            state.pad_reached[b] = 1;
-            state.work[n++] = b;
-        }
-    }
-    while (n) {
-        uint32_t b = state.work[--n];
-
-        for (uint32_t j = off[b]; j < off[b + 1]; j++)
-            if (!state.pad_reached[succ[j]]) {
-                state.pad_reached[succ[j]] = 1;
-                state.work[n++] = succ[j];
-            }
-    }
 }
 
 /* a mixed field's carrier: i64 when an access is 8 bytes, else i32; one holding a pointer or a
@@ -414,8 +389,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             !vir::alias::slot_access(f, in, &r) || r.slot >= f->slot_count ||
             state.bad[r.slot])
             continue;
-        bool stays =
-            in->op == vir::Op::Load && state.pad_reached[state.block_of[i]];
+        bool stays = false;
         bool overlaps = false;
         if (in->op == vir::Op::Memset) { /* checked once the fields are known */
             if (nm == PROMOTE_FIELDS) {
@@ -1187,7 +1161,6 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     using vir::slot_promotion::field_promoted;
     using vir::slot_promotion::fields_find;
     using vir::slot_promotion::frontiers_build;
-    using vir::slot_promotion::pads_reach;
     using vir::slot_promotion::parameters_place;
     using vir::slot_promotion::PROMOTE_MEMSET;
     using vir::slot_promotion::PROMOTE_POOL;
@@ -1217,13 +1190,6 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = k[b].first; i < k[b].first + k[b].insn_count; i++)
             state.block_of[i] = b;
-    {
-        uint32_t *off = state.frontier_first, *succ = state.frontier;
-
-        if (!vir::successors_build(f, off, succ))
-            return false;
-        pads_reach(f, off, succ);
-    }
     uint32_t nm = 0, nf = fields_find(f, &nm);
     /* each field's accesses (stores and loads; a memset counts for the fields it covers) */
     for (uint32_t g = 0; g <= nf; g++)

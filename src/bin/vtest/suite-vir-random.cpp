@@ -31,40 +31,56 @@ constexpr int UNITS_MOST =
 
 /* -O2's order as codegen/vir/pass-table.cpp has it (a copy: only that no pass is missing is checked) */
 constexpr const char *O2_ORDER =
-    "canon,tail-recursion,slot-copies,promote,trivial,math-calls,slot-"
-    "forwarding,dead-stores,"
-    "fold-constants,address-sink,delete-loops,unroll,unroll-branches,simplify,"
-    "loop-entry-fold,simplify,tested-values,unroll-branches,simplify,join-"
-    "blocks,slot-copies,aggregate-copy,vector-constants,vector-elements,slot-"
-    "address-loads,slot-forwarding,dead-stores,overwritten-stores,slot-copies,"
-    "merge-slot-stores,slot-copies,lane-moves,pair-loads,slot-halves,promote,"
-    "trivial,simplify,merge-slot-stores,promote,simplify,vector-constants,dead-"
-    "stores,null-checks,narrow-parameters,simplify,switch-values,condition-"
-    "merge,thread-branches,unread-stores,slot-halves,promote,simplify,if-"
-    "conversion,unroll,simplify,unroll,simplify,constant-division,vectorize,"
-    "vectorize-rest,hoist-loop-constants,dead-params,join-blocks,lane-moves,"
-    "simplify,dead-stores,vector-scalars,float-extremes,loop-pairs,float-pairs,"
-    "merge-stores,pair-stores,overwritten-stores,factor-sums,simplify,lane-"
-    "moves,lane-division,address-clone,row-offsets,address-offsets,carry-"
-    "placement,hoist-loop-loads,hoist-loop-values,wide-stores,pointer-"
-    "inductions,loop-bases,induction-offsets,dead-params,hoist-loop-constants,"
-    "unroll-two,unroll-counted,address-offsets,hoist-loop-addresses,hoist-loop-"
-    "loads,rotate-loops,hoist-loop-loads,hoist-loop-values,loop-carried-loads,"
-    "count-down,address-sink,step-compare,increment-sink,float-extremes,pair-"
-    "compares,branch-sink,load-sink,rotate-form,wide-products,compact,"
-    "redundant-extensions,demanded-bytes,cold-blocks";
+    "canon,tail-recursion,slot-copies,promote,trivial,math-calls,slot-f"
+    "orwarding,dead-stores,fold-constants,address-sink,unused-allocatio"
+    "ns,delete-loops,unroll,unroll-branches,simplify,loop-entry-fold,si"
+    "mplify,tested-values,unroll-branches,simplify,join-blocks,slot-cop"
+    "ies,aggregate-copy,vector-constants,vector-elements,slot-address-l"
+    "oads,slot-forwarding,dead-stores,overwritten-stores,slot-copies,me"
+    "rge-slot-stores,slot-copies,lane-moves,pair-loads,slot-halves,prom"
+    "ote,float-parameters,trivial,const-calls,simplify,tail-recursion,merge-"
+    "slot-st"
+    "ores,promote,simplify,dead-branc"
+    "hes,fill-loops,delete-loops,vector-constants,dead-stores,null-chec"
+    "ks,narrow-parameters,simplify,switch-values,condition-merge,thread"
+    "-branches,unread-stores,slot-halves,promote,simplify,if-conversion"
+    ",unroll,simplify,unroll,simplify,constant-division,vectorize,vecto"
+    "rize-rest,hoist-loop-constants,dead-params,join-blocks,lane-moves,"
+    "simplify,dead-stores,vector-scalars,float-extremes,loop-pairs,floa"
+    "t-pairs,merge-stores,pair-stores,overwritten-stores,factor-sums,si"
+    "mplify,lane-moves,lane-division,address-clone,row-offsets,address-"
+    "offsets,carry-placement,separate-loops,guard-loops,hoist-loop-load"
+    "s,group-invariants,hoist-loop-values,sink-loop-stores,promote,trivial,"
+    "wide-stores,p"
+    "ointer-inductions,loop-bases,induction-offsets,dead-params,widen-counters,"
+    "common-values,hoist-loop-"
+    "constants,unroll-two,unroll-counted,address-offsets,hoist-loop-add"
+    "resses,hoist-loop-loads,rotate-loops,hoist-loop-loads,hoist-loop-v"
+    "alues,falling-indexes,loop-carried-loads,joined-loads,count-down,address-"
+    "sink,step-"
+    "compare,incr"
+    "ement-sink,float-extremes,pair-compares,branch-sink,load-sink,byte-swap,"
+    "rota"
+    "te-form,wide-products,compact,redundant-extensions,demanded-bytes,"
+    "dead-values,cold-blocks";
 
 /* passes of the registry that these functions do not test */
 struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 3> unreached = {{
+constexpr std::array<Unreached, 8> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
+    {.pass = "separate-loops",
+     .why = "no generated loop goes back to its header from two blocks; vir"},
+    {.pass = "const-calls", .why = "no function calls floor or its like; vir"},
+    {.pass = "byte-swap", .why = "no function reverses a value's bytes; vir"},
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
+    {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},
+    {.pass = "unused-allocations", .why = "no function allocates memory"},
 }};
 
 bool is_unreached(std::string_view pass)

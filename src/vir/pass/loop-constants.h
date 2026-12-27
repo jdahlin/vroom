@@ -41,6 +41,8 @@ inline uint32_t pinnable_operands(const vir::Insn &in)
     case vir::Op::Add:
     case vir::Op::Sub:
     case vir::Op::Mul:
+    case vir::Op::Smulhi: /* (a 64-bit division's, constant-division) */
+    case vir::Op::Umulhi:
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor:

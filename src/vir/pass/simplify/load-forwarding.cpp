@@ -76,6 +76,9 @@ bool is_fresh_allocation(const State *state, uint32_t *base_in)
     const vir::Insn &in = f->insns[base];
 
     *base_in = base;
+    if (vir::op_is_call(in.op) && in.type != vir::Type::Void &&
+        (in.flags & vir::VirInsnFlagCallAllocation))
+        return true;
     return in.op == vir::Op::Call && state->host &&
            state->host->library_function &&
            state->host->library_function(state->host->host, &f->insns[in.a]) ==
@@ -103,15 +106,16 @@ bool is_older_than_allocations(const State *state, uint32_t base, uint32_t call)
            (state->block_of[base] == state->block_of[call] && base < call);
 }
 
-/* the Symaddr (a symbol plus a constant) of the global object that address a is an index into (a plus any offsets, the
+/* the Symaddr or Slotaddr of the object that address a is an index into (a plus any offsets, the
    variable ones too: in bounds, as the language says), else NONE */
-static uint32_t global_root(const State *state, uint32_t a)
+static uint32_t object_root(const State *state, uint32_t a)
 {
     const vir::Function *f = state->f;
 
     for (int hop = 0; hop < 16; hop++) {
         a = state->resolve(a);
-        if (f->insns[a].op == vir::Op::Symaddr)
+        if (f->insns[a].op == vir::Op::Symaddr ||
+            f->insns[a].op == vir::Op::Slotaddr)
             return a;
         if (f->insns[a].op != vir::Op::Ptradd)
             return NONE;
@@ -120,13 +124,34 @@ static uint32_t global_root(const State *state, uint32_t a)
     return NONE;
 }
 
+/* the roots are two objects: slots, or globals, or one of each (symbols that name storage of
+   their own: an asm label may make two names one) */
+static bool are_two_objects(const State *state, uint32_t one, uint32_t other)
+{
+    if (one == NONE || other == NONE)
+        return false;
+    const vir::Insn &a = state->f->insns[one], &b = state->f->insns[other];
+
+    if (a.op != b.op)
+        return true;
+    if (a.a == b.a)
+        return false;
+    return a.op == vir::Op::Slotaddr ||
+           (state->host && state->host->symbol_owns_storage &&
+            state->host->symbol_owns_storage(state->host->host, a.a) &&
+            state->host->symbol_owns_storage(state->host->host, b.a));
+}
+
 /* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any) */
 bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
                          const Address *address, int64_t w, bool on_paths,
                          uint32_t tag)
 {
     const vir::Function *f = state->f;
-    uint32_t i = 0, n = state->writer_count;
+    uint32_t i = 0, n = state->writer_count, root = NONE;
+
+    if (!address->slot)
+        root = object_root(state, address->base);
 
     while (i < n) { /* the first writer after lo */
         uint32_t m = i + (n - i) / 2;
@@ -172,18 +197,11 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
                 return false;
             continue;
         }
-        /* (a global is never in the frame: a copy or a fill of a slot, or a store to one, leaves
-           it alone) */
-        if (!address->slot && f->insns[address->base].op == vir::Op::Symaddr &&
-            (in->op == vir::Op::Store || in->op == vir::Op::Memcpy ||
-             in->op == vir::Op::Memset)) {
-            uint32_t destination = 0;
-            int64_t offset = 0;
-
-            if (vir::alias::slot_address(f, state->resolve(in->a), &destination,
-                                         &offset))
-                continue;
-        }
+        /* (what is stored, copied or filled is in another object, whatever the offset into either) */
+        if ((in->op == vir::Op::Store || in->op == vir::Op::Memcpy ||
+             in->op == vir::Op::Memset) &&
+            are_two_objects(state, root, object_root(state, in->a)))
+            continue;
         if (in->op != vir::Op::Store)
             return false;
         /* (a plain store of another alias tag than the bytes' own does not write them) */
@@ -191,20 +209,6 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
             !vir::may_alias(tag, vir::access_tag(in)))
             continue;
         address_decompose(state, in->a, &b);
-        /* (two different global objects, whatever the offset into either) */
-        if (!address->slot && !b.slot &&
-            f->insns[address->base].op == vir::Op::Symaddr) {
-            uint32_t root = global_root(state, in->a);
-
-            /* (symbols that name storage of their own: an asm label may make two names one) */
-            if (root != NONE && f->insns[root].a != f->insns[address->base].a &&
-                state->host && state->host->symbol_owns_storage &&
-                state->host->symbol_owns_storage(state->host->host,
-                                                 f->insns[root].a) &&
-                state->host->symbol_owns_storage(state->host->host,
-                                                 f->insns[address->base].a))
-                continue;
-        }
         auto sw = static_cast<int64_t>(access_bytes(f, in));
         /* (a wider access than the scalar global is not inside it: an int store through a
            pointer leaves a char global alone) */
@@ -385,6 +389,50 @@ ValueEntry *far_load_find(State *state, uint32_t q, const Address *address,
     *ok = bytes_hold_since(state, l1, q, address,
                            static_cast<int64_t>(access_bytes(f, in)), tag);
     return t;
+}
+
+/* load q extends an i32 at `address` to an i64 (`a[J]` of an int J): the i32 that a dominating
+   store or load left there, 0: none, or something may have written the bytes since.  An i32 has
+   another entry than the load's own */
+uint32_t far_word_find(State *state, uint32_t q, const Address *address)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[q];
+    constexpr uint32_t word = 2; /* (log2 of 4 bytes) */
+    uint32_t flags = word;
+
+    if (in.type != vir::Type::I64 || VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != word)
+        return 0;
+    if (address->slot)
+        flags |= 0x100;
+    ValueEntry key = {
+        .opcode = vir::Op::Load,
+        .type = load_key_type(vir::Type::I32),
+        .flags = flags,
+        .a = address->base,
+        .b = static_cast<uint32_t>(static_cast<uint64_t>(address->off)),
+        .c = static_cast<uint32_t>(static_cast<uint64_t>(address->off) >> 32),
+        .generation = 0,
+        .value = 0,
+        .far_load = true,
+        .source = q};
+    const ValueEntry *t = value_table_lookup(state, &key);
+    if (!t->value)
+        return 0;
+    const uint32_t from = t->source, value = state->resolve(t->value);
+    if (!state->positions[from] ||
+        state->positions[from] >= state->positions[q] ||
+        state->resolve(from) != from ||
+        f->insns[value].type != vir::Type::I32 ||
+        (f->insns[from].op != vir::Op::Load &&
+         f->insns[from].op != vir::Op::Store))
+        return 0;
+    uint32_t tag = vir::access_tag(&in);
+    if (vir::access_tag(&f->insns[from]) != tag)
+        tag = 0;
+    if (!bytes_hold_since(state, from, q, address, 4, tag))
+        return 0;
+    return value;
 }
 
 /* store q writes back what a load read from the same bytes, and nothing wrote them since

@@ -563,6 +563,9 @@ class FunctionBuilder
     /* ... whose block no label placed next shares: it has one predecessor */
     void place_alone(Label l);
     void branch(Label to);
+    /* the jump back to the head of a loop that may be taken to end (C11 6.8.5p6,
+       [intro.progress]/1): one that does nothing goes */
+    void branch_back(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
        sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
@@ -621,6 +624,12 @@ class FunctionBuilder
     {
         musttail = true;
     }
+    /* the next call is a new-expression's allocation, never null, or a delete-expression's
+       deallocation (VirInsnFlagCallAllocation) */
+    void allocation_next()
+    {
+        allocation = true;
+    }
 
     /* exceptions (SPEC-vir.md 8.8): the personality routine; while an unwind
        label is set every call is an invoke that unwinds to it */
@@ -642,6 +651,8 @@ class FunctionBuilder
     Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
                      Value *selector);
     void resume(Value exception);
+    /* the same with the pad's selector: a function that may be copied to an invoke */
+    void resume(Value exception, Value selector);
     /* returns; the next call of the function goes on at l (SPEC-vir.md 8.9).
        What is in the slots `over` is not needed there */
     void suspend(Label l, const Value *over, uint32_t count);
@@ -761,6 +772,7 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    bool allocation = false;
     uint32_t exit_hook = 0, hooked = 0;
     void hook(uint32_t symbol, uint32_t self);
     bool x86_64 = false;

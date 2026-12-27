@@ -771,6 +771,28 @@ static uint64_t alloc_constraint_registers(const vir::RegisterConstraint &x,
     return o;
 }
 
+/* v is what the back edge of a loop deeper than l passes to its header: its register is that
+   parameter's, whatever l wants (a loop's last value that is returned: a copy on the way out is
+   made once, one on the back edge each round) */
+static bool alloc_goes_round_deeper(const vir::Allocator *a, uint32_t v,
+                                    uint32_t l)
+{
+    const vir::Function *f = a->function;
+    const uint32_t q = ax.hint[v];
+
+    if (!q || (q & VIR_ALLOC_HINT_REGISTER) ||
+        f->insns[q].op != vir::Op::Bparam)
+        return false;
+    const uint32_t header = vir::alloc_value_block(f, q);
+    if (header == VIR_BLOCK_NONE || header > vir::alloc_value_block(f, v))
+        return false;
+    const uint32_t inner = a->loops->inner[header];
+    if (inner == VIR_BLOCK_NONE || a->loops->loops[inner].head != header)
+        return false;
+    return l == VIR_BLOCK_NONE ||
+           a->loops->loops[inner].depth > a->loops->loops[l].depth;
+}
+
 static bool alloc_liveness_sweep(vir::Allocator *a)
 {
     vir::Function *f = a->function;
@@ -898,6 +920,10 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                 for (uint32_t c = 0; c < 2; c++)
                     fixed[c] |= alloc_constraint_registers(fx, c);
             }
+            /* (a return between a loop's blocks is not a part of its rounds) */
+            uint32_t round = li;
+            if (in->op == vir::Op::Ret)
+                round = VIR_BLOCK_NONE;
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
                 return false;
@@ -935,12 +961,19 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     in->op != vir::Op::Br)
                     a->operation_fixed[VIR_REGISTER_CLASS(fx.operands[j])] |=
                         1ull << VIR_REGISTER_NUMBER(fx.operands[j]);
+                /* (a value that lives on is copied to a fixed register and stays where it is:
+                   it keeps what a later instruction wants, as the loop parameter its result
+                   goes to, Shootout/random.  A loop parameter whose next value is made of it has
+                   itself for a hint: it wants nothing else) */
                 if (j < fx.operand_count &&
                     fx.operands[j] != vir::VirRegisterNone &&
-                    (!vir::op_is_call(in->op) || !live))
+                    (!live || (!vir::op_is_call(in->op) &&
+                               (!ax.hint[v] || ax.hint[v] == v))) &&
+                    !alloc_goes_round_deeper(a, v, round))
                     ax.hint[v] = VIR_ALLOC_HINT_REGISTER | fx.operands[j];
                 else if (in->op == vir::Op::Br &&
-                         j < f->blocks[in->a].parameter_count)
+                         j < f->blocks[in->a].parameter_count &&
+                         !alloc_goes_round_deeper(a, v, round))
                     ax.hint[v] = f->blocks[in->a].first + j;
             }
             if (li != VIR_BLOCK_NONE) {
@@ -2352,6 +2385,31 @@ static void alloc_loop_room_make(vir::Allocator *a, uint32_t b, uint32_t l,
     }
 }
 
+/* at b, a loop's header with a call: what the call takes the register of before anything reads it
+   enters the loop in its slot, not in a register that each back edge would load again (none of
+   the registers a call keeps is free: Skia's edge walkers hold a dozen pointers) */
+static void alloc_loop_call_leave(vir::Allocator *a, uint32_t b, uint32_t c)
+{
+    const vir::Function *f = a->function;
+    const vir::Block &k = f->blocks[b];
+    const uint64_t all = a->registers->alloc[c], kept = a->registers->callee[c];
+    uint32_t call = k.first + k.parameter_count;
+    const uint32_t end = k.first + k.insn_count;
+
+    while (call < end && !vir::op_is_call(f->insns[call].op))
+        call++;
+    if (call == end || (ax.fr[c] & all & kept))
+        return;
+    for (uint64_t m = all & ~ax.fr[c] & ~kept; m; m &= m - 1) {
+        const uint32_t r = VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
+        const uint32_t v = ax.regval[r];
+
+        if (v && !vir::alloc_value_is_constant(f, v) &&
+            (!ax.nu[v] || ax.nu[v] > call))
+            evict(a, r, VIR_ALLOC_NO_POSITION);
+    }
+}
+
 static void alloc_block_enter(vir::Allocator *a, uint32_t b)
 {
     vir::Function *f = a->function;
@@ -2440,6 +2498,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     if (loop_header)
         for (uint32_t c = 0; c < 2; c++)
             vir::alloc_loop_room_make(a, b, l, c);
+    if (loop_header && !a->linear)
+        for (uint32_t c = 0; c < 2; c++)
+            alloc_loop_call_leave(a, b, c);
     if (loop_header)
         alloc_loop_fixed_leave(a, b, l);
     /* block parameters */

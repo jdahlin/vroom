@@ -16,7 +16,7 @@ b0:
 -  v2:i64x2 = vconst 1, 2, 3, 4
 +  v2:i64x2 = vconst 0x1, 0x2, 0x3, 0x4
   v3:i64x2 = load.8 v0 align 16
-  v4:i64x2 = add v3, v2
+  v4:i64x2 = add v2, v3
   v5:i64x2 = sub v4, v2
   store.8 v1, v5
   ret

@@ -21,6 +21,8 @@ enum {
 					   the pass tests itself */
     VirbuildPassFlagFixedPoint =
         16, /* run again while it changes something (virbuild_parameters_trivial_remove) */
+    VirbuildPassFlagRestart =
+        32, /* a change starts the table again from the row `canon` (RESTART_MAX times) */
     PassOffByDefault =
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
     VirbuildPassFlagPassesLast =

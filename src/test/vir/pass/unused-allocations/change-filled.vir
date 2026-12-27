@@ -1,0 +1,32 @@
+; PASSES: canon,unused-allocations
+; CHANGES: yes
+; memory that is only written to and freed is not allocated (Shootout/objinst, Misc/lowercase)
+vir 1
+target x86_64-linux
+extern @malloc
+extern @free
+sig %m = (int) -> int
+sig %d = (int) -> none
+sig %f = () -> none
+func @f %f {
+b0:
+  v0:i64 = call @malloc %m (16:i64)
+  v1:ptr = i2p v0
+  store.8 v1, 5:i64 align 8
+  call @free %d (v1)
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @malloc
+extern @free
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+sig %s2 = () -> none
+
+func @f %s2 {
+b0:
+  ret
+}
+; pass unused-allocations @f: changed, 4 instructions

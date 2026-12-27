@@ -1111,7 +1111,8 @@ static void verify_exceptions_check(vir::VerifyState *v)
                                  "a suspend that coroutine_split has not "
                                  "taken away");
             if (!eh && (op == vir::Op::Invoke || op == vir::Op::Landingpad ||
-                        op == vir::Op::Resume || op == vir::Op::Ehtypeid))
+                        op == vir::Op::Resume || op == vir::Op::Unwind ||
+                        op == vir::Op::Ehtypeid))
                 vir::verify_fail(v, "E1", b, i,
                                  "%s in a function without a personality "
                                  "routine",

@@ -883,7 +883,9 @@ Analysed<Expression> ExpressionRules::replaceable_allocation(
                                  attempt.sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    return Expression(new (context) CallExpression(place, *best, converted));
+    auto *call = new (context) CallExpression(place, *best, converted);
+    call->set_omissible_allocation();
+    return Expression(call);
 }
 
 /* [func.require]/1: "1.1 (t1.*f)(t2, ..., tN) when f is a pointer to a
