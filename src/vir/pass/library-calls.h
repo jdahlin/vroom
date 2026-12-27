@@ -53,6 +53,20 @@ inline vir::LibraryFunction library_function_called(const vir::Function *f,
     return vir::LibraryFunction::None;
 }
 
+/* call `in` depends on its operands alone: it is const, and has no argument of the kind whose bytes
+   it reads in memory, which are others at another call */
+inline bool is_const_of_operands(const vir::Function *f, const vir::Insn &in)
+{
+    const uint32_t *sig = &f->extra[in.b];
+
+    if (!(in.flags & vir::VirInsnFlagCallConst))
+        return false;
+    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(sig[0]); k++)
+        if (VIR_GROUP_KIND(sig[3 + 2 * k]) == vir::VirGroupMem)
+            return false;
+    return true;
+}
+
 inline bool is_allocation(vir::LibraryFunction function)
 {
     return function == vir::LibraryFunction::Malloc ||

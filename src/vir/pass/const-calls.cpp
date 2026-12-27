@@ -18,6 +18,7 @@
 #include <bit>
 #include <string.h>
 
+#include "library-calls.h"
 #include "../vir-internal.h"
 #include "common/hash-table.h"
 #include "common/hash.h"
@@ -84,8 +85,7 @@ bool Calls::is_const(uint32_t q) const
         (in.flags &
          (vir::VirInsnFlagCallMusttail | vir::VirInsnFlagCallNoreturn)))
         return false;
-    return (in.flags & vir::VirInsnFlagCallConst) ||
-           vir::rounding_call(f, ctx, in);
+    return is_const_of_operands(f, in) || vir::rounding_call(f, ctx, in);
 }
 
 /* a number for what is called: the symbol, whose address may be made more than once, or the value */

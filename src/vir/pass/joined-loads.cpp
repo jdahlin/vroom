@@ -182,7 +182,17 @@ bool JoinedLoads::is_written(const vir::Insn &in, const Place &place) const
             {.address = place.address, .bytes = place.bytes});
     if (in.op == vir::Op::Memcpy || in.op == vir::Op::Memset)
         return !vir::alias::pointers_distinct(pointers, in.a, place.address);
-    return place.origin != vir::Op::Slotaddr || pointers.exposed[place.base];
+    if (place.origin != vir::Op::Slotaddr || pointers.exposed[place.base])
+        return true;
+    /* (a call of memset or memcpy writes a slot that is not exposed) */
+    vir::OperandIterator it = {};
+    vir::Insn call = in;
+    vir::operand_iterator_init(&it, f, &call, false);
+    for (const uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+        if (f->insns[*o].type == vir::Type::Ptr && *o != in.a &&
+            !vir::alias::pointers_distinct(pointers, *o, place.address))
+            return true;
+    return false;
 }
 
 /* instruction v is an access of the whole place: *value is what it holds behind it */

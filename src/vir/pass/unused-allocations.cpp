@@ -94,9 +94,13 @@ bool Allocations::uses_as_address(const vir::Insn &in, uint32_t v,
         for (uint32_t i = 2; i <= list[0]; i++)
             if (memory[list[i]] == of)
                 return false;
-        return function == vir::LibraryFunction::Free ||
-               function == vir::LibraryFunction::OperatorDelete ||
-               function == vir::LibraryFunction::Memset ||
+        /* (each with its own: where a program's operator new or delete was inlined, the other of
+           the two still counts on its call) */
+        if (function == vir::LibraryFunction::Free)
+            return called(f->insns[of]) != vir::LibraryFunction::OperatorNew;
+        if (function == vir::LibraryFunction::OperatorDelete)
+            return called(f->insns[of]) == vir::LibraryFunction::OperatorNew;
+        return function == vir::LibraryFunction::Memset ||
                function == vir::LibraryFunction::Memcpy;
     }
     default:
