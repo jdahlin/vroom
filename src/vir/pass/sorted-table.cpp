@@ -145,7 +145,7 @@ bool table_order(vir::IntCondition code, bool element_first, bool inverted,
     }
     /* `v > element` holds for the first elements when they rise; with the operands the other
        way round, or the comparison inverted, it is the other order */
-    *rising = greater != element_first != inverted;
+    *rising = (greater != element_first) != inverted;
     return known;
 }
 
