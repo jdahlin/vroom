@@ -815,6 +815,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 NodeIndex made = decltype_specifier();
                 if (tree[made].kind == SyntaxKind::PlaceholderTypeSpecifier)
                     facts.placeholder = true;
+                else
+                    facts.type_region = last_type_region;
             }
             if (failed())
                 return 0;
@@ -1603,6 +1605,9 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
  * id-expression or class member access is what the tree says (a
  * parenthesized one is a primary-expression node).
  */
+/* [dcl.type.decltype]/1: "if E is an unparenthesized id-expression ...,
+   decltype(E) is the type of the entity named by E": of a variable, the class
+   its declaration names (last_type_region, 0: another type) */
 NodeIndex Parser::decltype_specifier()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
@@ -1614,6 +1619,7 @@ NodeIndex Parser::decltype_specifier()
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after decltype", "dcl.type.decltype");
     SyntaxKind kind = SyntaxKind::DecltypeSpecifier;
+    ScopeIndex region = 0;
     if (at(StandardKeyword::Auto, 1) &&
         at(PreprocessingOpOrPunc::RightParenthesis, 2)) {
         kind = SyntaxKind::PlaceholderTypeSpecifier;
@@ -1622,6 +1628,14 @@ NodeIndex Parser::decltype_specifier()
         add_token();
     } else {
         add_token();
+        if (at_identifier() && at(PreprocessingOpOrPunc::RightParenthesis, 1)) {
+            ScopeIndex type = 0;
+            bool dependent = false;
+            if (names.lookup_unqualified(tokens.identifier(position), type,
+                                         dependent) == NameKind::Other &&
+                !dependent)
+                region = type;
+        }
         expression();
         if (failed())
             return 0;
@@ -1629,6 +1643,8 @@ NodeIndex Parser::decltype_specifier()
             return expected("')' to close the operand of decltype",
                             "dcl.type.decltype");
     }
+    /* (after the operand, whose own type-names set it too) */
+    last_type_region = region;
     return finish_node(kind, mark, first);
 }
 

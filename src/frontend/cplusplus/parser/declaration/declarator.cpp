@@ -35,6 +35,9 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
         if (facts.first == Derivation::None)
             region = specifiers.type_region;
         record_alias_arguments(facts.name, region, specifiers.node);
+    } else if (facts.first == Derivation::None && !names.in_template()) {
+        /* a variable of class type: the class decltype(name) names */
+        region = specifiers.type_region;
     }
     /* (outside every template nothing is dependent: typedef A<X> w; with A an
        alias template the parser cannot follow is as using w = A<X>) */
