@@ -764,6 +764,11 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::Equal);
         given.placement.section = unit.intern(Unit::string_of(current));
         expect(TokenKind::String);
+    } else if ((unit.is_named(name, "rustc_align") ||
+                unit.is_named(name, "rustc_align_static")) &&
+               at(TokenKind::LeftParenthesis)) {
+        /* (the greatest of several) */
+        given.placement.align = std::max(given.placement.align, alignment());
     } else if (unit.is_named(name, "thread_local")) {
         given.placement.is_thread = true;
     } else if (unit.is_named(name, "used") && !scope->in_core) {

@@ -932,6 +932,8 @@ struct Placement {
     bool is_kept = false;   /* #[used] */
     bool is_thread = false; /* #[thread_local]: each thread has its own */
     Name section;           /* #[link_section] */
+    /* #[rustc_align], #[rustc_align_static]; 0: it does not say */
+    uint32_t align = 0;
 };
 
 /* what #[eii] is on (parse-implementable.cpp): one of the two is there */

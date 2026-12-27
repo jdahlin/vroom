@@ -370,6 +370,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
         definition->symbol =
             object.define_function(name, is_global || f.placement.is_weak);
         place(definition->symbol, f.placement);
+        if (f.placement.align)
+            object.align(definition->symbol, f.placement.align);
     }
     allow_features(definition->symbol, f.features);
     if (is_tracked) {

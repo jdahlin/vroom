@@ -316,6 +316,7 @@ class Parser
     bool check_condition(Location where, uint32_t n, uint32_t end,
                          std::string_view of);
     const char *ill_formed_names(std::string_view names) const;
+    uint32_t alignment();
     uint64_t represented_bytes(Location where, bool is_align);
     void check_hints(const List<ReprHint> &hints, bool is_struct, bool is_enum,
                      bool is_union);

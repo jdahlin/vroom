@@ -808,8 +808,9 @@ Symbol CrateLowering::static_symbol(Constant &c)
         c.symbol = object.define_data(name, weak, layout.align, false, true);
         return c.symbol;
     }
+    const uint32_t align = std::max(layout.align, c.placement.align);
     if (c.is_external) {
-        c.symbol = object.declare_data(name, layout.size, layout.align);
+        c.symbol = object.declare_data(name, layout.size, align);
         if (c.placement.is_thread)
             object.make_thread(c.symbol);
         return c.symbol;
@@ -824,8 +825,8 @@ Symbol CrateLowering::static_symbol(Constant &c)
         c.link_name || c.placement.is_weak ||
         (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
-    c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
-                                 is_global, is_constant);
+    c.symbol = object.begin_data(name, data.bytes.size(), align, is_global,
+                                 is_constant);
     place(c.symbol, c.placement);
     if (c.placement.is_thread)
         object.make_thread(c.symbol);

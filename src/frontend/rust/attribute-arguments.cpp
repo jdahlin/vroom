@@ -396,6 +396,30 @@ void Parser::represent(Attributes &given)
     skip_attribute_arguments();
 }
 
+/* #[rustc_align(16)]: 0 if it is not right */
+uint32_t Parser::alignment()
+{
+    expect(TokenKind::LeftParenthesis);
+    const bool is_group = take(TokenKind::OpenGroup);
+    const Token value = current;
+    advance();
+    if (is_group)
+        expect(TokenKind::CloseGroup);
+    expect(TokenKind::RightParenthesis);
+    constexpr uint64_t most = 1u << 29;
+    const auto bytes = static_cast<uint64_t>(value.value);
+    std::string_view why = "not a power of two";
+    if (value.kind != TokenKind::Integer || value.suffix)
+        why = "not an unsuffixed integer";
+    else if (std::has_single_bit(bytes) && bytes <= most)
+        return static_cast<uint32_t>(bytes);
+    else if (std::has_single_bit(bytes))
+        why = "larger than 2^29";
+    refuse(value.at, "E0589",
+           unit.joined("invalid alignment value: ", why, ""));
+    return 0;
+}
+
 /* of an item, which is a type if it is one of the three */
 void Parser::check_hints(const List<ReprHint> &hints, bool is_struct,
                          bool is_enum, bool is_union)
@@ -404,6 +428,16 @@ void Parser::check_hints(const List<ReprHint> &hints, bool is_struct,
     bool is_transparent = false, is_rust = false, is_simd = false, is_c = false;
     for (const ReprHint &hint : hints) {
         const char *wanted = nullptr;
+        if (hint.kind == ReprHint::Kind::Align &&
+            (at_function() || at(TokenKind::Static))) {
+            const char *what = "functions";
+            if (at(TokenKind::Static))
+                what = "statics";
+            refuse(hint.at, nullptr,
+                   unit.joined("`#[repr(align(...))]` is not supported on ",
+                               what, ""));
+            continue;
+        }
         if (!is_struct && !is_enum && !is_union)
             wanted = "attribute should be applied to a struct, enum, or union";
         else if (hint.kind == ReprHint::Kind::Integer && !is_enum)

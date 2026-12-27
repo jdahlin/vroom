@@ -124,6 +124,7 @@ enum class Form : uint8_t {
     WordOrChoice, /* either */
     Identifiers,  /* #[a] or #[a(b, c)] */
     Number,       /* #[a(1)] */
+    One,          /* ... or another, which is looked at later */
     Names,        /* #[a(b = "...")], b of `choices` */
     Expected,     /* #[a], #[a = "..."] or #[a(expected = "...")] */
 };
@@ -448,10 +449,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
      .allowed = Methods | Aliases | ForeignFunctions,
      .repeats = Repeats::Error},
     {.name = "rustc_align",
-     .form = Form::List,
+     .form = Form::One,
      .allowed = Methods | ForeignFunctions},
     {.name = "rustc_align_static",
-     .form = Form::List,
+     .form = Form::One,
      .allowed = ForeignStatics | Statics},
     {.name = "rustc_allocator",
      .form = Form::Any,
@@ -804,12 +805,14 @@ const char *Parser::ill_formed(const AttributeRule &rule) const
         }
         break;
     }
-    case Form::Number: {
+    case Form::Number:
+    case Form::One: {
         if (!is_list)
             return "E0539";
-        if (closing(position) != position + 2)
+        /* (a macro's fragment is a group) */
+        if (closing(position) != position + 2 && value != TokenKind::OpenGroup)
             return "E0805";
-        is_right = value == TokenKind::Integer;
+        is_right = value == TokenKind::Integer || rule.form == Form::One;
         break;
     }
     case Form::Expected: {
@@ -892,6 +895,17 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
         refuse(at, nullptr, "unsafe attribute used without unsafe");
     given.uses = with_use(given.uses,
                           {.rule = rule, .at = at, .argument = ahead(1).name});
+    uint32_t end = position;
+    if (this->at(TokenKind::LeftParenthesis))
+        end = closing(position);
+    else if (this->at(TokenKind::Equal))
+        end = position + 2;
+    for (uint32_t n = position; n < end; n++)
+        if ((tokens[n].kind == TokenKind::Integer ||
+             tokens[n].kind == TokenKind::Float) &&
+            tokens[n].suffix)
+            refuse(tokens[n].at, nullptr,
+                   "suffixed literals are not allowed in attributes");
     const char *code = ill_formed(*rule);
     if (!code && text == "link")
         check_link(at);
