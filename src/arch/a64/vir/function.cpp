@@ -421,8 +421,10 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
                      i < f->blocks[b].first + f->blocks[b].insn_count; i++)
                     if (f->insns[i].op == vir::Op::Call) {
                         a64_vir_thread_state_instance.needs_fallthrough[i] =
-                            (f->insns[i].flags &
-                             vir::VirInsnFlagCallMusttail) ||
+                            ((f->insns[i].flags &
+                              vir::VirInsnFlagCallMusttail) &&
+                             !a64_vir_call_has_stack_arguments(
+                                 CODEGEN_IS_DARWIN(c), f, f->insns[i])) ||
                             (a64_vir_context.tail &&
                              a64_vir_call_is_sibling_candidate(&a64_vir_context,
                                                                b, i));

@@ -899,8 +899,10 @@ class FunctionLowering
     /* the call of the `become` that is made, and whether it comes next */
     const Expression *becomes = nullptr;
     bool becomes_next = false;
-    Location tail_at; /* ... which is there */
     void end_before(const Expression *call);
+    /* of each parameter that is passed as an address, that */
+    OwnedArray<Value> incoming;
+    void pass_in_own(List<Type *> parameters, OwnedArray<Value> &pieces);
     LoopTarget *loops = nullptr;
     OwnedArray<Scheduled> scheduled;
     /* the times a match's guard has been lowered, once for each choice */

@@ -1542,6 +1542,7 @@ void FunctionLowering::receive(const SignatureTypes &signature,
     uint32_t group = 0;
     for (Type *t : signature.parameters) {
         Form form = form_of(t);
+        incoming.push_back({});
         if (form == Form::Nothing)
             continue;
         if (form == Form::Scalar) {
@@ -1549,9 +1550,10 @@ void FunctionLowering::receive(const SignatureTypes &signature,
             continue;
         }
         Passing passing = crate.passing_of(t, false);
-        if (passing.kind != Passing::Kind::Registers)
-            pieces.push_back(b.parameter(group, Scalar::Ptr));
-        else
+        if (passing.kind != Passing::Kind::Registers) {
+            incoming[incoming.size() - 1] = b.parameter(group, Scalar::Ptr);
+            pieces.push_back(incoming[incoming.size() - 1]);
+        } else
             for (uint32_t i = 0; i < passing.pieces; i++)
                 pieces.push_back(
                     b.parameter_piece(group, i, passing.classes[i]));

@@ -26,6 +26,38 @@ namespace rust
 
 /* ---- calls ---- */
 
+/* The arguments of a tail call whose addresses are passed (AAPCS64, Windows
+   x64): the memory that they are in goes with this function's frame, so they
+   are copied to that of its own ones, which its caller made for it alone.  The
+   two have the same signature, and no argument is in that memory (receive
+   copies from it).  In System V's on x86-64 the back end does so */
+void FunctionLowering::pass_in_own(List<Type *> parameters,
+                                   OwnedArray<Value> &pieces)
+{
+    if (unit.architecture() == "x86_64" && !crate.object.is_windows())
+        return;
+    size_t at = pieces.size();
+    for (uint32_t i = parameters.count; i-- > 0;) {
+        Type *t = parameters[i];
+        const Form form = form_of(t);
+        if (form == Form::Nothing)
+            continue;
+        uint32_t taken = 1;
+        if (form == Form::Memory) {
+            const Passing passing = crate.passing_of(t, false);
+            if (passing.kind == Passing::Kind::Registers)
+                taken = passing.pieces;
+        }
+        at -= taken;
+        if (!incoming[i].id)
+            continue;
+        const Layout &layout = program.layout_of(t);
+        b.copy(incoming[i], layout.align, pieces[at], layout.align,
+               layout.size);
+        pieces[at] = incoming[i];
+    }
+}
+
 /* unnamed: the arguments for a variadic function's ... */
 Value FunctionLowering::call(Value callee, List<Type *> parameters,
                              Type *returned, const Value *arguments, Value into,
@@ -78,27 +110,11 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     }
     if (crate.object.is_windows())
         signature.microsoft();
-    auto count = pieces.size();
+    const auto count = pieces.size();
     if (becomes_next) {
         becomes_next = false;
         drop_scheduled(0, scheduled.size());
-        /* (those on the stack go where this function's own are, which take as
-           much: only that of System V on x86-64 does so.  A tail call that is
-           none would use up the stack) */
-        const bool takes_stack =
-            unit.architecture() == "x86_64" && !crate.object.is_windows();
-        uint32_t most = 8;
-        if (crate.object.is_windows())
-            most = 4;
-        bool can_jump = !unnamed && (takes_stack || count <= most);
-        for (Type *t : parameters)
-            can_jump = can_jump && (takes_stack || form_of(t) != Form::Memory ||
-                                    crate.passing_of(t, false).kind ==
-                                        Passing::Kind::Registers);
-        if (!can_jump)
-            unit.error(tail_at, nullptr,
-                       "a tail call with an argument in memory is not "
-                       "supported yet for this target");
+        pass_in_own(parameters, pieces);
         b.musttail_next();
     } else if (may_panic) {
         b.unwind_to(unwinds_to());
@@ -458,10 +474,8 @@ Owned *FunctionLowering::owned_capture(const Capture &c, bool make)
 void FunctionLowering::end_before(const Expression *call)
 {
     becomes_next = call == becomes;
-    if (becomes_next) {
+    if (becomes_next)
         becomes = nullptr;
-        tail_at = call->at;
-    }
 }
 
 Value FunctionLowering::evaluate_call(Expression *e, Value into)
