@@ -412,8 +412,9 @@ Analysed<Expression> ExpressionRules::scalar_cast(Location at, Type to,
             return no_cast(at, kinds, *value, to);
         return initialization.copy_initialize(result, *value);
     }
-    /* [impl.clang]: an _Atomic prvalue converts to nothing */
-    if (from.as_atomic())
+    /* [impl.clang]: an _Atomic prvalue converts to nothing; [basic.types]:
+       nor does one of type void, but to void */
+    if (from.as_atomic() || from.is_void())
         return no_cast(at, kinds, *value, to);
     return context.not_yet(at, "expr.cast",
                            "a cast to a type that has no rules");

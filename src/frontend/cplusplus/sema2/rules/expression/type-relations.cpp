@@ -175,6 +175,10 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
+        /* [temp.inst]/2: overload resolution reads the class's members, also
+           of one that only a reference names */
+        if (Checked made = TemplateRules(context).complete(*c); !made)
+            return made.failure();
         if (!type.is_complete())
             return Optional<Expression>(none_value);
         return unrelated(context,

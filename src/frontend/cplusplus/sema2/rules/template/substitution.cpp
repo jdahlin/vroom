@@ -555,9 +555,11 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     }
     /* (a constraint's or another unevaluated operand's name of a constant that
        is the same in each instantiation, or of a variable whose value no
-       constant expression reads) */
+       constant expression reads; not of an array whose bound its initializer
+       gives, whose name is type-dependent, ExpressionRules::variable_name) */
     if (auto local = from.as_variable();
         local && !local->type().is_dependent() &&
+        !pattern.is_type_dependent() &&
         !ExpressionRules::associates_current_instantiation(local->type()) &&
         (context.within.unevaluated > 0 || context.constraint_depth > 0)) {
         bool same = local->storage_duration() == StorageDuration::Automatic &&

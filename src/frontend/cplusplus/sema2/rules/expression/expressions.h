@@ -251,9 +251,9 @@ class ExpressionRules
        `end` */
     /* [lex.ext] (literal.cpp) */
     Analysed<Expression> user_defined_literal(SyntaxElement token);
-    Analysed<TemplateArgument> string_argument(SyntaxElement token,
-                                               const LookupResult &found,
-                                               Expression literal);
+    Analysed<Optional<TemplateArgument>>
+    string_argument(SyntaxElement token, const LookupResult &found,
+                    Expression literal);
     Analysed<Expression> call_of(SyntaxElement callee, Location place,
                                  Location parenthesis, Location end,
                                  Expression target,

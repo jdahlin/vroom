@@ -2051,9 +2051,14 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             continue;
         }
         if (!declared_here) {
-            /* (a member of a class around it: the specialization's) */
-            context.befriend(
-                made, substitution.declaration(friend_).value_or(friend_));
+            /* (a class around it, or a member of one: the
+               specialization's) */
+            Optional<Declaration> meant;
+            if (friend_.as_class())
+                meant = substitution.instance_of(friend_);
+            if (!meant)
+                meant = substitution.declaration(friend_);
+            context.befriend(made, meant.value_or(friend_));
             continue;
         }
         auto returns_substituted =
@@ -2490,6 +2495,11 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
                                            Class pattern, Class made)
 {
     EnteredScope body(context, made.members());
+    /* ([class.friend]/2: the specialization's member declarations name what
+       its friends may) */
+    Restore<Context::UsedBy> used_by(
+        context.used_by,
+        {.entity = Declaration(made), .region = made.members()});
     /* (its members' declared types, a function's parameters too) */
     Restore<bool> empty(substitution.empty_arrays, true);
     ClosureIndex closures = context.next_closure();

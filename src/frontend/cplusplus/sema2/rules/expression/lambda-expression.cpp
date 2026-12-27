@@ -521,6 +521,9 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (declared) {
         Restore<bool> collecting(context.collecting_obligations,
                                  context.collecting_obligations || generic);
+        /* (nor are its array bounds the declaration's around it) */
+        Restore<bool> uncollected(context.vla.collecting,
+                                  context.vla.collecting && !generic);
         /* (its noexcept-specifier) */
         lambda.in_specifiers = !specifiers.parameters;
         if (lambda.in_specifiers)

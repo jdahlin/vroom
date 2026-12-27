@@ -531,6 +531,18 @@ bool DeclaredNames::within_class_template_member() const
     return false;
 }
 
+/* [temp.dep.type]/1: whether `region` is of a template that does not enclose
+   the current scope: its members are named through a specialization, and
+   depend on what that one's template-arguments do, not on the template's own
+   parameters */
+bool DeclaredNames::of_other_template(ScopeIndex region) const
+{
+    for (ScopeIndex s = region; !encloses_current(s); s = scopes[s].enclosing)
+        if (scopes[s].kind == ScopeKind::TemplateParameter)
+            return true;
+    return false;
+}
+
 bool DeclaredNames::encloses_current(ScopeIndex region) const
 {
     for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
@@ -892,7 +904,8 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
         /* [temp.dep]/1: outside a template nothing depends on a template
            parameter: a template's member named through a specialization
            (A<int>::alias::Item) is that specialization's */
-        bool is_dep = d->dependent && !concrete && within_template();
+        bool is_dep = d->dependent && !concrete && within_template() &&
+                      !of_other_template(in);
         if (scope)
             scope.value() = d->scope;
         if (dependent)

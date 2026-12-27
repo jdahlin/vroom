@@ -939,8 +939,12 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                          (facts.implicit_typename && length > 1) ||
                          /* (a qualified name and then an identifier: no
                             expression or declarator-id, so the type-name,
-                            N::T x;, whose lookup is analysis's) */
-                         (length > 1 && at_identifier(length)) ||
+                            N::T x;, whose lookup is analysis's; or a
+                            cv-qualifier, N::T const) */
+                         (length > 1 &&
+                          (at_identifier(length) ||
+                           at(StandardKeyword::Const, length) ||
+                           at(StandardKeyword::Volatile, length))) ||
                          (facts.count > 0 && length > 1 &&
                           (facts.type_specifier_seq ||
                            !at(PreprocessingOpOrPunc::LeftParenthesis,
