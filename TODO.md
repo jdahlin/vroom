@@ -23,6 +23,8 @@ Validated by a run or diagnostic test each:
   derives from `Base`: `Template<int>` is refused ("is not a template").
 - `template <class T, T... c> operator""_x` (GNU's string literal operator
   template) is refused: "a choice among literal operator templates".
+- `N::operator""_a(1)`, a literal operator called by its qualified name, is
+  refused as not analysed yet.
 - A variable template's specialization is initialized where it is first used,
   not at the end of the translation unit, so its initializer cannot name a
   class completed after that ([temp.point]/7).
