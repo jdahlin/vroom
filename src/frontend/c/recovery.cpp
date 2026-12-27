@@ -109,7 +109,7 @@ CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
     r->case_base = c->case_base;
     r->dead = c->dead, r->fn = c->fn, r->constexpr_init = c->constexpr_init;
     r->in_loop = c->in_loop, r->in_switch = c->in_switch,
-    r->in_stmtexpr = c->in_stmtexpr;
+    r->in_stmtexpr = c->in_stmtexpr, r->in_extension = c->in_extension;
     r->unevaluated = c->unevaluated, r->in_struct = c->in_struct,
     r->ibr = c->ibr, r->in_tyname = c->in_tyname;
     r->switch_cases = c->switch_cases, r->switch_ty = c->switch_ty;
@@ -223,7 +223,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     c->ndops = r->ndops, c->cases.resize(r->ncase), c->case_base = r->case_base;
     c->dead = r->dead, c->fn = r->fn, c->constexpr_init = r->constexpr_init;
     c->in_loop = r->in_loop, c->in_switch = r->in_switch,
-    c->in_stmtexpr = r->in_stmtexpr;
+    c->in_stmtexpr = r->in_stmtexpr, c->in_extension = r->in_extension;
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
     c->fp_state = r->fp_state, c->open_tags = r->open_tags;

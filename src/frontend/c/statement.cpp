@@ -968,8 +968,13 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
         longjmp(c->bail, 1);
     }
     if (cc::token_is_keyword(c, cc::KW___extension__) &&
-        cc::token_is_declaration_start(c, cc::token_peek(c, 1)))
+        cc::token_is_declaration_start(c, cc::token_peek(c, 1))) {
         cc::next(c);
+        c->in_extension++;
+        cc::compound_statement_item_parse(c, loc, items, false, sedone);
+        c->in_extension--;
+        return;
+    }
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute) ||
         cc::token_at_standard_attribute(c)) {
