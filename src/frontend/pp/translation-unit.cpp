@@ -790,9 +790,11 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
 }
 
 /* The text of record i's file has the name of a macro that the unit has
-   defined or undefined, and the record did not read that macro: the file
-   was read with the name as it was without the unit's directive.  (A read
-   is compared with what the macro is now, prefix_reads_hold.) */
+   defined itself, and the record did not read that macro: the file was read
+   with the name as it was without the unit's directive.  (A read is compared
+   with what the macro is now, prefix_reads_hold.  A name that is no macro
+   where the file is reached is what it was in the text: __need_NULL, which
+   <stddef.h> undefines, libc++'s push_macro of `move`.) */
 static bool prefix_text_has_unit_macro(const pp::Context *p, uint32_t i)
 {
     const pp::PrefixState *s = p->prefix;
@@ -803,7 +805,8 @@ static bool prefix_text_has_unit_macro(const pp::Context *p, uint32_t i)
     for (uint32_t k = 0; k < file->ntok; k++) {
         uint32_t id = file->tok[k].id;
         if (!id || id >= s->hidden_ids ||
-            !(s->unit_macros[id >> 6] >> (id & 63) & 1))
+            !(s->unit_macros[id >> 6] >> (id & 63) & 1) ||
+            !pp::prefix_macro_now(p, id))
             continue;
         bool read = false;
         for (uint32_t r = s->read_start[i]; r < s->read_start[i + 1]; r++)
