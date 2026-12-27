@@ -611,7 +611,8 @@ bool InitializationRules::narrowing_waits(Type destination, Expression source)
 {
     Type from = source.type().unqualified();
     Type to = destination.unqualified();
-    return source.is_value_dependent() && from.is_arithmetic() &&
+    return source.is_value_dependent() &&
+           (from.is_arithmetic() || from.as_enumeration()) &&
            to.is_arithmetic() && from != to &&
            !(from.is_floating_point() && to.is_integral());
 }
@@ -722,8 +723,8 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
         return copy_initialize(destination, value);
     Type source = value.type();
     if (source.is_arithmetic() || source.is_enumeration() ||
-        source.as_pointer() || source.as_array() || source.as_function_type() ||
-        source.as_complex()) {
+        source.as_pointer() || source.as_member_pointer() ||
+        source.as_array() || source.as_function_type() || source.as_complex()) {
         auto converted = pointer_value(value);
         if (!converted)
             return converted.failure();
