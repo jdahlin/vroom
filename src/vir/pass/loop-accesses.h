@@ -165,7 +165,12 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
 
         if (!vir::may_alias(tag, vir::access_tag(in)))
             continue; /* (a store of another C type: SPEC 7.2) */
-        if (alias::pointers_distinct(hoist->pointers, in->a, root))
+        if (alias::accesses_distinct(
+                hoist->pointers,
+                {.address = in->a, .bytes = static_cast<uint32_t>(sw)},
+                {.address = root,
+                 .bytes = static_cast<uint32_t>(w),
+                 .offset = off}))
             continue;
         if (!sw || !hoist_address(f, in->a, &r, &o) ||
             !hoist_bytes_apart(f, root, off, w, r, o, sw))
@@ -369,7 +374,7 @@ inline bool hoist_store_sinks(LoopAccesses *hoist, uint32_t s, uint32_t count,
                 continue;
             }
             if (vir::may_alias(vir::access_tag(&store), vir::access_tag(&in)) &&
-                !alias::pointers_distinct(hoist->pointers, store.a, in.a))
+                !alias::accesses_distinct(hoist->pointers, store, in))
                 return false;
         }
     }
@@ -427,7 +432,7 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
             continue;
         }
         if (vir::may_alias(vir::access_tag(&load), vir::access_tag(&store)) &&
-            !alias::pointers_distinct(hoist->pointers, load.a, store.a))
+            !alias::accesses_distinct(hoist->pointers, load, store))
             return 0;
     }
     *same_round = in_front != 0;

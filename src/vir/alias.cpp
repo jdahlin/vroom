@@ -258,6 +258,50 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
            !pointers.exposed[f->insns[a].a];
 }
 
+/* access `other` does not fit into the variable of `variable`, a scalar's */
+static bool is_outside_variable(const Pointers &pointers, Access variable,
+                                Access other)
+{
+    const vir::Function *f = pointers.f;
+    const vir::PassContext *context = pointers.context;
+    const uint32_t from = pointer_base(f, variable.address);
+    auto sum = static_cast<uint64_t>(other.offset);
+    const uint32_t p = without_constants(f, other.address, &sum);
+
+    if (f->insns[from].op != vir::Op::Symaddr ||
+        f->insns[pointer_base(f, p)].op == vir::Op::Symaddr || !other.bytes ||
+        !context || !context->symbol_size || !context->symbol_owns_storage ||
+        !context->symbol_owns_storage(context->symbol_data, f->insns[from].a))
+        return false;
+    const auto size = static_cast<int64_t>(
+        context->symbol_size(context->symbol_data, f->insns[from].a));
+    const auto offset = static_cast<int64_t>(sum);
+    if (!size)
+        return false;
+    if (other.bytes > size)
+        return true;
+    /* (the address of a sum may be one that a pass has made: outside of any object) */
+    return !context->pointers_wrap &&
+           (f->insns[p].op == vir::Op::Load ||
+            f->insns[p].op == vir::Op::Param) &&
+           (offset > size - other.bytes || offset < -size);
+}
+
+bool accesses_distinct(const Pointers &pointers, Access a, Access b)
+{
+    return pointers_distinct(pointers, a.address, b.address) ||
+           is_outside_variable(pointers, a, b) ||
+           is_outside_variable(pointers, b, a);
+}
+
+bool accesses_distinct(const Pointers &pointers, const vir::Insn &a,
+                       const vir::Insn &b)
+{
+    return accesses_distinct(
+        pointers, {.address = a.a, .bytes = access_bytes(pointers.f, &a)},
+        {.address = b.a, .bytes = access_bytes(pointers.f, &b)});
+}
+
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
                          const vir::Insn *w, const vir::alias::SlotRange &r)
 {

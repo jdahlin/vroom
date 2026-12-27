@@ -216,19 +216,23 @@ static bool virbuild_host_returns_twice(const void *host,
 
 /* the bytes of the scalar global a symaddr names (0: not a scalar variable: an array or record
    may be declared with a size its definition does not have) */
+/* vir::PassContext::symbol_size */
+VPRIV uint64_t virbuild_symbol_size(const void *data, uint32_t ref)
+{
+    const auto *c = static_cast<const cc::Unit *>(data);
+
+    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+        return 0;
+    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(ref), false);
+    if (y.kind != cc::AstSymbolVariable || codegen_type_is_aggregate(c, y.type))
+        return 0;
+    return codegen_type_size(c, y.type);
+}
+
 static uint64_t virbuild_host_symbol_size(const void *host, uint32_t reference)
 {
-    const auto *e = static_cast<const CodegenContext *>(host);
-
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
-        return 0;
-    SymbolInfo y = SymbolInfo::of(e->compile_context,
-                                  CODEGEN_REFERENCE_INDEX(reference), false);
-
-    if (y.kind != cc::AstSymbolVariable ||
-        codegen_type_is_aggregate(e->compile_context, y.type))
-        return 0;
-    return codegen_type_size(e->compile_context, y.type);
+    return virbuild_symbol_size(
+        static_cast<const CodegenContext *>(host)->compile_context, reference);
 }
 
 static bool virbuild_host_symbol_owns_storage(const void *host,

@@ -6,6 +6,8 @@
 namespace codegen
 {
 
+/* vir::PassContext::symbol_size, of a cc::Unit */
+VPRIV uint64_t virbuild_symbol_size(const void *data, uint32_t ref);
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e);
 
 } // namespace codegen

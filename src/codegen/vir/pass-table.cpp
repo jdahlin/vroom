@@ -830,6 +830,15 @@ static const VirbuildPass virbuild_passes[] = {
                    hoist_loop_loads}, /* vir/pass/loop-carried-loads.cpp */
     /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
        pointers of indices */
+    /* what each way to a load has in a register already (vir/pass/joined-loads.cpp) */
+    {.name = "joined-loads",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("joined-loads", 12)},
+    {.name = "trivial-joined",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)},
     {.name = "count-down",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
@@ -1169,7 +1178,9 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);
     ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
+    ctx.symbol_size = virbuild_symbol_size;
     ctx.symbol_data = e->compile_context;
+    ctx.pointers_wrap = e->unit->options->wrapv;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
         if (x86_feature_has(

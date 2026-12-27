@@ -149,7 +149,10 @@ struct PassContext {
     /* whether the symbol of a symaddr (its emitter ref) is storage of its own: defined in this
        unit, not weak, not an alias, so no other symbol names its bytes; NULL: no symbol is */
     bool (*symbol_owns_storage)(const void *data, uint32_t ref);
+    /* its bytes when it is a scalar variable, else 0; NULL: not known */
+    uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
+    bool pointers_wrap; /* -fwrapv: a pointer plus a constant may be anywhere */
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
     /* -fvir-bisect-limit=N (clang's -opt-bisect-limit): a pass that offers items asks bisect_item for each;
@@ -342,6 +345,7 @@ bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* a branch whose two ways do nothing and meet again is a jump (vir/pass/dead-branches.cpp) */
 bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that fills or copies memory is a call of memset or memcpy (vir/pass/fill-loops.cpp) */
+bool joined_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool falling_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
