@@ -30,7 +30,7 @@
  *    `i < N` holds in the loop.  N may then be any value from outside the loop (`i < count`), and
  *    the compare reads N*S made in the preheader.  Only when i goes and has one scale, or a
  *    scale is none of an address's 1, 2, 4 and 8; when i goes and has several of those, they stay
- *    as they are, scales of one counter of 64 bits (S = 1).  So they do when the loop's body reads i
+ *    as they are, scales of one counter of 64 bits (S = 1; on x86-64 with a constant N too).  So they do when the loop's body reads i
  *    as itself too (p[i] = q[i] + i): what reads it reads the low half of that counter, which costs less
  *    than an extension for each access (x86-64: arm64's accesses extend their index themselves).
  * h gets a parameter o_S: i64, zext(init) * S from P, o_S + c*S from L.  It holds i * S at every
@@ -605,7 +605,10 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     if (f->target == vir::Target::X8664linux && counter->sign &&
         ind_scales_are_free(*counter) && ind_index_is_computed(f, *counter))
         return false;
-    if (!counter->signed_only || ind_pays(*counter))
+    /* (with a constant bound as well: x86-64's addresses scale one counter by each size read) */
+    const bool shares =
+        f->target == vir::Target::X8664linux && counter->sign && counter->drop;
+    if ((!counter->signed_only && !shares) || ind_pays(*counter))
         return true;
     counter->widen_only = true;
     if (f->target == vir::Target::X8664linux)

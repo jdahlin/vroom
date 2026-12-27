@@ -11,7 +11,8 @@
  * difference of two pointers, has no remainder to round away: a shift by the divisor's zeros and
  * the product with the inverse of the rest modulo 2^64.  The numbers are vir/integer-division.h's.
  *
- * A signed dividend whose sign bit is known to be clear (vir::known_bits_compute) needs neither the
+ * A signed dividend whose sign bit is known to be clear (vir::known_bits_compute, is_nonnegative:
+ * a loop's counter) needs neither the
  * correction by its sign nor, by a power of two, the rounding: `x % 16` of a masked x is an and.
  *
  * `x / d` and `x % d` in one place or one behind the other take one quotient, whatever d is: the
@@ -26,6 +27,7 @@
 #include <bit>
 
 #include "../vir-internal.h"
+#include "nonnegative.h"
 #include "vir/edit.h"
 #include "vir/integer-division.h"
 #include "vir/pass.h"
@@ -133,8 +135,13 @@ struct Quotient {
         if (std::has_single_bit(d))
             return of_unsigned(x, d);
         const vir::SignedDivision by = vir::signed_division(d, bits);
-        if (by.added)
-            return of_unsigned(x, d);
+        if (by.added) {
+            /* (the high half of x times the multiplier less 2^bits, and x: the unsigned product) */
+            auto multiplier = static_cast<uint64_t>(by.multiplier);
+            if (type == Word)
+                multiplier &= UINT32_MAX;
+            return high_unsigned(x, multiplier, by.shift);
+        }
         return high_signed(x, by.multiplier, by.shift);
     }
 
@@ -308,6 +315,15 @@ bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     if (any_signed && !vir::known_bits_compute(f, ctx, known))
         any_signed = false;
+    /* (a loop's counter too: by what enters the loop and what a round adds) */
+    for (uint32_t v = f->constant_count; any_signed && v < f->insn_count; v++) {
+        const vir::Insn &in = f->insns[v];
+        const uint32_t sign = 8 * vir::type_size(in.type) - 1;
+        if (is_division(in) && is_signed_division(in) &&
+            divides_by_constant(f, v, &d) && (known[in.a] & 0xff) > sign &&
+            vir::is_nonnegative(f, in.a))
+            known[in.a] = (known[in.a] & ~0xffu) | sign;
+    }
     vir::Editor ed(f);
     Quotients quotients;
     uint32_t done = 0;
