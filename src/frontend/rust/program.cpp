@@ -857,7 +857,9 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     case TypeSyntax::Kind::Constant:
         break;
     case TypeSyntax::Kind::Inferred:
-        if (!in.allows_unknown)
+        if (syntax.is_wrong)
+            unit.hushed++;
+        else if (!in.allows_unknown)
             unit.error(syntax.at, "E0121",
                        "the placeholder `_` is not allowed in an item's "
                        "signature");

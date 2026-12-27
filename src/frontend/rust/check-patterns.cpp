@@ -422,7 +422,9 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
                           mode);
             continue;
         }
-        if (f.name)
+        if (v.is_unfinished)
+            unit.hushed++;
+        else if (f.name)
             unit.error(f.at, "E0026",
                        "`%.*s` does not have a field named `%.*s`",
                        unit.length_of(v.name), unit.text_of(v.name),

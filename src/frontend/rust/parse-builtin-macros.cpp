@@ -22,6 +22,9 @@ void Parser::unknown_macro(const Path &name)
         unsupported("a macro used here");
         return;
     }
+    /* (rustc looks for none where the crate is no syntax tree) */
+    if (unit.is_cut)
+        return;
     const Name macro = name.last().name;
     bool is_known = false;
     for (const char *missing : missing_macros)
@@ -109,8 +112,8 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
         goes_on = false;
         if (at(TokenKind::Integer)) {
             if (current.suffix)
-                unit.slight_error(current.at,
-                                  "suffixes on a tuple index are invalid");
+                unit.error(current.at, nullptr,
+                           "suffixes on a tuple index are invalid");
             part->value = current.value;
             advance();
         } else if (at(TokenKind::Float)) {

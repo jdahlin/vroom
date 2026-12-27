@@ -13,3 +13,6 @@ implementable-places.rs:19:7: error: `#[eii]` is only valid on functions and sta
 implementable-places.rs:23:3: error: cannot find `path` in this attribute's path [E0433]
    23 | #[some::path]
       |   ^
+implementable-places.rs:25:7: error: `#[eii]` can only be used on functions inside a module
+   25 |     #[eii]
+      |       ^

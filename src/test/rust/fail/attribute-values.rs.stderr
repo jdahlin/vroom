@@ -1,6 +1,18 @@
 attribute-values.rs:18:3: error: cannot find `must_use` in this attribute's path [E0433]
    18 | #[must_use::skip]
       |   ^
+attribute-values.rs:8:16: error: the name `Documented` is defined multiple times [E0428]
+    8 |         struct Documented;
+      |                ^
+attribute-values.rs:12:1: note: in a call of `documented!`
+   12 | documented!("a" + "b");
+      | ^
+attribute-values.rs:8:16: error: the name `Documented` is defined multiple times [E0428]
+    8 |         struct Documented;
+      |                ^
+attribute-values.rs:13:1: note: in a call of `documented!`
+   13 | documented!(concat!("not", " wrong"));
+      | ^
 attribute-values.rs:3:16: error: `#![doc(alias = "...")]` isn't allowed as a crate-level attribute
     3 | #![doc(alias = "crate")]
       |                ^

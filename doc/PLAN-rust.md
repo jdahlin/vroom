@@ -381,9 +381,15 @@ rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
 with 1.97's library: 3616 of 3876 pass, and 106 are for
 other targets or for LLVM.
 
-Of the 11478 cases, a test for each of its revisions, that are to be refused, 6516 give
-exactly the errors that are marked, on the same lines with the same codes; 1442 are
-still accepted, most of them for a lint, a lifetime or a `const` trait.
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 6816 give
+exactly the errors that are marked, on the same lines with the same codes; 1425 are
+still accepted, most of them for a bound, a lifetime or two impls that overlap.
+
+Behind a syntax error the rest of its block, list or `match` is left out and all that
+is outside is read and checked, as rustc does it (`recover.cpp`; the test is
+`src/test/rust/fail/recovery.rs`).  Only an error between two items, and a mark of a merge,
+end it.  Not as rustc does it: a parameter that is declared twice is also said to be
+unused, and an `if` without `else` in a macro is E0317 where rustc has E0308.
 
 Of the 4034 that are only to compile (`check-pass`, `build-pass`), 3655 pass; the gaps with
 most tests are associated types with parameters, inherent associated types and

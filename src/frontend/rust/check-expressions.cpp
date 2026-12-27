@@ -1243,9 +1243,12 @@ Type *Checker::check_struct(Expression *e, Type *expected)
             } else if (v.adt->is_union) {
                 what = "union";
             }
-            unit.error(f.at, code, "%s `%.*s` has no field named `%.*s`", what,
-                       unit.length_of(v.name), unit.text_of(v.name),
-                       unit.length_of(f.name), unit.text_of(f.name));
+            if (v.is_unfinished)
+                unit.hushed++;
+            else
+                unit.error(f.at, code, "%s `%.*s` has no field named `%.*s`",
+                           what, unit.length_of(v.name), unit.text_of(v.name),
+                           unit.length_of(f.name), unit.text_of(f.name));
             check(f.value, nullptr);
             has_unknown = true;
             continue;

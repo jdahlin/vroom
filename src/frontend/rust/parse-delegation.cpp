@@ -186,7 +186,7 @@ void Parser::delegate_all(const Delegates &of, const Path &prefix)
         skip_tree();
     else
         expect(TokenKind::Semicolon);
-    if (of.impl)
+    if (of.impl && (!prefix.of || prefix.as_trait))
         unit.delegates_all.push_back(all);
 }
 

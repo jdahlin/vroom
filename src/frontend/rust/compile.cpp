@@ -472,8 +472,8 @@ static bool read_externals(Unit &unit, const CompileOptions &options,
         const bool is_text = std::string_view(e.path).ends_with(".rs");
         if (!is_text && !start_macros(unit, e.path, e.root))
             return false;
-        if (is_text && (!parse_file(unit, options, e.path, e.root, source) ||
-                        unit.is_cut()))
+        if (is_text &&
+            (!parse_file(unit, options, e.path, e.root, source) || unit.is_cut))
             return false;
     }
     return true;
@@ -528,7 +528,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     read_newer(unit, sources, unit.core);
     if (sources.has_core && !read_library(unit, options, sources))
         return false;
-    if (unit.is_cut())
+    if (unit.is_cut)
         return false;
     for (Module *m : unit.modules) {
         if (m->parent == standard && unit.is_named(m->name, "prelude"))
@@ -573,7 +573,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     } else if (!parse_file(unit, options, options.path, unit.root, source)) {
         return false;
     }
-    if (unit.is_cut())
+    if (unit.is_cut)
         return false;
     if (options.is_macros && !make_macro_program(unit))
         return false;
@@ -583,7 +583,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
             unit.add_source("<test>", of_tests.data(), of_tests.size());
         unit.made_from = unit.sources[made].base;
         parse_crate(unit, made, unit.root);
-        if (unit.is_cut())
+        if (unit.is_cut)
             return false;
     }
     const bool is_right = collect_items(unit);

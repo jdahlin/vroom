@@ -1030,7 +1030,7 @@ void Collector::resolve_imports()
         for (Import *i : unit.imports)
             if (i->all)
                 import_all(*i);
-    } while (changed && !unit.is_cut() && --rounds);
+    } while (changed && !unit.is_cut && --rounds);
     /* (what is private everywhere is so said, and bound after all) */
     takes_private = true;
     for (Import *i : unit.imports)
@@ -1089,6 +1089,8 @@ void Collector::name_items()
 
 bool Collector::run()
 {
+    /* (those of the text that could be read behind them) */
+    uint32_t allowed = unit.errors;
     name_items();
     uint32_t kept = 0;
     for (Trait *t : unit.traits)
@@ -1096,8 +1098,7 @@ bool Collector::run()
             unit.traits[kept++] = t;
     unit.traits.resize(kept);
     resolve_imports();
-    uint32_t allowed = unit.recovered;
-    if (!unit.delegates_all.empty() && !unit.is_cut()) {
+    if (!unit.delegates_all.empty() && !unit.is_cut) {
         done.traits = unit.traits.size();
         const uint32_t imports = unit.imports.size();
         expand_delegations(unit);

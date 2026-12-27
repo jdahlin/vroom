@@ -265,13 +265,9 @@ class Unit
     Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     int errfd = 2;
     uint32_t errors = 0;
-    /* those of a literal or a character that is none: all else is read */
-    uint32_t recovered = 0;
     /* there is no syntax tree of all that is written */
-    bool is_cut() const
-    {
-        return errors > recovered;
-    }
+    bool is_cut = false;
+    bool has_conflict = false; /* Parser::refuse_conflict() */
 
     OwnedArray<Function *> functions;
     OwnedArray<Adt *> adts;
@@ -508,8 +504,6 @@ class Unit
     /* one error at `at`; code: rustc's number of it ("E0308"), or null */
     VFORMAT(4, 5)
     void error(Location at, const char *code, const char *format, ...);
-    /* one after which all else is read: `recovered` */
-    void slight_error(Location at, const char *text);
     /* while it is not 0, errors are not reported: what is looked at was
        looked at before */
     uint32_t quiet = 0;

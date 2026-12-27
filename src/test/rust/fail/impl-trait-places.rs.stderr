@@ -31,6 +31,9 @@ impl-trait-places.rs:17:29: error: `impl Trait` is not allowed in `extern fn` pa
 impl-trait-places.rs:18:26: error: `impl Trait` is not allowed in the return type of `Fn` trait bounds [E0562]
    18 | fn i() -> impl Fn() -> S<impl Copy> { || S(1) }
       |                          ^
+impl-trait-places.rs:12:27: error: cannot find associated type `C` in trait `B` [E0576]
+   12 | fn g(x: <S<impl B> as B>::C) {}
+      |                           ^
 impl-trait-places.rs:9:16: error: nested `impl Trait` is not allowed [E0666]
     9 | fn d(x: impl A<impl A<u8>>) {}
       |                ^

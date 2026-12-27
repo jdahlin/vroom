@@ -1267,9 +1267,12 @@ Attributes Parser::attributes(Around around)
         unit.drop_refusals(gated);
     given.is_test = given.is_test && !given.is_left_out;
     if (given.is_test) {
-        if (!matching && !at_macro_call() && !at_function())
+        const bool is_misplaced =
+            !matching && !at_macro_call() && !at_function();
+        if (is_misplaced)
             misplaced_test(given);
-        given.is_left_out = !unit.is_test || scope->root() != unit.root;
+        given.is_left_out =
+            !is_misplaced && (!unit.is_test || scope->root() != unit.root);
     }
     return given;
 }
@@ -2065,6 +2068,7 @@ void Parser::refuse_dependent(
     /* (any) */
     g.constant = unit.pool.make<TypeSyntax>();
     g.constant->at = dependent->at;
+    g.constant->is_wrong = true;
     g.is_dependent = false;
 }
 
@@ -2266,6 +2270,7 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     self_type->at = current.at;
     self_type->path = unit.pool.make<Path>();
     self_type->path->at = current.at;
+    self_type->path->scope = scope;
     PathSegment s{.name = unit.intern("Self"), .at = current.at};
     self_type->path->segments = unit.pool.list(&s, 1);
     p.type = self_type;
@@ -2288,6 +2293,20 @@ void Parser::self_parameter(OwnedArray<Parameter> &out)
     out.push_back(p);
 }
 
+/* f: one that is no method.  Nothing more is said of its `self`'s type */
+void Parser::misplaced_self(const Function &f)
+{
+    unit.error(f.at, nullptr,
+               "`self` parameter is only allowed in associated functions");
+    if (f.parameters.empty() || !f.parameters[0].type)
+        return;
+    TypeSyntax *type = f.parameters[0].type;
+    if (type->kind == TypeSyntax::Kind::Reference)
+        type = type->element;
+    type->kind = TypeSyntax::Kind::Inferred;
+    type->is_wrong = true;
+}
+
 /* reference.items.traits.params.edition2018: until then a trait's functions
    may leave out the names */
 bool Parser::at_named_parameter() const
@@ -2306,7 +2325,9 @@ bool Parser::at_named_parameter() const
 void Parser::function_parameters(Function *f)
 {
     OwnedArray<Parameter> parameters;
+    const Stream open = here();
     expect(TokenKind::LeftParenthesis);
+    const bool is_open = !failed;
     /* (#[a] self) */
     bool has_attributes = at(TokenKind::Hash), is_first_out = false;
     if (has_attributes)
@@ -2351,12 +2372,14 @@ void Parser::function_parameters(Function *f)
             break;
         }
         p.type = type_in(in_foreign("`extern fn` parameters"));
-        if (!is_left_out)
+        if (!is_left_out && !failed)
             parameters.push_back(p);
-        if (!take(TokenKind::Comma))
+        if (!list_goes_on(TokenKind::RightParenthesis))
             break;
     }
     expect(TokenKind::RightParenthesis);
+    if (is_open)
+        resume_behind(open);
     f->parameters = unit.pool.list(parameters);
 }
 
@@ -2697,8 +2720,7 @@ void Parser::external_items(const ExternalItems &of)
             c->link_name = given.symbol_of(c->name);
             if (!c->link_name)
                 c->link_name = c->name;
-            expect(TokenKind::Colon);
-            c->annotation = type_in("the types of constants");
+            c->annotation = constant_type(c->is_static);
             expect(TokenKind::Semicolon);
             unit.constants.push_back(c);
             continue;
@@ -2711,6 +2733,8 @@ void Parser::external_items(const ExternalItems &of)
         if (f->body)
             unit.error(f->at, nullptr,
                        "a function in an `extern` block has no body");
+        if (f->has_self)
+            misplaced_self(*f);
         if (of.instructions) {
             f->intrinsic = Intrinsic::Instruction;
         } else if (of.intrinsics) {
@@ -2735,6 +2759,7 @@ void Parser::external_items(const ExternalItems &of)
 void Parser::variant_fields(Variant &v)
 {
     OwnedArray<FieldSyntax> fields;
+    const Stream open = here();
     TokenKind end = TokenKind::RightBrace;
     if (take(TokenKind::LeftParenthesis)) {
         v.shape = Variant::Shape::Tuple;
@@ -2773,12 +2798,16 @@ void Parser::variant_fields(Variant &v)
         f.type = type_in("field types");
         f.written = {.items = tokens.items + from, .count = position - from};
         matching = was_matching;
-        if (!is_left_out)
+        if (!is_left_out && !failed)
             fields.push_back(f);
-        if (!take(TokenKind::Comma))
+        if (v.shape == Variant::Shape::Named && !take(TokenKind::Comma))
+            break;
+        if (v.shape == Variant::Shape::Tuple && !list_goes_on(end))
             break;
     }
     expect(end);
+    if (v.shape == Variant::Shape::Named)
+        v.is_unfinished = resume_behind(open);
     v.fields = unit.pool.list(fields);
 }
 
@@ -2878,9 +2907,9 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
         variant_fields(v);
         if (take(TokenKind::Equal))
             v.discriminant = expression();
-        if (!own.is_left_out)
+        if (!own.is_left_out && !failed)
             variants.push_back(v);
-        if (!take(TokenKind::Comma))
+        if (!list_goes_on(TokenKind::RightBrace))
             break;
     }
     expect(TokenKind::RightBrace);
@@ -2910,6 +2939,28 @@ void Parser::defined_by(const Attributes &given, Function *f, Constant *c)
 }
 
 /* after const or static */
+/* behind the name of a constant or a static.  One without a type is an error
+   that nothing else follows from */
+TypeSyntax *Parser::constant_type(bool is_static)
+{
+    const bool has_colon = take(TokenKind::Colon);
+    if (!recovers() || (!at(TokenKind::Equal) && !at(TokenKind::Semicolon))) {
+        if (!has_colon)
+            expect(TokenKind::Colon);
+        return type_in("the types of constants");
+    }
+    const Token &last = tokens[position - 1];
+    const char *what = "const";
+    if (is_static)
+        what = "static";
+    unit.error({.at = last.at.at + last.length, .expansion = last.at.expansion},
+               nullptr, "missing type for `%s` item", what);
+    auto *made = unit.pool.make<TypeSyntax>();
+    made->at = last.at;
+    made->is_wrong = true;
+    return made;
+}
+
 void Parser::constant(Visibility visible, const Attributes &given)
 {
     auto *c = unit.pool.make<Constant>();
@@ -2928,8 +2979,7 @@ void Parser::constant(Visibility visible, const Attributes &given)
         gate_generic_constant();
         own = generics();
     }
-    expect(TokenKind::Colon);
-    c->annotation = type_in("the types of constants");
+    c->annotation = constant_type(c->is_static);
     where_clause(own);
     if (c->is_static)
         c->implementable = implementable(given, nullptr, c);
@@ -3504,8 +3554,7 @@ Constant *Parser::associated_constant(Function *f)
     c->name = f->name = identifier();
     gate_generic_constant();
     f->generics = generics();
-    expect(TokenKind::Colon);
-    c->annotation = type_in("the types of constants");
+    c->annotation = constant_type(c->is_static);
     where_clause(f->generics);
     const bool has_value = take(TokenKind::Equal);
     const Location starts = current.at;
@@ -3596,7 +3645,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
         alias_impl(*t);
         return;
     }
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes inner;
     inner_attributes(inner);
     /* (they are of its name, too) */
@@ -3621,6 +3672,8 @@ void Parser::trait(Visibility visible, const Attributes &given)
         implied[i].is_implied = true;
     t->generics.predicates = unit.pool.list(implied);
     expect(TokenKind::RightBrace);
+    if (is_open)
+        resume_behind(open);
     t->functions = unit.pool.list(members.functions);
     t->types = unit.pool.list(members.types);
     t->constants = unit.pool.list(members.constants);
@@ -3864,7 +3917,9 @@ void Parser::implementation(bool is_partial, bool is_reserved)
             unit.impls.push_back(i);
         return;
     }
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes own;
     inner_attributes(own);
     is_left_out = is_left_out || own.is_left_out;
@@ -3875,6 +3930,8 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     implementation_members(i, members);
     generics_around = nullptr;
     expect(TokenKind::RightBrace);
+    if (is_open)
+        resume_behind(open);
     i->functions = unit.pool.list(members.functions);
     i->types = unit.pool.list(members.types);
     i->constants = unit.pool.list(members.constants);
@@ -4357,9 +4414,7 @@ void Parser::known_item(const Attributes &given)
             may_be_test(unit, *f);
         }
         if (f->has_self)
-            unit.error(f->at, nullptr,
-                       "`self` parameter is only allowed in associated "
-                       "functions");
+            misplaced_self(*f);
         unit.functions.push_back(f);
         return;
     }
@@ -4672,9 +4727,10 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
     file.file();
-    if (unit.is_cut())
-        return;
-    read_late_items(unit, bodies);
+    if (file.has_failed())
+        unit.is_cut = true;
+    if (!unit.is_cut)
+        read_late_items(unit, bodies);
     read_bodies(unit, bodies);
 }
 
@@ -4683,6 +4739,9 @@ void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
 {
     for (uint32_t i = 0; i < bodies.size(); i++) {
         const UnreadBody body = bodies[i];
+        if (unit.has_conflict ||
+            (body.kind == UnreadBody::Kind::Constant && unit.is_cut))
+            continue;
         if (body.kind == UnreadBody::Kind::Function)
             Parser(unit, bodies, body)
                 .function_body(*body.into, body.function, body.contract);

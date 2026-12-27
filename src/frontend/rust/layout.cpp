@@ -1035,6 +1035,11 @@ bool names_field(const Variant &v, uint32_t i, const Expression &e)
 /* e names none of t's */
 void Program::no_field(const Expression &e, Type *t)
 {
+    if (t->is(Type::Kind::Adt) && t->adt->variants.count &&
+        t->adt->variants[0].is_unfinished) {
+        unit.hushed++;
+        return;
+    }
     Spelled spelled(types, t);
     if (e.name)
         unit.error(e.at, "E0609", "no field `%.*s` on type `%s`",

@@ -255,6 +255,16 @@ class Parser
     /* ... of a function's body */
     Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
            const UnreadBody &body);
+    ~Parser()
+    {
+        unit.is_cut = unit.is_cut || (failed && !unit.quiet);
+    }
+    Parser(const Parser &) = delete;
+    Parser &operator=(const Parser &) = delete;
+    bool has_failed() const
+    {
+        return failed;
+    }
     /* the file's items */
     bool crate_attribute();
     void file();
@@ -457,6 +467,7 @@ class Parser
     bool at_named_parameter() const;
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
+    void misplaced_self(const Function &f);
     void structure(Visibility visible, const Attributes &given, bool is_union);
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
@@ -720,6 +731,14 @@ class Parser
     Token current;
     uint32_t position = 0;
     bool failed = false;
+    /* recover.cpp: what goes on behind an error */
+    bool recovers() const;
+    bool refuse_conflict();
+    bool resume(const Stream &open);
+    Expression *wrong_expression(Location where);
+    bool takes_missing_semicolon();
+    bool list_goes_on(TokenKind end);
+    bool resume_behind(const Stream &open);
     bool no_struct = false;
     static constexpr uint32_t deepest_nesting = 1000;
     uint32_t depth = 0;
@@ -783,6 +802,7 @@ class Parser
     bool is_nested_impl = false;
     /* a type that is `where`, for no_impl_in */
     TypeSyntax *type_in(const char *where);
+    TypeSyntax *constant_type(bool is_static);
     TypeSyntax *misplaced_impl(TypeSyntax *t);
     TypeSyntax *allowed_impl(TypeSyntax *t);
     TypeSyntax *parameter_of_bound();

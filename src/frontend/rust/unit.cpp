@@ -244,13 +244,6 @@ static void show_line(int fd, const Place &place)
     dprintf(fd, "^\n");
 }
 
-void Unit::slight_error(Location at, const char *text)
-{
-    const uint32_t before = errors;
-    error(at, nullptr, "%s", text);
-    recovered += errors - before;
-}
-
 bool Unit::is_first(Location at, const char *code)
 {
     for (const Reported &r : reported)

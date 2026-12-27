@@ -404,6 +404,8 @@ struct TypeSyntax {
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
+    /* Inferred: an error says why there is none */
+    bool is_wrong = false;
     Convention convention; /* a function's */
     Location at;
     Lifetime lifetime;              /* a reference's */
@@ -1100,6 +1102,8 @@ struct Variant {
     bool is_live = false;    /* it is made somewhere (dead-code.cpp) */
     /* #[non_exhaustive]: it may have more fields, a struct's too */
     bool is_open = false;
+    /* a syntax error among its fields: some are not known */
+    bool is_unfinished = false;
 };
 
 namespace derive

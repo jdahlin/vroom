@@ -143,7 +143,8 @@ void Checker::check_implementables()
                        "parameters");
         const bool has_own = (of->function && of->function->body) ||
                              (of->constant && of->constant->value);
-        if (!has_own && !of->implementation && !unit.is_library)
+        /* (one without a name was an error) */
+        if (!has_own && !of->implementation && !unit.is_library && of->name)
             unit.error(of->at, nullptr, "`#[%.*s]` required, but not found",
                        unit.length_of(of->name), unit.text_of(of->name));
     }

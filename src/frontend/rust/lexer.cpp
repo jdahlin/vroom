@@ -266,7 +266,6 @@ class Lexer
     const char *text;
     uint32_t length, base;
     uint32_t at = 0;
-    uint32_t errors_before = 0;
     bool is_cut = false; /* refuse_rest() */
     /* the last documentation comment that no macro is given, if nothing is
        behind it yet */
@@ -1020,7 +1019,6 @@ void Lexer::check_documented(TokenKind behind)
 
 void Lexer::run()
 {
-    errors_before = unit.errors;
     if (at_shebang())
         while (at < length && text[at] != '\n')
             at++;
@@ -1034,9 +1032,9 @@ void Lexer::run()
             made.at = {.at = base + length};
             if (documented.at)
                 check_documented(TokenKind::End);
-            unit.recovered += unit.errors - errors_before;
             if (is_cut || !check_delimiters()) {
-                unit.recovered = 0;
+                /* (not for a text that a macro only looks at) */
+                unit.is_cut = unit.is_cut || !unit.quiet;
                 out.clear();
             }
             out.push_back(made);

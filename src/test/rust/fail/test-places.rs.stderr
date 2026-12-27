@@ -16,3 +16,6 @@ test-places.rs:15:7: error: the `#[test]` attribute may only be used on a free f
 test-places.rs:18:3: error: the `#[test]` attribute may only be used on a free function
    18 | #[test]
       |   ^
+test-places.rs:21:7: error: the `#[test]` attribute may only be used on a free function
+   21 |     #[test]
+      |       ^

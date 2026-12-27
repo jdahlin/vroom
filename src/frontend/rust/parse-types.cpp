@@ -36,20 +36,22 @@ bool Parser::take(TokenKind kind)
 void Parser::refuse_string_suffix()
 {
     if (at(TokenKind::String) && current.suffix)
-        unit.slight_error(current.at,
-                          "suffixes on string literals are invalid");
+        unit.error(current.at, nullptr,
+                   "suffixes on string literals are invalid");
 }
 
 void Parser::expect(TokenKind kind)
 {
     refuse_string_suffix();
-    if (!take(kind))
-        fail(token_spelling(kind));
+    if (take(kind) ||
+        (kind == TokenKind::Semicolon && takes_missing_semicolon()))
+        return;
+    fail(token_spelling(kind));
 }
 
 void Parser::fail(const char *wanted)
 {
-    if (!failed) {
+    if (!failed && !refuse_conflict()) {
         const char *found = token_spelling(current.kind);
         if (at(TokenKind::Identifier))
             unit.error(current.at, nullptr, "expected `%s`, found `%.*s`",
@@ -111,7 +113,8 @@ Name Parser::field_name()
         return identifier();
     std::string_view text = unit.text_at(current);
     if (current.suffix) {
-        unit.slight_error(current.at, "suffixes on a tuple index are invalid");
+        unit.error(current.at, nullptr,
+                   "suffixes on a tuple index are invalid");
         text.remove_suffix(unit.written(current.suffix).size());
     }
     const Name name = unit.intern(text);
@@ -271,7 +274,7 @@ TypeSyntax *Parser::type()
         bool comma = true;
         while (comma && !at(TokenKind::RightParenthesis)) {
             elements.push_back(type());
-            comma = take(TokenKind::Comma);
+            comma = list_goes_on(TokenKind::RightParenthesis);
         }
         expect(TokenKind::RightParenthesis);
         inner_depth--;
@@ -425,6 +428,7 @@ TypeSyntax *Parser::misplaced_impl(TypeSyntax *t)
     List<Path *> of;
     bool unused = false;
     bounds(of, unused);
+    t->is_wrong = !is_variable_type;
     return t;
 }
 
@@ -1058,7 +1062,9 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             fields.push_back(f);
         if (f.is_rest)
             before_rest = fields.size();
-        if (!take(TokenKind::Comma))
+        if (named && !take(TokenKind::Comma))
+            break;
+        if (!named && !list_goes_on(end))
             break;
     }
     in_slice_pattern = was_in_slice;

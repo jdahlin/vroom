@@ -1245,7 +1245,7 @@ void Parser::leave(const Stream &outside)
         unit.error(current.at, nullptr,
                    "macro expansion ignores `%.*s` and any tokens following",
                    static_cast<int>(found.size()), found.data());
-        failed = true;
+        failed = !recovers();
     }
     expansions--;
     go_back(outside);
@@ -1271,14 +1271,27 @@ Expression *Parser::macro_expression(Path *name)
         return made;
     }
     if (!find_macro(unit, *name, textual) && !is_selection(*name) &&
-        !is_inclusion(*name))
-        return built_in_macro(name);
+        !is_inclusion(*name)) {
+        const uint32_t errors = unit.errors;
+        const Stream open = here();
+        made = built_in_macro(name);
+        if (resume(open))
+            advance();
+        if (unit.errors != errors && recovers())
+            made = wrong_expression(name->at);
+        return made;
+    }
     Stream outside;
     if (!enter_call(*name, outside))
         return made;
     made = expression();
     /* (`m!()` of a macro that writes `e;`) */
     take(TokenKind::Semicolon);
+    if (failed && recovers()) {
+        failed = false;
+        made = wrong_expression(name->at);
+        go_to(tokens.count - 1);
+    }
     leave(outside);
     made->is_parenthesized = true;
     return made;
@@ -1417,6 +1430,7 @@ bool Parser::enter_item_macro(ItemMacro &call)
     Path *name = path(true);
     advance();
     call.needs_semicolon = !at(TokenKind::LeftBrace);
+    const Stream open = here();
     if (unit.is_named(name->last().name, "compile_error")) {
         built_in_macro(name);
         return false;
@@ -1427,13 +1441,20 @@ bool Parser::enter_item_macro(ItemMacro &call)
             expect(TokenKind::Semicolon);
         return false;
     }
+    bool is_in = false;
     if (!find_macro(unit, *name, textual) && is_inclusion(*name))
-        return enter_file(*name, true, call.outside);
-    return enter_call(*name, call.outside);
+        is_in = enter_file(*name, true, call.outside);
+    else
+        is_in = enter_call(*name, call.outside);
+    if (!is_in && resume_behind(open))
+        take(TokenKind::Semicolon);
+    return is_in;
 }
 
 void Parser::leave_item_macro(const ItemMacro &call)
 {
+    if (recovers())
+        failed = false;
     leave(call.outside);
     if (call.needs_semicolon)
         expect(TokenKind::Semicolon);

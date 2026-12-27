@@ -396,18 +396,24 @@ Expression *Parser::postfix(Expression *e)
             Expression *made = make(Expression::Kind::Try, where);
             made->left = e;
             e = made;
-        } else if (take(TokenKind::LeftParenthesis)) {
+        } else if (at(TokenKind::LeftParenthesis)) {
+            const Stream open = here();
+            advance();
             Expression *made = make(Expression::Kind::Call, e->at);
             OwnedArray<Expression *> items;
             while (!at(TokenKind::RightParenthesis)) {
                 argument(items, Enclosed::Argument);
-                if (!take(TokenKind::Comma))
+                if (!list_goes_on(TokenKind::RightParenthesis))
                     break;
             }
             expect(TokenKind::RightParenthesis);
             made->left = e;
             made->items = unit.pool.list(items);
             e = made;
+            if (resume(open)) {
+                e = wrong_expression(e->at);
+                advance();
+            }
         } else if (at(TokenKind::LeftBracket)) {
             const Location bracket = current.at;
             advance();
@@ -424,8 +430,8 @@ Expression *Parser::postfix(Expression *e)
             made->left = e;
             if (current.suffix &&
                 (at(TokenKind::Integer) || at(TokenKind::Float)))
-                unit.slight_error(current.at,
-                                  "suffixes on a tuple index are invalid");
+                unit.error(current.at, nullptr,
+                           "suffixes on a tuple index are invalid");
             if (at(TokenKind::Integer)) {
                 made->value = current.value;
                 advance();
@@ -475,7 +481,7 @@ Expression *Parser::postfix(Expression *e)
                     OwnedArray<Expression *> items;
                     while (!at(TokenKind::RightParenthesis)) {
                         argument(items, Enclosed::MethodArgument);
-                        if (!take(TokenKind::Comma))
+                        if (!list_goes_on(TokenKind::RightParenthesis))
                             break;
                     }
                     expect(TokenKind::RightParenthesis);
@@ -662,6 +668,7 @@ Expression *Parser::path_expression()
 Expression *Parser::parenthesized()
 {
     Location where = current.at;
+    const Stream open = here();
     advance();
     OwnedArray<Expression *> items;
     const bool is_empty = at(TokenKind::RightParenthesis);
@@ -669,10 +676,14 @@ Expression *Parser::parenthesized()
     bool comma = true, is_tuple = is_empty;
     while (comma && !at(TokenKind::RightParenthesis)) {
         element(items);
-        comma = take(TokenKind::Comma);
+        comma = list_goes_on(TokenKind::RightParenthesis);
         is_tuple = is_tuple || comma;
     }
     expect(TokenKind::RightParenthesis);
+    if (resume(open)) {
+        advance();
+        return wrong_expression(where);
+    }
     if (items.empty() && !is_tuple && !failed)
         cannot_remove(where);
     if (items.size() == 1 && !is_tuple) {
@@ -736,7 +747,7 @@ Expression *Parser::array()
             e->right = constant_argument(false);
             break;
         }
-        if (!take(TokenKind::Comma))
+        if (!list_goes_on(TokenKind::RightBracket))
             break;
     }
     expect(TokenKind::RightBracket);
@@ -886,7 +897,9 @@ Expression *Parser::match_expression(Expression *of)
         skip_tree();
         return e;
     }
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes own;
     inner_attributes(own);
     OwnedArray<Arm> arms;
@@ -918,6 +931,10 @@ Expression *Parser::match_expression(Expression *of)
             fail(",");
     }
     expect(TokenKind::RightBrace);
+    if (is_open && resume(open)) {
+        advance();
+        return wrong_expression(e->at);
+    }
     e->arms = unit.pool.list(arms);
     return e;
 }
@@ -1177,7 +1194,7 @@ Expression *Parser::primary()
     switch (current.kind) {
     case TokenKind::Byte:
         if (e->suffix)
-            unit.slight_error(e->at, "suffixes on byte literals are invalid");
+            unit.error(e->at, nullptr, "suffixes on byte literals are invalid");
         e->suffix = unit.intern("u8");
         break;
     case TokenKind::Character:
@@ -1242,12 +1259,20 @@ Block *Parser::block()
     const MacroRules *outside = textual;
     bool saved = no_struct;
     no_struct = false;
+    const Stream open = here();
     expect(TokenKind::LeftBrace);
+    const bool is_open = !failed;
     Attributes given;
     inner_attributes(given);
     OwnedArray<Statement> statements;
-    while (!at(TokenKind::RightBrace) && !at(TokenKind::End))
+    while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
+        const size_t before = statements.size();
         statement(statements, b->tail);
+        if (failed)
+            statements.resize(before);
+    }
+    if (is_open && resume(open))
+        b->tail = wrong_expression(b->at);
     expect(TokenKind::RightBrace);
     b->ends_tail = unit.edition_at(b->at, *scope) >= 2024;
     if (b->tail && b->ends_tail)
@@ -1478,8 +1503,10 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
         return;
     }
     s.has_semicolon = take(TokenKind::Semicolon);
-    if (!s.has_semicolon && !is_complete)
-        fail(";");
+    if (!s.has_semicolon && !is_complete) {
+        expect(TokenKind::Semicolon);
+        s.has_semicolon = true;
+    }
     out.push_back(s);
 }
 
