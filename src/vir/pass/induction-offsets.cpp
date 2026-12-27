@@ -330,15 +330,52 @@ bool ind_scale_is_free(uint64_t scale)
     return scale <= 8 && std::has_single_bit(scale);
 }
 
+bool ind_scales_are_free(const Counter &counter)
+{
+    for (uint32_t k = 0; k < counter.scale_count; k++)
+        if (!ind_scale_is_free(counter.scale[k]))
+            return false;
+    return true;
+}
+
 /* a counter whose bound is not known, or of 64 bits, wins when it goes and one offset takes its place, or when a scale is
    no address's: else its widening and a free scale are as short as an offset more */
 bool ind_pays(const Counter &counter)
 {
-    if (counter.narrow && counter.drop && counter.scale_count == 1)
-        return true;
-    for (uint32_t k = 0; k < counter.scale_count; k++)
-        if (!ind_scale_is_free(counter.scale[k]))
-            return true;
+    return (counter.narrow && counter.drop && counter.scale_count == 1) ||
+           !ind_scales_are_free(counter);
+}
+
+/* another index is computed from i and a number from outside the loop (r[k - i]): widen-counters,
+   which comes later, makes that in 64 bits too, but only of an i that is still there */
+bool ind_index_is_computed(const vir::Function *f, const Counter &counter)
+{
+    const vir::Block &header = f->blocks[counter.header];
+
+    for (uint32_t b = counter.header; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        if (k.preorder > header.preorder_last ||
+            !ind_dominates(f, counter.header, b))
+            continue;
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            const vir::Insn &in = f->insns[v];
+            if (in.op != vir::Op::Ext || in.type != vir::Type::I64)
+                continue;
+            const vir::Insn &index = f->insns[in.a];
+            if (!ind_is_widening(f, v, in.a, true) ||
+                (index.op != vir::Op::Add && index.op != vir::Op::Sub) ||
+                !(index.flags & vir::VirInsnFlagNsw))
+                continue;
+            uint32_t other = index.a;
+            if (other == counter.value)
+                other = index.b;
+            else if (index.b != counter.value)
+                continue;
+            if (other >= f->constant_count && other < header.first)
+                return true;
+        }
+    }
     return false;
 }
 
@@ -550,6 +587,9 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     /* (a scale that an address has stays) */
     if (!counter->narrow)
         return ind_pays(*counter);
+    if (f->target == vir::Target::X8664linux && counter->sign &&
+        ind_scales_are_free(*counter) && ind_index_is_computed(f, *counter))
+        return false;
     if (!counter->signed_only || ind_pays(*counter))
         return true;
     counter->widen_only = true;

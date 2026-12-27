@@ -46,7 +46,13 @@ enum class LibraryFunction : uint8_t {
     Fmax,
     Fmaxf,
     Fabs,
-    Fabsf
+    Fabsf,
+    Floor,
+    Floorf,
+    Ceil,
+    Ceilf,
+    Trunc,
+    Truncf
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {
@@ -61,6 +67,19 @@ struct MathFunction {
 const vir::MathFunction *math_function_find(const char *name, size_t length);
 bool math_call_fits(const vir::Function *f, const vir::Insn &call,
                     const vir::MathFunction &m);
+/* a function of the C library that rounds a number to an integer (const-calls) */
+struct RoundingFunction {
+    enum class Direction : uint8_t { Down, Up, Zero };
+    const char *name;
+    vir::LibraryFunction function;
+    Direction direction;
+    vir::Type type;
+};
+/* the one named name[0..length), nullptr if none */
+const vir::RoundingFunction *rounding_function_find(const char *name,
+                                                    size_t length);
+/* x rounded to an integer in the direction; every float is a double, and so is its result */
+double number_round(double x, vir::RoundingFunction::Direction direction);
 /* SimplifyHost::library_symbol: there is none */
 inline constexpr uint32_t NO_LIBRARY_SYMBOL = UINT32_MAX;
 /* SimplifyHost::constant_data's answer */
@@ -240,6 +259,11 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
+/* the function that rounds which the call is of, nullptr: none of them */
+const vir::RoundingFunction *rounding_call(const vir::Function *f,
+                                           const vir::PassContext *ctx,
+                                           const vir::Insn &call);
+bool const_calls_run(vir::Function *f, vir::PassContext *ctx);
 bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
 bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
@@ -318,6 +342,7 @@ bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* a branch whose two ways do nothing and meet again is a jump (vir/pass/dead-branches.cpp) */
 bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that fills or copies memory is a call of memset or memcpy (vir/pass/fill-loops.cpp) */
+bool falling_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);

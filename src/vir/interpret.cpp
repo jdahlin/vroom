@@ -1386,6 +1386,20 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
                 values_[id].lo = nan_as_one(m->type, values_[id].lo);
             return true;
         }
+        /* (and const-calls these) */
+        const vir::RoundingFunction *r =
+            vir::rounding_function_find(name, strlen(name));
+        if (r && in->type == r->type && n == 1 &&
+            f_->insns[args[0]].type == r->type) {
+            if (r->type == vir::Type::F32)
+                values_[id] = {
+                    .lo = from_f32(static_cast<float>(vir::number_round(
+                        as_f32(values_[args[0]].lo), r->direction)))};
+            else
+                values_[id] = {.lo = from_f64(vir::number_round(
+                                   as_f64(values_[args[0]].lo), r->direction))};
+            return true;
+        }
     }
     /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
     if (direct && (!strcmp(symbol_name(named), "strcmp") ||

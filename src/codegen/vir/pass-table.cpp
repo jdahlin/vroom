@@ -378,6 +378,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
+    /* floor(x) and what else depends on its arguments alone is called once (vir/pass/const-calls.cpp) */
+    {.name = "const-calls",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("const-calls", 11)},
     {.name = "simplify-again",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
@@ -811,6 +816,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-values", 17),
      .option = &cc::Optimizations::
                    hoist_loop_values}, /* vir/pass/hoist-loop-values.cpp */
+    /* (the subtrahend's own instruction has left the loop: vir/pass/falling-indexes.cpp) */
+    {.name = "falling-indexes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("falling-indexes", 15)},
     /* `sum[x] += ...` round by round without waiting for its own store */
     {.name = "loop-carried-loads",
      .run = nullptr,

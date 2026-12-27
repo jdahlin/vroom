@@ -1,6 +1,7 @@
 /* Which accesses touch which bytes: include/vir/alias.h. */
 #include "vir-internal.h"
 #include "port/reserve.h"
+#include "pass/library-calls.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 
@@ -156,33 +157,69 @@ static bool address_is_kept(const vir::Insn &in, uint32_t position)
             in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
 }
 
+/* in is the call `memcpy(a, b, n)` or memset that a pass made, whose result nothing has */
+static bool is_library_fill(const vir::Function *f,
+                            const vir::PassContext *context,
+                            const vir::Insn &in)
+{
+    if (!context || in.op != vir::Op::Call || in.type != vir::Type::Void)
+        return false;
+    const vir::LibraryFunction called =
+        vir::library_function_called(f, context, in);
+    return called == vir::LibraryFunction::Memcpy ||
+           called == vir::LibraryFunction::Memset;
+}
+
 Pointers pointers_describe(const vir::Function *f,
                            const vir::PassContext *context)
 {
+    thread_local uint8_t *exposed;
     Pointers pointers{.f = f, .context = context};
     const vir::Block &entry = f->blocks[0];
     uint32_t result = 0;
 
+    if (!exposed)
+        exposed = static_cast<uint8_t *>(
+            port::vreserve(VIR_MAX_SLOT, "vir: exposed slots"));
+    memset(exposed, 0, f->slot_count);
+    pointers.exposed = exposed;
     for (uint32_t v = entry.first; v < entry.first + entry.insn_count; v++)
-        if (f->insns[v].op == vir::Op::Param && f->insns[v].a == 0xffff)
+        if (f->insns[v].op == vir::Op::Param && f->insns[v].a == 0xffff &&
+            f->insns[v].type == vir::Type::Ptr)
             result = v;
-    if (!result || f->insns[result].type != vir::Type::Ptr)
+    if (!result && !f->slot_count)
         return pointers;
     auto *g = const_cast<vir::Function *>(
         f); /* const_cast: the iterator only reads */
+    bool result_escapes = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::OperandIterator it = {};
+        bool asked = false, fills = false;
 
         vir::operand_iterator_init(&it, g, &g->insns[i], false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
+            if (f->insns[*p].type != vir::Type::Ptr ||
+                address_is_kept(f->insns[i], it.pos))
+                continue;
             const uint32_t base = pointer_base(f, *p);
-            if ((base == result || !base) &&
-                !address_is_kept(f->insns[i], it.pos))
-                return pointers;
+            const bool is_slot = f->insns[base].op == vir::Op::Slotaddr;
+            if (base && base != result && !is_slot)
+                continue;
+            if (!asked)
+                fills = is_library_fill(f, context, f->insns[i]);
+            asked = true;
+            if (fills)
+                continue;
+            if (!base)
+                memset(exposed, 1, f->slot_count);
+            else if (is_slot)
+                exposed[f->insns[base].a] = 1;
+            result_escapes = result_escapes || !is_slot || !base;
         }
     }
-    pointers.result = result;
+    if (!result_escapes)
+        pointers.result = result;
     return pointers;
 }
 
@@ -217,7 +254,8 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
     const vir::Insn &other = f->insns[b];
     if (other.op == vir::Op::Slotaddr)
         return other.a != f->insns[a].a;
-    return other.op == vir::Op::Param || other.op == vir::Op::Symaddr;
+    return other.op == vir::Op::Param || other.op == vir::Op::Symaddr ||
+           !pointers.exposed[f->insns[a].a];
 }
 
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,

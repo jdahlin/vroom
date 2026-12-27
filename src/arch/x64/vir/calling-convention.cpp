@@ -211,6 +211,17 @@ static void unwound_registers_clobber(vir::RegisterConstraint *x, bool windows)
 
 /* in's two operands may trade places: it takes the register of whichever dies.  (Not scalar
    additions of integers, which are lea and have a destination of their own.) */
+/* in adds an index to a local array's address, which an access has as its operand's base
+   (slot_index_fold) */
+VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
+{
+    int64_t k = 0;
+
+    return f->target == vir::Target::X8664linux && in.op == vir::Op::Ptradd &&
+           x64_vir_is_frame_operand(f, in.a) &&
+           !x64_vir_value_immediate(f, in.b, &k);
+}
+
 /* in is arithmetic on a scalar float and a constant, or a compare with one, that can read the
    constant from memory: its second operand, and of a compare the one that ucomiss reads there.
    Not 0.0, which is made with one instruction and no load */
@@ -454,6 +465,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x64_vir_value_immediate(f, i->b, &k)) {
         x->operand_count = 2;
         x->mem |= 2;
+    }
+    if (x64_vir_indexes_slot(f, *i)) {
+        x->operand_count = 2;
+        x->mem |= 1;
     }
     if (x64_vir_reads_float_constant(f, *i)) { /* (from the function's pool) */
         x->operand_count = 2;

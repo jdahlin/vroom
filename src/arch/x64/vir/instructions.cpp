@@ -826,6 +826,49 @@ static int stored_register(X64VirContext *context, const vir::Insn &in,
     return source;
 }
 
+/* Address v, an index added to a local array's address, is the operand of the next instruction, a
+   load or store, or of the one behind the constant added next: off(%rsp,index,scale).  The array's
+   address needs no register then. */
+static bool slot_index_fold(X64VirContext *context, uint32_t b, uint32_t v,
+                            int index)
+{
+    const vir::Insn &in = context->function->insns[v];
+    const vir::Insn &slot = context->function->insns[in.a];
+    CodegenLvalue at = {.kind = CodegenLvalueFrame,
+                        .offset = context->slot[slot.a] +
+                                  x64_vir_constant_bits(&slot)};
+    uint32_t reference = 0, folded = v;
+    uint8_t shift = 0;
+    int64_t more = 0;
+    const int base =
+        x64_memory_base_register(context->context, &at, &reference);
+
+    if (context->scaled_value == in.b) {
+        index = context->scaled_index;
+        shift = context->scaled_shift;
+    }
+    if (x64::vir_memory_offset_fold(context, b, v, base, index, &more))
+        folded = v + 1;
+    else if (!x64_vir_memory_address_fold(context, b, v, base, index))
+        return false;
+    else
+        more = 0;
+    at.offset += more;
+    /* (a frame base with an offset of its own sign is not the local's: the printer) */
+    if (at.offset != static_cast<int32_t>(at.offset) ||
+        (base != X64RegisterFrame && at.offset >= 0))
+        return false;
+    context->memory_value = folded;
+    if (folded != v)
+        context->memory_skip = folded;
+    context->memory_base = base;
+    context->memory_offset = at.offset;
+    context->memory_is_indexed = true;
+    context->memory_index = index;
+    context->memory_shift = shift;
+    return true;
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -1050,8 +1093,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* (not a frame slot at -O0: a variable's slot is read again soon, and a plain store's
            forward to that read is nearly free where an RMW's is not: matmul_f64_4x4's loop
            counter, addl $1, -156(%rbp), 1.3x the cycles of a load, add and store) */
-        bool frame_slot = context->memory_base == Rbp ||
-                          context->memory_base == X64RegisterFrame;
+        bool frame_slot = (context->memory_base == Rbp ||
+                           context->memory_base == X64RegisterFrame) &&
+                          !context->memory_is_indexed;
         if (!frame_slot || context->context->unit->options->opt) {
             context->rmw_value = v + 1;
             context->rmw_skip = v + 2;
@@ -1140,6 +1184,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->big_endian_shift = context->memory_shift;
             return;
         }
+    }
+    if (n && p[0] == vir::VirRegisterNone &&
+        x64_vir_indexes_slot(context->function, *i)) {
+        if (slot_index_fold(context, b, v, c))
+            return;
+        a = context->general_temporary;
+        x64_vir_constant_materialize(
+            context, VIR_REGISTER_MAKE(0, context->general_temporary), i->a);
     }
     /* The walker also spells pointer arithmetic as add.i64 + i2p. The
 	 * cast is an identity; keep both inputs until the immediate memory use. */
@@ -2289,7 +2341,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (vir::type_is_vector(ty) &&
             (load || !(i->flags & vir::VirInsnFlagLowLane)))
             width = static_cast<int>(vir::type_size(ty));
-        if (i->op == vir::Op::Load && at.kind == CodegenLvalueRegister) {
+        /* (the frame's register has another name when the code is printed) */
+        const bool in_frame =
+            at.register_number == X64RegisterFrame ||
+            (at.register_number == Rbp && !e->x64_context->stack_pointer_frame);
+        if (i->op == vir::Op::Load && at.kind == CodegenLvalueRegister &&
+            !(folded && in_frame)) {
             int index = X64RegisterNone;
 
             if (folded && context->memory_is_indexed)

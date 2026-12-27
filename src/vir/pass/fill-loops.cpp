@@ -146,6 +146,7 @@ class FillLoops
     uint32_t access_count = 0;
     Fill fill;
     uint32_t callee = vir::NO_LIBRARY_SYMBOL;
+    vir::alias::Pointers pointers;
 };
 
 /* the loop of `header`: one latch, one block with an exit, which every round goes through */
@@ -454,16 +455,11 @@ bool FillLoops::are_two_objects(uint32_t a, uint32_t b) const
                (b_new && x.op == vir::Op::Param) || y.op == vir::Op::Slotaddr ||
                x.op == vir::Op::Slotaddr || y.op == vir::Op::Symaddr ||
                x.op == vir::Op::Symaddr;
-    if (x.op == vir::Op::Slotaddr && y.op == vir::Op::Slotaddr)
-        return x.a != y.a;
     if (x.op == vir::Op::Symaddr && y.op == vir::Op::Symaddr)
         return x.a != y.a && host && host->symbol_owns_storage &&
                host->symbol_owns_storage(host->host, x.a) &&
                host->symbol_owns_storage(host->host, y.a);
-    if (x.op != vir::Op::Slotaddr && y.op != vir::Op::Slotaddr)
-        return false;
-    return x.op == vir::Op::Param || y.op == vir::Op::Param ||
-           x.op == vir::Op::Symaddr || y.op == vir::Op::Symaddr;
+    return vir::alias::pointers_distinct(pointers, a, b);
 }
 
 /* no byte reached from address a is one reached from address b */
@@ -553,6 +549,7 @@ bool FillLoops::find()
 {
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
+    pointers = vir::alias::pointers_describe(f, ctx);
     home = f->scratch;
     loop.f = f;
     loop.in_loop = vir::context_get()->auxiliary;

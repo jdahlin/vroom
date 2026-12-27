@@ -10,7 +10,8 @@
  * moves when it is pure and each operand is a constant, from outside, or moves too.  It then also
  * runs where the loop never would have reached it, so one that overflow makes undefined loses
  * that mark, unless the loop always runs it once it is entered; an integer division, which can trap,
- * moves only then.
+ * moves only then.  So does a call whose result depends on its arguments alone (const-calls);
+ * floor and its like always return, and move from anywhere.
  *
  * A value made in front holds a register all through the loop, where the operation held one from
  * there to its reader.  So the values that live through the loop are counted: those the loop
@@ -58,7 +59,8 @@ struct Values : LoopMotion {
     /* per value: its bits, over the number of the loop they are for */
     uint32_t *known = nullptr;
     uint32_t loop_number = 0;
-    bool calls = false;
+    bool calls = false; /* a call stays in the loop */
+    const vir::PassContext *ctx = nullptr;
     /* runs[] tells which blocks run whenever the loop is entered; there is a cycle inside, behind the header */
     bool certain = false, inner_cycle = false;
 
@@ -89,17 +91,30 @@ bool is_division(const vir::Insn &in)
            in.op == vir::Op::Srem || in.op == vir::Op::Urem;
 }
 
+/* its result depends on its arguments alone (const-calls) */
+bool is_const_call(const vir::Insn &in)
+{
+    return in.op == vir::Op::Call && (in.flags & vir::VirInsnFlagCallConst) &&
+           in.type != vir::Type::Void && in.type != vir::Type::Multi;
+}
+
 bool is_slow(const vir::Insn &in)
 {
-    return in.op == vir::Op::Fdiv || in.op == vir::Op::Fsqrt || is_division(in);
+    return in.op == vir::Op::Fdiv || in.op == vir::Op::Fsqrt ||
+           is_division(in) || is_const_call(in);
 }
 
 /* in may run where the program would not have (and when: VIR 7.3); reached: the program does run
    it, if not yet */
-bool is_movable(const vir::Function *f, const vir::Insn &in, bool reached)
+bool is_movable(const Values &s, const vir::Insn &in, bool reached)
 {
+    const vir::Function *f = s.f;
+
     if (is_division(in) && !vir::type_is_vector(in.type))
         return reached;
+    /* (what a program declares const may loop for ever) */
+    if (is_const_call(in))
+        return reached || vir::rounding_call(f, s.ctx, in);
     if ((vir::opcode_info(in.op).effects &
          ~static_cast<uint32_t>(vir::VirEffectF | vir::VirEffectUf)) !=
             vir::VirEffectP ||
@@ -170,10 +185,12 @@ bool invariants_find(Values *s, uint32_t header)
              v < k.first + k.insn_count; v++) {
             vir::Insn in = f->insns[v];
 
-            if (vir::op_is_call(in.op) && !(k.flags & vir::VirBlockFlagCold))
-                s->calls = true;
-            if ((s->home[v] & HOIST_MOVED) || !is_movable(f, in, reached))
+            const bool calls =
+                vir::op_is_call(in.op) && !(k.flags & vir::VirBlockFlagCold);
+            if ((s->home[v] & HOIST_MOVED) || !is_movable(*s, in, reached)) {
+                s->calls = s->calls || calls;
                 continue;
+            }
             vir::OperandIterator it = {};
             const uint32_t *o = nullptr;
             bool constant = true, invariant = true;
@@ -183,8 +200,10 @@ bool invariants_find(Values *s, uint32_t header)
                 invariant = invariant && s->stays_constant(*o);
             }
             /* (of constants alone: the simplifier's, or hoist-loop-constants') */
-            if (!invariant || constant)
+            if (!invariant || constant) {
+                s->calls = s->calls || calls;
                 continue;
+            }
             s->add(v, INVARIANT);
             any = true;
         }
@@ -276,7 +295,7 @@ bool loop_values_move(Values *s, uint32_t header, uint32_t pre)
     if (loop_first_round_runs(s, header, pre))
         without = header;
     s->inner_cycle = false;
-    s->certain = loop_is_plain(f, *s, s->count) &&
+    s->certain = loop_is_plain(f, *s, s->count, true) &&
                  hoist_runs_mark(s, header, s->count, without, &s->inner_cycle);
     s->loop_number++;
     if (!invariants_find(s, header))
@@ -334,6 +353,7 @@ bool values_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
         known = static_cast<uint32_t *>(
             port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
                            "vir: hoist-loop-values"));
+    values.ctx = ctx;
     hoist_values_home(&values, f, ctx);
     values.order = x->bs[8];
     values.known = known;

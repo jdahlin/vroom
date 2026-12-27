@@ -13,7 +13,9 @@
  * And what two pointers are based on (Pointers): a pointer the function was given cannot point into
  * its own frame, which was made after it.  The memory of the function's result (`param 0xffff.0`)
  * is reached through that parameter alone while its address does not escape: a caller passes
- * storage nothing else names yet (SPEC-vir.md 6.3; clang's `noalias sret`).
+ * storage nothing else names yet (SPEC-vir.md 6.3; clang's `noalias sret`).  Nor does a pointer
+ * from anywhere else (loaded, returned by a call) point into a slot that is only accessed through
+ * its address and offsets from it.
  */
 #ifndef VCC_VIR_ALIAS_H
 #define VCC_VIR_ALIAS_H
@@ -79,6 +81,9 @@ struct Pointers {
     uint32_t result = 0;
     /* which symbols are storage of their own; nullptr: not asked */
     const vir::PassContext *context = nullptr;
+    /* per slot: something else than an access may have its address; in the thread's own bytes,
+       until its next pointers_describe */
+    const uint8_t *exposed = nullptr;
 };
 Pointers pointers_describe(const vir::Function *f,
                            const vir::PassContext *context = nullptr);

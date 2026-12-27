@@ -312,8 +312,9 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
            no record before the reader may write */
         if (load->registers[2] != X64IndexedLoadDiesAtReader || xmm ||
             r == R11 || load->condition || load->reference ||
-            load->registers[1] >= 32 || load->registers[3] >= 32 ||
-            (load->size != 4 && load->size != 8))
+            (load->registers[1] >= 32 &&
+             load->registers[1] != X64RegisterFrame) ||
+            load->registers[3] >= 32 || (load->size != 4 && load->size != 8))
             return false;
     } else if ((load->shift != X64LoadDiesAtReader &&
                 load->shift != X64LoadReloads &&
@@ -334,7 +335,9 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     const bool slot = !indexed && (load->registers[1] == Rbp ||
                                    load->registers[1] == X64RegisterFrame);
 
-    if (!slot)
+    if (load->registers[1] == X64RegisterFrame)
+        address = X_COPY_BIT(Rsp);
+    if (!slot && load->registers[1] != X64RegisterFrame)
         address = X_COPY_BIT(load->registers[1]);
     if (indexed)
         address |= X_COPY_BIT(load->registers[3]);

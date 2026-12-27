@@ -76,6 +76,10 @@ static const char *virbuild_library_callee(CodegenContext *e,
     if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
         !virbuild_symbol_is_library(e->unit, c, index))
         return nullptr;
+    const port::Vident &spelled = port::intern_ents[y.name_id];
+    if (const vir::RoundingFunction *r =
+            vir::rounding_function_find(spelled.s, spelled.len))
+        return r->name;
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strlen"))
         return "strlen";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcpy"))
@@ -166,6 +170,10 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
             vir::math_function_find(name, strlen(name));
         if (m)
             return m->function;
+        const vir::RoundingFunction *r =
+            vir::rounding_function_find(name, strlen(name));
+        if (r)
+            return r->function;
     }
     return vir::LibraryFunction::None;
 }

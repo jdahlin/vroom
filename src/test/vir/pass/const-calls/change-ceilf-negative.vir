@@ -1,0 +1,25 @@
+; PASSES: canon,const-calls
+; CHANGES: yes
+; a number just below zero rounds up to zero with a minus sign (C11 F.10.6.1)
+vir 1
+target x86_64-linux
+extern @ceilf
+sig %s = () -> f32
+sig %d = (f32) -> f32
+func @f %s {
+b0:
+  v0:f32 = call @ceilf %d (-0x1p-1:f32)
+  ret v0
+}
+; ---
+vir 1
+target x86_64-linux
+extern @ceilf
+sig %s0 = () -> f32
+sig %s1 = (f32) -> f32
+
+func @f %s0 {
+b0:
+  ret -0x0p+0:f32
+}
+; pass const-calls @f: changed, 1 instructions

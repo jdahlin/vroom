@@ -88,17 +88,19 @@ struct LoopFinder {
 };
 
 /* the loop's blocks hold no call, atomic, barrier or asm (a pinned value would have to live
-   across it) */
+   across it); const_calls: calls whose result depends on their arguments alone may be there */
 inline bool loop_is_plain(const vir::Function *f, const LoopFinder &finder,
-                          uint32_t count)
+                          uint32_t count, bool const_calls = false)
 {
     for (uint32_t i = 0; i < count; i++) {
         const vir::Block *k = &f->blocks[finder.queue[i]];
 
         for (uint32_t v = k->first;
              v < vir::block_terminator(f, finder.queue[i]); v++)
-            if (vir::opcode_info(f->insns[v].op).effects &
-                (vir::VirEffectC | vir::VirEffectA | vir::VirEffectT))
+            if (!(const_calls && f->insns[v].op == vir::Op::Call &&
+                  (f->insns[v].flags & vir::VirInsnFlagCallConst)) &&
+                vir::opcode_info(f->insns[v].op).effects &
+                    (vir::VirEffectC | vir::VirEffectA | vir::VirEffectT))
                 return false;
     }
     return true;
