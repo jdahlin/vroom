@@ -267,37 +267,9 @@ void database_files(const char *text, common::vector<char *> *files)
     }
 }
 
-/* the first precompiled header of the database that is not built yet, or null: clang-tidy reads these
-   (-Xclang -include-pch -Xclang FILE), and without them it fails every file of the module */
-char *missing_pch(const char *text)
-{
-    const char *p = text;
-    while ((p = strstr(p, "\"-include-pch\"")) != nullptr) {
-        p += 14;
-        for (int quoted_strings = 0; quoted_strings < 3; quoted_strings++) {
-            p = strchr(p, '"');
-            if (!p)
-                return nullptr;
-            const char *start = ++p;
-            while (*p && *p != '"')
-                p++;
-            if (p - start > 4 && !memcmp(p - 4, ".pch", 4)) {
-                char *path = vtest_suite::text_dup(start);
-                path[p - start] = 0;
-                if (access(path, R_OK))
-                    return path;
-                break;
-            }
-            p++;
-        }
-    }
-    return nullptr;
-}
-
-#ifdef __APPLE__
 /* the database DATABASE without its precompiled headers, as a file of DIRECTORY; the header each stands for is
-   still included as text (-Xclang -include).  On macOS vcc is built by Apple's clang, whose .pch another clang-tidy
-   refuses. */
+   still included as text (-Xclang -include).  clang-tidy refuses the .pch of another clang (Apple's), and one that
+   came from another job of CI, whose files' dates are not those it was made from. */
 bool database_without_pch(const char *database, const char *directory)
 {
     char *path =
@@ -316,7 +288,6 @@ bool database_without_pch(const char *database, const char *directory)
     fputs(from, f);
     return fclose(f) == 0;
 }
-#endif
 
 /* FILE:LINE:COL: warning: ... [check,check]  -> checks and position */
 bool warning_line(char *line, char **file, char **position, char **checks)
@@ -383,13 +354,6 @@ int run_lint(Context &c)
                 database_path);
         return 1;
     }
-    if (char *pch = missing_pch(database)) {
-        c.print("cxx-lint: %s is not built: cmake --build --preset vcc (in "
-                "src/), the target compile-commands alone does not make "
-                "the precompiled headers",
-                pch);
-        return 1;
-    }
     common::vector<char *> all, files;
     database_files(database, &all);
     for (int i = 0; i < std::ssize(all); i++)
@@ -417,13 +381,9 @@ int run_lint(Context &c)
         int jobs = c.jobs;
         if (jobs <= 0)
             jobs = static_cast<int>(port::online_cpus());
-#ifdef __APPLE__
         if (!database_without_pch(database, wrapper_dir))
             return 2;
         char *q_build = quoted(wrapper_dir);
-#else
-        char *q_build = quoted(build);
-#endif
         char *q_wrapper = quoted(wrapper);
         char *config = vtest_suite::text_format("%s/.clang-tidy", root);
         char *q_config = quoted(config);
