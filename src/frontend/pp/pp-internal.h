@@ -415,7 +415,8 @@ struct PrefixMacroRead {
     /* read by the #ifndef of a PrefixDeclaredOnce */
     bool declares_once;
 };
-/* An #ifndef X whose group is typedefs and `#define X`, in several files:
+/* An #ifndef X (or #if defined A && !defined X) whose group is typedefs and
+   `#define X`, in several files:
    glibc's `#ifndef __pid_t_defined`, `typedef __pid_t pid_t;`.  Whichever
    file comes first declares the name, so each record has its group run,
    as if it came first: a typedef declared again is the same one, and the

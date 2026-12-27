@@ -1068,15 +1068,34 @@ static uint64_t prefix_declaring_group(const pp::PpContext *c,
     return hash | 1;
 }
 
-/* d is an #ifndef of a PrefixDeclaredOnce, whose group is to be run */
+/* the X of `#ifndef X`, and of `#if defined A && !defined X` where A is
+   defined (a read of A like any other: glibc's __off64_t_defined); null:
+   d is neither */
+static const lex::Token *prefix_not_defined_name(const pp::Context *p,
+                                                 const pp::PpContext *c,
+                                                 const pp::DirectiveSpan *d)
+{
+    const lex::Token *t = &c->lexed_tokens[d->hash_token];
+
+    if (d->kind == pp::PpDirectiveIfndef && d->hash_token + 3 == d->end_token)
+        return &t[2];
+    if (d->kind == pp::PpDirectiveIf && d->hash_token + 8 == d->end_token &&
+        t[2].id == cc::KW_defined && t[3].id &&
+        pp::macro_table_get(p, t[3].id) &&
+        t[4].kind == lex::LexTokenAmpersandAmpersand &&
+        t[5].kind == lex::LexTokenExclamation && t[6].id == cc::KW_defined)
+        return &t[7];
+    return nullptr;
+}
+
+/* d is the condition of a PrefixDeclaredOnce, whose group is to be run */
 static bool prefix_declares_once(pp::Context *p, const pp::PpContext *c,
                                  const pp::DirectiveSpan *d)
 {
     pp::PrefixState *s = p->prefix;
-    const lex::Token *name = &c->lexed_tokens[d->hash_token + 2];
+    const lex::Token *name = pp::prefix_not_defined_name(p, c, d);
 
-    if (d->kind != pp::PpDirectiveIfndef || d->hash_token + 3 != d->end_token ||
-        !name->id || name->id == c->skeleton->guard_macro ||
+    if (!name || !name->id || name->id == c->skeleton->guard_macro ||
         !p->files[c->file_index].prefix_file)
         return false;
     uint64_t text = pp::prefix_declaring_group(c, d, name->id);

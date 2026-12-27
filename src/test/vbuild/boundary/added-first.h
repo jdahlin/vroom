@@ -14,4 +14,9 @@ inline int first_part()
 {
     return added_part;
 }
+// (as glibc's off64_t)
+#if defined __cplusplus && !defined added_wide_defined
+typedef long added_wide;
+#define added_wide_defined
+#endif
 #endif
