@@ -436,8 +436,7 @@ bool Pass::loads_from_choice(uint32_t cond, uint32_t p) const
         }
         if (vir::op_is_call(in.op))
             continue;
-        vir::OperandIterator it = {};
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             origins.add(resolve(*o), at.by_load || in.op == vir::Op::Load);

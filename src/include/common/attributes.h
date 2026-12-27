@@ -6,10 +6,6 @@
  *                is the whole point of the call)
  *   VNONNULL(n)  argument n (1-based) is not NULL; VNONNULL_ALL: every pointer argument
  *   VRETNONNULL  never returns NULL (the function aborts instead)
- *   VUNCONST(T, p)  p as T without its const: argv for exec and posix_spawn,
- *                memory freed or unmapped through a const pointer, a read-only
- *                view handed to an API that takes a mutable one.  The one
- *                place -Wcast-qual allows it; grep for it in review.
  *
  * counted_by is not used: it is for flexible array members, and the code has
  * none (buffers are a pointer, a length and a capacity).
@@ -20,6 +16,5 @@
 #include <host/attributes.h> /* VNOINLINE, VNO_UNIQUE_ADDRESS, VALWAYS_INLINE, VCOLD, VNORETURN, VUNUSED, VFORMAT(fmt, args), VUSE, VNONNULL, VNONNULL_ALL, VRETNONNULL */
 #include "common/attributes.h"
 #include <stdint.h>
-#define VUNCONST(T, p) ((T)(uintptr_t)(const volatile void *)(p))
 
 #endif

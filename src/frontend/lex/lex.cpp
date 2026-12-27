@@ -2226,7 +2226,7 @@ bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
 static bool source_read(const char *path, const char **src, size_t *size,
                         uint64_t id[4])
 {
-    port::FileStat st;
+    port::FileStat st{};
     int fd = 0;
 
     do
@@ -2496,7 +2496,7 @@ void cache_epoch_advance()
 
 static bool entry_fresh(const lex::CacheEntry *e, int st)
 {
-    port::FileStat s;
+    port::FileStat s{};
 
     if (port::path_stat(lex::cache_path(e), &s))
         return st == lex::LexCacheMissing;

@@ -288,11 +288,10 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
         for (uint32_t b = f->block_count; b-- > 0;) {
             const vir::Block *k = &f->blocks[b];
             vir::Insn t = f->insns[k->first + k->insn_count - 1];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
             memset(live, 0, w_value * sizeof *live);
-            vir::operand_iterator_init(&it, f, &t, true);
+            vir::OperandIterator it = vir::operand_iterator(f, &t, true);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->block_count)
                     for (uint32_t w = 0; w < w_value; w++)
@@ -309,7 +308,7 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
                              x.op == vir::Op::Memset))
                     for (auto entry : common::vspan(live, w_value))
                         hit |= entry != 0;
-                vir::operand_iterator_init(&it, f, &x, false);
+                it = vir::operand_iterator(f, &x, false);
                 while ((p = vir::operand_iterator_next(&it)))
                     if (*p < f->insn_count && ix[*p] != UINT32_MAX)
                         live[ix[*p] / 64] |= 1ull << (ix[*p] & 63);
@@ -331,7 +330,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
-    vir::TargetRegisters regs;
+    vir::TargetRegisters regs{};
     bool returns_twice = false;
     A64VirContext a64_vir_context = {.context = nullptr};
     cc::Unit *c = e->compile_context;
@@ -353,10 +352,10 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
                 while (f->insns[*p].op == vir::Op::I2p ||
                        f->insns[*p].op == vir::Op::P2i)

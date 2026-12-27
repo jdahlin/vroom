@@ -68,7 +68,7 @@ struct Out {
 static Out out_of(obj::ElfObj *o)
 {
     (void)o;
-    Out z;
+    Out z{};
     memset(&z, 0, sizeof z);
     return z;
 }
@@ -203,7 +203,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     for (uint32_t r = 0; r < o->nreg; r++) {
         uint32_t i = rl[r];
         obj::ElfSym *y = obj::elf_symp(o, i);
-        int in;
+        int in = 0;
         if (y->flags & obj::EsymSection)
             in = (y->flags & obj::EsymUsed) != 0;
         else if (y->flags & obj::EsymUsed)

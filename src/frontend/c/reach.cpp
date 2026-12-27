@@ -15,7 +15,7 @@ namespace cc
 /* a condition: 1 constant true, 0 constant false, -1 not constant */
 CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
 {
-    cc::Value cv;
+    cc::Value cv{};
 
     cc::Context *c = f->c;
 
@@ -310,7 +310,7 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
         bool sb = f->brk, sc = f->cont, si = f->sw_in, sk = f->sw_const,
              sh = f->sw_hit, out = false, def = false;
         I128 sv = f->sw_val;
-        cc::Value cv;
+        cc::Value cv{};
 
         f->brk = false;
         f->sw_in = in;

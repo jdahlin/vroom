@@ -27,7 +27,7 @@ static void virbuild_empty_blocks_thread(CodegenContext *e)
             b == e->vir_builder->indirect_dispatch ||
             t->op == vir::Op::Invoke || t->op == vir::Op::Asmgoto)
             continue;
-        vir::operand_iterator_init(&it, f, t, true);
+        it = vir::operand_iterator(f, t, true);
         while ((to = vir::operand_iterator_next(&it)))
             for (int hop = 0; hop < 64 && *to; hop++) {
                 const vir::Block &q = f->blocks[*to];

@@ -47,7 +47,7 @@ CC_PRIVATE const char *type_integer_name(int k)
 /* a type spelling: 4096 bytes on the stack; a longer one fails the job */
 #define SPELLING(name)                                                         \
     char name##_bytes[4096];                                                   \
-    common::Buffer name;                                                       \
+    common::Buffer name{};                                                     \
     common::buffer_fixed(&name, name##_bytes, sizeof(name##_bytes))
 
 static void type_qualifiers_spell(common::Buffer *b, int q)

@@ -80,18 +80,18 @@ namespace
 /* q's operands through the replacements */
 void operands_resolve(State *state, uint32_t q)
 {
-    vir::OperandIterator it;
 
-    vir::operand_iterator_init(&it, state->f, &state->f->insns[q], false);
+    vir::OperandIterator it =
+        vir::operand_iterator(state->f, &state->f->insns[q], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         *o = state->resolve(*o);
 }
 
 void operands_use_decrement(State *state, uint32_t q)
 {
-    vir::OperandIterator it;
 
-    vir::operand_iterator_init(&it, state->f, &state->f->insns[q], false);
+    vir::OperandIterator it =
+        vir::operand_iterator(state->f, &state->f->insns[q], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         use_count_decrement(state, *o);
 }
@@ -478,7 +478,7 @@ Step insn_number(State *state, uint32_t q)
 {
     vir::Function *f = state->f;
     uint32_t r = 0;
-    ValueEntry key, *t = nullptr;
+    ValueEntry key{}, *t = nullptr;
 
     operands_resolve(state, q);
     if (state->constants_only) {
@@ -671,7 +671,7 @@ Step insn_number(State *state, uint32_t q)
         return Step::Next;
     }
     if (vir::alias::may_write(op)) {
-        vir::alias::SlotRange written;
+        vir::alias::SlotRange written{};
 
         /* a write of a slot that does not escape ends only the slots' state; anything else
            only the shared one */
@@ -756,7 +756,7 @@ Step insn_number(State *state, uint32_t q)
         t = value_table_lookup(state, &key);
     }
     if (op == vir::Op::Load && !t->value && state->positions[q]) {
-        Address address;
+        Address address{};
 
         address_decompose(state, f->insns[q].a, &address);
         if (address.off > -FAR_LOAD_OFFSET_MAX &&
@@ -827,11 +827,10 @@ Step insn_number(State *state, uint32_t q)
 void decided_compares_fold(State *state, uint32_t b, uint32_t q)
 {
     vir::Function *f = state->f;
-    vir::OperandIterator it = {};
 
     if (!state->compares_shared)
         return;
-    vir::operand_iterator_init(&it, f, &f->insns[q], false);
+    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[q], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         const uint32_t v = state->resolve(*o);
         const vir::Insn &compare = f->insns[v];

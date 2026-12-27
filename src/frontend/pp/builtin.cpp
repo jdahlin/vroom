@@ -146,7 +146,7 @@ VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
         expanded = true;
     }
     if (t->kind == lex::LexTokenString) {
-        size_t l;
+        size_t l = 0;
         const char *s = pp::token_spell(t, buf, &l);
 
         if (l < 2 || l - 2 >= cap)
@@ -211,7 +211,7 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
     bool first = true;
     size_t n = 0;
     int depth = 0;
-    pp::Ptok t;
+    pp::Ptok t{};
 
     pp::token_raw_next(p, &t);
     if (t.kind != lex::LexTokenLeftParen) {
@@ -260,7 +260,7 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
 static int constexpr_builtin_answer(pp::Context *p, const char *name)
 {
     size_t length = strlen(name);
-    int claim;
+    int claim = 0;
 
     claim = vfold_claim(name, length, p->options->cxx != 0);
     if (claim >= 0)
@@ -429,8 +429,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         pp::token_number_make(p, t, pp::location_line(p, t->loc));
         break;
     case pp::PpBuiltinFile: {
-        uint32_t l, loc = t->loc;
-        const char *s;
+        uint32_t l = 0, loc = t->loc;
+        const char *s = nullptr;
 
         if (loc < p->files[fc->file_index].location_base ||
             loc > p->files[fc->file_index].location_base +
@@ -482,18 +482,16 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     case pp::PpBuiltinIncludeLevel:
         for (int i = 0; i < p->recording.level_count; i++)
             p->recording.levels[i].uses_level = 1;
-        unsigned long long selected;
-        if (p->file_context_count > 1) {
-            selected = static_cast<unsigned>(p->file_context_count) - 1;
-        } else {
-            selected = 0;
-        }
-        pp::token_number_make(p, t, selected);
+        pp::token_number_make(
+            p, t,
+            p->file_context_count > 1
+                ? static_cast<unsigned>(p->file_context_count) - 1
+                : 0);
         break;
     case pp::PpBuiltinDate:
     case pp::PpBuiltinTime:
     case pp::PpBuiltinTimestamp: {
-        time_t now;
+        time_t now = 0;
         if (p->options->has_epoch) {
             now = static_cast<time_t>(p->options->epoch);
         } else {
@@ -502,7 +500,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         struct tm tm{};
-        port::FileStat st;
+        port::FileStat st{};
 
         /* clang: __TIMESTAMP__ is the current file's mtime */
         if (m->builtin == pp::PpBuiltinTimestamp && !p->options->has_epoch &&
@@ -519,7 +517,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             gmtime_r(&now, &tm);
         else
             localtime_r(&now, &tm);
-        const char *__format;
+        const char *__format = nullptr;
         if (m->builtin == pp::PpBuiltinDate) {
             __format = "%b %e %Y";
         } else if (m->builtin == pp::PpBuiltinTime) {
@@ -532,10 +530,10 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         break;
     }
     case pp::PpBuiltinPragma: {
-        pp::Ptok s, r;
-        size_t l;
-        const char *sp;
-        char *d;
+        pp::Ptok s{}, r{};
+        size_t l = 0;
+        const char *sp = nullptr;
+        char *d = nullptr;
         size_t dn = 0;
 
         if (p->argument_preexpansion)
@@ -625,11 +623,11 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     }
     case pp::PpBuiltinHasInclude:
     case pp::PpBuiltinHasIncludeNext: {
-        pp::Ptok r;
-        size_t n;
-        bool angled;
-        int32_t sd;
-        const char *path;
+        pp::Ptok r{};
+        size_t n = 0;
+        bool angled = false;
+        int32_t sd = 0;
+        const char *path = nullptr;
 
         pp::token_raw_next(p, &r);
         if (r.kind != lex::LexTokenLeftParen) {

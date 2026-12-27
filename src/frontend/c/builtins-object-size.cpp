@@ -76,7 +76,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
     if (!n || depth > 64)
         return false;
     const cc::Node *x = AST_NODE(n);
-    cc::Value index;
+    cc::Value index{};
     switch (x->op) {
     case cc::AstNodeVariable:
     case cc::AstNodeCompoundLiteral: {
@@ -168,7 +168,7 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
     if (!n || depth > 64)
         return false;
     const cc::Node *x = AST_NODE(n);
-    cc::Value index;
+    cc::Value index{};
     if (x->op == cc::AstNodeVariable &&
         (c->syms[x->a].flags & cc::AstSymbolFlagObjectSizeInitializer))
         return cc::builtin_object_size_pointer_bound(c, c->syms[x->a].body, b,
@@ -285,7 +285,7 @@ bool builtin_object_size(cc::Unit *unit, uint32_t pointer, unsigned mode,
                          I128 *size)
 {
     cc::Context *c = cc::context_of(unit);
-    cc::ObjectBound b;
+    cc::ObjectBound b{};
     if (mode > 3 ||
         !cc::builtin_object_size_pointer_bound(c, pointer, &b, 0, mode))
         return false;

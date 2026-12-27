@@ -92,90 +92,90 @@ class X64Arguments
 };
 
 struct X64VirContext {
-    CodegenContext *context;
-    vir::Function *function;
-    vir::AllocOut *allocation;
-    int64_t *slot, *spill;
+    CodegenContext *context{};
+    vir::Function *function{};
+    vir::AllocOut *allocation{};
+    int64_t *slot{}, *spill{};
     /* the slots last written eight bytes at a time (x64_vir_words_note), by
        number modulo 128: a wrong answer costs only time */
-    std::array<uint64_t, 2> slots_of_words;
+    std::array<uint64_t, 2> slots_of_words{};
     /* of each group of the function's signature (x64_vir_parameters_place) */
-    const X64ArgumentPosition *parameters;
-    int general_temporary;
+    const X64ArgumentPosition *parameters{};
+    int general_temporary{};
     uint32_t
-        return_record; /* returns_in_body: the record in front of the X64OpReturn */
-    uint32_t *label, *edge_labels, ret, compare_condition, compare_block,
-        setcc_record;
-    bool *edge_block_written; /* by vx_edge_blocks, of each edge */
+        return_record{}; /* returns_in_body: the record in front of the X64OpReturn */
+    uint32_t *label{}, *edge_labels{}, ret{}, compare_condition{},
+        compare_block{}, setcc_record{};
+    bool *edge_block_written{}; /* by vx_edge_blocks, of each edge */
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as
        the record carry_record with its flags (x64_vir_carry_follows); 0 none */
-    uint32_t carry_value, carry_record;
+    uint32_t carry_value{}, carry_record{};
     /* the fcmp (oeq or une) whose result FSETCC record fsetcc_record makes, in block
        fsetcc_block: a branch on it is two jumps on the flags (0 none) */
-    uint32_t fsetcc_value, fsetcc_record, fsetcc_block;
-    bool carry_is_set; /* ... true when it carried (else when it did not) */
-    uint8_t *uses;
-    const vir::Loops *loops;
-    uint32_t *order, *position, *rotations, *chase, block_current;
+    uint32_t fsetcc_value{}, fsetcc_record{}, fsetcc_block{};
+    bool carry_is_set{}; /* ... true when it carried (else when it did not) */
+    uint8_t *uses{};
+    const vir::Loops *loops{};
+    uint32_t *order{}, *position{}, *rotations{}, *chase{}, block_current{};
     /* shrink-wrapping: the block the prologue stands in front of (VIR_BLOCK_NONE: at the entry),
        whether the code being lowered runs in front of it, and per block in front of it the label
        of the copy that code behind it goes to (0 none) */
-    uint32_t save_point;
-    bool is_before_save_point;
-    uint32_t *copy_labels;
-    bool map;
-    unsigned probe, site;
-    uint32_t map_block, map_value;
-    X64SelectRun select_run;
-    unsigned dup;
-    bool may_fall_through, scratch_register10;
-    bool has_returns_twice;
-    bool tail, ret32; /* sibling calls: virbuild_call_is_sibling's */
-    bool avx;      /* 32-byte moves (vmovups ymm) in block copies and fills */
-    bool avx_vnni; /* vpdpbusd on ymm has a VEX encoding */
-    bool bmi;      /* blsr */
-    bool bmi2;     /* shlx, shrx, sarx: a count in any register */
+    uint32_t save_point{};
+    bool is_before_save_point{};
+    uint32_t *copy_labels{};
+    bool map{};
+    unsigned probe{}, site{};
+    uint32_t map_block{}, map_value{};
+    X64SelectRun select_run{};
+    unsigned dup{};
+    bool may_fall_through{}, scratch_register10{};
+    bool has_returns_twice{};
+    bool tail{}, ret32{}; /* sibling calls: virbuild_call_is_sibling's */
+    bool avx{};      /* 32-byte moves (vmovups ymm) in block copies and fills */
+    bool avx_vnni{}; /* vpdpbusd on ymm has a VEX encoding */
+    bool bmi{};      /* blsr */
+    bool bmi2{};     /* shlx, shrx, sarx: a count in any register */
     bool
-        uses_ymm; /* 256- or 512-bit values: vzeroupper before calls and returns */
-    int vector_size; /* the widest value's bytes, at least 16 */
+        uses_ymm{}; /* 256- or 512-bit values: vzeroupper before calls and returns */
+    int vector_size{}; /* the widest value's bytes, at least 16 */
     bool
-        ms; /* the Microsoft x64 convention (Windows): arguments by position, rcx rdx r8 r9 / xmm0-3, shadow space */
+        ms{}; /* the Microsoft x64 convention (Windows): arguments by position, rcx rdx r8 r9 / xmm0-3, shadow space */
     uint32_t
-        skip; /* an instruction not to lower (after a musttail call), 0 none */
-    uint32_t memory_value, memory_skip, scaled_value, scaled_skip;
+        skip{}; /* an instruction not to lower (after a musttail call), 0 none */
+    uint32_t memory_value{}, memory_skip{}, scaled_value{}, scaled_skip{};
     /* a 256- or 512-bit load the next instruction takes as its memory
      * operand: the value, and its address in AT&T form */
-    uint32_t vector_load;
-    uint32_t vector_skip; /* the broadcast between, part of that operand */
+    uint32_t vector_load{};
+    uint32_t vector_skip{}; /* the broadcast between, part of that operand */
     char vector_address[64];
-    int memory_base, memory_index, scaled_index;
-    uint8_t memory_shift, scaled_shift;
-    bool memory_is_indexed;
-    int64_t memory_offset;
-    uint32_t memory_reference; /* the symbol, with memory_base Rip */
+    int memory_base{}, memory_index{}, scaled_index{};
+    uint8_t memory_shift{}, scaled_shift{};
+    bool memory_is_indexed{};
+    int64_t memory_offset{};
+    uint32_t memory_reference{}; /* the symbol, with memory_base Rip */
     /* the lshr by 8 made a movzbl of a high byte register (%ah, ...): its and moves it */
-    uint32_t high_byte_value;
+    uint32_t high_byte_value{};
     /* the x - 1 not made, for the blsr of the `and` behind it; 0 none */
-    uint32_t lowest_one_value;
-    uint32_t big_endian_value;
-    int big_endian_base, big_endian_index;
-    uint8_t big_endian_shift, big_endian_width;
-    bool big_endian_is_indexed;
-    int64_t big_endian_offset;
-    uint32_t compare_memory_value;
+    uint32_t lowest_one_value{};
+    uint32_t big_endian_value{};
+    int big_endian_base{}, big_endian_index{};
+    uint8_t big_endian_shift{}, big_endian_width{};
+    bool big_endian_is_indexed{};
+    int64_t big_endian_offset{};
+    uint32_t compare_memory_value{};
     uint32_t
-        rmw_value; /* the op that updates the memory the load before it read, with
+        rmw_value{}; /* the op that updates the memory the load before it read, with
                            the store after it (rmw_skip): one read-modify-write; 0: none */
-    uint32_t rmw_skip,
-        rmw_skip_store; /* the instructions v + 2 .. rmw_skip_store do nothing */
-    uint8_t rmw_size;
-    uint8_t compare_memory_size;
-    bool compare_memory_side;
+    uint32_t rmw_skip{},
+        rmw_skip_store{}; /* the instructions v + 2 .. rmw_skip_store do nothing */
+    uint8_t rmw_size{};
+    uint8_t compare_memory_size{};
+    bool compare_memory_side{};
     bool
-        compare_memory_unsigned; /* a narrow zero-extended compare: the unsigned condition */
-    uint32_t test_value;
-    uint8_t test_size;
-    int64_t test_immediate;
+        compare_memory_unsigned{}; /* a narrow zero-extended compare: the unsigned condition */
+    uint32_t test_value{};
+    uint8_t test_size{};
+    int64_t test_immediate{};
     VirbuildLowering
         drv; /* the shared driver's inputs (codegen/vir/lowering-driver.h) */
 };

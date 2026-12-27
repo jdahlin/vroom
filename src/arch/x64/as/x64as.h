@@ -6,6 +6,7 @@
  */
 #ifndef VCC_X64AS_H
 #define VCC_X64AS_H
+#include "common/bytes.h"
 #include "common/literal.h"
 #include <stdbool.h>
 #include "../../../as/as-internal.h"
@@ -45,7 +46,6 @@ struct XForm {
 };
 #define F(...) VCC_LITERAL(as::XForm, __VA_ARGS__)
 
-#define OPB(bytes) ((const uint8_t *)(bytes))
 enum { X64Next = -2 }; /* a family's answer: not one of mine */
 
 VPRIV int fits8(int64_t v);

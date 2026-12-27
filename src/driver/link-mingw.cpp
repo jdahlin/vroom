@@ -148,16 +148,19 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     }
 
     size_t cap = static_cast<size_t>(argc) * 2 + 96;
+    using ObjectPath = std::array<char, PATH_MAX + 32>;
+    using LinkArgument = std::array<char, PATH_MAX + 64>;
     char **cav = static_cast<char **>(
              malloc((static_cast<size_t>(argc) + 8) * sizeof(char *))),
          **lav_storage = static_cast<char **>(malloc(cap * sizeof(char *)));
     const char **lav = const_cast<const char **>(
         lav_storage); /* const_cast: the entries are literals and arguments the link only reads */
-    char (*tmp)[PATH_MAX + 32] = static_cast<decltype(tmp)>(
-        nsrc ? malloc(static_cast<size_t>(nsrc) * sizeof(*tmp)) : nullptr);
-    char (*own)[PATH_MAX + 64] = static_cast<decltype(own)>(
+    auto *tmp = static_cast<ObjectPath *>(
+        nsrc ? malloc(static_cast<size_t>(nsrc) * sizeof(ObjectPath))
+             : nullptr);
+    auto *own = static_cast<LinkArgument *>(
         malloc((static_cast<size_t>(argc) + 16) *
-               sizeof(*own))); /* paths and -lX made here */
+               sizeof(LinkArgument))); /* paths and -lX made here */
     char **wl =
         static_cast<char **>(malloc((static_cast<size_t>(argc) + 1) *
                                     sizeof(char *))); /* the -Wl, copies */
@@ -169,7 +172,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         goto done;
     }
 #define OWN(...)                                                               \
-    (snprintf(own[nown], sizeof(own[nown]), __VA_ARGS__), own[nown++])
+    (snprintf(own[nown].data(), own[nown].size(), __VA_ARGS__),                \
+     own[nown++].data())
     /* the compile options: everything but the link's own */
     cav[0] = argv[0];
     for (int i = 1; i < argc; i++) {
@@ -198,7 +202,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             continue;
         }
         if (a[0] == '-' && a[1]) {
-            cav[nc++] = VUNCONST(char *, a);
+            cav[nc++] = const_cast<char *>(a);
             if (driver::link_option_takes_value(a) && i + 1 < argc)
                 cav[nc++] = argv[++i];
         }
@@ -215,16 +219,16 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         lav[nl++] = "--shared";
     if (subsystem) {
         lav[nl++] = "--subsystem";
-        lav[nl++] = VUNCONST(char *, subsystem);
+        lav[nl++] = const_cast<char *>(subsystem);
     }
-    lav[nl++] = VUNCONST(char *, (static_ ? "-Bstatic" : "-Bdynamic"));
+    lav[nl++] = const_cast<char *>((static_ ? "-Bstatic" : "-Bdynamic"));
     if (shared) {
         lav[nl++] = "-e";
         lav[nl++] = "DllMainCRTStartup";
         lav[nl++] = "--enable-auto-image-base";
     }
     lav[nl++] = "-o";
-    lav[nl++] = VUNCONST(char *, out);
+    lav[nl++] = const_cast<char *>(out);
     if (strip)
         lav[nl++] = "-s";
     if (!nostdlib && !nostartfiles) {
@@ -239,9 +243,9 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         const char *a = argv[i];
 
         if (!strcmp(a, "-L") && i + 1 < argc)
-            lav[nl++] = VUNCONST(char *, a), lav[nl++] = argv[++i];
+            lav[nl++] = const_cast<char *>(a), lav[nl++] = argv[++i];
         else if (!strncmp(a, "-L", 2))
-            lav[nl++] = VUNCONST(char *, a);
+            lav[nl++] = const_cast<char *>(a);
         else if (a[0] == '-' && a[1] && driver::link_option_takes_value(a))
             i++;
     }
@@ -259,12 +263,12 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         if ((!strcmp(a, "-Xlinker") || !strcmp(a, "-e") || !strcmp(a, "-u")) &&
             i + 1 < argc) {
             if (a[1] != 'X')
-                lav[nl++] = VUNCONST(char *, a);
+                lav[nl++] = const_cast<char *>(a);
             lav[nl++] = argv[++i];
             continue;
         }
         if (!strncmp(a, "-l", 2)) {
-            lav[nl++] = VUNCONST(char *, a);
+            lav[nl++] = const_cast<char *>(a);
             continue;
         }
         if (!strncmp(a, "-Wl,",
@@ -291,15 +295,15 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             lav[nl++] = a; /* an object, archive, import library or .def */
             continue;
         }
-        snprintf(tmp[ntmp], sizeof(tmp[ntmp]), "%s.vcc-%d.o", out, ntmp);
+        snprintf(tmp[ntmp].data(), tmp[ntmp].size(), "%s.vcc-%d.o", out, ntmp);
         int k = nc;
 
-        cav[k++] = VUNCONST(char *, "-c");
-        cav[k++] = VUNCONST(char *, a);
-        cav[k++] = VUNCONST(char *, "-o");
-        cav[k++] = tmp[ntmp];
+        cav[k++] = const_cast<char *>("-c");
+        cav[k++] = const_cast<char *>(a);
+        cav[k++] = const_cast<char *>("-o");
+        cav[k++] = tmp[ntmp].data();
         cav[k] = nullptr;
-        lav[nl++] = tmp[ntmp++];
+        lav[nl++] = tmp[ntmp++].data();
         status = driver::job_run(k, cav, env);
     }
     if (!nostdlib && !nodefaultlibs) {
@@ -352,8 +356,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     for (auto &entry : common::vspan(tmp, ntmp)) {
         std::array<char, PATH_MAX + 64> path{};
 
-        port::path_remove(
-            driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
+        port::path_remove(driver::path_resolve(env->cwd, entry.data(),
+                                               path.data(), sizeof path));
     }
 done:
     for (auto *entry : common::vspan(wl, nwl))

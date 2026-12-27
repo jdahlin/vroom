@@ -1421,7 +1421,7 @@ static bool virbuild_vector_planned(CodegenContext *e, int op,
                                     const CodegenLvalue *to, bool unary, int at)
 {
     cc::Unit *c = e->compile_context;
-    X64VectorPlan p;
+    X64VectorPlan p{};
     const vir::Type type = vir::Type::I64x2;
     auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
 
@@ -2644,7 +2644,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     uint32_t code = 0;
     unsigned operands = 0;
 
-    CodegenValue whole;
+    CodegenValue whole{};
     if (CODEGEN_IS_X64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 3 &&
         !codegen_type_is_vector(c, x->ty) &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {

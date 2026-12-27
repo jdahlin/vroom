@@ -113,12 +113,11 @@ bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx)
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count; i++) {
             vir::Insn *y = &f->insns[i];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
             if (y->op == vir::Op::Nop)
                 continue;
-            vir::operand_iterator_init(&it, f, y, false);
+            vir::OperandIterator it = vir::operand_iterator(f, y, false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < i)
                     *p = rep[*p];

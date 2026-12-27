@@ -464,9 +464,8 @@ bool float_pairs_run(vir::Function *f, vir::PassContext *ctx)
     if (!uses)
         return false;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             uses[*o]++;

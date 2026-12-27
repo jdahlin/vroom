@@ -61,8 +61,7 @@ uint32_t reads_count(vir::Function *f, uint32_t from, uint32_t to, uint32_t v)
     uint32_t count = 0;
 
     for (uint32_t i = from; i <= to; i++) {
-        vir::OperandIterator it{};
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while (const uint32_t *o = vir::operand_iterator_next(&it))
             if (*o == v)
                 count++;

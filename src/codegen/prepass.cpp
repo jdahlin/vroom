@@ -262,7 +262,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *state,
     cc::Unit *c = state->c;
     uint8_t *f = &state->unit->float_facts[s], k = CodegenFloatFactBad;
     uint32_t ref = 0, callee = 0;
-    cc::Value cv;
+    cc::Value cv{};
 
     if (!codegen_type_is_float(c, c->syms[s].ty) ||
         !codegen_symbol_is_local_variable(c, s))
@@ -344,7 +344,7 @@ static void codegen_prepass_assignment_note(CodegenPrepassState *state,
 {
     cc::Unit *c = state->c;
     CodegenUnit *unit = state->unit;
-    cc::Value cv;
+    cc::Value cv{};
 
     if (!codegen_symbol_is_local_variable(c, s) ||
         (unit->symbol_flags[s] & CodegenSymbolWritten))
@@ -451,7 +451,7 @@ VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
         if (!unit->inline_parameter_reads[c->lists[body->a + k]])
             continue;
         uint32_t a = c->lists[site->b + k];
-        cc::Value cv;
+        cc::Value cv{};
         if (!cc::eval(c, a, &cv))
             continue;
         if (cv.kind == cc::CcValueInteger &&
@@ -1330,7 +1330,7 @@ VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
          cc::AstQualifierVolatile))
         return false;
     const cc::Node *body = N(c->syms[fn].body), *x = N(call);
-    cc::Value cv;
+    cc::Value cv{};
     if (!cc::eval(c, mode, &cv) || cv.kind != cc::CcValueInteger || cv.i < 0 ||
         cv.i > 3)
         return false;

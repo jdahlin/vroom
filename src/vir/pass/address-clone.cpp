@@ -330,10 +330,10 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-            vir::OperandIterator it;
             const uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count && uses_of(s, *p) < CLONE_COUNT)
                     s[*p]++;
@@ -348,10 +348,10 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-            vir::OperandIterator it;
             const uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count && !address_use(f, s, i, *p))
                     s[*p] |= CLONE_KEEPS;
@@ -389,7 +389,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t i = k->first; t && i < k->first + k->insn_count; i++) {
             uint32_t p = clone_address(f, s, i),
                      indexed = indexed_base(f, s, i);
-            Split m;
+            Split m{};
 
             if (indexed) {
                 s[indexed]--;
@@ -446,7 +446,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(b);
         for (uint32_t i = first; i < first + n; i++) {
             uint32_t p = clone_address(f, s, i);
-            Split m;
+            Split m{};
 
             if ((s[i] & (CLONE_QUALIFIES | CLONE_PRUNE)) && !uses_of(s, i))
                 continue; /* (no use left) */

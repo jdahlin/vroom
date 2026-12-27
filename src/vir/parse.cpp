@@ -818,7 +818,7 @@ static void parse_asm_declaration(vir::ParseState *p)
     vir::ParseToken *nt = nullptr, *st = nullptr;
     bool isnew = false;
     uint32_t e = 0;
-    vir::UnitAsm a;
+    vir::UnitAsm a{};
     std::array<const char *, 3> kw = {"outs", "ins", "clobber"};
     std::array<uint32_t *, 3> cnt = {&a.output_count, &a.input_count,
                                      &a.clobber_count};
@@ -914,7 +914,7 @@ static void parse_data_declaration(vir::ParseState *p)
     u->symbols[s].item_first = u->item.size();
     if (!vir::parse_token_is_punctuation(vir::parse_token_current(p), '}'))
         for (;;) {
-            vir::Item it;
+            vir::Item it{};
             vir::ParseToken *t = vir::parse_token_current(p);
 
             memset(&it, 0, sizeof(it));
@@ -1058,7 +1058,7 @@ static uint32_t parse_block_reference(vir::ParseState *p)
 static uint32_t parse_operand_read(vir::ParseState *p)
 {
     vir::ParseToken *t = vir::parse_token_current(p);
-    vir::ParseOperandRecord o;
+    vir::ParseOperandRecord o{};
     bool neg = false;
 
     memset(&o, 0, sizeof(o));
@@ -1460,7 +1460,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     const char *nmp = nullptr, *sfx = nullptr;
     size_t nl = 0, sl = 0;
     const vir::OpcodeInfo *oi = nullptr;
-    vir::Insn in;
+    vir::Insn in{};
     vir::ParsePosition pos = {.line = ot->line,
                               .column = ot->column,
                               .count = 0,
@@ -1483,7 +1483,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     switch (oi->form) {
     case vir::
         VirFormConst: { /* a named constant: it becomes an entry of the constant region as written */
-        vir::ParseConstantDefinition d;
+        vir::ParseConstantDefinition d{};
         uint32_t po = vir::parse_operand_read(p);
 
         memset(&d, 0, sizeof(d));
@@ -1905,7 +1905,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         pos.column_start = p->switch_cases.size();
         if (!vir::parse_token_is_punctuation(vir::parse_token_current(p), ']'))
             for (;;) {
-                vir::ParseSwitchCase c;
+                vir::ParseSwitchCase c{};
                 bool n1 = false, n2 = false;
                 vir::ParseToken *ct = vir::parse_token_current(p);
 
@@ -2105,7 +2105,7 @@ static void parse_block_header(vir::ParseState *p)
     if (vir::parse_punctuation_accept(p, '(')) {
         for (;;) {
             vir::ParseToken *vt = vir::parse_token_current(p);
-            vir::Insn in;
+            vir::Insn in{};
             vir::ParsePosition pos = {.line = vt->line,
                                       .column = vt->column,
                                       .count = 0,

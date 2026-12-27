@@ -251,7 +251,7 @@ static int codegen_commit_function_end(CodegenCommitContext *context,
     uint32_t y = codegen_commit_symbol_find(
                  context, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s)),
              l = 0;
-    obj::ElfVal a, b;
+    obj::ElfVal a{}, b{};
 
     context->name_buffer.n = 0;
     common::vtext_string_append(&context->name_buffer, ".Lfe");

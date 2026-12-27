@@ -58,7 +58,7 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
                                         const ld::ElfRela *rl)
 {
     auto type = static_cast<uint32_t>(rl->r_info);
-    ld::RelocationTarget t;
+    ld::RelocationTarget t{};
 
     /* lld keeps .got (empty if need be) once a GD/LD sequence is relaxed */
     if (type == RX8664Tlsgd || type == RX8664Tlsld)
@@ -104,7 +104,7 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
     if (os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE)
         return;
     ld::Object *o = ctx->inputs.objects[is->object];
-    ld::RelocationTarget t;
+    ld::RelocationTarget t{};
     uint32_t nd = 0;
 
     for (uint32_t r = 0; r < is->rela_count; r++) {
@@ -215,7 +215,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     ld::InputSection *is = &ctx->inputs.sections[si];
     ld::Object *o = ctx->inputs.objects[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
-    ld::RelocationTarget t;
+    ld::RelocationTarget t{};
     ld::ElfRela *dyn = nullptr;
     if (ctx->relocations.rela_dyn_buffer && is->dynamic_relocation_count) {
         dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;

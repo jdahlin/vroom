@@ -58,7 +58,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     }
     uint32_t nd = 0;
     bool alloc_ = is->flags & ld::ShfAlloc;
-    ld::RelocationTarget t, t2;
+    ld::RelocationTarget t{}, t2{};
     /* lld AArch64Relaxer (safeToRelaxAdrpLdr): ADRP+LDR GOT pairs relax only if
 	   every GOT_PAGE of the section is followed by its LO12 */
     bool got_relax = false;

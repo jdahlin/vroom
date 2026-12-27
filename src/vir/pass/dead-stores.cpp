@@ -64,11 +64,10 @@ uint32_t unread_copies_remove(vir::Function *f)
         return 0;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
         vir::Insn &in = f->insns[v];
-        vir::OperandIterator it = {};
 
         if (in.op == vir::Op::Nop)
             continue;
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
             uint32_t slot = 0;
@@ -106,9 +105,8 @@ uint32_t unread_addresses_remove(vir::Function *f)
     if (!read)
         return 0;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));)
             read[*p] = 1;
@@ -133,7 +131,7 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
 {
     using vir::dead_stores::state;
     uint32_t removed = 0;
-    vir::alias::SlotRange r;
+    vir::alias::SlotRange r{};
 
     if (!f->slot_count)
         return false;

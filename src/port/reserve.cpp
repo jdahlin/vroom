@@ -368,7 +368,7 @@ static void vaddress_zone_begin()
         return; /* (a host whose program sits low: keep the old way) */
     vaddress_zone_next = vaddress_zone_low;
 
-    struct sigaction sa;
+    struct sigaction sa{};
     memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = vaddress_fault;
     /* NODEFER: an out-of-space fault longjmps out of the handler to the

@@ -166,7 +166,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
             token.id = port::intern_copy(src + token.off, token.len);
     *first = c->nlzt;
     for (const auto &token : common::vspan(toks, count)) {
-        pp::Ptok t;
+        pp::Ptok t{};
 
         memset(&t, 0, sizeof t);
         t.s = src + token.off;

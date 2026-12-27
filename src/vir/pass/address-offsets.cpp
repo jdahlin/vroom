@@ -46,9 +46,9 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t v = f->blocks[b].first;
              v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 uses[*o]++;
         }

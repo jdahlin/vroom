@@ -576,7 +576,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
     uint32_t fa = cc::format_check_attribute(c, fs), fi = 0, first = 0,
              ndata = 0, n = 0;
     const cc::FormatTableEntry *tab = nullptr;
-    cc::FormatCheckState x;
+    cc::FormatCheckState x{};
     uint32_t s = 0;
     std::array<uint64_t, 4> covered = {0};
     int positional = -1, argi = 0;
@@ -694,11 +694,11 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
     x.n = c->strs[AST_NODE(s)->a].n - 1;
     n = x.n;
     for (uint32_t i = 0; i < n && !stopped;) {
-        cc::FormatSpecification f;
+        cc::FormatSpecification f{};
         uint32_t p = 0;
         char lc[6];
         const cc::FormatTableEntry *row = nullptr;
-        diag::Span sr;
+        diag::Span sr{};
         bool havesr = false;
         uint32_t cv = 0;
 
@@ -710,7 +710,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         f.start = i, f.pos = -1, f.wstar = f.pstar = -1, f.wpos = f.ppos = -1;
         p = i + 1;
         if (p >= n) {
-            diag::Span r;
+            diag::Span r{};
 
             if (cc::format_check_span(&x, i, n, &r))
                 cc::format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
@@ -802,7 +802,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         }
         f.le = p;
         if (p >= n) {
-            diag::Span r;
+            diag::Span r{};
 
             if (cc::format_check_span(&x, i, n, &r))
                 cc::format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
@@ -1112,7 +1112,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             }
             {
                 std::array<char, 64> ft;
-                diag::Fixit fx;
+                diag::Fixit fx{};
                 bool en = AST_TYPE_KIND(c, t) == cc::AstTypeEnum;
 
                 std::array<char, 8> lcb;

@@ -21,7 +21,7 @@ walker_divide_signed_power_of_two(CodegenContext *e, cc::AstQualifiedType t,
 {
     int size = r->bits / 8, ra = walk_value_to_register_t<Target>(e, &a),
         rb = 0;
-    CodegenValue bias;
+    CodegenValue bias{};
 
     if (!r->shift) {
         if (r->remainder) {

@@ -192,114 +192,117 @@ using OperandValues = std::array<uint32_t, 3>;
 using Operands = std::array<Info *, 3>;
 
 struct State {
-    vir::Function *f;
-    vir::PassContext *ctx;
+    vir::Function *f{};
+    vir::PassContext *ctx{};
     vir::alias::Pointers pointers;
-    Info *infos;
+    Info *infos{};
     uint32_t
-        value_count; /* the function's values before the pass: the records' range */
+        value_count{}; /* the function's values before the pass: the records' range */
     uint32_t *
-        block_of; /* per value (f->scratch): its block; VIR_BLOCK_NONE a constant */
-    uint32_t *touched;
-    uint32_t touched_count;
-    bool out_of_memory;
-    uint8_t *in_loop;                     /* per block: in the loop */
-    std::array<uint32_t, 64> loop_blocks; /* the loop's blocks, H first */
-    uint32_t loop_block_count;
-    uint32_t header, predecessor, latch, exit, predecessor_index,
-        latch_index; /* header, entry predecessor, latch, exit; their slots in H's predecessors */
-    uint32_t test_block; /* ends in the exit test: the header, or the latch */
-    bool bottom_tested; /* ... the latch: the body runs before the first test */
-    bool x64;           /* the target is x86-64 */
-    uint32_t preheader_block, vector_header_block, vector_body_block,
-        vector_exit_block, join_block;
-    std::array<Access, 64> accesses;
-    uint32_t access_count;
-    std::array<uint32_t, 64> gathers;
-    uint32_t gather_count;
-    std::array<uint32_t, 64> invariant_loads; /* loads taken as invariant */
-    uint32_t invariant_load_count;
-    std::array<Reduction, 8> reductions;
-    uint32_t reduction_count;
+        block_of{}; /* per value (f->scratch): its block; VIR_BLOCK_NONE a constant */
+    uint32_t *touched{};
+    uint32_t touched_count{};
+    bool out_of_memory{};
+    uint8_t *in_loop{};                     /* per block: in the loop */
+    std::array<uint32_t, 64> loop_blocks{}; /* the loop's blocks, H first */
+    uint32_t loop_block_count{};
+    uint32_t header{}, predecessor{}, latch{}, exit{}, predecessor_index{},
+        latch_index{}; /* header, entry predecessor, latch, exit; their slots in H's predecessors */
+    uint32_t test_block{}; /* ends in the exit test: the header, or the latch */
+    bool
+        bottom_tested{}; /* ... the latch: the body runs before the first test */
+    bool x64{};          /* the target is x86-64 */
+    uint32_t preheader_block{}, vector_header_block{}, vector_body_block{},
+        vector_exit_block{}, join_block{};
+    std::array<Access, 64> accesses{};
+    uint32_t access_count{};
+    std::array<uint32_t, 64> gathers{};
+    uint32_t gather_count{};
+    std::array<uint32_t, 64> invariant_loads{}; /* loads taken as invariant */
+    uint32_t invariant_load_count{};
+    std::array<Reduction, 8> reductions{};
+    uint32_t reduction_count{};
     struct Fold {
         uint32_t p, next, acc, last, cur;
     };
-    std::array<Fold, 8> fold;
-    uint32_t nfold;
+    std::array<Fold, 8> fold{};
+    uint32_t nfold{};
     struct Carry {
         uint32_t p, next, par, last;
         bool busy;
     };
-    std::array<Carry, 8> carry;
-    uint32_t ncarry;
-    std::array<uint32_t, 32> ind, indb,
-        indn; /* H's inductions; VB's parameter and its next value */
-    std::array<bool, 32> ind_read; /* the vector body reads VB's parameter */
-    uint32_t nind;
-    std::array<int64_t, 32> indk; /* ... what an iteration adds */
+    std::array<Carry, 8> carry{};
+    uint32_t ncarry{};
+    std::array<uint32_t, 32> ind{}, indb{},
+        indn{}; /* H's inductions; VB's parameter and its next value */
+    std::array<bool, 32> ind_read{}; /* the vector body reads VB's parameter */
+    uint32_t nind{};
+    std::array<int64_t, 32> indk{}; /* ... what an iteration adds */
     std::array<uint32_t, 8>
-        one; /* steps that are values: the vector loop runs when each is 1 */
-    uint32_t none;
-    std::array<uint32_t, 4> stepv;
-    std::array<int64_t, 4> stepc;
-    uint32_t nstep; /* lanes 0, c, 2c, 3c (in VPH) */
+        one{}; /* steps that are values: the vector loop runs when each is 1 */
+    uint32_t none{};
+    std::array<uint32_t, 4> stepv{};
+    std::array<int64_t, 4> stepc{};
+    uint32_t nstep{}; /* lanes 0, c, 2c, 3c (in VPH) */
     struct Check {
         uint32_t a, b;
     };
-    std::array<Check, 8> chk;
+    std::array<Check, 8> chk{};
     uint32_t
-        nchk; /* pairs whose ranges must not meet (run time): an access's index, or 64 + an invariant load's */
+        nchk{}; /* pairs whose ranges must not meet (run time): an access's index, or 64 + an invariant load's */
     struct Wrap {
         uint32_t value;
         int64_t step;
     };
-    std::array<Wrap, 8> wrap;
+    std::array<Wrap, 8> wrap{};
     uint32_t
-        nwrap; /* u32 indexes taken as linear: the vector loop runs when none wraps in it */
+        nwrap{}; /* u32 indexes taken as linear: the vector loop runs when none wraps in it */
     struct Pin {
         uint32_t a, par;
         bool rev;
         bool
             offset; /* par is the start plus the offset parameter, not a parameter */
     };
-    std::array<Pin, 32> pin;
-    uint32_t npin; /* per address: VB's pointer to its four elements */
+    std::array<Pin, 32> pin{};
+    uint32_t npin{}; /* per address: VB's pointer to its four elements */
     uint32_t
-        offset_par; /* VB's byte offset of the vector iterations (0: no address uses it) */
-    uint32_t nv_count; /* the elements the vector iterations cover */
+        offset_par{}; /* VB's byte offset of the vector iterations (0: no address uses it) */
+    uint32_t nv_count{}; /* the elements the vector iterations cover */
     uint32_t
-        unroll; /* vector iterations a trip of the vector loop may hold: 1, 2 or 4 */
+        unroll{}; /* vector iterations a trip of the vector loop may hold: 1, 2 or 4 */
     uint32_t
-        chunk; /* the count of elements is a multiple of this: vf * unroll */
-    uint32_t trip;         /* the elements one trip of the vector loop covers */
-    uint32_t first_staged; /* the first instruction this loop's rewrite made */
-    bool unrolled;         /* the body is there `unroll` times */
-    uint32_t sum_accumulators; /* what the target asks for (PassContext) */
-    bool sums_split; /* each round adds to integer accumulators of its own */
-    bool byte_sums;  /* the loop only adds up bytes (byte_sums_match) */
-    uint32_t vf, esz, lg; /* lanes; an element's bytes in memory, their log2 */
-    bool halves;          /* 16-bit lanes, of elements of 2 bytes or 1 */
+        chunk{}; /* the count of elements is a multiple of this: vf * unroll */
+    uint32_t trip{}; /* the elements one trip of the vector loop covers */
+    uint32_t
+        first_staged{}; /* the first instruction this loop's rewrite made */
+    bool unrolled{};    /* the body is there `unroll` times */
+    uint32_t sum_accumulators{}; /* what the target asks for (PassContext) */
+    bool sums_split{}; /* each round adds to integer accumulators of its own */
+    bool byte_sums{};  /* the loop only adds up bytes (byte_sums_match) */
+    uint32_t vf{}, esz{},
+        lg{};      /* lanes; an element's bytes in memory, their log2 */
+    bool halves{}; /* 16-bit lanes, of elements of 2 bytes or 1 */
     bool
-        rest; /* what a loop of eight bytes a time left, now four (vectorize-rest) */
-    vir::Type ity, fty; /* ... its integer and float types */
-    uint32_t pos;
-    const char *why; /* why not (NULL: so far, yes) */
+        rest{}; /* what a loop of eight bytes a time left, now four (vectorize-rest) */
+    vir::Type ity{}, fty{}; /* ... its integer and float types */
+    uint32_t pos{};
+    const char *why{}; /* why not (NULL: so far, yes) */
 
     /* staging */
     uint32_t
-        old_block_count; /* blocks before the pass; new ones count up from here */
-    uint32_t next_block;
-    std::array<NewParameter, MAX_NEW_PARAMETERS> parameters;
-    uint32_t parameter_count;
-    uint32_t *replacement;
-    uint32_t replacement_count;
+        old_block_count{}; /* blocks before the pass; new ones count up from here */
+    uint32_t next_block{};
+    std::array<NewParameter, MAX_NEW_PARAMETERS> parameters{};
+    uint32_t parameter_count{};
+    uint32_t *replacement{};
+    uint32_t replacement_count{};
     uint32_t *
-        terminator_override; /* per old block (context bs): a staged terminator, 0 none */
-    uint32_t *loop_first,
-        *loop_end; /* per old block (context bs): a vectorized loop's header:
+        terminator_override{}; /* per old block (context bs): a staged terminator, 0 none */
+    uint32_t *loop_first{},
+        *loop_end{}; /* per old block (context bs): a vectorized loop's header:
                                         its new blocks [first, end), VIR_BLOCK_NONE none */
     uint32_t *
-        edge_source; /* per new block (context bs): an edge's block: the block it leaves */
+        edge_source{}; /* per new block (context bs): an edge's block: the block it leaves */
 
     auto loop_blocks_range() const
     {
@@ -1411,8 +1414,7 @@ bool reads_memory(const State *state, uint32_t v, uint32_t *budget)
         return true;
     if (vir::opcode_is_constant(in->op) || in->op == vir::Op::Param)
         return false;
-    vir::OperandIterator it;
-    vir::operand_iterator_init(&it, f, in, false);
+    vir::OperandIterator it = vir::operand_iterator(f, in, false);
     for (uint32_t *w = nullptr; (w = vir::operand_iterator_next(&it));)
         if (reads_memory(state, *w, budget))
             return true;
@@ -2901,11 +2903,10 @@ uint32_t uses_in_loop(const State *state, uint32_t v)
         for (uint32_t q = block.first; q < block.first + block.insn_count;
              q++) {
             vir::Insn in = f->insns[q];
-            vir::OperandIterator it = {};
 
             if (in.op == vir::Op::Bparam)
                 continue;
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (const uint32_t *word = vir::operand_iterator_next(&it))
                 uses += *word == v;
         }
@@ -3094,7 +3095,7 @@ bool exit_test_read(State *state, ExitTest *test)
     const vir::Function *f = state->f;
     uint32_t t = vir::block_terminator(f, state->test_block),
              cond = f->insns[t].a;
-    Info zero; /* (the 0 of a count to zero is newer than the records) */
+    Info zero{}; /* (the 0 of a count to zero is newer than the records) */
 
     /* A loop tested at its end holds the test one time fewer than the body runs, so the
        span below leaves the scalar loop the iteration it always does */
@@ -3885,9 +3886,8 @@ void body_unroll(State *state)
         const uint32_t params = n;
         for (uint32_t k = 0; k < nb; k++) {
             vir::Insn in = f->insns[body[k]];
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (uint32_t *word = vir::operand_iterator_next(&it))
                 for (uint32_t m = n; m-- > 0;)
                     if (from[m] == *word) {
@@ -4358,7 +4358,7 @@ bool loop_vectorize(State *state)
     if (state->rest && state->nchk)
         return vectorize_reject(state,
                                 "the rest of a loop whose accesses may meet");
-    ExitTest test;
+    ExitTest test{};
     if (!exit_test_read(state, &test))
         return false;
     /* P must be redirected: a br or a brif to H */

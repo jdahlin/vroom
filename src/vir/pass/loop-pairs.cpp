@@ -315,8 +315,7 @@ bool LoopPairs::pays()
            a move) */
         scalars += in.op != vir::Op::Load || uses[v] != 1;
         scalars += in.op == vir::Op::Select;
-        vir::OperandIterator it = {};
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         while (const uint32_t *o = vir::operand_iterator_next(&it))
             left[*o]--;
     }
@@ -332,11 +331,11 @@ bool LoopPairs::pays()
             continue;
         for (uint32_t v = block.first + block.parameter_count;
              v < block.first + block.insn_count; v++) {
-            vir::OperandIterator it = {};
 
             if (goes[v])
                 continue;
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             uint32_t at = 0;
             while (const uint32_t *o = vir::operand_iterator_next(&it)) {
                 const bool passed = v == end && at < h.parameter_count;
@@ -638,9 +637,9 @@ bool loop_pairs_run(vir::Function *f, vir::PassContext *ctx)
         if (!in_loop || !uses)
             break;
         for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *o = vir::operand_iterator_next(&it))
                 uses[*o]++;
         }

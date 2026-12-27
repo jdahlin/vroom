@@ -116,7 +116,7 @@ uint32_t coff_section(obj::ElfObj *o, const char *name, uint32_t len,
     uint32_t s = obj::elf_find_section(o, name, len, comdat_sym);
     if (s)
         return s;
-    uint32_t type;
+    uint32_t type = 0;
     if (characteristics & obj::CoffScnUninitData) {
         type = obj::ShtNobits;
     } else {
@@ -137,7 +137,7 @@ uint32_t coff_section_unique(obj::ElfObj *o, const char *name, uint32_t len,
             se->group == comdat_sym && !memcmp(se->name, name, len))
             return i;
     }
-    uint32_t type;
+    uint32_t type = 0;
     if (characteristics & obj::CoffScnUninitData) {
         type = obj::ShtNobits;
     } else {
@@ -229,13 +229,13 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
     uint32_t s = f->sec;
     uint64_t p = f->base + x->off;
     uint32_t aid = x->v.add;
-    obj::ElfSym *a;
+    obj::ElfSym *a = nullptr;
     if (aid) {
         a = obj::elf_symp(o, aid);
     } else {
         a = nullptr;
     }
-    obj::ElfSym *b;
+    obj::ElfSym *b = nullptr;
     if (x->v.sub) {
         b = obj::elf_symp(o, x->v.sub);
     } else {
@@ -298,7 +298,7 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
     }
     int pcrel = obj::x64_pcrel(t);
     if (!a) {
-        int64_t selected;
+        int64_t selected = 0;
         if (pcrel) {
             selected = c - static_cast<int64_t>(p);
         } else {
@@ -314,7 +314,7 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
                            static_cast<int64_t>(p));
         return;
     }
-    uint16_t type;
+    uint16_t type = 0;
     switch (t) {
     case RX8664Pc32:
     case RX8664Plt32:
@@ -430,7 +430,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
         w->entries[e].has_definition = 1;
         if (!y->coff_weak)
             continue;
-        obj::ElfSym *t;
+        obj::ElfSym *t = nullptr;
         if (y->alias) {
             t = obj::elf_symp(o, y->alias);
         } else {
@@ -461,7 +461,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
         }
         obj::ElfSym *y = obj::elf_symp(o, e->ref);
         int defined = obj::insec(y), absolute = (y->flags & obj::EsymAbs) != 0;
-        uint32_t value;
+        uint32_t value = 0;
         if (y->common == 1 && coff_is_external(y)) {
             value = static_cast<uint32_t>(y->size);
         } else if (defined) {
@@ -471,7 +471,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
         } else {
             value = 0;
         }
-        int32_t number;
+        int32_t number = 0;
         if (defined) {
             number = static_cast<int32_t>(w->section_number[obj::symsec(o, y)]);
         } else if (absolute) {
@@ -479,7 +479,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
         } else {
             number = 0;
         }
-        uint8_t cls;
+        uint8_t cls = 0;
         if (y->coff_class) {
             cls = y->coff_class;
         } else if (coff_is_external(y)) {
@@ -658,7 +658,7 @@ size_t coff_finish(obj::ElfObj *o)
     w->section_string = w->section_number + 3 * ns;
     uint32_t number = 1;
     for (int assoc = 0; assoc < 2; assoc++)
-        for (uint32_t i = 1, s; i < ns; i++)
+        for (uint32_t i = 1, s = 0; i < ns; i++)
             if (s = w->creation[i],
                 (obj::elf_sec(o, s)->comdat == obj::CoffSelectAssociative ||
                  (o->coff_msvc &&
@@ -715,7 +715,7 @@ size_t coff_finish(obj::ElfObj *o)
     for (auto entry : common::vspan(w->symidx, w->symidx_count)) {
         obj::ElfFix *x = &fx[entry];
         obj::ElfSym *a = obj::elf_symp(o, x->v.add);
-        uint32_t index;
+        uint32_t index = 0;
         if (w->entry_of[x->v.add]) {
             index = w->entries[w->entry_of[x->v.add] - 1].index;
         } else if (obj::insec(a)) {
@@ -859,7 +859,7 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         common::bytes_store(h + 16, se->size, 4);
         common::bytes_store(h + 20, w->raw_offset[s], 4);
         common::bytes_store(h + 24, w->relocation_offset[s], 4);
-        uint64_t selected;
+        uint64_t selected = 0;
         if (n >= 0xffff) {
             selected = 0xffff;
         } else {
@@ -868,8 +868,7 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         common::bytes_store(h + 32, selected, 2);
         common::bytes_store(
             h + 36,
-            static_cast<uint32_t>(se->flags) |
-                static_cast<uint32_t>(se->align + 1) << 20 |
+            static_cast<uint32_t>(se->flags) | (se->align + 1) << 20 |
                 (n >= 0xffff ? static_cast<uint32_t>(ImageScnLnkNrelocOvfl)
                              : 0),
             4);
@@ -900,7 +899,7 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
                 }
             }
             common::bytes_store(y, se->size, 4);
-            uint64_t selected_2;
+            uint64_t selected_2 = 0;
             if (n >= 0xffff) {
                 selected_2 = 0xffff;
             } else {

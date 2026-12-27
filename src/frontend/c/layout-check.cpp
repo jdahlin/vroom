@@ -137,7 +137,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
             !(s->kind == cc::AstSymbolFunction &&
               x86_header_builtin(c, s->name))) {
             std::array<char, 4096> b_bytes;
-            common::Buffer b;
+            common::Buffer b{};
             bool ok = true;
 
             common::buffer_fixed(&b, b_bytes.data(), sizeof(b_bytes));

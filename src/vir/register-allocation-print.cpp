@@ -186,7 +186,6 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                    ins < f->blocks[blk].first + f->blocks[blk].insn_count) {
             const vir::Insn *in = &f->insns[ins];
             vir::Insn x = *in;
-            vir::OperandIterator it;
             uint32_t *p = nullptr, n = 0;
             size_t mark = b->n, back = ls;
 
@@ -248,7 +247,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
             }
             vir::alloc_print_column_pad(b, ls, 40);
             common::buffer_string_append(b, ";");
-            vir::operand_iterator_init(&it, f, &x, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &x, false);
             while ((p = vir::operand_iterator_next(&it))) {
                 if (f->insns[*p].type == vir::Type::Multi)
                     continue;

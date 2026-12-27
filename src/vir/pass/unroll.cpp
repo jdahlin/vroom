@@ -290,11 +290,10 @@ uint32_t region(vir::Function *f, const Loop *loop, uint32_t from,
     blocks[count++] = from;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t t = vir::block_terminator(f, blocks[i]);
-        vir::OperandIterator it;
 
         if (!t)
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (uint32_t *s = nullptr;
              count < UNROLL_BLOCKS && (s = vir::operand_iterator_next(&it));) {
             bool seen = *s == loop->header;
@@ -336,7 +335,7 @@ bool block_reads_check(vir::Function *f, Loop *loop, uint32_t b,
 {
     const vir::Block *k = &f->blocks[b];
     uint32_t begin = 0, end = 0, t = vir::block_terminator(f, b);
-    vir::OperandIterator it;
+    vir::OperandIterator it{};
 
     for (uint32_t j = 0; k->parameter_count && j < k->predecessor_count; j++) {
         uint32_t pt = vir::block_terminator(f, predecessor(f, b, j));
@@ -349,13 +348,13 @@ bool block_reads_check(vir::Function *f, Loop *loop, uint32_t b,
     }
     block_body(f, b, &begin, &end);
     for (uint32_t x = begin; x < end; x++) {
-        vir::operand_iterator_init(&it, f, &f->insns[x], false);
+        it = vir::operand_iterator(f, &f->insns[x], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (!exit_read(f, loop, *o, exit_of, after_exit))
                 return false;
     }
     if (t && f->insns[t].op != vir::Op::Br) {
-        vir::operand_iterator_init(&it, f, &f->insns[t], false);
+        it = vir::operand_iterator(f, &f->insns[t], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (!exit_read(f, loop, *o, exit_of, after_exit))
                 return false;
@@ -904,12 +903,11 @@ void unroll_shared_records_clear(vir::Editor *ed, const Loop *loop)
         }
     while (count) {
         uint32_t t = vir::block_terminator(f, queue[--count]);
-        vir::OperandIterator it;
         uint32_t *s = nullptr;
 
         if (!t)
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         while ((s = vir::operand_iterator_next(&it))) {
             if (*s >= f->block_count || reached[*s] ||
                 unroll_block_is_own(loop, *s))
@@ -953,10 +951,9 @@ void unroll_copy(vir::Editor *ed, Loop *loop, uint32_t b)
     block_body(f, b, &begin, &end);
     for (uint32_t q = begin; q < end; q++) {
         vir::Insn in = f->insns[q];
-        vir::OperandIterator it;
 
         unroll_debug_values(ed, loop, q, q + 1);
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = unroll_value(loop, *o);
         unroll_map(loop, q, ed->insert(in, q));
@@ -1151,9 +1148,9 @@ void unroll_apply(vir::Editor &ed, Loop *loop)
                     at = rt;
                 if (!at)
                     continue;
-                vir::OperandIterator it;
 
-                vir::operand_iterator_init(&it, f, &f->insns[at], false);
+                vir::OperandIterator it =
+                    vir::operand_iterator(f, &f->insns[at], false);
                 for (uint32_t *o = nullptr;
                      (o = vir::operand_iterator_next(&it));)
                     for (uint32_t j = 0; j < nv; j++)
@@ -1295,7 +1292,7 @@ namespace vir
 
 bool unroll_run(vir::Function *f, vir::PassContext *ctx)
 {
-    vir::unrolling::Loop loop;
+    vir::unrolling::Loop loop{};
     bool changed = false;
 
     bool latch = false;

@@ -87,7 +87,7 @@ VPRIV void coverage_hit_end(pp::Context *p)
 
 int top_region_skip(pp::Context *p)
 {
-    const pp::Topev *s;
+    const pp::Topev *s = nullptr;
     if (p->top_event_count && !p->top_events_full) {
         s = &p->top_events[p->top_event_count - 1];
     } else {
@@ -124,7 +124,7 @@ int top_region_skip(pp::Context *p)
  */
 int hit_skip(pp::Context *p, int dry)
 {
-    int d0, top;
+    int d0 = 0, top = 0;
 
     if (!p->open_hit_count ||
         p->open_hits[p->open_hit_count - 1].pos + 1 != p->tokens_delivered)
@@ -140,7 +140,7 @@ int hit_skip(pp::Context *p, int dry)
         return 0; /* an enclosing header is being recorded: it needs the tokens */
     top = p->contexts[d0].top_level;
     if (top == 2) {
-        const pp::Topev *t;
+        const pp::Topev *t = nullptr;
         if (p->top_event_count && !p->top_events_full) {
             t = &p->top_events[p->top_event_count - 1];
         } else {

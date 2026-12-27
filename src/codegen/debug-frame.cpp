@@ -310,17 +310,17 @@ static void debug_prebuilt_replay(CodegenContext *e, const uint32_t *events,
     for (uint32_t i = 0; i < count; i++) {
         uint32_t kind = events[i] >> 28, payload = events[i] & 0x0fffffffu;
         switch (kind) {
-        case gen::DebugEvent::Enter:
+        case gen::debug_event::Enter:
             codegen_debug_scope_open(e);
             break;
-        case gen::DebugEvent::Leave:
+        case gen::debug_event::Leave:
             e->debug_scope_current =
                 e->debug_scopes[e->debug_scope_current - 1].parent;
             break;
-        case gen::DebugEvent::Local:
+        case gen::debug_event::Local:
             codegen_debug_local_add(e, payload, 0, false, false);
             break;
-        case gen::DebugEvent::Position:
+        case gen::debug_event::Position:
             codegen_debug_position_add(e, payload);
             break;
         }

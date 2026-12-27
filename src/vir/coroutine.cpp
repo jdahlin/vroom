@@ -292,8 +292,8 @@ void CoroutineSplit::number_blocks()
         suspends[b] = in.op == vir::Op::Suspend;
         if (in.op != vir::Op::Invoke || in.type == vir::Type::Void)
             continue;
-        vir::OperandIterator it{};
-        vir::operand_iterator_init(&it, f, &f->insns[last], true);
+        vir::OperandIterator it =
+            vir::operand_iterator(f, &f->insns[last], true);
         if (const uint32_t *normal = vir::operand_iterator_next(&it)) {
             if (result[*normal]) /* (rule E2) */
                 VBUG("two invokes go on in one block");
@@ -323,8 +323,7 @@ void CoroutineSplit::find_bases()
             vir::Insn in = f->insns[i];
             if (vir::opcode_is_constant(in.op))
                 continue;
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (const uint32_t *p = vir::operand_iterator_next(&it)) {
                 uint32_t out = 0;
                 if (vir::verify_exposure_use(f, &in, i,
@@ -361,9 +360,8 @@ bool CoroutineSplit::pass_back(uint64_t *sets, const uint64_t *without,
     uint64_t *here = row(sets, b, width);
     const uint64_t *own_values = without + static_cast<size_t>(b) * width;
     bool changed = false;
-    vir::OperandIterator it{};
-    vir::operand_iterator_init(&it, f, &f->insns[vir::block_terminator(f, b)],
-                               true);
+    vir::OperandIterator it =
+        vir::operand_iterator(f, &f->insns[vir::block_terminator(f, b)], true);
     while (const uint32_t *to = vir::operand_iterator_next(&it)) {
         if (changed_at[*to] < looked_at[b] || (asks_flags && !may_go(b, *to)))
             continue;
@@ -411,8 +409,7 @@ void CoroutineSplit::find_accesses()
                 add(row(kills, b, words), s);
                 continue;
             }
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (const uint32_t *p = vir::operand_iterator_next(&it)) {
                 uint32_t out = 0;
                 const int how = vir::verify_exposure_use(
@@ -456,8 +453,7 @@ void CoroutineSplit::follow_reached(uint32_t b, uint64_t *now, bool notes)
                 follow_certain(in, certain_at(blocks));
             continue;
         }
-        vir::OperandIterator it{};
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while (const uint32_t *p = vir::operand_iterator_next(&it)) {
             merge(now, row(base, *p, words), words);
             if (notes)
@@ -498,8 +494,8 @@ void CoroutineSplit::pass_reached()
             std::copy_n(row(reached, b, words), words, now_reached);
             follow_reached(b, now_reached, false);
             const uint32_t last = vir::block_terminator(f, b);
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[last], true);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[last], true);
             while (const uint32_t *to = vir::operand_iterator_next(&it))
                 if (may_go(b, *to) &&
                     merge(row(reached, *to, words), now_reached, words)) {
@@ -594,8 +590,7 @@ void CoroutineSplit::find_flags()
         if (is_right && !flag[whole])
             flag[whole] = 1;
         vir::Insn copied = in;
-        vir::OperandIterator it{};
-        vir::operand_iterator_init(&it, f, &copied, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &copied, false);
         while (const uint32_t *p = vir::operand_iterator_next(&it))
             for (uint32_t n = 0; n < words; n++)
                 for (uint64_t left = row(base, *p, words)[n]; left;
@@ -638,8 +633,8 @@ void CoroutineSplit::find_flags()
             std::copy_n(before, flags, now);
             follow_flags(b, now);
             const uint32_t last = vir::block_terminator(f, b);
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[last], true);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[last], true);
             while (const uint32_t *to = vir::operand_iterator_next(&it)) {
                 if (!may_go(b, *to))
                     continue;
@@ -696,8 +691,7 @@ void CoroutineSplit::ask_behind(uint32_t b, uint32_t answer, uint32_t depth)
         vir::Insn in = f->insns[i];
         if (in.op != vir::Op::Call && in.op != vir::Op::Invoke)
             continue;
-        vir::OperandIterator it{};
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while (const uint32_t *p = vir::operand_iterator_next(&it))
             for (uint32_t n = 0; n < words; n++)
                 for (uint64_t left = row(base, *p, words)[n]; left;
@@ -712,9 +706,8 @@ void CoroutineSplit::ask_behind(uint32_t b, uint32_t answer, uint32_t depth)
     }
     if (!depth)
         return;
-    vir::OperandIterator it{};
-    vir::operand_iterator_init(&it, f, &f->insns[vir::block_terminator(f, b)],
-                               true);
+    vir::OperandIterator it =
+        vir::operand_iterator(f, &f->insns[vir::block_terminator(f, b)], true);
     while (const uint32_t *to = vir::operand_iterator_next(&it))
         ask_behind(*to, answer, depth - 1);
 }
@@ -757,8 +750,7 @@ void CoroutineSplit::follow_certain(const vir::Insn &in, uint64_t *now) const
         return;
     }
     vir::Insn copied = in;
-    vir::OperandIterator it{};
-    vir::operand_iterator_init(&it, f, &copied, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &copied, false);
     while (const uint32_t *p = vir::operand_iterator_next(&it))
         for (uint32_t n = 0; n < words; n++)
             for (uint64_t left = row(base, *p, words)[n]; left;
@@ -874,8 +866,8 @@ void CoroutineSplit::find_certain()
                 if (!vir::opcode_is_constant(f->insns[i].op))
                     follow_certain(f->insns[i], certain_at(blocks));
             const uint32_t last = vir::block_terminator(f, b);
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[last], true);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[last], true);
             while (const uint32_t *to = vir::operand_iterator_next(&it))
                 if (may_go(b, *to) && pass_certain(b, *to)) {
                     is_due[*to] = 1;
@@ -970,8 +962,8 @@ void CoroutineSplit::number_values()
         for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
             if (vir::opcode_is_constant(f->insns[i].op))
                 continue;
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while (const uint32_t *p = vir::operand_iterator_next(&it)) {
                 const vir::Insn &made = f->insns[*p];
                 if (*p < f->constant_count || home[*p] == b ||
@@ -1006,8 +998,8 @@ void CoroutineSplit::find_live()
         for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
             if (vir::opcode_is_constant(f->insns[i].op))
                 continue;
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while (const uint32_t *p = vir::operand_iterator_next(&it))
                 if (number[*p] != none && home[*p] != b)
                     add(row(live, b, live_words),
@@ -1171,8 +1163,7 @@ void CoroutineSplit::copy(uint32_t i)
         return;
     }
     /* (the operands first: what makes them comes before it) */
-    vir::OperandIterator it{};
-    vir::operand_iterator_init(&it, f, &f->insns[i], false);
+    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
     while (uint32_t *p = vir::operand_iterator_next(&it))
         *p = value_of(*p);
     if (old.op == vir::Op::Suspend) {

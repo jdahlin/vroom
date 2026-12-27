@@ -80,14 +80,14 @@ static int arrangement(const char *s, size_t n)
 static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
                      int depth)
 {
-    as::Text al;
+    as::Text al{};
     const char *dot = nullptr;
     for (size_t i = 0; i < n; i++)
         if (s[i] == '.') {
             dot = s + i;
             break;
         }
-    size_t bn;
+    size_t bn = 0;
     if (dot) {
         bn = static_cast<size_t>(dot - s);
     } else {
@@ -105,7 +105,7 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         static_cast<char>(as::char_to_lower(static_cast<unsigned char>(s[0])));
     memset(op, 0, sizeof *op);
     if (!dot) {
-        int r, cl;
+        int r = 0, cl = 0;
         switch (c) { /* x0, w12, q1, v3 ... */
         case 'x':
         case 'w':
@@ -209,14 +209,14 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         return 0;
     }
     if (c == 'p' || c == 'z') { /* SVE: p0.b, z1.d */
-        int selected_2;
+        int selected_2 = 0;
         if (c == 'z') {
             selected_2 = 31;
         } else {
             selected_2 = 15;
         }
         int r = parse_regnum(s + 1, bn - 1, selected_2);
-        int ar;
+        int ar = 0;
         if (r < 0) {
             ar = -1;
         } else {
@@ -384,7 +384,7 @@ static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
              ((*q == 'e' || *q == 'E') && !(d[0] == '0' && q - d == 1)))) {
             if (*q == '.' || *q == 'e' || *q == 'E') {
                 char tmp[64];
-                size_t k;
+                size_t k = 0;
                 if (static_cast<size_t>(e - p) < 63) {
                     k = static_cast<size_t>(e - p);
                 } else {
@@ -392,7 +392,7 @@ static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
                 }
                 memcpy(tmp, p, k);
                 tmp[k] = 0;
-                char *end;
+                char *end = nullptr;
                 op->fimm = strtod(tmp, &end);
                 op->kind = A64oFimm;
                 *pp = p + (end - tmp);
@@ -430,7 +430,7 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
     const char *s = p;
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    A64Op r;
+    A64Op r{};
     if (!parse_reg(a, s, static_cast<size_t>(p - s), &r, 0) ||
         r.kind != A64oReg || (r.cls != A64X && !(r.cls == A64Z && r.arr)))
         return as::error_report(a, "invalid operand for instruction");
@@ -470,7 +470,7 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
                 op->hasamt = 2; /* extend given */
                 p = as::whitespace_skip(p, e);
                 if (p < e && *p == '#') {
-                    int64_t amt;
+                    int64_t amt = 0;
                     p++;
                     if (as::expression_absolute_parse(a, &p, e, &amt))
                         return -1;
@@ -480,7 +480,7 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
             }
         } else {
             p = s;
-            A64Op im;
+            A64Op im{};
             memset(&im, 0, sizeof im);
             if (parse_imm(a, &p, e, &im))
                 return -1;
@@ -613,7 +613,7 @@ VPRIV int a64_as_pools_flush(as::Context *a)
             Pool *q = &a->literal_pools[j];
             if (q->sec != sec)
                 continue;
-            unsigned int selected;
+            unsigned int selected = 0;
             if (q->size == 8) {
                 selected = 3;
             } else {
@@ -641,7 +641,7 @@ VPRIV int a64_as_pools_ltorg(as::Context *a)
             a->literal_pools[k++] = *q;
             continue;
         }
-        unsigned int selected;
+        unsigned int selected = 0;
         if (q->size == 8) {
             selected = 3;
         } else {
@@ -678,7 +678,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
     int names = names_ops(mn.data(), mlen);
     std::array<A64Op, AS_OPERANDS_MAX> ops;
     int nop = 0;
-    uint32_t w;
+    uint32_t w = 0;
     const char *msg = nullptr;
     A64Fix fx{};
     fx.type = 0;
@@ -688,8 +688,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         (!memcmp(mn.data(), "ldr", 3) || !memcmp(mn.data(), "str", 3)) &&
         e - p > 3 && (p[0] | 32) == 'z' && (p[1] | 32) == 'a' && p[2] == '[') {
         char buf[96], tail[16] = "";
-        unsigned v, i1, n, i2 = 0;
-        size_t l;
+        unsigned v = 0, i1 = 0, n = 0, i2 = 0;
+        size_t l = 0;
         if (static_cast<size_t>(e - p) < sizeof buf - 1) {
             l = static_cast<size_t>(e - p);
         } else {
@@ -729,7 +729,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 while (p < e &&
                        as::char_is_identifier(static_cast<unsigned char>(*p)))
                     p++;
-                A64Op r;
+                A64Op r{};
                 if (!parse_reg(a, t, static_cast<size_t>(p - t), &r, 0) ||
                     !(r.kind == A64oVreg ||
                       (r.kind == A64oReg && r.cls == A64Z && r.arr)))
@@ -753,7 +753,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                     while (p < e && as::char_is_identifier(
                                         static_cast<unsigned char>(*p)))
                         p++;
-                    A64Op r2;
+                    A64Op r2{};
                     if (!parse_reg(a, t, static_cast<size_t>(p - t), &r2, 0) ||
                         r2.kind != (op->cls == A64Z ? A64oReg : A64oVreg))
                         return as::error_report(a, "vector register expected");
@@ -771,7 +771,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 return as::error_report(a, "'}' expected");
             p = as::whitespace_skip(p + 1, e);
             if (p < e && *p == '[') {
-                int64_t ix;
+                int64_t ix = 0;
                 p++;
                 if (as::expression_absolute_parse(a, &p, e, &ix))
                     return -1;
@@ -793,7 +793,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                    as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
             auto tn = static_cast<size_t>(p - t);
-            int k;
+            int k = 0;
             const char *q = as::whitespace_skip(p, e);
             parse_reg(a, t, tn, op, 0);
             if (label_pos(mn.data(), mlen, nop)) {
@@ -819,7 +819,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                     p = q + 2;
                 } else if (op->kind == A64oReg && op->cls == A64Z && op->arr &&
                            q < e && *q == '[') { /* SVE Zn.T[i] */
-                    int64_t ix;
+                    int64_t ix = 0;
                     q++;
                     if (as::expression_absolute_parse(a, &q, e, &ix))
                         return -1;
@@ -830,7 +830,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                     op->hasidx = 1;
                     p = q + 1;
                 } else if (op->kind == A64oVreg && q < e && *q == '[') {
-                    int64_t ix;
+                    int64_t ix = 0;
                     q++;
                     if (as::expression_absolute_parse(a, &q, e, &ix))
                         return -1;
@@ -849,7 +849,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 op->shift = static_cast<uint8_t>(k);
                 p = q;
                 if (p < e && *p != ',') {
-                    int64_t amt;
+                    int64_t amt = 0;
                     if (*p == '#')
                         p++;
                     if (as::expression_absolute_parse(a, &p, e, &amt))
@@ -859,7 +859,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 }
             } else if (tn == 3 && as::text_equals_ignore_case(t, 3, "mul") &&
                        q < e && *q == '#') { /* SVE: mul #imm */
-                int64_t amt;
+                int64_t amt = 0;
                 p = q + 1;
                 if (as::expression_absolute_parse(a, &p, e, &amt))
                     return -1;
@@ -923,7 +923,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 goto enc;
             }
         }
-        uint32_t size_2;
+        uint32_t size_2 = 0;
         if (x) {
             size_2 = 8;
         } else {
@@ -938,7 +938,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
 enc:;
     if (a64_asm(mn.data(), mlen, ops.data(), nop, &w, &fx, &msg)) {
         if (as::trace_level != 2) {
-            const char *selected;
+            const char *selected = nullptr;
             if (msg) {
                 selected = msg;
             } else {
@@ -947,7 +947,7 @@ enc:;
             return as::error_report(a, "%s: %s", mn.data(), selected);
         }
         /* --trace-all: report and go on (finding every unsupported form at once) */
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (msg) {
             selected_2 = msg;
         } else {

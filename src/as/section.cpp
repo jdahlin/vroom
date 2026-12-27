@@ -56,7 +56,7 @@ VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
 {
     as::Text n = {.text = name, .length = static_cast<uint32_t>(strlen(name))};
     if (a->object->format == obj::ObjCoff) {
-        uint32_t c;
+        uint32_t c = 0;
         if (as::text_equals(n, ".text")) {
             c = obj::CoffScnCode | obj::CoffScnExecute | obj::CoffScnRead;
         } else if (as::text_equals(n, ".bss")) {
@@ -109,7 +109,7 @@ VPRIV int name_parse(as::Context *a, const char **pp, const char *e,
 VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                             int push)
 {
-    as::Text name;
+    as::Text name{};
     if (as::name_parse(a, &p, e, &name))
         return -1;
     uint32_t type = 0;
@@ -198,7 +198,7 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                     p = as::whitespace_skip(p, e);
                     if ((flags & obj::ShfMerge) && p < e && *p == ',') {
                         p++;
-                        int64_t es;
+                        int64_t es = 0;
                         if (as::expression_absolute_parse(a, &p, e, &es))
                             return -1;
                         entsize = static_cast<uint32_t>(es);
@@ -207,12 +207,11 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                     if ((flags & obj::ShfLinkOrder) && p < e && *p == ',') {
                         /* ,sym: the section it follows is sym's */
                         p++;
-                        as::Text ls;
+                        as::Text ls{};
                         if (as::name_parse(a, &p, e, &ls))
                             return -1;
-                        uint32_t ly = obj::elf_sym_lookup(
-                            a->object, ls.text,
-                            static_cast<uint32_t>(ls.length));
+                        uint32_t ly =
+                            obj::elf_sym_lookup(a->object, ls.text, ls.length);
                         if (ly &&
                             (obj::elf_symp(a->object, ly)->flags &
                              obj::EsymDefined) &&
@@ -227,7 +226,7 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                     }
                     if ((flags & obj::ShfGroup) && p < e && *p == ',') {
                         p++;
-                        as::Text g;
+                        as::Text g{};
                         if (as::name_parse(a, &p, e, &g))
                             return -1;
                         group = as::symbol_intern(a, g.text, g.length);
@@ -290,7 +289,7 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
     }
     if ((flags & obj::ShfGroup) && !group)
         return as::error_report(a, "expected group name");
-    uint32_t s;
+    uint32_t s = 0;
     if (linksec) {
         s = obj::elf_section_lo(a->object, name.text, name.length, type, flags,
                                 entsize, group, linksec, linksym);

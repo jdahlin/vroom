@@ -8,6 +8,7 @@
  * layout (the stale offsets MC uses), alignments and LEBs against the live one: this difference is
  * what makes the output byte-identical to clang's, so do not "simplify" it.  The size tree and ranks
  * live in the context's definitions region for the duration of the run. */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "as-internal.h"
@@ -77,7 +78,7 @@ VPRIV int variable_item_branch_add(as::Context *a, int cc, as::Value v, int mod)
  * holds [here, end)) (MC) */
 VPRIV int directive_prefalign(as::Context *a, const char *p, const char *e)
 {
-    int64_t p2, fill = 0;
+    int64_t p2 = 0, fill = 0;
     if (as::expression_absolute_parse(a, &p, e, &p2))
         return -1;
     if (p2 < 0 || p2 > 16)
@@ -202,12 +203,12 @@ static int value_evaluate_in_layout(as::Context *a, as::Value v, int64_t *out,
         if (!y[i])
             continue;
         obj::ElfSym *s = obj::elf_symp(a->object, y[i]);
-        int op;
-        obj::ElfVal ex, ey;
+        int op = 0;
+        obj::ElfVal ex{}, ey{};
         if (s->flags & obj::EsymAbs)
             k[i] = static_cast<int64_t>(s->value);
         else if (obj::elf_expr_get(a->object, y[i], &op, &ex, &ey)) {
-            int64_t p, q;
+            int64_t p = 0, q = 0;
             if (as::value_evaluate_in_layout(a, ex, &p, depth + 1) ||
                 as::value_evaluate_in_layout(a, ey, &q, depth + 1) ||
                 !obj::elf_expr_op(op, p, q, &k[i]))
@@ -298,8 +299,8 @@ VPRIV void variable_items_finish(as::Context *a)
                 v->kind == as::AsVariableItemAlign) {
                 uint64_t al = static_cast<uint64_t>(1) << v->log2_alignment;
                 if (v->kind == as::AsVariableItemPrefalign) {
-                    uint32_t nf = obj::elf_frag(o, v->fragment)->cont, sc;
-                    int64_t eo;
+                    uint32_t nf = obj::elf_frag(o, v->fragment)->cont, sc = 0;
+                    int64_t eo = 0;
                     if (as::symbol_section_offset(a, v->end_symbol, &sc, &eo) ||
                         sc != obj::elf_frag(o, v->fragment)->sec) {
                         as::error_report(a, ".prefalign: the end symbol must "
@@ -315,8 +316,7 @@ VPRIV void variable_items_finish(as::Context *a)
                     if (o->machine ==
                         obj::
                             EmX8664) { /* x86: never lowered (a size and an alignment inside can oscillate) */
-                        if (al < static_cast<uint64_t>(v->value.c))
-                            al = static_cast<uint64_t>(v->value.c);
+                        al = std::max(al, static_cast<uint64_t>(v->value.c));
                         v->value.c = static_cast<int64_t>(al);
                     }
                 }
@@ -327,11 +327,10 @@ VPRIV void variable_items_finish(as::Context *a)
                     obj::ElfSec *s =
                         obj::elf_sec(o, obj::elf_frag(o, v->fragment)->sec);
                     auto lg = static_cast<unsigned>(std::countr_zero(al));
-                    if (lg > s->align)
-                        s->align = lg;
+                    s->align = std::max(lg, s->align);
                 }
             } else if (v->kind == as::AsVariableItemSkip) {
-                int64_t x;
+                int64_t x = 0;
                 as::variable_sizes_previous = prev;
                 int r = as::value_evaluate_in_layout(a, v->value, &x, 0);
                 as::variable_sizes_previous = nullptr;
@@ -346,28 +345,28 @@ VPRIV void variable_items_finish(as::Context *a)
                 }
             } else if (v->kind == as::AsVariableItemX64Branch) {
                 /* the short form while the target is a local label of this section within reach */
-                uint64_t big;
+                uint64_t big = 0;
                 if (v->code == 16) {
                     big = 5;
                 } else {
                     big = 6;
                 }
                 as::Value t = v->value;
-                uint32_t sc;
+                uint32_t sc = 0;
                 int64_t to = 0;
 
                 as::value_fold(a, &t);
                 ns = v->size;
                 if (ns == 2 && it >= 0) {
-                    obj::ElfSym *y;
+                    obj::ElfSym *y = nullptr;
                     if (t.add) {
                         y = obj::elf_symp(o, t.add);
                     } else {
                         y = nullptr;
                     }
-                    int r;
+                    int r = 0;
 
-                    uint64_t pend;
+                    uint64_t pend = 0;
 
                     /* MC's relaxOnce walks the section with live offsets: a backward jump sees the
 					   live layout; a forward one the previous pass's for both ends (its Stretch keeps
@@ -389,15 +388,14 @@ VPRIV void variable_items_finish(as::Context *a)
                         ns = big;
                 }
             } else {
-                int64_t x;
+                int64_t x = 0;
                 if (as::variable_item_evaluate(a, v, &x)) {
                     as::error_report(a, "expected absolute expression");
                     return;
                 }
                 ns = static_cast<uint64_t>(
                     as::leb128_length(x, v->kind == as::AsVariableItemSleb));
-                if (ns < v->size)
-                    ns = v->size; /* never shrink: converges */
+                ns = std::max(ns, v->size); /* never shrink: converges */
             }
             if (ns != v->size) {
                 if (obj::elf_frag(o, v->fragment)->cont)
@@ -430,17 +428,17 @@ VPRIV void variable_items_finish(as::Context *a)
 
             as::value_fold(a, &t);
             if (pad == 2) {
-                uint32_t sc;
+                uint32_t sc = 0;
                 int64_t to = 0;
 
                 as::symbol_section_offset(a, t.add, &sc, &to);
-                uint8_t selected;
+                uint8_t selected = 0;
                 if (v->code == 16) {
                     selected = 0xeb;
                 } else {
                     selected = static_cast<uint8_t>(0x70 + v->code);
                 }
-                q[0] = static_cast<uint8_t>(selected);
+                q[0] = selected;
                 q[1] = static_cast<uint8_t>(
                     to + t.c -
                     static_cast<int64_t>(as::fragment_base(a, v->fragment) +
@@ -461,7 +459,7 @@ VPRIV void variable_items_finish(as::Context *a)
         }
         if (v->kind == as::AsVariableItemUleb ||
             v->kind == as::AsVariableItemSleb) {
-            int64_t x;
+            int64_t x = 0;
             as::variable_item_evaluate(a, v, &x);
             std::array<uint8_t, 16> t;
             as::ByteSpan b = {.p = t.data(), .n = 0};

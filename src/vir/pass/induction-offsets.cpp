@@ -453,10 +453,10 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         if (!ind_dominates(f, counter->header, b))
             continue;
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
-            vir::OperandIterator it;
             const uint32_t *o = nullptr;
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while ((o = vir::operand_iterator_next(&it))) {
                 if (*o == counter->value) {
                     if (v == counter->next) {
@@ -507,10 +507,10 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
             if (!ind_dominates(f, counter->header, b))
                 continue;
             for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
-                vir::OperandIterator it;
                 const uint32_t *o = nullptr;
 
-                vir::operand_iterator_init(&it, f, &f->insns[v], false);
+                vir::OperandIterator it =
+                    vir::operand_iterator(f, &f->insns[v], false);
                 while ((o = vir::operand_iterator_next(&it))) {
                     if (*o >= f->insn_count || tag[v] ||
                         v == counter->compare ||
@@ -845,7 +845,7 @@ bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx)
     bool changed = false;
 
     for (uint32_t e = 0; e < IND_EDITS; e++) {
-        Counter counter;
+        Counter counter{};
 
         if (!ind_find(f, &counter))
             break;

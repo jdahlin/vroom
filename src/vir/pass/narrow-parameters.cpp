@@ -65,10 +65,9 @@ void narrow_find(vir::Function *f, Narrow *narrow)
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
             vir::Insn &in = f->insns[i];
-            vir::OperandIterator it = {};
             const uint32_t *o = nullptr;
 
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while ((o = vir::operand_iterator_next(&it))) {
                 if (*o >= f->insn_count || !(s[*o] & NARROW_CANDIDATE))
                     continue;
@@ -128,12 +127,12 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
                 blk = b;
         for (uint32_t b = 0; b < f->block_count && fine; b++) {
             uint32_t t = vir::block_terminator(f, b);
-            vir::OperandIterator it = {};
             const uint32_t *o = nullptr;
 
             if (!t || f->insns[t].op == vir::Op::Br)
                 continue;
-            vir::operand_iterator_init(&it, f, &f->insns[t], true);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[t], true);
             while ((o = vir::operand_iterator_next(&it)))
                 if (*o == blk)
                     fine =

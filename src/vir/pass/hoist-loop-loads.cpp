@@ -55,7 +55,7 @@ namespace
 {
 
 struct Hoist : LoopMotion {
-    uint32_t *order; /* per block */
+    uint32_t *order{}; /* per block */
 };
 
 /* b is where the header's test goes on in the loop, and nothing else goes there */

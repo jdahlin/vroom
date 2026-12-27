@@ -84,7 +84,7 @@ static void tokens_context_print(const char *what, const lex::File *f,
     for (uint32_t k = a; k < e; k++) {
         size_t n = driver::tokens_spelling_get(f, &f->tok[k], b);
 
-        int selected;
+        int selected = 0;
         if (n > 200) {
             selected = 200;
         } else {
@@ -106,11 +106,11 @@ static uint64_t tokens_hash(const lex::File *f)
                  static_cast<size_t>(f->ntok) * 5 + 64,
            n = 0;
     auto *b = static_cast<unsigned char *>(port::memory_map(cap));
-    uint64_t h;
+    uint64_t h = 0;
 
     for (const auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
-        size_t l;
+        size_t l = 0;
 
         if (n + 5 + t->len + 64 >
             cap) /* a clean spelling is never longer than the raw one */
@@ -133,8 +133,8 @@ static int tokens_hash_cache_read(const char *refpath, const port::FileStat *st,
                                   uint64_t *h)
 {
     char path[4096], b[128];
-    unsigned long long sz, mt, nt, hv;
-    ptrdiff_t r;
+    unsigned long long sz = 0, mt = 0, nt = 0, hv = 0;
+    ptrdiff_t r = 0;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
     port::File fd = port::file_open_read(path);
@@ -158,7 +158,7 @@ static void tokens_hash_cache_write(const char *refpath,
                                     uint64_t h)
 {
     char path[4096], tmp[4200], b[128];
-    int fd, n;
+    int fd = 0, n = 0;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
     snprintf(tmp, sizeof(tmp), "%s.%d.%p", path, port::process_id(),
@@ -185,7 +185,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath,
     lex::File file{}, b{};
     static thread_local char *ba, *bb;
     uint64_t rh = 0;
-    int r, cached;
+    int r = 0, cached = 0;
 
     if (fd < 0 || fd.stat(&st)) {
         perror(refpath);
@@ -235,7 +235,7 @@ static int tokens_compare_buffers(const lex::File *pa, const lex::File *pb,
 
     for (uint32_t i = 0;; i++) {
         const lex::Token *x = &file.tok[i], *y = &b.tok[i];
-        size_t nx, ny;
+        size_t nx = 0, ny = 0;
 
         if (i == file.ntok || i == b.ntok) {
             if (file.ntok == b.ntok) {
@@ -275,8 +275,8 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
             h = common::hash_fnv1a(bytes, size, h);
         };
         for (;;) {
-            const char *sp;
-            size_t sl;
+            const char *sp = nullptr;
+            size_t sl = 0;
             std::array<unsigned char, 2> kf{};
 
             pp::token_next(p, &t);

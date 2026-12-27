@@ -139,8 +139,8 @@ uint32_t BranchSink::choose()
                 block[v] = place(b, readers);
             if (block[v] != b)
                 moved++;
-            vir::OperandIterator it = {};
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *o = vir::operand_iterator_next(&it)) {
                 if (*o < f->constant_count)
                     continue;
@@ -171,8 +171,8 @@ void BranchSink::apply(vir::Editor *ed) const
             } else if (v + 1 == k.first + k.insn_count) {
                 at = end(b);
             }
-            vir::OperandIterator it = {};
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *o = vir::operand_iterator_next(&it)) {
                 if (*o < f->constant_count || block[*o] != block[v])
                     continue;
