@@ -371,6 +371,8 @@ bool fold_constants_run(vir::Function *f, vir::PassContext *ctx);
    canon failed */
 bool blocks_reverse_postorder(vir::Function *f);
 void blocks_reorder(vir::Function *f, const uint32_t *order);
+/* a loop's variable that every round leaves as it was (pass/steady-parameters.cpp) */
+bool steady_parameters_run(vir::Function *f, vir::PassContext *ctx);
 /* not a pass: trivial block parameters removed (pass/trivial-parameters.cpp), for the passes
    whose pre-IR rows were flagged ThenTrivial */
 bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);

@@ -1,0 +1,65 @@
+; PASSES: canon,steady-parameters
+; CHANGES: no
+; EQUIV: @f 0 ; @f 1 ; @f 5
+; k is 2 then 3, and j, which stays 1 in the first round, reads it; a loop that traps in its first
+; round keeps its division
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  br b1(0:i64, 1:i32, 2:i32)
+b1(v1:i64, v2:i32, v3:i32):
+  v4:i32 = icmp.slt v1, v0
+  brif v4, b2, b3
+b2:
+  v5:i32 = sub v3, v2
+  v6:i32 = add v3, 1
+  v7:i64 = add v1, 1 nsw
+  br b1(v7, v5, v6)
+b3:
+  br b4(6:i32)
+b4(v8:i32):
+  v9:i32 = icmp.slt v0, 9
+  brif v9, b6, b5
+b5:
+  v10:i32 = sdiv v8, 0
+  br b4(v10)
+b6:
+  v11:i32 = add v2, v3
+  v12:i32 = add v11, v8
+  v13:i64 = ext.4s v12
+  ret v13
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, 1, 2)
+b1(v1:i64, v2:i32, v3:i32):
+  v4:i32 = icmp.slt v1, v0
+  brif v4, b2, b3
+b2:
+  v5:i32 = sub v3, v2
+  v6:i32 = add v3, 1
+  v7:i64 = add v1, 1 nsw
+  br b1(v7, v5, v6)
+b3:
+  br b4(6)
+b4(v8:i32):
+  v9:i32 = icmp.slt v0, 9
+  brif v9, b6, b5
+b5:
+  v10:i32 = sdiv v8, 0
+  br b4(v10)
+b6:
+  v11:i32 = add v2, v3
+  v12:i32 = add v11, v8
+  v13:i64 = ext.4s v12
+  ret v13
+}

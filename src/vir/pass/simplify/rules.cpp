@@ -9,6 +9,7 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "../../float-constants.h"
+#include "../integer-fold.h"
 #include "../nonnegative.h"
 #include "simplify-internal.h"
 
@@ -2016,103 +2017,19 @@ bool mul_add_distribute(State *state, uint32_t q, const vir::Insn &in)
     return true;
 }
 
-/* two integer constants of add sub mul, the divisions, and or xor and the
-   shifts: what became constant only here (an inlined argument, a directly
-   built function's constant expression; the walker folded the rest).  A
-   division that would trap stays */
+/* two integer constants of an operation (pass/integer-fold.h): what became constant only here (an
+   inlined argument, a directly built function's constant expression; the walker folded the rest) */
 bool integer_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
-    int64_t k = 0, k2 = 0;
+    int64_t k = 0, k2 = 0, result = 0;
 
-    if (in.type != vir::Type::I32 && in.type != vir::Type::I64)
+    if (!vir::integer_operands(in) ||
+        !value_integer_constant(state, in.a, &k) ||
+        (vir::integer_operands(in) == 2 &&
+         !value_integer_constant(state, in.b, &k2)) ||
+        !vir::integer_fold(in, k, k2, &result))
         return false;
-    common::IntegerOperation operation{};
-    bool is_signed = false, shift = false, unary = false;
-
-    switch (in.op) {
-    case vir::Op::Add:
-        operation = common::IntegerOperation::Add;
-        break;
-    case vir::Op::Sub:
-        operation = common::IntegerOperation::Subtract;
-        break;
-    case vir::Op::And:
-        operation = common::IntegerOperation::And;
-        break;
-    case vir::Op::Or:
-        operation = common::IntegerOperation::Or;
-        break;
-    case vir::Op::Xor:
-        operation = common::IntegerOperation::Xor;
-        break;
-    case vir::Op::Mul:
-        operation = common::IntegerOperation::Multiply;
-        break;
-    case vir::Op::Sdiv:
-        operation = common::IntegerOperation::Divide;
-        is_signed = true;
-        break;
-    case vir::Op::Udiv:
-        operation = common::IntegerOperation::Divide;
-        break;
-    case vir::Op::Srem:
-        operation = common::IntegerOperation::Remainder;
-        is_signed = true;
-        break;
-    case vir::Op::Urem:
-        operation = common::IntegerOperation::Remainder;
-        break;
-    case vir::Op::Shl:
-        operation = common::IntegerOperation::ShiftLeft;
-        shift = true;
-        break;
-    case vir::Op::Lshr:
-        operation = common::IntegerOperation::ShiftRight;
-        shift = true;
-        break;
-    case vir::Op::Ashr:
-        operation = common::IntegerOperation::ShiftRight;
-        is_signed = true;
-        shift = true;
-        break;
-    case vir::Op::Neg:
-        operation = common::IntegerOperation::Negate;
-        unary = true;
-        break;
-    case vir::Op::Not:
-        operation = common::IntegerOperation::Complement;
-        unary = true;
-        break;
-    default:
-        return false;
-    }
-    k2 = 0;
-    if (!value_integer_constant(state, in.a, &k) ||
-        (!unary && !value_integer_constant(state, in.b, &k2)))
-        return false;
-    common::IntegerType type{.bits = 8 * vir::type_size(in.type),
-                             .is_signed = is_signed};
-    /* (VIR's shifts read their count modulo the width) */
-    if (shift)
-        k2 &= type.bits - 1;
-    common::Int128 left = k, right = k2;
-    left = common::integer_extend(type, static_cast<common::UInt128>(left));
-    if (!shift)
-        right =
-            common::integer_extend(type, static_cast<common::UInt128>(right));
-    common::IntegerResult result =
-        common::integer_operate(operation, type, left, right);
-    bool division = operation == common::IntegerOperation::Divide ||
-                    operation == common::IntegerOperation::Remainder;
-    /* (sdiv and srem of the least value by -1 trap on x86) */
-    common::Int128 least = -(static_cast<common::Int128>(1) << (type.bits - 1));
-    if (division && (!right || (is_signed && right == -1 && left == least)))
-        return false;
-    if (result.trapped)
-        return false;
-    *r = constant_integer(
-        state, in.type,
-        static_cast<int64_t>(static_cast<uint64_t>(result.value)));
+    *r = constant_integer(state, in.type, result);
     return true;
 }
 
