@@ -334,6 +334,23 @@ bool handle_wp_depfile(Job *job, const char *a, const char *)
     return true;
 }
 
+/* -Wa,OPTION,...: --noexecstack; what else an assembler takes is passed
+   over */
+bool handle_assembler_options(Job *job, const char *a, const char *)
+{
+    for (const char *option = a + 3; option;) {
+        option++; /* the comma */
+        const char *end = strchr(option, ',');
+        size_t length = strlen(option);
+        if (end)
+            length = static_cast<size_t>(end - option);
+        if (length == 13 && !memcmp(option, "--noexecstack", length))
+            job->no_executable_stack = 1;
+        option = end;
+    }
+    return true;
+}
+
 bool handle_dep_target(Job *job, const char *a, const char *t)
 {
     static thread_local std::array<char, 4096> q;
@@ -1087,6 +1104,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            ArgKind::Prefix, handle_wp_depfile, true),
     opt_fn(OptionGroup::Preprocessor, "-Wp,-MMD,", nullptr, nullptr,
            ArgKind::Prefix, handle_wp_depfile, true),
+    opt_fn(OptionGroup::Modes, "-Wa,", "OPTION,...",
+           "Pass options to the assembler (--noexecstack).", ArgKind::Prefix,
+           handle_assembler_options),
     opt_str(OptionGroup::Preprocessor, "-MF", "PATH",
             "Write dependency output to PATH.", ArgKind::Separate,
             &Job::depfile),

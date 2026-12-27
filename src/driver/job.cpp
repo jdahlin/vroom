@@ -71,6 +71,7 @@ static void job_assemble_buffer(driver::Job *job,
     as::include_directory_set(driver::assembler, env->cwd);
     as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
+    as::no_executable_stack_set(driver::assembler, job->no_executable_stack);
     const char *debug_directory = nullptr;
     if (job->debug)
         debug_directory =

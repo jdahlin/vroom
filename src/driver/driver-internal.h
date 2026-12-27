@@ -140,6 +140,7 @@ struct Job {
     int optimize, optimization_level, optimize_size,
         optimize_minimum_size, /* -Oz: the loop vectorizer off by default, as clang */
         pie, pic, tls_model, function_data_sections, debug, dwarf_version,
+        no_executable_stack, /* -Wa,--noexecstack */
         unwind_tables, no_seh, freestanding, no_builtin, no_jump_tables,
         instrument_functions, cfi, strict_align, code_model_tiny,
         general_regs_only, wrapv,

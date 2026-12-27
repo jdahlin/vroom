@@ -226,6 +226,7 @@ struct Context {
     as::Vector<as::SymbolVersion> symvers; /* .symver */
     as::Vector<uint32_t> addrsig_symbols;  /* .addrsig_sym */
     /* .file N / .loc: DWARF line table (MC's MCDwarfLineTable, version 4 or 5) */
+    bool no_executable_stack; /* --noexecstack (no_executable_stack_set) */
     int dwarf_version_option; /* -gdwarf-N (as_dwarf_version_set; 0: the target's default) */
     const char *
         debug_directory; /* -g: the compilation directory (as_debug_directory_set; NULL without -g) */

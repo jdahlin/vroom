@@ -1064,6 +1064,10 @@ void dwarf_version_set(as::Context *a, int version)
 {
     a->dwarf_version_option = version;
 }
+void no_executable_stack_set(as::Context *a, bool on)
+{
+    a->no_executable_stack = on;
+}
 void debug_directory_set(as::Context *a, const char *dir)
 {
     a->debug_directory = dir;
@@ -1227,6 +1231,9 @@ int as_end(as::Context *a)
     }
     if (!a->failed && !a->literal_pools.empty())
         as::a64_as_pools_flush(a);
+    /* (where the source ends, before what is made of it: as MC) */
+    if (a->no_executable_stack && o->format == obj::ObjElf)
+        as::section_standard_find(a, ".note.GNU-stack");
     if (!a->failed) {
         /* undefined numeric forward references */
         for (const auto &label : a->numeric_labels)
