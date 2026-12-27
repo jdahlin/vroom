@@ -605,6 +605,47 @@ sharing or not: vlink ordered exported symbols by numbers its threads hand out (
 
 Not covered: two files with the same declare-once group, one inside a namespace.
 
+**Towards ten times clang (2026-12-27).**  The owner's goal for a cold Skia (551 compiles,
+six cores, `-j 6`).  Clang 23 under ninja takes 38.7 s, 228 CPU seconds and 1,923 G
+instructions, so ten times is 3.9 s and 23 CPU seconds.  Not reached:
+
+| Cold build, chosen file | Wall | CPU time | Instructions:u | Shared |
+|---|---|---|---|---|
+| Skia, before | 9.25 s | 43.4 s | 437.7 G | 474 of 551 |
+| Skia, now | **5.8 s** (6.7 times) | **29.2 s** (7.8) | **299.5 G** (6.4) | 508 |
+| Stockfish, 23 compiles | | | 65.0 G to 39.5 G | 10 to 21 |
+| `dm`, 1,787 compiles | | | 3,224 G to 2,768 G | 1,004 to 1,162 |
+
+Every object and depfile is that of the compile alone, in all three.  What was done, in
+instructions of the Skia build where it was measured alone:
+
+- *Fewer misses*: a lookup that finds nothing is no dependence (bases, conversion functions);
+  unguarded files do what they do each time; an operator that takes only classes declared
+  after the operands' types is never viable (`is_never_viable`).
+- *vbuild chooses the headers in one round*, on all cores, and drops all lines in error at
+  once.  Four compiles asked per header is right: three give 302 G, two 374 G (469 shared).
+- *A process that ends after its job frees nothing*: page faults 5.5 M to 3.1 M.
+- *VIR*: sweeps over every instruction read plain operand fields directly (336.1 G to
+  317.3 G); only a function that another names is measured for inlining (311.8 G to 298.3 G).
+
+One wrong object was found on the way, in `dm`: a function of a file the unit does not
+include numbered the unit's lambdas (`ordered-lambdas-beyond`).  The fault was older; the
+file had not shared before.
+
+Tried and dropped: skipping the inliner's last round (nothing gained).  Keeping compiled
+functions between files is not worth building: 0.47 MB of Skia's 4.6 MB of code is inline
+functions and templates.
+
+What is left, for the 10 % to 20 % steps that remain:
+
+- The first second: the headers are chosen (0.5 s) and then one process analyses them
+  (0.4 s) while five cores wait.
+- 43 files of Skia compile alone, about 2 G each.  Most differ for a reason: a macro the
+  file defines, a header entered again, `error_code`'s converting constructor template.  Six
+  are included inside `extern "C"` or `extern "C++"` and may be saved.
+- In `dm`, 471 files miss because the unit declares what an early lookup would have found.
+- The back end is the largest part of a child, spread over many passes.
+
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
 - The leftovers of the first design go (TODO.md, R24-168): `prefix_share`, `prefix_hide`
