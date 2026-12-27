@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 /* [ext:clang_predefined_names], [impl.clang]: __PRETTY_FUNCTION__ writes a
    template argument of class type with its values, a floating-point one, and the
    address of a subobject with the way to it.  Boost.PFR reads a field's name out

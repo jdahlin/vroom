@@ -1980,3 +1980,9 @@ and `requires (&f<T> != nullptr)` defines one that clang does not.  Validated by
 With `template <class T> struct R { static constexpr int value = 3; }; template <class T> struct R<T *> { template <int I> static constexpr int
 value = I; };`, `K<R<int *>::value<7>>` is a syntax error: the parser finds an explicit specialization by its arguments, but matches none with a
 partial one's and takes the primary's `value`.  Validated by: that line in `cxx/run/temp.names-member-template-of-specialization.cpp`.
+
+## C++: cxx/run programs that do not compile for x86_64-pc-windows-msvc (2026-12-27)
+About 95 of `src/test/cxx/run`, not counting those that include a C header: most assume a 64-bit `long` or the Itanium class layout, some meet
+what the Microsoft ABI's lowering lacks.  `msvc.yml` runs every Nth program, so each added test may make it choose one.  Each needs
+`cxx-run-requires: os!=windows`, a fix of the test or one of the compiler.  Validated by: `v++ --target=x86_64-pc-windows-msvc -c` of every
+program that the job may select.

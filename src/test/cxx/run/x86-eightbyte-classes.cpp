@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 /* Classes whose first eight bytes are an unnamed bit-field, and unions of a long double and
    integers: returned, nine by name and nine through an ellipsis, past the registers. */
 #include <stdarg.h>

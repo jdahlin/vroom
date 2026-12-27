@@ -7,7 +7,7 @@ template <bool B, class T, class F> using cond_t = typename cond<B, T, F>::type;
 template <class T> constexpr int bits = sizeof(T) * 8;
 template <class D> int f()
 {
-    using comp = cond_t<bits<D> < 64, int, long>;
+    using comp = cond_t<bits<D> < 64, int, long long>;
     return sizeof(comp);
 }
-int main() { return f<int>() != 4 || f<long>() != 8; }
+int main() { return f<int>() != 4 || f<long long>() != 8; }
