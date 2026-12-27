@@ -25,6 +25,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "pointee_trait", .marker = Marker::Always},
     {.name = "tuple_trait", .marker = Marker::Tuple},
     {.name = "unsize", .marker = Marker::Unsize},
+    {.name = "field", .marker = Marker::Field},
     {.name = "fn_ptr_trait", .marker = Marker::FunctionPointer},
     {.name = "transmute_trait", .marker = Marker::Transmutable},
     {.name = "copy", .marker = Marker::Copy},
@@ -197,6 +198,8 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
             c_string = a;
     coerce_trait = lang_trait("coerce_unsized");
     unsize_trait = lang_trait("unsize");
+    reborrow_trait = lang_trait("reborrow");
+    share_trait = lang_trait("coerce_shared");
     index_trait = lang_trait("index");
     index_mutable_trait = lang_trait("index_mut");
     discriminant_trait = lang_trait("discriminant_kind");
@@ -798,6 +801,8 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
         return types.slice(convert(*syntax.element, in));
     case TypeSyntax::Kind::Never:
         return types.never;
+    case TypeSyntax::Kind::Field:
+        return converted_field(*syntax.field, in);
     case TypeSyntax::Kind::Tuple:
     case TypeSyntax::Kind::Function: {
         OwnedArray<Type *> elements;
@@ -1156,6 +1161,9 @@ Type *Program::implementation_of(Type *definition)
             return nullptr;
         return definition;
     }
+    if (f.trait->marker == Marker::Field &&
+        satisfies(wanted, false) == Match::One)
+        return definition;
     if (find_impl(wanted, false, found) != Match::One)
         return nullptr;
     Function *own = function_in(*found.impl, f);

@@ -935,6 +935,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             types.u32, program.signature_of(definition).result);
     case Intrinsic::SquareRoot:
         return b.square_root(arguments[0]);
+    case Intrinsic::FieldOffset:
+        return b.integer(vir::Type::I64,
+                         static_cast<int64_t>(program.offset_of_field(*t)));
     case Intrinsic::SizeOf:
         return size_constant(layout.size);
     case Intrinsic::AlignOf:

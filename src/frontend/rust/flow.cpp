@@ -182,6 +182,7 @@ class FlowBuilder
     FlowValue value(Expression *e);
     FlowValue plain_value(Expression *e);
     FlowValue used_place(Expression *e);
+    FlowValue lent_whole(uint32_t place, bool is_mutable, Location at);
     FlowValue operands(Expression *e);
     FlowValue call(Expression *e);
     void through_trait(const Expression *e, RegionType callee,
@@ -832,6 +833,11 @@ FlowValue FlowBuilder::adjusted(const Expression *e, const FlowValue &v)
             outlives(from.regions[0], to.regions[0], e->at, Cause::Other);
         return made(to, one, e->at);
     }
+    case Adjustment::Share:
+        to = table.fresh(e->adjusted);
+        if (!to.regions.empty() && !v.of.regions.empty())
+            outlives(v.of.regions[0], to.regions[0], e->at, Cause::Other);
+        return made(to, one, e->at);
     case Adjustment::FunctionValue:
         return made(pointer_to(e), one, e->at);
     default:
@@ -872,6 +878,7 @@ void FlowBuilder::lent_later(FlowValue &v)
 FlowValue FlowBuilder::argument(Expression *e)
 {
     const bool is_lent = e->is_reborrowed && !e->adjusted && is_place(e) &&
+                         !TypeTable::known(e->type)->is(Type::Kind::Adt) &&
                          e->adjustment == Adjustment::None;
     FlowValue v = value(e);
     if (is_lent)
@@ -1177,6 +1184,24 @@ void FlowBuilder::end_scope(uint32_t first)
 
 /* ---- expressions ---- */
 
+/* a copy of the place, of a Reborrow type, which is lent as long as it is
+   there */
+FlowValue FlowBuilder::lent_whole(uint32_t place, bool is_mutable, Location at)
+{
+    const RegionType of = type_of(place);
+    const FlowValue lent = borrowed(place, is_mutable, at, false);
+    if (current != nowhere)
+        flow.events.back().is_copied = true;
+    const RegionType whole = table.fresh(of.type);
+    if (whole.regions.empty())
+        return held(whole);
+    outlives(lent.of.regions[0], whole.regions[0], at, Cause::Other);
+    relate(of, whole, at, Cause::Other);
+    OwnedArray<FlowValue> one;
+    one.push_back(lent);
+    return made(whole, one, at);
+}
+
 /* the value of a place */
 FlowValue FlowBuilder::used_place(Expression *e)
 {
@@ -1187,7 +1212,9 @@ FlowValue FlowBuilder::used_place(Expression *e)
         use = Use::Write;
     const uint32_t place = place_of(e, use);
     FlowValue found;
-    if (use == Use::Write) {
+    if (use == Use::Write && TypeTable::known(e->type)->is(Type::Kind::Adt)) {
+        found = lent_whole(place, how != Adjustment::Share, e->at);
+    } else if (use == Use::Write) {
         /* (a `&mut T` as a `&T`) */
         const bool is_shared =
             e->adjusted &&

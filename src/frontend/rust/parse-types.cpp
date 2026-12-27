@@ -148,6 +148,50 @@ bool Parser::at_word(const char *word) const
 
 /* ---- types ---- */
 
+/* the names in a.b or a.0, first to last; false: e is something else */
+static bool field_names(Expression *e, OwnedArray<Expression *> &out)
+{
+    if (e->kind == Expression::Kind::Path && !e->path->of &&
+        e->path->segments.count == 1) {
+        e->name = e->path->last().name;
+        e->path = nullptr;
+    } else if (e->kind == Expression::Kind::Field && e->left) {
+        if (!field_names(e->left, out))
+            return false;
+        e->left = nullptr;
+    } else if (e->kind != Expression::Kind::Integer) {
+        return false;
+    }
+    e->kind = Expression::Kind::Field;
+    out.push_back(e);
+    return true;
+}
+
+/* builtin # field_of(T, Variant.a), which core's field_of! writes */
+void Parser::field_type(TypeSyntax &t)
+{
+    advance();
+    advance();
+    if (!at_word("field_of"))
+        fail("field_of");
+    advance();
+    expect(TokenKind::LeftParenthesis);
+    t.kind = TypeSyntax::Kind::Field;
+    t.element = type();
+    expect(TokenKind::Comma);
+    t.field = unit.pool.make<FieldOffset>();
+    t.field->at = t.at;
+    t.field->of = t.element;
+    OwnedArray<Expression *> parts;
+    Expression *named = expression();
+    if (!failed && !field_names(named, parts))
+        unit.error(named->at, nullptr,
+                   "`field_of!` expects dot-separated field and variant names");
+    t.field->parts = unit.pool.list(parts);
+    take(TokenKind::Comma);
+    expect(TokenKind::RightParenthesis);
+}
+
 TypeSyntax *Parser::type()
 {
     auto *t = unit.pool.make<TypeSyntax>();
@@ -188,6 +232,8 @@ TypeSyntax *Parser::type()
         if (!t->is_mutable)
             expect(TokenKind::Const);
         t->element = type();
+    } else if (at_word("builtin") && ahead(1).kind == TokenKind::Hash) {
+        field_type(*t);
     } else if (at(TokenKind::Not)) {
         if (!may_not_return)
             gate(t->at, "never_type", "the `!` type is experimental");

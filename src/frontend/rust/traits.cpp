@@ -926,6 +926,13 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
         if (result)
             return Match::One;
     }
+    if (from.trait->marker == Marker::Field) {
+        const Match found = satisfies_field(*TypeTable::known(from.self()));
+        if (found == Match::One)
+            result = type_of_field(*TypeTable::known(from.self()), name);
+        if (found != Match::None)
+            return found;
+    }
     if (from.trait == discriminant_trait) {
         const Type *t = TypeTable::known(from.self());
         if (t->is_open())
@@ -1955,6 +1962,8 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
         return match_if(t->is(Type::Kind::Tuple));
     case Marker::Unsize:
         return unsizes(t, wanted.arguments[1], commits);
+    case Marker::Field:
+        return satisfies_field(*t);
     case Marker::Transmutable:
         return is_transmutable(wanted);
     case Marker::FunctionPointer:

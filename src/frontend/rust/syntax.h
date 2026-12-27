@@ -378,6 +378,7 @@ struct LifetimeParameter {
     bool may_dangle = false; /* #[may_dangle], of an impl of Drop */
 };
 
+struct FieldOffset;
 struct TypeSyntax {
     enum class Kind : uint8_t {
         Path,
@@ -392,6 +393,7 @@ struct TypeSyntax {
         Object, /* dyn A + B: bounds */
         Inferred,
         Constant, /* a const generic's argument that is no path: length */
+        Field,    /* core's `builtin # field_of(T, a)`: the type of a field */
         Primitive /* `use u32;`: the language's, whatever has its name */
     };
     Kind kind = Kind::Inferred;
@@ -414,7 +416,8 @@ struct TypeSyntax {
     uint32_t number = 0;
     bool may_be_unsized = false;
     List<Path *> bounds;
-    List<Predicate> implied; /* an opaque type's: impl A<Item: B> */
+    FieldOffset *field = nullptr; /* a Field's */
+    List<Predicate> implied;      /* an opaque type's: impl A<Item: B> */
 };
 
 /* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
@@ -674,6 +677,7 @@ enum class Adjustment : uint8_t {
     FunctionValue, /* a function's name as a fn pointer */
     Diverges,      /* an expression of type ! as any type */
     Dereference,   /* &T as &Target by `steps`, then as Read */
+    Share,         /* a Reborrow type as one it is CoerceShared to: its bits */
 };
 
 /* one overloaded dereference of a coercion: the references read through to
@@ -829,8 +833,8 @@ struct Expression {
     /* a Return that is a `become`: what is here goes before the call */
     bool is_tail = false;
     LoopSource source = LoopSource::Range;
-    /* a &mut T used where a reference is wanted: it is borrowed from, not
-       moved */
+    /* a &mut T used where a reference is wanted, or a value of a Reborrow type
+       where one is: it is borrowed from, not moved */
     bool is_reborrowed = false;
     /* ... a &T: a closure captures what it refers to */
     bool is_lent_again = false;
@@ -1218,6 +1222,7 @@ enum class Marker : uint8_t {
     AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
     Tuple,
     Unsize,
+    Field, /* core::field::Field */
     FunctionPointer,
     Transmutable, /* TransmuteFrom */
     Integer,

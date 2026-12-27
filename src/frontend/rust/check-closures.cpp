@@ -872,7 +872,9 @@ void CaptureWalk::value(Expression *e)
         note(e);
         const Adjustment how = e->adjustment;
         e->adjustment = Adjustment::None;
-        if (how != Adjustment::Read && e->is_reborrowed)
+        if (e->is_reborrowed && TypeTable::known(e->type)->is(Type::Kind::Adt))
+            place(e, Use::Write);
+        else if (how != Adjustment::Read && e->is_reborrowed)
             through(e, 1, Use::Write);
         else if (how != Adjustment::Read && e->is_lent_again)
             through(e, 1, Use::Read);

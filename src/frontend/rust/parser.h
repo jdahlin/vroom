@@ -628,6 +628,7 @@ class Parser
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);
     TypeSyntax *pattern_type();
+    void field_type(TypeSyntax &t);
     TypeSyntax *macro_type(Path *name);
     Pattern *macro_pattern(Path *name);
     bool macro_statement(OwnedArray<Statement> &out, Expression *&tail);

@@ -389,6 +389,11 @@ A constant that allocates (`const_allocate`, on which `ThinBox` stands) has a he
 VIR's interpreter; what `const_make_global` was given becomes data.  An error in a
 constant is at the expression of its own body that failed, as rustc's is.
 
+`field_of!(T, a)` is core's `FieldRepresentingType` with the field's numbers, and the
+compiler says what its `Field` is (`field-types.cpp`).  A value of a `Reborrow` type is
+copied where one is wanted and lent while the copy is there; `CoerceShared` gives
+the shared form's bits (`Adjustment::Share`).
+
 `#[eii(name)]` on a function or static (`extern_item_impls`): an item marked with
 `#[name]`, of any crate, is its body or value (`parse-implementable.cpp`,
 `implementable.cpp`).  All crates are compiled together, so a call is of the

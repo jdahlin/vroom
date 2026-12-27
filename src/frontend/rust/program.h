@@ -372,6 +372,10 @@ class Program
     void no_field_of_variant(const Expression &e, const Type &t, bool is_there);
     /* what offset_of! is; what is wrong with it is reported */
     /* parts: gets the types of the fields on the way */
+    /* the field of t that e's i-th part names, in an enum with the variant
+       before it: i is the field's then; false, reported: it has none */
+    bool find_field(Type *t, const FieldOffset &e, const Environment &in,
+                    uint32_t &i, uint32_t &variant, uint32_t &field);
     uint64_t offset_of(const FieldOffset &e, const Environment &in,
                        OwnedArray<Type *> *parts = nullptr);
     /* a type without a finite size was reported: layouts are not to be used */
@@ -418,6 +422,16 @@ class Program
 
     /* commits: what the only match finds of unknown parts stays found */
     Match satisfies(const TraitRef &wanted, bool commits);
+    /* ---- field-types.cpp ---- */
+    /* the type that stands for the field e names: field_of!(T, a) */
+    Type *converted_field(const FieldOffset &e, const Environment &in);
+    /* t: Field, one whose place and size are known */
+    Match satisfies_field(Type &t);
+    /* its Base or Type */
+    Type *type_of_field(Type &t, Name name);
+    uint64_t offset_of_field(Type &t);
+    Trait *reborrow_trait = nullptr;
+    Trait *share_trait = nullptr; /* CoerceShared */
     /* ---- unsize.cpp ---- */
     /* no field of struct t but the last names its type parameter i: a change
        of it is one of the last field alone */

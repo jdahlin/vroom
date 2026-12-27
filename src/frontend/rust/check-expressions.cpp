@@ -229,6 +229,38 @@ bool Checker::coerce_reference(Expression *e, Type *from, Type *to)
     }
 }
 
+/* e, a place of the type from, is copied where a value is wanted, and lent for
+   as long as the copy is there: from is Reborrow (feature reborrow) */
+bool Checker::is_lent_whole(const Expression &e, Type *from) const
+{
+    const Trait *reborrow = program.reborrow_trait;
+    if (!reborrow || !reborrow->first_impl || !from->is(Type::Kind::Adt) ||
+        !is_place(&e))
+        return false;
+    return program.satisfies(program.standard_ref(*reborrow, from), false) ==
+               Match::One &&
+           !program.needs_drop(from);
+}
+
+/* e as `to`, which its type is CoerceShared to */
+bool Checker::coerce_shared(Expression *e, Type *from, Type *to)
+{
+    const Trait *share = program.share_trait;
+    if (!share || !share->first_impl || !from->is(Type::Kind::Adt) ||
+        !to->is(Type::Kind::Adt))
+        return false;
+    const TraitRef wanted = program.open_ref(*share, from);
+    const size_t mark = types.mark();
+    if (!types.unify(wanted.arguments[1], to) ||
+        program.satisfies(wanted, true) == Match::None) {
+        types.undo(mark);
+        return false;
+    }
+    e->is_reborrowed = is_lent_whole(*e, from);
+    adjust(e, Adjustment::Share, to);
+    return true;
+}
+
 bool Checker::coerce(Expression *e, Type *to)
 {
     Type *from = TypeTable::known(e->type);
@@ -252,6 +284,9 @@ bool Checker::coerce(Expression *e, Type *to)
         (to->is(Type::Kind::Reference) || to->is(Type::Kind::Pointer));
     e->is_reborrowed = is_lent && from->is_mutable;
     e->is_lent_again = is_lent && !from->is_mutable;
+    if (from->is(Type::Kind::Adt) && to->is(Type::Kind::Adt) &&
+        from->adt == to->adt)
+        e->is_reborrowed = is_lent_whole(*e, from);
     if (from == to)
         return true;
     if (from->is(Type::Kind::Never)) {
@@ -320,7 +355,7 @@ bool Checker::coerce(Expression *e, Type *to)
     }
     if (types.unify(e->type, to))
         return true;
-    return coerce_struct(e, from, to);
+    return coerce_struct(e, from, to) || coerce_shared(e, from, to);
 }
 
 void Checker::demand(Expression *e, Type *to)

@@ -380,6 +380,13 @@ bool Checker::check_implementer(const Impl &i, Type *self)
                    "structs, enums, and unions");
         return false;
     }
+    if (i.trait == program.reborrow_trait && self->is(Type::Kind::Adt) &&
+        self->adt->generics.lifetimes.count != 1) {
+        unit.error(i.at, nullptr,
+                   "implementing `Reborrow` requires that a single lifetime "
+                   "parameter is passed between source and target");
+        return false;
+    }
     if (i.trait != program.copy_trait || is_primitive(*self) ||
         (self->is(Type::Kind::Reference) && !self->is_mutable))
         return true;

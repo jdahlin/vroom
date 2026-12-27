@@ -69,6 +69,7 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "catch_unwind", .is = Intrinsic::CatchUnwind},
     {.name = "__the_allocator", .is = Intrinsic::TheAllocator},
     {.name = "__start_list", .is = Intrinsic::StartList},
+    {.name = "field_offset", .is = Intrinsic::FieldOffset},
     {.name = "va_arg", .is = Intrinsic::NextArgument},
     {.name = "caller_location", .is = Intrinsic::CallerLocation},
     {.name = "ub_checks", .is = Intrinsic::ChecksOn},

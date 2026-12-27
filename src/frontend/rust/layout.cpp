@@ -1049,57 +1049,64 @@ void Program::no_field_of_variant(const Expression &e, const Type &t,
 }
 
 /* core::mem::offset_of: a field of a field..., an enum's behind its variant */
+bool Program::find_field(Type *t, const FieldOffset &e, const Environment &in,
+                         uint32_t &i, uint32_t &variant, uint32_t &field)
+{
+    const Expression *part = e.parts[i];
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum) {
+        const List<Variant> &variants = t->adt->variants;
+        while (variant < variants.count && variants[variant].name != part->name)
+            variant++;
+        if (variant == variants.count || i + 1 == e.parts.count) {
+            no_field_of_variant(*part, *t, variant < variants.count);
+            return false;
+        }
+        part = e.parts[++i];
+    }
+    const Variant *v = nullptr;
+    if (t->is(Type::Kind::Adt) && variant < t->adt->variants.count)
+        v = &t->adt->variants[variant];
+    const bool is_tuple = t->is(Type::Kind::Tuple) && !part->name;
+    uint32_t count = 0;
+    if (is_tuple)
+        count = t->arguments.count;
+    else if (v)
+        count = v->fields.count;
+    while (field < count && ((is_tuple && field != part->value) ||
+                             (v && !names_field(*v, field, *part))))
+        field++;
+    if (field == count) {
+        if (!t->is(Type::Kind::Unknown))
+            no_field(*part, t);
+        return false;
+    }
+    /* (a constant's own check has its module) */
+    if (v && in.module && !sees(in.module, v->fields[field].visibility))
+        unit.error(part->at, "E0616", "field `%.*s` is private",
+                   unit.length_of(part->name), unit.text_of(part->name));
+    if (v)
+        unit.require_stable(e.at, v->fields[field].at, *v->adt->module);
+    return true;
+}
+
 uint64_t Program::offset_of(const FieldOffset &e, const Environment &in,
                             OwnedArray<Type *> *parts)
 {
     Type *t = types.resolve(convert(*e.of, in), false);
     uint64_t offset = 0;
     for (uint32_t i = 0; i < e.parts.count; i++) {
-        const Expression *part = e.parts[i];
-        const bool is_enum = t->is(Type::Kind::Adt) && t->adt->is_enum;
+        if (t->is(Type::Kind::Adt) && t->adt->is_enum && in.module)
+            unit.gate(*in.module->root(), e.at, "offset_of_enum",
+                      "using enums in offset_of is experimental");
         uint32_t variant = 0, field = 0;
-        if (is_enum) {
-            if (in.module)
-                unit.gate(*in.module->root(), e.at, "offset_of_enum",
-                          "using enums in offset_of is experimental");
-            const List<Variant> &variants = t->adt->variants;
-            while (variant < variants.count &&
-                   variants[variant].name != part->name)
-                variant++;
-            if (variant == variants.count || i + 1 == e.parts.count) {
-                no_field_of_variant(*part, *t, variant < variants.count);
-                return 0;
-            }
-            part = e.parts[++i];
-        }
-        const Variant *v = nullptr;
-        if (t->is(Type::Kind::Adt) && variant < t->adt->variants.count)
-            v = &t->adt->variants[variant];
-        const bool is_tuple = t->is(Type::Kind::Tuple) && !part->name;
-        uint32_t count = 0;
-        if (is_tuple)
-            count = t->arguments.count;
-        else if (v)
-            count = v->fields.count;
-        while (field < count && ((is_tuple && field != part->value) ||
-                                 (v && !names_field(*v, field, *part))))
-            field++;
-        if (field == count) {
-            if (!t->is(Type::Kind::Unknown))
-                no_field(*part, t);
+        if (!find_field(t, e, in, i, variant, field))
             return 0;
-        }
-        /* (a constant's own check has its module) */
-        if (v && in.module && !sees(in.module, v->fields[field].visibility))
-            unit.error(part->at, "E0616", "field `%.*s` is private",
-                       unit.length_of(part->name), unit.text_of(part->name));
-        if (v)
-            unit.require_stable(e.at, v->fields[field].at, *v->adt->module);
         const FieldLayout &at = layout_of(t).variants[variant][field];
         offset += at.offset;
         /* (a layout has no parameters in it) */
-        if (v)
-            t = types.resolve(field_type(t, *v, field), false);
+        if (t->is(Type::Kind::Adt))
+            t = types.resolve(field_type(t, t->adt->variants[variant], field),
+                              false);
         else
             t = types.resolve(at.type, false);
         if (parts)

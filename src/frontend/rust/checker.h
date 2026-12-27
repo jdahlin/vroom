@@ -306,6 +306,8 @@ class Checker
     bool unsizes(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);
+    bool is_lent_whole(const Expression &e, Type *from) const;
+    bool coerce_shared(Expression *e, Type *from, Type *to);
     bool coerce_struct(Expression *e, Type *from, Type *to);
     void adjust(Expression *e, Adjustment how, Type *to);
     Type *check_kind(Expression *e, Type *expected);

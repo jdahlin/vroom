@@ -49,6 +49,7 @@ enum class Intrinsic : uint8_t {
     ChecksOn,
     Absolute, /* of a float */
     CallerLocation,
+    FieldOffset,  /* of a type field_of! gives */
     StartList,    /* the arguments behind `...` */
     NextArgument, /* ... the next one */
     CatchUnwind,

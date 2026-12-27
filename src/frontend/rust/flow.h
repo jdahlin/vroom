@@ -91,6 +91,7 @@ struct FlowEvent {
     /* a Look for one pattern of a `match`, that nothing else asks of */
     bool is_test = false;
     bool is_captured = false;  /* by a closure, whose body says how */
+    bool is_copied = false;    /* a Change by a copy, of a Reborrow type */
     bool is_update = false;    /* a Copy for what is assigned: a += b */
     bool drops = false;        /* Dead: it has a destructor to run */
     bool is_unwinding = false; /* ... after a panic */

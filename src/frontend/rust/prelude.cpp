@@ -1928,7 +1928,11 @@ impl<T> Debug for *mut T { fn fmt(&self, f: &mut Formatter) -> Result { Pointer:
 /* the end of __library, and the modules core's files are the others of */
 static constexpr std::string_view own_modules = R"rust(
 }
-pub mod marker { pub use crate::__library::{Sized, Send, Sync, Copy}; }
+pub mod marker {
+    pub use crate::__library::{Sized, Send, Sync, Copy};
+    #[lang = "reborrow"] pub trait Reborrow {}
+    #[lang = "coerce_shared"] pub trait CoerceShared<Target: Copy>: Reborrow {}
+}
 pub mod clone { pub use crate::__library::Clone; }
 pub mod default { pub use crate::__library::Default; }
 pub mod cmp {

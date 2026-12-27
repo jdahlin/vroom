@@ -547,6 +547,9 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
         bounds(t.bounds, &inner);
         break;
     }
+    case TypeSyntax::Kind::Field:
+        type(*t.element, in);
+        break;
     case TypeSyntax::Kind::Never:
     case TypeSyntax::Kind::Inferred:
     case TypeSyntax::Kind::Constant:

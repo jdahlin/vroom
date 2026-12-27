@@ -148,6 +148,7 @@ bool BoundCheck::differs(const TypeSyntax &a, const TypeSyntax &b,
     case TypeSyntax::Kind::Array:
     case TypeSyntax::Kind::Tuple:
     case TypeSyntax::Kind::Never:
+    case TypeSyntax::Kind::Field:
         break;
     case TypeSyntax::Kind::Path: {
         const List<PathSegment> &x = a.path->segments, &y = b.path->segments;

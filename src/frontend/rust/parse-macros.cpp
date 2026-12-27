@@ -435,7 +435,8 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     }
     for (uint32_t i = body; i < body_end; i++)
         if (tokens[i].kind == TokenKind::Hash &&
-            unit.is_named(tokens[i - 1].name, "builtin")) {
+            unit.is_named(tokens[i - 1].name, "builtin") &&
+            !unit.is_named(tokens[i + 1].name, "field_of")) {
             go_to(body_end);
             advance();
             return;

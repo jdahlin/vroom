@@ -862,6 +862,16 @@ Value FunctionLowering::evaluate_adjusted(Expression *e, Value into)
         }
         return v;
     }
+    case Adjustment::Share: {
+        const Value whole = spill(e->type, evaluate_kind(e, {}));
+        const Value v = load(e->adjusted, whole);
+        if (form_of(e->adjusted) != Form::Memory)
+            return v;
+        if (!into.id)
+            into = slot_of(e->adjusted);
+        store(e->adjusted, into, v);
+        return into;
+    }
     case Adjustment::Unsize:
         if (e->type->is(Type::Kind::Adt))
             return unsize_struct(evaluate_kind(e, {}), e->type, e->adjusted,
