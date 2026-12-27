@@ -34,6 +34,9 @@ bool source_directives(const Host &h, const Options &o, Collector &collector,
                        const char *name, const char *path, const char *source,
                        struct DirectiveSpec *spec);
 
+/* clang's include directory (LLVM=DIR: DIR/lib/clang/N/include), or null */
+char *clang_resource_find();
+
 /* a fetched test's own copy in src/test/SUITE, if it has one, else PATH: tests that are not ours are not
    edited where they were fetched, so one that is known to fail is copied, and the copy says why */
 char *marked_copy(const Host &h, const char *suite, const char *relative,

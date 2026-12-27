@@ -257,6 +257,7 @@ static Optional<uint32_t> type_class(Type type)
 {
     if (auto atomic = type.as_atomic())
         return type_class(atomic->value().unqualified());
+    /* (no_type_class, -1) */
     if (type.as_block_pointer())
         return UINT32_MAX;
     if (type.as_vector())
@@ -363,7 +364,8 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
             return context.not_yet(place, "expr.call",
                                    "__builtin_classify_type of this type");
         return Optional<Expression>(new (context) LiteralExpression(
-            place, Type::fundamental(FundamentalType::Int), *of,
+            place, Type::fundamental(FundamentalType::Int),
+            static_cast<uint64_t>(static_cast<int32_t>(*of)),
             LiteralCategory::Integer));
     }
     default:

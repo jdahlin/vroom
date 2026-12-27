@@ -58,7 +58,8 @@ char *clang_resource_find_in(const char *llvm)
     return found;
 }
 
-/* clang's include directory (LLVM=DIR: DIR/lib/clang/N/include), or null */
+} // namespace
+
 char *clang_resource_find()
 {
     const char *llvm = getenv("LLVM");
@@ -70,6 +71,9 @@ char *clang_resource_find()
             return found;
     return nullptr;
 }
+
+namespace
+{
 
 enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash };
 
@@ -108,6 +112,7 @@ struct Sema2Suite {
     char *root = nullptr;     /* the checkout */
     char *resource = nullptr; /* clang's include directory */
     common::vector<Run> runs;
+    common::vector<char *> dropped; /* "test: why" */
 };
 
 Sema2Suite suite;
@@ -200,6 +205,8 @@ char *conditions_preprocessed(const Run &r, const char *source)
     std::array<char, 4096> path = {};
     int fd = port::file_temporary("conditions", path.data(), path.size());
     (void)port::file_write_all(fd, text, strlen(text));
+    /* (macOS's /dev/fd/N shares this descriptor's offset, Linux's opens at 0) */
+    port::file_seek(fd, 0, SEEK_SET);
     common::vector<char *> args = run_options(r);
     char *directory = run_directory(r);
     for (const char *option : {"-E", "-P", "-iquote"})
@@ -573,6 +580,18 @@ int stale_differences()
 /* the C++20 runs of the record at `relative`, taken for arm64 Linux or for x86-64 */
 bool record_load(const Host &h, const char *relative, bool arm64)
 {
+#ifdef __APPLE__
+    /* the tests taken for x86-64 Linux whose answers are that system's */
+    struct LinuxOnly {
+        const char *test;
+        const char *why;
+    };
+    static constexpr std::array<LinuxOnly, 2> linux_only = {
+        {{.test = "SemaCXX/builtin-classify-type.cpp",
+          .why = "macOS has blocks without -fblocks"},
+         {.test = "SemaCXX/builtin-exception-spec.cpp",
+          .why = "macOS has no <malloc.h>"}}};
+#endif
     char *oracle_path = text_format("%s/%s", h.source_root, relative);
     size_t n = 0;
     char *oracle = file_text(oracle_path, &n);
@@ -599,6 +618,14 @@ bool record_load(const Host &h, const char *relative, bool arm64)
         char *standard = nullptr;
         if (*line != '#' && k >= 3)
             standard = cxx20(f[1]);
+#ifdef __APPLE__
+        for (const LinuxOnly &only : linux_only)
+            if (standard && !arm64 && !strcmp(only.test, f[0])) {
+                suite.dropped.push_back(
+                    text_format("%s: %s", only.test, only.why));
+                standard = nullptr;
+            }
+#endif
         if (standard && !strncmp(f[2], "err=", 4)) {
             int same_test = 0;
             for (int i = 0; i < std::ssize(suite.runs); i++)
@@ -659,6 +686,8 @@ int run_sema2(const Host &h, const Options &o)
     Collector collector;
     for (int i = 0; i < std::ssize(suite.runs); i++)
         collector.test(suite.runs[i].name);
+    for (char *why : suite.dropped)
+        collector.drop(why);
     /* judged in this process: the summary reads every run's outcome */
     int status =
         collector_run("sema2", collector, judge_run, nullptr, o, false);

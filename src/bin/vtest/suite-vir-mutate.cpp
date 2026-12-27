@@ -197,6 +197,8 @@ char *judge_mutant(void *, const Instance &instance)
     int fd = port::file_temporary("mutant", scratch.data(), scratch.size());
     if (write(fd, data, length) != static_cast<ssize_t>(length))
         return text_dup("cannot write the mutant");
+    /* (macOS's /dev/fd/N shares this descriptor's offset, Linux's opens at 0) */
+    port::file_seek(fd, 0, SEEK_SET);
     char *path = scratch.data();
     std::array<char *, 4> argv = {const_cast<char *>("virtest"), nullptr,
                                   nullptr, nullptr};
