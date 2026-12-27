@@ -1,11 +1,13 @@
 /*
  * The vir-random suite: random functions (vir-functions.cpp) run in VIR's interpreter before and after each pass that
- * changes them, for every pass there is: each alone, all of them in the order -O2 runs them, and in random orders.
+ * changes them, for every pass there is: each alone, all of them in the order of the code generator's table
+ * (codegen/pass-order.h), and in random orders.
  * vir-slots does the same for the passes on stack slots, with functions that have little else.
  * A failure names the unit or the pass, which rerun it.  --full runs more units; VTEST_SEED=N begins at unit N.
  * A pass that changes none of the functions fails too, as does a unit most of which was not compared.
  */
 #include "check.h"
+#include "codegen/pass-order.h"
 #include "collector.h"
 #include "random.h"
 #include "vir/pass.h"
@@ -28,43 +30,6 @@ constexpr int FUNCTIONS = 200;      /* of a unit */
 constexpr int COMPARED_LEAST = 190; /* the rest: too many steps */
 constexpr int UNITS_MOST =
     40; /* looked through for functions that a pass changes */
-
-/* -O2's order as codegen/vir/pass-table.cpp has it (a copy: only that no pass is missing is checked) */
-constexpr const char *O2_ORDER =
-    "canon,tail-recursion,slot-copies,promote,trivial,math-calls,slot-f"
-    "orwarding,dead-stores,fold-constants,address-sink,unused-allocatio"
-    "ns,delete-loops,unroll,unroll-branches,simplify,loop-entry-fold,si"
-    "mplify,tested-values,unroll-branches,simplify,join-blocks,slot-cop"
-    "ies,aggregate-copy,vector-constants,vector-elements,slot-address-l"
-    "oads,slot-forwarding,dead-stores,overwritten-stores,slot-copies,me"
-    "rge-slot-stores,slot-copies,lane-moves,pair-loads,slot-halves,prom"
-    "ote,float-parameters,trivial,const-calls,simplify,tail-recursion,merge-"
-    "slot-st"
-    "ores,promote,simplify,dead-branc"
-    "hes,fill-loops,delete-loops,vector-constants,dead-stores,null-chec"
-    "ks,narrow-parameters,simplify,switch-values,condition-merge,thread"
-    "-branches,unread-stores,slot-halves,promote,simplify,if-conversion"
-    ",unroll,simplify,unroll,simplify,constant-division,sorted-table,vectorize,"
-    "vecto"
-    "rize-rest,search-loops,hoist-loop-constants,dead-params,join-blocks,lane-"
-    "moves,"
-    "simplify,dead-stores,vector-scalars,float-extremes,loop-pairs,floa"
-    "t-pairs,merge-stores,pair-stores,overwritten-stores,factor-sums,si"
-    "mplify,lane-moves,lane-division,address-clone,row-offsets,address-"
-    "offsets,carry-placement,separate-loops,guard-loops,hoist-loop-load"
-    "s,group-invariants,hoist-loop-values,sink-loop-stores,promote,trivial,"
-    "wide-stores,p"
-    "ointer-inductions,loop-bases,induction-offsets,dead-params,widen-counters,"
-    "common-values,hoist-loop-"
-    "constants,unroll-two,unroll-counted,address-offsets,hoist-loop-add"
-    "resses,hoist-loop-loads,rotate-loops,hoist-loop-loads,hoist-loop-v"
-    "alues,falling-indexes,loop-carried-loads,joined-loads,count-down,address-"
-    "sink,step-"
-    "compare,incr"
-    "ement-sink,float-extremes,pair-compares,branch-sink,load-sink,byte-swap,"
-    "rota"
-    "te-form,wide-products,compact,redundant-extensions,demanded-bytes,"
-    "dead-values,cold-blocks";
 
 /* passes of the registry that these functions do not test */
 struct Unreached {
@@ -92,18 +57,6 @@ bool is_unreached(std::string_view pass)
 {
     return std::ranges::find(unreached, pass, &Unreached::pass) !=
            unreached.end();
-}
-
-/* name is one of the comma-separated list's */
-bool is_in_list(std::string_view list, std::string_view name)
-{
-    while (!list.empty()) {
-        const size_t end = std::min(list.find(','), list.size());
-        if (list.substr(0, end) == name)
-            return true;
-        list.remove_prefix(std::min(end + 1, list.size()));
-    }
-    return false;
 }
 
 /* the first unit's number: VTEST_SEED, so that a nightly run has functions of its own */
@@ -181,20 +134,31 @@ char *shuffled_passes(long long unit)
     return list;
 }
 
+/* the passes in the order the code generator's table runs them, behind canon (malloc'ed) */
+char *passes_in_order()
+{
+    common::Owned<common::vector<const vir::PassInfo *>> order;
+    codegen::vir_passes_in_order(&order);
+    char *list = nullptr;
+    size_t size = 0;
+    FILE *out = open_memstream(&list, &size);
+    fputs("canon", out);
+    for (const vir::PassInfo *pass : order)
+        fprintf(out, ",%s", pass->name);
+    fclose(out);
+    return list;
+}
+
 char *judge_order(void *, const Instance &instance)
 {
     const long long unit = atoll(instance.value("unit"));
     int changed = 0;
+    char *list = nullptr;
 
-    if (!strcmp(instance.value("order"), "O2")) {
-        uint32_t count = 0;
-        const vir::PassInfo *passes = vir::pass_list(&count);
-        for (uint32_t k = 0; k < count; k++)
-            if (!is_in_list(O2_ORDER, passes[k].name))
-                return text_format("%s is not in O2_ORDER", passes[k].name);
-        return unit_check(unit, O2_ORDER, "simplify", &changed);
-    }
-    char *list = shuffled_passes(unit);
+    if (!strcmp(instance.value("order"), "O2"))
+        list = passes_in_order();
+    else
+        list = shuffled_passes(unit);
     char *failure = unit_check(unit, list, "simplify", &changed);
     free(list);
     return failure;
