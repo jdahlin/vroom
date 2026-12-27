@@ -69,6 +69,12 @@ struct Lowering {
     common::vector<uint32_t> declared;
     common::vector<char> declarations; /* the lines themselves */
     common::vector<const char *> library_declared;
+    /* setjmp (calls.cpp, "setjmp and longjmp"): the block of each call of
+       it, in order; the one a longjmp came back to, from 1, or 0; what that
+       setjmp returns then; where in the frame the activation's identity is */
+    common::vector<uint32_t> setjmp_blocks;
+    uint32_t setjmp_count, resume_local, setjmp_value_local;
+    uint64_t setjmp_identity;
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
@@ -91,6 +97,7 @@ VPRIV void value_push(Lowering *lowering, uint32_t value);
 VPRIV void value_pop(Lowering *lowering, uint32_t value);
 VPRIV void line(Lowering *lowering, const char *text);
 VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n);
+VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value);
 VPRIV void address_constant(Lowering *lowering, int64_t value);
 VPRIV void address_narrow(Lowering *lowering);
 VPRIV void address_widen(Lowering *lowering);
@@ -108,6 +115,9 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
                             const Signature &signature);
 /* a call of the runtime library's `name`, its arguments on the stack:
    parameters is a letter each, result one or 0 */
+VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call);
+VPRIV void setjmp_region_open(Lowering *lowering);
+VPRIV void setjmp_catch_lower(Lowering *lowering);
 VPRIV void library_call(Lowering *lowering, const char *name,
                         const char *parameters, char result);
 

@@ -44,7 +44,7 @@ static void typed(Lowering *lowering, char letter, const char *operation)
     common::vtext_char_append(out, '\n');
 }
 
-static void integer_constant(Lowering *lowering, char letter, int64_t value)
+VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value)
 {
     common::Buffer *out = lowering->out;
 

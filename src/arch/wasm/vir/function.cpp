@@ -353,6 +353,10 @@ static void frame_lay_out(Lowering *lowering)
         lowering->wide_offsets[v] = wide;
         wide += in->type == vir::Type::Multi ? 32 : type_wide_bytes(in->type);
     }
+    if (lowering->setjmp_count) { /* (the activation's identity: a word) */
+        lowering->setjmp_identity = wide;
+        wide += 8;
+    }
     lowering->outgoing_bytes = wide;
     lowering->frame_alignment = e->frame_alignment;
     /* the slots at the top, aligned as the most aligned of them */
@@ -447,6 +451,8 @@ static void body_lower(Lowering *lowering)
         if (vir::type_is_vector(f->insns[v].type) &&
             !wide_instruction_lower(lowering, v))
             fail(lowering, "a constant vector");
+    if (lowering->setjmp_count)
+        line(lowering, "loop\n\ttry");
     if (lowering->has_dispatch)
         line(lowering, "loop");
     for (uint32_t b = lowering->has_dispatch ? 0 : 1; b < count; b++)
@@ -471,6 +477,13 @@ static void body_lower(Lowering *lowering)
             line(lowering, "end_block");
         lowering->block = b;
         lowering->nesting = 0;
+        if (lowering->setjmp_count)
+            for (uint32_t v = block->first;
+                 v < block->first + block->insn_count; v++)
+                if (call_jump_kind(lowering, &f->insns[v]) == 1) {
+                    setjmp_region_open(lowering);
+                    break;
+                }
         for (uint32_t v = block->first; v < block->first + block->insn_count;
              v++) {
             if (is_terminator(f->insns[v].op))
@@ -481,6 +494,10 @@ static void body_lower(Lowering *lowering)
     }
     if (lowering->has_dispatch)
         line(lowering, "end_loop");
+    if (lowering->setjmp_count) {
+        setjmp_catch_lower(lowering);
+        line(lowering, "end_try\n\tend_loop");
+    }
     /* (every block ends in a branch, a return or a trap) */
     line(lowering, "unreachable");
     line(lowering, "end_function");
@@ -523,9 +540,20 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
     lowering.block_local = wasm::local_new(&lowering, 'i');
     lowering.scratch_local = wasm::local_new(&lowering, 'l');
+    lowering.setjmp_blocks.clear();
+    lowering.setjmp_count = 0;
+    for (uint32_t v = lowering.function->constant_count;
+         v < lowering.function->insn_count; v++)
+        if (wasm::call_jump_kind(&lowering, &lowering.function->insns[v]) == 1)
+            lowering.setjmp_count++;
+    if (lowering.setjmp_count) {
+        lowering.resume_local = wasm::local_new(&lowering, 'i');
+        lowering.setjmp_value_local = wasm::local_new(&lowering, 'i');
+    }
     wasm::locals_assign(&lowering);
     wasm::frame_lay_out(&lowering);
-    lowering.has_dispatch = wasm::has_backward_branch(lowering.function);
+    lowering.has_dispatch = lowering.setjmp_count != 0 ||
+                            wasm::has_backward_branch(lowering.function);
     wasm::body_lower(&lowering);
     /* (a label whose address is taken and that no goto * reaches: any) */
     if (!lowering.has_indirect_branch)

@@ -407,6 +407,190 @@ static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
     line(lowering, "drop");
 }
 
+/* ---- setjmp and longjmp ----
+ *
+ * As clang with -fwasm-exceptions (LLVM's WebAssemblyLowerEmscriptenEHSjLj,
+ * "Wasm setjmp / longjmp handling"), over the library's three functions:
+ * setjmp(env) is __wasm_setjmp(env, N, identity), which notes that call N
+ * of this activation, whose identity is the address of a word in its
+ * frame, is where env returns to; longjmp(env, value) is
+ * __wasm_longjmp(env, value), which throws the tag __c_longjmp with the
+ * address of {env, value}.  The function's body is in a try: what it
+ * catches is asked of __wasm_setjmp_test(env, identity), which answers N
+ * when env was set by this activation and 0 when not, and then the
+ * exception goes on to the callers.  N's setjmp returns a second time by
+ * running its block again from the top with everything before the call
+ * left out: a block's code up to each setjmp is in a block of
+ * WebAssembly's, skipped when the call returned to is that one or a later
+ * one.  A value is a local, and a local keeps what it held at the longjmp.
+ */
+
+/* 1: `call` is of setjmp; 2: of longjmp; 0: of another function */
+VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call)
+{
+    cc::Unit *c = lowering->unit;
+    const vir::Insn *callee = &lowering->function->insns[call->a];
+
+    if (call->op != vir::Op::Call || callee->op != vir::Op::Symaddr ||
+        callee->b || callee->c ||
+        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
+        return 0;
+    uint32_t symbol =
+        codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
+    uint32_t name = SymbolInfo::of(c, symbol, false).name_id;
+
+    if (CODEGEN_IDENTIFIER_IS(name, "setjmp") ||
+        CODEGEN_IDENTIFIER_IS(name, "_setjmp"))
+        return 1;
+    if (CODEGEN_IDENTIFIER_IS(name, "longjmp") ||
+        CODEGEN_IDENTIFIER_IS(name, "_longjmp"))
+        return 2;
+    return 0;
+}
+
+static void jump_feature_check(Lowering *lowering)
+{
+    if (!(lowering->features & ::wasm::FeatureExceptionHandling))
+        fail(lowering, "setjmp and longjmp without -fwasm-exceptions "
+                       "(emscripten's JavaScript scheme)");
+}
+
+/* the block a setjmp's second return skips: up to the next setjmp of the
+   block being lowered */
+VPRIV void setjmp_region_open(Lowering *lowering)
+{
+    line(lowering, "block");
+    line_unsigned(lowering, "local.get", lowering->resume_local);
+    line_unsigned(lowering, "i32.const", lowering->setjmp_blocks.size() + 1);
+    line(lowering, "i32.ge_u\n\tbr_if\t0");
+    lowering->nesting++;
+}
+
+static void frame_place_push(Lowering *lowering, uint64_t offset)
+{
+    line_unsigned(lowering, "local.get", lowering->frame_local);
+    if (offset) {
+        address_constant(lowering, static_cast<int64_t>(offset));
+        line(lowering, lowering->is_32 ? "i32.add" : "i64.add");
+    }
+}
+
+static void setjmp_lower(Lowering *lowering, uint32_t value)
+{
+    vir::Function *f = lowering->function;
+    const vir::Insn *call = &f->insns[value];
+    const char *address = lowering->is_32 ? "i" : "l";
+    const char parameters[4] = {*address, 'i', *address, 0};
+    const char want = type_letter(lowering, call->type);
+
+    jump_feature_check(lowering);
+    lowering->setjmp_blocks.push_back(lowering->block);
+    const uint32_t number = lowering->setjmp_blocks.size();
+    address_push(lowering, f->extra[call->c + 1]);
+    line_unsigned(lowering, "i32.const", number);
+    frame_place_push(lowering, lowering->setjmp_identity);
+    library_call(lowering, "__wasm_setjmp", parameters, 0);
+    if (want) {
+        integer_constant(lowering, want, 0);
+        value_pop(lowering, value);
+    }
+    lowering->nesting--;
+    line(lowering, "end_block");
+    /* the second return: the value longjmp was given */
+    line_unsigned(lowering, "local.get", lowering->resume_local);
+    line_unsigned(lowering, "i32.const", number);
+    line(lowering, "i32.eq\n\tif");
+    if (want) {
+        line_unsigned(lowering, "local.get", lowering->setjmp_value_local);
+        if (want == 'l')
+            line(lowering, "i64.extend_i32_s");
+        value_pop(lowering, value);
+    }
+    line(lowering, "i32.const\t0");
+    line_unsigned(lowering, "local.set", lowering->resume_local);
+    line(lowering, "end_if");
+    /* (the block's next setjmp, if it has one) */
+    const vir::Block *block = &f->blocks[lowering->block];
+    for (uint32_t v = value + 1; v < block->first + block->insn_count; v++)
+        if (call_jump_kind(lowering, &f->insns[v]) == 1) {
+            setjmp_region_open(lowering);
+            break;
+        }
+}
+
+static void longjmp_lower(Lowering *lowering, uint32_t value)
+{
+    vir::Function *f = lowering->function;
+    const vir::Insn *call = &f->insns[value];
+    const char parameters[3] = {lowering->is_32 ? 'i' : 'l', 'i', 0};
+    const uint32_t second = f->extra[call->c + 2];
+
+    jump_feature_check(lowering);
+    address_push(lowering, f->extra[call->c + 1]);
+    value_push(lowering, second);
+    if (type_letter(lowering, f->insns[second].type) == 'l')
+        line(lowering, "i32.wrap_i64");
+    library_call(lowering, "__wasm_longjmp", parameters, 0);
+    line(lowering, "unreachable");
+}
+
+/* what follows the body's try: a longjmp to one of this activation's
+   setjmps runs the function again from that call, another's goes on */
+VPRIV void setjmp_catch_lower(Lowering *lowering)
+{
+    const char *type = address_type(lowering);
+    const char letter = lowering->is_32 ? 'i' : 'l';
+    const char test[3] = {letter, letter, 0}, again[3] = {letter, 'i', 0};
+    const uint32_t thrown = local_new(lowering, letter);
+    common::Buffer *out = lowering->out;
+    static const char tag[] = "__c_longjmp";
+    bool known = false;
+
+    for (const char *have : lowering->library_declared)
+        known = known || !strcmp(have, tag);
+    if (!known) {
+        static thread_local common::Buffer text;
+
+        lowering->library_declared.push_back(tag);
+        if (!text.p)
+            port::vtext_init(&text, static_cast<size_t>(1) << 12);
+        text.n = 0;
+        common::buffer_format_append(&text, "\t.tagtype\t%s %s\n", tag, type);
+        for (size_t i = 0; i < text.n; i++)
+            lowering->declarations.push_back(text.p[i]);
+    }
+    common::buffer_format_append(out, "\tcatch\t%s\n", tag);
+    line_unsigned(lowering, "local.set", thrown);
+    line_unsigned(lowering, "local.get", lowering->frame_local);
+    line(lowering, "global.set\t__stack_pointer");
+    /* {env, value} */
+    line_unsigned(lowering, "local.get", thrown);
+    common::buffer_format_append(out, "\ti32.load\t%d\n",
+                                 lowering->is_32 ? 4 : 8);
+    line_unsigned(lowering, "local.set", lowering->setjmp_value_local);
+    line_unsigned(lowering, "local.get", thrown);
+    common::buffer_format_append(out, "\t%s.load\t0\n", type);
+    line_unsigned(lowering, "local.tee", thrown);
+    frame_place_push(lowering, lowering->setjmp_identity);
+    library_call(lowering, "__wasm_setjmp_test", test, 'i');
+    line_unsigned(lowering, "local.tee", lowering->resume_local);
+    line(lowering, "i32.eqz\n\tif");
+    line_unsigned(lowering, "local.get", thrown);
+    line_unsigned(lowering, "local.get", lowering->setjmp_value_local);
+    library_call(lowering, "__wasm_longjmp", again, 0);
+    line(lowering, "unreachable\n\tend_if");
+    for (uint32_t k = 0; k < lowering->setjmp_blocks.size(); k++) {
+        line_unsigned(lowering, "local.get", lowering->resume_local);
+        line_unsigned(lowering, "i32.const", k + 1);
+        line(lowering, "i32.eq\n\tif");
+        line_unsigned(lowering, "i32.const", lowering->setjmp_blocks[k]);
+        line_unsigned(lowering, "local.set", lowering->block_local);
+        line(lowering, "end_if");
+    }
+    /* (the loop around the try) */
+    line(lowering, "br\t1");
+}
+
 VPRIV void call_lower(Lowering *lowering, uint32_t value)
 {
     vir::Function *f = lowering->function;
@@ -421,6 +605,16 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     uint64_t cursor = 0, buffer = 0;
     uint32_t next = 0;
 
+    switch (call_jump_kind(lowering, call)) {
+    case 1:
+        setjmp_lower(lowering, value);
+        return;
+    case 2:
+        longjmp_lower(lowering, value);
+        return;
+    default:
+        break;
+    }
     signature_of_vir(lowering, words, &signature);
     /* a direct call: of a function whose type here is the call's (a call of
        another type, as of a function declared without a prototype, goes
