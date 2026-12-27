@@ -32,6 +32,9 @@ From building and running them, and from the review of that change; each was tri
 - [ ] **C++ mangling: a designated initializer in a signature** (`decltype(init<T>(t, Y{.x = 1}))`) is written as
   `tl1YLi1EE`, clang's `tl1Ydi1xLi1EEE`: the Aggregate keeps its values, not the designators.
   *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
+- [ ] **C++ mangling: a prvalue of the class itself in a list, in a signature**: `D{D(d)}` is written `tl1Dfp0_E`,
+  clang's `tl1DcvS1_fp0_EE`, and `Y{{D()}}` `tl1Ycv1D_EE`, clang's `tl1Yilcv1D_EEE`: no node is made for the list.
+  *Validate:* `src/test/cxx/mangle/cast-to-class-in-signature.cpp`.
 - [ ] **C++ mangling: `decltype((&g)(1), t)` with an overloaded `g`** is written `L_Z1giE`, clang's `adL_Z1giE`.
 - [ ] **C++ mangling: `A::template v<T>` in the signature of a member template, `A` its class's parameter**, is
   `sr1n2RPIlEE2v...` with the class `A` is, clang's `srS2_2v...` (the substitution of the parameter's argument).

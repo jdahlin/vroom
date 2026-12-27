@@ -65,6 +65,18 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: `&x` of the current instantiation takes the built-in address
+- **Symptom**: in a class template, `&x` of an object of the template's own class was the object's address although
+  an `operator&` for the class is found at the instantiation; every level and target.  A constrained `operator&`
+  template declared before it was an error instead.
+- **Reduced**: `cxx/run/temp.dep-address-of-current-instantiation.cpp`; the error found by Boost.Phoenix' lazy lists.
+- **Root cause**: `overloads_by_argument` left `&` out of the operators that are dependent when an operand is of the
+  current instantiation ([temp.dep]/2), since `&` has a built-in meaning of any class.
+- **Why nothing caught it**: no test had an `operator&` for a class template's own objects.
+- **Fix and test**: `&` is dependent as the others are; `cxx/run/temp.dep-address-of-current-instantiation.cpp`.
+- **Class**: as the entries for two-phase lookup: a rule decided at the definition.
+- **Structure**: the operators that wait are all but those the standard makes members alone.
+
 ### 2026-12-27 C++: a dependent argument of an alias template keeps its own type
 - **Symptom**: with `template <unsigned char N> using S = Number<(N << 1) + sizeof(N)>;`, `S<M>` of a template's `int M` was
   `Number<2 * M + 4>` for `Number<2 * M + 1>`; `template <unsigned N> using W = Number<(N - 4 > 0)>` compared as `int`.

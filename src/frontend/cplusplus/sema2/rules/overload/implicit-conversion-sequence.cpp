@@ -391,7 +391,8 @@ bool writable_string(Expression argument, Type to)
     if (argument.kind() != ExpressionKind::StringLiteral)
         return false;
     auto pointer = to.as_pointer();
-    return pointer && !pointer->pointee().is_const() &&
+    return pointer && !pointer->pointee().as_array() &&
+           !pointer->pointee().is_const() &&
            pointer->pointee().unqualified() ==
                argument.type().as_array()->element().unqualified();
 }

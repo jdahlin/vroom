@@ -1225,6 +1225,11 @@ void Mangler::expression(Expression e)
                             "mangling a complex constant");
             return;
         }
+        /* (an implicit conversion is not written) */
+        if (e.is_implicit_construction()) {
+            expression(e.argument(0));
+            return;
+        }
         uint32_t count = e.argument_count();
         /* "::= cv <type> <expression>" of one, "::= cv <type> _
            <expression>* E" of any other number, and the other casts */

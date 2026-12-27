@@ -222,6 +222,31 @@ void ClassRules::preferred_names(Template of, const AttributeEffects &effects)
     }
 }
 
+/* [ext:gnu_attributes]: `asked` of the symbols of the members of a class
+   template by a declaration after its definition: what the definition has, or
+   ignored */
+Checked ClassRules::attributes_after_definition(SyntaxElement at,
+                                                Declaration defined,
+                                                const SymbolAttributes &asked)
+{
+    SymbolAttributes both = defined.symbol_attributes();
+    both.inherit_symbols(asked);
+    SymbolAttributes has = defined.symbol_attributes();
+    if (both == has)
+        return done;
+    if ((has.visibility != SymbolVisibility::Unsaid &&
+         has.visibility != both.visibility) ||
+        (has.type_visibility != SymbolVisibility::Unsaid &&
+         has.type_visibility != both.type_visibility))
+        return context.ill_formed(at, "ext:gnu_attributes",
+                                  "visibility does not match previous "
+                                  "declaration");
+    context.warning(context.location(at), "ignored-attributes",
+                    "attribute declaration must precede definition");
+    context.note(defined.where(), "previous definition is here");
+    return done;
+}
+
 /* [ext:gnu_attributes]: what the attributes of a class template's
    declaration ask of the template, taken from `effects`; of one that is no
    definition its alignment too, which the definition's must be
@@ -279,13 +304,14 @@ Checked ClassRules::template_attributes(SyntaxElement at, SyntaxElement id,
         effects.symbol.inherit_symbols(before);
     else {
         asked.inherit_symbols(before);
-        asked.inherit_symbols(effects.symbol);
+        /* ([impl.clang]: what follows the definition is not given to it) */
+        if (!of.pattern())
+            asked.inherit_symbols(effects.symbol);
+        else if (Checked checked = attributes_after_definition(
+                     at, *of.pattern(), effects.symbol);
+                 !checked)
+            return checked;
         effects.symbol.drop_symbols();
-        /* (of a definition made earlier: not given to it here) */
-        if (of.pattern() && asked.has_symbols())
-            return context.not_yet(at, "ext:gnu_attributes",
-                                   "attributes of a class template declared "
-                                   "after its definition");
     }
     /* ([impl.clang]: the last declaration's, not all of them) */
     if (!(asked == of.symbol_attributes()))

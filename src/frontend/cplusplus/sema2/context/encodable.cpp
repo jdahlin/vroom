@@ -329,9 +329,11 @@ bool encodable(const Context &context, Expression e)
         return !e.designator().array && encodable(context, e.operand());
     case ExpressionKind::BracedList:
         return encodable_operands(context, e);
-    /* (an implicit one and a list whose clauses are not the elements one for
+    /* (one of a list with no type, and a list whose clauses are not the elements one for
        one: the model does not say how it is written) */
     case ExpressionKind::Construct:
+        if (e.is_implicit_construction())
+            return encodable(context, e.argument(0));
         if (e.written_construction() == WrittenCast::Implicit ||
             !encodable(context, e.type()))
             return false;

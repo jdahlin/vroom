@@ -3230,14 +3230,20 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
     Function pattern = *t->pattern()->as_function();
     DeclaratorScope in(context, context.scope(),
                        object_of_declaration(made, pattern));
+    Restore<bool> partial(substitution.partial, true);
+    substitution.mixed = false;
     auto returns_substituted =
         substitution.type(pattern.declared_return_type());
-    if (!returns_substituted)
+    if (!returns_substituted && !substitution.mixed)
         return returns_substituted.failure();
-    Optional<Type> returns = *returns_substituted;
+    /* (an expansion of a pack of the class and one of the member template:
+       kept as written, both substituted with the template's arguments) */
+    Optional<Type> returns = pattern.declared_return_type();
+    if (!substitution.mixed)
+        returns = *returns_substituted;
+    substitution.mixed = false;
     Optional<FunctionParameters> parameters;
     if (returns) {
-        Restore<bool> partial(substitution.partial, true);
         auto substituted = substitution.parameters(pattern);
         if (!substituted)
             return substituted.failure();

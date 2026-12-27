@@ -265,12 +265,13 @@ class ExpressionRules
     static bool may_have_side_effects(Context &context, Expression e);
 
     /* whether a non-member function may be the operator, of a class (none
-       of the members' own: [over.ass], [over.sub]; & and simple
-       assignment have a built-in meaning of any class) */
+       of the members' own: [over.ass], [over.sub]; simple assignment has a
+       built-in meaning of any class) */
     static bool overloads_by_argument(DependentForm form, uint8_t op)
     {
         return form == DependentForm::Binary || form == DependentForm::Unary ||
                form == DependentForm::Indirection ||
+               form == DependentForm::AddressOf ||
                form == DependentForm::Increment ||
                form == DependentForm::Logical || form == DependentForm::Comma ||
                form == DependentForm::MemberPointer ||

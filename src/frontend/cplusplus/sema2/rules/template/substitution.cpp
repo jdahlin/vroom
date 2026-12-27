@@ -314,6 +314,14 @@ Substitution::of_operands(Expression pattern,
             none = substituted[0].type();
         return context.rebuilt(pattern, substituted.span(), none, none_value);
     }
+    /* [ext:clang_vla]: the bounds of a cast's type-id, before the cast: a
+       constant's, no part of it, the cast is what it is without them */
+    if (pattern.kind() == ExpressionKind::Comma &&
+        substituted[0].kind() == ExpressionKind::VariableBound) {
+        Expression bound = substituted[0].operand();
+        if (bound.kind() == ExpressionKind::Literal)
+            return substituted[1];
+    }
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
