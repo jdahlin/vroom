@@ -238,6 +238,15 @@ static bool symbols_distinct(const Pointers &pointers, const vir::Insn &x,
            context->symbol_owns_storage(context->symbol_data, y.a);
 }
 
+bool slots_overlaid(const vir::Function *f, uint32_t a, uint32_t b)
+{
+    const vir::Slot &x = f->slot[a], &y = f->slot[b];
+
+    return x.hint != INT64_MIN && y.hint != INT64_MIN &&
+           x.hint < y.hint + static_cast<int64_t>(y.size) &&
+           y.hint < x.hint + static_cast<int64_t>(x.size);
+}
+
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
 {
     const vir::Function *f = pointers.f;
@@ -257,7 +266,8 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return false;
     const vir::Insn &other = f->insns[b];
     if (other.op == vir::Op::Slotaddr)
-        return other.a != f->insns[a].a;
+        return !slots_overlaid(f, other.a, f->insns[a].a) &&
+               other.a != f->insns[a].a;
     return other.op == vir::Op::Param || other.op == vir::Op::Symaddr ||
            !pointers.exposed[f->insns[a].a];
 }
