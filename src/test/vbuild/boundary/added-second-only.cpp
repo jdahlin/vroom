@@ -3,6 +3,8 @@
 // depfile has what that includes, where it includes it
 #include "added-a.h"
 #include "added-second.h"
+// (and a typedef that a file it does not include declared first)
+added_twice second_twice = 2;
 int second_only(int x)
 {
     return a::twice(x) + second_part();

@@ -22,6 +22,10 @@ enum class PrefixFact : uint8_t {
        what is made at the unit's end, and the code) is what it is because
        of a declaration or definition in the file `path` */
     Depends,
+    /* ... of a declaration in the file `path` or of the one the next
+       Depends or DependsOrNext names: an entity that several files declare
+       (a typedef of two headers), which the unit has from any of them */
+    DependsOrNext,
     /* the macro `path` (its name) is read otherwise than without the
        -include files: by the unit, defined by a file it had not included by
        then; or by a file the unit reaches, which was read with the macro as

@@ -359,10 +359,13 @@ struct PrefixReached {
             reached.tell(cplusplus::PrefixFact::ReachedAfterMacros, path,
                          position);
     }
-    static void depends(void *context, const char *path, uint32_t position)
+    static void depends(void *context, const char *path, uint32_t position,
+                        bool or_next)
     {
-        static_cast<PrefixReached *>(context)->tell(
-            cplusplus::PrefixFact::Depends, path, position);
+        cplusplus::PrefixFact fact = cplusplus::PrefixFact::Depends;
+        if (or_next)
+            fact = cplusplus::PrefixFact::DependsOrNext;
+        static_cast<PrefixReached *>(context)->tell(fact, path, position);
     }
     void tell(cplusplus::PrefixFact fact, const char *path, uint32_t position)
     {

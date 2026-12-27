@@ -103,7 +103,7 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
 }
 
 void Analysis::tell_leading_uses(void (*told)(void *context, const char *path,
-                                              uint32_t position),
+                                              uint32_t position, bool or_next),
                                  void *context)
 {
     (*state).context.tell_prefix_uses(told, context);

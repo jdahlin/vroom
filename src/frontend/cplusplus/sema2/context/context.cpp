@@ -288,10 +288,19 @@ void Context::uses_prefix(Declaration used) const
     if (word & bit)
         return;
     word |= bit;
+    /* the file of its first declaration, or one that declares it again;
+       none when the unit declares it itself */
+    uint64_t declared = used.index().hashed();
+    for (const PrefixUses::Again &again : prefix_uses.again)
+        if (again.declaration == declared && !prefix_file(again.at))
+            return;
+    for (const PrefixUses::Again &again : prefix_uses.again)
+        if (again.declaration == declared)
+            uses_prefix(again.at, true);
     uses_prefix(used.where());
 }
 
-void Context::uses_prefix(Location at) const
+void Context::uses_prefix(Location at, bool or_next) const
 {
     auto path = prefix_file(at);
     if (!path || prefix_uses.asides)
@@ -299,7 +308,7 @@ void Context::uses_prefix(Location at) const
     uint32_t position = UINT32_MAX;
     if (prefix_uses.within)
         position = SourceReader::token_number(*prefix_uses.within);
-    prefix_uses.told(prefix_uses.context, *path, position);
+    prefix_uses.told(prefix_uses.context, *path, position, or_next);
 }
 
 /* [basic.lookup]: what a lookup finds the unit's declarations depend on,

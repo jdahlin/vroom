@@ -914,12 +914,19 @@ class Context : public Diagnostics
        declared in and the number of the token the unit's declaration in
        analysis begins at (UINT32_MAX: none is, the end of the unit) */
     struct PrefixUses {
+        /* or_next: of this file or of the one told next */
         using Told = void (*)(void *context, const char *path,
-                              uint32_t position);
+                              uint32_t position, bool or_next);
         Optional<DeclarationIndex> end;
         /* a bit for each declaration before `end`: told, or not to tell */
         OwnedArray<uint64_t> met;
         Optional<Location> within;
+        /* declared_again's */
+        struct Again {
+            uint64_t declaration;
+            Location at;
+        };
+        OwnedArray<Again> again;
         Told told{};
         void *context{};
         /* asked aside (by the lowering, of what it then leaves out):
@@ -928,6 +935,15 @@ class Context : public Diagnostics
     };
     mutable PrefixUses prefix_uses;
     void tell_prefix_uses(PrefixUses::Told told, void *context);
+    /* `earlier` is declared again at `at`, before the unit: a unit that
+       has that file has the entity, whichever file declared it first
+       (`va_list`, a typedef of <stdarg.h> and of glibc's <wchar.h>) */
+    void declared_again(Declaration earlier, Location at)
+    {
+        if (!prefix_uses.end)
+            prefix_uses.again.append(
+                {.declaration = earlier.index().hashed(), .at = at});
+    }
     /* the unit's own declarations depend on `used` */
     void uses(Declaration used) const
     {
@@ -944,7 +960,7 @@ class Context : public Diagnostics
         if (prefix_uses.end) [[unlikely]]
             uses_prefix(at);
     }
-    void uses_prefix(Location at) const;
+    void uses_prefix(Location at, bool or_next = false) const;
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
     Optional<DeclarationIndex> early_end;

@@ -72,6 +72,7 @@ const char *fact_name(cplusplus::PrefixFact fact)
     case cplusplus::PrefixFact::ReachedNested:
         return "included-nested";
     case cplusplus::PrefixFact::Depends:
+    case cplusplus::PrefixFact::DependsOrNext:
         return "depends-on";
     case cplusplus::PrefixFact::MacroUsed:
         return "macro";
@@ -105,6 +106,7 @@ struct Server {
     // compiler's string for each), and the token of the unit each was
     // reached before
     std::unordered_map<const char *, uint32_t> files_reached;
+    bool alternative_held = false; // a DependsOrNext before this fact held
 };
 
 Server server;
@@ -159,10 +161,17 @@ void prefix_fact(void *, cplusplus::PrefixFact fact, const char *path,
     case cplusplus::PrefixFact::MacroUsed:
         missed = true;
         break;
-    case cplusplus::PrefixFact::Depends: {
+    case cplusplus::PrefixFact::Depends:
+    case cplusplus::PrefixFact::DependsOrNext: {
+        // (one of several files that declare the entity is enough)
         auto found = server.files_reached.find(path);
-        missed =
-            found == server.files_reached.end() || found->second > position;
+        bool held =
+            found != server.files_reached.end() && found->second <= position;
+        missed = !held && !server.alternative_held &&
+                 fact == cplusplus::PrefixFact::Depends;
+        server.alternative_held =
+            fact == cplusplus::PrefixFact::DependsOrNext &&
+            (held || server.alternative_held);
         break;
     }
     }
@@ -658,6 +667,14 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
     }
     child.why[sizeof child.why - 1] = 0;
     r->why = child.why;
+    // (failed: its first error)
+    if (!child.missed && child.status != 0) {
+        size_t error = r->output.find("error:");
+        size_t line = 0;
+        if (error != std::string::npos)
+            line = r->output.rfind('\n', error) + 1;
+        r->why = r->output.substr(line, r->output.find('\n', line) - line);
+    }
     if (child.missed || child.status != 0) {
         // nothing of the child's is the compile's: what it printed, and
         // what it may have written

@@ -328,6 +328,7 @@ verdict is vbuild's (`prefix_fact` in `bin/vbuild/boundary-server.cpp`):
 |---|---|---|
 | `Reached` FILE at token N | the preprocessor: the unit's own includes name a prefix file, or a reached file includes it | kept: the set of reached files |
 | `Depends` FILE at token N | sema2: a lookup of the unit's code found a declaration of FILE, an expression names one, the unit redeclares one; the lowering emits a function, object or vtable of FILE | miss unless FILE is reached before N |
+| `DependsOrNext` FILE at N | sema2: the entity is declared by several files of the prefix (`va_list`: glibc's `<wchar.h>` and `<stdarg.h>`); one fact per file, the last a `Depends` | held if any of them is reached before N |
 | `ReachedAfterMacros` | the preprocessor: the unit had defined a macro before it named the file | miss |
 | `ReachedNested` | the driver: the include is inside braces, or under another `#pragma pack` or visibility | miss |
 | `MacroUsed` | the preprocessor: the unit read a hidden file's include guard; or a reached file read a macro that is not, for the unit there, what it was when the file was read (below) | miss |
@@ -386,32 +387,38 @@ The lowering fixes fail the suite when reverted.  `cxx-run` -O0 and -O2 4404, `c
 **Numbers** (instructions, user mode, `-j 6`; every object and depfile equal to the build
 with no prefix in each row):
 
-| Build | Instructions | Shared | Missed |
-|---|---|---|---|
-| Stockfish, no prefix, before HS4 / after | 75.10 G / 75.03 G (no observer) | | |
-| Stockfish, `-include P` shared (HS3), before / after | 35.80 G / 35.81 G (observer set) | 23 | 0 |
-| Stockfish, P added by vbuild | 66.0 G | 7 | 16 |
-| Skia, no prefix | 1,190 G | | |
-| Skia, P added by vbuild | 1,289 G | 16 | 529 |
+| Build | Instructions | Shared | Missed | Failed, then alone |
+|---|---|---|---|---|
+| Stockfish, no prefix, before HS4 / after | 75.10 G / 75.39 G (+0.4 %, no observer) | | | |
+| Stockfish, `-include P` shared (HS3), before / after | 35.80 G / 35.81 G (observer set) | 23 | 0 | 0 |
+| Stockfish, P added by vbuild | 66.3 G | 7 | 16 | 0 |
+| Skia, no prefix | 1,190 G | | | |
+| Skia, P added by vbuild | **826 G** | 309 | 217 | 19 |
 
 **Open.**
 - **Depfile order: closed** (D7, decided 2026-12-27: the child has the entries in the
   unit's order).  No file misses on it any more; what misses now is two real differences
   between the prefix's read of a header and the unit's:
 - **A declaration made once, by whichever header comes first** (glibc's
-  `#ifndef __pid_t_defined`, `_VA_LIST_DEFINED`, `__off_t_defined`): in the prefix
-  `<sys/types.h>` found `pid_t` declared by an earlier header and skipped its own typedef;
-  a unit that reaches `<sys/types.h>` and not that header declares it there.  The replay
-  sees the read differ and misses (15 of Stockfish's 16; on Skia with
-  `__CORRECT_ISO_CPP_WCHAR_H_PROTO` about 130).  The same pattern from sema2's side is
-  Skia's largest: a name is first declared by glibc's `<wchar.h>` in the prefix (traced
-  to the file, not to the name: `va_list` is the likely one), the unit has it from another
-  header, and the dependence is reported on the first declaration's file (311 of 529).
-  Both are exact misses of results that would have been equal.  What would close them:
-  sema2 tells every file that declares the entity, not the first (a hook where a
-  redeclaration is merged, more front-end code: D6); and the unit reads such a C header
-  itself where no record fits, which is possible only where the unit's own text includes
+  `#ifndef __pid_t_defined`, `__off_t_defined`; libc++'s
+  `__CORRECT_ISO_CPP_WCHAR_H_PROTO`): in the prefix `<sys/types.h>` found `pid_t` declared
+  by an earlier header and skipped its own typedef; a unit that reaches `<sys/types.h>`
+  and not that header declares it there.  The replay sees the read differ and misses: 15
+  of Stockfish's 16, 126 of Skia's 217.  The result would have been equal, but only the
+  text of the `#ifndef` block says so, and the replay does not read text.  What helps
+  without reading it: the order of P (HS5), so that the header most units reach declares
   it.
+- Closed 2026-12-27, both found by naming the declaration before writing code: the
+  dependence on the *first* file that declares an entity (`va_list`; now any declaring file
+  the unit has, `DependsOrNext`, test `added-second-only`), and the compiler's own lookups
+  of `std::align_val_t` and `std::destroying_delete_t`, which classify allocation
+  functions and are no dependence of the unit's.  Together 222 + 311 of Skia's misses.
+- **A child that fails where the compile alone does not** (19 on Skia, all "redefinition
+  of 'div'"): libc++'s `<stdlib.h>` has no guard the preprocessor knows (`#elif
+  !defined(_LIBCPP_STDLIB_H)`), so a unit that includes it itself reads it again, over the
+  declarations the prefix has.  The result is the compile's alone (it runs alone); the
+  child's work is wasted.  Replaying its record there instead is exact only if the prefix
+  included the file at file scope, which is not recorded.
 - `ReachedAfterMacros` on `<functional>`, `<vector>`, `<bit>` (Skia, about 50): the unit
   defines a macro before the include.  Whether the header reads that macro is known now
   (the reads are recorded), so this fact can become a check of the reads; not done.

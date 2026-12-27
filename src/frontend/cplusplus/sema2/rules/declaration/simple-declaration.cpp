@@ -428,6 +428,7 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
+    context.declared_again(*previous, context.location(id));
     /* [ext:gnu_attributes] [impl.clang] each declaration's alignment is
        the name's, the strictest; a class's or enumeration's own name takes
        it too (an elaborated-type-specifier does not) */

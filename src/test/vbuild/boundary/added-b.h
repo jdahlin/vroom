@@ -2,6 +2,8 @@
 #define ADDED_B_H
 #include "added-inner.h"
 #define ADDED_B_LIMIT 9
+// (declared again by added-second.h, as va_list by two system headers)
+typedef int added_twice;
 namespace b
 {
 inline int thrice(int x)

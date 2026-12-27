@@ -78,7 +78,7 @@ class Analysis
        translation unit's declaration in analysis begins at (UINT32_MAX:
        none is; what waits for the unit's end, and the lowering) */
     void tell_leading_uses(void (*told)(void *context, const char *path,
-                                        uint32_t position),
+                                        uint32_t position, bool or_next),
                            void *context);
     /* [basic.link]/1: the parsed translation unit's declarations in order
        (those after the leading ones), then what waits for its end

@@ -438,6 +438,12 @@ SourceLocation SourceFiles::c_location(SourceLocation location) const
     return e->c_origin + (location - e->base);
 }
 
+bool SourceFiles::prefix_hidden(SourceLocation location) const
+{
+    return c_preprocessor &&
+           pp::location_is_hidden(&*c_preprocessor, c_location(location));
+}
+
 Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
 {
     if (!c_preprocessor)
