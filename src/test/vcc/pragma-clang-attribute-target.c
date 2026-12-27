@@ -9,7 +9,7 @@
 #define REGION(T) _Pragma(TEXT(clang attribute push(__attribute__((target(T))), apply_to = function)))
 #define END _Pragma("clang attribute pop")
 
-REGION("ssse3,sse4.1")
+REGION("ssse3," "sse4.1")
 static __attribute__((noinline)) int shifted(const char *p)
 {
     __m128i v = _mm_loadu_si128((const __m128i *)p);
