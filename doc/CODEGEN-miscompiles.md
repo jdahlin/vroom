@@ -2608,3 +2608,16 @@ Template:
 - **Fix and test**: an `i32` load counts on wasm32.  The test prints -2 for the two cases without it.
 - **Class**: a pass that knows a pointer by its width.
 - **Structure**: the same as the entry before.
+
+### 2026-12-27 WebAssembly: the C library's sqrt calls itself without end
+- **Symptom**: `sqrt`, `floor`, `rint` and the like overflowed the stack.  wasm32 and wasm64, all levels, wherever the library
+  is Emscripten's compiled by v++, whose `sqrt` is `return __builtin_sqrt(x);`.
+- **Reduced**: `test/asm-shape/wasm-math-builtins.c`; found by SQLite's `fuzzcheck` on its eighth database.
+- **Root cause**: a call of `__builtin_sqrt` was lowered as a call of the library's function, and made the instruction only
+  where the callee was a symbol, the unit did not define the function and -fno-builtin was not given.  The builtin has none of
+  these conditions: they are those of the plain name.
+- **Why nothing caught it**: the suites link Emscripten's library as clang compiled it, where the extra call is right and slow.
+- **Fix and test**: `math_instruction` (`arch/wasm/vir/calls.cpp`) asks them of the plain name alone, and C++ keeps the
+  builtin's name under -fno-builtin.  The two `asm-shape` tests find a call without it.
+- **Class**: two things under one name: the builtin and the library function it falls back to.
+- **Structure**: a VIR operation for each rounding function and the square root, which both front ends make of the builtin.

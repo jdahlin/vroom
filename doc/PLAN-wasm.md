@@ -455,6 +455,12 @@ one pointer, and has the scope placement instead.
   compiler-rt, libc++, libc++abi, libunwind, dlmalloc) at both widths, and
   a C program, one with iostreams, containers, `thread_local` and
   exceptions, and one with pthreads run under node at `-O0` and `-O2`.
-  Tried by hand; no test does it yet.  Exceptions and `longjmp` through
+  Tried by hand.  Exceptions and `longjmp` through
   JavaScript (emcc's default without `-fwasm-exceptions` and
-  `-sSUPPORT_LONGJMP=wasm`) are refused.  No port builds yet.
+  `-sSUPPORT_LONGJMP=wasm`) are refused.
+- 2026-12-27, **W15: SQLite.**  `packages/triplets/wasm{32,64}-emscripten-vcc.cmake`:
+  sqlite3, zlib, liblzma, libpng and lzo install, their smoke programs run
+  under node, and the port `sqlite3-tests` runs SQLite's `fuzzcheck` (46,391
+  cases, 0 errors, both widths).  `vtest --tests --preset packages -R
+  emscripten` runs all 28 tests; they need `work/emscripten` and vcpkg, so CI
+  does not.  Left: FFmpeg, Python, Skia.

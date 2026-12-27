@@ -1118,6 +1118,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Modes, "--version",
              "Print compiler version and target information.", &Job::version,
              1),
+    opt_flag(OptionGroup::Modes, "-print-targets",
+             "Print the processors code is generated for.", &Job::print_targets,
+             1),
     opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
              1, true),
     opt_flag(OptionGroup::Modes, "-Wl,--help", nullptr, &Job::linker_version, 2,
@@ -2399,18 +2402,27 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         job->status = 0;
         return 1;
     }
+    if (job->print_targets) {
+        /* (clang's form, which emcc reads for wasm32) */
+        dprintf(outfd, "%s",
+                "\n  Registered Targets:\n"
+                "    aarch64 - AArch64 (little endian)\n"
+                "    wasm32  - WebAssembly 32-bit\n"
+                "    wasm64  - WebAssembly 64-bit\n"
+                "    x86-64  - 64-bit X86: EM64T and AMD64\n");
+        job->status = 0;
+        return 1;
+    }
     if (job->version || (!job->main_file && job->verbose)) {
         const char *selected = selected_triple(*job);
+        /* (the same text, as clang: Emscripten's CMake reads the one of -v) */
+        int to = job->errfd;
         if (job->version)
-            dprintf(outfd,
-                    "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "
-                    "model: posix\n",
-                    selected);
-        else
-            dprintf(job->errfd,
-                    "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
-                    "model: posix\n",
-                    23, selected);
+            to = outfd;
+        dprintf(to,
+                "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "
+                "model: posix\n",
+                selected);
         job->status = 0;
         return 1;
     }

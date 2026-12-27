@@ -12,6 +12,7 @@
  * order.
  */
 #include <array>
+#include "arch/wasm/features.h"
 #include "codegen-internal.h"
 #include "codegen/gen.h"
 namespace codegen
@@ -279,6 +280,15 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
             common::vtext_string_append(b, "__main_argc_argv");
             return;
         }
+    }
+    /* (as LLVM: a longjmp whose address is taken is the one that throws) */
+    if (CODEGEN_IS_WASM(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+        (c->o->wasm_features & ::wasm::FeatureExceptionHandling) &&
+        (CODEGEN_IDENTIFIER_IS(y.name_id, "longjmp") ||
+         CODEGEN_IDENTIFIER_IS(y.name_id, "_longjmp")) &&
+        !SymbolInfo::of(c, s, true).has_body) {
+        common::vtext_string_append(b, "__wasm_longjmp");
+        return;
     }
     /* LLVM's x86 assembler requires quotes around non-ASCII names */
     bool quoted = (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c)) &&

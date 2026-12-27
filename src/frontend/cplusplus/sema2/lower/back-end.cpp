@@ -305,6 +305,18 @@ Symbol BackEnd::library_function(std::string_view name)
         else if (name == "exp10f")
             name = "__exp10f";
     }
+    /* [impl.clang]: -fno-builtin leaves floor to the program, and
+       __builtin_floor is WebAssembly's instruction still: the code generator
+       tells them apart by the name, as C's */
+    if (vir::target_is_wasm(target()) &&
+        cc::ast_builder_options(&unit)->no_builtin) {
+        OwnedBuffer spelled;
+        common::buffer_string_append(spelled.get(), "__builtin_");
+        common::buffer_append(spelled.get(), name.data(), name.size());
+        Symbol made = declared_function(spelled.data(), spelled.size());
+        assembler_name(made, name);
+        return made;
+    }
     return declared_function(name.data(), name.size());
 }
 

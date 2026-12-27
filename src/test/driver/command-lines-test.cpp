@@ -339,6 +339,11 @@ int no_linker(int, char **, void *)
    assembly file read as LLVM's syntax for it */
 void webassembly()
 {
+    /* (emcc asks for the targets, vcpkg and CMake read the version from -v's
+       messages) */
+    CHECK(run({"-print-targets"}) == 0 && contains("out", "wasm32") &&
+          contains("out", "wasm64"));
+    CHECK(run({"-v"}) == 0 && contains("messages", "clang version "));
     std::array<char, 4096> path{}, option{};
 
     for (const char *part : {"w", "w/include", "w/include/c++", "w/include/c++/v1",

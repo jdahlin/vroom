@@ -652,11 +652,13 @@ inline constexpr auto wasm_builtins = std::to_array<WasmBuiltin>({
 /* the builtin of this name; null: there is none */
 constexpr const WasmBuiltin *wasm_builtin_named(std::string_view name)
 {
-    const auto *found = std::ranges::lower_bound(
-        wasm_builtins, name, {},
+    const WasmBuiltin *first = wasm_builtins.data();
+    const WasmBuiltin *end = first + wasm_builtins.size();
+    const WasmBuiltin *found = std::ranges::lower_bound(
+        first, end, name, {},
         [](const WasmBuiltin &row) { return std::string_view(row.name); });
 
-    if (found == wasm_builtins.end() || found->name != name)
+    if (found == end || found->name != name)
         return nullptr;
     return found;
 }

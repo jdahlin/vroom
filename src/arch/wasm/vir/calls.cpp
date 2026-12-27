@@ -792,7 +792,9 @@ static void tail_copies_move(Lowering *lowering, const uint32_t *words)
 }
 
 /* the instruction a function of the C library's is, as clang's (there is one
-   rounding mode and no errno here); null: none, or the program has its own */
+   rounding mode and no errno here), also where the unit defines it: C libraries
+   write sqrt as `return __builtin_sqrt(x);`.  null: none, or a name that
+   -fno-builtin leaves to the program */
 static const char *math_instruction(const Lowering *lowering,
                                     uint32_t reference,
                                     const Signature &signature)
@@ -817,21 +819,34 @@ static const char *math_instruction(const Lowering *lowering,
     }};
     const char letter = signature.result;
 
-    if ((letter != 'f' && letter != 'd') ||
-        lowering->context->unit->options->no_builtin ||
-        CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (letter != 'f' && letter != 'd')
         return nullptr;
     for (char parameter : signature.parameters)
         if (parameter != letter)
             return nullptr;
-    const SymbolInfo symbol =
-        SymbolInfo::of(lowering->unit, CODEGEN_REFERENCE_INDEX(reference));
-    if (!symbol.name || symbol.storage == cc::AstStorageStatic ||
-        (symbol.attributes && symbol.attributes->asmname) ||
-        function_definition(lowering->unit, CODEGEN_REFERENCE_INDEX(reference))
-            .has_body)
-        return nullptr;
-    std::string_view name(symbol.name, symbol.name_length);
+    constexpr std::string_view prefix = "__builtin_";
+    const uint32_t index = CODEGEN_REFERENCE_INDEX(reference);
+    std::string_view name;
+    if (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceName) {
+        /* (one the code generator names, or a builtin) */
+        if (const char *runtime = gen::runtime_name(reference))
+            name = runtime;
+        else
+            name = cc::builtin_name_get(index);
+        if (name.starts_with(prefix))
+            name.remove_prefix(prefix.size());
+    } else if (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol) {
+        const SymbolInfo symbol = SymbolInfo::of(lowering->unit, index);
+        if (!symbol.name)
+            return nullptr;
+        name = std::string_view(symbol.name, symbol.name_length);
+        if (name.starts_with(prefix))
+            name.remove_prefix(prefix.size());
+        else if (lowering->context->unit->options->no_builtin ||
+                 symbol.storage == cc::AstStorageStatic ||
+                 (symbol.attributes && symbol.attributes->asmname))
+            return nullptr;
+    }
     if (letter == 'f') {
         if (!name.ends_with('f'))
             return nullptr;
