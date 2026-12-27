@@ -65,6 +65,19 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C, x86-64: a function that uses `FLT_ROUNDS` is missing from the object
+- **Symptom**: `v++ -c` exits with 0 and writes an object without the function, at every level; CPython's link
+  failed for `PyFloat_GetInfo` and `_Py_dg_strtod`.
+- **Reduced**: `int f(void) { return __builtin_flt_rounds(); }`
+- **Root cause**: the walker had only arm64's lowering, and gave the function up with the reason that means "an error
+  was reported" without reporting one; `virbuild_function_compile` returned quietly on that reason.
+- **Why nothing caught it**: the builtin's C test compiled its body for arm64 alone, and said so in a comment; the C++
+  front end has its own lowering, which was tested.
+- **Fix and test**: the x87 control word's rounding mode as C's (`flt_rounds_body_build`); a function given up while the
+  unit has no error is an error now.  `src/test/vcc/builtin_flt_rounds.c`, which did not link before.
+- **Class**: a refusal that is not reported.
+- **Structure**: the reason a function was not built carries whether it was reported, given only by what reports it.
+
 ### 2026-12-27 C++: `inner::g(x)` in a template calls a function of the namespace around `inner`
 - **Symptom**: a qualified call with a dependent argument, of a function that the named namespace has through a
   using-directive, called a function of the same name in an enclosing namespace, or was refused where that one does not

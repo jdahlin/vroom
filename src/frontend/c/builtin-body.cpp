@@ -804,4 +804,20 @@ uint32_t thread_pointer_body_build(cc::Context *c, cc::AstQualifiedType result,
         e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
     return e;
 }
+
+/* __builtin_flt_rounds() on x86-64: the x87 control word's RC (nearest, down,
+   up, zero) as C's 1, 3, 2, 0, as clang reads it (the C++ front end's is
+   Lowering::rounding_mode) */
+uint32_t flt_rounds_body_build(cc::Context *c, cc::AstQualifiedType result,
+                               uint32_t loc)
+{
+    uint32_t e = cc::body_parse(
+        c,
+        "({ unsigned short __w; __asm__ __volatile__(\"fnstcw %0\" : "
+        "\"=m\"(__w)); 0x2d >> (__w >> 10 & 3) * 2 & 3; })",
+        loc);
+    if (!AST_NODE_IS_ERROR(e))
+        e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);
+    return e;
+}
 } // namespace cc

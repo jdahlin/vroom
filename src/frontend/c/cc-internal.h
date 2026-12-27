@@ -786,6 +786,9 @@ CC_PRIVATE uint32_t lanes_body_build(cc::Context *c, const char *op,
 CC_PRIVATE uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
                                        cc::AstQualifiedType result,
                                        uint32_t loc);
+CC_PRIVATE uint32_t flt_rounds_body_build(cc::Context *c,
+                                          cc::AstQualifiedType result,
+                                          uint32_t loc);
 CC_PRIVATE uint32_t thread_pointer_body_build(cc::Context *c,
                                               cc::AstQualifiedType result,
                                               uint32_t loc);
