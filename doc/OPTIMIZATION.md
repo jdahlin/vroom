@@ -230,12 +230,15 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
   is a multiple of 32 (an aligned load stays in the page of its first element)
   and leaves to the loop as it was, at the round's first index, when a lane
   matches or less than a round is left.  Taken: 4-byte elements with any
-  comparison and 2-byte elements with `==`; an index of 32 or 64 bits or a
+  comparison, 2- and 1-byte elements with `==` (bytes in 32-bit lanes: a lane
+  holds the key when `x - 0x01010101 & ~x & 0x80808080` is not 0, x the lane
+  xor the key in each byte); an index of 32 or 64 bits or a
   pointer that walks; a bound (`<`, `!=`) or none (a sentinel).  4096
   elements, the key at a random index, seconds before and after, clang 18 and
   gcc 13 at `-O2`: long index 0.26, 0.11 (0.15, 0.26); pointer 0.24, 0.11
-  (0.17, 0.25); `short` 0.26, 0.06 (0.16, 0.26); `int` index with a return
-  0.38, 0.11 (0.17, 0.25).  Not yet: 1- and 8-byte elements, 256-bit vectors,
+  (0.17, 0.25); `short` 0.26, 0.06 (0.16, 0.26); bytes 0.26,
+  0.07 (0.17, 0.27); `int` index with a return
+  0.38, 0.11 (0.17, 0.25).  Not yet: 8-byte elements, 256-bit vectors,
   a record's field, a key that
   is converted inside the loop (arm64, a `short` key), libstdc++'s `std::find` (its loop does four elements a
   round).

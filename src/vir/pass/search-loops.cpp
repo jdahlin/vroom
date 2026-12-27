@@ -36,10 +36,11 @@
  *   - bounded: h is `icmp induction, n` and a brif that goes on to the work block (of h alone)
  *     while induction < n, signed or unsigned, or induction != n; or not bounded
  *     (`while (*p != key) p++`): h is the work block itself;
- *   - the work block: the element's address, a load of W bytes as an i32 (W 4 or 2, not
+ *   - the work block: the element's address, a load of W bytes as an i32 (W 4, 2 or 1, not
  *     volatile), its icmp with the key and a brif that goes on to the latch (of the work block
- *     alone).  W 4: any condition.  W 2: equality alone, since a lane holds the element's 16
- *     bits and the key's low half (equal elements are equal there; an unequal one may be too);
+ *     alone).  W 4: any condition.  W 2 and 1: equality alone, since V compares the element's
+ *     bits with the key's low ones (equal elements are equal there; an unequal one may be
+ *     too).  W 1 has no lanes of its own: a 32-bit lane is four elements (see search_apply);
  *   - the latch: the step and the br back.
  * The induction is an index (i64, or i32 extended to i64 the way the bound compares it: only
  * then are a round's elements one after the other; with no bound, sign-extended with a step
@@ -75,7 +76,7 @@ struct Search {
     vir::IntCondition more;  /* bounded: induction `more` n while the loop goes on */
     vir::IntCondition match; /* the loop stops when load `match` key (operands as the icmp's) */
     uint32_t induction, bound, key, load, test, step; /* values */
-    uint32_t width;       /* bytes of an element: 4 or 2 */
+    uint32_t width;       /* bytes of an element: 4, 2 or 1 */
     uint32_t chain_count; /* the address's instructions, in front of the load */
 };
 
@@ -154,9 +155,8 @@ bool search_inverse(vir::IntCondition code, vir::IntCondition *inverse)
     case vir::IntCondition::Ugt:
         *inverse = vir::IntCondition::Ule;
         return true;
-    default:
-        return false;
     }
+    return false;
 }
 
 bool search_plain_block(const vir::Function *f, uint32_t b)
@@ -184,29 +184,38 @@ bool search_address(const vir::Function *f, Search *s, uint32_t chain_first)
     if (step->op != vir::Op::Add || step->a != s->induction ||
         !search_constant(f, step->b, &k) || k != 1)
         return false;
-    /* ptradd a, (mul or shl of the index), right in front of the load */
-    if (load->a != s->load - 1 || s->load < chain_first + 2)
-        return false;
-    const vir::Insn *address = &f->insns[s->load - 1],
-                    *scale = &f->insns[s->load - 2];
+    /* ptradd a, (mul or shl of the index; the index itself when W is 1), right in front of
+       the load */
+    uint32_t scaled = s->width != 1;
 
-    if (address->op != vir::Op::Ptradd || address->b != s->load - 2 ||
-        !search_invariant(f, s, address->a) || !search_constant(f, scale->b, &k))
+    if (load->a != s->load - 1 || s->load < chain_first + 1 + scaled)
         return false;
-    if (!((scale->op == vir::Op::Mul && k == s->width) ||
-          (scale->op == vir::Op::Shl && k < 4 && (1ull << k) == s->width)))
+    const vir::Insn *address = &f->insns[s->load - 1];
+    uint32_t index = address->b;
+
+    if (address->op != vir::Op::Ptradd || !search_invariant(f, s, address->a))
         return false;
+    if (scaled) {
+        const vir::Insn *scale = &f->insns[s->load - 2];
+
+        if (address->b != s->load - 2 || !search_constant(f, scale->b, &k))
+            return false;
+        if (!((scale->op == vir::Op::Mul && k == s->width) ||
+              (scale->op == vir::Op::Shl && k < 4 && (1ull << k) == s->width)))
+            return false;
+        index = scale->a;
+    }
     if (type == vir::Type::I64) {
-        s->chain_count = 2;
-        return scale->a == s->induction;
+        s->chain_count = 1 + scaled;
+        return index == s->induction;
     }
     /* an i32 index, extended as the bound compares it */
-    if (s->load < chain_first + 3 || scale->a != s->load - 3)
+    if (s->load < chain_first + 2 + scaled || index != s->load - 2 - scaled)
         return false;
-    const vir::Insn *extension = &f->insns[s->load - 3];
+    const vir::Insn *extension = &f->insns[index];
     bool is_signed = extension->flags & vir::VirInsnFlagMs;
 
-    s->chain_count = 3;
+    s->chain_count = 2 + scaled;
     if (extension->op != vir::Op::Ext || extension->type != vir::Type::I64 ||
         extension->a != s->induction || (extension->flags & 3u) != 2)
         return false;
@@ -280,7 +289,7 @@ bool search_loop(const vir::Function *f, uint32_t h, Search *s)
         !search_inverse(code, &inverse))
         return false;
     s->width = 1u << (load->flags & 3u);
-    if (s->width != 4 && s->width != 2)
+    if (s->width > 4)
         return false;
     if (match->a == s->load) {
         s->key = match->b;
@@ -304,7 +313,7 @@ bool search_loop(const vir::Function *f, uint32_t h, Search *s)
         s->latch = wbr->c;
         s->match = code;
     }
-    if (s->width == 2 && s->match != vir::IntCondition::Eq)
+    if (s->width != 4 && s->match != vir::IntCondition::Eq)
         return false;
     const vir::Block *lb = &f->blocks[s->latch];
 
@@ -477,13 +486,29 @@ void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
 
     /* V */
     ed.block_restart(enter_vector);
-    uint32_t keys = b.insn(vir::Op::Vsplat, lanes, 0, s->key, 0, 0), left = 0;
+    uint32_t keys = 0, left = 0, byte_ones = 0, byte_highs = 0, all_ones = 0,
+             zeros = 0;
+
+    if (s->width == 1) {
+        auto splat = [&b](uint32_t scalar) {
+            return b.insn(vir::Op::Vsplat, vir::Type::I32x4, 0, scalar, 0, 0);
+        };
+        uint32_t byte = b.insn(vir::Op::And, vir::Type::I32, 0, s->key,
+                               b.constant(vir::Type::I32, 0xff), 0);
+
+        keys = splat(b.insn(vir::Op::Mul, vir::Type::I32, 0, byte,
+                            b.constant(vir::Type::I32, 0x01010101u), 0));
+        byte_ones = splat(b.constant(vir::Type::I32, 0x01010101u));
+        byte_highs = splat(b.constant(vir::Type::I32, 0x80808080u));
+        all_ones = splat(b.constant(vir::Type::I32, 0xffffffffu));
+        zeros = splat(b.constant(vir::Type::I32, 0));
+    } else {
+        keys = b.insn(vir::Op::Vsplat, lanes, 0, s->key, 0, 0);
+    }
 
     if (s->bounded && type == vir::Type::Ptr) {
-        uint32_t shift = 2;
+        uint32_t shift = 2 - (s->width == 2) - 2 * (s->width == 1);
 
-        if (s->width == 2)
-            shift = 1;
         left = b.insn(vir::Op::Lshr, vir::Type::I64, 0,
                       b.insn(vir::Op::Psub, vir::Type::I64, 0, s->bound, i, 0),
                       b.constant(vir::Type::I64, shift), 0);
@@ -510,6 +535,8 @@ void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
 
     wide.type = lanes;
     wide.flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);
+    if (s->width == 1) /* an access of 4-byte lanes */
+        wide.flags = static_cast<uint16_t>((wide.flags & ~3u) | 2u);
     wide.a = low_address;
     wide.b = 0; /* a vector access has no alias tag */
     uint32_t low_lanes = ed.insert(wide, s->load);
@@ -517,27 +544,53 @@ void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
     wide.a = b.insn(vir::Op::Ptradd, vir::Type::Ptr, 0, low_address,
                     b.constant(vir::Type::I64, SEARCH_ALIGNMENT / 2), 0);
     uint32_t high_lanes = ed.insert(wide, s->load);
-    auto code = static_cast<uint16_t>(s->match);
-    uint32_t low_match = 0, high_match = 0;
+    uint32_t leave = 0;
 
-    if (match.a == s->load) {
-        low_match = b.insn(vir::Op::Vicmp, lanes, code, low_lanes, keys, 0);
-        high_match = b.insn(vir::Op::Vicmp, lanes, code, high_lanes, keys, 0);
+    if (s->width == 1) {
+        /* a lane is four elements: one of them is the key when `x - 0x01010101 & ~x &
+           0x80808080` is not 0, x the lane with the key's byte taken out of each byte.  The
+           lanes that are 0 are -1 after the vicmp: four of them add up to -4 */
+        uint32_t clean = 0;
+
+        for (uint32_t loaded : {low_lanes, high_lanes}) {
+            uint32_t x = b.insn(vir::Op::Xor, lanes, 0, loaded, keys, 0);
+            uint32_t borrows = b.insn(vir::Op::Sub, lanes, 0, x, byte_ones, 0);
+            uint32_t inverse = b.insn(vir::Op::Xor, lanes, 0, x, all_ones, 0);
+            uint32_t found = b.insn(vir::Op::And, lanes, 0,
+                                    b.insn(vir::Op::And, lanes, 0, borrows, inverse, 0),
+                                    byte_highs, 0);
+
+            if (clean)
+                found = b.insn(vir::Op::Or, lanes, 0, clean, found, 0);
+            clean = found;
+        }
+        uint32_t zero_lanes = b.insn(vir::Op::Vicmp, lanes, static_cast<uint16_t>(vir::IntCondition::Eq), clean, zeros, 0);
+
+        leave = b.compare(vir::IntCondition::Ne,
+                         b.insn(vir::Op::Vreduce, vir::Type::I32, 0, zero_lanes, 0, 0),
+                         b.constant(vir::Type::I32, static_cast<uint32_t>(-4)));
     } else {
-        low_match = b.insn(vir::Op::Vicmp, lanes, code, keys, low_lanes, 0);
-        high_match = b.insn(vir::Op::Vicmp, lanes, code, keys, high_lanes, 0);
+        auto code = static_cast<uint16_t>(s->match);
+        uint32_t low_match = 0, high_match = 0;
+
+        if (match.a == s->load) {
+            low_match = b.insn(vir::Op::Vicmp, lanes, code, low_lanes, keys, 0);
+            high_match = b.insn(vir::Op::Vicmp, lanes, code, high_lanes, keys, 0);
+        } else {
+            low_match = b.insn(vir::Op::Vicmp, lanes, code, keys, low_lanes, 0);
+            high_match = b.insn(vir::Op::Vicmp, lanes, code, keys, high_lanes, 0);
+        }
+        uint32_t any = b.insn(vir::Op::Or, lanes, 0, low_match, high_match, 0);
+
+        /* (16-bit lanes: a 32-bit lane of the mask is 0, 0xffff, 0xffff0000 or -1, and no four
+           of those add up to 0 unless all are 0) */
+        if (lanes != vir::Type::I32x4)
+            any = b.insn(vir::Op::Bitcast, vir::Type::I32x4, 0, any, 0, 0);
+        leave = b.compare(vir::IntCondition::Ne,
+                         b.insn(vir::Op::Vreduce, vir::Type::I32, 0, any, 0, 0),
+                         b.constant(vir::Type::I32, 0));
     }
-    uint32_t any = b.insn(vir::Op::Or, lanes, 0, low_match, high_match, 0);
-
-    /* (16-bit lanes: a 32-bit lane of the mask is 0, 0xffff, 0xffff0000 or -1, and no four of
-       those add up to 0 unless all are 0) */
-    if (lanes != vir::Type::I32x4)
-        any = b.insn(vir::Op::Bitcast, vir::Type::I32x4, 0, any, 0, 0);
-    uint32_t sum = b.insn(vir::Op::Vreduce, vir::Type::I32, 0, any, 0, 0);
-
-    b.branch(b.compare(vir::IntCondition::Ne, sum,
-                       b.constant(vir::Type::I32, 0)),
-             round_out, round_step);
+    b.branch(leave, round_out, round_step);
     ed.block_restart(round_step);
     uint32_t next = 0;
 

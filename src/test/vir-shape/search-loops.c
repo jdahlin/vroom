@@ -15,6 +15,8 @@
 // COUNT: find_int_index: i32x4 = load : 2
 // COUNT: find_short: i16x8 = load : 2
 // COUNT: find_short: i16x8 = vicmp.eq : 2
+// COUNT: find_byte: i32x4 = load : 2
+// COUNT: find_byte: i32x4 = vicmp.eq : 1
 // COUNT: find_greater: i32x4 = vicmp.sgt : 2
 // COUNT: find_short_greater: i16x8 = load : 0
 // COUNT: find_step_two: i32x4 = load : 0
@@ -101,6 +103,17 @@ long find_short_greater(const short *a, long n, short key)
 
     for (i = 0; i < n; i++)
         if (a[i] > key)
+            break;
+    return i;
+}
+
+/* (an int key, as find_short's) */
+long find_byte(const unsigned char *a, long n, int key)
+{
+    long i;
+
+    for (i = 0; i < n; i++)
+        if (a[i] == key)
             break;
     return i;
 }

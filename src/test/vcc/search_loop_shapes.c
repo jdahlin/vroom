@@ -1,8 +1,8 @@
 /* search-loops (vir/pass/search-loops.cpp): the shapes of loop it takes, each against a loop
    it does not (a volatile index), from every alignment, with the match at every index and
    with none: int and unsigned indices, a pointer that walks to an end or to a sentinel, a
-   return from the loop, 16-bit elements (also with a key no element can hold), conditions
-   other than equality, and a record's field, which it leaves alone. */
+   return from the loop, 16- and 8-bit elements (also with a key no element can hold),
+   conditions other than equality, and a record's field, which it leaves alone. */
 #include <stdio.h>
 
 #define NOINLINE __attribute__((noinline))
@@ -137,6 +137,33 @@ NOINLINE static long f_below(const unsigned *a, long n, unsigned k)
     return i;
 }
 
+NOINLINE static long f_byte(const unsigned char *a, long n, unsigned char k)
+{
+    long i;
+
+    for (i = 0; i < n; i++)
+        if (a[i] == k)
+            break;
+    return i;
+}
+
+NOINLINE static const signed char *f_byte_pointer(const signed char *p,
+                                                  const signed char *e, int k)
+{
+    for (; p != e; ++p)
+        if (*p == k)
+            break;
+    return p;
+}
+
+NOINLINE static int f_byte_int(const char *a, int n, int k)
+{
+    for (int i = 0; i < n; i++)
+        if (a[i] == k)
+            return i;
+    return -1;
+}
+
 struct Record {
     int key, value;
 };
@@ -156,6 +183,7 @@ int main(void)
     static int buffer[120];
     static short narrow[160];
     static struct Record records[80];
+    static unsigned char bytes[200];
     long bad = 0;
 
     for (int offset = 0; offset < 9; offset++) {
@@ -222,6 +250,49 @@ int main(void)
                                         (unsigned short)a[j] + 0x10000) != n;
             }
             bad += f_short(a, n, 30001) != n;
+        }
+    }
+    /* bytes: every value as the key, at every index of every alignment; a key equal to an
+       element in its low byte only is no match */
+    for (int offset = 0; offset < 33; offset++) {
+        unsigned char *a = bytes + offset;
+
+        for (long n = 0; n <= 130; n += 1 + (n > 70) * 6) {
+            for (long j = 0; j < n; j++)
+                a[j] = (unsigned char)(j * 37 + 1);
+            for (long j = 0; j < n; j++) {
+                unsigned char k = a[j];
+                long want = j;
+
+                for (long i = 0; i < j; i++)
+                    if (a[i] == k) {
+                        want = i;
+                        break;
+                    }
+                bad += f_byte(a, n, k) != want;
+                bad += f_byte_pointer((const signed char *)a,
+                                      (const signed char *)a + n,
+                                      (signed char)k) !=
+                       (const signed char *)a + want;
+                bad += f_byte_int((const char *)a, (int)n, (signed char)k) != want;
+                bad += f_byte_int((const char *)a, (int)n, k + 256) != -1;
+                bad += f_byte_pointer((const signed char *)a,
+                                      (const signed char *)a + n, k + 512) !=
+                       (const signed char *)a + n;
+            }
+            /* a value that has a borrow from the byte below it but is not the key */
+            for (long j = 0; j + 1 < n; j++) {
+                for (long i = 0; i < n; i++)
+                    a[i] = 0x80;
+                a[j] = 0x10;
+                a[j + 1] = 0x11;
+                bad += f_byte(a, n, 0x11) != j + 1;
+                bad += f_byte(a, n, 0x12) != n;
+                a[j] = 0xff;
+                a[j + 1] = 0x00;
+                bad += f_byte(a, n, 0x01) != n;
+                bad += f_byte(a, n, 0x00) != j + 1;
+            }
         }
     }
     for (long j = 0; j < 80; j++)
