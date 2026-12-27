@@ -471,8 +471,10 @@ uint32_t FlowBuilder::place_of(Expression *e, Use use)
         /* (a constant is there for good, and so is `&mut []`) */
         if ((use == Use::Read ||
              (e->kind == Kind::Array && e->items.empty())) &&
-            is_there(e))
+            is_there(e)) {
             scheduled.pop_back();
+            flow.places[made].is_promoted = true;
+        }
         return made;
     }
     Type *t = TypeTable::known(e->type);
@@ -2752,7 +2754,7 @@ void FlowBuilder::run_closure(const FlowBuilder &around, const Type &t,
     find_held(program, flow, &t, environment->function);
     check_unused(program, flow, &t);
     check_placeholders(program.unit, table);
-    check_loans(program, flow, table);
+    check_loans(program, flow, table, &t);
     check_outlives(program, table, body);
     program.unit.quiet++;
     /* (what is said of the parameters is so everywhere) */

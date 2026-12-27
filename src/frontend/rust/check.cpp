@@ -2593,7 +2593,7 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
     find_held(program, flow, of_closure, environment.function);
     check_unused(program, flow, of_closure);
     check_placeholders(unit, regions);
-    check_loans(program, flow, regions);
+    check_loans(program, flow, regions, of_closure);
     check_outlives(program, regions, body);
 }
 

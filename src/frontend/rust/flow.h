@@ -59,8 +59,9 @@ struct FlowPlace {
     Local *local = nullptr;
     const Constant *constant = nullptr; /* a static */
     Type *type = nullptr;
-    List<uint32_t> regions; /* its type's */
-    Location at;            /* a temporary's */
+    List<uint32_t> regions;   /* its type's */
+    Location at;              /* a temporary's */
+    bool is_promoted = false; /* ... which is there as long as the program */
     /* its parts */
     uint32_t first = 0, next = 0;
 };
@@ -197,8 +198,10 @@ bool is_ignored(const Unit &unit, const Local &local);
 /* a `for<'a>` in the types that are related, or in a bound, is not one for some
    'a only.  before the others: what is one for all is 'static */
 void check_placeholders(Unit &unit, RegionTable &regions);
-/* E0499, E0502, E0503, E0505, E0506, E0515, E0597, E0713 and E0716 */
-void check_loans(Program &program, const Flow &flow, RegionTable &regions);
+/* E0499, E0502, E0503, E0505, E0506, E0515, E0597, E0626, E0713 and E0716.
+   closure: as for check_moves */
+void check_loans(Program &program, const Flow &flow, RegionTable &regions,
+                 const Type *closure);
 /* E0521, E0621, E0700 and "lifetime may not live long enough" */
 void check_outlives(Program &program, RegionTable &regions,
                     const FlowBody &body);

@@ -90,8 +90,9 @@ enum class Reach : uint8_t {
 class LoanCheck
 {
   public:
-    LoanCheck(Program &of, const Flow &graph, RegionTable &all)
-        : program(of), unit(of.unit), flow(graph), table(all),
+    LoanCheck(Program &of, const Flow &graph, RegionTable &all,
+              const Type *body)
+        : program(of), unit(of.unit), flow(graph), table(all), closure(body),
           behind(graph, FlowIndex::By::From)
     {
     }
@@ -117,6 +118,9 @@ class LoanCheck
     }
     bool conflicts(uint32_t lent, uint32_t used, Reach reach) const;
     void check(uint32_t at, const uint64_t *there);
+    bool is_moving() const;
+    bool is_own(uint32_t place) const;
+    void check_stop(uint32_t block, uint32_t at, const uint64_t *there);
     void report(uint32_t at, uint32_t loan);
     bool is_behind(uint32_t place) const
     {
@@ -138,6 +142,7 @@ class LoanCheck
     Unit &unit;
     const Flow &flow;
     RegionTable &table;
+    const Type *closure;
 
     uint32_t loans = 0;
     /* the variables and temporaries that carry a loan, numbered from 1 */
@@ -669,6 +674,51 @@ void LoanCheck::check(uint32_t at, const uint64_t *there)
 }
 
 /* a block from its start; reports: with what is wrong */
+/* the body is of a coroutine that may move while it stands still */
+bool LoanCheck::is_moving() const
+{
+    if (!closure || !closure->is_coroutine() ||
+        closure->closure->expression->is_static)
+        return false;
+    const Coroutine how = closure->closure->coroutine;
+    return how == Coroutine::Gen || how == Coroutine::Yielding;
+}
+
+/* the place is in the coroutine itself */
+bool LoanCheck::is_own(uint32_t place) const
+{
+    if (is_behind(place))
+        return false;
+    const FlowPlace &root = flow.places[root_of(place)];
+    if (root.step == Step::Temporary)
+        return !root.is_promoted;
+    if (root.step != Step::Variable)
+        return false;
+    for (const Capture &c : closure->closure->captures)
+        if (c.is_reference && (root.local == c.local || root.local == c.held))
+            return false;
+    return true;
+}
+
+/* a coroutine that may move stops before the event: nothing in it is lent */
+void LoanCheck::check_stop(uint32_t block, uint32_t at, const uint64_t *there)
+{
+    for (const FlowStop &s : flow.stops) {
+        if (s.block != block || s.event != at)
+            continue;
+        for (uint32_t i = 1; i < loans; i++) {
+            const FlowLoan &lent = flow.loans[i];
+            if (!BitTable::has(there, i) || !is_own(lent.place))
+                continue;
+            const char *what = "coroutine";
+            if (closure->closure->coroutine == Coroutine::Gen)
+                what = "`gen` block";
+            unit.error(lent.at, "E0626",
+                       "borrow may still be in use when %s yields", what);
+        }
+    }
+}
+
 void LoanCheck::walk(uint32_t block, bool reports)
 {
     const FlowBlock &b = flow.blocks[block];
@@ -694,6 +744,8 @@ void LoanCheck::walk(uint32_t block, bool reports)
             BitTable::remove(there.of(0), n);
     for (uint32_t i = 0; i < b.count; i++) {
         const FlowEvent &e = flow.events[b.first + i];
+        if (reports && is_moving())
+            check_stop(block, b.first + i, there.of(0));
         if (reports)
             check(b.first + i, there.of(0));
         /* what is assigned to is not what was lent any more */
@@ -720,6 +772,8 @@ void LoanCheck::walk(uint32_t block, bool reports)
                 !is_live(n, used.of(i + 1), dropped.of(i + 1), values.of(0)))
                 BitTable::remove(there.of(0), n);
     }
+    if (reports && is_moving())
+        check_stop(block, b.first + b.count, there.of(0));
     if (reports)
         return;
     for (uint32_t i = behind.first[block]; i < behind.first[block + 1]; i++)
@@ -772,11 +826,12 @@ bool SlicePart::is_apart(const SlicePart &other) const
     return false;
 }
 
-void check_loans(Program &program, const Flow &flow, RegionTable &regions)
+void check_loans(Program &program, const Flow &flow, RegionTable &regions,
+                 const Type *closure)
 {
     if (flow.loans.size() < 2)
         return;
-    LoanCheck(program, flow, regions).run();
+    LoanCheck(program, flow, regions, closure).run();
 }
 
 } // namespace rust
