@@ -928,6 +928,20 @@ void Parser::attribute(Attributes &given)
         return;
     } else if (unit.is_named(name, "test")) {
         given.is_test = true;
+        given.test_at = where;
+    } else if (unit.is_named(name, "test_case")) {
+        given.is_test_item = true;
+        if (!unit.is_test || scope->root() != unit.root)
+            given.is_left_out = true;
+    } else if (unit.is_named(name, "test_runner") && scope == unit.root) {
+        expect(TokenKind::LeftParenthesis);
+        unit.test_runner = path(false);
+        expect(TokenKind::RightParenthesis);
+    } else if (unit.is_named(name, "reexport_test_harness_main") &&
+               scope == unit.root) {
+        expect(TokenKind::Equal);
+        unit.test_main = unit.intern(Unit::string_of(current));
+        expect(TokenKind::String);
     } else if (unit.is_named(name, "rustc_reservation_impl")) {
         given.is_reserved = true;
         skip_attribute_arguments();
@@ -1081,7 +1095,7 @@ Attributes Parser::attributes(Around around)
     given.is_test = given.is_test && !given.is_left_out;
     if (given.is_test) {
         if (!matching && !at_macro_call() && !at_function())
-            misplaced_test();
+            misplaced_test(given);
         given.is_left_out = !unit.is_test || scope->root() != unit.root;
     }
     return given;
@@ -1149,9 +1163,9 @@ bool Parser::at_function() const
     }
 }
 
-void Parser::misplaced_test()
+void Parser::misplaced_test(const Attributes &given)
 {
-    unit.error(current.at, nullptr,
+    unit.error(given.test_at, nullptr,
                "the `#[test]` attribute may only be used on a free function");
 }
 
@@ -1159,7 +1173,7 @@ void Parser::misplaced_test()
 void Parser::refuse_test(const Attributes &given)
 {
     if (given.is_test && at_function())
-        misplaced_test();
+        misplaced_test(given);
 }
 
 void Parser::refuse_unknown(const Attributes &given)
@@ -3791,7 +3805,8 @@ void Parser::item(const Attributes &given)
     const ItemStart start = begin_item();
     const bool did_allow = allows_overflow;
     allows_overflow = allows_overflow || given.allows_overflow;
-    const uint32_t adts = unit.adts.size();
+    const uint32_t adts = unit.adts.size(), functions = unit.functions.size(),
+                   constants = unit.constants.size();
     const bool was_conditional = std::exchange(allows_conditional, false);
     const uint32_t first = conditional.size();
     known_item(given);
@@ -3803,6 +3818,14 @@ void Parser::item(const Attributes &given)
     else if (given.dumps_variances.at)
         unit.adts.back()->dumps_variances = true;
     allows_overflow = did_allow;
+    if (given.is_test_item && scope->nearest() == scope) {
+        if (unit.functions.size() > functions)
+            unit.test_items.push_back(
+                {.module = scope, .name = unit.functions.back()->name});
+        else if (unit.constants.size() > constants)
+            unit.test_items.push_back(
+                {.module = scope, .name = unit.constants.back()->name});
+    }
     end_item(start);
 }
 
@@ -3980,6 +4003,8 @@ void Parser::known_item(const Attributes &given)
             auto *test = unit.pool.make<TestCase>();
             *test = given.test;
             f->test = test;
+        } else if (given.is_test) {
+            may_be_test(unit, *f);
         }
         if (f->has_self)
             unit.error(f->at, nullptr,
@@ -4175,6 +4200,12 @@ void Parser::file()
         find_macro_crates();
     while (!at(TokenKind::End))
         attributed_item();
+    if (scope == unit.root && !unit.ends.at && !failed) {
+        unit.ends = current.at;
+        if (position)
+            unit.ends = {.at = tokens[position - 1].at.at +
+                               tokens[position - 1].length};
+    }
 }
 
 void Parser::function_body(Block &into, Function *function,

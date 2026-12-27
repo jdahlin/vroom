@@ -660,11 +660,15 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
-     `--include-ignored`, `--show-output`, `--test-threads` and `-q`.  With them
-     the output is rustc's but for the time, the thread's number in a panic, the
+     `--include-ignored`, `--show-output`, `--test-threads` (and
+     `RUST_TEST_THREADS`), `--format=pretty|terse|json` and `-q`.  With them
+     the output is rustc's but for the thread's number in a panic, the
      name of a thread that a test starts, and `-q`, which does not begin a new
-     line after so many tests; `--ignored` with `--include-ignored` is no error.
+     line after so many tests; with 1.49's library, or none, it does not say how
+     long it took.  `--ignored` with `--include-ignored` is no error.
      Each test runs in a process of its own.
+     `#[test_case]`, `#![test_runner]` and `#![reexport_test_harness_main]` are
+     there; `#[test]` beside a runner of the crate's own is not.
      Tests that return a value need the library.  Not there: `#[bench]` (left
      out), `--nocapture` as the test runs (it is printed when it ends), Windows.
      By hand, the crates' own tests with `-O0`, against rustc's results.  The same:

@@ -801,6 +801,7 @@ void Parser::begin_path(Path &into)
         /* (::core::marker::ConstParamTy_) */
         p->is_made = p->is_global && is_deriving;
     }
+    p->is_made = p->is_made || p->at.at >= unit.made_from;
 }
 
 Path *Parser::path(bool in_expression)

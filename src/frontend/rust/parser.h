@@ -139,6 +139,8 @@ struct Attributes {
     Features features = 0;
     int constant_argument = -1;
     bool is_test = false;
+    Location test_at;
+    bool is_test_item = false; /* #[test_case] */
     TestCase test;
     /* #[proc_macro], #[proc_macro_attribute], #[proc_macro_derive(..)] */
     MacroFunction makes_macro;
@@ -289,7 +291,7 @@ class Parser
     void check_places(const Attributes &given, uint64_t where);
     void refuse_unknown(const Attributes &given);
     bool at_function() const;
-    void misplaced_test();
+    void misplaced_test(const Attributes &given);
     bool macro_function(Name name, Attributes &given);
     void declares_implementable(Attributes &given, Location at, bool is_unsafe);
     bool implements(Attributes &given, bool is_unsafe);

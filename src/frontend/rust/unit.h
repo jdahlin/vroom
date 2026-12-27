@@ -331,6 +331,18 @@ class Unit
     bool is_library = false;
     bool is_macros = false; /* --crate-type=proc-macro (macro-program.h) */
     bool is_test = false;   /* --test */
+    Location ends;          /* behind its root file's last token */
+    /* #![test_runner(path)], which is given all that is #[test_case], and
+       #![reexport_test_harness_main = "name"], what runs them */
+    const Path *test_runner = nullptr;
+    Name test_main;
+    struct TestItem {
+        const Module *module = nullptr;
+        Name name;
+    };
+    OwnedArray<TestItem> test_items;
+    /* what is written from here on is ours, and may name what is private */
+    uint32_t made_from = UINT32_MAX;
     /* an object is made of it: rustc says of some errors that they are only
        those of a build, not of `cargo check` */
     bool is_built = false;
@@ -480,6 +492,10 @@ List<const NewerSource> newer_sources(bool of_alloc);
 using StandardSource = std::array<std::string_view, 3>;
 StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
+/* whether #[test] may be on it; it is said if not */
+bool may_be_test(Unit &unit, const Function &f);
+/* ... and what calls it, for a crate that says how; empty: it does not */
+std::string_view test_main_source(Unit &unit);
 
 /* the keywords' names, the first interned: by TokenKind */
 void intern_keywords(Unit &unit);

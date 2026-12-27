@@ -584,18 +584,8 @@ struct TestCall {
 void CrateLowering::list_test(FunctionBuilder &b, Function &f)
 {
     Unit &unit = program.unit;
-    if (!f.generics.empty() || !f.parameters.empty()) {
-        const char *what = "non-lifetime generic parameters";
-        if (f.generics.empty())
-            what = "arguments";
-        unit.error(f.at, nullptr, "functions used as tests can not have any %s",
-                   what);
+    if (!may_be_test(unit, f))
         return;
-    }
-    if (f.is_unsafe) {
-        unit.error(f.at, nullptr, "unsafe functions cannot be used for tests");
-        return;
-    }
     Type *definition = program.types.definition(&f, {});
     Type *returned = program.lowered_signature(definition).result;
     if (f.test->panics && !returned->is_unit()) {
@@ -660,12 +650,14 @@ void CrateLowering::list_tests(FunctionBuilder &b,
                                const OwnedArray<Function *> &tests, Value count,
                                Value texts)
 {
-    const std::array<Value, 3> given{
+    const std::array<Value, 4> given{
         b.integer(vir::Type::I64, static_cast<int64_t>(tests.size())),
         b.convert(b.from_piece(count, Scalar::I32), Scalar::I32, Scalar::I64),
-        texts};
+        texts,
+        b.to_piece(b.integer(vir::Type::I32, program.unit.has_newer_library),
+                   Scalar::Bool)};
     Signature begins;
-    for (const Scalar s : {Scalar::U64, Scalar::U64, Scalar::Ptr})
+    for (const Scalar s : {Scalar::U64, Scalar::U64, Scalar::Ptr, Scalar::Bool})
         begins.parameter(s, false);
     b.call(b.symbol_address(function_symbol(program.types.definition(
                program.prelude_function("__tests_begin"), {}))),
@@ -690,6 +682,14 @@ void CrateLowering::lower_main()
         }
         find_tests(tests);
         main = program.prelude_function("__run_tests");
+        const Definitions *d = nullptr;
+        if (unit.test_runner)
+            d = unit.definitions(unit.root, unit.intern("__run_cases"));
+        if (d) {
+            main = d->function;
+            for (const Function *f : tests)
+                unit.unsupported(f->at, "`#[test]` with a `#![test_runner]`");
+        }
     } else if (unit.main) {
         main = unit.main;
     } else if (const Definitions *d =
@@ -697,10 +697,8 @@ void CrateLowering::lower_main()
         main = d->function;
     }
     if (!main) {
-        /* (at the end of its root file) */
-        const SourceText &file = unit.sources[unit.main_source];
         if (!unit.no_main)
-            unit.error({.at = file.base + file.length}, "E0601",
+            unit.error(unit.ends, "E0601",
                        "`main` function not found in crate");
         return;
     }

@@ -125,6 +125,7 @@ enum class Form : uint8_t {
     Identifiers,  /* #[a] or #[a(b, c)] */
     Number,       /* #[a(1)] */
     Names,        /* #[a(b = "...")], b of `choices` */
+    Expected,     /* #[a], #[a = "..."] or #[a(expected = "...")] */
 };
 
 enum class Repeats : uint8_t { Fine, Warns, Error };
@@ -678,7 +679,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
      .repeats = Repeats::Error},
     {.name = "sanitize", .form = Form::List, .repeats = Repeats::Error},
     {.name = "should_panic",
-     .form = Form::Any,
+     .form = Form::Expected,
      .allowed = Functions,
      .warned = Everything & ~(Functions | Predicates),
      .repeats = Repeats::Warns},
@@ -809,6 +810,22 @@ const char *Parser::ill_formed(const AttributeRule &rule) const
         if (closing(position) != position + 2)
             return "E0805";
         is_right = value == TokenKind::Integer;
+        break;
+    }
+    case Form::Expected: {
+        if (!is_list) {
+            is_right = is_word || value == TokenKind::String;
+            break;
+        }
+        const uint32_t end = closing(position);
+        is_right = at_word_token(1, "expected") &&
+                   ahead(2).kind == TokenKind::Equal &&
+                   ahead(3).kind == TokenKind::String;
+        const bool is_one =
+            end == position + 4 ||
+            (end == position + 5 && ahead(4).kind == TokenKind::Comma);
+        if (is_right && !is_one)
+            return "E0805";
         break;
     }
     case Form::Names:

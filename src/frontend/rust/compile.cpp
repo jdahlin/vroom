@@ -522,6 +522,15 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         return false;
     if (options.is_macros && !make_macro_program(unit))
         return false;
+    const std::string_view of_tests = test_main_source(unit);
+    if (!of_tests.empty()) {
+        const uint32_t made =
+            unit.add_source("<test>", of_tests.data(), of_tests.size());
+        unit.made_from = unit.sources[made].base;
+        parse_crate(unit, made, unit.root);
+        if (unit.errors)
+            return false;
+    }
     const bool is_right = collect_items(unit);
     check_ambiguous(unit);
     return is_right;
