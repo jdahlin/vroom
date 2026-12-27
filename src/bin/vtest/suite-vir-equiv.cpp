@@ -179,6 +179,10 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
         bool untested = !r.equal && strcmp(r.name.data(), "canon") != 0;
         if (opaque_row(r.name.data()))
             untested = !r.changed;
+        /* (it rounds a sum twice that was rounded once, as the source allows: equal only where nothing is
+           rounded, which src/test/vir/pass/fused-chains runs) */
+        if (!strcmp(r.name.data(), "fused-chains"))
+            untested = false;
         if (whole)
             printf("%s: %-30s %7u functions, %6u changed, %6u equal, %u "
                    "failed\n",

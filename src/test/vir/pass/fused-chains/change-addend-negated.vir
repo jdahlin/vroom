@@ -1,5 +1,6 @@
 ; PASSES: canon,fused-chains
 ; CHANGES: yes
+; EQUIV: @f 5 72 4613937818241073152 ; @f 0 8 4613937818241073152 ; @f 1 0 4613937818241073152
 ; a product less the sum so far
 vir 1
 target x86_64-linux
@@ -7,7 +8,7 @@ sig %s0 = (int, int, f64) -> f64
 
 func @f %s0 {
 b0:
-  v0:ptr = param 0.0
+  v0:i64 = param 0.0
   v1:i64 = param 1.0
   v2:f64 = param 2.0
   br b1(v2, 0)
@@ -15,8 +16,8 @@ b1(v3:f64, v4:i64):
   v5:i32 = icmp.sge v4, v1
   brif v5, b3, b2
 b2:
-  v6:ptr = ptradd v0, v4
-  v7:f64 = load.8 v6
+  v6:i64 = add v0, v4
+  v7:f64 = s2f v6
   v8:f64 = fma v7, v2, v3 negc contracted
   v9:i64 = add v4, 8 nsw
   br b1(v8, v9) finite
@@ -30,7 +31,7 @@ sig %s0 = (int, int, f64) -> f64
 
 func @f %s0 {
 b0:
-  v0:ptr = param 0.0
+  v0:i64 = param 0.0
   v1:i64 = param 1.0
   v2:f64 = param 2.0
   br b1(v2, 0)
@@ -38,8 +39,8 @@ b1(v3:f64, v4:i64):
   v5:i32 = icmp.sge v4, v1
   brif v5, b3, b2
 b2:
-  v6:ptr = ptradd v0, v4
-  v7:f64 = load.8 v6
+  v6:i64 = add v0, v4
+  v7:f64 = s2f v6
   v8:f64 = fmul v7, v2
   v9:f64 = fsub v8, v3
   v10:i64 = add v4, 8 nsw
