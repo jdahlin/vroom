@@ -1691,7 +1691,7 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
                 free(v);
                 return false;
             }
-            name = VUNCONST(char *, s);
+            name = const_cast<char *>(s);
         }
         bool external = klass == ImageSymClassExternal,
              weak_external = klass == ImageSymClassWeakExternal;

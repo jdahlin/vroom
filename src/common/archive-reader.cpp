@@ -31,11 +31,11 @@ common::ArchiveFormat archive_format_detect(const void *bytes, size_t size)
 void archive_cursor_init(common::ArchiveCursor *cursor, const void *bytes,
                          size_t size)
 {
-    *cursor =
-        VCC_LITERAL(common::ArchiveCursor, .bytes = (const uint8_t *)bytes,
-                    .size = size, .offset = common::VarchiveMagicSize,
-                    .thin = common::archive_format_detect(bytes, size) ==
-                            common::VarchiveFormatThin, );
+    *cursor = VCC_LITERAL(common::ArchiveCursor,
+                          .bytes = static_cast<const uint8_t *>(bytes),
+                          .size = size, .offset = common::VarchiveMagicSize,
+                          .thin = common::archive_format_detect(bytes, size) ==
+                                  common::VarchiveFormatThin, );
 }
 
 /* a decimal field of the header: at most n bytes, as strtoull reads it */

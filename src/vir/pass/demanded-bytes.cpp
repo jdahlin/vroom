@@ -175,9 +175,8 @@ struct Demand {
         }
         if (of_operation(in, bytes[i]))
             return;
-        vir::OperandIterator it{};
         const uint32_t *p = nullptr;
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while ((p = vir::operand_iterator_next(&it)))
             raise(*p, EveryByte);
     }
@@ -258,7 +257,6 @@ bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn &in = f->insns[i];
-        vir::OperandIterator it{};
         uint32_t *p = nullptr;
 
         if (same[i] != i) {
@@ -273,7 +271,7 @@ bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx)
         if (may_be_marked_no_wrap(in.op) && is_word(in.type) &&
             demand.bytes[i] < vir::type_size(in.type))
             in.flags = 0;
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while ((p = vir::operand_iterator_next(&it)))
             while (same[*p] != *p)
                 *p = same[*p];

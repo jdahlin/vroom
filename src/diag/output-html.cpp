@@ -82,7 +82,7 @@ static void html_text_escape(common::Buffer *b, const char *s, size_t n)
 VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
 {
     unsigned ne = 0, nw = 0;
-    const char *main;
+    const char *main = nullptr;
     if (engine->options->main) {
         main = engine->options->main;
     } else {
@@ -128,13 +128,13 @@ VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
         ".c34{color:var(--note)}.c35{color:var(--mag)}.c36{color:var(--note)}\n"
         "</style></head><body><main>\n<h1>");
     html_text_escape(b, main, strlen(main));
-    const char *selected;
+    const char *selected = nullptr;
     if (ne == 1) {
         selected = "";
     } else {
         selected = "s";
     }
-    const char *selected_2;
+    const char *selected_2 = nullptr;
     if (nw == 1) {
         selected_2 = "";
     } else {
@@ -149,7 +149,7 @@ VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
         if (d->dup)
             continue;
         diag::record_render_color(engine, &r, d);
-        const char *selected_3;
+        const char *selected_3 = nullptr;
         if (d->level >= diag::LevelError) {
             selected_3 = "error";
         } else if (d->level == diag::LevelWarning) {
@@ -159,7 +159,7 @@ VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
         }
         common::buffer_format_append(b, "<section class=\"%s\"><pre>",
                                      selected_3);
-        const char *selected_4;
+        const char *selected_4 = nullptr;
         if (r.p) {
             selected_4 = r.p;
         } else {

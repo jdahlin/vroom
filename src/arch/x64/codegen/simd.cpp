@@ -628,7 +628,7 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
     for (unsigned i = 0; i < count; i++) {
         if (!(s->constants & (1u << i)))
             continue;
-        cc::Value value;
+        cc::Value value{};
         if (!cc::eval(c, arg[i], &value) || value.kind != cc::CcValueInteger)
             codegen_fatal_report(
                 e, x->loc,
@@ -688,7 +688,7 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
     unsigned immediate = 0;
 
     if (x64_instruction_has_control(in)) {
-        cc::Value value;
+        cc::Value value{};
         operands--;
         if (!cc::eval(c, arg[operands], &value) ||
             value.kind != cc::CcValueInteger)
@@ -1235,7 +1235,7 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         return true;
     case X64Form::BinaryControl:
     case X64Form::UnaryControl: {
-        cc::Value value;
+        cc::Value value{};
         if (e) {
             if (!x64_x86_constant_argument(e, arg[count - 1], &value))
                 return false;

@@ -35,7 +35,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
              idx = i < 31 && (all >> (i + 1) & 1);
         bool any = (all & 1) && i < f->n &&
                    cc::type_is_pointer(c, c->types.params[f->aux + i]);
-        cc::Value cv;
+        cc::Value cv{};
 
         if (!pn && !idx && !any)
             continue;
@@ -368,7 +368,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             {.s = "ceil", .f = ceil}, {.s = "log10", .f = log10},
             {.s = "atan", .f = atan},
         };
-        cc::Value cv;
+        cc::Value cv{};
 
         if (k == cc::AstTypeDouble && f->n == 1 &&
             AST_TYPE_KIND(c, c->types.params[f->aux]) == cc::AstTypeDouble &&

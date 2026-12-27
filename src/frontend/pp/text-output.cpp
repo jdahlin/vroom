@@ -1,4 +1,5 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
+#include <algorithm>
 #include <array>
 #include "common/format.h"
 #include "port/memory.h"
@@ -18,8 +19,8 @@ thread_local size_t output_spare_capacity;
 
 VPRIV void output_reserve(pp::Context *p, size_t n)
 {
-    size_t nc;
-    char *np;
+    size_t nc = 0;
+    char *np = nullptr;
 
     if (p->output_length + n <= p->output_capacity) [[likely]]
         return;
@@ -235,7 +236,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
     if (!p->output_text_mode)
         return;
     if (p->markers_on) [[unlikely]] {
-        const pp::FileEntry *e;
+        const pp::FileEntry *e = nullptr;
 
         if (from && from->lex_file == &p->builtin_file) {
             if (!p->marker_builtin_printed)
@@ -266,7 +267,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
         e = &p->files[from->file_index];
         pp::line_marker_file_set(p, e->spelled_path, e->is_system);
         if (from->index) {
-            uint32_t pl;
+            uint32_t pl = 0;
             const char *pn = pp::location_presumed_name(
                 p, from->file_index,
                 from->location + from->lexed_tokens[from->index - 1].off, &pl);
@@ -337,8 +338,8 @@ static void comment_print(pp::Context *p, const pp::PpContext *c, const char *s,
                           const char *e)
 {
     const char *b = s;
-    bool sol, space;
-    unsigned col;
+    bool sol = false, space = false;
+    unsigned col = 0;
 
     while (b > c->source &&
            (b[-1] == ' ' || b[-1] == '\t' || b[-1] == '\f' || b[-1] == '\v'))
@@ -399,8 +400,7 @@ VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto)
             for (; e < upto && *e != '\n'; e++)
                 if (e[0] == '\\' && e[1] == '\n')
                     e++;
-            if (e > upto)
-                e = upto;
+            e = std::min(e, upto);
             while (e > s && (e[-1] == '\r'))
                 e--;
             pp::comment_print(p, c, s, e);
@@ -506,7 +506,7 @@ static bool output_avoids_concatenation(const pp::Context *p, const pp::Ptok *t,
 /* the expansion column of t (1-based, bytes) */
 VPRIV VNOINLINE unsigned token_column(const pp::Context *p, uint32_t loc)
 {
-    const char *s, *b;
+    const char *s = nullptr, *b = nullptr;
 
     {
         uint32_t lo = 0, hi = p->file_count;
@@ -544,8 +544,8 @@ VPRIV VNOINLINE unsigned token_column(const pp::Context *p, uint32_t loc)
 static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
                                                     char *out, size_t cap)
 {
-    const char *e = s + n, *kind;
-    size_t o;
+    const char *e = s + n, *kind = nullptr;
+    size_t o = 0;
     bool paren = false, any = false;
 
 #define PM_WS()                                                                \
@@ -639,7 +639,7 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
                         /* a universal character name: its UTF-8 bytes */
                         unsigned v = 0, nd = ch == 'u' ? 4 : 8;
                         std::array<unsigned char, 4> u8;
-                        int nu;
+                        int nu = 0;
 
                         for (unsigned k = 0; k < nd; k++, s++) {
                             if (s + 1 >= e ||
@@ -717,9 +717,9 @@ static inline void token_render(pp::Context *p, const pp::Ptok *t)
 {
     bool sol = t->kind == pp::PpTokenKindDirectiveLine ||
                (t->flags & lex::LexTokenFlagLineStart);
-    size_t l;
-    const char *sp;
-    char fc;
+    size_t l = 0;
+    const char *sp = nullptr;
+    char fc = 0;
 
     if ((p->output_text_mode > 1) && t->kind != pp::PpTokenKindDirectiveLine)
         [[unlikely]] {
@@ -773,7 +773,7 @@ static inline void token_render(pp::Context *p, const pp::Ptok *t)
         pp::output_line_move(p, line, true);
         pp::output_reserve(p, 4 * t->len + 32);
         p->output[p->output_length++] = '#';
-        size_t mn;
+        size_t mn = 0;
         if (t->len > 8 && memchr(t->s, '"', t->len)) {
             mn = pp::pragma_message_render(
                 t->s, t->len, p->output + p->output_length, 4 * t->len + 30);
@@ -806,7 +806,7 @@ static inline void token_render(pp::Context *p, const pp::Ptok *t)
     p->embed_space_pending = (t->flags & pp::PpTokenFlagEmbedEnd) != 0;
     if (sol || p->directive_on_line) {
         /* HandleWhitespaceBeforeTok: indented to its column if it starts a new line */
-        uint32_t loc;
+        uint32_t loc = 0;
         if (p->line_start_name_active) {
             loc = p->line_start_location;
         } else if (p->contexts[p->context_depth - 1].type !=
@@ -883,7 +883,7 @@ spaced:
 
 int text_render(pp::Context *p, const char **out, size_t *len)
 {
-    pp::Ptok t;
+    pp::Ptok t{};
 
     pp::header_cache_mode_set(p, 1);
     if (p->options->comments) {

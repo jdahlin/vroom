@@ -26,7 +26,7 @@ CC_PRIVATE bool lowering_is_pure(cc::Context *c, uint32_t n, int d)
     case cc::AstNodeFloatNumber:
         return true;
     case cc::AstNodeBuiltin: {
-        cc::Value v;
+        cc::Value v{};
 
         return cc::eval(c, n, &v) &&
                (v.kind == cc::CcValueInteger || v.kind == cc::CcValueFloat);
@@ -62,7 +62,7 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
 	   because its selected complex value will be used twice. */
     if (AST_NODE(n)->op == cc::AstNodeConditional &&
         cc::lowering_is_pure(c, AST_NODE(n)->a, 0)) {
-        cc::Value cv;
+        cc::Value cv{};
         if (cc::eval(c, AST_NODE(n)->a, &cv) &&
             (cv.kind == cc::CcValueInteger || cv.kind == cc::CcValueFloat)) {
             bool yes = false;

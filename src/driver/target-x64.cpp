@@ -200,7 +200,7 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
             if (bit < 0 ||
                 !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
                 continue;
-            const char *selected;
+            const char *selected = nullptr;
             if (job->darwin) {
                 selected = "arm64-apple-darwin";
             } else {

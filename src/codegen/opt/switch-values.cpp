@@ -69,7 +69,7 @@ static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
     default:
         return false;
     }
-    cc::Value cv;
+    cc::Value cv{};
     if (!cc::eval(c, n, &cv) || cv.kind != cc::CcValueInteger)
         return false;
     *v = static_cast<uint64_t>(codegen_integer_truncate(c, cv.i, x->ty));

@@ -62,7 +62,7 @@ VPRIV void region_unmap(const void *p, size_t n)
     }
     if (!ld::keep_mappings) {
         common::asan_unpoison(p, n);
-        port::memory_unmap(VUNCONST(void *, p), n);
+        port::memory_unmap(const_cast<void *>(p), n);
     }
 }
 

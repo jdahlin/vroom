@@ -12,6 +12,7 @@
  *   lextest core LIST             single thread, files pre-mapped and
  *                                 touched: pure lexing speed of one core
  */
+#include <algorithm>
 #include <array>
 #include "common/hash.h"
 #include "common/cmdlib.h"
@@ -134,7 +135,7 @@ static void *lextest_worker(void *arg)
 
     while ((i = std::atomic_fetch_add(&lextest_next_file, 1)) <
            lextest_paths.size() * lextest_repetitions) {
-        lex::File u;
+        lex::File u{};
         const lex::File *f{};
         if (lextest_repetitions > 1) {
             if (lex::file_load_uncached(lextest_paths[i % lextest_paths.size()],
@@ -208,9 +209,7 @@ static int lextest_core(const char *list, int repetitions)
             continue;
         src[i] = f->src;
         sz[i] = f->size;
-        if (sz[i] > max) {
-            max = sz[i];
-        }
+        max = std::max(sz[i], max);
         bytes += sz[i];
     }
     scratch = malloc(lex::scratch_size(max));
@@ -236,12 +235,8 @@ static int lextest_core(const char *list, int repetitions)
                 toks += lex::tokenize(src[i], sz[i], out, scratch);
         t0 = port::thread_cpu_seconds() - t0;
         v0 = port::performance_subtract(port::performance_now(), v0);
-        if (v0.ins < vbest.ins) {
-            vbest.ins = v0.ins;
-        }
-        if (v0.cyc < vbest.cyc) {
-            vbest.cyc = v0.cyc;
-        }
+        vbest.ins = std::min(v0.ins, vbest.ins);
+        vbest.cyc = std::min(v0.cyc, vbest.cyc);
         if (pmc)
             pmc_read(c1);
         if (t0 < best) {

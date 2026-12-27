@@ -126,10 +126,9 @@ void block_walk(Walk *walk, uint32_t b)
     for (uint32_t i = block.first + block.parameter_count;
          i < block.first + block.insn_count; i++) {
         vir::Insn &in = f->insns[i];
-        vir::OperandIterator it = {};
 
         e = edits_walk(walk, e, end, i);
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while (const uint32_t *p = vir::operand_iterator_next(&it)) {
             if (f->insns[*p].type == vir::Type::Multi)
                 continue; /* (a call's results are in registers of their own) */
@@ -182,8 +181,8 @@ Registers live_out(const Walk &walk, const BlockRegisters *blocks, uint32_t b)
     Registers live = {};
     uint32_t k = 0;
 
-    vir::operand_iterator_init(
-        &it, walk.f, &walk.f->insns[vir::block_terminator(walk.f, b)], true);
+    it = vir::operand_iterator(
+        walk.f, &walk.f->insns[vir::block_terminator(walk.f, b)], true);
     while (const uint32_t *to = vir::operand_iterator_next(&it)) {
         const Registers edge = edge_live(walk, blocks, b, k++, *to);
         live.bits[0] |= edge.bits[0];

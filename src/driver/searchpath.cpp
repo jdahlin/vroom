@@ -102,7 +102,7 @@ libstdcxx_directories(const char *sysroot, bool x64)
    compiles the argument loop; vbench pp +3.7 % instructions inline) */
 static VNOINLINE size_t searchpath_environment_count(const char *v)
 {
-    size_t k;
+    size_t k = 0;
     if (v && *v) {
         k = 1;
     } else {
@@ -121,14 +121,14 @@ static VNOINLINE int searchpath_environment_split(const char *v,
                                                   int nquote, int slot)
 {
     static thread_local char *copy[2];
-    char *s, *t;
+    char *s = nullptr, *t = nullptr;
 
     if (!v || !*v)
         return n;
     free(copy[slot]);
     copy[slot] = s = strdup(v);
     for (; s; s = t) {
-        const char *d;
+        const char *d = nullptr;
         int dup = 0;
 
         if ((t = strchr(s, ':')))

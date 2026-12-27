@@ -184,7 +184,7 @@ int gen_selftest()
     for (const Case &k : cases) {
         uint32_t symbol = vir::unit_symbol_intern(&u, k.name, strlen(k.name));
         u.symbols[symbol].kind = vir::SymbolKind::Function;
-        vir::Function f;
+        vir::Function f{};
         if (!k.build(&f, symbol)) {
             printf("gen selftest: %s: not built\n", k.name);
             failures++;

@@ -73,9 +73,9 @@ static int optimization_find(const char *name)
 VPRIV bool optimization_option(driver::Job *job, const char *a)
 {
     cc::VirAids *v = &job->vir_aid;
-    const char *name;
-    bool no;
-    int row;
+    const char *name = nullptr;
+    bool no = false;
+    int row = 0;
 
     if (strncmp(a, "-f", 2))
         return false;
@@ -112,7 +112,7 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         if (v->ccmp == cc::CcCcmpSelect && strcmp(m, "select"))
             job->bad_value_option = a;
     } else if (!no && !strncmp(name, "vir-probe=", 10)) {
-        char *end;
+        char *end = nullptr;
         long mask = strtol(name + 10, &end, 0);
 
         if (end == name + 10 || *end || mask < 0 || mask > 0xffff)

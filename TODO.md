@@ -1665,13 +1665,6 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
 
-- cxx-lint baseline (found by T8, 2026-12-14): `vtest --check lint` reports 196
-  entries above `src/scripts/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
-  suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
-  the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays,
-  modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
-  *Validate:* `vtest --check lint`.
-
 ## Constant evaluation left after long double (2026-12-18)
 - **A constant variable as the control of an SSE4.2 string compare**:
   `constexpr int c = 0x0c; __builtin_ia32_pcmpistri128(a, b, c)` is refused

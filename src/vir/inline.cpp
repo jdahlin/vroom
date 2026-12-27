@@ -130,8 +130,8 @@ uint32_t argument_of(const vir::Function *f, const vir::Insn &call,
 constexpr uint32_t RESULT_PIECE_MAX = 8;
 
 struct Site {
-    uint32_t insn;
-    const vir::Function *callee;
+    uint32_t insn{};
+    const vir::Function *callee{};
     /* filled while splicing */
     uint32_t *values = nullptr; /* callee value -> caller value */
     uint32_t result_count = 0;
@@ -739,8 +739,7 @@ void single_stores_find(vir::Function *f, uint32_t *stored)
         for (uint32_t i = block.first; i < block.first + block.insn_count;
              i++) {
             vir::Insn in = f->insns[i];
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (const uint32_t *p = vir::operand_iterator_next(&it)) {
                 uint32_t slot = 0;
                 int64_t offset = 0;

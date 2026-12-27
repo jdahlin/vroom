@@ -1769,7 +1769,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         }
         if (!a[k].is_in_memory && !a[k].eightbyte_count)
             continue;
-        CodegenLvalue home;
+        CodegenLvalue home{};
         int q = 0;
 
         /* A SysV memory argument already occupies a private, writable

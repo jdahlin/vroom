@@ -33,7 +33,7 @@ VPRIV uint32_t columns_width(const char *s, uint32_t b, uint32_t e,
         } else if (ch < 0xc0) {
             col += (ch & 0xc0) != 0x80;
         } else {
-            int n;
+            int n = 0;
             if (ch >= 0xf0) {
                 n = 3;
             } else if (ch >= 0xe0) {
@@ -42,7 +42,7 @@ VPRIV uint32_t columns_width(const char *s, uint32_t b, uint32_t e,
                 n = 1;
             }
             uint32_t c = ch & (0x3f >> n);
-            int k;
+            int k = 0;
 
             for (k = 0; k < n && i + 1 + static_cast<uint32_t>(k) < e &&
                         (static_cast<unsigned char>(

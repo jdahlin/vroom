@@ -345,12 +345,11 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
     memset(g, 0, sizeof(*g));
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn x = f->insns[i];
-        vir::OperandIterator it;
         uint32_t *p = nullptr, out = 0;
 
         if (vir::opcode_is_constant(x.op))
             continue;
-        vir::operand_iterator_init(&it, f, &x, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &x, false);
         while ((p = vir::operand_iterator_next(&it))) {
             uint32_t pos = 0;
             if (x.op == vir::Op::Br) {
@@ -385,12 +384,11 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
     memset(mark, 0, f->insn_count);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn x = f->insns[i];
-        vir::OperandIterator it;
         uint32_t *p = nullptr, out = 0;
 
         if (vir::opcode_is_constant(x.op))
             continue;
-        vir::operand_iterator_init(&it, f, &x, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &x, false);
         while ((p = vir::operand_iterator_next(&it))) {
             uint32_t v = *p,
                      pos = x.op == vir::Op::Br
@@ -591,10 +589,9 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     /* the list operands exist and are values (their types: A1, A2, C3, A4) */
     {
         vir::Insn x = *in;
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
-        vir::operand_iterator_init(&it, f, &x, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &x, false);
         while ((p = vir::operand_iterator_next(&it)))
             if (it.pos == 3 &&
                 (*p == 0 || *p >= f->insn_count ||
@@ -1170,12 +1167,11 @@ static void verify_uses_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 {
     vir::Function *f = v->function;
     vir::Insn x = f->insns[idx];
-    vir::OperandIterator it;
     uint32_t *p = nullptr;
 
     if (f->blocks[b].immediate_dominator == VIR_BLOCK_NONE)
         return;
-    vir::operand_iterator_init(&it, f, &x, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &x, false);
     while ((p = vir::operand_iterator_next(&it))) {
         uint32_t d = *p, db = 0;
 
@@ -1319,7 +1315,7 @@ static void verify_graph_check(vir::VerifyState *v)
         for (uint32_t i = 0; i < k->insn_count; i++) {
             uint32_t idx = k->first + i;
             vir::Insn x = f->insns[idx];
-            vir::OperandIterator it;
+            vir::OperandIterator it{};
             uint32_t *p = nullptr;
 
             if (!vir::opcode_info(x.op).name || x.op >= vir::Op::TargetFirst)
@@ -1346,7 +1342,7 @@ static void verify_graph_check(vir::VerifyState *v)
             if (x.op == vir::Op::Brif || x.op == vir::Op::Switch ||
                 x.op == vir::Op::Ibr || x.op == vir::Op::Asmgoto ||
                 x.op == vir::Op::Invoke || x.op == vir::Op::Suspend) {
-                vir::operand_iterator_init(&it, f, &x, true);
+                it = vir::operand_iterator(f, &x, true);
                 while ((p = vir::operand_iterator_next(&it)))
                     if (*p < f->block_count && f->blocks[*p].parameter_count) {
                         vir::verify_fail(v, "C4", b, i,
@@ -1386,7 +1382,7 @@ static void verify_graph_check(vir::VerifyState *v)
                     }
             }
             if (x.op == vir::Op::Asmgoto) {
-                vir::operand_iterator_init(&it, f, &x, true);
+                it = vir::operand_iterator(f, &x, true);
                 while ((p = vir::operand_iterator_next(&it))) {
                     const vir::Block *t = &f->blocks[*p];
                     bool vir_alloc_check_failure_add = false;
@@ -1533,14 +1529,13 @@ static void verify_canonical_check(vir::VerifyState *v)
         for (uint32_t i = 0; i < f->blocks[b].insn_count; i++) {
             uint32_t idx = f->blocks[b].first + i;
             vir::Insn x = f->insns[idx];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
             if (x.op == vir::Op::Nop) {
                 vir::verify_fail(v, "N1", b, i, "a nop in the block region");
                 return;
             }
-            vir::operand_iterator_init(&it, f, &x, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &x, false);
             while ((p = vir::operand_iterator_next(&it))) {
                 uint32_t d = *p;
 
@@ -1829,10 +1824,9 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         const vir::Insn *x =
             &f->insns[f->blocks[b].first + f->blocks[b].insn_count - 1];
         vir::Insn y = *x;
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
-        vir::operand_iterator_init(&it, f, &y, true);
+        vir::OperandIterator it = vir::operand_iterator(f, &y, true);
         while ((p = vir::operand_iterator_next(&it)))
             if (*p >= f->block_count) {
                 vir::verify_fail(&v, "T2", b, f->blocks[b].insn_count - 1,

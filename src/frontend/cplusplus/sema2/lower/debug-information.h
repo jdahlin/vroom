@@ -56,11 +56,11 @@ class DebugInformation
     /* a block with variables of its own begins, ends */
     void enter()
     {
-        event(codegen::gen::DebugEvent::Enter, 0);
+        event(codegen::gen::debug_event::Enter, 0);
     }
     void leave()
     {
-        event(codegen::gen::DebugEvent::Leave, 0);
+        event(codegen::gen::debug_event::Leave, 0);
     }
     /* what the code generator needs of the function built */
     void finish(codegen::gen::NamedBlocks &named);

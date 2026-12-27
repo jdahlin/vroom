@@ -124,7 +124,7 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
 {
     uint32_t i = c->nlzf++, depth = 0;
     cc::LazyFunction *function = &c->lzf[i];
-    pp::Ptok t;
+    pp::Ptok t{};
     bool eof = false;
 
     *function =
@@ -193,7 +193,7 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     uint64_t packid0 = c->packid[0];
     uint32_t prevloc = c->prevloc, s = function->sym;
     uint8_t prevflags = c->prevflags;
-    cc::Declarator d;
+    cc::Declarator d{};
 
     function->done = 1;
     memcpy(tk.data(), c->tk, sizeof(tk));

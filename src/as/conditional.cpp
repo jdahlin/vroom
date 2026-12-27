@@ -111,7 +111,7 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
             c->is_ignored = 1;
             return 1;
         }
-        int64_t v;
+        int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v)) {
             *rc = -1;
             return 1;
@@ -137,11 +137,11 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
         }
         return 0;
     }
-    int met;
+    int met = 0;
     if (k.length == 0 || as::text_equals(k, "ne") || as::text_equals(k, "eq") ||
         as::text_equals(k, "gt") || as::text_equals(k, "ge") ||
         as::text_equals(k, "lt") || as::text_equals(k, "le")) {
-        int64_t v;
+        int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v)) {
             *rc = -1;
             return 1;
@@ -160,7 +160,7 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
             met = v <= 0;
     } else if (as::text_equals(k, "def") || as::text_equals(k, "ndef") ||
                as::text_equals(k, "notdef")) {
-        as::Text n;
+        as::Text n{};
         if (as::name_parse(a, &p, e, &n)) {
             *rc = -1;
             return 1;

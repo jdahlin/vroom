@@ -132,9 +132,8 @@ void field_add(SlotFields &fields, vir::Type type, uint64_t from, uint64_t size)
 void uses_find(vir::Function *f, uint32_t i)
 {
     const vir::Insn &in = f->insns[i];
-    vir::OperandIterator it{};
 
-    vir::operand_iterator_init(&it, f, &f->insns[i], false);
+    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         const bool copied = in.op == vir::Op::Memcpy && it.pos <= 1;
         const bool address =

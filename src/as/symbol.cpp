@@ -66,7 +66,7 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
                                      const char *e, int what)
 {
     for (;;) {
-        as::Text n;
+        as::Text n{};
         if (as::name_parse(a, &p, e, &n))
             return -1;
         uint32_t y = as::symbol_intern(a, n.text, n.length);
@@ -111,7 +111,7 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
 
 VPRIV int directive_type(as::Context *a, const char *p, const char *e)
 {
-    as::Text n;
+    as::Text n{};
     if (as::name_parse(a, &p, e, &n))
         return -1;
     uint32_t y = as::symbol_intern(a, n.text, n.length);
@@ -124,7 +124,7 @@ VPRIV int directive_type(as::Context *a, const char *p, const char *e)
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
     as::Text t = {.text = s, .length = static_cast<uint32_t>(p - s)};
-    int ty;
+    int ty = 0;
     if (as::text_equals(t, "function") || as::text_equals(t, "STT_FUNC"))
         ty = obj::SttFunc;
     else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT"))
@@ -152,7 +152,7 @@ VPRIV int directive_type(as::Context *a, const char *p, const char *e)
 
 VPRIV int directive_size(as::Context *a, const char *p, const char *e)
 {
-    as::Text n;
+    as::Text n{};
     if (as::name_parse(a, &p, e, &n))
         return -1;
     uint32_t y = as::symbol_intern(a, n.text, n.length);
@@ -189,7 +189,7 @@ VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
    the end (MC's ELFObjectWriter::executePostLayoutBinding) */
 VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
 {
-    as::Text o, v;
+    as::Text o{}, v{};
     if (as::name_parse(a, &p, e, &o))
         return -1;
     p = as::whitespace_skip(p, e);

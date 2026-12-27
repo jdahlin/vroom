@@ -125,8 +125,7 @@ void FrameConversion::find_values()
             vir::Insn &in = f->insns[q];
             if (in.op == vir::Op::Nop || vir::opcode_is_constant(in.op))
                 continue;
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (uint32_t *operand = vir::operand_iterator_next(&it)) {
                 uint32_t v = *operand;
                 if (vir::opcode_is_constant(f->insns[v].op) || kept[v] ||
@@ -250,8 +249,7 @@ void FrameConversion::keep(uint32_t v, uint32_t at)
 void FrameConversion::restore_operands(uint32_t block, uint32_t q)
 {
     vir::Insn &in = f->insns[q];
-    vir::OperandIterator it{};
-    vir::operand_iterator_init(&it, f, &in, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &in, false);
     while (uint32_t *operand = vir::operand_iterator_next(&it)) {
         uint32_t v = *operand;
         if (v >= editor->old_insn_count || !kept[v] ||

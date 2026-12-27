@@ -613,7 +613,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
 VPRIV uint32_t a64_record_word_count(const A64Record *i)
 {
     std::array<uint32_t, 16> w;
-    CodegenCommitFixup f;
+    CodegenCommitFixup f{};
 
     if (i->opcode == A64OpRaw) {
         return 1u << 20;
@@ -707,7 +707,7 @@ static bool a64_commit_branch(CodegenCommitContext *context, uint32_t fid,
                               uint32_t frag, uint32_t off, uint8_t *p)
 {
     std::array<uint32_t, 4> w;
-    CodegenCommitFixup f;
+    CodegenCommitFixup f{};
 
     if (label->fragment == frag && !(label->offset & 3) && !(off & 3)) {
         int64_t d = (static_cast<int64_t>(label->offset) - off) / 4;
@@ -846,7 +846,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *context,
     const auto *in = reinterpret_cast<const A64Record *>(h + 1);
     const char *raw = reinterpret_cast<const char *>(in + h->record_count);
     std::array<uint32_t, 16> w;
-    CodegenCommitFixup f;
+    CodegenCommitFixup f{};
 
     if (!h->symbol_labels) {
         /*

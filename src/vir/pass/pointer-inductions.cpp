@@ -151,9 +151,8 @@ bool ptr_reads(vir::Function *f, uint32_t b, uint32_t p)
 
     for (uint32_t v = k->first + k->parameter_count;
          v < k->first + k->insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *w = vir::operand_iterator_next(&it); w;
              w = vir::operand_iterator_next(&it))
             if (*w == p)
@@ -223,10 +222,10 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &loop)
         for (uint32_t v = first; v < first + np; v++)
             ed.copy(v);
         for (uint32_t v = first + np; v < end; v++) {
-            vir::OperandIterator it = {};
 
             /* (each pointer's address right before its first reader: one operand for the access) */
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             for (uint32_t *w = vir::operand_iterator_next(&it); w;
                  w = vir::operand_iterator_next(&it))
                 for (uint32_t q = 0; q < loop.pointer_count; q++)
@@ -245,7 +244,7 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &loop)
                     }
             uint32_t c = ed.copy(v);
 
-            vir::operand_iterator_init(&it, f, &f->insns[c], false);
+            it = vir::operand_iterator(f, &f->insns[c], false);
             for (uint32_t *w = vir::operand_iterator_next(&it); w;
                  w = vir::operand_iterator_next(&it))
                 for (uint32_t q = 0; q < loop.pointer_count; q++)

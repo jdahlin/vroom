@@ -38,21 +38,21 @@ namespace port
 {
 
 struct TaskLoop {
-    port::TaskItemFn *fn;
-    void *arg;
-    size_t n;
+    port::TaskItemFn *fn{};
+    void *arg{};
+    size_t n{};
     std::atomic<size_t> next;
     /* items taken per claim of next: 1, or for VTASK_SMALL_ITEMS about
        VTASK_CLAIM_NS of them (one atomic add per item was 42% of linking
        V8's mksnapshot, its threads contending for the index) */
-    size_t chunk;
-    int want;                 /* helpers still wanted (under mu) */
-    int active;               /* helpers assigned and not done (under mu) */
-    port::Cond done;          /* active reached 0 */
-    common::JobContext job;   /* the caller's, exit null outside a job */
+    size_t chunk{};
+    int want{};               /* helpers still wanted (under mu) */
+    int active{};             /* helpers assigned and not done (under mu) */
+    port::Cond done{};        /* active reached 0 */
+    common::JobContext job{}; /* the caller's, exit null outside a job */
     std::atomic<bool> failed; /* an item left through the job's exit */
     std::atomic<bool> internal_error; /* ... in a VBUG */
-    port::TaskLoop *next_open;        /* in open_loops while want > 0 */
+    port::TaskLoop *next_open{};      /* in open_loops while want > 0 */
 };
 
 struct TaskThread {
@@ -511,7 +511,7 @@ int task_worker_index()
 
 port::TaskStats task_stats_get()
 {
-    port::TaskStats s;
+    port::TaskStats s{};
 
     port::mutex_lock(&mu);
     s.threads = nthreads;

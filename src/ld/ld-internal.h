@@ -1059,7 +1059,6 @@ VPRIV bool string_before(const char *a, const char *b);
 VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                      uint32_t n);
 /* option-parse.c */
-VPRIV const char *library_find(ld::Context *ctx, const char *name);
 VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv);
 /* lazy-archive.c */
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p);

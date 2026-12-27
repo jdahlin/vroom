@@ -133,7 +133,6 @@ void debug_entries_compute(Tracker *t)
     while (count) {
         uint32_t b = worklist[--count];
         const vir::Block &k = f->blocks[b];
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
         queued[b] = false;
@@ -141,8 +140,8 @@ void debug_entries_compute(Tracker *t)
         debug_block_records_apply(t, b, exit);
         if (!k.insn_count)
             continue;
-        vir::operand_iterator_init(&it, f,
-                                   &f->insns[k.first + k.insn_count - 1], true);
+        vir::OperandIterator it = vir::operand_iterator(
+            f, &f->insns[k.first + k.insn_count - 1], true);
         while ((p = vir::operand_iterator_next(&it))) {
             uint32_t to = *p, *en = t->entry + static_cast<size_t>(to) * nv;
             bool changed = false;

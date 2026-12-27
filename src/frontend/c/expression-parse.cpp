@@ -335,7 +335,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
     switch (kw) {
     case cc::KW_sizeof: {
         cc::AstQualifiedType ty = 0;
-        diag::Span r;
+        diag::Span r{};
 
         cc::next(c);
         n = cc::sizeof_operand_parse(c, &ty, &r);
@@ -825,7 +825,7 @@ static inline void binary_range_compare_check(cc::Context *c, uint32_t n,
                                               uint32_t loc)
 {
     const cc::Node *x = AST_NODE(n);
-    cc::Value v;
+    cc::Value v{};
 
     if (x->op != cc::AstNodeBinary ||
         !cc::type_is_integer(c, AST_NODE(x->a)->ty) ||
@@ -869,7 +869,7 @@ static VNOINLINE uint32_t binary_operators_parse(cc::Context *c, int minp,
         cc::next(c);
         {
             /* 0 && r, 1 || r: r is not evaluated (no runtime-behaviour warnings) */
-            cc::Value cv;
+            cc::Value cv{};
             bool dead = (op == lex::LexTokenAmpersandAmpersand ||
                          op == lex::LexTokenPipePipe) &&
                         cc::eval(c, l, &cv) && cv.kind == cc::CcValueInteger &&
@@ -940,7 +940,7 @@ static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
     {
         uint32_t loc = cc::tok(c)->loc, a = 0, b = 0;
 
-        cc::Value cv;
+        cc::Value cv{};
         int k = 0;
 
         cc::next(c);
@@ -1109,7 +1109,7 @@ CC_PRIVATE bool constant_expression_parse(cc::Context *c, I128 *v, uint32_t *np)
     c->cexpr--;
     if (np)
         *np = n;
-    cc::Value wide;
+    cc::Value wide{};
     if (cc::type_is_bitint(c, AST_NODE(n)->ty) &&
         cc::constant_eval(c, n, &wide) && wide.kind == cc::CcValueBitint) {
         if (wide.ice &&

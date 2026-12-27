@@ -571,7 +571,7 @@ static bool conversion_object_size_is_unknown(cc::Context *c, uint32_t n,
 {
     const cc::Node *x = AST_NODE(n);
     I128 sz = 0;
-    cc::Value mode;
+    cc::Value mode{};
 
     if (!n || depth > 32)
         return false;
@@ -603,14 +603,14 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
                                           cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = AST_NODE(n)->ty;
-    cc::Value cv;
+    cc::Value cv{};
     int tw = 0, sw = 0, lw = 0;
     bool tnn = false, lnn = false, deferred = false;
     I128 v = 0, t = 0;
 
     if (AST_NODE(n)->op == cc::AstNodeConditional && AST_NODE(n)->b &&
         AST_NODE(n)->c) { /* clang: each arm (the taken one), in its own type */
-        cc::Value cc0;
+        cc::Value cc0{};
         int k0 = 0, k1 = 2;
 
         if (cc::eval(c, AST_NODE(n)->a, &cc0) && cc0.kind == cc::CcValueInteger)
@@ -767,7 +767,7 @@ CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
     static constexpr const char *const g[] = {"bitfield-constant-conversion",
                                               "constant-conversion",
                                               "conversion", nullptr};
-    cc::Value cv;
+    cc::Value cv{};
     int w = f->width;
     bool sg = cc::type_is_signed(c, f->ty);
     I128 x = 0, t = 0;
