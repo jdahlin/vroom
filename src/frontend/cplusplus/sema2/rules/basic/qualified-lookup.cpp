@@ -118,7 +118,27 @@ static Analysed<QualifiedRegion> region_of_type(Context &context,
 Optional<Type> introduced_typename(Context &context, Declaration found)
 {
     auto using_ = found.as_base_using();
-    if (!using_ || !using_->typename_)
+    if (!using_)
+        return none_value;
+    /* ([temp.res]/8: of a class that depends on nothing, which a dependent
+       base may have as its base: the type is that class's member) */
+    if (auto named = using_->qualifier.as_class();
+        named && !using_->qualifier.is_dependent() && !using_->constructors) {
+        Diagnostics::Trap quiet(context);
+        auto members = MemberLookupRules(context).introduced(
+            *named, found.name(), found.where());
+        if (!members)
+            return none_value;
+        auto member = members->found.first();
+        if (!member)
+            return none_value;
+        if (auto c = member->as_class())
+            return Type::of_class(*c);
+        if (auto e = member->as_enumeration())
+            return Type::of_enumeration(*e);
+        return member->as_type_alias();
+    }
+    if (!using_->typename_)
         return none_value;
     /* ([temp.variadic]/5: of a pack, what its expansion introduces in the
        class) */

@@ -1,0 +1,26 @@
+access-dependent-base.cpp:15:8: error: 'C' is a protected member of 'A' [class.access]
+   15 |     A::C c;
+      |        ^
+  ...
+   18 | Derived<Other> wrong;
+      |                - in instantiation of template class 'Derived<Other>' requested here
+access-dependent-base.cpp:6:10: note: declared protected here
+    6 |     enum C { x };
+      |          ^
+access-dependent-base.cpp:18:16: note: in instantiation of template class 'Derived<Other>' requested here
+access-dependent-base.cpp:20:8: error: 'C' is a protected member of 'A' [class.access]
+   20 |     A::C c;
+      |        ^
+access-dependent-base.cpp:6:10: note: declared protected here
+    6 |     enum C { x };
+      |          ^
+access-dependent-base.cpp:26:27: error: 'N' is a protected member of 'A' [class.access]
+   26 |         int k = sizeof(A::N);
+      |                           ^
+access-dependent-base.cpp:7:12: note: declared protected here
+    7 |     struct N {
+      |            ^
+access-dependent-base.cpp:32:5: note: in instantiation of function template specialization 'function' requested here
+   32 |     function<int>();
+      |     ^
+3 errors generated.

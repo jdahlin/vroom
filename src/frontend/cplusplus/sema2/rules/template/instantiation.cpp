@@ -2739,6 +2739,10 @@ Checked TemplateRules::member_initializer(DataMember member)
 Checked TemplateRules::member_initializer(Substitution &substitution,
                                           DataMember member)
 {
+    auto pattern = member.default_initializer();
+    if (!pattern)
+        /* (the template's own was refused, and reported) */
+        return Failed{Failure::Diagnosed};
     Class of = *member.scope().owner()->as_class();
     Specializations(context).instantiation(member, Instantiation::Defining);
     Diagnostics::Reported outside_immediate_context(context);
@@ -2746,7 +2750,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
     EnteredScope body(context, of.members());
     MemberInitializerScope scope(context, of);
     ClosureIndex closures = context.next_closure();
-    auto value = substitution.initializer(*member.default_initializer());
+    auto value = substitution.initializer(*pattern);
     if (!value) {
         Instantiation state = Instantiation::Unsupported;
         if (value.failure().why == Failure::Diagnosed)

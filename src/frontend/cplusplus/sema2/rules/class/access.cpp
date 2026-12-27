@@ -625,6 +625,23 @@ static Optional<Declaration> innermost_class(Scope from)
     return none_value;
 }
 
+/* the innermost class around `from`, if it or one it is nested in, whose
+   access it has ([class.access.nest]/1), has a dependent base */
+static Optional<Declaration> class_of_dependent_base(Optional<Scope> from)
+{
+    Optional<Declaration> innermost;
+    for (Optional<Scope> s = from; s; s = s->enclosing()) {
+        auto c = scope_class(*s);
+        if (!c)
+            continue;
+        if (!innermost)
+            innermost = *c;
+        if (c->is_pattern() && c->dependent_base_count() != 0)
+            return innermost;
+    }
+    return none_value;
+}
+
 /* the use at `at` is each specialization's to check, not the template's: a
    requirement's, or those of `pattern` (none: it cannot be left) */
 bool AccessRules::left_to_instance(Location at, Declaration member,
@@ -721,6 +738,11 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
             left_to_instance(at, member, naming, Declaration(*f)))
             return done;
     }
+    /* (... named in the class's own declarations, a local class's too) */
+    if (declared == MemberAccess::Protected)
+        if (auto left = class_of_dependent_base(here().scope);
+            left && left_to_instance(at, member, naming, left))
+            return done;
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&
         *access == MemberAccess::Protected &&
