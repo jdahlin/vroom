@@ -1,0 +1,6 @@
+_Z10overloadedIiJPKcEEiPFT_DpT0_zE weak comdat
+_Z10overloadedIiJicEEiPFT_DpT0_E weak comdat
+_Z3sumIJiiEEiiDpT_z weak comdat
+_Z3sumIJiiiEEiiDpT_z weak comdat
+_Z5fixedic global
+main global

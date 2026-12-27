@@ -1895,9 +1895,11 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
            as part of the abstract-declarator if the type of the parameter
            either names a template parameter pack that has not been
            expanded or contains `auto`" */
+        /* (one that has its own ellipsis, `A......` or `A... a...`, is a pack
+           already: the one at the end is the function's) */
         bool pack = false;
         if (--left == 0)
-            pack = static_cast<bool>(adjoining);
+            pack = adjoining && !syntax::declares_pack(declaration);
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
         auto declared =
