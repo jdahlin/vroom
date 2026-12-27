@@ -442,6 +442,7 @@ struct Inlining {
         vir::InlineHost host = {.context = this,
                                 .callee = callee,
                                 .caller_max = caller_max,
+                                .caller_always_max = caller_max,
                                 .rounds = 1};
         return vir::inline_calls(&f, host);
     }

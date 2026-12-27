@@ -24,6 +24,8 @@ struct InlineHost {
     bool (*always)(void *context, uint32_t symbol);
     /* a caller stops growing at this many instructions */
     uint32_t caller_max;
+    /* ... and those it is to inline whatever its size */
+    uint32_t caller_always_max;
     /* calls inside an inlined copy are inlined too, to this depth */
     uint32_t rounds;
 };

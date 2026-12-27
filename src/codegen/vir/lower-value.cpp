@@ -2206,6 +2206,14 @@ static void virbuild_dropped_arguments(CodegenContext *e, const cc::Node *x,
     }
 }
 
+/* the general register of an AVX-512 mask of this type */
+static vir::Type virbuild_mask_type(cc::Unit *c, cc::AstQualifiedType type)
+{
+    if (codegen_type_size(c, type) == 8)
+        return vir::Type::I64;
+    return vir::Type::I32;
+}
+
 /* the stencils on whole vectors that are one instruction of a register
    (x64_float_builtin_code).  False: not one of them */
 static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
@@ -2236,8 +2244,10 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
         std::array<uint32_t, 3> value;
         for (size_t i = 0; i < 3; i++) {
             size_t from = op.order[i];
-            if (op.mask_first && !from) /* (a number, not a vector) */
-                value[i] = virbuild_register_read(e, r[0], vir::Type::I32);
+            /* (a number, not a vector) */
+            if ((op.mask_first && !from) || (op.mask_last && from == 2))
+                value[i] = virbuild_register_read(
+                    e, r[from], virbuild_mask_type(c, N(arg[from])->ty));
             else
                 value[i] = virbuild_vector_load(e, wide, 8, r[from], 0);
         }
@@ -2271,7 +2281,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
             return vir::Type::I64x2;
         return virbuild_wide_type(e, bytes);
     };
-    vir::Type type = vir::Type::I32;
+    vir::Type type = virbuild_mask_type(c, x->ty);
     if (codegen_type_is_vector(c, x->ty))
         type = type_of(x->ty);
     const uint32_t *arg = &c->lists[x->b];
@@ -2289,7 +2299,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
         r[i] = virbuild_walk_value_to_register(e, &v);
     }
     for (size_t i = 0; i < op.operands; i++) {
-        value[i] = virbuild_vector_load(e, from[i], 8, r[i], 0);
+        value[op.order[i]] = virbuild_vector_load(e, from[i], 8, r[i], 0);
         virbuild_tfree(e, r[i]);
     }
     if (op.operands == 1)
@@ -2302,6 +2312,13 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
     else
         made = virbuild_insn_append(e, vir::Op::X86, type, 0, value[0],
                                     value[1], op.code);
+    if (op.among) {
+        CodegenValue v = virbuild_walk_value_emit(e, arg[op.among]);
+        const int mask = virbuild_walk_value_to_register(e, &v);
+        made = virbuild_insn_append(e, vir::Op::And, type, 0, made,
+                                    virbuild_register_read(e, mask, type), 0);
+        virbuild_tfree(e, mask);
+    }
     int to = -1;
     if (vir::type_is_vector(type)) {
         CodegenLvalue d = {.kind = CodegenLvalueFrame,

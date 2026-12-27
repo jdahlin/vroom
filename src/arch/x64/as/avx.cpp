@@ -1691,6 +1691,8 @@ enum X64EvexForm {
     Widen,      /* narrower r/m, destination; tuple: a zmm's r/m bytes */
     Narrow,     /* source, narrower r/m (vpmovdw); tuple: a zmm's r/m bytes */
     NarrowFrom, /* wide r/m, half-width destination (vcvtqq2ps) */
+    Compress,   /* source, r/m as wide; tuple: an element's bytes */
+    Expand,     /* r/m, destination as wide; tuple: an element's bytes */
 };
 
 /* what may stand behind an instruction's operands: EVEX.b broadcasts an element
@@ -3601,6 +3603,138 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .prefix = 1,
      .w = 1,
      .tuple = 64},
+    {.name = "vpcompressb",
+     .form = as::Compress,
+     .map = 2,
+     .opcode = 0x63,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 1},
+    {.name = "vpcompressw",
+     .form = as::Compress,
+     .map = 2,
+     .opcode = 0x63,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 2},
+    {.name = "vpcompressd",
+     .form = as::Compress,
+     .map = 2,
+     .opcode = 0x8b,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 4},
+    {.name = "vpcompressq",
+     .form = as::Compress,
+     .map = 2,
+     .opcode = 0x8b,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 8},
+    {.name = "vpexpandb",
+     .form = as::Expand,
+     .map = 2,
+     .opcode = 0x62,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 1,
+     .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vpexpandw",
+     .form = as::Expand,
+     .map = 2,
+     .opcode = 0x62,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 2,
+     .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vpexpandd",
+     .form = as::Expand,
+     .map = 2,
+     .opcode = 0x89,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 4,
+     .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vpexpandq",
+     .form = as::Expand,
+     .map = 2,
+     .opcode = 0x89,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 8,
+     .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vpmovw2m",
+     .form = as::ToMask,
+     .map = 2,
+     .opcode = 0x29,
+     .prefix = 2,
+     .w = 1,
+     .tuple = 64},
+    {.name = "vpmovd2m",
+     .form = as::ToMask,
+     .map = 2,
+     .opcode = 0x39,
+     .prefix = 2,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vpmovq2m",
+     .form = as::ToMask,
+     .map = 2,
+     .opcode = 0x39,
+     .prefix = 2,
+     .w = 1,
+     .tuple = 64},
+    {.name = "vpmultishiftqb",
+     .form = as::Binary,
+     .map = 2,
+     .opcode = 0x83,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64},
+    {.name = "vpshldw",
+     .form = as::BinaryImmediate,
+     .map = 3,
+     .opcode = 0x70,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64,
+     .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vpshldd",
+     .form = as::BinaryImmediate,
+     .map = 3,
+     .opcode = 0x71,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vpshldq",
+     .form = as::BinaryImmediate,
+     .map = 3,
+     .opcode = 0x71,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64},
+    {.name = "vpshrdw",
+     .form = as::BinaryImmediate,
+     .map = 3,
+     .opcode = 0x72,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64,
+     .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vpshrdd",
+     .form = as::BinaryImmediate,
+     .map = 3,
+     .opcode = 0x73,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vpshrdq",
+     .form = as::BinaryImmediate,
+     .map = 3,
+     .opcode = 0x73,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64},
     {.name = "vpternlogd",
      .form = as::BinaryImmediate,
      .map = 3,
@@ -3962,6 +4096,7 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     case as::Extract:
     case as::Narrow:
     case as::NarrowFrom:
+    case as::Compress:
         wide = rm;
         break;
     case as::VectorStore:
@@ -4031,6 +4166,17 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         if (dst->kind == as::XkMem)
             return !dst->zero;
         return x64_is_vector(dst) && dst->size == std::max(f->tuple, 16);
+    case as::Compress:
+        if (rm->mask)
+            return false;
+        f->tuple = in->tuple;
+        f->reg = rm->reg;
+        f->rm = dst;
+        if (dst->kind == as::XkExpr)
+            dst->kind = as::XkMem;
+        if (dst->kind == as::XkMem)
+            return !dst->zero;
+        return x64_is_vector(dst) && dst->size == bytes;
     case as::Extract:
         if (rm->mask || bytes <= in->tuple)
             return false;
@@ -4071,6 +4217,7 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         f->tuple = bytes * in->tuple / 64;
         return x64_vector_or_memory(rm, std::max(f->tuple, 16));
     case as::NarrowFrom:
+    case as::Expand:
         return x64_vector_or_memory(rm, bytes);
     case as::Insert:
         return bytes > in->tuple && x64_vector_or_memory(rm, in->tuple);

@@ -825,6 +825,30 @@ static int stored_register(X64VirContext *context, const vir::Insn &in,
     return source;
 }
 
+/* the lanes of an x86dot by a mask: the instruction's letter, and how the mask
+   comes from its general register */
+struct DotLanes {
+    char letter, mask_letter;
+    const char *const *names;
+};
+static DotLanes dot_lanes(uint32_t flags)
+{
+    switch (flags & vir::VirInsnFlagDotLanes) {
+    case vir::VirInsnFlagDotBytes:
+        return {
+            .letter = 'b', .mask_letter = 'q', .names = x64_register_names_64};
+    case vir::VirInsnFlagDotWords:
+        return {
+            .letter = 'w', .mask_letter = 'd', .names = x64_register_names_32};
+    case vir::VirInsnFlagDotQwords:
+        return {
+            .letter = 'q', .mask_letter = 'w', .names = x64_register_names_32};
+    default:
+        return {
+            .letter = 'd', .mask_letter = 'w', .names = x64_register_names_32};
+    }
+}
+
 VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                               const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -1713,15 +1737,31 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             std::array<char, 128> text;
 
             std::array<char, 8> predicate = {};
+            const char *mnemonic = x64_x86_code_mnemonic(i->c);
+            const char *result = x64_register_names_32[d];
+            /* (kmovd: the 32 lanes of a word compare) */
+            char width = 'w';
 
+            if (!strcmp(mnemonic, "pcmpw") || !strcmp(mnemonic, "pcmpuw") ||
+                !strcmp(mnemonic, "pmovw2m"))
+                width = 'd';
+            if (i->type == vir::Type::I64) {
+                width = 'q';
+                result = x64_register_names_64[d];
+            }
             if (i->c & X64X86Immediate)
                 snprintf(predicate.data(), sizeof predicate, "$%u, ",
                          i->c >> 16 & 0xff);
-            snprintf(text.data(), sizeof text,
-                     "\tv%s\t%s%%zmm%d, %%zmm%d, %%k1\n\tkmovw\t%%k1, %%%s\n",
-                     x64_x86_code_mnemonic(i->c), predicate.data(),
-                     x64_vector_index(c), x64_vector_index(a),
-                     x64_register_names_32[d]);
+            if (i->c & X64X86Unary)
+                snprintf(text.data(), sizeof text,
+                         "\tv%s\t%%zmm%d, %%k1\n\tkmov%c\t%%k1, %%%s\n",
+                         mnemonic, x64_vector_index(a), width, result);
+            else
+                snprintf(text.data(), sizeof text,
+                         "\tv%s\t%s%%zmm%d, %%zmm%d, %%k1\n"
+                         "\tkmov%c\t%%k1, %%%s\n",
+                         mnemonic, predicate.data(), x64_vector_index(c),
+                         x64_vector_index(a), width, result);
             x64_vir_text_append(context, text.data());
             return;
         }
@@ -2873,15 +2913,18 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (i->flags &
             (vir::VirInsnFlagDotMaskBlendPs | vir::VirInsnFlagDotMaskBlendD)) {
             /* the mask's 16 bits to k1, then b where they are set, else a */
-            const char *blend = "vblendmps";
+            const DotLanes lanes = dot_lanes(i->flags);
+            std::array<char, 12> blend = {"vblendmps"};
 
             if (i->flags & vir::VirInsnFlagDotMaskBlendD)
-                blend = "vpblendmd";
+                snprintf(blend.data(), sizeof blend, "vpblendm%c",
+                         lanes.letter);
             snprintf(text.data(), sizeof text,
-                     "\tkmovw\t%%%s, %%k1\n\t%s\t%%zmm%d, %%zmm%d, "
+                     "\tkmov%c\t%%%s, %%k1\n\t%s\t%%zmm%d, %%zmm%d, "
                      "%%zmm%d{%%k1}\n",
-                     x64_register_names_32[third], blend, x64_vector_index(c),
-                     x64_vector_index(a), x64_vector_index(d));
+                     lanes.mask_letter, lanes.names[third], blend.data(),
+                     x64_vector_index(c), x64_vector_index(a),
+                     x64_vector_index(d));
             x64_vir_text_append(context, text.data());
             return;
         }
@@ -2911,23 +2954,41 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                      x64_vector_index(into));
             x64_vir_text_append(context, text.data());
         }
+        const DotLanes lanes = dot_lanes(i->flags);
+        std::array<char, 12> permute = {};
+        std::array<char, 8> table = {};
         const char *accumulate = "vpdpbusd";
         /* (a 256-bit vpdpbusd is computed on zmm) */
         char reg = 'z';
         if (i->flags & vir::VirInsnFlagDotPermi2pd) {
             accumulate = "vpermi2pd";
         } else if (i->flags & vir::VirInsnFlagDotPermi2d) {
-            accumulate = "vpermi2d";
+            snprintf(permute.data(), sizeof permute, "vpermi2%c", lanes.letter);
+            accumulate = permute.data();
+        } else if (i->flags & vir::VirInsnFlagDotTernary) {
+            accumulate = "vpternlogd";
+            snprintf(table.data(), sizeof table, "$%d, ", i->flags >> 8);
         }
-        if (memory)
-            snprintf(text.data(), sizeof text, "\t%s\t%s, %%%cmm%d, %%%cmm%d\n",
-                     accumulate, context->vector_address, reg,
+        if (i->flags >= vir::VirInsnFlagDotCompress &&
+            !(i->flags & vir::VirInsnFlagDotTernary)) {
+            const char *moved = "compress";
+            if (i->flags & vir::VirInsnFlagDotExpand)
+                moved = "expand";
+            snprintf(text.data(), sizeof text,
+                     "\tkmov%c\t%%%s, %%k1\n"
+                     "\tvp%s%c\t%%zmm%d, %%zmm%d{%%k1}\n",
+                     lanes.mask_letter, lanes.names[third], moved, lanes.letter,
+                     x64_vector_index(c), x64_vector_index(into));
+        } else if (memory)
+            snprintf(text.data(), sizeof text,
+                     "\t%s\t%s%s, %%%cmm%d, %%%cmm%d\n", accumulate,
+                     table.data(), context->vector_address, reg,
                      x64_vector_index(c), reg, x64_vector_index(into));
         else
             snprintf(text.data(), sizeof text,
-                     "\t%s\t%%%cmm%d, %%%cmm%d, %%%cmm%d\n", accumulate, reg,
-                     x64_vector_index(third), reg, x64_vector_index(c), reg,
-                     x64_vector_index(into));
+                     "\t%s\t%s%%%cmm%d, %%%cmm%d, %%%cmm%d\n", accumulate,
+                     table.data(), reg, x64_vector_index(third), reg,
+                     x64_vector_index(c), reg, x64_vector_index(into));
         context->vector_load = 0;
         x64_vir_text_append(context, text.data());
         if (into != d) {

@@ -519,13 +519,18 @@ registers).  Its lanes are the instruction's business.
 `i64x8` is the same at 512 bits, x86-64 with AVX-512BW (the EVEX form on
 `zmm` registers; a byte or word compare writes a mask register, whose bits
 the lowering spreads back to the lanes).  `x86` with a scalar `i32` result
-and two `i64x8` operands is a dword compare's mask bits.  `x86` may also
+and two `i64x8` operands is a compare's mask bits, `i64` for bytes.  `x86` may also
 have an `i16x8` result: a word instruction on 16-bit lanes (`psubusw`, the
 vectorizer's unsigned saturating difference, `m >= w ? m - w : 0`).  `x86dot a, b, c`
 (`i64x8`, AVX-512 VNNI) is `vpdpbusd`: each dword of `a` plus the four
 products of the unsigned bytes of `b` and the signed bytes of `c`.
 Its flag 32 is `vpermi2d`: each dword of the result is the dword of `b` and
 `c`, one after the other, that the low 5 bits of `a`'s name.
+Its flag 128 is `vpternlogd`: each bit is the bit of the table in flags bits 8 to 15
+that the bits of `a`, `b` and `c` number, `a`'s the highest.  Flags 1024 and 2048 are
+`vpcompress` and `vpexpand` of `b` into `a` by the mask in the integer `c`.  With
+those, the masked blend and `vpermi2`, bits 8 and 9 are the lanes: 0 dwords, 1 bytes,
+2 words, 3 qwords.  A byte mask has 64 lanes, so its integer is an `i64`.
 `prefetch a, b` (x86-64) prefetches the line at `a`; `b` is 0 to 3 for
 `prefetchnta`, `t2`, `t1`, `t0`, 4 for `prefetchw`.  It writes nothing and
 is never removed.

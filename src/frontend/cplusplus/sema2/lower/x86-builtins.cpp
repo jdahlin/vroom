@@ -6,6 +6,7 @@
 #include <bit>
 #include <limits>
 #include <stdio.h>
+#include <string_view>
 
 namespace cplusplus::sema2
 {
@@ -91,7 +92,141 @@ X86Builtins::Value X86Builtins::call(Expression e, Optional<Value> into)
         return refuse(e, "lowering this builtin");
     if (made->op.kind != ::codegen::X86Operator::Kind::None)
         return machine_operator(e, made->op, into);
+    if (auto value = mask_operator(builtin.spelling, e))
+        return *value;
     return stencil(e, *made, into);
+}
+
+/* the general register's scalar that has the bits of mask e */
+X86Builtins::Scalar X86Builtins::mask_scalar(Expression e) const
+{
+    if (lowering.context.layout(e.type())->size == 8)
+        return Scalar::U64;
+    return Scalar::U32;
+}
+
+/* the operations on masks (the k instructions) and on the bits of general
+   registers: an integer's; none: `name` is no such builtin */
+Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
+                                                        Expression e)
+{
+    struct MaskOperator {
+        const char *name;
+        MaskOperation operation;
+    };
+    static constexpr auto operators = std::to_array<MaskOperator>({
+        {.name = "kmov", .operation = MaskOperation::Copy},
+        {.name = "knot", .operation = MaskOperation::Not},
+        {.name = "kandn", .operation = MaskOperation::AndNot},
+        {.name = "kand", .operation = MaskOperation::And},
+        {.name = "kortestz", .operation = MaskOperation::NoneOfEither},
+        {.name = "kortestc", .operation = MaskOperation::AllOfEither},
+        {.name = "kor", .operation = MaskOperation::Or},
+        {.name = "kxnor", .operation = MaskOperation::ExclusiveNor},
+        {.name = "kxor", .operation = MaskOperation::ExclusiveOr},
+        {.name = "kadd", .operation = MaskOperation::Add},
+        {.name = "ktestz", .operation = MaskOperation::NoneOfBoth},
+        {.name = "ktestc", .operation = MaskOperation::NoneBeyond},
+        {.name = "kshiftli", .operation = MaskOperation::ShiftLeft},
+        {.name = "kshiftri", .operation = MaskOperation::ShiftRight},
+        {.name = "bzhi_", .operation = MaskOperation::ZeroHigh},
+        {.name = "pext_", .operation = MaskOperation::Gather},
+        {.name = "pdep_", .operation = MaskOperation::Scatter},
+    });
+    constexpr std::string_view prefix = "__builtin_ia32_";
+    if (strncmp(name, prefix.data(), prefix.size()) != 0)
+        return none_value;
+    name += prefix.size();
+    const MaskOperator *found = nullptr;
+    for (const MaskOperator &known : operators)
+        if (!found && !strncmp(name, known.name, strlen(known.name)))
+            found = &known;
+    if (!found)
+        return none_value;
+    std::array<Value, 2> x;
+    uint32_t i = 0;
+    uint32_t width = 0;
+    for (Expression argument : e.arguments()) {
+        auto from = lowering.scalar_of(argument.type());
+        if (!from || i == x.size())
+            return none_value;
+        if (!i)
+            width = scalar_bytes(*from) * 8;
+        i++;
+    }
+    /* (the bits above a mask's lanes are clear) */
+    Scalar bits = Scalar::U32;
+    if (width == 64)
+        bits = Scalar::U64;
+    i = 0;
+    for (Expression argument : e.arguments())
+        x[i++] = b.convert(lowering.expression(argument, b),
+                           *lowering.scalar_of(argument.type()), bits);
+    const vir::Type type = scalar_type(bits);
+    const auto op = [&](Binary o, Value l, Value r) {
+        return b.binary(o, l, r, false, false);
+    };
+    Value all = b.integer(type, static_cast<int64_t>(~0ULL >> (64 - width)));
+    Value zero = b.integer(type, 0);
+    const Scalar to = *lowering.scalar_of(e.type());
+    const auto result = [&](Value value) { return b.convert(value, bits, to); };
+    const auto general = [&](const char *mnemonic) {
+        uint32_t code = 0;
+        if (!::codegen::x64_operator_named(mnemonic, -1, &code))
+            VBUG("no such instruction");
+        return b.x86(type, x[0], x[1], code);
+    };
+    switch (found->operation) {
+    case MaskOperation::Copy:
+        return result(x[0]);
+    case MaskOperation::Not:
+        return result(op(Binary::Xor, x[0], all));
+    case MaskOperation::AndNot:
+        return result(op(Binary::And, op(Binary::Xor, x[0], all), x[1]));
+    case MaskOperation::And:
+        return result(op(Binary::And, x[0], x[1]));
+    case MaskOperation::Or:
+        return result(op(Binary::Or, x[0], x[1]));
+    case MaskOperation::ExclusiveOr:
+        return result(op(Binary::Xor, x[0], x[1]));
+    case MaskOperation::ExclusiveNor:
+        return result(op(Binary::Xor, op(Binary::Xor, x[0], x[1]), all));
+    case MaskOperation::Add:
+        return result(op(Binary::And, op(Binary::Add, x[0], x[1]), all));
+    case MaskOperation::NoneOfEither:
+        return b.compare(Compare::Eq, op(Binary::Or, x[0], x[1]), zero, false);
+    case MaskOperation::AllOfEither:
+        return b.compare(Compare::Eq, op(Binary::Or, x[0], x[1]), all, false);
+    case MaskOperation::NoneOfBoth:
+        return b.compare(Compare::Eq, op(Binary::And, x[0], x[1]), zero, false);
+    case MaskOperation::NoneBeyond:
+        return b.compare(Compare::Eq,
+                         op(Binary::And, op(Binary::Xor, x[0], all), x[1]),
+                         zero, false);
+    case MaskOperation::ShiftLeft:
+    case MaskOperation::ShiftRight: {
+        /* (an instruction's constant byte: at a mask's width and above, no
+           bit is left) */
+        auto by_constant = lowering.constant(*std::next(e.arguments().begin()));
+        if (!by_constant)
+            return refuse(e, "a mask's shift by no constant");
+        auto count = static_cast<uint64_t>(*by_constant);
+        count &= 255;
+        if (count >= width)
+            return result(zero);
+        Value by = b.integer(type, static_cast<int64_t>(count));
+        if (found->operation == MaskOperation::ShiftRight)
+            return result(op(Binary::Shr, x[0], by));
+        return result(op(Binary::And, op(Binary::Shl, x[0], by), all));
+    }
+    case MaskOperation::ZeroHigh:
+        return result(general("bzhi"));
+    case MaskOperation::Gather:
+        return result(general("pext"));
+    case MaskOperation::Scatter:
+        return result(general("pdep"));
+    }
+    return none_value;
 }
 
 /* the accumulator updated with the low 1, 2, 4 or 8 bytes of the data (a
@@ -225,10 +360,11 @@ X86Builtins::Value X86Builtins::dot_operator(Expression e,
     for (Expression argument : e.arguments()) {
         if (i == given.size())
             break;
-        if (!i && op.mask_first) {
+        if ((!i && op.mask_first) || (i == 2 && op.mask_last)) {
             auto from = lowering.scalar_of(argument.type());
-            given[i++] = b.convert(lowering.expression(argument, b),
-                                   from.value_or(Scalar::I32), Scalar::U32);
+            given[i++] =
+                b.convert(lowering.expression(argument, b),
+                          from.value_or(Scalar::I32), mask_scalar(argument));
             continue;
         }
         auto held = vectors.operand(argument);
@@ -279,13 +415,22 @@ X86Builtins::Value X86Builtins::mixed_operator(Expression e,
         auto held = vectors.operand(argument);
         if (!held)
             return refuse(e, "lowering an operator on this vector");
-        given[i++] = b.load_vector(
+        given[op.order[i++]] = b.load_vector(
             held->at, vectors.integer_register(held->size), held->align);
     }
     if (op.operands == 1)
         given[1] = given[0];
-    if (lowering.scalar_of(e.type()))
-        return b.x86(vir::Type::I32, given[0], given[1], op.code);
+    if (lowering.scalar_of(e.type())) {
+        const Scalar bits = mask_scalar(e);
+        Value made = b.x86(scalar_type(bits), given[0], given[1], op.code);
+        if (!op.among)
+            return made;
+        Expression among = *std::next(e.arguments().begin(), op.among);
+        Value mask = b.convert(
+            lowering.expression(among, b),
+            lowering.scalar_of(among.type()).value_or(Scalar::I32), bits);
+        return b.binary(Binary::And, made, mask, false, false);
+    }
     auto layout = lowering.context.layout(e.type());
     const vir::Type type = vectors.integer_register(layout->size);
     Value to = destination(e, into);

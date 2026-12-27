@@ -35,7 +35,29 @@ class X86Builtins
     using Compare = codegen::gen::Compare;
     using Vector = VectorLowering::Vector;
 
+    enum class MaskOperation : uint8_t {
+        Copy,
+        Not,
+        AndNot,
+        And,
+        Or,
+        ExclusiveOr,
+        ExclusiveNor,
+        Add,
+        NoneOfEither, /* 1 when neither has a bit */
+        AllOfEither,  /* ... when each bit is in one of them */
+        NoneOfBoth,
+        NoneBeyond, /* ... when the first has each bit of the second */
+        ShiftLeft,
+        ShiftRight,
+        ZeroHigh,
+        Gather,
+        Scatter,
+    };
+
     Value refuse(Expression e, const char *what);
+    Scalar mask_scalar(Expression e) const;
+    Optional<Value> mask_operator(const char *name, Expression e);
     Value checksum(Expression e);
     Value add_carry(Expression e);
     Value destination(Expression e, Optional<Value> into);

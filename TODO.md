@@ -20,11 +20,12 @@ The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
   analysis to put it on.  simdjson's `iterate_char_star_should_not_compile` is a program that only this warning
   (`-Wall -Werror`) refuses, so its port fails with 179 of 180 tests passing.
   *Validate:* `cxx/diag` cases against clang; `packages.simdjson` passes.
-- [ ] **AVX-512 kernels are 5 to 20 times slower than GCC's**: most `_mm512_*` builtins are stencils, whose operands go through
-  memory (`vpermb`, `vpternlog`, compares into masks, masked moves), wide values are spilled around them, and small
-  always_inline wrappers (`_mm512_set_epi8`, `_mm512_set1_epi8`, simdjson's `simd8`) stay calls in big functions.  simdjson's
-  and simdutf's `icelake` kernels show it (PLAN-x86-vir.md XV5's mask registers, XV6).
-  *Validate:* `vtest x86-intrinsics`; simdutf `validate_utf8` and simdjson `minify` against GCC's.
+- [ ] **AVX-512 masks**: what is still a stencil is in PLAN-x86-vir.md: masked loads and stores, masked arithmetic, the
+  128- and 256-bit forms, the `k` operations in C.
+  *Validate:* `vtest x86-intrinsics`; the libraries' speed against GCC's.
+- [ ] **-Wshift-count-overflow in the untaken arm of a constant `?:`**: `64 == 64 ? ~0ull : (1ull << 64) - 1` warns in
+  C++; clang does not evaluate that arm and says nothing.
+  *Validate:* a `cxx/diag` case.
 
 ## Left by Blink's unit tests (2026-12-27)
 

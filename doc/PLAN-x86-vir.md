@@ -30,8 +30,12 @@ gives it a table row or a generic operation; that suite stays green.
 - **The calling convention**: 32- and 64-byte vector arguments and results.
   A static function that takes one is inlined instead; otherwise the function is
   refused.
-- **Mask registers** as values (the `_mask` intrinsics), EVEX rounding and
-  broadcast.
+- **Mask registers** as values.  A mask is an integer in a general register: 512-bit
+  compares, blends, `vpternlog`, compress, expand and the `k` operations use it so
+  (2026-12-27; simdutf's validate_utf8 4.8 to 63 GB/s, simdjson's minify 5.2 to 40).
+  Still stencils: the other `_mask` intrinsics (masked loads and stores, masked
+  arithmetic), every 128- and 256-bit mask form, and in C the `k` operations.
+  EVEX rounding and broadcast.
 - **XV6**: delete `x86-stencils.h` and its generator, or keep it for the few
   the table cannot express.
 
