@@ -24,6 +24,9 @@ namespace
 
 constexpr int8_t ZERO = -1; /* a byte that is zero */
 
+/* operations between a swap and a byte of its source: `x << 8 | byte` eight times is 16 */
+constexpr uint32_t DEPTH_MOST = 24;
+
 struct Bytes {
     uint32_t source = 0; /* the value they come from */
     std::array<int8_t, 8> from =
@@ -44,8 +47,8 @@ struct ByteOrder {
         return true;
     }
     Bytes itself(uint32_t v) const;
-    Bytes find(uint32_t v) const;
-    Bytes operand(uint32_t v) const;
+    Bytes find(uint32_t v, uint32_t depth) const;
+    Bytes operand(uint32_t v, uint32_t depth) const;
     bool joined(const Bytes &one, const Bytes &other, Bytes *out) const;
     static bool shifted(const Bytes &x, uint64_t count, bool left,
                         uint32_t size, Bytes *out);
@@ -112,14 +115,14 @@ bool ByteOrder::masked(const Bytes &x, uint64_t mask, uint32_t size, Bytes *out)
     return true;
 }
 
-Bytes ByteOrder::operand(uint32_t v) const
+Bytes ByteOrder::operand(uint32_t v, uint32_t depth) const
 {
-    if (uses[v] != 1)
+    if (uses[v] != 1 || !depth)
         return itself(v);
-    return find(v);
+    return find(v, depth - 1);
 }
 
-Bytes ByteOrder::find(uint32_t v) const
+Bytes ByteOrder::find(uint32_t v, uint32_t depth) const
 {
     const vir::Insn &in = f->insns[v];
     const uint32_t size = vir::type_size(in.type);
@@ -131,20 +134,20 @@ Bytes ByteOrder::find(uint32_t v) const
         return itself(v);
     switch (in.op) {
     case vir::Op::Or: {
-        const Bytes one = operand(in.a);
+        const Bytes one = operand(in.a, depth);
 
-        if (joined(one, operand(in.b), &out))
+        if (joined(one, operand(in.b, depth), &out))
             return out;
         break;
     }
     case vir::Op::Shl:
     case vir::Op::Lshr:
         if (constant(in.b, &k) &&
-            shifted(operand(in.a), k, in.op == vir::Op::Shl, size, &out))
+            shifted(operand(in.a, depth), k, in.op == vir::Op::Shl, size, &out))
             return out;
         break;
     case vir::Op::And:
-        if (constant(in.b, &k) && masked(operand(in.a), k, size, &out))
+        if (constant(in.b, &k) && masked(operand(in.a, depth), k, size, &out))
             return out;
         break;
     default:
@@ -171,7 +174,7 @@ bool byte_swap_run(vir::Function *f, vir::PassContext *ctx)
         if (in.op != vir::Op::Or ||
             (in.type != vir::Type::I32 && in.type != vir::Type::I64))
             continue;
-        const Bytes bytes = order.find(q);
+        const Bytes bytes = order.find(q, DEPTH_MOST);
         const uint32_t size = vir::type_size(in.type);
         bool swapped = f->insns[bytes.source].type == in.type;
 

@@ -14,6 +14,7 @@
  * Runs in front of hoist-loop-values.  As LLVM's Reassociate, whose ranks put what is computed
  * earliest together, and LICM's own reassociation.
  */
+#include <algorithm>
 #include <array>
 
 #include "common/scoped-cleanup.h"
@@ -30,7 +31,7 @@ namespace
 constexpr uint32_t LEAVES = 16;
 
 /* what a value is, in place of the count of its reads once a tree is found */
-constexpr uint8_t NODE = 254, ROOT = 255;
+constexpr uint8_t READS_MOST = 253, NODE = 254, ROOT = 255;
 
 struct Term {
     uint32_t value = 0;
@@ -234,6 +235,8 @@ bool group_invariants_run(vir::Function *f, vir::PassContext *ctx)
     if (!uses)
         common::out_of_memory();
     vir::uses_count(f, uses);
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        uses[v] = std::min(uses[v], READS_MOST);
     Groups groups = {};
     hoist_values_home(&groups, f, ctx);
     groups.uses = uses;

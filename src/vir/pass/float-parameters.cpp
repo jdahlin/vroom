@@ -100,10 +100,10 @@ bool parameters_find(vir::Function *f)
                 any = true;
             }
     }
-    /* (one that goes takes with it those passed to it) */
+    /* (one that goes takes with it those passed to it, most of them further up) */
     for (bool changed = any; changed;) {
         changed = false;
-        for (uint32_t v = f->constant_count; v < f->insn_count; v++)
+        for (uint32_t v = f->insn_count; v-- > f->constant_count;)
             changed = readers_check(f, v) || changed;
     }
     any = false;

@@ -101,8 +101,9 @@ bool branch_drop(vir::Function *f, uint32_t end)
                 return false;
             vir::Insn jump = {
                 .op = vir::Op::Br, .type = vir::Type::Void, .a = one.blocks[i]};
-            if (x)
-                jump.c = f->insns[x].c;
+            /* (x stays where another way goes through it: a list of its own) */
+            if (const uint32_t count = f->blocks[jump.a].parameter_count; count)
+                jump.c = vir::extra_add(f, &f->extra[f->insns[x].c], count);
             if (x && y) /* (both go back in a loop that ends) */
                 jump.flags = f->insns[x].flags & f->insns[y].flags;
             f->insns[end] = jump;
