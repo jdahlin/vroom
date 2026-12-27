@@ -103,6 +103,9 @@ struct PrefixWatch {
        indices into them */
     virtual void unit_order(const PrefixEntity *entities, uint32_t count,
                             uint32_t *order) = 0;
+    /* something at `token` counts by its order among the unit's own, which
+       is not told */
+    virtual void order_unknown(uint32_t token) = 0;
     /* the unit has `a` before `b` */
     virtual bool precedes(uint32_t a, uint32_t b) = 0;
 };

@@ -217,6 +217,12 @@ class UnitWatch final : public cplusplus::PrefixWatch
         put_in_order(placed, order);
     }
 
+    void order_unknown(uint32_t token) override
+    {
+        if (place(token).first != UINT64_MAX)
+            missed("order", text->file(token));
+    }
+
     bool precedes(uint32_t a, uint32_t b) override
     {
         return place(a) < place(b);

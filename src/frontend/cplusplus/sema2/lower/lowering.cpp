@@ -701,6 +701,8 @@ void Lowering::number_closures(Function f)
 {
     auto count = static_cast<uint32_t>(context.named_early.end() -
                                        context.named_early.begin());
+    /* (Context::lowering_begins saw to those) */
+    next_early = std::max(next_early, context.leading_early);
     for (; next_early < count; next_early++) {
         Context::NamedEarly early = context.named_early.begin()[next_early];
         Closure closure =

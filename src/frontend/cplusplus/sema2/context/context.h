@@ -2437,6 +2437,8 @@ class Context : public Diagnostics
         Location at;
     };
     Table<Index<struct NamedEarlyTag>, NamedEarly> named_early;
+    /* (watched: how many of them are of the files read before the unit) */
+    uint32_t leading_early = 0;
     /* [expr.prim.id.unqual]/2: `e`, a name, is the expression `as` */
     void name_captured(Expression e, Expression as);
     /* the results of the calls directly in the decltype operands being

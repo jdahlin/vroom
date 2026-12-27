@@ -144,6 +144,8 @@ void DeclarationRules::unnamed_namespace_definition(
         extended = context.declare_namespace(context.location(written), Name(0),
                                              inline_);
         context.nominate(*extended);
+    } else {
+        context.declared_again(*extended, context.location(written));
     }
     namespace_body(*extended, syntax::namespace_declarations(written));
 }

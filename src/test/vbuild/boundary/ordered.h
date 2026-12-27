@@ -3,3 +3,5 @@
 #include "ordered-b.h"
 #include "ordered-a.h"
 #include "ordered-name.h"
+#include "ordered-unnamed.h"
+#include "ordered-lambda-file.h"

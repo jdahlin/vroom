@@ -368,6 +368,13 @@ void Context::lowering_begins()
         return;
     explicit_order.resize_zeroed(explicit_instantiation_count());
     (*storage.watch).lowers(explicit_order.size(), explicit_order.data());
+    /* (one named by its place and signature needs no number) */
+    for (uint32_t i = 0; i < leading_early; i++) {
+        NamedEarly early = named_early.begin()[i];
+        if (!closure_numbered(
+                *declaration(early.closure).as_class()->closure()))
+            (*storage.watch).order_unknown(early.at.token_number());
+    }
 }
 
 /* [basic.lookup]: what a lookup finds the unit's declarations depend on,

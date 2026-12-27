@@ -438,7 +438,7 @@ with no prefix in each row):
   unreached file adds; the order of two reached files against each other.  Until these are closed, D3
   stands: a prefix vbuild adds holds system headers only.
 - A position is the unit's top-level declaration, so a whole namespace is one position.
-- Not run: ASan, CI.
+- Not run: CI (ASan: below).
 
 ## HS5. vbuild chooses the prefix.  Status: built (2026-12-27); pays on Skia, not on Stockfish.
 
@@ -578,6 +578,30 @@ Skia paid 12 % for the check (491.9 G, 458 shared), about half in each of two th
 Page faults showed two more, now gone: a child that ended by `exit` freed the server's
 tables, and what the server freed before the fork was where each child allocated, a page
 copied for each.  Skia's CPU time is 44.6-44.9 s, 42.4-44.1 s before the check.
+
+**Run, and a larger build (2026-12-27).**  Skia's test program `dm` (1,787 compiles, three
+times the set above) gave three objects that were not the compile's own, from two causes
+that the smaller set does not have; each has a test:
+
+- *An unnamed namespace* defined again was not told of, so its members were placed by the
+  first header that has one (`ordered-unnamed`).
+- *The number of a lambda* (`$_0`) that a generic call names early: the walk over those
+  stopped at one of a header the unit does not have (`ordered-lambdas`).  One such lambda in
+  a header the unit has is numbered in an order that is not told: a miss
+  (`ordered-lambda-in-file`; none in Skia).
+
+| `dm`, `-j 6` | Instructions | CPU time | Shared |
+|---|---|---|---|
+| No file | 5,287 G | 515 s | |
+| Chosen | **3,224 G** | 303 s | 1,004 of 1,787 |
+
+Now 1,787/1,787 objects and depfiles are equal.  The programs linked from them behave the
+same: `dm`'s 2,828 unit tests (one failure in both, and in clang's build: no emoji font),
+891 drawn images identical; Stockfish's `bench` 2,030,154 nodes, the program itself byte
+for byte.  ASan and UBSan report nothing: `vbuild-boundary`, `cxx-boundary`, Stockfish and
+every eighth of `dm`'s compiles (223, 70 shared).  Two links of the same objects differed,
+sharing or not: vlink ordered exported symbols by numbers its threads hand out (fixed,
+`vlink-dyn`'s `exported-order`).  Not run: CI.
 
 Not covered: two files with the same declare-once group, one inside a namespace.
 
