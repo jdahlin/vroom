@@ -53,6 +53,10 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
 bool darwin_link_wanted(int argc, char **argv);
 int darwin_link_run(int argc, char **argv, const driver::Environment *env,
                     driver::LinkerFunction *link, void *ctx);
+/* wasm32 and wasm64 likewise, on wasm-ld's line (driver/link-wasm.cpp) */
+bool wasm_link_wanted(int argc, char **argv);
+int wasm_link_run(int argc, char **argv, const driver::Environment *env,
+                  driver::LinkerFunction *link, void *ctx);
 int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                    driver::LinkerFunction *link, void *ctx);
 /* token-by-token comparison of ours[0..on) with the file refpath (0: same) */
