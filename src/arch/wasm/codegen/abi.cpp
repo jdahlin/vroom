@@ -67,7 +67,8 @@ bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
 
         if (wasm_abi_field_is_empty(c, field))
             continue;
-        if (found || field.bitfield)
+        /* (a bit-field counts as its declared type, as in clang) */
+        if (found)
             return false;
         while (codegen_type_is_array(c, member)) {
             if (T(c, member)->n != 1)
@@ -120,6 +121,9 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
     }
     a->size = size;
     if (codegen_type_is_vector(c, t)) {
+        /* (a record that is its one vector or binary128 member is that
+           value in every way: 16 bytes in its slot) */
+        a->is_record = false;
         a->is_vector = true;
         a->eightbyte_count = 1;
         a->classes[0] = a->classes[1] = WalkArgumentSse;
@@ -128,6 +132,7 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
     if (k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128) {
         /* (binary128's value is a vector of 16 bytes, SPEC-vir.md 7.6) */
         a->align = 16;
+        a->is_record = false;
         a->is_vector = true;
         a->eightbyte_count = 1;
         a->classes[0] = a->classes[1] = WalkArgumentSse;
