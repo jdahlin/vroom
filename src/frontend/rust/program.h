@@ -422,6 +422,7 @@ class Program
 
     /* commits: what the only match finds of unknown parts stays found */
     Match satisfies(const TraitRef &wanted, bool commits);
+    bool is_uninhabited(Type *t, uint32_t level); /* layout.cpp */
     /* ---- field-types.cpp ---- */
     /* the type that stands for the field e names: field_of!(T, a) */
     Type *converted_field(const FieldOffset &e, const Environment &in);
@@ -815,7 +816,6 @@ class Program
                       bool at_end, OwnedArray<uint32_t> &out);
     bool has_no_value(Type *t, const Variant &v, uint32_t level = 0);
     bool is_absent(Type *t, const Variant &v);
-    bool is_uninhabited(Type *t, uint32_t level);
     Niche tag_values(Type *t, codegen::gen::Scalar stored);
     bool is_single(Type *t, uint32_t &present);
     static bool may_lose_size(const Adt &a);

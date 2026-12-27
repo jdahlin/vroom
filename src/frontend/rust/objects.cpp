@@ -783,6 +783,20 @@ Extent FunctionLowering::extent_of(Type *t, Value length)
     return {.size = rounded_up(size, most), .align = most};
 }
 
+/* the `extern { type A; }` that t is or ends with; null: none */
+Type *FunctionLowering::external_tail(Type *t) const
+{
+    while (t->is(Type::Kind::Adt) && !t->adt->is_external) {
+        const List<List<FieldLayout>> &variants = program.layout_of(t).variants;
+        if (t->adt->is_enum || variants.empty() || variants[0].empty())
+            return nullptr;
+        t = TypeTable::known(variants[0][variants[0].count - 1].type);
+    }
+    if (t->is(Type::Kind::Adt))
+        return t;
+    return nullptr;
+}
+
 /* the index-th field of the t at whole.  An object's place in what it ends
    depends on its alignment */
 Reached FunctionLowering::field_of(Type *t, const Reached &whole,
@@ -790,6 +804,25 @@ Reached FunctionLowering::field_of(Type *t, const Reached &whole,
 {
     const FieldLayout &field = program.layout_of(t).variants[0][index];
     const Type *tail = program.unsized_tail(field.type);
+    Type *external = nullptr;
+    if (field.offset)
+        external = external_tail(field.type);
+    if (external && !b.is_terminated()) {
+        /* (where it is depends on how it is aligned, which nobody knows) */
+        const Spelled name(types, external);
+        std::array<char, 200> message{};
+        snprintf(message.data(), message.size(),
+                 "attempted to compute the size or alignment of extern type "
+                 "`%s`",
+                 name.c_str());
+        const Value said = text(message.data());
+        call_function(
+            types.definition(program.lang_function("panic_nounwind"), {}),
+            &said, {});
+        if (!b.is_terminated())
+            b.trap();
+        b.place(b.label());
+    }
     if (!tail)
         return {.address = b.offset(whole.address,
                                     static_cast<int64_t>(field.offset))};

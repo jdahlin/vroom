@@ -174,7 +174,9 @@ call by path a macro defined further down.
   expression nested past a fixed depth in "not supported yet".
 - Overflow panics at `-O0` and wraps from `-O1`, as rustc's debug and release
   builds; `-Coverflow-checks=on|off`, `-Cdebug-assertions=on|off`, `-Zcontract-checks=yes|no` and
-  `-Cpanic=abort|unwind` are rustc's options.  1.97's library is compiled as its
+  `-Cpanic=abort|unwind` are rustc's options, and so are `-Zub-checks=yes|no` (on with
+  the assertions: what core's unsafe functions ask for, raw pointers that are null or not
+  aligned, enums transmuted from other bits), `-Zfmt-debug=` and `-Zon-broken-pipe=`.  1.97's library is compiled as its
   release build is.  `extern crate libc;`, `test` and the others that are beside
   the library are found there.  Bounds and division are always checked.  Without 1.97's std a
   panic writes its message to stderr and exits with 101, without unwinding.

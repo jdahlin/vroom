@@ -10,6 +10,7 @@
 
 #include <string_view>
 
+#include "frontend/rust/compile.h"
 #include "common/attributes.h"
 #include "lints.h"
 #include "stability.h"
@@ -209,6 +210,8 @@ class Unit
     bool has_implementables = false;
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
     bool checks_contracts = false;
+    bool has_ub_checks = false;
+    DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */
     bool has_newer_library = false;

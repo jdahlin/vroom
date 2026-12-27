@@ -432,6 +432,23 @@ class FunctionLowering
                (!f || !f->module->in_core || !unit.has_newer_library ||
                 f->inherits_overflow);
     }
+    /* whether it checks the raw pointers it dereferences, and the enums it
+       transmutes something to, as rustc does with -Zub-checks: the library's
+       own functions do not */
+    bool may_misuse(const Type *definition) const
+    {
+        const Function *f = nullptr;
+        if (definition && definition->is(Type::Kind::Definition))
+            f = definition->function;
+        return unit.has_ub_checks && unit.has_newer_library && unit.standard &&
+               (!f || !f->module->in_core) && !is_of_constant(definition);
+    }
+    /* what a place is reached for */
+    enum class Reason : uint8_t { Name, Use, Borrow };
+    Reason reason = Reason::Name;
+    Type *borrowed = nullptr; /* the type of the place that is */
+    void check_pointer(Type *t, Value address);
+    void check_enum(Type *t, Value address);
     void run(const SignatureTypes &signature);
     void run_closure(const SignatureTypes &signature);
     void run_coroutine();
@@ -553,6 +570,8 @@ class FunctionLowering
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
     void panic_if(Value condition, const char *message);
+    void panic_unless(Value condition, const char *function,
+                      const Value *arguments);
 
     /* ---- 128-bit integers, by address (lower-wide.cpp) ---- */
     Value wide_word(Value x, uint32_t i);
@@ -823,6 +842,7 @@ class FunctionLowering
     Value no_more_than(Value align, uint32_t packed);
     Value rounded_up(Value n, Value align);
     Extent extent_of(Type *t, Value length);
+    Type *external_tail(Type *t) const;
     Reached field_of(Type *t, const Reached &whole, uint32_t index);
     Value call_closure(Expression *e, Value into);
     Value evaluate_closure(Expression *e, Value into);

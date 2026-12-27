@@ -75,7 +75,10 @@ macro_rules! __panic_2015 {
 }
 #[macro_export]
 macro_rules! __unreachable_2015 {
-    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!("internal error: entered unreachable code: ", $message), $crate::__library::__location()))
+    () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__library::__location()));
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!("internal error: entered unreachable code: ", $message), $crate::__library::__location()));
+    ($message:expr $(,)?) => ($crate::panic!("internal error: entered unreachable code: {}", $message));
+    ($($arg:tt)+) => ($crate::panic!("internal error: entered unreachable code: {}", $crate::format_args!($($arg)+)))
 }
 #[macro_export]
 macro_rules! unreachable {

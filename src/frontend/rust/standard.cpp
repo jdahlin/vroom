@@ -679,7 +679,11 @@ macro_rules! __panic_2015 {
     ($($arg:tt)+) => (::core::__library::__panic(::core::format_args!($($arg)+), ::core::__library::__location()))
 }
 fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isize, argv: *const *const u8) -> isize {
-    crate::rt::lang_start(main, argc, argv, 0)
+    let sigpipe = if cfg!(__on_broken_pipe = "inherit") { 1 }
+        else if cfg!(__on_broken_pipe = "error") { 2 }
+        else if cfg!(__on_broken_pipe = "kill") { 3 }
+        else { 0 };
+    crate::rt::lang_start(main, argc, argv, sigpipe)
 }
 /* (--test) */
 fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report().to_i32() }

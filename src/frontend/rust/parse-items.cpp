@@ -1228,6 +1228,11 @@ static bool target_has(const Unit &unit, Name name, std::string_view value,
     if (unit.is_named(name, "panic"))
         return (value == "unwind") == unit.unwinds &&
                (value == "unwind" || value == "abort");
+    if (unit.is_named(name, "fmt_debug")) {
+        static constexpr std::array<std::string_view, 3> names = {
+            "full", "shallow", "none"};
+        return value == names[static_cast<size_t>(unit.debug_format)];
+    }
     if (unit.is_named(name, "target_endian"))
         return value == "little";
     if (unit.is_named(name, "target_pointer_width"))
@@ -1293,9 +1298,15 @@ static bool is_given(const Module &crate, Name name, std::string_view value,
 static bool library_has(const Unit &unit, const Module &scope, Name name,
                         std::string_view value)
 {
-    /* (std has little of what miri has not, and says more to it) */
+    if (unit.is_named(name, "__on_broken_pipe"))
+        return is_given(*unit.root, name, value, true);
+    const Module *in = &scope;
+    while (in->is_block && in->parent)
+        in = in->parent;
+    /* (std has little of what miri has not, and says more to it; core's checks
+       of what unsafe functions ask for are off in miri) */
     if (unit.has_newer_library && unit.is_named(name, "miri") &&
-        scope.root() == unit.standard)
+        (scope.root() == unit.standard || unit.is_named(in->name, "ub_checks")))
         return false;
     if (unit.is_named(name, "feature") && value == "backtrace")
         return unit.has_newer_library && scope.root() == unit.standard;
@@ -1395,7 +1406,7 @@ bool Parser::configuration()
         if (unit.is_named(name, "overflow_checks"))
             return unit.checks_overflow;
         if (unit.is_named(name, "ub_checks") && !scope->in_core)
-            return unit.has_debug_assertions;
+            return unit.has_ub_checks;
         if (unit.is_named(name, "unix"))
             return target_has(unit, unit.intern("target_family"), "unix",
                               false);

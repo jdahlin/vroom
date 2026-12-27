@@ -30,6 +30,9 @@ enum class ExternalOption : char {
     Condition = 'c', /* --extern-cfg NAME=SPEC */
 };
 
+/* what {:?} writes: all, a derived one's names alone, or nothing */
+enum class DebugFormat : uint8_t { Full, Shallow, None };
+
 struct CompileOptions {
     /* the crate's root file, as the command line names it */
     const char *path = nullptr;
@@ -61,6 +64,8 @@ struct CompileOptions {
     /* cfg!(debug_assertions), and whether arithmetic panics on overflow */
     bool has_debug_assertions = false, checks_overflow = false;
     bool checks_contracts = false; /* requires and ensures */
+    bool has_ub_checks = false;    /* cfg!(ub_checks) */
+    DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;          /* cfg(target_env = "msvc") */
     int errfd = 2;
 };

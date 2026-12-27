@@ -1123,12 +1123,9 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     if (scope->edition < 2021 && called.scope == unit.core &&
         unit.is_named(called.name, "panic"))
         used = before_2021(unit, "__panic_2015");
-    /* (`unreachable!("{}")`, which is no format either) */
+    /* (`unreachable!("{}")`, `unreachable!(a)`) */
     if (scope->edition < 2021 && called.scope == unit.core &&
-        unit.is_named(called.name, "unreachable") &&
-        ahead(1).kind == TokenKind::String &&
-        (closes(ahead(2).kind) ||
-         (ahead(2).kind == TokenKind::Comma && closes(ahead(3).kind))))
+        unit.is_named(called.name, "unreachable"))
         used = before_2021(unit, "__unreachable_2015");
     const uint32_t end = closing(position);
     OwnedArray<Token> made;

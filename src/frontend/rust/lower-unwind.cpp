@@ -55,7 +55,7 @@ Label FunctionLowering::unwinds_to()
 {
     if (!unwinds)
         return {};
-    if (catches.id || is_cleaning || aborts) {
+    if (catches.id || is_cleaning) {
         b.personality(crate.personality());
         if (catches.id)
             return catches;
@@ -94,8 +94,12 @@ Label FunctionLowering::unwinds_to()
         next = one.cleans.id;
         last = &one;
     }
-    if (!last)
+    if (!last && !aborts)
         return {};
+    if (!last) {
+        b.personality(crate.personality());
+        return ends_unwinding();
+    }
     if (!last->lands.id) {
         b.personality(crate.personality());
         last->lands = b.label();
@@ -133,7 +137,7 @@ void FunctionLowering::finish_rest(const Rest &rest)
 size_t FunctionLowering::leave(const Rest &rest)
 {
     const size_t first = scheduled.size();
-    if (!unwinds || is_cleaning || aborts)
+    if (!unwinds || is_cleaning)
         return first;
     auto *kept = unit.pool.make<Rest>();
     *kept = rest;
@@ -172,10 +176,12 @@ void FunctionLowering::finish_unwinding()
             b.branch(next);
         release_slots(0);
     }
-    if (!pads.empty()) {
+    if (!pads.empty())
         b.place(goes_on);
+    if (!pads.empty() && aborts)
+        b.branch(ends_unwinding());
+    else if (!pads.empty())
         b.resume(load_scalar(Scalar::Ptr, exception));
-    }
     if (!terminates.id)
         return;
     b.landing_pad(terminates, true);

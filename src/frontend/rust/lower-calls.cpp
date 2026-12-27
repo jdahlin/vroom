@@ -963,7 +963,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                        "cannot transmute between types of different sizes");
             return anything(to, into);
         }
-        return load(to, spill(t, arguments[0]));
+        const Value from = spill(t, arguments[0]);
+        check_enum(to, from);
+        return load(to, from);
     }
     case Intrinsic::Offset: {
         /* (offset<Ptr, Delta> since 1.71) */
@@ -1072,7 +1074,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
         return location();
     case Intrinsic::ChecksOn:
         return b.integer(vir::Type::I32,
-                         static_cast<int64_t>(unit.has_debug_assertions));
+                         static_cast<int64_t>(unit.has_ub_checks));
     case Intrinsic::DropInPlace:
         drop_at(t, arguments[0]);
         return {};
@@ -1383,17 +1385,21 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
         if (!layout.may_be(n))
             continue;
         OwnedArray<uint8_t> name;
-        append_name(v.name, name);
+        uint32_t written = fields.count;
+        if (unit.debug_format != DebugFormat::Full)
+            written = 0;
+        if (unit.debug_format != DebugFormat::None)
+            append_name(v.name, name);
         Label next = b.label();
         if (tag.id)
             test(b.compare(Compare::Eq, tag, b.integer(tag.type, v.value),
                            false),
                  next);
         const bool is_named = v.shape == Variant::Shape::Named;
-        const uint32_t size = std::max(fields.count, 1u) * reference;
+        const uint32_t size = std::max(written, 1u) * reference;
         const Value names = make_slot(size, word),
                     values = make_slot(size, word);
-        for (uint32_t i = 0; i < fields.count; i++) {
+        for (uint32_t i = 0; i < written; i++) {
             Type *of = fields[i].type;
             Value from = borrowed_field(t, fields, i, x);
             /* (what has no size is behind a & of its own) */
@@ -1415,11 +1421,11 @@ Value FunctionLowering::format_parts(Type *t, Value x, Value formatter,
         }
         uint32_t named = 0;
         if (is_named)
-            named = fields.count;
+            named = written;
         const std::array<Value, 4> arguments = {
             formatter, text({.items = name.data(), .count = name.size()}),
             make_fat(names, size_constant(named), {}),
-            make_fat(values, size_constant(fields.count), {})};
+            make_fat(values, size_constant(written), {})};
         call_prelude("__debug_parts", arguments.data(), into);
         b.branch(end);
         b.place(next);

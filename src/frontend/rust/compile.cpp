@@ -541,6 +541,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.has_debug_assertions = options.has_debug_assertions;
     unit.checks_overflow = options.checks_overflow;
     unit.checks_contracts = options.checks_contracts;
+    unit.has_ub_checks = options.has_ub_checks;
+    unit.debug_format = options.debug_format;
     unit.errfd = options.errfd;
     bool is_read = read_crates(unit, options);
     end_macros(unit);

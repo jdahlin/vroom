@@ -467,6 +467,8 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
             into = &job->rust_debug_assertions;
         else if (std::string_view(a).starts_with("-Zcontract"))
             into = &job->rust_contract_checks;
+        else if (std::string_view(a).starts_with("-Zub"))
+            into = &job->rust_ub_checks;
         *into = on_or_off(value);
         is_known = *into != 0;
     }
@@ -478,6 +480,41 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
     common::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    return true;
+}
+
+/* -Zfmt-debug=: what {:?} writes */
+bool handle_debug_format(Job *job, const char *a, const char *val)
+{
+    static constexpr std::array<std::string_view, 3> names = {"full", "shallow",
+                                                              "none"};
+    job->rust_option = a;
+    for (uint32_t i = 0; i < names.size(); i++)
+        if (names[i] == val) {
+            job->rust_debug_format = static_cast<int>(i);
+            return true;
+        }
+    dprintf(job->errfd, "error: invalid value in '%s'\n", a);
+    return false;
+}
+
+/* -Zon-broken-pipe=: what std does with SIGPIPE before main */
+bool handle_broken_pipe(Job *job, const char *a, const char *val)
+{
+    const std::string_view value = val;
+    if (value != "inherit" && value != "error" && value != "kill") {
+        dprintf(job->errfd,
+                "error: '%s': -Zon-broken-pipe takes =kill, =error or "
+                "=inherit\n",
+                a);
+        return false;
+    }
+    job->rust_option = a;
+    constexpr std::string_view name = "__on_broken_pipe=";
+    common::buffer_append(&job->rust_configuration, name.data(), name.size());
+    common::buffer_append(&job->rust_configuration, "\"", 1);
+    common::buffer_append(&job->rust_configuration, val, value.size());
+    common::buffer_append(&job->rust_configuration, "\"", 2);
     return true;
 }
 
@@ -1142,6 +1179,16 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Language, "-Zcontract-checks", "=yes|=no",
            "Whether a Rust program checks its functions' contracts.",
            ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zub-checks", "=yes|=no",
+           "Whether the Rust library checks what its unsafe functions ask for "
+           "(default: with -Cdebug-assertions).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zfmt-debug=", "full|shallow|none",
+           "What {:?} writes in a Rust program.", ArgKind::Prefix,
+           handle_debug_format),
+    opt_fn(OptionGroup::Language, "-Zon-broken-pipe=", "kill|error|inherit",
+           "What a Rust program does about SIGPIPE when it starts.",
+           ArgKind::Prefix, handle_broken_pipe),
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),

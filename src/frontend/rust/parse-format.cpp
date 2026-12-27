@@ -353,6 +353,7 @@ void FormatParser::inline_literals()
 {
     OwnedArray<FormatPiece> kept;
     OwnedArray<uint8_t> before;
+    const bool has_debug = unit.debug_format != DebugFormat::None;
     OwnedArray<uint32_t> places; /* the arguments' new numbers + 1 */
     places.resize(arguments.size());
     for (uint32_t &place : places)
@@ -362,6 +363,8 @@ void FormatParser::inline_literals()
             before.push_back(c);
         if (p.is_plain() && std::string_view(p.trait) == "Display" &&
             is_written_as(unit, arguments[p.argument], before))
+            continue;
+        if (!has_debug && std::string_view(p.trait) == "Debug")
             continue;
         p.text = unit.pool.list(before);
         before.clear();
