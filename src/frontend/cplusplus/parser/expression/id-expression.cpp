@@ -308,10 +308,11 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         NameKind kind = NameKind::NotDeclared;
         bool found_dependent = false;
         if (*known) {
-            if (qualified)
+            if (qualified) {
+                found_dependent = qualifier_dependent;
                 kind = names.lookup_qualified_nested(*scope, name, found,
                                                      found_dependent);
-            else
+            } else
                 kind = names.lookup_unqualified_nested(name, found,
                                                        found_dependent);
         }
@@ -323,9 +324,12 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         bool arguments_dependent = false;
         if (arguments) {
             uint64_t before = names.dependent_found;
+            /* (the arguments have qualifiers of their own) */
+            const bool depends = qualifier_dependent;
             template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
             if (failed())
                 return 0;
+            qualifier_dependent = depends;
             arguments_dependent = names.dependent_found != before;
         }
         /* [temp.local]/1: with arguments, the injected-class-name of a

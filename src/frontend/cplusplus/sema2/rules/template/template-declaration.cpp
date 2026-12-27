@@ -3053,7 +3053,8 @@ Checked TemplateDeclarationRules::template_overloads_by_object(
     Function function = *pattern->as_function();
     /* [class.conv.fct]/1: one of another type has another name */
     if (function.name().is_conversion() &&
-        function.declared_return_type() != meaning.type)
+        TemplateRules(context).equivalent(function.declared_return_type(),
+                                          meaning.type) != Equivalence::Same)
         return done;
     ParameterList here = context.parameter_list(meaning.parameters);
     ParameterList there = function.parameters();

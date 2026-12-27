@@ -54,7 +54,10 @@ NameKind Parser::lookup_qualified_or_specialization(
     ScopeIndex scope, uint32_t name, Optional<ScopeIndex &> found,
     Optional<bool &> dependent, bool nested) const
 {
+    const bool qualifier_depends = dependent && dependent.value();
     auto lookup = [&](ScopeIndex in) {
+        if (dependent)
+            dependent.value() = qualifier_depends;
         if (nested)
             return names.lookup_qualified_nested(in, name, found, dependent);
         return names.lookup_qualified(in, name, found, dependent);
@@ -94,34 +97,58 @@ NameKind Parser::declared_kind(NameKind plain)
 }
 
 /*
- * [temp.dep.type]: whether the template-argument-list whose '>' is at
- * lookahead `close` names a template parameter: what is in the specialization
- * is a member of an unknown specialization, whose name is a template's only
- * after the keyword template ([temp.names]/3).
+ * [temp.names]/3: whether `member`, named after the '>' at lookahead `close`
+ * and a ::, is a template's name: rank<T>::value.  Of a class template that the
+ * parser finds, its member says so where the arguments depend on no template
+ * parameter, and inside the template, where rank<T> is the current instantiation
+ * ([temp.dep.type]/1).  A member of an unknown specialization is one only after
+ * the keyword template.  Nothing where the parser does not know.
  */
-bool Parser::dependent_group_before(unsigned close)
+Optional<bool> Parser::specialization_member_is_template(unsigned close,
+                                                         uint32_t member)
 {
     unsigned depth = 0;
-    for (unsigned i = close;; i--) {
-        const Token &t = peek(i);
+    unsigned open = close;
+    bool dependent = false;
+    /* (a bracketed argument's own < and > are not told apart here) */
+    bool brackets = false;
+    for (;; open--) {
+        const Token &t = peek(open);
         if (is_operator(t, PreprocessingOpOrPunc::Greater))
             depth++;
         else if (is_operator(t, PreprocessingOpOrPunc::GreaterGreater))
             depth += 2;
         else if (is_operator(t, PreprocessingOpOrPunc::Less) && !--depth)
-            return false;
-        if (i == 0)
-            return false;
-        if (!at_identifier(i) ||
-            is_operator(peek(i - 1), PreprocessingOpOrPunc::ColonColon))
+            break;
+        if (!open)
+            return {};
+        brackets = brackets || is_closing_bracket(t);
+        if (!at_identifier(open) ||
+            is_operator(peek(open - 1), PreprocessingOpOrPunc::ColonColon))
             continue;
-        ScopeIndex region{};
-        bool dependent = false;
-        names.lookup_unqualified(tokens.identifier(position + i), region,
-                                 dependent);
-        if (dependent)
-            return true;
+        ScopeIndex region = 0;
+        bool depends = false;
+        names.lookup_unqualified(tokens.identifier(position + open), region,
+                                 depends);
+        dependent = dependent || depends;
     }
+    Optional<bool> unknown;
+    if (dependent)
+        unknown = false;
+    if (brackets || !open || !at_identifier(open - 1) ||
+        (open >= 2 &&
+         is_operator(peek(open - 2), PreprocessingOpOrPunc::ColonColon)))
+        return unknown;
+    ScopeIndex region = 0;
+    bool depends = false;
+    if (names.lookup_unqualified(tokens.identifier(position + open - 1), region,
+                                 depends) != NameKind::TemplateName ||
+        !region || (dependent && !names.encloses_current(region)))
+        return unknown;
+    NameKind kind = names.lookup_qualified(region, member);
+    if (kind == NameKind::NotDeclared)
+        return unknown;
+    return is_template_kind(kind);
 }
 
 /*
@@ -129,9 +156,8 @@ bool Parser::dependent_group_before(unsigned close)
  * before it names no template: after a literal, as in
  * R<0 < N<T>::value, T>; after a ')' that is not operator()'s, as in
  * C<sizeof(T) < 4>; after an unqualified name declared as a variable or
- * enumerator, as in C<x < 4>; after a template-id, as in C<V<T> < 64>; after a specialization's member that no class
- * declares as a template, or whose arguments name a template parameter, as in
- * C<N<T>::value < 4>.
+ * enumerator, as in C<x < 4>; after a template-id, as in C<V<T> < 64>; after a
+ * specialization's member that is no template, as in C<N<T>::value < 4>.
  */
 bool Parser::less_than_operator(unsigned i)
 {
@@ -153,8 +179,8 @@ bool Parser::less_than_operator(unsigned i)
     if (i >= 3 && is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) &&
         is_operator(peek(i - 3), PreprocessingOpOrPunc::Greater)) {
         uint32_t member = tokens.identifier(position + i - 1);
-        if (dependent_group_before(i - 3))
-            return true;
+        if (auto known = specialization_member_is_template(i - 3, member))
+            return !*known;
         return !names.declared_as_member_template(member) &&
                !names.declared_as_member_variable_template(member);
     }

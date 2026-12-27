@@ -189,6 +189,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             /* [basic.lookup.qual]/1: before a :: only namespaces, types
                and templates count */
             bool nested = p.at(PreprocessingOpOrPunc::ColonColon, i + 1);
+            found_dependent = qualified && dependent;
             /* a member class of an explicit specialization
                (MT<d::Obj>::Y::Y, LLVM's dsymutil YamlDMO) */
             if (qualified && nested)
@@ -1198,7 +1199,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
     TokenIndex name_first = position;
     add_token();
     NameKind kind = NameKind::NotDeclared;
-    bool dependent = false;
+    bool dependent = qualifier && qualifier_dependent;
     ScopeIndex region = 0;
     if (!qualifier)
         kind = names.lookup_unqualified(name, region, dependent);

@@ -1401,6 +1401,21 @@ inline bool declares_pack(ParameterDeclaration d)
            declarator_with_ellipsis(SyntaxRef(parts.declarator));
 }
 
+/* the last parameter-declaration of `list`, a node of a
+   parameter-declaration-clause ({}: none) */
+inline SyntaxElement last_parameter_declaration(SyntaxElement list)
+{
+    while (list && !list.is_token() &&
+           !ParameterDeclaration::accepts(list.kind())) {
+        SyntaxElement last;
+        for (SyntaxElement e : SyntaxRef(list).elements())
+            if (!e.is_token())
+                last = e;
+        list = last;
+    }
+    return list;
+}
+
 /* [dcl.fct]/22: the ellipsis of a clause that follows the last
    parameter-declaration without a comma ({}: none; the second of
    R(A......) is the function's, the parameter having its own) */
@@ -1413,9 +1428,9 @@ inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
         if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
             !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
               last.is(PreprocessingOpOrPunc::LeftParenthesis))) {
-            if (!last.is_token() &&
-                ParameterDeclaration::accepts(last.kind()) &&
-                declares_pack(ParameterDeclaration(last)))
+            SyntaxElement parameter = last_parameter_declaration(last);
+            if (parameter && !parameter.is_token() &&
+                declares_pack(ParameterDeclaration(parameter)))
                 return {};
             return e;
         }
