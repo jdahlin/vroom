@@ -22,7 +22,8 @@
 #include "port/phase-times.h"
 #include <array>
 #include "port/fd.h"
-#include "port/response-files.h"
+#include "arch/wasm/as/wasmas.h"
+#include "arch/wasm/features.h"
 #include "common/attributes.h"
 #include "codegen/emit.h"
 #include "driver-internal.h"
@@ -61,6 +62,35 @@ VPRIV const char *environment_get(const driver::Environment *env,
     return nullptr;
 }
 
+/* ... for WebAssembly: LLVM's syntax into a wasm object */
+static void job_assemble_wasm(driver::Job *job, const driver::Environment *env,
+                              const char *text, size_t length)
+{
+    constexpr uint32_t table_features =
+        wasm::FeatureReferenceTypes | wasm::FeatureCallIndirectOverlong;
+    const wasm::AssembleOptions options = {
+        .wasm32 = job->target_wasm == 32,
+        .emscripten = job->target_wasm_os == driver::WasmOsEmscripten,
+        .mvp_call_indirect = !(job->wasm_features & table_features),
+        .file_name = job->main_file};
+    uint8_t *made = nullptr;
+    size_t size = 0;
+    std::array<char, 512> message{};
+
+    if (wasm::assemble_with(text, length, options, &made, &size, message.data(),
+                            message.size())) {
+        dprintf(job->errfd, "vcc: error: %s:%s\n", job->main_file,
+                message.data());
+        job->status = 1;
+        return;
+    }
+    job->status = driver::output_write(
+        env->cwd, job->output_file, env->outfd,
+        static_cast<const char *>(static_cast<const void *>(made)), size,
+        job->errfd);
+    free(made);
+}
+
 /* Assemble text in memory into the job's object file (shared by .s and .S). */
 static void job_assemble_buffer(driver::Job *job,
                                 const driver::Environment *env,
@@ -69,6 +99,10 @@ static void job_assemble_buffer(driver::Job *job,
     const char *msg = nullptr;
     std::array<char, 4096> cwd;
 
+    if (job->target_wasm) {
+        job_assemble_wasm(job, env, text, len);
+        return;
+    }
     as::include_directory_set(driver::assembler, env->cwd);
     as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
