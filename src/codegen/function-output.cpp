@@ -11,6 +11,7 @@
  */
 #include "arch/wasm/features.h"
 #include "port/sync.h"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -217,7 +218,10 @@ VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
     /* (without threads a thread-local is plain data, as LLVM strips it:
        wasm-ld takes thread-local storage only with the atomics feature) */
     if (tls && !(c->o->wasm_features & ::wasm::FeatureAtomics)) {
-        name = name[2] == 'b' ? ".bss" : ".data";
+        if (name[2] == 'b')
+            name = ".bss";
+        else
+            name = ".data";
         end = name + strlen(name);
         tls = false;
     }
@@ -238,7 +242,10 @@ VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
             b->n--;
         }
     }
-    common::vtext_string_append(b, tls ? ",\"T\",@\n" : ",\"\",@\n");
+    if (tls)
+        common::vtext_string_append(b, ",\"T\",@\n");
+    else
+        common::vtext_string_append(b, ",\"\",@\n");
 }
 
 static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
@@ -264,21 +271,25 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         }
-        common::vtext_string_append(
-            b, (y.flags & cc::AstSymbolFlagWeak) ? "\t.weak\t" : "\t.globl\t");
+        if (y.flags & cc::AstSymbolFlagWeak)
+            common::vtext_string_append(b, "\t.weak\t");
+        else
+            common::vtext_string_append(b, "\t.globl\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
     }
     if (!fn) {
         common::vtext_string_append(b, "\t.p2align\t");
         common::vtext_unsigned_append(
-            b, static_cast<uint64_t>(
-                   std::countr_zero(static_cast<unsigned>(align ? align : 1))));
+            b, static_cast<uint64_t>(std::countr_zero(std::max(align, 1u))));
         common::vtext_char_append(b, '\n');
     }
     common::vtext_string_append(b, "\t.type\t");
     codegen_symbol_name_append(c, b, s);
-    common::vtext_string_append(b, fn ? ",@function\n" : ",@object\n");
+    if (fn)
+        common::vtext_string_append(b, ",@function\n");
+    else
+        common::vtext_string_append(b, ",@object\n");
     codegen_symbol_name_append(c, b, s);
     common::vtext_string_append(b, ":\n");
 }
@@ -517,8 +528,13 @@ static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     const bool is_32 = c->o->target == pp::PpWasm32;
-    const char *type = is_32 ? "i32" : "i64";
-    const char *word = is_32 ? "\t.long\t" : "\t.quad\t";
+    const char *type = "i64", *word = "\t.quad\t";
+    int alignment = 3;
+    if (is_32) {
+        type = "i32";
+        word = "\t.long\t";
+        alignment = 2;
+    }
 
     if (fini) {
         common::buffer_format_append(
@@ -545,8 +561,8 @@ static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
     common::vtext_string_append(b, "\t.section\t.init_array");
     if (a && a->prio)
         common::buffer_format_append(b, ".%d", a->prio);
-    common::buffer_format_append(b, ",\"\",@\n\t.p2align\t%d\n%s",
-                                 is_32 ? 2 : 3, word);
+    common::buffer_format_append(b, ",\"\",@\n\t.p2align\t%d\n%s", alignment,
+                                 word);
     if (fini)
         common::buffer_format_append(b, ".Lregister_call_dtors.%u", s);
     else

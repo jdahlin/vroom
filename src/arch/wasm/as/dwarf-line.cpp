@@ -43,12 +43,12 @@ inline constexpr uint8_t form_data16 = 0x1e;
 inline constexpr uint8_t form_line_strp = 0x1f;
 
 struct Table {
-    Module *m;
-    Section *out;             /* .debug_line */
-    uint32_t strings_section; /* .debug_line_str, or none */
-    common::Buffer strings;
+    Module *m{};
+    Section *out{};             /* .debug_line */
+    uint32_t strings_section{}; /* .debug_line_str, or none */
+    common::Buffer strings{};
     common::vector<Name> directories;
-    uint32_t address_size;
+    uint32_t address_size{};
 };
 
 bool same(Name a, Name b)

@@ -17,7 +17,9 @@ VPRIV bool target_wasm_set(driver::Job *job, const char *triple)
 {
     if (strncmp(triple, "wasm32", 6) && strncmp(triple, "wasm64", 6))
         return false;
-    job->target_wasm = triple[4] == '3' ? 32 : 64;
+    job->target_wasm = 64;
+    if (triple[4] == '3')
+        job->target_wasm = 32;
     if (strstr(triple, "emscripten"))
         job->target_wasm_os = WasmOsEmscripten;
     else if (strstr(triple, "wasi"))
@@ -94,8 +96,11 @@ VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
         }
         if (strncmp(a, "-m", 2) || !strncmp(a, "-mcpu=", 6))
             continue;
-        bool off = !strncmp(a, "-mno-", 5);
-        const wasm::FeatureName *f = wasm_feature_find(a + (off ? 5 : 2));
+        const bool off = !strncmp(a, "-mno-", 5);
+        const char *name = a + 2;
+        if (off)
+            name = a + 5;
+        const wasm::FeatureName *f = wasm_feature_find(name);
         if (!f)
             continue; /* not a feature switch: the option table has it or reports it */
         if (off)
@@ -110,7 +115,7 @@ VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
 /* what the features and modes add to the base table (which is -mcpu=generic's) */
 VPRIV void target_wasm_predef_append(driver::Job *job)
 {
-    std::array<char, 128> line;
+    std::array<char, 128> line{};
 
     for (const wasm::FeatureName &f : wasm::feature_names) {
         bool on = job->wasm_features & f.bit,

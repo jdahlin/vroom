@@ -3,13 +3,14 @@
  * link in wasm-ld's order (lld/wasm/Driver.cpp), messages, and the entry
  * points.  -r, -shared and -pie are not implemented: they are errors.
  */
-#include <array>
-#include <errno.h>
-#include <stdlib.h>
 #include "common/digest.h"
 #include "common/itanium-demangle.h"
 #include "ld/ld.h"
 #include "wasm-linker-internal.h"
+#include <algorithm>
+#include <array>
+#include <errno.h>
+#include <stdlib.h>
 
 namespace ld::wasmlink
 {
@@ -90,8 +91,7 @@ Text text_format(Link *l, const char *format, ...)
     va_copy(again, ap);
     int n = vsnprintf(nullptr, 0, format, ap);
     va_end(ap);
-    if (n < 0)
-        n = 0;
+    n = std::max(n, 0);
     auto size = static_cast<size_t>(n);
     auto *copy = static_cast<char *>(l->memory.allocate(size + 1));
     vsnprintf(copy, size + 1, format, again);
@@ -304,14 +304,11 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
     }
     if ((v = value_of(l, a, "o")))
         o->output = v;
-    else if ((v = value_of(l, a, "L")))
+    else if ((v = value_of(l, a, "L")) || (v = value_of(l, a, "library-path")))
         o->search_paths.push_back(v);
-    else if ((v = value_of(l, a, "l")))
+    else if ((v = value_of(l, a, "l")) || (v = value_of(l, a, "library")))
         inputs->push_back({.kind = InputKind::Library, .text = v});
-    else if ((v = value_of(l, a, "library")))
-        inputs->push_back({.kind = InputKind::Library, .text = v});
-    else if ((v = value_of(l, a, "library-path")))
-        o->search_paths.push_back(v);
+
     else if ((v = value_of(l, a, "z")))
         z_option(l, v);
     else if ((v = value_of(l, a, "O")))
@@ -511,14 +508,14 @@ struct Loaded {
 bool library_find(Link *l, const char *name, port::FileMapping *m,
                   const char **path)
 {
-    for (const char *directory : l->options.search_paths) {
-        Text candidate = text_format(l, "%s/lib%s.a", directory, name);
-        if (port::file_map_at(l->directory, candidate.p, m)) {
+    return std::ranges::any_of(
+        l->options.search_paths, [&](const char *directory) {
+            Text candidate = text_format(l, "%s/lib%s.a", directory, name);
+            if (!port::file_map_at(l->directory, candidate.p, m))
+                return false;
             *path = candidate.p;
             return true;
-        }
-    }
-    return false;
+        });
 }
 
 void inputs_load(Link *l, const common::vector<Input> &inputs,
@@ -874,10 +871,10 @@ void link_steps(Link *l, const common::vector<Loaded> &loaded)
     inputs_add(l, loaded);
     if (l->errors)
         return;
-    for (uint32_t i = 0; i < o->undefined.size(); i++)
-        undefined_handle(l, o->undefined[i]);
-    for (uint32_t i = 0; i < o->exports.size(); i++)
-        undefined_handle(l, o->exports[i]);
+    for (auto i : o->undefined)
+        undefined_handle(l, i);
+    for (auto i : o->exports)
+        undefined_handle(l, i);
     uint32_t entry = none;
     if (o->entry[0]) {
         entry = undefined_handle(l, text_of(o->entry));
@@ -932,16 +929,7 @@ void link_steps(Link *l, const common::vector<Loaded> &loaded)
     port::file_close(fd);
 }
 
-} // namespace
-
-} // namespace ld::wasmlink
-
-namespace ld
-{
-
-using namespace wasmlink;
-
-int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     auto *l = static_cast<Link *>(calloc(1, sizeof(Link)));
     if (!l)
@@ -1004,6 +992,18 @@ int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     link_release(l);
     free(l);
     return result;
+}
+
+} // namespace
+
+} // namespace ld::wasmlink
+
+namespace ld
+{
+
+int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+{
+    return wasmlink::link_run(argc, argv, dirfd, err);
 }
 
 static bool names_wasm_ld(const char *program)

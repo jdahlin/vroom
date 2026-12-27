@@ -20,9 +20,7 @@
 #include "../../../codegen/vir/builder.h"
 #include "../../../codegen/vir/lowering-driver.h"
 
-namespace codegen
-{
-namespace wasm
+namespace codegen::wasm
 {
 
 /* a function type: one letter per parameter (i i32, l i64, f f32, d f64,
@@ -33,55 +31,55 @@ struct Signature {
 };
 
 struct Lowering {
-    CodegenContext *context;
-    cc::Unit *unit;
-    vir::Function *function;
-    common::Buffer *out; /* the body's text */
-    bool is_32;          /* wasm32: an address is an i32 */
-    uint32_t features;   /* ::wasm::Feature bits */
+    CodegenContext *context{};
+    cc::Unit *unit{};
+    vir::Function *function{};
+    common::Buffer *out{}; /* the body's text */
+    bool is_32{};          /* wasm32: an address is an i32 */
+    uint32_t features{};   /* ::wasm::Feature bits */
     /* per value: its local, UINT32_MAX for none */
     common::vector<uint32_t> locals;
     /* the locals after the parameters, a letter each */
     common::vector<char> local_types;
-    uint32_t parameter_count;
+    uint32_t parameter_count{};
     /* per argument group: its first parameter */
     common::vector<uint32_t> group_parameters;
     Signature signature;
-    uint32_t variadic_parameter; /* the buffer of unnamed arguments */
+    uint32_t variadic_parameter{}; /* the buffer of unnamed arguments */
     /* the frame's lowest address; the stack pointer at entry; the block to
-       run next (a backward branch goes through the dispatch) */
-    uint32_t frame_local, entry_stack_local, block_local;
+     run next (a backward branch goes through the dispatch) */
+    uint32_t frame_local{}, entry_stack_local{}, block_local{};
     common::vector<int64_t> slot_offsets; /* from the frame's top, negative */
-    uint64_t outgoing_bytes, frame_bytes;
-    uint32_t frame_alignment;
-    bool has_frame, has_dispatch, has_indirect_branch;
+    uint64_t outgoing_bytes{}, frame_bytes{};
+    uint32_t frame_alignment{};
+    bool has_frame{}, has_dispatch{}, has_indirect_branch{};
     /* per value: where a wide one (wide.cpp) is in the frame, from its
-       lowest address; UINT64_MAX for the others */
+     lowest address; UINT64_MAX for the others */
     common::vector<uint64_t> wide_offsets;
-    uint32_t scratch_local; /* an i64 */
+    uint32_t scratch_local{}; /* an i64 */
     /* the result is written through parameter 0 (no sret of VIR's: a
-       result of several words, or of a vector) */
-    bool result_by_address;
-    uint32_t block;   /* the one being lowered */
-    uint32_t nesting; /* the ifs open around the instruction */
+     result of several words, or of a vector) */
+    bool result_by_address{};
+    uint32_t block{};   /* the one being lowered */
+    uint32_t nesting{}; /* the ifs open around the instruction */
     /* the functions named, for their .functype lines: a reference and where
-       its signature's letters are in signature_text */
+     its signature's letters are in signature_text */
     common::vector<uint32_t> declared;
     common::vector<char> declarations; /* the lines themselves */
     common::vector<const char *> library_declared;
     /* setjmp (calls.cpp, "setjmp and longjmp"): the block of each call of
-       it, in order; the one a longjmp came back to, from 1, or 0; what that
-       setjmp returns then; where in the frame the activation's identity is */
+     it, in order; the one a longjmp came back to, from 1, or 0; what that
+     setjmp returns then; where in the frame the activation's identity is */
     common::vector<uint32_t> setjmp_blocks;
-    uint32_t setjmp_count, resume_local, setjmp_value_local;
-    uint64_t setjmp_identity;
+    uint32_t setjmp_count{}, resume_local{}, setjmp_value_local{};
+    uint64_t setjmp_identity{};
     /* exceptions (function.cpp, "exceptions"): the landing pads' blocks
-       (a pad's place here is its number for the personality routine) and
-       their actions; the exception caught and its selector; the tables */
+     (a pad's place here is its number for the personality routine) and
+     their actions; the exception caught and its selector; the tables */
     common::vector<uint32_t> pad_blocks, pad_actions;
-    uint32_t exception_local, selector_local;
-    bool has_invoke;
-    CodegenEhLsda tables;
+    uint32_t exception_local{}, selector_local{};
+    bool has_invoke{};
+    CodegenEhLsda tables{};
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
@@ -110,6 +108,39 @@ VPRIV void address_narrow(Lowering *lowering);
 VPRIV void address_widen(Lowering *lowering);
 VPRIV void address_push(Lowering *lowering, uint32_t value);
 VPRIV const char *address_type(const Lowering *lowering);
+/* an address's type letter and size in memory */
+inline char address_letter(bool is_32)
+{
+    if (is_32)
+        return 'i';
+    return 'l';
+}
+inline char address_letter(const Lowering *lowering)
+{
+    return address_letter(lowering->is_32);
+}
+inline uint32_t address_bytes(const Lowering *lowering)
+{
+    if (lowering->is_32)
+        return 4;
+    return 8;
+}
+/* the sum of the two addresses on the stack */
+VPRIV void address_add(Lowering *lowering);
+/* log2 of the size of a value of type `letter` in memory */
+inline uint32_t letter_log2(char letter)
+{
+    if (letter == 'i' || letter == 'f')
+        return 2;
+    return 3;
+}
+/* the end of an operation's name that says how its integer is read */
+inline const char *sign_suffix(bool is_signed)
+{
+    if (is_signed)
+        return "s";
+    return "u";
+}
 VPRIV uint32_t local_new(Lowering *lowering, char letter);
 VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference);
 
@@ -147,7 +178,6 @@ VPRIV bool result_is_by_address(const uint32_t *words);
 VPRIV void terminator_lower(Lowering *lowering, uint32_t value);
 VPRIV void epilogue(Lowering *lowering);
 
-} // namespace wasm
+} // namespace codegen::wasm
 
-} // namespace codegen
 #endif

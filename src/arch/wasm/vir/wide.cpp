@@ -13,9 +13,7 @@
  */
 #include "lowering-internal.h"
 
-namespace codegen
-{
-namespace wasm
+namespace codegen::wasm
 {
 
 namespace
@@ -30,19 +28,54 @@ Lanes lanes_of(Lowering *lowering, vir::Type type)
 {
     switch (type) {
     case vir::Type::F32x4:
-        return {'f', 4, 4, "f32.load", "f32.load", "f32.store"};
+        return {.letter = 'f',
+                .bytes = 4,
+                .count = 4,
+                .load = "f32.load",
+                .load_signed = "f32.load",
+                .store = "f32.store"};
     case vir::Type::I32x4:
-        return {'i', 4, 4, "i32.load", "i32.load", "i32.store"};
+        return {.letter = 'i',
+                .bytes = 4,
+                .count = 4,
+                .load = "i32.load",
+                .load_signed = "i32.load",
+                .store = "i32.store"};
     case vir::Type::F64x2:
-        return {'d', 8, 2, "f64.load", "f64.load", "f64.store"};
+        return {.letter = 'd',
+                .bytes = 8,
+                .count = 2,
+                .load = "f64.load",
+                .load_signed = "f64.load",
+                .store = "f64.store"};
     case vir::Type::I64x2:
-        return {'l', 8, 2, "i64.load", "i64.load", "i64.store"};
+        return {.letter = 'l',
+                .bytes = 8,
+                .count = 2,
+                .load = "i64.load",
+                .load_signed = "i64.load",
+                .store = "i64.store"};
     case vir::Type::I16x8:
-        return {'i', 2, 8, "i32.load16_u", "i32.load16_s", "i32.store16"};
+        return {.letter = 'i',
+                .bytes = 2,
+                .count = 8,
+                .load = "i32.load16_u",
+                .load_signed = "i32.load16_s",
+                .store = "i32.store16"};
     case vir::Type::I64x4:
-        return {'l', 8, 4, "i64.load", "i64.load", "i64.store"};
+        return {.letter = 'l',
+                .bytes = 8,
+                .count = 4,
+                .load = "i64.load",
+                .load_signed = "i64.load",
+                .store = "i64.store"};
     case vir::Type::I64x8:
-        return {'l', 8, 8, "i64.load", "i64.load", "i64.store"};
+        return {.letter = 'l',
+                .bytes = 8,
+                .count = 8,
+                .load = "i64.load",
+                .load_signed = "i64.load",
+                .store = "i64.store"};
     default:
         fail(lowering, "lanes of a type that is no vector");
     }
@@ -78,7 +111,10 @@ void lane_push(Lowering *lowering, uint32_t value, const Lanes &lanes,
                uint32_t lane, bool is_signed = false)
 {
     base_push(lowering);
-    access(lowering, is_signed ? lanes.load_signed : lanes.load,
+    const char *load = lanes.load;
+    if (is_signed)
+        load = lanes.load_signed;
+    access(lowering, load,
            place(lowering, value) + uint64_t{lane} * lanes.bytes);
 }
 
@@ -307,8 +343,10 @@ void signed_to_float_lane(Lowering *lowering, const vir::Insn *in,
     Lanes operands = lanes_of(lowering, type_of(lowering, in->a));
 
     lane_push(lowering, in->a, operands, lane);
-    operation(lowering, lanes.letter,
-              operands.letter == 'l' ? "convert_i64_s" : "convert_i32_s");
+    if (operands.letter == 'l')
+        operation(lowering, lanes.letter, "convert_i64_s");
+    else
+        operation(lowering, lanes.letter, "convert_i32_s");
 }
 
 void float_to_signed_lane(Lowering *lowering, const vir::Insn *in,
@@ -318,10 +356,13 @@ void float_to_signed_lane(Lowering *lowering, const vir::Insn *in,
     const bool saturating =
         (lowering->features & ::wasm::FeatureNontrappingFptoint) != 0;
 
+    const char *kind = "";
+    if (saturating)
+        kind = "_sat";
     lane_push(lowering, in->a, operands, lane);
-    common::buffer_format_append(
-        lowering->out, "\t%s.trunc%s_%s_s\n", letter_name(lanes.letter),
-        saturating ? "_sat" : "", letter_name(operands.letter));
+    common::buffer_format_append(lowering->out, "\t%s.trunc%s_%s_s\n",
+                                 letter_name(lanes.letter), kind,
+                                 letter_name(operands.letter));
 }
 
 void insert_lane(Lowering *lowering, const vir::Insn *in, const Lanes &lanes,
@@ -467,7 +508,7 @@ VPRIV void wide_address_push(Lowering *lowering, uint32_t value)
 {
     base_push(lowering);
     address_constant(lowering, static_cast<int64_t>(place(lowering, value)));
-    line(lowering, lowering->is_32 ? "i32.add" : "i64.add");
+    address_add(lowering);
     address_widen(lowering);
 }
 
@@ -663,5 +704,4 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
     }
 }
 
-} // namespace wasm
-} // namespace codegen
+} // namespace codegen::wasm

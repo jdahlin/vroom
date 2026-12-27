@@ -289,7 +289,7 @@ Value FunctionBuilder::next_argument_wasm(Value list, const Passing &p)
     uint64_t size = p.size;
     uint32_t align = p.align;
     if (reference) { /* an address */
-        size = f->target == vir::Target::Wasm32 ? 4 : 8;
+        size = pointer_bytes(f->target);
         align = static_cast<uint32_t>(size);
     }
     Place next = {.address = list, .scalar = Scalar::Ptr, .align = 8};

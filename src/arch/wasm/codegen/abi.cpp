@@ -16,6 +16,7 @@
  *   whose address is one more parameter, the last: what is a value above is
  *   there at its alignment, what is by address is its address.
  */
+#include <algorithm>
 #include "../../../codegen/codegen-internal.h"
 #include "../../../codegen/walk/walk.h"
 namespace codegen
@@ -45,10 +46,9 @@ bool wasm_abi_is_empty(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Tag *tag = &c->types.tags[T(c, t)->aux];
 
-    for (const auto &field : tag->fields_range())
-        if (!wasm_abi_field_is_empty(c, field))
-            return false;
-    return true;
+    return std::ranges::all_of(tag->fields_range(), [c](const auto &field) {
+        return wasm_abi_field_is_empty(c, field);
+    });
 }
 
 /* clang's isSingleElementStruct: the one member the record is passed as */
@@ -160,28 +160,41 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         return;
     }
     a->eightbyte_count = 1;
-    a->classes[0] = a->classes[1] =
-        codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
+    a->classes[0] = a->classes[1] = WalkArgumentInteger;
+    if (codegen_type_is_float(c, t))
+        a->classes[0] = a->classes[1] = WalkArgumentSse;
 }
 
 namespace
 {
 char wasm_abi_piece_letter(const WalkArgument &piece)
 {
-    if (piece.classes[0] == WalkArgumentSse)
-        return piece.size == 4 ? 'f' : 'd';
-    return piece.eightbyte_count == 1 && piece.size <= 4 ? 'i' : 'l';
+    if (piece.classes[0] == WalkArgumentSse) {
+        if (piece.size == 4)
+            return 'f';
+        return 'd';
+    }
+    if (piece.eightbyte_count == 1 && piece.size <= 4)
+        return 'i';
+    return 'l';
+}
+
+char wasm_abi_address_letter(const cc::Unit *c)
+{
+    if (c->o->target == pp::PpWasm32)
+        return 'i';
+    return 'l';
 }
 } // namespace
 
 VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
                                       common::vector<char> *letters)
 {
-    WalkArgument a;
+    WalkArgument a{};
 
     wasm_abi_classify(c, t, &a, false);
     if (a.is_in_memory) {
-        letters->push_back(c->o->target == pp::PpWasm32 ? 'i' : 'l');
+        letters->push_back(wasm_abi_address_letter(c));
     } else if (a.is_vector) {
         letters->push_back('l');
         letters->push_back('l');
@@ -196,9 +209,8 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
                                        char *result)
 {
     const cc::Ctype *function = T(c, type);
-    const bool is_32 = c->o->target == pp::PpWasm32;
-    const char address = is_32 ? 'i' : 'l';
-    WalkArgument a;
+    const char address = wasm_abi_address_letter(c);
+    WalkArgument a{};
 
     parameters->clear();
     *result = 0;

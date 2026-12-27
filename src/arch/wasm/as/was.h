@@ -84,15 +84,15 @@ struct Fixup {
 enum class PieceKind : uint8_t { Align, Uleb, Sleb };
 
 struct Piece {
-    uint32_t at; /* before the fixed byte at this offset */
-    PieceKind kind;
-    uint8_t fill;       /* Align */
-    uint32_t alignment; /* Align: bytes */
-    uint32_t max_bytes; /* Align: at most this many, 0 none */
-    Expression value;   /* Uleb, Sleb */
-    uint32_t size;      /* as laid out */
-    uint32_t before;    /* the sizes of the pieces before it */
-    uint32_t line;
+    uint32_t at{}; /* before the fixed byte at this offset */
+    PieceKind kind{};
+    uint8_t fill{};       /* Align */
+    uint32_t alignment{}; /* Align: bytes */
+    uint32_t max_bytes{}; /* Align: at most this many, 0 none */
+    Expression value;     /* Uleb, Sleb */
+    uint32_t size{};      /* as laid out */
+    uint32_t before{};    /* the sizes of the pieces before it */
+    uint32_t line{};
 };
 
 enum class SectionKind : uint8_t { Text, Data, Metadata };
@@ -106,54 +106,55 @@ struct Relocation {
 };
 
 struct Section {
-    Name name;
-    SectionKind kind;
-    bool passive;
-    bool init_array;
-    uint32_t segment_flags;
-    uint32_t group;        /* the comdat's symbol, or none */
-    uint32_t begin_symbol; /* the section symbol */
-    uint32_t alignment;    /* bytes */
-    common::Buffer bytes;  /* the fixed bytes */
+    Name name{};
+    SectionKind kind{};
+    bool passive{};
+    bool init_array{};
+    uint32_t segment_flags{};
+    uint32_t group{};        /* the comdat's symbol, or none */
+    uint32_t begin_symbol{}; /* the section symbol */
+    uint32_t alignment{};    /* bytes */
+    common::Buffer bytes{};  /* the fixed bytes */
     common::vector<Fixup> fixups;
     common::vector<Piece> pieces;
     /* layout */
-    common::Buffer contents; /* fixed bytes and pieces */
+    common::Buffer contents{}; /* fixed bytes and pieces */
     common::vector<Relocation> relocations;
-    uint32_t function;       /* Text: the function symbol that defines it */
-    uint64_t section_offset; /* in the output section's contents */
-    uint32_t segment;        /* Data: its segment's index */
-    uint64_t address;        /* Data: the segment's provisional address */
-    uint32_t output_index;   /* Metadata: its section's index in the object */
-    uint32_t custom_index;   /* Metadata: its index among the custom sections */
+    uint32_t function{};       /* Text: the function symbol that defines it */
+    uint64_t section_offset{}; /* in the output section's contents */
+    uint32_t segment{};        /* Data: its segment's index */
+    uint64_t address{};        /* Data: the segment's provisional address */
+    uint32_t output_index{};   /* Metadata: its section's index in the object */
+    uint32_t custom_index{}; /* Metadata: its index among the custom sections */
 };
 
 struct Symbol {
-    Name name;
-    SymbolKind kind;
-    bool registered, temporary;
-    bool external, weak, hidden, no_strip, tls, comdat;
-    bool used_in_reloc, used_in_init_array, used_in_got, omit_from_linking;
-    bool defined, variable;
-    bool global_mutable;
-    bool has_size;
-    bool table_has_max;
-    uint8_t value_type; /* Global: its type; Table: its element type */
-    uint32_t signature; /* Function, Tag: none until .functype or .tagtype */
-    uint32_t section;   /* defined: where */
-    uint32_t offset;    /* defined: in the section's fixed bytes */
-    uint32_t pieces_before; /* the section's pieces that precede it */
-    Expression size;        /* .size */
-    Expression alias;       /* variable: `a = b + n` */
-    uint64_t table_min, table_max;
-    Name import_module, import_name, export_name;
-    uint32_t line;
+    Name name{};
+    SymbolKind kind{};
+    bool registered{}, temporary{};
+    bool external{}, weak{}, hidden{}, no_strip{}, tls{}, comdat{};
+    bool used_in_reloc{}, used_in_init_array{}, used_in_got{},
+        omit_from_linking{};
+    bool defined{}, variable{};
+    bool global_mutable{};
+    bool has_size{};
+    bool table_has_max{};
+    uint8_t value_type{}; /* Global: its type; Table: its element type */
+    uint32_t signature{}; /* Function, Tag: none until .functype or .tagtype */
+    uint32_t section{};   /* defined: where */
+    uint32_t offset{};    /* defined: in the section's fixed bytes */
+    uint32_t pieces_before{}; /* the section's pieces that precede it */
+    Expression size;          /* .size */
+    Expression alias;         /* variable: `a = b + n` */
+    uint64_t table_min{}, table_max{};
+    Name import_module{}, import_name{}, export_name{};
+    uint32_t line{};
     /* layout */
-    uint64_t address;      /* defined: final offset in its section */
-    uint32_t wasm_index;   /* function, global, table or tag index */
-    uint32_t symbol_index; /* in the symbol table, or none */
-    uint32_t table_index;  /* Function: its slot in the table, 0 none */
-    uint32_t got_index;
+    uint64_t address{};      /* defined: final offset in its section */
+    uint32_t wasm_index{};   /* function, global, table or tag index */
+    uint32_t symbol_index{}; /* in the symbol table, or none */
+    uint32_t table_index{};  /* Function: its slot in the table, 0 none */
+    uint32_t got_index{};
 };
 
 struct InitFunction {
@@ -201,14 +202,14 @@ struct Module {
     common::vector<LineRow> line_rows;
     common::vector<LineFile> line_files;
     common::vector<Name> line_directories;
-    uint32_t dwarf_version;
-    bool has_line_table;
-    Name root_directory; /* .file 0 */
+    uint32_t dwarf_version{};
+    bool has_line_table{};
+    Name root_directory{}; /* .file 0 */
     /* errors */
-    char *error;
-    size_t error_capacity;
-    uint32_t line;
-    bool failed;
+    char *error{};
+    size_t error_capacity{};
+    uint32_t line{};
+    bool failed{};
 };
 
 /* as.cpp */
@@ -268,7 +269,7 @@ void locals_ensure(Parser *parser);
 uint32_t type_symbol_make(Module *m, uint32_t signature);
 
 /* instructions.cpp: one instruction, its operands at the cursor */
-bool instruction_assemble(Parser *parser, Name mnemonic, Cursor *operands);
+bool instruction_assemble(Parser *parser, Name mnemonic, Cursor *c);
 
 /* dwarf-line.cpp: the .debug_line section from the .file and .loc rows */
 bool line_table_emit(Module *m);
@@ -278,7 +279,7 @@ bool object_write(Module *m, common::Buffer *out);
 
 /* layout helpers the writer and the line table share (as.cpp) */
 bool absolute_value(Module *m, uint32_t symbol, int64_t *value);
-bool expression_evaluate(Module *m, const Expression &e, int64_t *value);
+bool expression_evaluate(Module *m, const Expression &given, int64_t *value);
 
 } // namespace wasm
 #endif

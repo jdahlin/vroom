@@ -1172,10 +1172,12 @@ done:
         }
         /* (clang: WebAssembly's __BITINT_MAXWIDTH__ is 128) */
         if (bitwidth > 128 && PP_IS_WASM(c->o->target)) {
+            const char *sign = "signed";
+            if (sgn < 0)
+                sign = "unsigned";
             cc::report_error(
                 c, ds->loc,
-                "%s _BitInt of bit sizes greater than 128 not supported",
-                sgn < 0 ? "unsigned" : "signed");
+                "%s _BitInt of bit sizes greater than 128 not supported", sign);
             bitwidth = 128;
         }
         ds->ty = cc::type_bitint(c, bitwidth, sgn < 0);

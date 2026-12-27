@@ -108,12 +108,22 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
     }
 }
 
+/* the constant a switch on a value of `type` compares with */
+static long long switch_constant(vir::Type type, uint64_t value)
+{
+    if (type == vir::Type::I64)
+        return static_cast<long long>(value);
+    return static_cast<int32_t>(value);
+}
+
 static void switch_lower(Lowering *lowering, const vir::Insn *in)
 {
     const vir::Function *f = lowering->function;
     const uint32_t count = vir::switch_count(f, in);
-    const bool wide = f->insns[in->a].type == vir::Type::I64;
-    const char *type = wide ? "i64" : "i32";
+    const vir::Type kind = f->insns[in->a].type;
+    const char *type = "i32";
+    if (kind == vir::Type::I64)
+        type = "i64";
     common::Buffer *out = lowering->out;
 
     for (uint32_t k = 0; k < count; k++) {
@@ -121,23 +131,16 @@ static void switch_lower(Lowering *lowering, const vir::Insn *in)
 
         value_push(lowering, in->a);
         if (one.lo == one.hi) {
-            common::buffer_format_append(
-                out, "\t%s.const\t%lld\n\t%s.eq\n", type,
-                wide ? static_cast<long long>(one.lo)
-                     : static_cast<long long>(static_cast<int32_t>(one.lo)),
-                type);
+            common::buffer_format_append(out, "\t%s.const\t%lld\n\t%s.eq\n",
+                                         type, switch_constant(kind, one.lo),
+                                         type);
         } else {
             uint64_t span = one.hi - one.lo;
             common::buffer_format_append(
                 out,
                 "\t%s.const\t%lld\n\t%s.sub\n\t%s.const\t%lld\n\t%s.le_u\n",
-                type,
-                wide ? static_cast<long long>(one.lo)
-                     : static_cast<long long>(static_cast<int32_t>(one.lo)),
-                type, type,
-                wide ? static_cast<long long>(span)
-                     : static_cast<long long>(static_cast<int32_t>(span)),
-                type);
+                type, switch_constant(kind, one.lo), type, type,
+                switch_constant(kind, span), type);
         }
         jump_if(lowering, one.block);
     }
@@ -155,7 +158,9 @@ VPRIV void epilogue(Lowering *lowering)
 static void return_lower(Lowering *lowering, const vir::Insn *in)
 {
     const vir::Function *f = lowering->function;
-    const uint32_t count = in->c ? f->extra[in->c] : 0;
+    uint32_t count = 0;
+    if (in->c)
+        count = f->extra[in->c];
 
     if (lowering->result_by_address) {
         /* each value at its place in the caller's memory */
@@ -212,7 +217,7 @@ static void return_lower(Lowering *lowering, const vir::Insn *in)
  * caught: another tag's exception (a longjmp) runs no cleanup, as on the
  * other targets.
  */
-static const char cpp_tag[] = "__cpp_exception";
+static constexpr const char *cpp_tag = "__cpp_exception";
 
 static bool pad_has_handlers(const vir::Function *f, uint32_t block)
 {
@@ -250,8 +255,8 @@ static void invoke_lower(Lowering *lowering, uint32_t value)
     const uint32_t normal = f->extra[in->c + 1 + count],
                    unwind = f->extra[in->c + 2 + count];
     const char *type = address_type(lowering);
-    const uint32_t word = lowering->is_32 ? 4 : 8;
-    const char personality[2] = {lowering->is_32 ? 'i' : 'l', 0};
+    const uint32_t word = address_bytes(lowering);
+    const std::array<char, 2> personality = {address_letter(lowering), 0};
     common::Buffer *out = lowering->out;
 
     /* (setjmp and longjmp throw nothing, and have their own lowering) */
@@ -282,7 +287,8 @@ static void invoke_lower(Lowering *lowering, uint32_t value)
             out, "\t%s.const\t.Lvcclsda%u\n\t%s.store\t%u\n", type,
             lowering->context->top_symbol, type, word);
         line_unsigned(lowering, "local.get", lowering->exception_local);
-        library_call(lowering, "_Unwind_CallPersonality", personality, 'i');
+        library_call(lowering, "_Unwind_CallPersonality", personality.data(),
+                     'i');
         line(lowering, "drop");
         context_address_push(lowering);
         common::buffer_format_append(out, "\ti32.load\t%u\n", 2 * word);
@@ -302,7 +308,9 @@ static void exception_table_append(Lowering *lowering, common::Buffer *b)
     cc::Unit *c = lowering->unit;
     const CodegenEhLsda *l = &lowering->tables;
     const uint32_t id = lowering->context->top_symbol;
-    const char *word = lowering->is_32 ? ".long" : ".quad";
+    const char *word = ".quad";
+    if (lowering->is_32)
+        word = ".long";
 
     if (lowering->pad_blocks.empty())
         return;
@@ -512,7 +520,10 @@ static void frame_lay_out(Lowering *lowering)
             in->op != vir::Op::Invoke)
             continue;
         lowering->wide_offsets[v] = wide;
-        wide += in->type == vir::Type::Multi ? 32 : type_wide_bytes(in->type);
+        if (in->type == vir::Type::Multi)
+            wide += 32;
+        else
+            wide += type_wide_bytes(in->type);
     }
     if (lowering->setjmp_count) { /* (the activation's identity: a word) */
         lowering->setjmp_identity = wide;
@@ -618,13 +629,15 @@ static void locals_assign(Lowering *lowering)
 
         for (uint32_t v = block->first; v < block->first + block->insn_count;
              v++) {
-            vir::OperandIterator it;
+            vir::OperandIterator it{};
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
                 if (*operand >= f->insn_count || last[*operand] == escapes)
                     continue;
-                last[*operand] = home[*operand] == b ? v : escapes;
+                last[*operand] = escapes;
+                if (home[*operand] == b)
+                    last[*operand] = v;
             }
         }
     }
@@ -649,7 +662,7 @@ static void locals_assign(Lowering *lowering)
             }
             /* (after it: an instruction may write its result before it has
                read every operand) */
-            vir::OperandIterator it;
+            vir::OperandIterator it{};
 
             vir::operand_iterator_init(&it, f, in, false);
             while (const uint32_t *operand = vir::operand_iterator_next(&it))
@@ -668,10 +681,10 @@ static void parameters_assign(Lowering *lowering)
     const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
     const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
     lowering->result_by_address = result_is_by_address(words);
-    uint32_t next = VIR_GROUP_KIND(words[1]) == vir::VirGroupSret ||
-                            lowering->result_by_address
-                        ? 1
-                        : 0;
+    uint32_t next = 0;
+    if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret ||
+        lowering->result_by_address)
+        next = 1;
 
     signature_of_vir(lowering, words, &lowering->signature);
     lowering->parameter_count = lowering->signature.parameters.size();
@@ -685,11 +698,15 @@ static void parameters_assign(Lowering *lowering)
             continue;
         }
         for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
-             piece++)
-            next += group_piece_letter(lowering, group, piece) == 'W' ? 2 : 1;
+             piece++) {
+            next++;
+            if (group_piece_letter(lowering, group, piece) == 'W')
+                next++;
+        }
     }
-    lowering->variadic_parameter =
-        variadic ? lowering->parameter_count - 1 : UINT32_MAX;
+    lowering->variadic_parameter = UINT32_MAX;
+    if (variadic)
+        lowering->variadic_parameter = lowering->parameter_count - 1;
 }
 
 static void body_lower(Lowering *lowering)
@@ -706,9 +723,10 @@ static void body_lower(Lowering *lowering)
         line(lowering, "loop\n\ttry");
     if (lowering->has_dispatch)
         line(lowering, "loop");
-    for (uint32_t b = lowering->has_dispatch ? 0 : 1; b < count; b++)
+    for (uint32_t b = 1; b < count; b++)
         line(lowering, "block");
     if (lowering->has_dispatch) {
+        line(lowering, "block");
         common::Buffer *out = lowering->out;
 
         line_unsigned(lowering, "local.get", lowering->block_local);
@@ -788,9 +806,9 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     e->top_symbol = s;
     wasm::parameters_assign(&lowering);
     lowering.frame_local =
-        wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+        wasm::local_new(&lowering, wasm::address_letter(&lowering));
     lowering.entry_stack_local =
-        wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+        wasm::local_new(&lowering, wasm::address_letter(&lowering));
     lowering.block_local = wasm::local_new(&lowering, 'i');
     lowering.scratch_local = wasm::local_new(&lowering, 'l');
     lowering.setjmp_blocks.clear();
@@ -804,7 +822,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     }
     if (lowering.has_invoke) {
         lowering.exception_local =
-            wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+            wasm::local_new(&lowering, wasm::address_letter(&lowering));
         lowering.selector_local = wasm::local_new(&lowering, 'i');
     }
     if (lowering.setjmp_count) {

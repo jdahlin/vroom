@@ -197,12 +197,12 @@ struct ObjectImport {
 };
 
 struct File {
-    Text name; /* as messages give it: PATH or ARCHIVE(MEMBER) */
-    const uint8_t *data;
-    size_t size;
-    bool lazy; /* an archive member not taken yet */
-    bool parsed;
-    bool live;
+    Text name{}; /* as messages give it: PATH or ARCHIVE(MEMBER) */
+    const uint8_t *data{};
+    size_t size{};
+    bool lazy{}; /* an archive member not taken yet */
+    bool parsed{};
+    bool live{};
     common::vector<uint32_t> types; /* signatures of the link */
     common::vector<uint8_t> type_used;
     common::vector<uint32_t> type_map; /* the output's type indexes */
@@ -220,9 +220,9 @@ struct File {
     common::vector<NamePair> languages;
     common::vector<NamePair> tools;
     common::vector<NamePair> sdks;
-    uint32_t table_symbols;
-    uint32_t table_imports;
-    ObjectImport table_import;
+    uint32_t table_symbols{};
+    uint32_t table_imports{};
+    ObjectImport table_import{};
 };
 
 /* a line of a stub library: a symbol the embedder gives, and what it needs
@@ -241,20 +241,20 @@ struct Signature {
 };
 
 struct OutputSegment {
-    Text name;
-    uint32_t alignment;
-    uint64_t size;
-    uint64_t start;
-    bool bss;
-    bool passive;
-    bool tls;
-    uint32_t index;
+    Text name{};
+    uint32_t alignment{};
+    uint64_t size{};
+    uint64_t start{};
+    bool bss{};
+    bool passive{};
+    bool tls{};
+    uint32_t index{};
     common::vector<uint32_t> chunks;
 };
 
 struct OutputCustom {
-    Text name;
-    uint64_t size;
+    Text name{};
+    uint64_t size{};
     common::vector<uint32_t> chunks;
 };
 
@@ -267,45 +267,45 @@ struct Export {
 enum class Unresolved : uint8_t { Error, Warn, Ignore, ImportDynamic };
 
 struct Options {
-    const char *output;
-    const char *entry;
-    bool no_entry;
-    bool is_64;
-    bool has_width;
-    bool gc_sections;
-    bool merge_data_segments;
-    bool export_all;
-    bool export_dynamic;
-    bool export_table;
-    bool import_table;
-    bool growable_table;
-    bool import_memory;
-    Text memory_import_module;
-    Text memory_import_name;
-    bool export_memory;
-    bool has_export_memory;
-    Text memory_export_name;
-    bool shared_memory;
-    bool stack_first;
-    bool no_growable_memory;
-    bool import_undefined;
-    Unresolved unresolved;
-    bool strip_all;
-    bool strip_debug;
-    bool check_features;
-    bool has_features;
-    bool fatal_warnings;
-    bool demangle;
-    bool verbose;
-    bool whole_archive;
-    uint32_t optimize;
-    uint64_t global_base;
-    bool has_global_base;
-    uint64_t table_base;
-    uint64_t stack_size;
-    uint64_t initial_memory;
-    uint64_t initial_heap;
-    uint64_t max_memory;
+    const char *output{};
+    const char *entry{};
+    bool no_entry{};
+    bool is_64{};
+    bool has_width{};
+    bool gc_sections{};
+    bool merge_data_segments{};
+    bool export_all{};
+    bool export_dynamic{};
+    bool export_table{};
+    bool import_table{};
+    bool growable_table{};
+    bool import_memory{};
+    Text memory_import_module{};
+    Text memory_import_name{};
+    bool export_memory{};
+    bool has_export_memory{};
+    Text memory_export_name{};
+    bool shared_memory{};
+    bool stack_first{};
+    bool no_growable_memory{};
+    bool import_undefined{};
+    Unresolved unresolved{};
+    bool strip_all{};
+    bool strip_debug{};
+    bool check_features{};
+    bool has_features{};
+    bool fatal_warnings{};
+    bool demangle{};
+    bool verbose{};
+    bool whole_archive{};
+    uint32_t optimize{};
+    uint64_t global_base{};
+    bool has_global_base{};
+    uint64_t table_base{};
+    uint64_t stack_size{};
+    uint64_t initial_memory{};
+    uint64_t initial_heap{};
+    uint64_t max_memory{};
     common::vector<Text> exports; /* --export and --export-if-defined */
     common::vector<Text> optional_exports; /* --export-if-defined */
     common::vector<Text> required_exports; /* --export */
@@ -348,14 +348,14 @@ struct Known {
 
 struct Link {
     Options options;
-    FILE *err;
-    port::Dir directory;
-    const char *program;
-    uint32_t errors;
-    bool fatal; /* a fatal error was reported: the rest is silent */
-    bool reported;
-    bool last_multiline;
-    uint32_t warnings;
+    FILE *err{};
+    port::Dir directory{};
+    const char *program{};
+    uint32_t errors{};
+    bool fatal{}; /* a fatal error was reported: the rest is silent */
+    bool reported{};
+    bool last_multiline{};
+    uint32_t warnings{};
     common::BlockArena<> memory;
     common::vector<port::FileMapping> mappings;
 
@@ -377,11 +377,11 @@ struct Link {
     common::vector<uint32_t> synthetic_globals;
     common::vector<uint32_t> synthetic_tables;
     common::vector<uint32_t> stub_functions; /* symbols, one a signature */
-    uint32_t parse_depth;
+    uint32_t parse_depth{};
     common::vector<StubEntry> stubs;
     common::vector<Text> stub_dependencies;
-    Known known;
-    bool legacy_function_table;
+    Known known{};
+    bool legacy_function_table{};
 
     /* the output */
     common::vector<OutputSegment> segments;
@@ -389,14 +389,14 @@ struct Link {
     common::vector<uint32_t>
         types; /* signatures, in the type section's order */
     common::vector<uint32_t> type_of_signature;
-    uint32_t table_limit_flags;
-    uint64_t table_minimum;
-    uint64_t table_maximum;
+    uint32_t table_limit_flags{};
+    uint64_t table_minimum{};
+    uint64_t table_maximum{};
     common::vector<uint32_t> imports; /* symbols */
-    uint32_t imported_functions;
-    uint32_t imported_globals;
-    uint32_t imported_tags;
-    uint32_t imported_tables;
+    uint32_t imported_functions{};
+    uint32_t imported_globals{};
+    uint32_t imported_tags{};
+    uint32_t imported_tables{};
     common::vector<uint32_t> functions;       /* chunks, in index order */
     common::vector<uint32_t> output_globals;  /* globals */
     common::vector<uint32_t> got_symbols;     /* globals that hold an address */
@@ -407,11 +407,11 @@ struct Link {
     common::vector<InitFunction> init_functions;
     common::vector<Export> exports;
     common::vector<Text> allowed_features;
-    bool emit_bss;
-    uint64_t memory_pages;
-    uint64_t max_memory_pages;
-    uint64_t code_size;
-    common::Buffer out;
+    bool emit_bss{};
+    uint64_t memory_pages{};
+    uint64_t max_memory_pages{};
+    uint64_t code_size{};
+    common::Buffer out{};
 };
 
 /* ---- wasm-linker.cpp ---- */

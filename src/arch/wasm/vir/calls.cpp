@@ -96,7 +96,7 @@ static bool signature_letters(const uint32_t *words, bool is_32,
 {
     const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
     const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
-    const char address = is_32 ? 'i' : 'l';
+    const char address = address_letter(is_32);
     const uint32_t *result = words + 1;
 
     signature->parameters.clear();
@@ -294,8 +294,7 @@ static bool symbol_signature(cc::Unit *c, uint32_t reference,
             signature->parameters.push_back(letter);
     }
     if (variadic)
-        signature->parameters.push_back(
-            c->o->target == pp::PpWasm32 ? 'i' : 'l');
+        signature->parameters.push_back(address_letter(is_32));
     return true;
 }
 
@@ -388,7 +387,7 @@ VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
     const uint32_t *words = &f->extra[call->b];
     const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
     const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
-    const uint64_t address_bytes = lowering->is_32 ? 4 : 8;
+    const uint64_t word = address_bytes(lowering);
     uint64_t cursor = 0;
 
     for (uint32_t g = 0; g < count; g++) {
@@ -409,8 +408,7 @@ VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
         if (!group_is_unnamed(group))
             continue;
         if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
-            cursor =
-                common::align_up_power(cursor, address_bytes) + address_bytes;
+            cursor = common::align_up_power(cursor, word) + word;
         else
             unnamed_place(lowering, group, &cursor);
     }
@@ -423,7 +421,7 @@ static void frame_address_push(Lowering *lowering, uint64_t offset)
     line_unsigned(lowering, "local.get", lowering->frame_local);
     if (offset) {
         address_constant(lowering, static_cast<int64_t>(offset));
-        line(lowering, lowering->is_32 ? "i32.add" : "i64.add");
+        address_add(lowering);
     }
 }
 
@@ -474,7 +472,7 @@ static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
         return;
     }
     Signature memcpy_type;
-    const char address = lowering->is_32 ? 'i' : 'l';
+    const char address = address_letter(lowering);
     memcpy_type.parameters.push_back(address);
     memcpy_type.parameters.push_back(address);
     memcpy_type.parameters.push_back(address);
@@ -549,7 +547,7 @@ static void frame_place_push(Lowering *lowering, uint64_t offset)
     line_unsigned(lowering, "local.get", lowering->frame_local);
     if (offset) {
         address_constant(lowering, static_cast<int64_t>(offset));
-        line(lowering, lowering->is_32 ? "i32.add" : "i64.add");
+        address_add(lowering);
     }
 }
 
@@ -557,8 +555,8 @@ static void setjmp_lower(Lowering *lowering, uint32_t value)
 {
     vir::Function *f = lowering->function;
     const vir::Insn *call = &f->insns[value];
-    const char *address = lowering->is_32 ? "i" : "l";
-    const char parameters[4] = {*address, 'i', *address, 0};
+    const char address = address_letter(lowering);
+    const std::array<char, 4> parameters = {address, 'i', address, 0};
     const char want = type_letter(lowering, call->type);
 
     jump_feature_check(lowering);
@@ -567,7 +565,7 @@ static void setjmp_lower(Lowering *lowering, uint32_t value)
     address_push(lowering, f->extra[call->c + 1]);
     line_unsigned(lowering, "i32.const", number);
     frame_place_push(lowering, lowering->setjmp_identity);
-    library_call(lowering, "__wasm_setjmp", parameters, 0);
+    library_call(lowering, "__wasm_setjmp", parameters.data(), 0);
     if (want) {
         integer_constant(lowering, want, 0);
         value_pop(lowering, value);
@@ -600,7 +598,7 @@ static void longjmp_lower(Lowering *lowering, uint32_t value)
 {
     vir::Function *f = lowering->function;
     const vir::Insn *call = &f->insns[value];
-    const char parameters[3] = {lowering->is_32 ? 'i' : 'l', 'i', 0};
+    const std::array<char, 3> parameters = {address_letter(lowering), 'i', 0};
     const uint32_t second = f->extra[call->c + 2];
 
     jump_feature_check(lowering);
@@ -608,7 +606,7 @@ static void longjmp_lower(Lowering *lowering, uint32_t value)
     value_push(lowering, second);
     if (type_letter(lowering, f->insns[second].type) == 'l')
         line(lowering, "i32.wrap_i64");
-    library_call(lowering, "__wasm_longjmp", parameters, 0);
+    library_call(lowering, "__wasm_longjmp", parameters.data(), 0);
     line(lowering, "unreachable");
 }
 
@@ -635,11 +633,12 @@ VPRIV void tag_declare(Lowering *lowering, const char *tag)
 VPRIV void setjmp_catch_lower(Lowering *lowering)
 {
     const char *type = address_type(lowering);
-    const char letter = lowering->is_32 ? 'i' : 'l';
-    const char test[3] = {letter, letter, 0}, again[3] = {letter, 'i', 0};
+    const char letter = address_letter(lowering);
+    const std::array<char, 3> test = {letter, letter, 0},
+                              again = {letter, 'i', 0};
     const uint32_t thrown = local_new(lowering, letter);
     common::Buffer *out = lowering->out;
-    static const char tag[] = "__c_longjmp";
+    static constexpr const char *tag = "__c_longjmp";
 
     tag_declare(lowering, tag);
     common::buffer_format_append(out, "\tcatch\t%s\n", tag);
@@ -648,19 +647,19 @@ VPRIV void setjmp_catch_lower(Lowering *lowering)
     line(lowering, "global.set\t__stack_pointer");
     /* {env, value} */
     line_unsigned(lowering, "local.get", thrown);
-    common::buffer_format_append(out, "\ti32.load\t%d\n",
-                                 lowering->is_32 ? 4 : 8);
+    common::buffer_format_append(out, "\ti32.load\t%u\n",
+                                 address_bytes(lowering));
     line_unsigned(lowering, "local.set", lowering->setjmp_value_local);
     line_unsigned(lowering, "local.get", thrown);
     common::buffer_format_append(out, "\t%s.load\t0\n", type);
     line_unsigned(lowering, "local.tee", thrown);
     frame_place_push(lowering, lowering->setjmp_identity);
-    library_call(lowering, "__wasm_setjmp_test", test, 'i');
+    library_call(lowering, "__wasm_setjmp_test", test.data(), 'i');
     line_unsigned(lowering, "local.tee", lowering->resume_local);
     line(lowering, "i32.eqz\n\tif");
     line_unsigned(lowering, "local.get", thrown);
     line_unsigned(lowering, "local.get", lowering->setjmp_value_local);
-    library_call(lowering, "__wasm_longjmp", again, 0);
+    library_call(lowering, "__wasm_longjmp", again.data(), 0);
     line(lowering, "unreachable\n\tend_if");
     for (uint32_t k = 0; k < lowering->setjmp_blocks.size(); k++) {
         line_unsigned(lowering, "local.get", lowering->resume_local);
@@ -681,7 +680,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     const uint32_t *words = &f->extra[call->b];
     const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
     const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
-    const uint64_t address_bytes = lowering->is_32 ? 8 / 2 : 8;
+    const uint64_t pointer = address_bytes(lowering);
     const uint32_t *operands = &f->extra[call->c + 1];
     const vir::Insn *callee = &f->insns[call->a];
     Signature signature, declared;
@@ -787,11 +786,11 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
                 continue;
             any = true;
             if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
-                cursor = common::align_up_power(cursor, address_bytes);
+                cursor = common::align_up_power(cursor, pointer);
                 line_unsigned(lowering, "local.get", lowering->frame_local);
                 frame_address_push(lowering, copies[copy++]);
-                store_line(lowering, lowering->is_32 ? 'i' : 'l', cursor);
-                cursor += address_bytes;
+                store_line(lowering, address_letter(lowering), cursor);
+                cursor += pointer;
                 next++;
                 continue;
             }
@@ -834,8 +833,9 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         }
         for (uint32_t i = 0; i < declared.parameters.size(); i++) {
             const char want = declared.parameters[i];
-            const char have =
-                i < signature.parameters.size() ? signature.parameters[i] : 0;
+            char have = 0;
+            if (i < signature.parameters.size())
+                have = signature.parameters[i];
 
             if (have)
                 line_unsigned(lowering, "local.get",
@@ -910,10 +910,10 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
     const vir::Insn *in = &f->insns[value];
     const uint32_t *group = &f->extra[in->b];
     const char *type = address_type(lowering);
-    const uint64_t address_bytes = lowering->is_32 ? 4 : 8;
+    const uint64_t word = address_bytes(lowering);
     const bool by_address = VIR_GROUP_KIND(group[0]) == vir::VirGroupMem;
-    uint64_t bytes = address_bytes, zero = 0;
-    uint32_t alignment = static_cast<uint32_t>(address_bytes);
+    uint64_t bytes = word, zero = 0;
+    auto alignment = static_cast<uint32_t>(word);
     common::Buffer *out = lowering->out;
 
     if (!by_address) {

@@ -9,6 +9,7 @@
  * field and a fixup, as MC does (a relocatable LEB128 is always 5 or 10
  * bytes).
  */
+#include <algorithm>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -182,7 +183,7 @@ uint32_t section_get(Module *m, Name name, SectionKind kind, uint32_t flags,
             &begin, "%.*s%u", static_cast<int>(name.length), name.text, suffix);
         common::StringKey begin_key =
             common::string_key(begin.p, static_cast<uint32_t>(begin.n));
-        if (m->symbol_index.find(begin_key) == m->symbol_index.end())
+        if (!m->symbol_index.contains(begin_key))
             break;
     }
     s.begin_symbol = symbol_get(m, begin.p, begin.n);
@@ -475,12 +476,12 @@ bool value_type_parse(Name name, uint8_t *type)
         {.text = "exnref", .type = type_exnref},
         {.text = "func", .type = type_funcref},
     }};
-    for (const Row &row : rows)
-        if (name_is(name, row.text)) {
-            *type = row.type;
-            return true;
-        }
-    return false;
+    const auto *row = std::ranges::find_if(
+        rows, [name](const Row &entry) { return name_is(name, entry.text); });
+    if (row == rows.end())
+        return false;
+    *type = row->type;
+    return true;
 }
 
 /* `T, T, ...` up to the closing parenthesis, appended to types */
@@ -830,7 +831,7 @@ static bool data_align(Parser *parser, Cursor *c, bool power_of_two)
     }
     if (amount.a != none || fill.a != none || max.a != none)
         return error(m, "an alignment needs constants");
-    uint64_t alignment = static_cast<uint64_t>(amount.constant);
+    auto alignment = static_cast<uint64_t>(amount.constant);
     if (power_of_two) {
         if (alignment > 31)
             return error(m, "invalid alignment");

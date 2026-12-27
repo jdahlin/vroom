@@ -255,9 +255,12 @@ VPRIV void predef_build(driver::Job *job)
                     ? "#define __STRICT_ANSI__ 1\n#undef WIN32\n#undef "
                       "WIN64\n#undef WINNT\n"
                     : "#define __STRICT_ANSI__ 1\n#undef linux\n#undef unix\n");
+        /* (wasm's row: __UINT64_FMTB__ and the others of "ll", as Darwin's) */
+        int long_long = job->darwin;
+        if (job->target_wasm)
+            long_long = 2;
         if (job->standard == 23)
-            driver::predef_c23_append(&job->predefines,
-                                      job->target_wasm ? 2 : job->darwin,
+            driver::predef_c23_append(&job->predefines, long_long,
                                       job->target_win64);
     } else if (!job->undefine_predefined && !job->asm_mode) {
         common::buffer_string_append(

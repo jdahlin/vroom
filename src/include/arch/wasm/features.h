@@ -18,28 +18,26 @@
 namespace wasm
 {
 
-enum Feature : uint32_t {
-    FeatureAtomics = 1u << 0,
-    FeatureBulkMemory = 1u << 1,
-    FeatureBulkMemoryOpt = 1u << 2,
-    FeatureCallIndirectOverlong = 1u << 3,
-    FeatureExceptionHandling = 1u << 4,
-    FeatureExtendedConst = 1u << 5,
-    FeatureFp16 = 1u << 6,
-    FeatureGc = 1u << 7,
-    FeatureMultimemory = 1u << 8,
-    FeatureMultivalue = 1u << 9,
-    FeatureMutableGlobals = 1u << 10,
-    FeatureNontrappingFptoint = 1u << 11,
-    FeatureReferenceTypes = 1u << 12,
-    FeatureRelaxedSimd = 1u << 13,
-    FeatureSignExt = 1u << 14,
-    FeatureSimd128 = 1u << 15,
-    FeatureTailCall = 1u << 16,
-    FeatureWideArithmetic = 1u << 17,
-    FeatureRelaxedAtomics = 1u << 18,
-    FeatureCompactImports = 1u << 19,
-};
+/* the features, a bit each */ constexpr uint32_t FeatureAtomics = 1u << 0;
+constexpr uint32_t FeatureBulkMemory = 1u << 1;
+constexpr uint32_t FeatureBulkMemoryOpt = 1u << 2;
+constexpr uint32_t FeatureCallIndirectOverlong = 1u << 3;
+constexpr uint32_t FeatureExceptionHandling = 1u << 4;
+constexpr uint32_t FeatureExtendedConst = 1u << 5;
+constexpr uint32_t FeatureFp16 = 1u << 6;
+constexpr uint32_t FeatureGc = 1u << 7;
+constexpr uint32_t FeatureMultimemory = 1u << 8;
+constexpr uint32_t FeatureMultivalue = 1u << 9;
+constexpr uint32_t FeatureMutableGlobals = 1u << 10;
+constexpr uint32_t FeatureNontrappingFptoint = 1u << 11;
+constexpr uint32_t FeatureReferenceTypes = 1u << 12;
+constexpr uint32_t FeatureRelaxedSimd = 1u << 13;
+constexpr uint32_t FeatureSignExt = 1u << 14;
+constexpr uint32_t FeatureSimd128 = 1u << 15;
+constexpr uint32_t FeatureTailCall = 1u << 16;
+constexpr uint32_t FeatureWideArithmetic = 1u << 17;
+constexpr uint32_t FeatureRelaxedAtomics = 1u << 18;
+constexpr uint32_t FeatureCompactImports = 1u << 19;
 
 struct FeatureName {
     const char *name;  /* as in -mNAME and the target_features section */
@@ -50,33 +48,106 @@ struct FeatureName {
 };
 
 inline constexpr auto feature_names = std::to_array<FeatureName>({
-    {"atomics", "atomics", FeatureAtomics, 0, FeatureRelaxedAtomics},
-    {"bulk-memory", "bulk_memory", FeatureBulkMemory, FeatureBulkMemoryOpt, 0},
-    {"bulk-memory-opt", "bulk_memory_opt", FeatureBulkMemoryOpt, 0,
-     FeatureBulkMemory},
-    {"call-indirect-overlong", "call_indirect_overlong",
-     FeatureCallIndirectOverlong, 0, FeatureReferenceTypes},
-    {"compact-imports", "compact_imports", FeatureCompactImports, 0, 0},
-    {"exception-handling", "exception_handling", FeatureExceptionHandling, 0,
-     0},
-    {"extended-const", "extended_const", FeatureExtendedConst, 0, 0},
-    {"fp16", "fp16", FeatureFp16, FeatureSimd128, 0},
-    {"gc", "gc", FeatureGc, FeatureReferenceTypes | FeatureCallIndirectOverlong,
-     0},
-    {"multimemory", "multimemory", FeatureMultimemory, 0, 0},
-    {"multivalue", "multivalue", FeatureMultivalue, 0, 0},
-    {"mutable-globals", "mutable_globals", FeatureMutableGlobals, 0, 0},
-    {"nontrapping-fptoint", "nontrapping_fptoint", FeatureNontrappingFptoint, 0,
-     0},
-    {"reference-types", "reference_types", FeatureReferenceTypes,
-     FeatureCallIndirectOverlong, FeatureGc},
-    {"relaxed-atomics", "relaxed_atomics", FeatureRelaxedAtomics,
-     FeatureAtomics, 0},
-    {"relaxed-simd", "relaxed_simd", FeatureRelaxedSimd, FeatureSimd128, 0},
-    {"sign-ext", "sign_ext", FeatureSignExt, 0, 0},
-    {"simd128", "simd128", FeatureSimd128, 0, FeatureRelaxedSimd | FeatureFp16},
-    {"tail-call", "tail_call", FeatureTailCall, 0, 0},
-    {"wide-arithmetic", "wide_arithmetic", FeatureWideArithmetic, 0, 0},
+    {.name = "atomics",
+     .macro = "atomics",
+     .bit = FeatureAtomics,
+     .implies = 0,
+     .implied_by = FeatureRelaxedAtomics},
+    {.name = "bulk-memory",
+     .macro = "bulk_memory",
+     .bit = FeatureBulkMemory,
+     .implies = FeatureBulkMemoryOpt,
+     .implied_by = 0},
+    {.name = "bulk-memory-opt",
+     .macro = "bulk_memory_opt",
+     .bit = FeatureBulkMemoryOpt,
+     .implies = 0,
+     .implied_by = FeatureBulkMemory},
+    {.name = "call-indirect-overlong",
+     .macro = "call_indirect_overlong",
+     .bit = FeatureCallIndirectOverlong,
+     .implies = 0,
+     .implied_by = FeatureReferenceTypes},
+    {.name = "compact-imports",
+     .macro = "compact_imports",
+     .bit = FeatureCompactImports,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "exception-handling",
+     .macro = "exception_handling",
+     .bit = FeatureExceptionHandling,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "extended-const",
+     .macro = "extended_const",
+     .bit = FeatureExtendedConst,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "fp16",
+     .macro = "fp16",
+     .bit = FeatureFp16,
+     .implies = FeatureSimd128,
+     .implied_by = 0},
+    {.name = "gc",
+     .macro = "gc",
+     .bit = FeatureGc,
+     .implies = FeatureReferenceTypes | FeatureCallIndirectOverlong,
+     .implied_by = 0},
+    {.name = "multimemory",
+     .macro = "multimemory",
+     .bit = FeatureMultimemory,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "multivalue",
+     .macro = "multivalue",
+     .bit = FeatureMultivalue,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "mutable-globals",
+     .macro = "mutable_globals",
+     .bit = FeatureMutableGlobals,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "nontrapping-fptoint",
+     .macro = "nontrapping_fptoint",
+     .bit = FeatureNontrappingFptoint,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "reference-types",
+     .macro = "reference_types",
+     .bit = FeatureReferenceTypes,
+     .implies = FeatureCallIndirectOverlong,
+     .implied_by = FeatureGc},
+    {.name = "relaxed-atomics",
+     .macro = "relaxed_atomics",
+     .bit = FeatureRelaxedAtomics,
+     .implies = FeatureAtomics,
+     .implied_by = 0},
+    {.name = "relaxed-simd",
+     .macro = "relaxed_simd",
+     .bit = FeatureRelaxedSimd,
+     .implies = FeatureSimd128,
+     .implied_by = 0},
+    {.name = "sign-ext",
+     .macro = "sign_ext",
+     .bit = FeatureSignExt,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "simd128",
+     .macro = "simd128",
+     .bit = FeatureSimd128,
+     .implies = 0,
+     .implied_by = FeatureRelaxedSimd | FeatureFp16},
+    {.name = "tail-call",
+     .macro = "tail_call",
+     .bit = FeatureTailCall,
+     .implies = 0,
+     .implied_by = 0},
+    {.name = "wide-arithmetic",
+     .macro = "wide_arithmetic",
+     .bit = FeatureWideArithmetic,
+     .implies = 0,
+     .implied_by = 0},
 });
 
 /* -mcpu=generic, the default */

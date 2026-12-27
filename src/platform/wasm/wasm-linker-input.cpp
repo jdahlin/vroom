@@ -180,9 +180,9 @@ struct SectionRef {
 
 /* what a file's parse needs from one step to the next */
 struct Parse {
-    Link *l;
-    uint32_t file;
-    bool failed;
+    Link *l{};
+    uint32_t file{};
+    bool failed{};
     common::vector<SectionRef> sections;
     common::vector<ObjectImport> function_imports;
     common::vector<ObjectImport> global_imports;
@@ -190,8 +190,8 @@ struct Parse {
     common::vector<ObjectImport> table_imports;
     common::vector<uint32_t> function_types; /* of the defined ones */
     common::vector<uint32_t> symbol_kinds;   /* by symbol: wasm::SymbolKind */
-    uint32_t code_section;
-    uint32_t data_section;
+    uint32_t code_section{};
+    uint32_t data_section{};
 };
 
 File *file_of(Parse *p)
@@ -1114,13 +1114,9 @@ static uint32_t symbol_add_defined(Link *l, const Symbol &next)
         return symbol;
     const Symbol &s = l->symbols[symbol];
     bool replace = false;
-    if (!symbol_is_defined(s)) {
+    if (!symbol_is_defined(s) || (symbol_is_weak(s) && !symbol_is_weak(next))) {
         replace = true;
-    } else if (symbol_is_weak(next)) {
-        replace = false;
-    } else if (symbol_is_weak(s)) {
-        replace = true;
-    } else {
+    } else if (!symbol_is_weak(next)) {
         Text name = symbol_display(l, s.name);
         const Symbol &now = l->symbols[symbol];
         error(l, "duplicate symbol: %.*s\n>>> defined in %s\n>>> defined in %s",
@@ -1788,8 +1784,7 @@ void object_parse_lazy(Link *l, uint32_t file)
         parse_release(&p);
         return;
     }
-    for (uint32_t i = 0; i < p.sections.size(); i++) {
-        SectionRef s = p.sections[i];
+    for (auto s : p.sections) {
         if (s.id != static_cast<uint8_t>(wasm::SectionId::Custom) ||
             !text_is(s.name, "linking"))
             continue;

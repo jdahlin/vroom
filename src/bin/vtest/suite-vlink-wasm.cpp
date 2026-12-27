@@ -14,6 +14,7 @@
 #include "ld/ld.h"
 #include "port/fd.h"
 #include "port/tree.h"
+#include <algorithm>
 #include <array>
 #include <limits.h>
 #include <stdio.h>
@@ -68,8 +69,7 @@ int link_run(const Context &c, common::vector<char *> *argv, char **messages)
         status = ld::ld_main(static_cast<int>(argv->size()), argv->data(),
                              directory.dir(), err);
     long size = ftell(err);
-    if (size < 0)
-        size = 0;
+    size = std::max<long>(size, 0);
     rewind(err);
     auto *text = static_cast<char *>(calloc(static_cast<size_t>(size) + 1, 1));
     if (text && fread(text, 1, static_cast<size_t>(size), err) !=

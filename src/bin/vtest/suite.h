@@ -102,16 +102,14 @@ struct Host {
     const char *wine;     /* runs the Windows images (--msvc-root), else null */
     /* --target wasm32|wasm64 (doc/PLAN-wasm.md W3): emscripten's standalone modules, run by node through
        src/test/rt/wasm-run.mjs; what `src/scripts/fetch-testsuites.sh emscripten node` puts in work/ */
-    int wasm_bits = 0; /* 32 or 64; 0: not a wasm target */
-    char *node =
-        nullptr; /* work/node/bin/node (one that runs memory64), else null */
-    char *wasm_launcher = nullptr; /* src/test/rt/wasm-run.mjs */
-    char *wasm_sysroot =
-        nullptr; /* work/emscripten/emscripten/cache/sysroot: include/ */
-    char *wasm_lib =
-        nullptr; /* its lib/wasm32-emscripten or lib/wasm64-emscripten: crt1.o and the archives; null when not built */
-    char *wasm_pthread_layout =
-        nullptr; /* "STACK,SIZE": where struct pthread keeps its stack (the launcher starts threads) */
+    int wasm_bits; /* 32 or 64; 0: not a wasm target */
+    char *node;    /* work/node/bin/node (one that runs memory64), else null */
+    char *wasm_launcher; /* src/test/rt/wasm-run.mjs */
+    char *wasm_sysroot; /* work/emscripten/emscripten/cache/sysroot: include/ */
+    char *
+        wasm_lib; /* its lib/wasm32-emscripten or lib/wasm64-emscripten: crt1.o and the archives; null when not built */
+    char *
+        wasm_pthread_layout; /* "STACK,SIZE": where struct pthread keeps its stack (the launcher starts threads) */
 };
 /* the wasm part of the probe (wasm-target.cpp) */
 void host_probe_wasm(Host *h, const char *target);

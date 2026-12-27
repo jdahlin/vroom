@@ -29,10 +29,8 @@ uint8_t pointer_type(Link *l)
 
 bool option_names(const common::vector<Text> &list, Text name)
 {
-    for (Text entry : list)
-        if (text_equal(entry, name))
-            return true;
-    return false;
+    return std::ranges::any_of(
+        list, [name](Text entry) { return text_equal(entry, name); });
 }
 
 uint32_t global_add(Link *l, const char *name, bool is_mutable)
@@ -300,7 +298,7 @@ namespace
 {
 
 struct Marker {
-    Link *l;
+    Link *l{};
     common::vector<uint32_t> queue; /* chunks */
 };
 
@@ -379,9 +377,9 @@ bool reloc_is_table_index(wasm::Reloc type)
 
 void live_mark(Link *l)
 {
-    for (uint32_t i = 0; i < l->chunks.size(); i++)
-        if (l->chunks[i].discarded)
-            l->chunks[i].live = false;
+    for (auto &chunk : l->chunks)
+        if (chunk.discarded)
+            chunk.live = false;
     if (!l->options.gc_sections)
         return;
     Marker marker = {};

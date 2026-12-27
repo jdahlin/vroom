@@ -57,14 +57,15 @@ struct SymbolInfo {
 };
 
 struct Writer {
-    Module *m;
-    common::Buffer *out;
-    bool is_64;
+    Module *m{};
+    common::Buffer *out{};
+    bool is_64{};
     /* signature of the model -> type index, and the types in order */
     common::vector<uint32_t> type_of_signature;
     common::vector<uint32_t> types;
     common::vector<Import> imports;
-    uint32_t function_imports, global_imports, tag_imports, table_imports;
+    uint32_t function_imports{}, global_imports{}, tag_imports{},
+        table_imports{};
     common::vector<uint32_t> functions; /* function symbols */
     common::vector<uint32_t> globals;   /* defined globals */
     common::vector<uint32_t> tables;    /* defined tables */
@@ -72,17 +73,17 @@ struct Writer {
     common::vector<Export> exports;
     common::vector<uint32_t> segments;        /* data sections */
     common::vector<uint32_t> custom_sections; /* metadata sections */
-    uint32_t producers, target_features;      /* sections, or none */
+    uint32_t producers{}, target_features{};  /* sections, or none */
     common::vector<ComdatEntry> comdats;
     common::vector<DataLocation> data_locations; /* per symbol */
     common::vector<SymbolInfo> symbol_infos;
     common::vector<uint32_t> table_elements;
     common::vector<InitFunction> init_functions;
     common::vector<uint32_t> section_function; /* per section */
-    uint64_t data_size;
-    uint32_t section_count;
-    uint32_t code_section_index, data_section_index;
-    uint64_t code_contents, data_contents;
+    uint64_t data_size{};
+    uint32_t section_count{};
+    uint32_t code_section_index{}, data_section_index{};
+    uint64_t code_contents{}, data_contents{};
 };
 
 void put_byte(Writer *w, uint8_t byte)

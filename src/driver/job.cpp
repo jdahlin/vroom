@@ -653,10 +653,10 @@ static void job_compile(driver::Job *job, pp::Context *p,
             port::path_remove(outtmp.data());
     }
     if (!job->status && job->emit_assembly == 2 && job->target_wasm) {
-        job->status =
-            driver::output_write(env->cwd, job->output_file, env->outfd,
-                                 reinterpret_cast<const char *>(wasm_object),
-                                 wasm_object_size, job->errfd);
+        job->status = driver::output_write(
+            env->cwd, job->output_file, env->outfd,
+            static_cast<const char *>(static_cast<const void *>(wasm_object)),
+            wasm_object_size, job->errfd);
     }
     if (job->target_wasm) {
         free(wasm_object);

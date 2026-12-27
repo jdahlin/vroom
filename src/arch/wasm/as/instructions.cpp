@@ -47,16 +47,20 @@ struct Instruction {
     uint8_t parameter;
 };
 
-#define W(name, prefix_byte, code, kind, param)                                \
-    {.mnemonic = name,                                                         \
-     .prefix = prefix_byte,                                                    \
-     .opcode = code,                                                           \
-     .operands = Operands::kind,                                               \
-     .parameter = param},
+constexpr Instruction instruction_row(const char *mnemonic, uint8_t prefix,
+                                      uint16_t opcode, Operands operands,
+                                      uint8_t parameter)
+{
+    return {.mnemonic = mnemonic,
+            .prefix = prefix,
+            .opcode = opcode,
+            .operands = operands,
+            .parameter = parameter};
+}
+
 static const auto instructions = std::to_array<Instruction>({
 #include "instructions.inc"
 });
-#undef W
 
 static const Instruction *instruction_find(Name mnemonic)
 {

@@ -987,10 +987,12 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                   "0x0\n\t.long\t4\n\t.long\t16\n"
                   "\t.long\t5\n\t.asciz\t\"GNU\"\n\t.long\t3221225474\n\t."
                   "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
+    else if (c->o->target == pp::PpWasm32)
+        common::vtext_string_append(&hdr,
+                                    "\t.globaltype\t__stack_pointer, i32\n");
     else if (CODEGEN_IS_WASM(c))
-        common::buffer_format_append(
-            &hdr, "\t.globaltype\t__stack_pointer, %s\n",
-            c->o->target == pp::PpWasm32 ? "i32" : "i64");
+        common::vtext_string_append(&hdr,
+                                    "\t.globaltype\t__stack_pointer, i64\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
     bool dbg = o->debug;
