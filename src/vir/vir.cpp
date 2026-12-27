@@ -209,7 +209,8 @@ static uint32_t insn_push(vir::Function *f, vir::Op op, vir::Type ty,
     p->c = c;
     if (vir::block_is_open(f))
         f->blocks[f->block_count - 1].insn_count++;
-    vir::analyses_invalidate(f);
+    if (!vir::opcode_is_constant(op)) /* (a constant is no block's edge) */
+        vir::analyses_invalidate(f);
     return f->insn_count++;
 }
 
@@ -798,6 +799,78 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
     }
 }
 
+/* The analyses of `which` marked valid in f are computed again and compared.  Debug runs only: it
+ * copies what it compares (malloc), puts f back as it found it, and returns the name of the first
+ * stale analysis or NULL. */
+VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
+{
+    vir::Context *x = vir::context_get();
+    uint32_t was = f->valid, checked = was & which, nextra = f->extra_count,
+             mark = x->cfg_mark, end = x->cfg_end, nb = f->block_count;
+    vir::Block *snap = nullptr;
+    uint32_t *lists = nullptr, nl = 0;
+    const char *stale = nullptr;
+
+    if (!checked || !nb)
+        return nullptr;
+    snap = static_cast<vir::Block *>(
+        malloc(static_cast<size_t>(nb) * sizeof *snap));
+    if (!snap)
+        return nullptr;
+    memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
+    if ((checked & vir::VirValidCfg) && end >= mark && end <= f->extra_count) {
+        nl = end - mark;
+        size_t selected = 0;
+        if (nl) {
+            selected = nl;
+        } else {
+            selected = 1;
+        }
+        lists = static_cast<uint32_t *>(malloc(selected * 4));
+        if (!lists) {
+            free(snap);
+            return nullptr;
+        }
+        memcpy(lists, f->extra + mark, static_cast<size_t>(nl) * 4);
+    }
+    f->valid = 0;
+    if (!vir::cfg_build(f)) {
+        stale = "cfg";
+    } else {
+        if (checked & vir::VirValidCfg) {
+            for (uint32_t b = 0; b < nb && !stale; b++) {
+                if (f->blocks[b].predecessor_count != snap[b].predecessor_count)
+                    stale = "cfg";
+                else
+                    for (uint32_t j = 0; j < snap[b].predecessor_count; j++)
+                        if (f->extra[f->blocks[b].predecessor_first + j] !=
+                            lists[snap[b].predecessor_first + j - mark])
+                            stale = "cfg";
+            }
+        }
+        if (!stale && (checked & vir::VirValidDom)) {
+            if (!vir::dominators_build(f))
+                stale = "dom";
+            for (uint32_t b = 0; b < nb && !stale; b++)
+                if (f->blocks[b].immediate_dominator !=
+                        snap[b].immediate_dominator ||
+                    f->blocks[b].preorder != snap[b].preorder ||
+                    f->blocks[b].preorder_last != snap[b].preorder_last)
+                    stale = "dom";
+        }
+    }
+    memcpy(f->blocks, snap, static_cast<size_t>(nb) * sizeof *snap);
+    if (lists)
+        memcpy(f->extra + mark, lists, static_cast<size_t>(nl) * 4);
+    f->extra_count = nextra;
+    x->cfg_mark = mark;
+    x->cfg_end = end;
+    f->valid = was;
+    free(lists);
+    free(snap);
+    return stale;
+}
+
 /* ---------------- the canonical form (2.4, 22.5) ---------------- */
 
 bool canon(vir::Function *f, bool reverse_postorder)
@@ -1096,8 +1169,10 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     f->constant_count = nc;
     f->block_count = nord;
     vir::constant_table_rebuild(f);
-    f->extra_count = x->cfg_mark; /* the old predecessor lists */
-    x->cfg_end = x->cfg_mark;
+    /* the old predecessor lists go, unless the edit appended lists behind them */
+    if (x->cfg_end == f->extra_count)
+        f->extra_count = x->cfg_mark;
+    x->cfg_mark = x->cfg_end = f->extra_count;
     f->valid = vir::
         VirValidDom; /* renumbered above; the predecessor lists are built when asked for */
     return true;

@@ -16,10 +16,17 @@
  *
  * The old ranges stay where they were, unreferenced.  Operands of new and copied instructions
  * may name any value, old or new; editor_finish renames every operand of every block through the
- * map (followed to its end), invalidates the analyses and runs vir::canon.  Source locations: a
+ * map (followed to its end) and runs vir::canon.  Source locations: a
  * copy keeps its original's, a new instruction takes the one of the instruction it names.
  * Debug values (PLAN-debuginfo D5a) go with their instruction's copy; one whose instruction was
  * dropped goes before the next one copied from its block, and a replaced value is renamed.
+ *
+ * Analyses: finish keeps the dominators when no edge changed.  It sees
+ * the edges of the blocks the edit adds and rebuilds; a pass that writes the targets of a branch
+ * in place calls vir::analyses_invalidate, as anything else that changes an edge does.
+ * That includes the target list of a switch, invoke, asm goto or indirect branch: finish
+ * compares where the list is, not what is in it, and a release build does not notice.
+ * -fvir-passes=verify compares what is kept with a fresh computation.
  *
  * Scratch: the map is the context's auxiliary array (a uint32_t per value); f->scratch, the
  * blocks' scratch and the analyses are the pass's until editor_finish, which uses them all.
@@ -79,6 +86,13 @@ class Editor
     uint32_t location_of(uint32_t v) const;
     void debug_values_move();
     uint32_t append(vir::Insn y, uint32_t location);
+    bool dominators_kept() const;
+
+    /* the terminator that the open block had before it was restarted, until it gets one again
+       (0: none awaited) */
+    uint32_t old_terminator = 0;
+    /* a rebuilt block goes elsewhere than it did */
+    bool edges_changed = false;
 };
 
 /* the address k bytes past base, made at the end of ed's open block at the source location of

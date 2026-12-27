@@ -2,8 +2,8 @@
  * The registry of VIR's passes (include/vir/pass.h): one const row per pass,
  * no order (the -O2 order is the builder's table, codegen/vir/pass-table.cpp;
  * virtest runs the order a test names), and vir_pass_run, which runs a pass
- * and, when asked, checks the claim of its `keeps` row against a fresh
- * computation (vir_pass_context.check_analyses).
+ * and, when asked, compares the analyses it leaves valid, and those each edit
+ * in it keeps, with fresh ones (vir_pass_context.check_analyses).
  *
  * `compact` is the registry's first row: vir_function_compact as a pass, so
  * that virtest can run, verify and print a pass end to end.  It is not a row
@@ -406,85 +406,6 @@ const vir::PassInfo *pass_find(const char *name, size_t n)
     return nullptr;
 }
 
-/* ---------------- the check of `keeps` ---------------- */
-
-/* The analyses of `keeps` still marked valid in f are computed again and compared.  Debug runs only: it
- * copies what it compares (malloc), puts f back as it found it, and returns the name of the first stale
- * analysis or NULL. */
-static const char *analyses_check(vir::Function *f, uint8_t keeps)
-{
-    vir::Context *x = vir::context_get();
-    uint32_t was = f->valid, vir_alloc_checker = was & keeps,
-             nextra = f->extra_count, mark = x->cfg_mark, end = x->cfg_end,
-             nb = f->block_count;
-    vir::Block *snap = nullptr;
-    uint32_t *lists = nullptr, nl = 0;
-    const char *vir_alloc_check_failure_add = nullptr;
-
-    if (!vir_alloc_checker || !nb)
-        return nullptr;
-    snap = static_cast<vir::Block *>(
-        malloc(static_cast<size_t>(nb) * sizeof *snap));
-    if (!snap)
-        return nullptr;
-    memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
-    if ((vir_alloc_checker & vir::VirValidCfg) && end >= mark &&
-        end <= f->extra_count) {
-        nl = end - mark;
-        size_t selected = 0;
-        if (nl) {
-            selected = nl;
-        } else {
-            selected = 1;
-        }
-        lists = static_cast<uint32_t *>(malloc(selected * 4));
-        if (!lists) {
-            free(snap);
-            return nullptr;
-        }
-        memcpy(lists, f->extra + mark, static_cast<size_t>(nl) * 4);
-    }
-    f->valid = 0;
-    if (!vir::cfg_build(f)) {
-        vir_alloc_check_failure_add = "cfg";
-    } else {
-        if (vir_alloc_checker & vir::VirValidCfg) {
-            for (uint32_t b = 0; b < nb && !vir_alloc_check_failure_add; b++) {
-                if (f->blocks[b].predecessor_count !=
-                        snap[b].predecessor_count ||
-                    f->blocks[b].predecessor_first != snap[b].predecessor_first)
-                    vir_alloc_check_failure_add = "cfg";
-                else
-                    for (uint32_t j = 0; j < snap[b].predecessor_count; j++)
-                        if (f->extra[snap[b].predecessor_first + j] !=
-                            lists[snap[b].predecessor_first + j - mark])
-                            vir_alloc_check_failure_add = "cfg";
-            }
-        }
-        if (!vir_alloc_check_failure_add &&
-            (vir_alloc_checker & vir::VirValidDom)) {
-            if (!vir::dominators_build(f))
-                vir_alloc_check_failure_add = "dom";
-            for (uint32_t b = 0; b < nb && !vir_alloc_check_failure_add; b++)
-                if (f->blocks[b].immediate_dominator !=
-                        snap[b].immediate_dominator ||
-                    f->blocks[b].preorder != snap[b].preorder ||
-                    f->blocks[b].preorder_last != snap[b].preorder_last)
-                    vir_alloc_check_failure_add = "dom";
-        }
-    }
-    memcpy(f->blocks, snap, static_cast<size_t>(nb) * sizeof *snap);
-    if (lists)
-        memcpy(f->extra + mark, lists, static_cast<size_t>(nl) * 4);
-    f->extra_count = nextra;
-    x->cfg_mark = mark;
-    x->cfg_end = end;
-    f->valid = was;
-    free(lists);
-    free(snap);
-    return vir_alloc_check_failure_add;
-}
-
 /* the distinct variables of f's debug values, sorted, in a malloc'ed array (D5a') */
 static uint32_t *debug_variables(const vir::Function *f, uint32_t *count)
 {
@@ -552,7 +473,12 @@ bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
 
     if (n && ctx->checked && f->debug_value_count)
         variables = vir::debug_variables(f, &variable_count);
+    vir::Context *x = vir::context_get();
+    const bool check = n && (ctx->checked || ctx->check_analyses);
+    x->check_analyses = check;
+    x->stale_analysis = nullptr;
     bool changed = p->run(f, ctx);
+    x->check_analyses = false;
 
     if (n)
         *err = 0;
@@ -561,15 +487,20 @@ bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
                                    n);
         free(variables);
     }
-    if (n && (ctx->checked || ctx->check_analyses)) {
-        const char *vir_alloc_check_failure_add =
-            vir::analyses_check(f, p->keeps);
+    if (check) {
+        const char *edited = x->stale_analysis;
+        const char *stale = vir::analyses_stale(f, f->valid);
 
-        if (vir_alloc_check_failure_add && !*err)
+        if (edited && !*err)
             snprintf(err, n,
-                     "its `keeps` names the %s analysis, which a fresh "
-                     "computation does not reproduce",
-                     vir_alloc_check_failure_add);
+                     "an edit changed an edge and kept the %s analysis, which "
+                     "a fresh computation does not reproduce",
+                     edited);
+        else if (stale && !*err)
+            snprintf(err, n,
+                     "it leaves the %s analysis, which a fresh computation "
+                     "does not reproduce",
+                     stale);
     }
     return changed;
 }

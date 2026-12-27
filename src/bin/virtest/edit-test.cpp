@@ -12,6 +12,7 @@
 #include "vir/edit.h"
 #include "vir/inline.h"
 #include "vir/interpret.h"
+#include "vir/pass.h"
 
 namespace
 {
@@ -178,6 +179,7 @@ int redirect_edge()
     uint32_t parameter_at = t.at(0, 0), brif = t.at(0, 1);
 
     t.f.insns[brif].c = t.f.insns[brif].b;
+    vir::analyses_invalidate(&t.f); /* (an edge changed in place) */
     ed.block_restart(0);
     ed.copy(parameter_at);
     ed.copy(brif);
@@ -259,6 +261,7 @@ int unreachable_branch()
     t.f.insns[t.at(2, 0)].c = t.f.extra_count;
     uint32_t word = vir::extra_add(&t.f, &param0, 1);
     t.f.insns[brif].c = t.f.insns[brif].b;
+    vir::analyses_invalidate(&t.f); /* (an edge changed in place) */
     ed.block_restart(0);
     uint32_t entry = ed.copy(param0);
     uint32_t nine = ed.insert(constant(9), brif);
@@ -580,6 +583,67 @@ int inline_calls()
     return failures;
 }
 
+/* what finish keeps of the analyses, through vir::pass_run's check of it: block 0 rebuilt, with
+   its branch as it was, to b2 on both ways through the editor, or so in place and not said */
+enum class EdgeEdit { None, Rebuilt, InPlace, InPlaceSaid };
+EdgeEdit edge_edit;
+
+bool edge_edit_run(vir::Function *f, vir::PassContext *ctx)
+{
+    if (!vir::cfg_build(f) || !vir::dominators_build(f))
+        return false;
+    const uint32_t first = f->blocks[0].first,
+                   last = first + f->blocks[0].insn_count - 1;
+    vir::Insn branch = f->insns[last];
+    vir::Editor ed(f);
+
+    branch.b = branch.c;
+    if (edge_edit == EdgeEdit::InPlace || edge_edit == EdgeEdit::InPlaceSaid)
+        f->insns[last] = branch;
+    if (edge_edit == EdgeEdit::InPlaceSaid)
+        vir::analyses_invalidate(f);
+    ed.block_restart(0);
+    for (uint32_t v = first; v < last; v++)
+        ed.copy(v);
+    if (edge_edit == EdgeEdit::Rebuilt)
+        ed.insert(branch, last);
+    else
+        ed.copy(last);
+    ctx->changes += ed.changes;
+    return ed.finish();
+}
+
+int analyses_kept()
+{
+    int failures = 0;
+
+    for (EdgeEdit edit : {EdgeEdit::None, EdgeEdit::Rebuilt, EdgeEdit::InPlace,
+                          EdgeEdit::InPlaceSaid}) {
+        Case t("analyses-kept", "b0:\n  v0:i64 = param 0.0\n  brif v0, b1, b2\n"
+                                "b1:\n  br b3\n"
+                                "b2:\n  br b3\n"
+                                "b3:\n  ret v0\n");
+        const vir::PassInfo pass = {.name = "edge-edit", .run = edge_edit_run};
+        vir::PassContext context = {.budget = 1, .checked = true};
+        std::array<char, 200> error = {};
+
+        edge_edit = edit;
+        t.check(
+            vir::pass_run(&t.f, &pass, &context, error.data(), error.size()),
+            "the edit did not finish");
+        /* (finish's own check found it: a later edit in the pass could hide it from the one after
+           the pass) */
+        t.check(static_cast<bool>(strstr(error.data(), "an edit changed")) ==
+                    (edit == EdgeEdit::InPlace),
+                "the check of the kept analyses is wrong");
+        t.check(t.verified(), "the result is not valid");
+        t.check(t.f.block_count == (3u + (edit == EdgeEdit::None)),
+                "the block that lost its last edge");
+        failures += t.failures;
+    }
+    return failures;
+}
+
 /* a full table of debug values: the function stays, without the values of its variables */
 int debug_values_full()
 {
@@ -609,5 +673,5 @@ int virtest::edit_selftest()
     return split_block() + redirect_edge() + add_parameter() +
            remove_parameter() + unreachable_branch() + insert_and_drop() +
            long_chain() + source_locations() + limits() + inline_calls() +
-           debug_values_full();
+           debug_values_full() + analyses_kept();
 }
