@@ -330,7 +330,7 @@ VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
 VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s);
 /* an X64OpSetcc's shift field: its register is zero already, so nothing extends the byte
    (x64_two_address_convert) */
-enum { X64SetccZeroed = 1 };
+inline constexpr int X64SetccZeroed = 1;
 /* a raw record's shift field: its text is the user's inline asm */
 inline constexpr int X64RawUser = 1;
 /* a loop's head at 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
