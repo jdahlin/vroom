@@ -127,8 +127,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-46 [P] Objects with very many sections**: from 65,280 sections the ELF writer's count wraps and the object is
   wrong, exit status 0 (`platform/linux/elf.cpp`); the PE linker refuses our own objects above 32,767.  Group headers (ELF)
   and COMDAT lookup (PE) are quadratic: 40,000 groups take 1.78 s, clang 0.14 s.
-- [ ] **R24-47 [P] Mach-O writer**: a branch to a weak symbol in the same section is patched without a relocation, so a strong
-  definition elsewhere is ignored; absolute symbols are dropped (`platform/darwin/macho.cpp`).
 - [ ] **R24-48 vbuild: a command that fails after writing its output counts as done in the next build**
   (`bin/vbuild/build.cpp`); ninja runs it again.  vbuild has no registered test.
 - [ ] **R24-51 port/**: `fault.cpp` replaces `reserve.cpp`'s SIGSEGV handler without calling it (`vtest --record`), so a crash can
@@ -408,9 +406,6 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-192 [P] Closure types in a function template's default arguments are local.**  Two in template arguments there,
   `int a = cnt<decltype([](T *) {})>()`, are `$_0` and `$_1`, weak `UlPiE_` and `UlPiE0_` in clang, so two files do not share
   what they instantiate.  *Validate:* `src/test/cxx/mangle`.
-- [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
-  `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
-  unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
 - [ ] **R24-174 Names that are not clang's**, found by comparing every program of `cxx/run` with clang's symbols, on Linux
   too: a pack expansion's (`ps` missing: `...EEfpTscT_fp_E`, clang `...EpsfpTscT_fp_E`; `4ListIJDplEE` for
   `makeIJciEE`), an inherited constructor template with constraints (`S1_`, clang `S0_`), a constrained placeholder's return
@@ -802,15 +797,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `pp_close`, so the set never returns to its pool (and the signature buffer
   leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
   *Validate:* failing allocations: the pool's size stays flat.
-- [ ] **T-darwin-cxx-eh C++ `catch` is left out for arm64-apple-macos.**  A handler compiles without an error and
-  is not in the output: no landing pad, no personality, no `__cxa_*` call, so an exception passes `caught` by:
-  ```
-  void may_throw();
-  int caught(int a) { try { may_throw(); } catch (int e) { return e; } return a; }
-  ```
-  `v++ --target=arm64-apple-macos -std=c++20 -O0 -S`; aarch64-linux-gnu has them.  A destructor's cleanup on the
-  exceptional path is missing too.  Until Darwin has exception tables, such a function has to be refused.
-  Validate: that refusal, or the program run on macOS.
 
 - **`_Atomic` arguments clang passes by accident of its lowering** (review of #1690): C, `ms_abi`: a whole `_Atomic` record is
   spread over one position per member in clang (`_Atomic(struct { int a, b; })` takes `rcx` and `rdx`, the next argument is in
@@ -943,8 +929,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   record and callee-saved registers), `-c` goes through the text and the
   assembler's `.eh_frame` (as `-g`).  *Validated:* `vtest cfi`
   1393/1393: one FDE per function covering it, `.text` unchanged, every
-  frame function's last row CFA=W29+16 with W29/W30 saved.  Left: Darwin
-  (`__eh_frame` or `__LD,__compact_unwind` in the Mach-O writer), the
+  frame function's last row CFA=W29+16 with W29/W30 saved.  Darwin: `vtest
+  cxx-target` `macho-unwind`.  Left: the
   direct object path (-c with unwind tables goes through the text), an
   unwinder run (T3 `unwind.c`: no unwinder in the freestanding qemu runtime).
   *Validate:* T6 (`.eh_frame` present, `llvm-dwarfdump --eh-frame` valid
@@ -1334,11 +1320,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (`--gc-sections` is done as lld's MarkLive: `src/ld/section-gc.cpp`.)
   *Validate:* T8.
 - [ ] **`vlink -r`** output differs from lld's.
-- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`), `.eh_frame` to
-  `__TEXT,__const`, no compact unwind, no `MH_SUBSECTIONS_VIA_SYMBOLS`,
-  `LC_BUILD_VERSION` fixed at 11.0 (`src/platform/darwin/macho.cpp:885`).
-  Without the flag ld64 cannot replace a weak definition of vcc's by a
-  strong one ("duplicate symbol").
+- [ ] **macho.cpp**: DWARF dropped (`src/platform/darwin/macho.cpp`),
+  `LC_BUILD_VERSION` fixed at 11.0.
   *Validate:* T3 (`ld64 -dead_strip` removes an unused function;
   `dwarfdump` / lldb line lookup; `-mmacosx-version-min=14.0` in
   `otool -l`); `vtest abi` for `pragma_weak` on the host (its xfail goes).

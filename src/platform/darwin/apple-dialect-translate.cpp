@@ -359,11 +359,9 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
         ".build_version",
         ".macosx_version_min",
         ".ios_version_min",
-        ".subsections_via_symbols",
         ".loh",
         ".data_region",
         ".end_data_region",
-        ".no_dead_strip",
         ".alt_entry",
     });
 
@@ -405,11 +403,6 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
                     dt_section(&b, a, c);
                     done = true;
                 }
-            }
-            if (!done && !strncmp(s, ".cfi_", 5)) {
-                common::buffer_string_append(
-                    &b, "\n"); /* no unwind info in vcc's Mach-O yet */
-                done = true;
             }
             if (!done &&
                 (dt_word(s, c, ".zerofill") || dt_word(s, c, ".tbss"))) {

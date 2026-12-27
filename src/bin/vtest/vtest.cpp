@@ -537,6 +537,10 @@ void test_build_one(Test *t)
         for (int i = 0; i < exe_post_count; i++)
             lv[n++] = exe_post[i];
     } else {
+#ifdef __APPLE__ /* (libc++: every image is for the system's loader) */
+        for (int i = 0; i < extra_link_count; i++)
+            lv[n++] = extra_links[static_cast<size_t>(i)];
+#endif
         for (int i = 0; i < link_input_count; i++)
             lv[n++] = link_inputs[i];
     }

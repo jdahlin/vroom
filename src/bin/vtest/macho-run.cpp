@@ -181,7 +181,8 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         fixups->dataoff + fixups->datasize > f.size)
         return false;
 
-    /* the imports first: nothing is mapped yet when one is missing */
+    /* the imports first: nothing is mapped yet when one is missing.  A program
+       that unwinds is exec'd: dyld tells the unwinder where an image's tables are */
     const auto *fh = reinterpret_cast<const dyld_chained_fixups_header *>(
         f.file + fixups->dataoff);
     if (fh->imports_format != DYLD_CHAINED_IMPORT ||
@@ -197,6 +198,11 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         const char *name = names + imports[i].name_offset;
         if (*name == '_')
             name++;
+        if (strstr(name, "_personality_v0") || !strcmp(name, "__cxa_throw") ||
+            !strncmp(name, "_Unwind_", 8)) {
+            free(resolved);
+            return false;
+        }
         resolved[i] = symbol_resolve(name, in_process);
         if (!resolved[i] && !imports[i].weak_import) {
             free(resolved);

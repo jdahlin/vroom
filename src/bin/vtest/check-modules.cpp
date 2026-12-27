@@ -234,6 +234,7 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/arch/a64/ld/", .module = Module::Linker},
     {.start = "src/arch/x64/ld/", .module = Module::Linker},
     {.start = "src/platform/darwin/macho-linker", .module = Module::Linker},
+    {.start = "src/platform/darwin/unwind-info", .module = Module::Linker},
     {.start = "src/platform/win/pe-", .module = Module::Linker},
 
     {.start = "src/include/arch/a64/", .module = Module::A64Encoder},

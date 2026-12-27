@@ -174,7 +174,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,
   file layout as LLVM MC).
 - `platform/darwin/`: the Mach-O writer; vld's Mach-O executables
-  (`macho-linker.cpp`: libSystem only, chained fixups, ad-hoc signature, chosen
+  (`macho-linker.cpp`: libSystem and libc++, chained fixups, `__unwind_info` from
+  the objects' compact unwind (`unwind-info.cpp`), ad-hoc signature, chosen
   when the first input is Mach-O; the kernel's host programs).
 - `platform/win/`: Windows x64 (x86_64-w64-mingw32, doc/PLAN-win64.md).
   COFF objects (`coff.cpp`: the writer, as MC's WinCOFFObjectWriter;

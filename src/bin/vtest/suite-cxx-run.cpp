@@ -161,9 +161,11 @@ void cxx_runtime_add(const Host &h, Case *c)
     free(target);
 }
 
-/* the system's libstdc++ (the unwinder and the exception functions of programs with -fexceptions), or null */
+/* the system's libstdc++ (the unwinder and the exception functions of programs with -fexceptions; libc++ on macOS), or null */
 const char *cxx_library_find(const Host &h)
 {
+    if (!strcmp(h.os, "darwin"))
+        return "-lc++";
     return h.libstdcxx;
 }
 

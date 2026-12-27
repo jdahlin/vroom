@@ -308,6 +308,12 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     }
     if (retained)
         section_retain(b, directive);
+    /* [ext:gnu_attributes] used: the linker may not drop it either, as clang */
+    if (CODEGEN_IS_DARWIN(c) && a->used) {
+        common::vtext_string_append(b, "\t.no_dead_strip\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+    }
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */

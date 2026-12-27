@@ -595,7 +595,14 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
                 "needs every temporary register");
         e->callee_saved_used |= 1u << A64_REGISTER_FRAME_BASE;
     }
-    for (int r = 19; r <= 28; r++)
+    /* Darwin: whole pairs, x19 and x20 at the top, the one order that compact
+       unwind information describes */
+    for (int r = 27; CODEGEN_IS_DARWIN(c) && r >= 19; r -= 2)
+        if (e->callee_saved_used & (3u << r)) {
+            cs[static_cast<size_t>(ncs++)] = r + 1;
+            cs[static_cast<size_t>(ncs++)] = r;
+        }
+    for (int r = 19; !CODEGEN_IS_DARWIN(c) && r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[static_cast<size_t>(ncs++)] = r;
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
@@ -745,13 +752,21 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             common::buffer_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }
     /* prologue; with unwind tables the CFA is x29 + 16 once the frame is set up (as clang) */
-    bool cfi = e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
+    bool cfi = e->unit->options->cfi;
+    /* Darwin: compact unwind information describes the body alone, as clang */
+    bool darwin = CODEGEN_IS_DARWIN(c);
+    bool epilogue_cfi = cfi && !darwin;
 
     bool eh = cfi && a64_eh_wanted(e);
 
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_startproc\n");
-    if (eh) /* (its exception table, the personality routine's) */
+    if (eh && darwin)
+        common::buffer_format_append(b,
+                                     "\t.cfi_personality 155, _%s\n"
+                                     "\t.cfi_lsda 16, .Lvcclsda%u\n",
+                                     c->eh_personality, s);
+    else if (eh) /* (its exception table, the personality routine's) */
         common::buffer_format_append(
             b,
             "\t.cfi_personality 155, .Lvcc_personality\n"
@@ -843,12 +858,16 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
                         32 * p - static_cast<int>(csave));
             }
             if (cfi)
-                for (int j = 0; j < ncs; j++)
+                for (int n = 0; n < ncs; n++) {
+                    int j = n;
+                    if (darwin) /* (x19 first) */
+                        j = ncs - 1 - n;
                     common::buffer_format_append(
                         b, "\t.cfi_offset w%d, %d\n",
                         cs[static_cast<size_t>(j)],
                         -csave + a64_frame_shape.vector_save_bytes + 8 * j -
                             (a64_frame_shape.is_stack_pointer_leaf ? 0 : 16));
+                }
             if (bp)
                 common::vtext_string_append(b, "\tmov\tx28, sp\n");
         }
@@ -889,7 +908,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             }
             continue;
         }
-        if (i->opcode == A64OpNop && cfi && i->condition >= A64NopCfiRemember) {
+        if (i->opcode == A64OpNop && epilogue_cfi &&
+            i->condition >= A64NopCfiRemember) {
             if (i->condition == A64NopCfiRemember) {
                 common::vtext_string_append(b, "\t.cfi_remember_state\n");
             } else if (i->condition == A64NopCfiRestore) {
@@ -944,7 +964,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
                    ? "\tldp\tx29, x30, [sp], #16\n"
                    : "\tmov\tsp, x29\n\tldp\tx29, x30, [sp], #16\n");
     if (tail) {
-        if (cfi) {
+        if (epilogue_cfi) {
             for (auto entry : common::vspan(cs.data(), ncs))
                 common::buffer_format_append(b, "\t.cfi_restore w%d\n", entry);
             if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)

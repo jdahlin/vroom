@@ -151,6 +151,9 @@ ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
 # the known gaps of the arm64-apple-macos target are `vcc-xfail-darwin:` in the test sources (TODO.md T-darwin-vtest)
 ci_test(macos vtest-vcc "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" vcc -j "$J" -O "$L" --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
+# exceptions: vcc's compact unwind and tables, linked by vlink and by ld64, through the system's unwinder and libc++abi
+ci_test(macos vtest-eh "" [=[for L in 0 1 2 3; do "$BUILD/vtest" eh -j "$J" -O "$L" || exit 1; done]=])
+ci_test(macos eh-ld64 "" [=[SDK=$(xcrun --show-sdk-path) && for f in cxx_exceptions cxx_ctor_throw cxx_dynamic_cast_reference; do "$BUILD/v++" -std=c++20 -O2 -c src/test/eh/$f.cpp -o "$LOGS/$f.o" && xcrun ld -arch arm64 -platform_version macos 11.0 14.0 -syslibroot "$SDK" -dead_strip -lSystem -lc++ "$LOGS/$f.o" -o "$LOGS/$f" && "$LOGS/$f" > /dev/null || exit 1; done]=])
 # (`vtest` is not here yet: 10 suites still fail on the Mac for the known gaps of TODO.md T-darwin-vtest, and it takes 12 minutes on the runner)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])

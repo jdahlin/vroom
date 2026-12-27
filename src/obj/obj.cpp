@@ -92,6 +92,7 @@ void elf_reset(obj::ElfObj *o)
     o->addrsig = nullptr;
     o->naddrsig = 0;
     o->has_addrsig = 0;
+    o->macho_subsections = false;
     o->coff = nullptr;
 }
 

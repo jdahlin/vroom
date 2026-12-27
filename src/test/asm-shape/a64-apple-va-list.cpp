@@ -4,7 +4,7 @@
  *
  * TARGET: arm64-apple-macos
  * LEVEL: -O1
- * FLAGS: -std=c++20
+ * FLAGS: -std=c++20 -fno-exceptions -fno-asynchronous-unwind-tables
  * MATCH: __Z8by_valuePc: ^(LBB\w+:\n)?\tldr\tw0, \[x0\]\n
  * MATCH: __Z12by_referenceRPc: \tadd\tx\d+, x\d+, #8\n
  * MATCH: __Z5printPcPKcz: \tadd\tx\d+, x29, #16\n(?:.*\n)*?\tbl\t_vsnprintf\n

@@ -237,6 +237,7 @@ int main(int argc, char **argv)
         /* Apple's dialect, as v++ -c for a Darwin target: back to ours, then the Mach-O writer */
         size_t dn{};
         char *d = as::macho_dialect_translate(p, n, &dn);
+        obj::set_format(o, obj::ObjMachO);
         if (as::run(a, o, d, dn, in, &msg)) {
             fprintf(stderr, "%s\n", msg);
             return 1;

@@ -1374,7 +1374,8 @@ VPRIV uint32_t codegen_eh_vir_action_record(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
     uint32_t b); /* the action of a VIR landing pad's clauses */
 VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
-                                      uint32_t id); /* up to the call sites */
+                                      uint32_t id,
+                                      bool darwin); /* up to the call sites */
 VPRIV void
 codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
                            const CodegenEhLsda *l,

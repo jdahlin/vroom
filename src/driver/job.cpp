@@ -82,6 +82,8 @@ static void job_assemble_buffer(driver::Job *job,
         obj::elf_set_machine(driver::object, obj::EmAarch64);
     if (job->target_win64)
         obj::set_format(driver::object, obj::ObjCoff);
+    else if (job->darwin)
+        obj::set_format(driver::object, obj::ObjMachO);
     else
         obj::set_format(driver::object, obj::ObjElf);
     obj::set_coff_msvc(driver::object, job->target_msvc);
@@ -295,7 +297,7 @@ static void job_init(driver::Job *job, const driver::Environment *env);
 static void job_defaults(driver::Job *job)
 {
     /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
-	   unwind tables are SEH's, PLAN-win64.md WIN3) */
+	   unwind tables are SEH's, PLAN-win64.md WIN3), macOS the tables (compact unwind) */
     {
         int hl = !job->darwin && !job->target_win64;
 
@@ -310,9 +312,9 @@ static void job_defaults(driver::Job *job)
             }
         }
         if (job->cfi < 0)
-            job->cfi = hl && !job->freestanding;
+            job->cfi = !job->target_win64 && !job->freestanding;
         /* exceptions need unwind tables, whatever -f[no-]asynchronous-unwind-tables said (clang) */
-        if (hl && driver::exceptions(job))
+        if (!job->target_win64 && driver::exceptions(job))
             job->cfi = 1;
     }
 }
@@ -492,8 +494,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .debug = job->debug,
         .dbg_version = job->dwarf_version,
         .cfi = job->cfi > 0,
-        .eh = driver::exceptions(job) && !job->darwin && !job->target_win64 &&
-              job->cfi > 0,
+        .eh = driver::exceptions(job) && !job->target_win64 && job->cfi > 0,
         .ms_eh = driver::exceptions(job) && job->target_win64,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,

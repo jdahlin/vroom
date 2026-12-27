@@ -15,10 +15,16 @@
  *             the '_'); .L temporaries that a relocation needs become
  *             local 'l' symbols.  Order: locals, external definitions,
  *             undefined (both sorted by name), as LC_DYSYMTAB wants.
- *   fixups    pc-relative ones inside one Mach-O section are resolved in
- *             place (no MH_SUBSECTIONS_VIA_SYMBOLS: a section is one
- *             atom); the rest become ARM64_RELOC_* entries, always
- *             against a symbol, addends in ARM64_RELOC_ADDEND or in place.
+ *   atoms     with .subsections_via_symbols (what the code generator
+ *             writes) the linker may move, drop or replace what lies between
+ *             two symbols: every symbol that is no temporary starts an atom.
+ *   fixups    pc-relative ones and differences inside one atom are resolved
+ *             in place, but for a branch to a symbol the linker may replace;
+ *             the rest become ARM64_RELOC_* entries, always against a
+ *             symbol (a temporary in code: its atom's), addends in
+ *             ARM64_RELOC_ADDEND or in place.  What reaches into another atom
+ *             and has no relocation is resolved in place, and the object
+ *             then does not claim its atoms are separate.
  *
  * macho_finish returns the size (0 on error, o->err set, as elf_finish does) and macho_emit writes
  * the file into a buffer of that size; both run on the thread that owns the ElfObj.  Only arm64
@@ -67,7 +73,16 @@ enum {
     SAttrSomeInstructions = 0x400,
 };
 
-enum { NExt = 1, NSect = 0xe, NPext = 0x10, NWeakRef = 0x40, NWeakDef = 0x80 };
+enum {
+    NExt = 1,
+    NAbs = 2,
+    NSect = 0xe,
+    NPext = 0x10,
+    NNoDeadStrip = 0x20,
+    NWeakRef = 0x40,
+    NWeakDef = 0x80,
+    MhSubsectionsViaSymbols = 0x2000,
+};
 
 /* the output sections; M_USER.. are section("seg,sect,...") names */
 enum {
@@ -121,6 +136,13 @@ struct MRel {
     uint32_t word;
 }; /* r_address, packed info */
 
+/* what starts at a symbol that is no temporary and ends at the next one */
+struct MachoAtom {
+    int section; /* M_* */
+    uint64_t address;
+    uint32_t symbol;
+};
+
 struct Mo {
     int8_t *map;     /* per ELF section: M_* or -1 */
     uint64_t *vaddr; /* per ELF section: address in the object */
@@ -140,6 +162,9 @@ struct Mo {
     uint32_t *strx; /* per symbol */
     uint64_t cmdsize, dataoff, symoff, stroff, size;
     uint8_t *needsym; /* per symbol: a relocation names it */
+    MachoAtom *atoms; /* by section, then address, one per address */
+    uint32_t atom_count;
+    bool joined; /* one atom reaches into another without a relocation */
     char seg[obj::MnCount][17],
         sect[obj::MnCount][17]; /* per output section: names and flags */
     std::array<uint32_t, obj::MnCount> flags;
@@ -360,6 +385,98 @@ static inline int sym_msec(obj::ElfObj *o, Mo *m, const obj::ElfSym *y)
     return m->map[obj::elf_frag(o, y->frag)->sec];
 }
 
+static bool is_temporary(const obj::ElfSym *y)
+{
+    return y->flags & (obj::EsymTemp | obj::EsymNosymtab | obj::EsymSection);
+}
+
+static bool atom_is_before(const MachoAtom &a, const MachoAtom &b)
+{
+    if (a.section != b.section)
+        return a.section < b.section;
+    if (a.address != b.address)
+        return a.address < b.address;
+    return a.symbol < b.symbol;
+}
+
+static void atoms_collect(obj::ElfObj *o, Mo *m)
+{
+    m->atoms =
+        static_cast<MachoAtom *>(zalloc(o, sizeof(MachoAtom) * (o->nsym + 1)));
+    if (!m->atoms)
+        return;
+    uint32_t n = 0;
+    for (uint32_t i = 1; i < o->nsym; i++) {
+        const obj::ElfSym *y = obj::elf_symp(o, i);
+        if (!defined(y) || is_temporary(y) || !y->len || y->name[0] == '$' ||
+            sym_msec(o, m, y) < 0)
+            continue;
+        m->atoms[n++] = {.section = sym_msec(o, m, y),
+                         .address = sym_addr(o, m, y),
+                         .symbol = i};
+    }
+    std::sort(m->atoms, m->atoms + n, atom_is_before);
+    for (uint32_t i = 0; i < n; i++) {
+        const MachoAtom &atom = m->atoms[i];
+        if (m->atom_count) {
+            const MachoAtom &last = m->atoms[m->atom_count - 1];
+            if (last.section == atom.section && last.address == atom.address)
+                continue;
+        }
+        m->atoms[m->atom_count++] = atom;
+    }
+}
+
+/* the atom an address of a section is in; null before the section's first */
+static const MachoAtom *atom_find(const Mo *m, int section, uint64_t address)
+{
+    const MachoAtom key = {
+        .section = section, .address = address, .symbol = UINT32_MAX};
+    const MachoAtom *next = std::upper_bound(m->atoms, m->atoms + m->atom_count,
+                                             key, atom_is_before);
+    if (next == m->atoms || next[-1].section != section)
+        return nullptr;
+    return next - 1;
+}
+
+/* whether symbol y is in the atom that address is in, both in one section.  A
+   temporary where an atom starts may be the end of the one before */
+static bool in_atom_of(obj::ElfObj *o, const Mo *m, const obj::ElfSym *y,
+                       uint64_t y_address, int section, uint64_t address)
+{
+    const MachoAtom *atom = atom_find(m, section, address);
+    const MachoAtom *own = atom_find(m, section, y_address);
+    if (own == atom)
+        return true;
+    if (!is_temporary(y) || !own || own->address != y_address)
+        return false;
+    const MachoAtom *before = nullptr;
+    if (own > m->atoms && own[-1].section == section)
+        before = own - 1;
+    return before == atom;
+}
+
+/* the symbol a relocation against y names, and what that adds to its addend:
+   a temporary in code is an offset from its atom's symbol, for a symbol of its
+   own would split the function */
+static uint32_t relocation_symbol(obj::ElfObj *o, Mo *m, uint32_t id,
+                                  int64_t *addend)
+{
+    const obj::ElfSym *y = obj::elf_symp(o, id);
+    if (!defined(y) || !is_temporary(y))
+        return id;
+    int section = sym_msec(o, m, y);
+    if (section < 0 ||
+        !(m->flags[static_cast<size_t>(section)] & obj::SAttrPureInstructions))
+        return id;
+    uint64_t address = sym_addr(o, m, y);
+    const MachoAtom *atom = atom_find(m, section, address);
+    if (!atom)
+        return id;
+    *addend += static_cast<int64_t>(address - atom->address);
+    return atom->symbol;
+}
+
 static void addrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr,
                    uint32_t symnum, int pcrel, int len, int ext, int type)
 {
@@ -380,6 +497,7 @@ static void symrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
                        static_cast<int>(y->len), y->name);
         return;
     }
+    sid = relocation_symbol(o, m, sid, &add);
     if (add) {
         if (add < -(1 << 23) || add >= (1 << 23)) {
             obj::elf_error(o, "relocation addend out of range");
@@ -425,7 +543,16 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
                 b->name);
             return;
         }
-        if (a && defined(a) && sym_msec(o, m, a) == sym_msec(o, m, b)) {
+        bool one_section =
+            a && defined(a) && sym_msec(o, m, a) == sym_msec(o, m, b);
+        bool one_atom =
+            one_section && (in_atom_of(o, m, a, sym_addr(o, m, a),
+                                       sym_msec(o, m, b), sym_addr(o, m, b)) ||
+                            in_atom_of(o, m, b, sym_addr(o, m, b),
+                                       sym_msec(o, m, a), sym_addr(o, m, a)));
+        if (one_section && !one_atom && !is_reloc_word(t))
+            m->joined = one_atom = true;
+        if (one_atom) {
             obj::elf_patch(o, x,
                            static_cast<int64_t>(sym_addr(o, m, a)) -
                                static_cast<int64_t>(sym_addr(o, m, b)) + c);
@@ -442,6 +569,10 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         } else {
             len = 2;
         }
+        int64_t before = 0;
+        aid = relocation_symbol(o, m, aid, &c);
+        bid = relocation_symbol(o, m, bid, &before);
+        c -= before;
         m->needsym[bid] = m->needsym[aid] = 1;
         addrel(o, m, ms, raddr, bid, 0, len, 1, obj::Arm64RelocSubtractor);
         addrel(o, m, ms, raddr, aid, 0, len, 1, obj::Arm64RelocUnsigned);
@@ -486,7 +617,8 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     switch (t) {
     case RAarch64Jump26:
     case RAarch64Call26:
-        if (same) {
+        if (same && is_temporary(a) &&
+            in_atom_of(o, m, a, static_cast<uint64_t>(s), ms, p)) {
             obj::elf_patch(o, x, s + c - static_cast<int64_t>(p));
             return;
         }
@@ -500,6 +632,8 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     case RAarch64Prel32:
     case RAarch64Prel16:
         if (same) {
+            if (!in_atom_of(o, m, a, static_cast<uint64_t>(s), ms, p))
+                m->joined = true;
             obj::elf_patch(o, x, s + c - static_cast<int64_t>(p));
             return;
         }
@@ -533,9 +667,22 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     case RVccTlvpPageoff12:
         symrel(o, m, ms, raddr, aid, 0, 2, obj::Arm64RelocTlvpLoadPageoff12, c);
         return;
+    case RAarch64Gotpcrel32:
+        symrel(o, m, ms, raddr, aid, 1, 2, obj::Arm64RelocPointerToGot, c);
+        return;
     case RAarch64Abs64:
     case RAarch64Abs32:
+        if (defined(a) && !strcmp(m->seg[ms], "__LD")) {
+            /* compact unwind information is of this very definition, not of the
+               one the linker picks for the name: by its address */
+            int own = sym_msec(o, m, a);
+            addrel(o, m, ms, raddr, m->midx[own], 0, 3, 0,
+                   obj::Arm64RelocUnsigned);
+            common::bytes_store(x->p, static_cast<uint64_t>(s + c), 8);
+            return;
+        }
         /* addend in place */
+        aid = relocation_symbol(o, m, aid, &c);
         m->needsym[aid] = 1;
         int selected_2 = 0;
         if (t == RAarch64Abs64) {
@@ -649,6 +796,9 @@ size_t macho_finish(obj::ElfObj *o)
             if (m->map[s] >= 0)
                 m->vaddr[s] += m->maddr[static_cast<size_t>(m->map[s])];
     }
+    atoms_collect(o, m);
+    if (o->has_err)
+        return 0;
     /* relocation buffers: at most two entries per fixup */
     {
         std::array<uint32_t, obj::MnCount> cnt = {0};
@@ -683,12 +833,17 @@ size_t macho_finish(obj::ElfObj *o)
         for (uint32_t i = 1; i < o->nsym; i++) {
             obj::ElfSym *y = obj::elf_symp(o, i);
             int def = defined(y), loc = 0;
-            if (y->flags & (obj::EsymSection | obj::EsymAbs))
+            if (y->flags & obj::EsymSection)
+                continue;
+            bool absolute = y->flags & obj::EsymAbs;
+            if (absolute && is_temporary(y))
                 continue;
             if (!y->len || y->name[0] == '$')
                 continue; /* mapping symbols */
             if (def && m->map[obj::elf_frag(o, y->frag)->sec] < 0)
                 continue;
+            if (absolute)
+                def = 1;
             if (y->flags & (obj::EsymTemp | obj::EsymNosymtab)) {
                 if (!m->needsym[i])
                     continue;
@@ -839,7 +994,10 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     p32(b + 12, 1 /* MH_OBJECT */);
     p32(b + 16, 4);
     p32(b + 20, m->cmdsize);
-    p32(b + 24, 0);
+    uint32_t header_flags = 0;
+    if (o->macho_subsections && !m->joined)
+        header_flags = obj::MhSubsectionsViaSymbols;
+    p32(b + 24, header_flags);
     p32(b + 28, 0);
     uint8_t *c = b + 32;
     /* LC_SEGMENT_64 */
@@ -930,25 +1088,27 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     for (uint32_t k = 0; k < m->nnl; k++, y += 16) {
         obj::ElfSym *s = obj::elf_symp(o, m->nl[k]);
         int def = defined(s);
+        bool absolute = s->flags & obj::EsymAbs;
         uint8_t type = 0;
-        if (def) {
+        if (def)
             type = obj::NSect;
-        } else {
-            type = 0;
-        }
+        else if (absolute)
+            type = obj::NAbs;
         uint16_t desc = 0;
         if (k >= m->nlocal)
             type |= obj::NExt;
-        if (def && k >= m->nlocal &&
+        if ((def || absolute) && k >= m->nlocal &&
             (s->vis == obj::StvHidden || s->vis == obj::StvInternal))
             type |= obj::NPext;
         if (s->bind == obj::StbWeak) {
-            if (def) {
+            if (def || absolute) {
                 desc |= obj::NWeakDef;
             } else {
                 desc |= obj::NWeakRef;
             }
         }
+        if (s->no_dead_strip)
+            desc |= obj::NNoDeadStrip;
         p32(y, m->strx[m->nl[k]]);
         y[4] = type;
         if (def) {
@@ -961,7 +1121,14 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
             desc |= static_cast<uint16_t>(std::countr_zero(s->value) << 8);
         y[6] = static_cast<uint8_t>(desc);
         y[7] = static_cast<uint8_t>(desc >> 8);
-        p64(y + 8, def ? sym_addr(o, m, s) : s->common == 1 ? s->size : 0);
+        uint64_t value = 0;
+        if (def)
+            value = sym_addr(o, m, s);
+        else if (absolute)
+            value = s->value;
+        else if (s->common == 1)
+            value = s->size;
+        p64(y + 8, value);
     }
     memcpy(b + m->stroff, m->str, m->strsize);
 }
