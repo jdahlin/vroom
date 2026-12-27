@@ -26,6 +26,12 @@ VPRIV bool x64_last_u32(const CodegenContext *e, int r)
     case X64OpAdd:
     case X64OpSub:
     case X64OpAnd:
+    case X64OpAndn:
+    case X64OpTzcnt:
+    case X64OpLzcnt:
+    case X64OpBlsr:
+    case X64OpBlsi:
+    case X64OpBlsmsk:
     case X64OpOr:
     case X64OpXor:
     case X64OpImul:

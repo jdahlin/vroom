@@ -84,7 +84,7 @@ static void x64_vir_float_wait_break(X64VirContext *context, int d, int source)
                                         d);
 }
 
-/* bsf, bsr and blsr wait for what wrote d last on some CPUs (arch/x64/tuning.h): xor d, d in front.
+/* bsf, bsr, tzcnt and blsr's kin wait for what wrote d last on some CPUs (arch/x64/tuning.h): xor d, d in front.
    It writes the flags, as they do */
 static void x64_vir_scan_wait_break(X64VirContext *context, int d, int source)
 {
@@ -105,11 +105,11 @@ static void x64_vir_float_from_integer(X64VirContext *context, int size, int d,
         ->shift = static_cast<uint8_t>(from);
 }
 
-/* v, x - 1, is read by the `and` with x behind it alone: x & (x - 1), x without its lowest one,
-   is one blsr, which reads x.  Two operations that wait for each other otherwise, in every round of
-   a loop over the ones of a number */
-static bool x64_vir_lowest_one_clears(X64VirContext *context, uint32_t b,
-                                      uint32_t v)
+/* What v and the instruction behind it, its one reader, are together (BitIdiom): one operation
+   that reads x, of two that wait for each other otherwise, in every round of a loop over the ones
+   of a number */
+static BitIdiom x64_vir_bit_idiom(X64VirContext *context, uint32_t b,
+                                  uint32_t v)
 {
     const vir::Function *f = context->function;
     const vir::Insn &in = f->insns[v];
@@ -117,17 +117,60 @@ static bool x64_vir_lowest_one_clears(X64VirContext *context, uint32_t b,
 
     if (!context->bmi || !context->context->unit->options->opt ||
         (in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
-        (in.op != vir::Op::Add && in.op != vir::Op::Sub) ||
-        !x64_vir_value_immediate(f, in.b, &k) ||
-        k != (in.op == vir::Op::Add ? -1 : 1) || context->uses[v] != 1 ||
+        context->uses[v] != 1 ||
         context->allocation->slot[v] != VIR_BLOCK_NONE ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
-        return false;
+        return BitIdiom::None;
     const vir::Insn &next = f->insns[v + 1];
-    return next.op == vir::Op::And && next.type == in.type &&
-           ((next.a == v && next.b == in.a) ||
-            (next.b == v && next.a == in.a)) &&
-           x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone);
+    const bool is_and = next.op == vir::Op::And;
+    if ((!is_and && next.op != vir::Op::Xor) || next.type != in.type ||
+        (next.a != v && next.b != v) ||
+        !x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone))
+        return BitIdiom::None;
+    uint32_t other = next.a;
+    if (other == v)
+        other = next.b;
+    if (in.op == vir::Op::Not) {
+        /* (a constant is the immediate of an `and`) */
+        if (is_and && !x64_vir_value_immediate(f, other, &k))
+            return BitIdiom::Complement;
+        return BitIdiom::None;
+    }
+    if (other != in.a)
+        return BitIdiom::None;
+    if (in.op == vir::Op::Neg && is_and)
+        return BitIdiom::LowestOneAlone;
+    if ((in.op != vir::Op::Add && in.op != vir::Op::Sub) ||
+        !x64_vir_value_immediate(f, in.b, &k) ||
+        k != (in.op == vir::Op::Add ? -1 : 1))
+        return BitIdiom::None;
+    if (is_and)
+        return BitIdiom::LowestOneCleared;
+    return BitIdiom::LowestOneMask;
+}
+
+/* d = the idiom whose number is in context->bit_source; `other` is what a complement is and'ed
+   with */
+static void x64_vir_bit_idiom_emit(X64VirContext *context, int size, int d,
+                                   int other)
+{
+    const BitIdiom idiom = context->bit_idiom;
+    const int source = context->bit_source;
+    auto opcode = X64OpBlsr;
+
+    context->bit_idiom = BitIdiom::None;
+    if (idiom == BitIdiom::Complement) {
+        x64_record_emit_three_registers(context->context, X64OpAndn, size, d,
+                                        source, other);
+        return;
+    }
+    if (idiom == BitIdiom::LowestOneAlone)
+        opcode = X64OpBlsi;
+    else if (idiom == BitIdiom::LowestOneMask)
+        opcode = X64OpBlsmsk;
+    x64_vir_scan_wait_break(context, d, source);
+    x64_record_emit_three_registers(context->context, opcode, size, d, source,
+                                    X64RegisterNone);
 }
 
 /* the bytes that icmp `in` compares */
@@ -1567,20 +1610,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, a, c);
         return;
     }
-    if (x64_vir_lowest_one_clears(context, b, v)) {
-        context->lowest_one_value = v;
-        return;
-    }
-    if (i->op == vir::Op::And && context->lowest_one_value &&
-        context->lowest_one_value == v - 1) {
-        int source = a;
+    if (context->bit_idiom != BitIdiom::None) {
+        int other = a;
 
         if (i->a == v - 1)
-            source = c;
-        context->lowest_one_value = 0;
-        x64_vir_scan_wait_break(context, d, source);
-        x64_record_emit_three_registers(e, X64OpBlsr, sz, d, source,
-                                        X64RegisterNone);
+            other = c;
+        x64_vir_bit_idiom_emit(context, sz, d, other);
+        return;
+    }
+    context->bit_idiom = x64_vir_bit_idiom(context, b, v);
+    if (context->bit_idiom != BitIdiom::None) {
+        context->bit_source = a;
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
@@ -3068,6 +3108,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_text_append(context, text.data());
         return;
     }
+    case vir::Op::Fma:
+        x64_vir_fma_emit(context, *i, d, a, c, x64_vir_register_number(p[2]));
+        return;
     case vir::Op::Fsqrt:
         if (vir::type_is_vector(i->type)) {
             std::array<char, 100> text;
@@ -3761,9 +3804,20 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                         X64RegisterNone);
         return;
     case vir::Op::Ctz:
+        if (context->bmi) {
+            x64_vir_scan_wait_break(context, d, a);
+            x64_record_emit_three_registers(e, X64OpTzcnt, sz, d, a,
+                                            X64RegisterNone);
+            return;
+        }
         x64_vir_bit_scan(context, *i, X64OpBsf, sz * 8, d, a);
         return;
     case vir::Op::Clz:
+        if (context->lzcnt) {
+            x64_record_emit_three_registers(e, X64OpLzcnt, sz, d, a,
+                                            X64RegisterNone);
+            return;
+        }
         /* (the bit's distance from the top: 2n-1 ^ n-1 is n) */
         x64_vir_bit_scan(context, *i, X64OpBsr, sz * 16 - 1, d, a);
         x64_record_emit_three_registers(e, X64OpXori, 4, d, d, X64RegisterNone)

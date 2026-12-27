@@ -3393,6 +3393,17 @@ static bool virbuild_contraction_is_allowed(const CodegenContext *e)
            !e->compile_context->o->no_fp_contract;
 }
 
+/* the function's target has a fused multiply-add: arm64's fmadd, x86-64's FMA */
+static bool virbuild_target_fuses(CodegenContext *e)
+{
+    if (e->compile_context->o->target <= pp::PpDarwin)
+        return true;
+    return e->vir_builder->f.target == vir::Target::X8664linux &&
+           x86_feature_has(cc::x86_features_get(e->compile_context,
+                                                e->walk_state->function_symbol),
+                           X86_FEATURE_FMA);
+}
+
 /* a is the product an expression just made (in its name still), or that negated: the fmul, else 0.
  * *fl: VIR_INSN_FLAG_NEGP when negated. */
 static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
@@ -3402,9 +3413,7 @@ static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
     uint32_t m = x;
 
     *fl = 0;
-    /* (arm64 only: the one lowering with fmadd) */
-    if (!virbuild_contraction_is_allowed(e) ||
-        e->compile_context->o->target > pp::PpDarwin ||
+    if (!virbuild_contraction_is_allowed(e) || !virbuild_target_fuses(e) ||
         a->kind != CodegenValueRegister ||
         a->register_number < VIRBUILD_FLOAT_REGISTER_FIRST ||
         context->float_products[a->register_number -
@@ -3470,6 +3479,7 @@ VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
             fl ^= vir::VirInsnFlagNegp, pb = insn[pb].a;
         if (insn[c].op == vir::Op::Fneg)
             fl ^= vir::VirInsnFlagNegc, c = insn[c].a;
+        fl |= vir::VirInsnFlagContracted;
         v = virbuild_insn_append(e, vir::Op::Fma, ty, fl, pa, pb, c);
     } else {
         v = virbuild_insn_append(e, vop, ty, 0, x, y, 0);
