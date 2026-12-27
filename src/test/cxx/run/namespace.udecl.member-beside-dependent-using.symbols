@@ -1,0 +1,6 @@
+_ZN4BothIiE3sumEv weak comdat
+_ZN5Known4pickIiEEiPT_ weak comdat
+_ZN5Known5awaitEi weak comdat
+_ZN9DependentIiE4pickEi weak comdat
+_ZN9DependentIiE5awaitEPKc weak comdat
+main global

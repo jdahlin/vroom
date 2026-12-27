@@ -11,6 +11,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
 #include "../declaration/declarations.h"
+#include "../template/template-arguments.h"
 #include "../template/templates.h"
 #include "expressions.h"
 
@@ -28,6 +29,13 @@ ExpressionRules::type_identification(PostfixOperationTypeidOperation written)
             return type.failure();
         return typeid_value(at, *type, none_value);
     }
+    /* (the name of a type, which the parser may not know of a member) */
+    DeclarationRules declarations(context);
+    auto named = TemplateArgumentRules(declarations).member_type_named(operand);
+    if (!named)
+        return named.failure();
+    if (*named)
+        return typeid_value(at, **named, none_value);
     /* /3: "The expression is an unevaluated operand", unless its type is
        found to be a polymorphic class: analysed again then, for what it
        uses */

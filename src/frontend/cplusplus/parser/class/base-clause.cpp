@@ -229,9 +229,11 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
     bool undeclared_template = kind == NameKind::NotDeclared && !qualifier &&
                                at(PreprocessingOpOrPunc::Less) &&
                                undeclared_for_certain(name, true);
+    /* (a member of a base that the parser cannot look into, too: a type is
+       named here, which nothing but its arguments follows with a <) */
     if (at(PreprocessingOpOrPunc::Less) &&
-        (template_keyword || is_template_kind(kind) || (qualifier && !known) ||
-         undeclared_template)) {
+        (template_keyword || is_template_kind(kind) || undeclared_template ||
+         (qualifier && (!known || kind == NameKind::NotDeclared)))) {
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
             return 0;
@@ -244,7 +246,8 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
                members: those of the one these arguments name */
             for (size_t i = specialization_regions.size(); i-- > 0;) {
                 const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found && same_template_id(r, id_first)) {
+                if (r.primary == found &&
+                    same_template_id(r, id_first, position)) {
                     *region = r.region;
                     break;
                 }

@@ -455,8 +455,10 @@ Checked FunctionDefinitionRules::literal_signature(Context &context,
 {
     if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return done;
+    /* (/7: a templated function's are its specializations', which may fail to
+       be; a friend a class template defines too) */
     if (defined.constexpr_kind() == ConstexprKind::None ||
-        defined.scope().is_templated())
+        defined.scope().is_templated() || context.scope().is_templated())
         return done;
     const char *specifier = "constexpr";
     if (defined.constexpr_kind() == ConstexprKind::Consteval)
@@ -1083,7 +1085,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
    the function ... could be an evaluated subexpression of a core constant
    expression", no diagnostic required: flowing off the end of a function
    that returns a value ([stmt.return]/2), which clang diagnoses where no
-   return statement is written.  A body with errors (`diagnosed`, or a
+   return statement is written, before C++23 (P2448R2).  A body with errors (`diagnosed`, or a
    coroutine's) says so when it has none that is well-formed */
 Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
                                                   bool diagnosed)
@@ -1102,6 +1104,8 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
         return done;
     if (diagnosed)
         f.mark_diagnosed_body(context);
+    if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
+        return done;
     const char *kind = "constexpr";
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         kind = "consteval";

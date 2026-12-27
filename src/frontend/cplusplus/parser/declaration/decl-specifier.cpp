@@ -77,6 +77,24 @@ bool only_type_stands(Parser &p, unsigned ahead, unsigned after)
     }
     if (p.at_identifier(after))
         return true;
+    /* (the first parameter of a pointer to function's declarator,
+       void (*)(N::type) or void (*p)(N::type) of a p declared nowhere:
+       `(*)` and `(*p)` are no operands to call) */
+    if (first.index() >= 5 &&
+        is_operator(p.tokens[first - 1],
+                    PreprocessingOpOrPunc::LeftParenthesis) &&
+        is_operator(p.tokens[first - 2],
+                    PreprocessingOpOrPunc::RightParenthesis)) {
+        TokenIndex star = first - 3;
+        if (p.tokens[star].kind == TokenKind::Identifier &&
+            p.names.lookup_unqualified(p.tokens.identifier(star)) ==
+                NameKind::NotDeclared)
+            star = first - 4;
+        if (is_operator(p.tokens[star], PreprocessingOpOrPunc::Star) &&
+            is_operator(p.tokens[star - 1],
+                        PreprocessingOpOrPunc::LeftParenthesis))
+            return true;
+    }
     unsigned end = after;
     while (p.at(PreprocessingOpOrPunc::Star, end) ||
            p.at(PreprocessingOpOrPunc::Ampersand, end) ||
@@ -117,6 +135,9 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
        template, which has no members, or has the arguments of a function
        ([temp.names]/2) */
     bool no_class = false;
+    /* it is a member the parser finds nothing for of a class with a base it
+       cannot look into, so a class, enumeration or namespace before :: */
+    bool of_unknown_base = false;
     for (;;) {
         bool template_keyword = false;
         if (qualified && p.at(StandardKeyword::Template, i)) {
@@ -171,6 +192,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             /* [basic.lookup.qual]/1: before a :: only namespaces, types
                and templates count */
             bool nested = p.at(PreprocessingOpOrPunc::ColonColon, i + 1);
+            found_dependent = qualified && dependent;
             /* a member class of an explicit specialization
                (MT<d::Obj>::Y::Y, LLVM's dsymutil YamlDMO) */
             if (qualified && nested)
@@ -190,6 +212,10 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 p.names_compiler_builtin(name))
                 kind = NameKind::Function;
         }
+        auto may_be_unknown_bases = [&] {
+            return class_name && class_known &&
+                   p.names.may_have_unknown_members(scope);
+        };
         unsigned after = i + 1;
         bool arguments = false;
         /* a member of a type the parser cannot look into (or whose base is
@@ -197,10 +223,19 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
            (an alias of a specialization), so written without template:
            [temp.names]/2 makes it a template-name when lookup finds a
            template, and a name that classes declare only as member class
-           or alias templates is taken to be one, naming a type */
+           or alias templates is taken to be one, naming a type.  So is a
+           name alone that lookup finds nowhere: a member of the class of the
+           member function being defined, when the parser cannot look into
+           that class (unless a call's, whose arguments may find it) */
+        auto called = [&] {
+            unsigned end = p.angle_group_end(after);
+            return !end || p.at(PreprocessingOpOrPunc::LeftParenthesis, end);
+        };
         bool member_type_template =
-            (opaque || (qualified && kind == NameKind::NotDeclared)) &&
-            !dependent && p.names.declared_only_as_member_type_template(name);
+            (opaque || kind == NameKind::NotDeclared) && !dependent &&
+            p.names.declared_only_as_member_type_template(name) &&
+            (opaque || qualified ||
+             (p.at(PreprocessingOpOrPunc::Less, after) && !called()));
         if (p.at(PreprocessingOpOrPunc::Less, after) &&
             ((opaque && template_keyword) || member_type_template ||
              (!opaque &&
@@ -226,7 +261,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                    [dcl.ambig.res]/2, the whole qualified name is the
                    name) */
                 if (!dependent && !(member_type_template && arguments) &&
-                    !p.unknown_names_are_types) {
+                    !of_unknown_base && !p.unknown_names_are_types) {
                     *length = after - ahead;
                     return NameClass::Unknown;
                 }
@@ -258,10 +293,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             } else if (kind == NameKind::NotDeclared &&
                        (template_keyword || (class_name && dependent) ||
                         (member_type_template && arguments) ||
-                        p.unknown_names_are_types)) {
+                        may_be_unknown_bases() || p.unknown_names_are_types)) {
                 /* [temp.dep.type]/6: a member the parser finds nothing for
                    in a dependent specialization is a member of an unknown
                    specialization, and so are its members */
+                of_unknown_base = !dependent && may_be_unknown_bases();
                 class_name = name;
                 class_known = false;
             } else if (kind == NameKind::NotDeclared && !arguments &&
@@ -292,7 +328,9 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 return NameClass::Type;
             if (no_class)
                 return NameClass::NotAType;
-            if (!dependent)
+            if (of_unknown_base && only_type_stands(p, ahead, after))
+                return NameClass::Type;
+            if (!dependent && !of_unknown_base)
                 return NameClass::Unknown;
             return NameClass::Dependent;
         }
@@ -305,6 +343,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             case NameKind::ConceptName:
                 return NameClass::Concept;
             case NameKind::NotDeclared:
+                /* [temp.res]/4: N<T>::template f<0>, which the parser finds
+                   nothing for in the primary template, is no type without
+                   typename */
+                if (class_name && dependent && template_keyword)
+                    return NameClass::Dependent;
                 return NameClass::Unknown;
             default:
                 return NameClass::NotAType;
@@ -349,14 +392,12 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                parameter (template<class B> struct M : B) is the argument's:
                no type without typename.  M<A, I>::initialize(x); is a call,
                not a declaration */
-            if (class_name && class_known &&
-                p.names.has_dependent_base(scope)) {
-                /* outside a template nothing is dependent, and a name where
+            if (may_be_unknown_bases()) {
+                /* nothing here is dependent, and a name where
                    only a type can stand (S::iterator it;, S::iterator *>,
                    const S::value_type) is one: the argument's base member,
                    for analysis to find */
-                if (!p.names.within_template() &&
-                    only_type_stands(p, ahead, after))
+                if (only_type_stands(p, ahead, after))
                     return NameClass::Type;
                 return NameClass::Dependent;
             }
@@ -920,8 +961,12 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                          (facts.implicit_typename && length > 1) ||
                          /* (a qualified name and then an identifier: no
                             expression or declarator-id, so the type-name,
-                            N::T x;, whose lookup is analysis's) */
-                         (length > 1 && at_identifier(length)) ||
+                            N::T x;, whose lookup is analysis's; or a
+                            cv-qualifier, N::T const) */
+                         (length > 1 &&
+                          (at_identifier(length) ||
+                           at(StandardKeyword::Const, length) ||
+                           at(StandardKeyword::Volatile, length))) ||
                          (facts.count > 0 && length > 1 &&
                           (facts.type_specifier_seq ||
                            !at(PreprocessingOpOrPunc::LeftParenthesis,
@@ -1175,7 +1220,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
     TokenIndex name_first = position;
     add_token();
     NameKind kind = NameKind::NotDeclared;
-    bool dependent = false;
+    bool dependent = qualifier && qualifier_dependent;
     ScopeIndex region = 0;
     if (!qualifier)
         kind = names.lookup_unqualified(name, region, dependent);
@@ -1211,7 +1256,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
             if (failed())
                 return 0;
             if (kind == NameKind::TemplateName && region)
-                region = specialization_region(region, name_first);
+                region = specialization_region(region, name_first, position);
         }
     } else if (template_keyword) {
         return expected("a simple-template-id after template",

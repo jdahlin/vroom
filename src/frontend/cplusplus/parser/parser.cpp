@@ -310,6 +310,16 @@ bool Parser::names_dependent_base_member(uint32_t name)
            undeclared_for_certain(name, true, true);
 }
 
+/* [temp.res]/5: where only a type can stand, a qualified name of no known
+   declaration is a type's without typename.  Outside a template nothing is
+   dependent, and it needs none in any edition: a member of a base class that
+   is a template's argument, which analysis finds */
+bool Parser::typename_implied() const
+{
+    return tokens.files.behavior.has(LanguageFeature::ImplicitTypename) ||
+           !names.within_template();
+}
+
 /* the reserved identifiers ([lex.name]/3) the implementations use for their
    extensions: __attribute__, __builtin_va_list */
 bool Parser::is_reserved(TokenIndex identifier) const

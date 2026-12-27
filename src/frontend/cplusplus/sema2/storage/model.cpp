@@ -4064,7 +4064,11 @@ bool Type::is_instantiation_dependent() const
             t = pointer->pointee();
         else if (auto reference = t.as_reference())
             t = reference->referred();
-        else
+        else if (auto member = t.as_member_pointer()) {
+            if (member->class_type().is_instantiation_dependent())
+                return true;
+            t = member->member_type();
+        } else
             break;
     }
     if (auto c = t.as_class())

@@ -373,14 +373,35 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before,
         writer.write(itanium::Terminal::EEnd);
 }
 
-/* the last `count` names of `qualifier`, each a dependent type's member */
-void Mangler::written_members(Type qualifier, uint32_t count)
+/* the last `count` names of `qualifier`, each a dependent type's member, a
+   class or a member template's specialization, of which `arguments` were
+   written */
+void Mangler::written_members(Type qualifier, uint32_t count,
+                              uint32_t arguments)
 {
     if (!count)
         return;
-    auto name = qualifier.unqualified().as_dependent_name();
-    written_members(name->qualifier, count - 1);
-    dependent_unqualified(*name);
+    if (auto name = qualifier.unqualified().as_dependent_name()) {
+        written_members(name->qualifier, count - 1);
+        dependent_unqualified(*name);
+        return;
+    }
+    Optional<Declaration> named;
+    Optional<Specialization> specialization;
+    if (auto written = qualifier.unqualified().as_dependent_specialization()) {
+        specialization = context.specialization(*written);
+        named = specialization->of();
+    } else if (auto c = qualifier.unqualified().as_class()) {
+        specialization = c->specialization();
+        named = *c;
+    }
+    if (!named)
+        return;
+    if (auto owner = named->scope().owner(); owner && owner->as_class())
+        written_members(Type::of_class(*owner->as_class()), count - 1);
+    source_name(named->name());
+    if (specialization)
+        written_args(*specialization, 0, arguments);
 }
 
 /* the unresolved name of a namespace's member: `region` its scope, the
@@ -637,7 +658,9 @@ void Mangler::dependent(Expression e)
         writer.write(itanium::OperatorName::IxSubscript);
         break;
     case DependentForm::Cast:
-        written_cast(static_cast<WrittenCast>(op), e.type());
+        /* (a parameter's argument converted to its type: the argument) */
+        if (static_cast<WrittenCast>(op) != WrittenCast::Implicit)
+            written_cast(static_cast<WrittenCast>(op), e.type());
         break;
     /* [abi:expressions]: "cp <base-unresolved-name> <expression>* E  #
        (name) (expr-list), call that would use argument-dependent lookup but
@@ -1111,7 +1134,8 @@ void Mangler::expression(Expression e)
         if (!(e.scoped_alias().name == Name(0))) {
             writer.write(itanium::Terminal::SrUnresolvedScope);
             source_name(e.scoped_alias().name);
-            written_members(e.scoped_qualifier(), e.scoped_alias().members);
+            written_members(e.scoped_qualifier(), e.scoped_alias().members,
+                            e.written_qualifier().arguments);
             writer.write(itanium::Terminal::EEnd);
         } else {
             unresolved_scope(e.scoped_qualifier(), e.written_qualifier(),
@@ -1199,6 +1223,11 @@ void Mangler::expression(Expression e)
         if (e.type().as_complex()) {
             context.not_yet(e.where(), "abi:mangle.expr-primary",
                             "mangling a complex constant");
+            return;
+        }
+        /* (an implicit conversion is not written) */
+        if (e.is_implicit_construction()) {
+            expression(e.argument(0));
             return;
         }
         uint32_t count = e.argument_count();

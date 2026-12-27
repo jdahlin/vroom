@@ -1,0 +1,5 @@
+_ZN6HelperI6SharedEC2Ei weak comdat
+_ZN6HelperI7CountedEC2Ei weak comdat
+_ZN7archive4loadI6HelperI6SharedEiEEiRT_RS2_IT0_Ej weak comdat
+_ZN7archive4loadI6HelperI7CountedEcEEiRT_RS2_IT0_Ej weak comdat
+main global

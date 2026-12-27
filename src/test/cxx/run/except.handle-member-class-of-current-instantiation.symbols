@@ -1,0 +1,30 @@
+_ZN7ThrowerIcE7of_typeEv weak comdat
+_ZN7ThrowerIiE11enumerationEv weak comdat
+_ZN7ThrowerIiE12by_referenceEv weak comdat
+_ZN7ThrowerIiE17of_member_pointerEv weak comdat
+_ZN7ThrowerIiE17pointer_to_memberEv weak comdat
+_ZN7ThrowerIiE17unnamed_referenceEv weak comdat
+_ZN7ThrowerIiE6SignalC2ERKS1_ weak comdat
+_ZN7ThrowerIiE6SignalC2Ev weak comdat
+_ZN7ThrowerIiE7DerivedC2Ev weak comdat
+_ZN7ThrowerIiE7of_typeEv weak comdat
+_ZN7ThrowerIiE8by_valueEv weak comdat
+_ZN7ThrowerIiE9of_objectERKNS0_6SignalE weak comdat
+_ZNK7ThrowerIiE6Signal5whichEv weak comdat
+_ZNK7ThrowerIiE7Derived5whichEv weak comdat
+_ZNKSt9type_infoeqERKS_ weak comdat
+_ZTIMN7ThrowerIiE6SignalEi weak comdat
+_ZTIN7ThrowerIcE6SignalE weak comdat
+_ZTIN7ThrowerIiE4CodeE weak comdat
+_ZTIN7ThrowerIiE6SignalE weak comdat
+_ZTIN7ThrowerIiE7DerivedE weak comdat
+_ZTSMN7ThrowerIiE6SignalEi weak comdat
+_ZTSN7ThrowerIcE6SignalE weak comdat
+_ZTSN7ThrowerIiE4CodeE weak comdat
+_ZTSN7ThrowerIiE6SignalE weak comdat
+_ZTSN7ThrowerIiE7DerivedE weak comdat
+_ZTVN7ThrowerIiE6SignalE weak comdat
+_ZTVN7ThrowerIiE7DerivedE weak comdat
+__clang_call_terminate weak comdat hidden
+copies global
+main global

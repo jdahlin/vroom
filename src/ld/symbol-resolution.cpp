@@ -192,12 +192,12 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
     if (y->st_shndx == ld::ShnAbs || y->st_shndx == ld::ShnCommon) {
         s->input_section = LD_NONE;
     } else {
-        s->input_section = o->first_input_section + y->st_shndx;
+        s->input_section = o->first_input_section + ld::symbol_section(o, y);
     }
     s->common = y->st_shndx == ld::ShnCommon;
     if (s->common)
         s->type = ld::SttObject;
-    else if (y->st_shndx >= ld::ShnAbs && y->st_shndx != ld::ShnAbs)
+    else if (y->st_shndx > ld::ShnAbs && y->st_shndx != ld::ShnXindex)
         ld::error_report(ctx, "%s: unsupported section index for %s", o->path,
                          o->string_table + y->st_name);
 }

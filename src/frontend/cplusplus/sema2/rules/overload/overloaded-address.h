@@ -19,6 +19,14 @@ class OverloadedAddress
     explicit OverloadedAddress(Context &context) : context(context)
     {
     }
+    /* one that deduction or ranking asks: what makes the function chosen
+       ill-formed to name is the conversion's to report, once */
+    static OverloadedAddress question(Context &context)
+    {
+        OverloadedAddress asked(context);
+        asked.is_question = true;
+        return asked;
+    }
     /* `e` waits for `target` to choose (a dependent one's at
        instantiation) */
     static bool to_resolve(Expression e, Type target)
@@ -68,6 +76,7 @@ class OverloadedAddress
     /* the function chosen, named at the set's place */
     Analysed<Expression> named(Expression set, Function f);
     Context &context;
+    bool is_question = false;
 };
 
 } // namespace cplusplus::sema2

@@ -165,6 +165,26 @@ bool Substitution::waits(Type named) const
     return false;
 }
 
+/* [temp.dep.candidate]/1: "the candidate functions are found using the usual
+   lookup rules from the template definition context": the declarations of
+   `callee`'s name made before it (argument-dependent lookup adds those of the
+   instantiation context, Note 1); of a namespace's member written qualified,
+   those of that namespace alone ([namespace.qual]/2) */
+Analysed<LookupResult> Substitution::found_at_definition(Expression callee,
+                                                         Location at)
+{
+    Name name = callee.unresolved_name();
+    Scope region = callee.unresolved_scope();
+    WrittenQualifier qualifier = callee.written_qualifier();
+    EnteredScope defined_in(context, region);
+    NameLookup as_at_definition(context);
+    as_at_definition.before(callee.unresolved_before());
+    if ((qualifier.levels != 0 || qualifier.global) &&
+        region.kind() == ScopeKind::Namespace)
+        return as_at_definition.in_namespace(region, name, at);
+    return as_at_definition.unqualified(name, at);
+}
+
 /* [temp.dep.type]/5: `callee`, the name of a call that still depends, looked
    up from now on in the specialization of the class it is a member of, which
    a later substitution does not know */
@@ -173,21 +193,14 @@ Analysed<Expression> Substitution::member_of_instance(Expression callee)
     if (instances.empty())
         return callee;
     Name name = callee.unresolved_name();
-    LookupResult found;
-    {
-        EnteredScope defined_in(context, callee.unresolved_scope());
-        NameLookup as_at_definition(context);
-        as_at_definition.before(callee.unresolved_before());
-        auto looked_up = as_at_definition.unqualified(name, callee.where());
-        if (!looked_up)
-            return looked_up.failure();
-        found = *looked_up;
-    }
-    auto first = found.first();
+    auto found = found_at_definition(callee, callee.where());
+    if (!found)
+        return found.failure();
+    auto first = found->first();
     if (!first)
         return callee;
     Optional<Declaration> owner = first->scope().owner();
-    if (auto naming = found.naming())
+    if (auto naming = found->naming())
         owner = Declaration(*naming);
     if (!owner)
         return callee;
@@ -365,11 +378,22 @@ Substitution::dependent(Expression pattern,
            target */
         if (operands[0].kind() == ExpressionKind::OverloadSet)
             return OverloadedAddress(context).with_address(at, operands[0]);
-        [[fallthrough]];
-    case DependentForm::Indirection:
-        return expressions.address_or_indirection(
-            at, pattern.dependent_form() == DependentForm::Indirection,
-            operands[0]);
+        return expressions.address_or_indirection(at, false, operands[0]);
+    case DependentForm::Indirection: {
+        if (pattern.dependent_operator() == 0)
+            return expressions.address_or_indirection(at, true, operands[0]);
+        /* [over.ref]/1: x->~T() of a class is (x.operator->())->~T() */
+        auto pointer = expressions.arrow_operand(at, operands[0]);
+        if (!pointer)
+            return pointer.failure();
+        if (pointer->type().as_class())
+            return context.ill_formed(
+                at, "expr.ref",
+                "member reference type '{}' is not a pointer; did you mean "
+                "to use '.'?",
+                pointer->type());
+        return expressions.address_or_indirection(at, true, *pointer);
+    }
     case DependentForm::VaArg: {
         auto named = type(pattern.type());
         if (!named)
@@ -393,6 +417,9 @@ Substitution::dependent(Expression pattern,
         auto written = static_cast<WrittenCast>(pattern.dependent_operator());
         if (written == WrittenCast::ConvertVector)
             return expressions.convert_vector(at, *to, operands[0]);
+        if (written == WrittenCast::Implicit)
+            return InitializationRules(context).copy_initialize(*to,
+                                                                operands[0]);
         /* [expr.type.conv]/2: T(e) of a class type direct-initializes */
         if (written == WrittenCast::Functional && to->as_class()) {
             InitializationRules initialization(
@@ -400,8 +427,11 @@ Substitution::dependent(Expression pattern,
                 {.kind = InitializedEntity::Kind::Variable, .place = at});
             ScratchFrame<Expression> given(context.scratch);
             given.append(operands[0]);
-            return initialization.of_type(
+            auto made = initialization.of_type(
                 initialization.direct_initialize(*to, at, given), *to);
+            if (made)
+                context.constructed(*made, written, given.span());
+            return made;
         }
         return expressions.explicit_conversion(at, *to, operands[0], written);
     }
@@ -445,6 +475,9 @@ Substitution::dependent(Expression pattern,
                                        *destination);
             if (!made)
                 return made.failure();
+            if (written == DependentConstruct::Braced &&
+                operands[0].kind() == ExpressionKind::BracedList)
+                context.braced(*made, operands[0].operand_count());
             if (pattern.is_written_object())
                 InitializationRules(context).written_object(*made);
             return ExpressionRules(context).braced_as_written(
@@ -453,9 +486,12 @@ Substitution::dependent(Expression pattern,
         ScratchFrame<Expression> given(context.scratch);
         for (Expression operand : operands)
             given.append(operand);
-        return initialization.of_type(
+        auto made = initialization.of_type(
             initialization.direct_initialize(*destination, at, given),
             *destination);
+        if (made && kind != InitializedEntity::Kind::Base)
+            context.constructed(*made, WrittenCast::Functional, given.span());
+        return made;
     }
     case DependentForm::Initialize: {
         auto destination_substituted = type(pattern.type());
@@ -532,23 +568,12 @@ Substitution::dependent(Expression pattern,
                 {.callee = {}, .at = at, .parenthesis = at, .closing = at},
                 callee, call_arguments, written);
         Name name = callee.unresolved_name();
-        LookupResult found;
         bool parenthesized = static_cast<DependentCallee>(op) ==
                              DependentCallee::ParenthesizedName;
-        {
-            EnteredScope defined_in(context, callee.unresolved_scope());
-            /* [temp.dep.candidate]/1: "the candidate functions are found
-               using the usual lookup rules from the template definition
-               context": the declarations made before it (argument-
-               dependent lookup adds those of the instantiation context,
-               Note 1) */
-            NameLookup as_at_definition(context);
-            as_at_definition.before(callee.unresolved_before());
-            auto looked_up = as_at_definition.unqualified(name, at);
-            if (!looked_up)
-                return looked_up.failure();
-            found = *looked_up;
-        }
+        auto looked_up = found_at_definition(callee, at);
+        if (!looked_up)
+            return looked_up.failure();
+        LookupResult found = *looked_up;
         /* (functions the body declares, bound to the instance's: those its
            own block has declared so far) */
         bool of_block = false;

@@ -30,11 +30,11 @@ VPRIV void a64_ld_relocation_target_classify(ld::Context *ctx,
         t->is_absolute = true;
         return;
     }
-    if (y->st_shndx == ld::ShnUndef || y->st_shndx >= 0xff00) {
+    if (!ld::symbol_is_in_section(y)) {
         t->is_undefined = t->is_absolute = true;
         return;
     }
-    uint32_t sec = o->first_input_section + y->st_shndx;
+    uint32_t sec = o->first_input_section + ld::symbol_section(o, y);
     uint32_t os = ld::input_section_output_section(ctx, sec);
     t->is_absolute = false;
     t->discarded = !ctx->inputs.sections[sec].eh_frame_start &&

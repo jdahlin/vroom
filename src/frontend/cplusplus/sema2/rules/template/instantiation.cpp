@@ -309,6 +309,20 @@ void TemplateRules::define_later(Function used, Location at)
                                         .within = context.defining_use});
 }
 
+/* [ext:gnu_attributes] a member function with the attribute used is defined
+   with its class's specialization, though nothing uses it */
+void TemplateRules::define_kept_members(Class made)
+{
+    for (Declaration member : made.members()) {
+        auto function = member.as_function();
+        if (!function)
+            continue;
+        if (auto pattern = function->instantiated_from();
+            pattern && pattern->symbol_attributes().used)
+            define_later(*function, needed_at.value_or(made.where()));
+    }
+}
+
 /* the functions a defaulted comparison calls, used now that it is (one
    itself a defaulted comparison uses its own) */
 void TemplateRules::use_compared(Function comparison, Location at)
@@ -1626,8 +1640,11 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             if (Checked known = exception_needed(*function); !known)
                 return known;
     }
+    /* (one that an earlier member's body used, too: here, not later, where
+       the names of the function around are not known) */
     if (!function || !from || function->is_deleted() || function->body() ||
-        function->instantiation() != Instantiation::NotBegun)
+        (function->instantiation() != Instantiation::NotBegun &&
+         function->instantiation() != Instantiation::Used))
         return done;
     Function pattern = *from->as_function();
     if (!pattern.body())
@@ -1708,6 +1725,10 @@ TemplateRules::default_argument(Template of, uint32_t i,
         return Optional<TemplateArgument>();
     if (parameter.default_refused)
         return context.refused_quietly();
+    /* [temp.deduct]/8: "Access checking is done as part of the substitution
+       process", also in a declaration whose own names' access waits
+       ([class.access]/6) */
+    ImmediateAccess immediate(context);
     /* [temp.deduct]/8: what the aliases written in it require of their
        arguments comes before what they stand for, which an invalid one of
        may not be formed */
@@ -1946,6 +1967,16 @@ Checked TemplateRules::complete(Class c)
                                                     deduced.size())));
         }
         Optional<Declaration> defined = from.pattern();
+        /* [temp.mem]/1, [temp.point]/4: a member class template that is
+           defined outside its class after the class's instantiation */
+        while (!defined ||
+               !Type::of_class(*defined->as_class()).is_complete()) {
+            auto member = Declaration(from).instantiated_from();
+            if (!member || !member->as_template())
+                break;
+            from = *member->as_template();
+            defined = from.pattern();
+        }
         pattern = none_value;
         if (defined)
             pattern = defined->as_class();
@@ -2082,9 +2113,14 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             continue;
         }
         if (!declared_here) {
-            /* (a member of a class around it: the specialization's) */
-            context.befriend(
-                made, substitution.declaration(friend_).value_or(friend_));
+            /* (a class around it, or a member of one: the
+               specialization's) */
+            Optional<Declaration> meant;
+            if (friend_.as_class())
+                meant = substitution.instance_of(friend_);
+            if (!meant)
+                meant = substitution.declaration(friend_);
+            context.befriend(made, meant.value_or(friend_));
             continue;
         }
         auto returns_substituted =
@@ -2521,6 +2557,11 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
                                            Class pattern, Class made)
 {
     EnteredScope body(context, made.members());
+    /* ([class.friend]/2: the specialization's member declarations name what
+       its friends may) */
+    Restore<Context::UsedBy> used_by(
+        context.used_by,
+        {.entity = Declaration(made), .region = made.members()});
     /* (its members' declared types, a function's parameters too) */
     Restore<bool> empty(substitution.empty_arrays, true);
     ClosureIndex closures = context.next_closure();
@@ -2685,6 +2726,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
+    define_kept_members(made);
     return done;
 }
 
@@ -3238,14 +3280,20 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
     Function pattern = *t->pattern()->as_function();
     DeclaratorScope in(context, context.scope(),
                        object_of_declaration(made, pattern));
+    Restore<bool> partial(substitution.partial, true);
+    substitution.mixed = false;
     auto returns_substituted =
         substitution.type(pattern.declared_return_type());
-    if (!returns_substituted)
+    if (!returns_substituted && !substitution.mixed)
         return returns_substituted.failure();
-    Optional<Type> returns = *returns_substituted;
+    /* (an expansion of a pack of the class and one of the member template:
+       kept as written, both substituted with the template's arguments) */
+    Optional<Type> returns = pattern.declared_return_type();
+    if (!substitution.mixed)
+        returns = *returns_substituted;
+    substitution.mixed = false;
     Optional<FunctionParameters> parameters;
     if (returns) {
-        Restore<bool> partial(substitution.partial, true);
         auto substituted = substitution.parameters(pattern);
         if (!substituted)
             return substituted.failure();
@@ -3394,7 +3442,8 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
     if (auto pack = written.as_pack_expansion())
         pattern = *pack;
     Optional<Type> converts_to;
-    if (auto to = pattern.dependent_name_arguments()) {
+    if (auto to = pattern.dependent_name_arguments();
+        to && pattern.as_dependent_name()->name.is_conversion()) {
         auto converted = substitution.type(to->argument_type(0));
         if (!converted)
             return converted.failure();

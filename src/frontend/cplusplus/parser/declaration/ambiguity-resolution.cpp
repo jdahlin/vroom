@@ -68,6 +68,11 @@ bool Parser::cast_expression_follows()
     if (at(PreprocessingOpOrPunc::AmpersandAmpersand))
         return at_identifier(1) &&
                tokens.files.behavior.has(Extension::GnuLabelsAsValues);
+    /* (() is no expression: (T::max)() calls what the parentheses name,
+       whatever T::max is) */
+    if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
+        at(PreprocessingOpOrPunc::RightParenthesis, 1))
+        return false;
     return at(PreprocessingOpOrPunc::LeftParenthesis) ||
            at(PreprocessingOpOrPunc::LeftBracket) ||
            at(PreprocessingOpOrPunc::ColonColon) ||

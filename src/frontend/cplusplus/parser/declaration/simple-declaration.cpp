@@ -97,6 +97,12 @@ void Parser::report_fallback(TokenIndex first, const FailureState &failed_with)
  */
 NodeIndex Parser::declaration()
 {
+    /* [impl.clang]: inline or static before template, which GCC gives an
+       explicit instantiation a meaning with, is ignored, with a warning,
+       whichever of the declarations with template follows */
+    if ((at(StandardKeyword::Inline) || at(StandardKeyword::Static)) &&
+        at(StandardKeyword::Template, 1))
+        return recover_declaration(&Parser::ignored_specifier_prefixed);
     return recover_declaration(&Parser::declaration_alternative);
 }
 
@@ -341,9 +347,7 @@ NodeIndex Parser::block_or_function_declaration()
     DeclSpecifierFacts specifiers;
     /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
        simple-declaration or a function-definition in namespace scope" */
-    specifiers.implicit_typename =
-        !block_scope &&
-        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+    specifiers.implicit_typename = !block_scope && typename_implied();
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -599,8 +603,7 @@ NodeIndex Parser::alias_declaration()
     DeclSpecifierFacts specifiers;
     specifiers.alias_type_id = true;
     /* [temp.res]/5: the defining-type-id of an alias-declaration */
-    specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+    specifiers.implicit_typename = typename_implied();
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;

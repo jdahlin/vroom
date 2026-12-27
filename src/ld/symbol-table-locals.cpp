@@ -18,8 +18,8 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
         return false;
     if (y->st_shndx == ld::ShnUndef)
         return false; /* not a Defined */
-    if (y->st_shndx != ld::ShnAbs && y->st_shndx < 0xff00) {
-        uint32_t s = o->first_input_section + y->st_shndx;
+    if (ld::symbol_is_in_section(y)) {
+        uint32_t s = o->first_input_section + ld::symbol_section(o, y);
         ld::InputSection *is = &ctx->inputs.sections[s];
         uint32_t os = ld::input_section_output_section(ctx, s);
         if (is->kind == ld::LdSectionKindNone || os == LD_NONE ||

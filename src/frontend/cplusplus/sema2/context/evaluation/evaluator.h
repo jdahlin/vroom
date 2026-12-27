@@ -42,6 +42,8 @@ struct StaticBytes {
         uint32_t offset = 0;
         ConstantAddress at;
         Location where;
+        /* (what integer arithmetic on it added) */
+        int64_t added = 0;
     };
     OwnedArray<Address> addresses;
 };
@@ -178,8 +180,12 @@ class Evaluator
 {
   public:
     Evaluator(Context &context, EvaluationPurpose purpose)
-        : context(context), memory(context.constants), purpose(purpose)
+        : context(context), memory(context.constants), purpose(purpose),
+          depth_limit(context.constexpr_depth()),
+          step_limit(context.constexpr_steps())
     {
+        if (step_limit == 0)
+            step_limit = UINT32_MAX;
     }
     /* a prvalue's value (one of class type: none, only whether it has
        one) */
@@ -731,6 +737,12 @@ class Evaluator
     bool fold_value(Expression e, Type type, uint64_t offset,
                     StaticBytes &made);
     EvaluationResult fold_leaf(Expression e);
+    /* the pointer whose address the word `e` holds, and what is added */
+    struct HeldAddress {
+        Expression pointer;
+        int64_t added = 0;
+    };
+    Optional<HeldAddress> held_address(Expression e);
     /* [impl.clang]: a pointer may be a number (StaticData) */
     bool numbers() const
     {
@@ -882,9 +894,10 @@ class Evaluator
     Optional<Expression> constructing_from;
     /* the object an evaluated class prvalue is (evaluate_result) */
     Optional<uint32_t> result_object;
-    /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
-    static constexpr uint32_t depth_limit = 512;
-    static constexpr uint32_t step_limit = 1048576;
+    /* -fconstexpr-depth, and -fconstexpr-steps: UINT32_MAX for no limit,
+       which no count is above */
+    uint32_t depth_limit;
+    uint32_t step_limit;
 };
 
 } // namespace cplusplus::sema2

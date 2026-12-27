@@ -44,9 +44,11 @@ bool Parser::nested_name_specifier_follows(unsigned ahead)
         return true;
     if (!at(PreprocessingOpOrPunc::Less, ahead + 1))
         return false;
-    NameKind kind =
-        names.lookup_unqualified(tokens.identifier(position + ahead));
-    if (!is_template_kind(kind))
+    /* (a name found nowhere: as nested_component_length) */
+    const uint32_t name = tokens.identifier(position + ahead);
+    NameKind kind = names.lookup_unqualified(name);
+    if (!is_template_kind(kind) && (kind != NameKind::NotDeclared ||
+                                    !names.declared_as_member_template(name)))
         return false;
     unsigned end = angle_group_end(ahead + 1);
     return end && at(PreprocessingOpOrPunc::ColonColon, end);
@@ -77,6 +79,7 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
     if (!p.at(PreprocessingOpOrPunc::Less, i + 1))
         return 0;
     bool names = *template_keyword;
+    bool found = false;
     if (!names && known) {
         uint32_t name = p.tokens.identifier(p.position + i);
         NameKind kind{};
@@ -89,14 +92,18 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
             kind = p.names.lookup_unqualified(name);
         names = p.names_template(kind, qualified, false) &&
                 kind != NameKind::Function && kind != NameKind::NotDeclared;
+        found = kind != NameKind::NotDeclared;
     }
     /* [temp.names]/2: a name is a template-name when lookup finds a
        template.  The parser cannot look into this type (an alias of a
        specialization), which is not dependent, so no template is written
        before the name: it may be a template's when some class declares a
        member template of it, as member_name_may_be_template says, and the
-       '::' after the '>' says it is a component */
-    if (!names && qualified && !known && !p.qualifier_dependent)
+       '::' after the '>' says it is a component.  So may one be that the
+       parser finds in no class it knows: a member of a base it cannot look
+       into, and a first component that it finds nowhere: a member of the
+       class it cannot look into whose member function this is */
+    if (!names && !found && !p.qualifier_dependent)
         names = p.names.declared_as_member_template(
             p.tokens.identifier(p.position + i));
     if (!names)
@@ -187,10 +194,11 @@ bool Parser::same_template_id_token(const SpecializationRegion &r, TokenIndex a,
 }
 
 /* whether the template-id at b is the one specialization r was defined with */
-bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b)
+bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b,
+                              TokenIndex end)
 {
     const uint32_t length = r.end - r.first;
-    if (b + length > position)
+    if (b + length > end)
         return false;
     for (uint32_t i = 0; i < length; i++)
         if (!same_template_id_token(r, r.first + i, b + i))
@@ -206,11 +214,12 @@ bool Parser::same_template_id(const SpecializationRegion &r, TokenIndex b)
  * match.
  */
 bool Parser::same_unqualified_template_id(const SpecializationRegion &r,
-                                          TokenIndex b, uint32_t length_b)
+                                          TokenIndex b, uint32_t length_b,
+                                          TokenIndex end)
 {
     const TokenIndex a = r.first;
     const uint32_t length_a = r.end - r.first;
-    if (b + length_b > position)
+    if (b + length_b > end)
         return false;
     uint32_t i = 0, k = 0;
     for (;;) {
@@ -238,10 +247,10 @@ bool Parser::same_unqualified_template_id(const SpecializationRegion &r,
 }
 
 /* [temp.expl.spec]/7: the region of the explicit specialization of class
-   template `primary` that the template-id from `id_first` up to the current
-   token names, the template's own when none does */
+   template `primary` that the template-id from `id_first` up to `end` names,
+   the template's own when none does */
 ScopeIndex Parser::specialization_region(ScopeIndex primary,
-                                         TokenIndex id_first)
+                                         TokenIndex id_first, TokenIndex end)
 {
     /* (the same arguments with other qualifiers: one such specialization
        only) */
@@ -251,9 +260,9 @@ ScopeIndex Parser::specialization_region(ScopeIndex primary,
         const SpecializationRegion &r = specialization_regions[i];
         if (r.primary != primary)
             continue;
-        if (same_template_id(r, id_first))
+        if (same_template_id(r, id_first, end))
             return r.region;
-        if (same_unqualified_template_id(r, id_first, position - id_first)) {
+        if (same_unqualified_template_id(r, id_first, end - id_first, end)) {
             loose = r.region;
             loose_count++;
         }
@@ -308,10 +317,11 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         NameKind kind = NameKind::NotDeclared;
         bool found_dependent = false;
         if (*known) {
-            if (qualified)
+            if (qualified) {
+                found_dependent = qualifier_dependent;
                 kind = names.lookup_qualified_nested(*scope, name, found,
                                                      found_dependent);
-            else
+            } else
                 kind = names.lookup_unqualified_nested(name, found,
                                                        found_dependent);
         }
@@ -323,9 +333,12 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         bool arguments_dependent = false;
         if (arguments) {
             uint64_t before = names.dependent_found;
+            /* (the arguments have qualifiers of their own) */
+            const bool depends = qualifier_dependent;
             template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
             if (failed())
                 return 0;
+            qualifier_dependent = depends;
             arguments_dependent = names.dependent_found != before;
         }
         /* [temp.local]/1: with arguments, the injected-class-name of a
@@ -362,7 +375,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                 qualifier_dependent = true;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
-            *scope = specialization_region(found, id_first);
+            *scope = specialization_region(found, id_first, position);
         } else if ((kind == NameKind::TypeName ||
                     kind == NameKind::TemplateName) &&
                    found && names.kind_of(found) == ScopeKind::Class &&
@@ -607,6 +620,11 @@ NodeIndex Parser::id_expression(bool member)
             else
                 kind = names.lookup_unqualified(name);
         }
+        /* (a class with a base the parser cannot look into is as one it does
+           not know, for a name it does not declare) */
+        bool may_have =
+            !known || (qualifier && !member && kind == NameKind::NotDeclared &&
+                       names.may_have_unknown_members(scope));
         size_t id_mark = begin_node();
         TokenIndex id_first = position;
         add_token();
@@ -663,7 +681,7 @@ NodeIndex Parser::id_expression(bool member)
                 /* (of a type the parser does not know, a decltype's, too:
                    decltype(x)::v<int> && y) */
                 bool maybe_var =
-                    (member || (qualifier && !known)) &&
+                    (member || (qualifier && may_have)) &&
                     names.declared_as_member_variable_template(name) &&
                     (member || !angle_group_compares());
                 /* [temp.names]/3: a member function template named without
@@ -675,7 +693,7 @@ NodeIndex Parser::id_expression(bool member)
                    decltype(x)::m<3>) */
                 if ((member && !maybe_var &&
                      names.declared_as_member_template(name)) ||
-                    (!member && !known)) {
+                    (!member && may_have)) {
                     unsigned after = angle_group_end(0);
                     ends_expression = after && ends_expression_at(after);
                 }

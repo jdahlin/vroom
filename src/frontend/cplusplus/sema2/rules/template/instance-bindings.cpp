@@ -90,6 +90,12 @@ static Optional<Declaration> member_instance(const Context &context,
             if ((by_place && member.kind() == from.kind()) ||
                 same_member(member, from))
                 return member;
+        /* ([basic.scope.hiding]/2: a class or enumeration a data member of
+           its name hides, `union content { ... } content;`, is on no
+           name's chain) */
+        if (auto hidden = members.class_or_enumeration(from.name());
+            hidden && same_member(*hidden, from))
+            return hidden;
         return none_value;
     }
     for (Declaration member : members)

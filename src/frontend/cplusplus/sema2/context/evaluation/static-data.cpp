@@ -151,6 +151,65 @@ EvaluationResult Evaluator::fold_integer(Expression prvalue)
     return evaluate(prvalue);
 }
 
+/* [impl.clang]: an address stays one through conversions between pointers and
+   integers as wide, and with an integer added; not through a narrower one */
+Optional<Evaluator::HeldAddress> Evaluator::held_address(Expression e)
+{
+    auto is_word = [&](Type type) {
+        return (type.as_pointer() || type.is_integral()) &&
+               context.layout(type)->size == 8;
+    };
+    HeldAddress held{.pointer = e};
+    bool as_integer = false;
+    while (is_word(held.pointer.type())) {
+        Expression at = held.pointer;
+        as_integer = as_integer || !at.type().as_pointer();
+        if (at.kind() == ExpressionKind::Conversion) {
+            switch (at.conversion()) {
+            case ConversionKind::Integral:
+            case ConversionKind::PointerToIntegral:
+            case ConversionKind::IntegralToPointer:
+            case ConversionKind::Identity:
+            case ConversionKind::Qualification:
+            case ConversionKind::Pointer:
+            case ConversionKind::PointerToVoid:
+            case ConversionKind::PointerFromVoid:
+                held.pointer = at.operand();
+                continue;
+            default:
+                break;
+            }
+        }
+        if (at.kind() != ExpressionKind::Binary || at.type().as_pointer())
+            break;
+        BinaryOperator op = at.binary_operator();
+        if (op != BinaryOperator::Add && op != BinaryOperator::Subtract)
+            break;
+        /* (not the difference of two pointers) */
+        if (!at.left().type().is_integral() || !at.right().type().is_integral())
+            break;
+        Expression number = at.right();
+        EvaluationResult known = fold_leaf(number);
+        held.pointer = at.left();
+        if (known.status != EvaluationStatus::Value &&
+            op == BinaryOperator::Add) {
+            known = fold_leaf(at.left());
+            held.pointer = at.right();
+        }
+        if (known.status != EvaluationStatus::Value)
+            break;
+        auto sum = static_cast<uint64_t>(held.added);
+        if (op == BinaryOperator::Add)
+            sum += known.value.low;
+        else
+            sum -= known.value.low;
+        held.added = static_cast<int64_t>(sum);
+    }
+    if (!as_integer || !held.pointer.type().as_pointer())
+        return none_value;
+    return held;
+}
+
 /* [impl.clang]: a scalar of one word */
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            StaticBytes &made)
@@ -160,17 +219,12 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         type.as_member_pointer())
         return false;
     auto size = static_cast<uint32_t>(context.layout(type)->size);
-    /* an address: a pointer's, or one converted to an integer as wide */
-    Expression address = e;
-    while (address.kind() == ExpressionKind::Conversion &&
-           (address.conversion() == ConversionKind::Integral ||
-            address.conversion() == ConversionKind::PointerToIntegral ||
-            address.conversion() == ConversionKind::Identity) &&
-           size == 8)
-        address = address.operand();
     Expression leaf = e;
-    if (address.type().as_pointer())
-        leaf = address;
+    int64_t added = 0;
+    if (auto address = held_address(e)) {
+        leaf = address->pointer;
+        added = address->added;
+    }
     EvaluationResult result = fold_leaf(leaf);
     if (result.status != EvaluationStatus::Value)
         return false;
@@ -179,7 +233,7 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         !leaf.is_prvalue()) {
         ConstantAddress pointed = ConstantAddress::from_value(held);
         if (auto number = number_of(pointed)) {
-            held = *number;
+            held = *number + static_cast<uint64_t>(added);
         } else if (pointed.base() == Base::Object ||
                    ((pointed.base() == Base::Variable ||
                      pointed.base() == Base::Function) &&
@@ -190,7 +244,8 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         } else {
             made.addresses.append({.offset = static_cast<uint32_t>(offset),
                                    .at = pointed,
-                                   .where = leaf.where()});
+                                   .where = leaf.where(),
+                                   .added = added});
             return true;
         }
     } else if (is_half_format(type.representation())) {

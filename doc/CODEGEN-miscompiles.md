@@ -67,6 +67,152 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a class template's member function with the attribute `used` is not emitted
+- **Symptom**: `template <class T> struct S { __attribute__((used)) static void f() { ... } };`: the implicit instantiation of `S<int>`
+  neither defined nor emitted `f`, nor the static data members it uses, whose initializations never ran; nor was a function template's
+  specialization that only a template argument names.  All levels and targets.
+- **Reduced**: `cxx/run/attribute-used-of-instantiated-member.cpp`; found by 26 of Boost.Serialization's tests ("unregistered class").
+- **Root cause**: the attribute was read for functions that are no templates' alone.
+- **Why nothing caught it**: the tests of `used` had plain functions.
+- **Fix and test**: `define_kept_members()` asks for the definitions with the class, `kept_instantiations()` emits them; the test fails before.
+- **Class**: an attribute not carried from the pattern to its instantiation.
+- **Structure**: one question, `asked_of()`, for a declaration's attributes, asked wherever a function is chosen to be emitted.
+
+### 2026-12-27 C++: an lvalue of `std::nullptr_t` that is read is not evaluated
+- **Symptom**: with `std::nullptr_t &f();`, neither `int *p = f();`, `f() == nullptr` nor `std::nullptr_t x = f();` called `f`; an
+  exception it throws was lost.  All levels and targets.  `constexpr int *p = f();` was accepted.
+- **Reduced**: `cxx/run/conv.lval-nullptr-glvalue-evaluated.cpp`; found by Boost.JSON's value and value_to tests.
+- **Root cause**: the evaluator gave the null value of any glvalue of the type, constant or not, and code is made of what has a value.
+- **Why nothing caught it**: the tests converted calls that return `std::nullptr_t` by value.
+- **Fix and test**: the glvalue is evaluated first, its object not read; the test fails before.
+- **Class**: a value known from the type alone, the operand's effects forgotten.
+- **Structure**: a value the evaluator gives has evaluated every operand.
+
+### 2026-12-27 C++: an address through a narrower integer keeps all its bits in static data
+- **Symptom**: `long w = (long)(unsigned)(intptr_t)&g;` at namespace scope held the whole address.  All levels and targets.
+  Beside it, `const void *p = (const void *)(intptr_t)&f;` was initialized by code: a weak one exported by a program and by a
+  library it loads was set in the program only, and the library's stayed null.
+- **Reduced**: `cxx/run/basic.start.static-address-through-integer.cpp`; found by Boost.DLL's load_all, whose aliases are of the second form.
+- **Root cause**: `Evaluator::fold_value()` stripped every integral conversion of a value of eight bytes, whatever its operand's size,
+  and stopped at a conversion of an integer to a pointer.
+- **Why nothing caught it**: the test of the folding converted between words only.
+- **Fix and test**: `held_address()` goes through words alone, in both directions, and adds integers; the test fails before.
+- **Class**: a conversion skipped by the type it makes, not the one it takes.
+- **Structure**: one function says which operations keep an address.
+
+### 2026-12-27 C++: a base's trivial `operator=` made visible writes the whole derived object
+- **Symptom**: with `struct D : B { int t; using B::operator=; };` and a trivially copyable `B`, `d = b` copied `sizeof(D)` bytes
+  to `d` from `b`: `t` got what follows `b`, and with a second base the first one was written.  All levels and targets.
+- **Reduced**: `cxx/run/namespace.udecl-trivial-assignment-of-base.cpp`; found by Boost.Beast's filtering_cancellation_slot.
+- **Root cause**: `class_assignment()` made the trivial assignment of the left operand as written, without the conversion to the
+  class of the member chosen ([over.match.funcs]/5), which the call `d.B::operator=(b)` and a nontrivial one got.
+- **Why nothing caught it**: tests of `using B::operator=` had one written by the user.
+- **Fix and test**: the operand is converted to the member's class; the test fails before.
+- **Class**: a short cut for a trivial member that leaves out a step of the call.
+- **Structure**: the trivial case is decided after the implicit object argument is converted.
+
+### 2026-12-27 C++: a base's pointer to member taken as a template argument of the derived class's type
+- **Symptom**: with `template <class C> char has(Same<void (C::*)() const, &C::check> *);`, `has<D>(0)` was chosen for a `D` that only
+  inherits `check()`, so a detector of a class's own member function said yes and the member ran twice.  All levels and targets.
+- **Reduced**: `cxx/run/temp.arg.nontype-no-base-member-pointer-conversion.cpp`; found by 8 of Boost.Contract's tests.
+- **Root cause**: `allowed_conversions()` lists what a converted constant expression may not contain ([expr.const]/10) and left
+  out the pointer-to-member conversion ([conv.mem]/2).
+- **Why nothing caught it**: tests gave such parameters pointers to the class's own members.
+- **Fix and test**: the conversion is refused; the test fails before.
+- **Class**: a list of what is refused, whose default is to accept.
+- **Structure**: the list is the standard's, of what is allowed.
+
+### 2026-12-27 C++: a handler and `typeid` of a class template's member class are of the pattern's class
+- **Symptom**: in `template <class T> struct A { struct S {}; ... }`, `catch (const S &)` did not catch a thrown `S` (the program
+  terminated or took `catch (...)`), and `typeid(S)` was neither `typeid(A<int>::S)` nor different from `A<char>`'s.  Also an
+  enumeration, `S *` and `int S::*`.  Every level and target.
+- **Reduced**: `cxx/run/except.handle-member-class-of-current-instantiation.cpp`; found by 20 of Boost.Contract's tests.
+- **Root cause**: the substitution decided again only a type that is dependent; a member class of the current instantiation is
+  not (`Type::is_dependent()`), though each instantiation has its own ([temp.dep.type]/1).  The handler's node also
+  recorded the type without its reference, and `is_instantiation_dependent()` did not look into a pointer to member.
+- **Why nothing caught it**: the tests' handlers in templates named types that depend on a parameter directly.
+- **Fix and test**: both ask `is_instantiation_dependent()`, and a pattern's handler keeps its type as written.  The test fails before.
+- **Class**: a type kept from the pattern, as a class template's own member template as an argument (below).
+- **Structure**: a type a pattern's node holds goes through the substitution always; `is_dependent()` is no test for skipping it.
+
+### 2026-12-27 C++: `&x` of the current instantiation takes the built-in address
+- **Symptom**: in a class template, `&x` of an object of the template's own class was the object's address although
+  an `operator&` for the class is found at the instantiation; every level and target.  A constrained `operator&`
+  template declared before it was an error instead.
+- **Reduced**: `cxx/run/temp.dep-address-of-current-instantiation.cpp`; the error found by Boost.Phoenix' lazy lists.
+- **Root cause**: `overloads_by_argument` left `&` out of the operators that are dependent when an operand is of the
+  current instantiation ([temp.dep]/2), since `&` has a built-in meaning of any class.
+- **Why nothing caught it**: no test had an `operator&` for a class template's own objects.
+- **Fix and test**: `&` is dependent as the others are; `cxx/run/temp.dep-address-of-current-instantiation.cpp`.
+- **Class**: as the entries for two-phase lookup: a rule decided at the definition.
+- **Structure**: the operators that wait are all but those the standard makes members alone.
+
+### 2026-12-27 C++: a dependent argument of an alias template keeps its own type
+- **Symptom**: with `template <unsigned char N> using S = Number<(N << 1) + sizeof(N)>;`, `S<M>` of a template's `int M` was
+  `Number<2 * M + 4>` for `Number<2 * M + 1>`; `template <unsigned N> using W = Number<(N - 4 > 0)>` compared as `int`.
+  All levels and targets.
+- **Reduced**: `cxx/run/temp.alias.dependent-argument-converted.cpp`; found by Boost.SafeNumerics' test_cast_constexpr.
+- **Root cause**: the substitution put the argument's expression where the parameter was named, without the conversion to the
+  parameter's type ([temp.arg.nontype]/2), which only an argument with a known value got.
+- **Why nothing caught it**: tests gave alias templates arguments of the parameter's type.
+- **Fix and test**: the expression is converted, by a node that waits for the type when that is dependent.  The test fails before.
+- **Class**: a rule applied to a known value and not to a dependent one.
+- **Structure**: a template argument is converted where it is matched with its parameter, whatever it is.
+
+### 2026-12-27 C++: a class template's own member template is not a dependent argument
+- **Symptom**: in `template <class T> struct L { template <class... U> struct Box; using type = Bind<Box>; }`, `L<int>::type` was
+  `Bind` of the pattern's `Box`, not of `L<int>`'s: a type of its own, so `is_same<L<int>::type, Bind<L<int>::Box>>` was false.
+  All levels and targets.
+- **Reduced**: `cxx/run/temp.dep.temp.member-template-argument.cpp`; found by Boost.MP11's mp_lambda and Boost.Hana.
+- **Root cause**: `Context::is_dependent` of a template argument knew template template parameters only, so `Bind<Box>` was
+  made at the definition and never substituted into.
+- **Why nothing caught it**: tests passed such members on as `L<T>::template Box`, a dependent name.
+- **Fix and test**: a template declared in a templated scope is dependent ([temp.dep.temp]/4).  The test fails before.
+- **Class**: a case not known, without a message.
+- **Structure**: whether something is dependent follows from its scope for every kind of entity, asked in one place.
+
+### 2026-12-27 C++: the type of a constexpr auto variable of a template is not const
+- **Symptom**: in a template, `constexpr auto v = T(1);` gave `decltype(v)` as `T`, so `f(v)` chose `f(T &)` over `f(const T &)`;
+  variable templates, static data members and `if constexpr (constexpr auto v = ...)` too.  All levels and targets.
+- **Reduced**: `cxx/run/dcl.constexpr.deduced-type-is-const-in-template.cpp`; found by Boost.PFR's destructuring_tie test.
+- **Root cause**: the written declaration adds the const after deducing; the instantiation deduces again (`Substitution::deduced`)
+  and did not add it.
+- **Why nothing caught it**: tests read such variables' values; `const auto` and `constexpr T` were right.
+- **Fix and test**: `Substitution::deduced` adds it.  The test fails before.
+- **Class**: a rule applied where the syntax is read and not where the instantiation is built.
+- **Structure**: one function that makes a variable's type from its deduced type and specifiers, which both use.
+
+### 2026-12-27 C++: `__PRETTY_FUNCTION__` leaves out template arguments
+- **Symptom**: an argument of class type was written as nothing (`[p = ]`), the address of a member as the whole object's
+  (`&n::fake` for `&fake.a`), a floating-point one as `<expr>`; a program that reads names out of the string got wrong ones.
+- **Reduced**: `cxx/run/ext.pretty-function-structural-argument.cpp`; found by Boost.PFR's field name tests.
+- **Root cause**: the printer had its own list of argument kinds, older than class-type arguments, and wrote nothing for the others.
+- **Why nothing caught it**: no test had such an argument; the mangled names, which are written elsewhere, were right.
+- **Fix and test**: it prints values as the diagnostics do, with the way to a subobject.  The expectation is clang's output.
+- **Class**: a case not known, without a message.
+- **Structure**: one printer of template arguments, for messages, debug information and names.
+
+### 2026-12-27 C++: a class only a reference has named is not assignable
+- **Symptom**: `std::is_assignable<X<int> &, X<int>>`, `is_nothrow_assignable` and `is_trivially_assignable` were false when
+  nothing had made `X<int>` complete, true after something had; a program chose the wrong overload.  All levels and targets.
+- **Reduced**: `cxx/run/sema2-assignable-by-reference.cpp`; found by Boost.Histogram's axis tests.
+- **Root cause**: the trait completes its argument types, but looked through arrays only, not references; the assignment then
+  took an incomplete class for one that is not assignable.
+- **Why nothing caught it**: the tests' classes had been used before the trait asked.
+- **Fix and test**: the assignment completes its left operand's class, as overload resolution does.  The test fails before.
+- **Class**: "not known yet" answered as "no".
+- **Structure**: asking whether a class is complete instantiates it, so that no caller has to remember to.
+
+### 2026-12-27 C++: `(x, &T::f)` of overloaded functions is a valid expression
+- **Symptom**: SFINAE on `decltype((t.size(), &T::index), 0)` chose the overload for a `T` whose `index` is overloaded or a
+  template.  All levels and targets.
+- **Reduced**: `cxx/run/sema2-comma-overloaded-operand.cpp`; found by Boost.Histogram's detail_detect_test.
+- **Root cause**: the written comma resolves an overload set of its operands, the one of an instantiation (`comma_values`) did not.
+- **Why nothing caught it**: no test had the operand depend on a template parameter.
+- **Fix and test**: `comma_values` resolves both operands without a target.  The test fails before.
+- **Class**: a rule applied where the syntax is read and not where the instantiation is built.
+- **Structure**: one builder per operator, which both use.
+
 ### 2026-12-27 x86-64: a sum reads the slot of the value its result replaces
 - **Symptom**: `d3 + d7` was `d11 + d7`: `addsd 56(%rsp)` of another variable's slot.  `-O1` to `-O3`, functions with more doubles
   than registers and a call in a loop.
@@ -640,6 +786,7 @@ Template:
   `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
 ### 2026-12-25 Rust: a `let`'s variable is not dropped if a temporary's destructor panics
 - **Symptom**: a destructor does not run, for a program that catches the panic; every level and target.
 - **Reduced**: `let (_x, _) = (Loud(1), Loud(2));` where dropping `Loud(2)` panics: `_x` leaked.
@@ -2222,6 +2369,7 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
+
 ### 2026-12-25 `let (u, b);`, given values later, drops what was never there (Rust)
 - **Symptom**: a crash in the destructor of the old `u` at `u = make();`, at every level.
 - **Reduced**: `late` of `test/rust/run/late-and-unsized-patterns.rs`; found by rustc's own `tests/ui/issues/issue-27240.rs`.

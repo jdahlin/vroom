@@ -750,6 +750,9 @@ class DeclaredNames
     /* whether a region encloses the current one (the current instantiation
        of a class template is named inside it, [temp.dep.type]/1) */
     bool encloses_current(ScopeIndex region) const;
+    /* whether a template around region is around the current one too: the
+       parameters its members depend on are then in scope here */
+    bool shares_template(ScopeIndex region) const;
     /* the template-parameter scopes of an out-of-class member definition
        ([temp.mem]/1, [temp.local]/8): searched after the member's class
        when the declarator-id put the names in its region */
@@ -791,6 +794,11 @@ class DeclaredNames
     {
         return scopes[region].kind;
     }
+    /* a lambda's region, found to be a template's */
+    void make_template(ScopeIndex region)
+    {
+        scopes[region].kind = ScopeKind::TemplateParameter;
+    }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
     void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false,
@@ -805,6 +813,27 @@ class DeclaredNames
     bool has_dependent_base(ScopeIndex region) const
     {
         return scopes[region].dependent_base;
+    }
+    /* ... or from a dependent base it does know the template of
+       (template <class T> struct G : A<T>): the members of A<T> for a T may
+       be an explicit or partial specialization's), or from a class with a
+       base the parser cannot look into */
+    bool derives_from_dependent(ScopeIndex region, unsigned depth = 0) const
+    {
+        for (const Scope::Searched &other : scopes[region].searched_with) {
+            if (scopes[other.region].kind != ScopeKind::Class)
+                continue;
+            if (other.dependent || has_unresolved_base(other.region))
+                return true;
+            if (depth < 16 && derives_from_dependent(other.region, depth + 1))
+                return true;
+        }
+        return false;
+    }
+    /* a member the parser does not find in region may be one of a base */
+    bool may_have_unknown_members(ScopeIndex region) const
+    {
+        return has_unresolved_base(region) || derives_from_dependent(region);
     }
     void set_unknown_base(ScopeIndex region)
     {
@@ -896,8 +925,9 @@ class DeclaredNames
     NameKind lookup_qualified_nested(ScopeIndex in, uint32_t name,
                                      Optional<ScopeIndex &> scope = {},
                                      Optional<bool &> dependent = {});
-    /* [basic.lookup.qual]: the name in the namespace a
-       nested-name-specifier named */
+    /* [basic.lookup.qual]: the name in the namespace or class a
+       nested-name-specifier named; *dependent says whether that depends on a
+       template parameter, and then whether the name does (not given: it may) */
     NameKind lookup_qualified(ScopeIndex in, uint32_t name,
                               Optional<ScopeIndex &> scope = {},
                               Optional<bool &> dependent = {});
@@ -1724,6 +1754,8 @@ class Parser
     /* ---- ext/gnu/extension-keyword.cpp: __extension__ before a
        declaration (alternative parses what follows) or an expression */
     NodeIndex gnu_extension_prefixed(NodeIndex (Parser::*alternative)());
+    /* inline or static, ignored before a declaration with template */
+    NodeIndex ignored_specifier_prefixed();
     NodeIndex gnu_extension_expression();
     /* ---- ext/gnu/asm-statement.cpp: asm volatile ("..." : out : in : clobbers); */
     NodeIndex gnu_asm_statement();
@@ -1927,6 +1959,7 @@ class Parser
        of a class template, is taken for a member of a dependent base (the
        analysis says whether there is one) */
     bool names_dependent_base_member(uint32_t name);
+    bool typename_implied() const;
     /* whether a declaration kept as tokens may declare the name: one of
        them spells it, or a using or namespace may bring names in; true
        when there are too many to look through */
@@ -2171,6 +2204,9 @@ class Parser
        is at tokens[ahead], brackets balanced; 0 when none ends before a
        ';', '{' or '}' */
     bool less_than_operator(unsigned i);
+    Optional<bool> specialization_member_is_template(unsigned close,
+                                                     uint32_t member);
+    bool names_dependent(unsigned first, unsigned end);
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
@@ -2212,10 +2248,13 @@ class Parser
     OwnedArray<SpecializationRegion> specialization_regions;
     bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
                                 TokenIndex b);
-    bool same_template_id(const SpecializationRegion &r, TokenIndex b);
-    ScopeIndex specialization_region(ScopeIndex primary, TokenIndex id_first);
+    bool same_template_id(const SpecializationRegion &r, TokenIndex b,
+                          TokenIndex end);
+    ScopeIndex specialization_region(ScopeIndex primary, TokenIndex id_first,
+                                     TokenIndex end);
     bool same_unqualified_template_id(const SpecializationRegion &r,
-                                      TokenIndex b, uint32_t length_b);
+                                      TokenIndex b, uint32_t length_b,
+                                      TokenIndex end);
     /* a name in a class template, else in one of its explicit or partial
        specializations: what C<args>::name may name before the parser knows
        which of them the arguments select; nested: before a ::, only

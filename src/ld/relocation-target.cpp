@@ -52,14 +52,14 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
         t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
-    if (y->st_shndx == ld::ShnUndef || y->st_shndx >= 0xff00) {
+    if (!ld::symbol_is_in_section(y)) {
         t->is_undefined = true;
         t->is_absolute = true;
         t->symbol_address = 0;
         t->address = static_cast<uint64_t>(addend);
         return;
     }
-    uint32_t sec = o->first_input_section + y->st_shndx;
+    uint32_t sec = o->first_input_section + ld::symbol_section(o, y);
     ld::InputSection *is = &ctx->inputs.sections[sec];
     t->is_absolute = false;
     uint32_t os = ld::input_section_output_section(ctx, sec);

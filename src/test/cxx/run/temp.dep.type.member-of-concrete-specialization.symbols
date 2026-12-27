@@ -1,0 +1,5 @@
+_ZN5queueI10wide_queueE7consumeERK6stringIcE weak comdat
+_ZN5queueI10wide_queueE7dependsEi weak comdat
+_ZN7backendIciE3ownEv weak comdat
+_ZNK6stringIcE4sizeEv weak comdat
+main global

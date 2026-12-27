@@ -1,5 +1,6 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
 #include <array>
+#include <string_view>
 #include <stdlib.h>
 /*
  * compile.cpp: one C++ translation unit for the driver
@@ -422,15 +423,21 @@ static uint64_t decimal_at(const char *s)
     return strtoul(s, &end, 10);
 }
 
-bool is_template_depth(const char *argument)
+size_t limit_name_length(const char *argument)
 {
-    return !strncmp(argument, "-ftemplate-depth", 16) &&
-           (argument[16] == '=' || argument[16] == '-');
+    constexpr std::array<std::string_view, 3> names{
+        "-ftemplate-depth", "-fconstexpr-depth", "-fconstexpr-steps"};
+    for (std::string_view name : names)
+        if (!strncmp(argument, name.data(), name.size()) &&
+            (argument[name.size()] == '=' ||
+             (argument[name.size()] == '-' && name == names[0])))
+            return name.size();
+    return 0;
 }
 
-bool template_depth_value(const char *argument, uint32_t &depth)
+bool limit_value(const char *argument, uint32_t &limit)
 {
-    const char *digit = argument + 17;
+    const char *digit = argument + limit_name_length(argument) + 1;
     uint32_t radix = 10;
     if (digit[0] == '0' && digit[1]) {
         const char mark = static_cast<char>(digit[1] | 0x20);
@@ -454,7 +461,7 @@ bool template_depth_value(const char *argument, uint32_t &depth)
         if (value > UINT32_MAX)
             return false;
     }
-    depth = static_cast<uint32_t>(value);
+    limit = static_cast<uint32_t>(value);
     return true;
 }
 
@@ -503,9 +510,13 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else if (!strcmp(a, "-fcheck-uninstantiated-templates") ||
                  !strcmp(a, "-fno-check-uninstantiated-templates"))
             behavior.check_uninstantiated_templates = a[2] == 'c';
-        else if (is_template_depth(a))
-            /* (the driver refused a value that is none) */
-            template_depth_value(a, behavior.template_depth);
+        /* (the driver refused a value that is none) */
+        else if (!strncmp(a, "-ftemplate-depth", 16))
+            limit_value(a, behavior.template_depth);
+        else if (!strncmp(a, "-fconstexpr-depth", 17))
+            limit_value(a, behavior.constexpr_depth);
+        else if (!strncmp(a, "-fconstexpr-steps", 17))
+            limit_value(a, behavior.constexpr_steps);
         else if (!strcmp(a, "-fms-extensions"))
             behavior.microsoft_extensions = true;
         else if (!strcmp(a, "-fno-ms-extensions"))

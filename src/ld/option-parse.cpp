@@ -135,6 +135,13 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.strip_debug = true;
             continue;
         }
+        /* (the debug sections and the local symbols go; the globals' .symtab stays,
+           which lld drops too: TODO.md T-vlink-strip-all) */
+        if (LD_ARGUMENT_IS("-s") || LD_ARGUMENT_IS("--strip-all")) {
+            ctx->options.strip_debug = true;
+            ctx->options.discard_all = true;
+            continue;
+        }
         if (LD_ARGUMENT_IS("-n") || LD_ARGUMENT_IS("--nmagic")) {
             ctx->options.nmagic = true;
             continue;
@@ -340,6 +347,11 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.entry = a + 2;
             continue;
         }
+        /* (where a shared input's own dependencies would be searched for:
+           they are not read, as in lld, which ignores the option) */
+        if (LD_ARGUMENT_VALUE("-rpath-link") ||
+            LD_ARGUMENT_VALUE("--rpath-link"))
+            continue;
         if ((v = LD_ARGUMENT_VALUE("-rpath")) ||
             (v = LD_ARGUMENT_VALUE("--rpath"))) {
             if (ctx->options.rpath) {

@@ -301,6 +301,10 @@ Symbol Lowering::typeinfo_symbol(Class c)
         return *made;
     TypeInfoName spelled(context, Type::of_class(c));
     TableHome home = table_home(c);
+    /* [impl.clang] without RTTI (for an exception): the unit that has the
+       virtual table may be compiled without it too, and has no type_info */
+    if (!back_end.rtti() && home != TableHome::Unit)
+        home = TableHome::Vague;
     BaseList bases = c.bases();
     enum class Kind : uint8_t { None, Single, Several };
     Kind kind = Kind::None;
