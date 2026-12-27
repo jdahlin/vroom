@@ -93,7 +93,8 @@ class Closure
     uint32_t default_argument_of() const;
     /* ... in a function's default argument, its name this unit's alone */
     bool is_unit_local() const;
-    /* ... the closure before it in the same context */
+    /* ... the closure before it in the same context (none of an implied
+       requirement: Context::closures_implied) */
     Optional<Closure> previous() const;
     /* [temp.inst]: in a template's instantiation, the pattern's closure */
     Optional<Closure> pattern() const;

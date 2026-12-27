@@ -294,6 +294,13 @@ void Context::closures_as_their_patterns(ClosureIndex first)
     }
 }
 
+void Context::closures_implied(ClosureIndex first)
+{
+    for (ClosureIndex at = first; at.precedes(storage.closures.next());
+         at = storage.closures.following(at))
+        storage.closures[at].implied = true;
+}
+
 /* [impl.clang]: a lambda-expression in a default argument of `outer`'s
    parameters is of the function `outer` is in, and comes before `outer`
    there, as one in an init-capture does: `first` is the first made after it */

@@ -284,6 +284,9 @@ struct ClosureRecord {
     /* (one of a member template's instance that is numbered in this
        translation unit alone) */
     bool unit_local = false;
+    /* (made to check a type that an alias template replaced: of no
+       lambda-expression the program evaluates or names) */
+    bool implied = false;
     Optional<ClosureIndex> previous, pattern;
     /* [temp.variadic]/7: one made of `pattern` for an element of the packs
        of an expansion around it: which */

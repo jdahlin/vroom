@@ -783,7 +783,10 @@ Substitution::type_requirement(Expression pattern,
                                Optional<RebuiltRequires &> rebuilt)
 {
     ScratchFrame<Type> types(context.scratch);
+    ClosureIndex closures = context.next_closure();
     auto valid = expand_parameter(pattern.requirement_type(), types, false);
+    if (pattern.requirement_implied())
+        context.closures_implied(closures);
     if (!valid)
         return valid.failure();
     if (!*valid)

@@ -106,7 +106,10 @@ uint32_t Closure::default_argument_of() const
 
 Optional<Closure> Closure::previous() const
 {
-    return handle<Closure>(*home, home->closures[at].previous);
+    Optional<ClosureIndex> before = home->closures[at].previous;
+    while (before && home->closures[*before].implied)
+        before = home->closures[*before].previous;
+    return handle<Closure>(*home, before);
 }
 
 bool Closure::is_unit_local() const

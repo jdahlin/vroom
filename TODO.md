@@ -347,6 +347,10 @@ by its effect, whoever found it and however sure it is.
   clang has "builtin functions must be directly called", and `int _alloca;` and C++'s `static void *_alloca(size_t)` are accepted (Microsoft's extensions);
   an `alloca` where a variable length array is in scope is refused in C++.  *Validate:* `diag/microsoft_alloca.c`,
   `diag/sema2-microsoft-alloca.cpp`; a `cxx/run` case with both.
+- [ ] **R24-187 [P] The name of a closure type in a template argument of an initializer differs from clang's.**  `cnt<decltype([](T) {})>()`
+  as the initializer of a variable template is `_Z3cntIUliE_Eiv`, local, in clang and `_Z3cntIN1vIiEMUliE_EEiv` here; of a data
+  member of a class template, `IN1BIiEUliE_EE` in clang and `IN1BIiE1mMUliE_EE` here, so objects of both do not share the
+  function.  A lambda-expression that is evaluated there has clang's name.  *Validate:* both in `src/test/cxx/mangle`.
 - [ ] **R24-173 C++ exceptions on macOS.**  `throw` and `try` are refused for `arm64-apple-macos`, where `v++` starts with
   `-fno-exceptions` and clang does not: the Mach-O writer has no compact unwind, `__eh_frame` or LSDA section, so nothing
   unwinds past our functions and no object of theirs is destroyed on the way.  *Validate:* `src/test/eh` and `cxx/run/except.*` there.
