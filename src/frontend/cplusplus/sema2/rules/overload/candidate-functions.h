@@ -30,6 +30,13 @@ class CandidateFunctions
     CandidateFunctions(const CandidateFunctions &) = delete;
     CandidateFunctions &operator=(const CandidateFunctions &) = delete;
 
+    /* [over.match.copy]/1.1: the converting constructors alone, so that a
+       constructor template declared explicit is not deduced, nor are its
+       constraints asked ([over.match.funcs.general]/8) */
+    void converting(bool only)
+    {
+        converting_only = only;
+    }
     /* the function `d`, or of a function template the specialization of
        the arguments (none: deduction fails, [temp.over]/1) */
     Analysed<Optional<Function>> of(Declaration d);
@@ -53,6 +60,7 @@ class CandidateFunctions
     const ScratchFrame<Expression> &matched(Template t,
                                             ScratchFrame<Expression> &all);
 
+    bool converting_only = false;
     Context &context;
     TemplateRules templates;
     const ScratchFrame<Expression> &arguments;
