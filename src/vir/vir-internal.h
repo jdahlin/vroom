@@ -53,6 +53,10 @@ struct Context {
     bool fail{};
     uint32_t cfg_mark{},
         cfg_end{};      /* extra before the predecessor lists, and after */
+    /* what Editor::finish keeps is compared with a fresh computation (vir::pass_run's checks);
+       the stale analysis it found, or null */
+    bool check_analyses{};
+    const char *stale_analysis{};
     uint32_t *bs[12]{}; /* per block scratch (dominators, canon) */
     uint32_t *sc{}; /* successor lists (CSR) built by vir_cfg_build's users */
     vir::Context *inner{}; /* ContextScope's, kept for the next; or null */
@@ -65,6 +69,9 @@ VPRIV uint32_t block_terminator(
 VPRIV bool successors_build(
     vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */
+/* the name of the first valid analysis of `which` that a fresh computation does not reproduce, or
+   null; f is as it was */
+VPRIV const char *analyses_stale(vir::Function *f, uint32_t which);
 /* 6.4: how operand pos of instruction ins (x) uses a pointer: an access or
  * comparison (SAFE), an exposure (SINK) or a value derived from it (FLOW:
  * *out, the derived value or the branch's block parameter) */

@@ -1643,6 +1643,15 @@ external as it should be, so the cause is in how that table is reached.
 Needs a macOS machine.  *Validate:* re-enable the two steps in
 src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 
+## cold-blocks reads predecessor lists that may not be there (2026-12-27)
+
+- [ ] **[P] `vir/pass/cold-blocks.cpp`: a block that only cold blocks reach is mostly not marked `cold`.**  `reached_from_cold`
+  reads `predecessor_count` and the dominators, and the pass calls neither `cfg_build` nor `dominators_build`: after a pass
+  that changed the function the lists are gone and the count is 0, so the rule does nothing.  With the lists there,
+  `cxx/run/virtual-dataless-bases` at `-O1` for arm64 marks nine blocks cold, not four.  The fix changes the
+  layout of 51 of the 4,541 programs of `cxx/run` and `test/vcc` that compile there.  Validate: a `vir-shape` test of a landing pad's
+  successor marked `cold`; then canon can keep the lists (PLAN-vir-incremental-canon.md, IC1).
+
 ## Volatile copies (review of #1701, 2026-12-26)
 
 - A volatile record past 256 bytes is copied by `rep movsb` on x86-64, a byte at a time to a device; clang and gcc
