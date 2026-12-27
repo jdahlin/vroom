@@ -6,6 +6,9 @@
 int printf(const char *, ...);
 #ifdef __x86_64__
 #define NOINLINE __attribute__((noinline))
+#define SSE2 __attribute__((target("sse2")))
+#define AVX2 __attribute__((target("avx2")))
+#define AVX512 __attribute__((target("avx512f,avx512bw")))
 
 static unsigned long long state = 88172645463325252ull;
 static void fill(void *p, unsigned bytes)
@@ -22,7 +25,7 @@ static void fill(void *p, unsigned bytes)
 #define CASE(NAME, TARGET, T, U, BYTES)                                        \
     typedef T v_##NAME __attribute__((vector_size(BYTES)));                    \
     typedef U u_##NAME __attribute__((vector_size(BYTES)));                    \
-    NOINLINE __attribute__((target(TARGET))) static void ops_##NAME(           \
+    NOINLINE TARGET static void ops_##NAME(                                    \
         v_##NAME *out, const v_##NAME *a, const v_##NAME *b)                   \
     {                                                                          \
         v_##NAME x = *a, y = *b;                                               \
@@ -78,13 +81,13 @@ static void fill(void *p, unsigned bytes)
      check_##NAME##_u16() | check_##NAME##_i32() | check_##NAME##_u32() |      \
      check_##NAME##_i64() | check_##NAME##_u64())
 
-LANES(sse16, "sse2", 16)
-LANES(avx16, "avx2", 16)
-LANES(avx32, "avx2", 32)
-LANES(avx64, "avx2", 64)
-LANES(evex16, "avx512f,avx512bw", 16)
-LANES(evex32, "avx512f,avx512bw", 32)
-LANES(evex64, "avx512f,avx512bw", 64)
+LANES(sse16, SSE2, 16)
+LANES(avx16, AVX2, 16)
+LANES(avx32, AVX2, 32)
+LANES(avx64, AVX2, 64)
+LANES(evex16, AVX512, 16)
+LANES(evex32, AVX512, 32)
+LANES(evex64, AVX512, 64)
 #endif
 
 int main(void)
