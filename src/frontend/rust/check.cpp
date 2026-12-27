@@ -479,8 +479,10 @@ void Checker::require_coherent(Impl &i)
     if (!in.trait)
         return;
     Type *self = TypeTable::known(in.self);
+    /* (rustc does not look behind a projection) */
+    const Path *written = i.self_type->path;
     if (self->is(Type::Kind::Object) && self->trait &&
-        program.extends(*self->trait, *i.trait))
+        (!written || !written->of) && program.extends(*self->trait, *i.trait))
         unit.error(i.at, "E0371",
                    "the object type automatically implements the trait `%.*s`",
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));

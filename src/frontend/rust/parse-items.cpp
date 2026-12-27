@@ -2834,6 +2834,12 @@ void Parser::use_tree(Visibility visible, bool is_global,
             return;
         }
         made.all = take(TokenKind::Star);
+        /* (in 2015 a path is from the crate's root on) */
+        if (made.all && prefix.empty() &&
+            unit.edition_at(made.at, *scope) < 2018) {
+            prefix.push_back({.name = unit.intern("crate"), .at = made.at});
+            is_global = false;
+        }
         /* m::{self}: m */
         made.type_only = !prefix.empty() && take(TokenKind::SelfValue);
         if (!made.all && !made.type_only) {

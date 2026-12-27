@@ -1172,6 +1172,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::Discriminant:
         if (signature_types.result->is_wide())
             return wide_discriminant(t, arguments[0]);
+        if (signature_types.result == types.isize)
+            return ordered_discriminant(t, arguments[0]);
         return b.convert(discriminant(t, arguments[0]), Scalar::I64,
                          scalar_of(*signature_types.result));
     case Intrinsic::Nothing:

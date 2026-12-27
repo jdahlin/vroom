@@ -107,19 +107,22 @@ Name Parser::field_name()
 }
 
 /* reference.keywords.reserved */
-bool Parser::is_reserved() const
+bool Parser::is_reserved(Name name, uint32_t edition) const
 {
     constexpr uint32_t added = 2018, added_later = 2024;
-    if (current.is_raw || scope->in_core)
-        return false;
     for (const char *word :
          {"abstract", "become", "box", "do", "final", "macro", "override",
           "priv", "typeof", "unsized", "virtual", "yield"})
-        if (unit.is_named(current.name, word))
+        if (unit.is_named(name, word))
             return true;
-    const uint32_t edition = unit.edition_at(current.at, *scope);
-    return (edition >= added && unit.is_named(current.name, "try")) ||
-           (edition >= added_later && unit.is_named(current.name, "gen"));
+    return (edition >= added && unit.is_named(name, "try")) ||
+           (edition >= added_later && unit.is_named(name, "gen"));
+}
+
+bool Parser::is_reserved() const
+{
+    return !current.is_raw && !scope->in_core &&
+           is_reserved(current.name, unit.edition_at(current.at, *scope));
 }
 
 Name Parser::identifier()

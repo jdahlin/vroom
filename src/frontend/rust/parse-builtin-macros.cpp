@@ -239,10 +239,11 @@ List<uint8_t> Parser::module_path()
 {
     OwnedArray<char> text;
     OwnedArray<const Module *> modules;
+    const uint32_t edition = unit.edition_at(current.at, *scope);
     const Module *m = scope->nearest();
     for (; m->parent; m = m->parent->nearest())
         modules.push_back(m);
-    if (is_keyword(m->name)) {
+    if (is_keyword(m->name) || is_reserved(m->name, edition)) {
         text.push_back('r');
         text.push_back('#');
     }
@@ -250,7 +251,8 @@ List<uint8_t> Parser::module_path()
     for (size_t i = modules.size(); i-- > 0;) {
         text.push_back(':');
         text.push_back(':');
-        if (is_keyword(modules[i]->name)) {
+        if (is_keyword(modules[i]->name) ||
+            is_reserved(modules[i]->name, edition)) {
             text.push_back('r');
             text.push_back('#');
         }

@@ -385,16 +385,10 @@ void Program::number_variants(Adt &a)
     });
     if (a.has_wide_tag) {
         a.tag = Scalar::I64;
-        if (a.derives & (derive::PartialOrd | derive::Ord))
-            unit.unsupported(a.at, "comparing a discriminant this large");
         return;
     }
     if (a.representation.number) {
         a.tag = scalar_of(*number);
-        /* (derives compare two as an isize) */
-        if (!number->is_signed && number->bits == Type::wide_bits / 2 &&
-            least < 0 && (a.derives & (derive::PartialOrd | derive::Ord)))
-            unit.unsupported(a.at, "comparing a discriminant this large");
         return;
     }
     for (const TagRow &row : tags) {

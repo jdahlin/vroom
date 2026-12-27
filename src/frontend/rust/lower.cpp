@@ -1539,7 +1539,10 @@ void FunctionLowering::receive(const SignatureTypes &signature,
 void FunctionLowering::run(const SignatureTypes &signature)
 {
     const Function &f = *instance->function;
-    is_in_constant = f.is_constant && !f.module->in_core;
+    /* (one with parameters is checked for any arguments: what those of an
+       instance that runs with the program drop is not in a constant) */
+    is_in_constant =
+        f.is_constant && !f.module->in_core && instance->arguments.empty();
     notes_places = f.constant != nullptr;
     program.working_at = f.at;
     aborts = !f.may_unwind();

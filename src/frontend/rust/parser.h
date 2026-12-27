@@ -273,6 +273,7 @@ class Parser
     void unsupported(const char *what);
     Name field_name();
     bool is_reserved() const;
+    bool is_reserved(Name name, uint32_t edition) const;
     Name identifier();
     bool at_word(const char *word) const;
     bool at_box() const;

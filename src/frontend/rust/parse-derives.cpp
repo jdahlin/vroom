@@ -321,7 +321,20 @@ void ImplText::hash_variant(const Variant &v)
 
 void ImplText::add_hash()
 {
-    add("fn hash<__H: ::core::hash::Hasher>(&self, __state: &mut __H) {");
+    /* (not one of the type's own) */
+    constexpr std::string_view longest = "__H________________";
+    std::string_view hasher = longest.substr(0, 3);
+    for (uint32_t i = 0; i < adt.generics.count; i++)
+        for (const Generic &g : adt.generics)
+            if (hasher ==
+                std::string_view(unit.text_of(g.name),
+                                 static_cast<size_t>(unit.length_of(g.name))))
+                hasher = longest.substr(0, hasher.size() + 1);
+    add("fn hash<");
+    add(hasher);
+    add(": ::core::hash::Hasher>(&self, __state: &mut ");
+    add(hasher);
+    add(") {");
     if (adt.is_enum) {
         if (adt.variants.count > 1)
             add("::core::hash::Hash::hash(&::core::mem::discriminant(self), "

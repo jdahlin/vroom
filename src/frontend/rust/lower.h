@@ -592,6 +592,7 @@ class FunctionLowering
     Value count_bits(Intrinsic what, Type *t, Value x);
     Value wide_number(Bits bits);
     Value wide_discriminant(Type *t, Value address);
+    Value ordered_discriminant(Type *t, Value address);
 
     /* ---- vectors, by address (lower-vectors.cpp) ---- */
     struct Lanes {
