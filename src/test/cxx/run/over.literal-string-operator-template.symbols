@@ -1,0 +1,10 @@
+_ZN1Ali2_tEy global
+_ZTAXtl1PLc113EEE weak comdat
+_ZTAXtl1PLc122EEE weak comdat
+_ZTAXtl3StrILm3EEtlA3_cLc120ELc121EEEE weak comdat
+_ZTAXtl3StrILm4EEtlA4_cLc97ELc98ELc99EEEE weak comdat
+_Zli2_nITn3StrXtlS0_ILm3EEtlA3_cLc120ELc121EEEEEiv weak comdat
+_Zli2_nITn3StrXtlS0_ILm4EEtlA4_cLc97ELc98ELc99EEEEEiv weak comdat
+_Zli2_pIXtl1PLc113EEEEDav weak comdat
+_Zli2_pIXtl1PLc122EEEEDav weak comdat
+main global

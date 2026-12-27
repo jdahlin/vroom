@@ -1,0 +1,16 @@
+_Z5enteri global
+_ZGVN5OuterIcE5valueE weak
+_ZGVN5OuterIcE6Nested15defined_outsideE weak
+_ZGVN5OuterIcE6Nested5valueE weak
+_ZGVN5OuterIcE6Nested6Deeper5valueE weak
+_ZN5OuterIcE5valueE weak comdat
+_ZN5OuterIcE6Nested15defined_outsideE weak comdat
+_ZN5OuterIcE6Nested5valueE weak comdat
+_ZN5OuterIcE6Nested6Deeper5valueE weak comdat
+_ZN5OuterIcE6Nested8functionEv weak comdat
+__cxx_global_var_init local comdat
+__cxx_global_var_init.1 local comdat
+__cxx_global_var_init.2 local comdat
+__cxx_global_var_init.3 local comdat
+main global
+registered global
