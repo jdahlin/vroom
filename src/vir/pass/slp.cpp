@@ -39,7 +39,7 @@
  */
 #include <algorithm>
 #include <array>
-#include <climits>
+#include <limits>
 
 #include "common/scoped-cleanup.h"
 #include "vir/alias.h"
@@ -911,7 +911,8 @@ void Slp::start_drop(uint32_t part)
 bool Slp::choose()
 {
     for (uint32_t s = 0; s < start_count; s++) {
-        starts[s].alone = INT_MIN; /* (no order, or too large) */
+        starts[s].alone =
+            std::numeric_limits<int>::min(); /* (no order, or too large) */
         if (!starts_build(s, 1) || !place(nullptr))
             continue;
         starts[s].alone = 0;
