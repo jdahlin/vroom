@@ -414,6 +414,8 @@ class Checker
     void no_method(const Expression *e, const char *type);
     Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
+    Type *find_delegated(Expression *e, Type *receiver);
+    bool fits_delegated(Type *callee, Type *receiver);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic, List<Type *> hints = {});
 

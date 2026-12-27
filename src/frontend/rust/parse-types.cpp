@@ -725,20 +725,10 @@ Module *crate_of(const Unit &unit, Location at)
     return in->macro->scope->root();
 }
 
-Path *Parser::path(bool in_expression)
+/* what is before a path's segments: `::`, `<T as Trait>::` */
+void Parser::begin_path(Path &into)
 {
-    auto *p = unit.pool.make<Path>();
-    p->at = current.at;
-    p->scope = scope;
-    OwnedArray<PathSegment> segments;
-    if (at(TokenKind::OpenGroup)) {
-        if (current.fragment != Fragment::Path)
-            fail("a path");
-        advance();
-        p = path(false);
-        expect(TokenKind::CloseGroup);
-        return p;
-    }
+    Path *const p = &into;
     if (at(TokenKind::DollarCrate))
         p->macro_crate = crate_of(unit, current.at);
     if (at(TokenKind::Less) || at(TokenKind::ShiftLeft)) {
@@ -761,6 +751,23 @@ Path *Parser::path(bool in_expression)
         /* (::core::marker::ConstParamTy_) */
         p->is_made = p->is_global && is_deriving;
     }
+}
+
+Path *Parser::path(bool in_expression)
+{
+    auto *p = unit.pool.make<Path>();
+    p->at = current.at;
+    p->scope = scope;
+    OwnedArray<PathSegment> segments;
+    if (at(TokenKind::OpenGroup)) {
+        if (current.fragment != Fragment::Path)
+            fail("a path");
+        advance();
+        p = path(false);
+        expect(TokenKind::CloseGroup);
+        return p;
+    }
+    begin_path(*p);
     const Path *around = leading;
     do {
         /* (associated_bounds() names the trait again) */

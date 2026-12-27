@@ -420,6 +420,13 @@ class Collector
     bool run();
 
   private:
+    void name_items();
+    /* how many of the unit's have their names */
+    struct Named {
+        uint32_t modules = 0, adts = 0, aliases = 0, traits = 0, functions = 0,
+                 constants = 0;
+    };
+    Named done;
     Definitions &item(Module *m, Name name, Location at, Namespace n,
                       Visibility visibility);
     void adt(Adt *a);
@@ -902,6 +909,7 @@ void Collector::resolve_imports()
     /* (a round that names nothing new is the last; each other one settles an
        import, or what a `*` found that another import then hid) */
     size_t rounds = size_t{unit.imports.size()} * 2 + 2;
+    takes_private = false;
     do {
         changed = false;
         for (Import *i : unit.imports)
@@ -920,17 +928,25 @@ void Collector::resolve_imports()
         report(*i);
 }
 
-bool Collector::run()
+/* the names of what was read since the last time */
+void Collector::name_items()
 {
-    for (Module *m : unit.modules)
+    for (; done.modules < unit.modules.size(); done.modules++) {
+        Module *m = unit.modules[done.modules];
         item(m->parent, m->name, m->at, Namespace::Type, m->visibility)
             .submodule = m;
-    for (Adt *a : unit.adts)
+    }
+    for (; done.adts < unit.adts.size(); done.adts++) {
+        Adt *a = unit.adts[done.adts];
         adt(a);
-    for (Alias *a : unit.aliases)
+    }
+    for (; done.aliases < unit.aliases.size(); done.aliases++) {
+        Alias *a = unit.aliases[done.aliases];
         item(a->module, a->name, a->at, Namespace::Type, a->visibility).alias =
             a;
-    for (Trait *t : unit.traits) {
+    }
+    for (; done.traits < unit.traits.size(); done.traits++) {
+        Trait *t = unit.traits[done.traits];
         Trait *&named =
             item(t->module, t->name, t->at, Namespace::Type, t->visibility)
                 .trait;
@@ -944,27 +960,46 @@ bool Collector::run()
         for (Constant *c : t->constants)
             add_constant(c);
     }
-    for (Function *f : unit.functions)
+    for (; done.functions < unit.functions.size(); done.functions++) {
+        Function *f = unit.functions[done.functions];
         item(f->module, f->name, f->at, Namespace::Value, f->visibility)
             .function = f;
-    for (Constant *c : unit.constants) {
+    }
+    for (; done.constants < unit.constants.size(); done.constants++) {
+        Constant *c = unit.constants[done.constants];
         /* (`const _`: checked, never named) */
         if (unit.is_named(c->name, "_"))
             continue;
         item(c->module, c->name, c->at, Namespace::Value, c->visibility)
             .constant = c;
     }
+}
+
+bool Collector::run()
+{
+    name_items();
     uint32_t kept = 0;
     for (Trait *t : unit.traits)
         if (!t->stands_for)
             unit.traits[kept++] = t;
     unit.traits.resize(kept);
     resolve_imports();
+    uint32_t allowed = 0;
+    if (!unit.delegates_all.empty() && !unit.errors) {
+        done.traits = unit.traits.size();
+        const uint32_t imports = unit.imports.size();
+        expand_delegations(unit);
+        allowed = unit.errors;
+        name_items();
+        if (unit.imports.size() != imports)
+            resolve_imports();
+    }
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
     /* (every use of a name that is not known would be another error) */
-    if (unit.errors)
+    if (unit.errors > allowed)
         return false;
+    resolve_delegations(unit);
     for (Impl *i : unit.impls)
         impl(i);
     for (Impl *i : unit.refusals)

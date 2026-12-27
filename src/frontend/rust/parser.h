@@ -195,6 +195,11 @@ struct UnreadBody {
     bool allows_overflow = false;
 };
 
+struct Delegation;
+struct GlobDelegation;
+
+void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies);
+
 class Parser
 {
     friend class FormatParser;
@@ -215,6 +220,9 @@ class Parser
     void function_body(Block &into, Function *function,
                        const Contract *contract);
     void constant_value(Constant &of);
+    /* the functions of a `reuse Trait::*;` */
+    void expand_delegation(const GlobDelegation &all, const Trait &t,
+                           OwnedArray<Function *> &out);
     /* a call among items; false: its macro is not there yet, unless is_last */
     bool late_items(bool is_last);
     /* where the files of its modules are: the directory of the file, ended by
@@ -325,6 +333,23 @@ class Parser
     void attribute(Attributes &given);
     void skip_library_path();
     void read_later(UnreadBody made);
+    UnreadBody unread(UnreadBody made) const;
+    /* parse-delegation.cpp */
+    struct Delegates {
+        Location at;
+        Visibility visibility;
+        Impl *impl = nullptr;
+        Trait *trait = nullptr;
+    };
+    bool at_delegation() const;
+    void begin_delegation();
+    Function *delegate(const Path &prefix, const PathSegment &s,
+                       const PathSegment &name, const Delegates &of);
+    void delegations(const Delegates &of, OwnedArray<Function *> &out);
+    void refuse_other(const GlobDelegation &all, const Trait &t, Name name,
+                      const char *what);
+    void duplicate_member(const Impl &i, const Function &f, Location where);
+    void delegate_all(const Delegates &of, const Path &prefix);
     void value_of(Constant *c);
     bool is_for_later();
     List<Derived> with_derived(List<Derived> before, Derived last);
@@ -430,6 +455,7 @@ class Parser
     /* ---- types and patterns ---- */
     TypeSyntax *type();
     TypeSyntax *implemented_type(TypeSyntax *t);
+    void begin_path(Path &into);
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
     TypeSyntax *generic_argument();
@@ -441,6 +467,8 @@ class Parser
     bool is_after_name(uint32_t n) const;
     /* the functions of a `const trait` or an `impl const` */
     bool are_constant = false;
+    /* the `reuse` before an impl */
+    Location reuses_impl;
     /* a `[const] A` is about the constness of what it is in */
     bool allows_conditional = false;
     /* the others */

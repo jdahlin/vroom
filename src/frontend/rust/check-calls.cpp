@@ -985,6 +985,77 @@ Type *Checker::find_method(Expression *e, Type *receiver)
     }
 }
 
+/* whether callee, a trait's function, takes a `receiver` first */
+bool Checker::fits_delegated(Type *callee, Type *receiver)
+{
+    const size_t mark = types.mark();
+    if (types.unify(program.signature_of(callee).parameters[0], receiver)) {
+        const Trait &t = *callee->function->trait;
+        TraitRef of = program.open_ref(t, callee->arguments[0]);
+        bool is_same = true;
+        for (uint32_t i = 0; i < of.arguments.count; i++)
+            is_same =
+                is_same && types.unify(of.arguments[i], callee->arguments[i]);
+        if (is_same && program.satisfies(of, true) != Match::None)
+            return true;
+    }
+    types.undo(mark);
+    return false;
+}
+
+/* reuse Trait::f { a }: Trait::f(a, ..), where a is borrowed and dereferenced
+   as a method's receiver is */
+Type *Checker::find_delegated(Expression *e, Type *receiver)
+{
+    Expression named;
+    named.kind = Expression::Kind::Path;
+    named.at = e->at;
+    named.path = e->path;
+    Type *callee = TypeTable::known(check_path(&named, nullptr));
+    if (!callee->is(Type::Kind::Definition))
+        return nullptr;
+    const SelfMode mode = mode_of(program, *callee->function);
+    Type *t = receiver;
+    for (;;) {
+        t = TypeTable::known(t);
+        e->borrows = e->borrows_mutable = false;
+        const bool is_reference = t->is(Type::Kind::Reference);
+        const bool is_borrowed =
+            mode == SelfMode::Reference || mode == SelfMode::MutableReference;
+        if (fits_delegated(callee, t)) {
+            if (is_reference && is_borrowed) {
+                e->borrows = true;
+                e->borrows_mutable = t->is_mutable;
+                e->peeled++;
+            }
+            return callee;
+        }
+        e->borrows = true;
+        if (fits_delegated(callee, types.reference(t, false)))
+            return callee;
+        e->borrows_mutable = true;
+        if (fits_delegated(callee, types.reference(t, true)))
+            return callee;
+        if (is_reference) {
+            t = t->element;
+            e->peeled++;
+        } else if (t->is(Type::Kind::Array)) {
+            t = types.slice(t->element);
+            e->unsizes = true;
+        } else if (!dereference(e->left, e->peeled, t)) {
+            break;
+        }
+    }
+    /* (its bounds or its type are not what they have to be: said as such) */
+    without_implicit(e->left);
+    e->peeled = 0;
+    e->borrows = e->borrows_mutable = e->unsizes = false;
+    Type *wanted = program.signature_of(callee).parameters[0];
+    if (!coerce(e->left, wanted))
+        mismatch(e->left->at, wanted, e->left->type);
+    return callee;
+}
+
 void Checker::no_method(const Expression *e, const char *type)
 {
     if (private_method) {
@@ -1025,7 +1096,10 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (!is_open || of->unknown != Type::Unknown::Any) {
         is_probing = true;
         passed_over = false;
-        found = find_method(e, written);
+        if (e->path)
+            found = find_delegated(e, written);
+        else
+            found = find_method(e, written);
         if (!found && passed_over) {
             without_implicit(e->left);
             e->peeled = 0;

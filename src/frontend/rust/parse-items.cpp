@@ -2209,7 +2209,7 @@ Function *Parser::function(bool in_block)
     return f;
 }
 
-void Parser::read_later(UnreadBody made)
+UnreadBody Parser::unread(UnreadBody made) const
 {
     made.beside = beside;
     made.inside = inside;
@@ -2221,7 +2221,12 @@ void Parser::read_later(UnreadBody made)
     made.expansions = expansions;
     made.depth = depth;
     made.allows_overflow = allows_overflow;
-    bodies.push_back(made);
+    return made;
+}
+
+void Parser::read_later(UnreadBody made)
+{
+    bodies.push_back(unread(made));
 }
 
 /* c's value, up to the semicolon: read later if it calls a macro */
@@ -2352,6 +2357,13 @@ void Parser::external_items(const ExternalItems &of)
             continue;
         }
         Visibility visible = visibility();
+        if (at_delegation()) {
+            unit.error(current.at, nullptr,
+                       "delegation is not supported in `extern` blocks");
+            advance();
+            skip_item();
+            continue;
+        }
         /* (an extern type is only pointed to) */
         if (at(TokenKind::Type))
             gate(current.at, "extern_types", "extern types are experimental");
@@ -3286,6 +3298,10 @@ void Parser::trait_members(Trait *t, Members &out)
             end_item(start);
             continue;
         }
+        if (at_delegation()) {
+            delegations({.at = current.at, .trait = t}, out.functions);
+            continue;
+        }
         /* type const N: usize; */
         const bool is_of_type =
             at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
@@ -3411,6 +3427,22 @@ void Parser::implementation(bool is_partial, bool is_reserved)
                       (is_any && i->self_type->kind == TypeSyntax::Kind::Path &&
                        i->self_type->path->segments[0].name == g.name);
     where_clause(i->generics);
+    if (reuses_impl.at) {
+        if (!i->trait_path) {
+            unit.error(reuses_impl, nullptr, "only trait impls can be reused");
+            i->trait_path = i->self_type->path;
+        } else if (i->is_negative) {
+            unit.error(i->at, "E0749", "negative impls cannot have any items");
+        }
+        const Delegates all{.at = std::exchange(reuses_impl, {}), .impl = i};
+        if (i->trait_path)
+            delegate_all(all, *i->trait_path);
+        if (i->is_negative)
+            unit.refusals.push_back(i);
+        else
+            unit.impls.push_back(i);
+        return;
+    }
     expect(TokenKind::LeftBrace);
     Attributes own;
     inner_attributes(own);
@@ -3488,6 +3520,17 @@ void Parser::implementation_members(Impl *i, Members &out)
         /* (a trait's: as visible as it) */
         if (i->trait_path)
             visible = {};
+        if (at_delegation()) {
+            const uint32_t first = out.functions.size();
+            delegations({.at = current.at, .visibility = visible, .impl = i},
+                        out.functions);
+            for (uint32_t n = first; n < out.functions.size(); n++)
+                for (uint32_t k = 0; k < n; k++)
+                    if (out.functions[k]->name == out.functions[n]->name)
+                        duplicate_member(*i, *out.functions[n],
+                                         out.functions[n]->at);
+            continue;
+        }
         /* type const N: usize; */
         const bool is_of_type =
             at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
@@ -3609,7 +3652,8 @@ bool Parser::at_item() const
                after == TokenKind::Trait || after == TokenKind::Extern ||
                at_word_token(1, "auto");
     default:
-        return at_union() || (at_word("gen") && after == TokenKind::Fn) ||
+        return at_union() || at_delegation() ||
+               (at_word("gen") && after == TokenKind::Fn) ||
                (at_word("macro_rules") && after == TokenKind::Not &&
                 ahead(2).kind == TokenKind::Identifier) ||
                ((at_word("macro") || at_word("auto") || at_word("default")) &&
@@ -3713,6 +3757,18 @@ void Parser::known_item(const Attributes &given)
     }
     const Location starts = current.at;
     Visibility visible = visibility();
+    const bool is_reused = at_delegation();
+    if (is_reused && ahead(1).kind != TokenKind::Impl &&
+        ahead(1).kind != TokenKind::Unsafe &&
+        ahead(1).kind != TokenKind::Const) {
+        delegations({.at = current.at, .visibility = visible}, unit.functions);
+        return;
+    }
+    reuses_impl = {};
+    if (is_reused) {
+        reuses_impl = current.at;
+        begin_delegation();
+    }
     const TokenKind after = ahead(1).kind;
     if (at(TokenKind::Const) && after == TokenKind::LeftBrace) {
         /* const { }: `const _: () = { };` (const_block_items) */
@@ -4148,7 +4204,12 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     if (unit.errors)
         return;
     read_late_items(unit, bodies);
-    /* (a body's own functions add theirs) */
+    read_bodies(unit, bodies);
+}
+
+/* (a body's own functions add theirs) */
+void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
+{
     for (uint32_t i = 0; i < bodies.size(); i++) {
         const UnreadBody body = bodies[i];
         if (body.kind == UnreadBody::Kind::Function)

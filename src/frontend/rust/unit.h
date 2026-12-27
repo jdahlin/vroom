@@ -238,6 +238,8 @@ class Unit
     OwnedArray<MacroFunction> macro_functions;
     /* #[eii] (parse-implementable.cpp) */
     OwnedArray<Implementable *> implementables;
+    OwnedArray<Function *> delegated;                 /* `reuse a::b;` */
+    OwnedArray<const GlobDelegation *> delegates_all; /* `reuse A::*;` */
     OwnedArray<Implementation> implementations;
     void add(Module *m);
     void add(Import *i);
@@ -503,6 +505,11 @@ Module *crate_on_demand(Unit &unit, Name name);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 bool collect_items(Unit &unit);
+/* the functions of each `reuse Trait::*;`, once names are bound
+   (parse-delegation.cpp) */
+void expand_delegations(Unit &unit);
+/* what each `reuse a::b;` is (delegation.cpp) */
+void resolve_delegations(Unit &unit);
 /* ambiguous.cpp: E0659, of macros and of the crates and modules that a `use`
    begins with */
 void check_ambiguous(Unit &unit);

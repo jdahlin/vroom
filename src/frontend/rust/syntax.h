@@ -263,6 +263,7 @@ struct Definitions;
 struct Module;
 struct Import;
 struct MacroCrate;
+struct GlobDelegation;
 struct Visibility {
     Module *in = nullptr;
     bool is_public() const
@@ -952,6 +953,18 @@ struct Implementation {
     Constant *constant = nullptr;
 };
 
+/* reuse path { block }: a function that calls another (delegation.cpp) */
+struct Delegation {
+    Location at;            /* `reuse` */
+    Path *path = nullptr;   /* the function called */
+    Block *block = nullptr; /* its first argument, or null */
+    Function *callee = nullptr;
+    Trait *trait = nullptr; /* the path's, that the callee is of */
+    bool is_made = false;
+    bool is_wrong = false;
+    bool is_of_glob = false; /* reuse Trait::* */
+};
+
 struct Function {
     bool is_default = false; /* an impl for less may replace it */
     /* no function, but a `type A = impl B`, whose opaque types are its */
@@ -1028,6 +1041,7 @@ struct Function {
     /* the next method or associated function of the same name */
     Function *same_name = nullptr;
     const Implementable *implementable = nullptr;
+    Delegation *delegation = nullptr;
 };
 
 struct FieldSyntax {

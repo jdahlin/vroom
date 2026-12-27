@@ -337,8 +337,7 @@ that it could be another one when all of it is there is E0659 (`ambiguous.cpp`).
 `default impl`, defaults of associated types, `type A = impl B`, the Fn traits
 implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
 `repr(simd)` with `core::intrinsics::simd` (each lane by itself,
-`lower-vectors.cpp`), `repr(i128)` enums.  `become` is a `return`: it
-takes stack.
+`lower-vectors.cpp`), `repr(i128)` enums.  `become` (`tail-calls.cpp`).
 
 **Constants.**  What a constant, a static or a `const fn` may call is asked where the
 body is checked (`constness.cpp`): a function that is not `const` is E0015, and a trait's
@@ -357,7 +356,7 @@ one that is undeclared, hides another or is left out where nothing says which it
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3414 of 3781 pass; 52 need a procedural macro, and 106 are for
+with 1.97's library: 3513 of 3781 pass, and 106 are for
 other targets or for LLVM.
 
 Of the 11478 cases, a test for each of its revisions, that are to be refused, 5329 give
@@ -372,6 +371,14 @@ most tests are associated types with parameters, inherent associated types and
 Macros have `$$`, `${count(x)}` and the other expressions of RFC 3086, rules
 that are attributes and derives (`parse-attribute-macros.cpp`), and comments
 that document as `#[doc]`.  Fragments are matched by their edition's rules.
+
+`reuse a::b as c { block }` (`fn_delegation`): a function with `a::b`'s signature that
+calls it, also `reuse a::{b, c}`, `reuse Trait::*` in an impl and `reuse impl Trait for
+S`.  Once names are bound `delegation.cpp` finds the function called, copies the syntax
+of its signature with the generics that nothing is given for, and makes the body; the
+block, the first argument, is borrowed as a method's receiver is.  Not refused: `reuse`
+that is left out by a `cfg` but could not be there, and an argument of the wrong count
+where a glob makes a function twice.
 
 `#[eii(name)]` on a function or static (`extern_item_impls`): an item marked with
 `#[name]`, of any crate, is its body or value (`parse-implementable.cpp`,
