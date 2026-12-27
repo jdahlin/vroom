@@ -609,6 +609,14 @@ Checked FriendRules::friend_arguments(const DeclaratorMeaning &meaning,
     return done;
 }
 
+static bool has_dependent_type(ParameterList parameters)
+{
+    for (Parameter parameter : parameters)
+        if (parameter.type.is_dependent())
+            return true;
+    return false;
+}
+
 /* what `target` has of the name `name` lets a friend declaration of a
    function declare or redeclare it there: [basic.scope.declarative]/4, and
    no function of another namespace [impl.clang] */
@@ -917,6 +925,13 @@ FriendRules::friend_function(const DeclaratorMeaning &meaning,
     if (Checked own = own_function(context, id, target, name, parameters); !own)
         return own.failure();
     earlier = FunctionRules(rules).earlier_function(target, name, parameters);
+    /* [temp.friend]/1: one whose type depends on the class template's
+       parameters is a function of each specialization: that another
+       template's friend is written alike makes them no one function */
+    if (earlier && befriending.is_pattern() &&
+        !(earlier->declared_return_type() == meaning.type) &&
+        has_dependent_type(parameters))
+        earlier = {};
     if (earlier) {
         if (Checked same = FunctionRules(rules, place.deferred)
                                .redeclares(id, *earlier, meaning.type,

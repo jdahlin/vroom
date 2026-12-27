@@ -2191,6 +2191,7 @@ class Parser
     bool less_than_operator(unsigned i);
     Optional<bool> specialization_member_is_template(unsigned close,
                                                      uint32_t member);
+    bool names_dependent(unsigned first, unsigned end);
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();

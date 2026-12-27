@@ -363,6 +363,27 @@ NodeIndex Parser::template_argument_list()
  * The third alternative, id-expression (a template template argument,
  * [temp.arg.template]/1), is an expression's id-expression to the parser.
  */
+/* whether an unqualified name of the tokens from lookahead `first` to `end`
+   depends on a template parameter */
+bool Parser::names_dependent(unsigned first, unsigned end)
+{
+    for (unsigned i = first; i < end; i++) {
+        const Token &before = peek(i - 1);
+        if (!at_identifier(i) ||
+            is_operator(before, PreprocessingOpOrPunc::ColonColon) ||
+            is_operator(before, PreprocessingOpOrPunc::Dot) ||
+            is_operator(before, PreprocessingOpOrPunc::Arrow))
+            continue;
+        ScopeIndex region = 0;
+        bool dependent = false;
+        names.lookup_unqualified(tokens.identifier(position + i), region,
+                                 dependent);
+        if (dependent)
+            return true;
+    }
+    return false;
+}
+
 NodeIndex Parser::template_argument()
 {
     /* [ext:clang_later_edition_features] template-argument:
@@ -396,9 +417,14 @@ NodeIndex Parser::template_argument()
     if (at(StandardKeyword::Decltype) &&
         at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
         TentativeParse attempt(*this);
+        /* [temp.res]/4: what a dependent one qualifies is no type without
+           typename: C<decltype(f<T>())::size()> is given a value */
+        const bool dependent = names_dependent(2, group_end(1));
         NodeIndex n = constant_expression();
-        if (!failed() && n && tree[n].kind == SyntaxKind::QualifiedId &&
-            tokens[position - 1].kind == TokenKind::Identifier) {
+        if (!failed() && n &&
+            (dependent ||
+             (tree[n].kind == SyntaxKind::QualifiedId &&
+              tokens[position - 1].kind == TokenKind::Identifier))) {
             attempt.commit();
             return n;
         }

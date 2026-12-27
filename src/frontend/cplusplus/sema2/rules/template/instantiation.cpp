@@ -1915,6 +1915,16 @@ Checked TemplateRules::complete(Class c)
                                                     deduced.size())));
         }
         Optional<Declaration> defined = from.pattern();
+        /* [temp.mem]/1, [temp.point]/4: a member class template that is
+           defined outside its class after the class's instantiation */
+        while (!defined ||
+               !Type::of_class(*defined->as_class()).is_complete()) {
+            auto member = Declaration(from).instantiated_from();
+            if (!member || !member->as_template())
+                break;
+            from = *member->as_template();
+            defined = from.pattern();
+        }
         pattern = none_value;
         if (defined)
             pattern = defined->as_class();

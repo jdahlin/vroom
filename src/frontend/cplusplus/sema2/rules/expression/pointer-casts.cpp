@@ -190,7 +190,9 @@ ExpressionRules::class_relation(Location at, Type from, Type to)
         return ClassRelation::ToDerived;
     /* [temp.inst]/3: a default member initializer is not instantiated
        with its class, but here it is: the bases are not known yet */
-    if (b->specialization() && !to.is_complete())
+    if (b->specialization() && !to.is_complete() &&
+        (b->instantiation() == Instantiation::Defining ||
+         context.in_definition_of(*b)))
         return context.not_yet(at, "temp.inst",
                                "a cast to a class being instantiated");
     return ClassRelation::None;

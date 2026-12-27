@@ -324,6 +324,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             case NameKind::ConceptName:
                 return NameClass::Concept;
             case NameKind::NotDeclared:
+                /* [temp.res]/4: N<T>::template f<0>, which the parser finds
+                   nothing for in the primary template, is no type without
+                   typename */
+                if (class_name && dependent && template_keyword)
+                    return NameClass::Dependent;
                 return NameClass::Unknown;
             default:
                 return NameClass::NotAType;

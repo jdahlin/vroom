@@ -715,10 +715,23 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
     /* [temp.dep.type]: a dependent base of a class template may derive
        from the member's class: a protected name is asked again of each
        specialization */
-    if (f && declared == MemberAccess::Protected) {
-        auto p = f->member_of();
+    if (declared == MemberAccess::Protected) {
+        /* (a member function's declarator: the function is not made yet) */
+        Optional<Function> of = f;
+        if (!of && of_declared)
+            of = here().function;
+        Optional<Class> p;
+        Optional<Declaration> pattern;
+        if (of) {
+            p = of->member_of();
+            pattern = Declaration(*of);
+        } else {
+            pattern = innermost_class(context.scope());
+            if (pattern)
+                p = pattern->as_class();
+        }
         if (p && p->dependent_base_count() != 0 &&
-            left_to_instance(at, member, naming, Declaration(*f)))
+            left_to_instance(at, member, naming, pattern))
             return done;
     }
     auto access = as_member_of(naming, owner, declared);
@@ -956,6 +969,12 @@ Checked AccessRules::accessible_found(Location at, const LookupResult &found,
 {
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
+        return done;
+    /* [class.access.general]/4: of overloaded functions, "the function
+       selected by overload resolution" is checked */
+    if (auto t = entry->target().as_template();
+        t && t->templated() == DeclarationKind::Function &&
+        ++found.begin() != found.end())
         return done;
     auto naming = found.naming();
     if (found.is_injected())
