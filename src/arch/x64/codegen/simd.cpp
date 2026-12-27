@@ -1526,7 +1526,7 @@ VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
 
 /* the stencils on whole vectors that are one instruction of a register: max,
    min, sqrt, round, the permutes, and as vir::Op::X86Dot the fused
-   multiply-add and the blends (all lanes, the current rounding), node n in
+   multiply-add, the dot product of bytes and the blends (all lanes, the current rounding), node n in
    function fn; e: the walker's state, for the constants it holds, or null */
 static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, X86Operator *out)
@@ -1575,7 +1575,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     unsigned operands = 2;
     uint32_t bits = 0;
     int64_t rounding = 0, mask = 0, control = 0;
-    bool fused = false, blend = false, swap_operands = false;
+    bool fused = false, blend = false, swap_operands = false,
+         accumulate = false;
     uint32_t select = 0;
     /* (the AVX-512 forms take the rounding mode; 4 is the current one) */
     if ((is("ia32_maxps%s") && bytes == 32 && count == 2) ||
@@ -1704,6 +1705,12 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         operands = 3;
         fused = true;
         select = vir::VirInsnFlagDotPermi2pd;
+    } else if (bytes >= 32 && is("ia32_vpdpbusd%s") && count == 3 &&
+               x86_feature_has(features, X86_FEATURE_AVX512BW) &&
+               x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
+        operands = 3;
+        fused = true;
+        accumulate = true;
     } else if (is("elementwise_fma/%.0s%sf4/3") && count == 3 &&
                (bytes == 64 || x86_feature_has(features, X86_FEATURE_FMA))) {
         operands = 3;
@@ -1737,6 +1744,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     } else if (select) {
         out->order = {2, 1, 0};
         out->mask_first = true;
+    } else if (accumulate) { /* the sums, the unsigned bytes, the signed */
+        out->code = 0;
     } else if (blend) { /* a, b, mask: b where the mask's sign bit is set */
         out->code = vir::VirInsnFlagDotBlend;
     } else { /* a * b + c: c accumulates */
