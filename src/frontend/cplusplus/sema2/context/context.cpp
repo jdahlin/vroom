@@ -362,10 +362,11 @@ OwnedArray<Declaration> Context::in_unit_order(Scope region) const
         entities.append(d.watched());
     OwnedArray<uint32_t> order;
     order.resize_zeroed(made.size());
-    (*storage.watch).unit_order(entities.data(), made.size(), order.data());
+    uint32_t count =
+        (*storage.watch).unit_order(entities.data(), made.size(), order.data());
     OwnedArray<Declaration> ordered;
-    for (uint32_t i : order)
-        ordered.append(made[i]);
+    for (uint32_t i = 0; i < count; i++)
+        ordered.append(made[order[i]]);
     return ordered;
 }
 

@@ -4,4 +4,8 @@ namespace beyond
 {
 int first(int);
 }
+namespace
+{
+struct Kept;
+}
 #endif

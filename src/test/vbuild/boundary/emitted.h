@@ -1,4 +1,5 @@
 // The file vbuild gives the compiles of the `emitted` build: a part of it
-// makes every unit that includes it emit an object and its initialization.
+// makes every unit that includes it emit objects, their initialization and a
+// function.
 #include "emitted-part.h"
 #include "added-a.h"

@@ -55,8 +55,9 @@ struct PrefixText {
 struct PrefixWatch {
     virtual void tell(PrefixFact fact, const char *path, uint32_t position) = 0;
     /* the -include files are analysed; the declarations numbered below
-       `leading` are theirs, the tokens below `first` too.  `text` lasts as
-       long as the compile */
+       `leading` are theirs, the tokens below `first` - 1 too: that one is
+       their end now, and then the unit's first token.  `text` lasts as long
+       as the compile */
     virtual void unit_begins(const PrefixText &text, uint64_t leading,
                              uint32_t first) = 0;
     /* the top-level declaration in analysis begins at `token`; UINT32_MAX:
@@ -105,9 +106,9 @@ struct PrefixWatch {
     virtual void candidate_ends() = 0;
 
     /* the order a compile without the -include files has these in, as
-       indices into them */
-    virtual void unit_order(const PrefixEntity *entities, uint32_t count,
-                            uint32_t *order) = 0;
+       indices into them; how many: one it does not have is left out */
+    virtual uint32_t unit_order(const PrefixEntity *entities, uint32_t count,
+                                uint32_t *order) = 0;
     /* something at `token` counts by its order among the unit's own, which
        is not told */
     virtual void order_unknown(uint32_t token) = 0;

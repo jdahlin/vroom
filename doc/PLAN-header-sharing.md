@@ -636,6 +636,18 @@ Tried and dropped: skipping the inliner's last round (nothing gained).  Keeping 
 functions between files is not worth building: 0.47 MB of Skia's 4.6 MB of code is inline
 functions and templates.
 
+*What every child did again* (298.2 G to 285.9 G; Stockfish and the objects as before):
+the section of each token is found once, in a table made before the children; an answer is
+checked in the unit's order, so mostly once; and `unit_order` leaves out what the unit does
+not have, almost half of the 11,000 declarations a child ordered.  Leaving it out is also
+what a compile alone does: a unit is no longer missed for an object that a file it does not
+include would emit (`emitted-without`).  `dm` caught a fault in the first version of the
+table: the token before the unit's first is the added file's end until the unit's own takes
+its place (`ordered-namespace-first`).
+
+Built with ThinLTO (the `release` preset; all numbers here are of the plain build) the build
+before this step took 6 % less time: 5.41 s for 5.77 s, 271.9 G for 298.2 G, equal objects.
+
 What is left, for the 10 % to 20 % steps that remain:
 
 - The first second: the headers are chosen (0.5 s) and then one process analyses them
