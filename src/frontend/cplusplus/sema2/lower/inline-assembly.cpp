@@ -143,6 +143,18 @@ bool AssemblyLowering::in_one_register(const Operand &operand)
     return layout && layout->size <= 8;
 }
 
+/* whether register_operand has the operand in a general register: an integer
+   or a pointer, or another value of a register's size */
+bool AssemblyLowering::fits_general_register(const Operand &operand)
+{
+    Type type = operand.expression.type();
+    auto scalar = lowering.scalar_of(type);
+    if (scalar && !codegen::gen::scalar_is_float(*scalar))
+        return true;
+    auto layout = lowering.context.layout(type);
+    return !layout || integer_of_size(layout->size);
+}
+
 /* the output of this name, by its number */
 Optional<uint32_t> AssemblyLowering::output_named(const char *name,
                                                   size_t length) const
@@ -414,6 +426,12 @@ bool AssemblyLowering::constrain(const AssemblyPart &part)
         if (made.tied || with_alternatives)
             return refuse("asm alternatives that depend on each other");
         with_alternatives = true;
+    }
+    /* [impl.clang]: a value no register holds takes the memory of "r,m", "rm"
+       and "g" */
+    if (classes.in_memory && !fits_general_register(made)) {
+        classes.in_register = false;
+        classes.immediate = false;
     }
     if (made.tied) {
         if (!matching_kind(made))
