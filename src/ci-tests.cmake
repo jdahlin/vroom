@@ -27,9 +27,15 @@ function(ci_test job name guard)
 endfunction()
 
 # The WebAssembly targets (doc/PLAN-wasm.md): v++'s objects linked against emscripten's sysroot and run by
-# node, both from the image (work/emscripten, work/node; without them the step is skipped).  wasm-ld links
-# until vlink does.  A suite is added here when it is green.
-ci_test(wasm runtime [=[-d work/emscripten -a -x work/node/bin/node]=] [=["$BUILD/vtest" wasm-runtime --linker wasm-ld]=])
+# node, both from the image (work/emscripten, work/node; without them the step is skipped).  vlink links.
+# A suite is added here when it is green.
+ci_test(wasm runtime [=[-d work/emscripten -a -x work/node/bin/node]=] [=["$BUILD/vtest" wasm-runtime]=])
+foreach(level 0 2)
+  foreach(cpu wasm32 wasm64)
+    ci_test(wasm c-${cpu}-O${level} [=[-d work/emscripten -a -x work/node/bin/node]=] "for S in vcc gcc tcc alias abi; do \"$BUILD/vtest\" \"$S\" -j \"$J\" -O ${level} --target ${cpu} || exit 1; done")
+    ci_test(wasm cxx-${cpu}-O${level} [=[-d work/emscripten -a -x work/node/bin/node]=] "\"$BUILD/vtest\" cxx-run -j \"$J\" -O ${level} --target ${cpu}")
+  endforeach()
+endforeach()
 
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])

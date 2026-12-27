@@ -476,12 +476,12 @@ bool value_type_parse(Name name, uint8_t *type)
         {.text = "exnref", .type = type_exnref},
         {.text = "func", .type = type_funcref},
     }};
-    const auto *row = std::ranges::find_if(
-        rows, [name](const Row &entry) { return name_is(name, entry.text); });
-    if (row == rows.end())
-        return false;
-    *type = row->type;
-    return true;
+    for (const Row &row : rows)
+        if (name_is(name, row.text)) {
+            *type = row.type;
+            return true;
+        }
+    return false;
 }
 
 /* `T, T, ...` up to the closing parenthesis, appended to types */
