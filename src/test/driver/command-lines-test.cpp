@@ -112,6 +112,17 @@ template <size_t N> int run(const char *const (&words)[N])
 constexpr int machine_x64 = 62, machine_arm64 = 183;
 #define LINUX "--target=x86_64-linux-gnu"
 
+/* what a build asks a compiler for before it compiles (src/cmake/host.cmake) */
+void resource_directory()
+{
+    CHECK(run({"-print-resource-dir", "-resource-dir=/some/where"}) == 0);
+    CHECK(contains("out", "/some/where\n"));
+    CHECK(run({"-print-resource-dir"}) == 0);
+    CHECK(contains("out", "\n"));
+    CHECK(!contains("out", "/include\n"));
+    CHECK(!contains("messages", "error"));
+}
+
 void several_inputs()
 {
     CHECK(run({LINUX, "-c", "a.c", "b.c"}) == 0);
@@ -647,6 +658,7 @@ int main(int argc, char **argv)
     write_text("r.rs", "#[unsafe(no_mangle)]\npub fn in_r() {}\nfn main() {}\n");
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
+    resource_directory();
     several_inputs();
     targets();
     missing_values();
