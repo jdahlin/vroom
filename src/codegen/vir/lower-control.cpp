@@ -604,11 +604,22 @@ VPRIV void virbuild_trap(CodegenContext *e)
     virbuild_block_terminate(e, vir::Op::Trap, 0, 0, 0, 0);
 }
 
-/* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64) */
-VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
+static CodegenValue integer_result(CodegenContext *e, uint32_t value)
 {
+    int r = virbuild_treg(e);
+    virbuild_register_write(e, r, value);
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)r);
+}
+
+/* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64);
+   to nearest on WebAssembly, which has no other */
+VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n)
+{
+    if (CODEGEN_IS_WASM(e->compile_context))
+        return codegen_value_constant(1);
     if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(emitter_error));
+        return integer_result(e, virbuild_x86_rounding_mode(e, n));
     uint32_t x =
         virbuild_insn_append(e, vir::Op::Fpcontrol, vir::Type::I64, 0, 0, 0, 0);
     x = virbuild_insn_append(
@@ -621,10 +632,7 @@ VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
     x = virbuild_insn_append(e, vir::Op::And, vir::Type::I32, 0, x,
                              virbuild_constant_integer(e, vir::Type::I32, 3),
                              0);
-    int r = virbuild_treg(e);
-    virbuild_register_write(e, r, x);
-    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                       .register_number = (uint8_t)r);
+    return integer_result(e, x);
 }
 
 VPRIV void virbuild_hint(CodegenContext *e, uint32_t word)

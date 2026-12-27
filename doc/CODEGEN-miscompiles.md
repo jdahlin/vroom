@@ -2621,3 +2621,14 @@ Template:
   builtin's name under -fno-builtin.  The two `asm-shape` tests find a call without it.
 - **Class**: two things under one name: the builtin and the library function it falls back to.
 - **Structure**: a VIR operation for each rounding function and the square root, which both front ends make of the builtin.
+
+### 2026-12-27 C on x86-64: a function that reads FLT_ROUNDS is not in the object
+- **Symptom**: a C function with `__builtin_flt_rounds()` was left out of the object without a message and with exit status 0;
+  the program did not link.  x86-64, all levels.  (On WebAssembly it was an error, in C++ too.)
+- **Reduced**: `test/vcc/flt_rounds.c`; found by CPython's `PyFloat_GetInfo`.
+- **Root cause**: `virbuild_flt_rounds` gave up on x86-64 with the reason that says the walker has reported an error.  Nothing had.
+- **Why nothing caught it**: the test of the builtin is C++, whose lowering is another; the driver believes the reason.
+- **Fix and test**: the walker reads the x87 control word, as the C++ lowering.  The test does not link without it.
+- **Class**: a failure that is not said.
+- **Structure**: the reason `emitter_error` is given by the function that reports the error alone; `unit-emit.cpp` is now its
+  only user.

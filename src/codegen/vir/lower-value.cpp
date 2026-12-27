@@ -2636,6 +2636,39 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     return virbuild_walk_lvalue_reload(e, &block, x->ty);
 }
 
+/* FLT_ROUNDS on x86-64: the x87 control word's RC (nearest, down, up, zero) as
+   1, 3, 2, 0, as clang reads it.  Its fnstcw is the call n's code, as the
+   builtins that are clang's code: an asm with the address in rdi */
+VPRIV uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n)
+{
+    CodegenLvalue word = {.kind = CodegenLvalueFrame,
+                          .align = 2,
+                          .offset = virbuild_walk_slot_temporary(e, 2, 2)};
+    int address = virbuild_laddr(e, &word);
+    uint32_t pointer = virbuild_register_read(e, address, vir::Type::Ptr);
+    virbuild_tfree(e, address);
+    const std::array<uint32_t, 5> words = {
+        0, 1, vir_asm_descriptor(0, Rdi, codegen::A64AsmOperandRegister), 0, 0};
+    const std::array<uint32_t, 2> values = {1, pointer};
+    virbuild_insn_append(
+        e, vir::Op::Asm, vir::Type::Void, 0, VIR_ASM_STENCIL | n,
+        virbuild_asm_operands_append(e, words.data(), values.data()), 0);
+    auto constant = [&](uint32_t value) {
+        return virbuild_constant_integer(e, vir::Type::I32, value);
+    };
+    auto binary = [&](vir::Op op, uint32_t a, uint32_t b) {
+        return virbuild_insn_append(e, op, vir::Type::I32, 0, a, b, 0);
+    };
+    uint32_t x = virbuild_insn_append(e, vir::Op::Load, vir::Type::I32,
+                                      virbuild_memory_flags_make(2, 2, false),
+                                      pointer, 0, 0);
+    /* (twice RC: two bits a mode in 0x2d) */
+    x = binary(vir::Op::And, binary(vir::Op::Lshr, x, constant(9)),
+               constant(6));
+    return binary(vir::Op::And, binary(vir::Op::Lshr, constant(0x2d), x),
+                  constant(3));
+}
+
 /* what build(FunctionBuilder &) makes without a new block, in the current
    block (as virbuild_block_insn_append) */
 static void virbuild_with_builder(CodegenContext *e, auto build)

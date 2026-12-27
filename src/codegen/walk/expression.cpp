@@ -5313,7 +5313,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         return codegen_value_none();
     }
     case cc::CcBuiltinFltRounds:
-        return Target::op_flt_rounds(e);
+        return Target::op_flt_rounds(e, n);
     case cc::CcBuiltinDebugtrap:
     case cc::CcBuiltinArmTrap: {
         uint32_t immediate = 0xf000;

@@ -820,6 +820,10 @@ VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
         x64_instruction_append(e, rb, n);
         return;
     }
+    if (N(n)->aux == cc::CcBuiltinFltRounds) {
+        common::vtext_string_append(rb, "\tfnstcw\t(%rdi)");
+        return;
+    }
     unsigned variant = 0;
     uint32_t key = 0;
     const X64StencilGroup *g = x64_stencil_select(e, n, &variant, &key);

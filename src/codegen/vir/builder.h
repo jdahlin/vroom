@@ -296,6 +296,7 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
                                              const uint32_t *values);
 VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
                                      uint32_t n);
+VPRIV uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n);
 VPRIV uint32_t virbuild_asm_operands_append(CodegenContext *e,
                                             const uint32_t *words,
                                             const uint32_t *values);
