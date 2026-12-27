@@ -36,7 +36,10 @@ bool Program::is_header_of(Impl &i, const TraitRef &wanted)
     const size_t mark = types.mark(), projected = projections.size();
     const bool missed = names_missing, were_open = has_open_constants;
     names_missing = false;
+    /* (what the header names and is not there is noted only then) */
+    matching++;
     const bool is = match_header(i, wanted, in) && !names_missing;
+    matching--;
     /* (the arguments that i keeps are not those of its trait) */
     i.names_missing = names_missing;
     names_missing = missed;
