@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "driver/driver.h"
+#include "frontend/cplusplus/owned.h"
 
 extern char **environ;
 
@@ -274,6 +275,8 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     }
     close(server.printed);
     driver::read_ahead_set(true);
+    // (freeing what the server made would first copy its pages)
+    cplusplus::process_ends_after_job = true;
     server.record = request.record;
     server.names = std::move(request.names);
     files->main_file = server.names[0].c_str();

@@ -23,6 +23,7 @@
 #include <atomic>
 #include "common/bytes.h"
 #include "common/owned-array.h"
+#include "port/job-regions.h"
 #include "port/page-snapshot.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -340,6 +341,9 @@ class OwnedBuffer
     char first_bytes[128];
 };
 
+/* nothing needs to be torn down */
+using port::process_ends_after_job;
+
 /* one object on the front end's heap rather than on the stack, built in place
    and destroyed with the owner; the reference it hands out replaces the local */
 template <typename T> class OwnedObject
@@ -352,6 +356,8 @@ template <typename T> class OwnedObject
     }
     ~OwnedObject()
     {
+        if (process_ends_after_job)
+            return;
         object->~T();
         heap_free(object);
     }
@@ -374,10 +380,6 @@ template <typename T> class OwnedObject
     }
     T *object;
 };
-
-/* set in a forked child that exits when its job is done, so nothing needs
-   to be torn down (vbuild --prefix-server) */
-inline bool process_ends_after_job = false;
 
 /* objects of any type T, each made in place at an address that does not
    change, all destroyed with the owner (the source files of a translation

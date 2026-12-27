@@ -553,12 +553,15 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
 
     /* 2: the analysis */
     /* the syntax of what the analysis is past goes back too, where nothing
-       reads it after the analysis: no developer output does here */
-    SyntaxRelease release(*parse.tree, leading.kept);
-    Optional<SyntaxRelease &> released;
-    if (!claims)
-        released = release;
-    analysis.translation_unit(released);
+       reads it after the analysis: no developer output does here.  (Not in a
+       process forked at the boundary: the tree would first be copied to get
+       room, all of the -include files' for the little of the unit's.) */
+    if (claims || (o->boundary && process_ends_after_job)) {
+        analysis.translation_unit(none_value);
+    } else {
+        SyntaxRelease release(*parse.tree, leading.kept);
+        analysis.translation_unit(release);
+    }
     if (leading.analysed && !leading.missed && analysis.leading_missed()) {
         boundary_missed(o, "it declares a function that a template "
                            "definition made for them would have called");
