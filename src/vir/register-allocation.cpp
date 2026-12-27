@@ -41,8 +41,10 @@ enum {
     VirAllocFlagDead = 8,
     VirAllocFlagCallFirst = 16,
     VirAllocFlagLiveAfterCall = 32,
-    VirAllocFlagLiveAfterLoopCall = 64
+    VirAllocFlagLiveAfterLoopCall = 64,
+    VirAllocFlagReadOnce = 128
 };
+/* VirAllocFlagReadOnce: a loop reads it from memory, once a round (alloc_loop_read_once_leave) */
 /* VIR_ALLOC_FLAG_LIVE_AFTER_CALL/VIR_ALLOC_FLAG_LIVE_AFTER_LOOP_CALL: live after a call (in a loop), from the live sets */ /* VIR_ALLOC_FLAG_CALL_FIRST: a block parameter whose block calls before its first use */
 constexpr auto VIR_ALLOC_NO_WEB = 0xffffffffu;
 #define VIR_ALLOC_WEB_MAX                                                      \
@@ -1231,7 +1233,7 @@ static void alloc_spill_slot_assign(vir::Allocator *a, uint32_t v)
     a->out->statistics.spills++;
 }
 
-static inline bool alloc_value_is_stored(vir::Allocator *a, uint32_t v)
+static inline bool alloc_value_is_stored(const vir::Allocator *a, uint32_t v)
 {
     return ax.sst[v] == ax.bgen;
 }
@@ -2310,6 +2312,55 @@ static uint32_t alloc_loop_needs(const vir::Allocator *a, uint32_t b,
     return own + LOOP_SPARE;
 }
 
+/* at b, the header of loop l: a round needs more floating registers than there are.  What it only
+   reads, and once, starts the loop in memory, where an instruction reads it (or a load, once a
+   round), one for each register missing and one for the register that the others pass through.
+   Else all registers hold such values and what the loop
+   changes, its sum, goes through memory each round (Misc/flops-8's 13 coefficients) */
+static void alloc_loop_read_once_leave(vir::Allocator *a, uint32_t l,
+                                       uint32_t missing)
+{
+    constexpr uint32_t c = 1;
+    const vir::Function *f = a->function;
+
+    for (; missing; missing--) {
+        uint32_t best = vir::VirRegisterNone;
+        uint64_t rank = 0;
+        for (uint64_t m = a->registers->alloc[c] & ~ax.fr[c]; m; m &= m - 1) {
+            const uint32_t r =
+                VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
+            const uint32_t v = ax.regval[r];
+            if (!v || vir::alloc_value_is_constant(f, v) ||
+                vir::alloc_loop_uses(a, v, a->loops->loops[l].depth, false) !=
+                    1)
+                continue;
+            /* (in its slot already: no store; else the one read last) */
+            uint64_t next = ax.nu[v] + 1ull;
+            if (vir::alloc_value_is_stored(a, v))
+                next += 1ull << 32;
+            if (next > rank) {
+                rank = next;
+                best = r;
+            }
+        }
+        if (best == vir::VirRegisterNone)
+            return;
+        ax.vfl[ax.regval[best]] |= vir::VirAllocFlagReadOnce;
+        evict(a, best, VIR_ALLOC_NO_POSITION);
+    }
+}
+
+/* v, read just now, was left in memory for the loop: the register it came through is free again,
+   as no other place in the round reads it */
+static bool alloc_value_goes_back(const vir::Allocator *a, uint32_t v)
+{
+    const uint32_t l = a->current_loop;
+
+    return (ax.vfl[v] & vir::VirAllocFlagReadOnce) && l != VIR_BLOCK_NONE &&
+           (!ax.nu[v] || ax.nu[v] > ax.lendpos[l]) &&
+           vir::alloc_value_is_stored(a, v);
+}
+
 /* at b, the header of loop l: values of class c that the loop does not read leave their
    registers, as many as the loop needs.  Those already in their slots go first (no store), then
    the one read last.  A register that each round needs for something else, or that a call in the
@@ -2351,6 +2402,8 @@ static void alloc_loop_room_make(vir::Allocator *a, uint32_t b, uint32_t l,
             excess = most - count;
     } else {
         const uint32_t needs = vir::alloc_loop_needs(a, b, l, c);
+        if (c == 1 && needs > count + LOOP_SPARE)
+            alloc_loop_read_once_leave(a, l, needs - count - LOOP_SPARE + 1);
         excess = static_cast<uint32_t>(std::popcount(passing));
         if (needs < count)
             excess -= std::min(excess, count - needs);
@@ -2994,7 +3047,8 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             if (byte[j] != vir::VirRegisterNone && ax.regval[byte[j]] == v &&
                 ax.reg[v] != byte[j])
                 vir::alloc_register_clear(a, byte[j]);
-            if (ax.dmark[v] == i && vir::alloc_value_is_in_register(a, v))
+            if (vir::alloc_value_is_in_register(a, v) &&
+                (ax.dmark[v] == i || alloc_value_goes_back(a, v)))
                 vir::alloc_register_clear(a, ax.reg[v]);
         }
         /* 4: clobbers: live values leave the clobbered registers */
