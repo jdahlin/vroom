@@ -31,11 +31,33 @@ VPRIV bool x64_record_is_loop_alignment(const CodegenContext *e,
            !memcmp(e->raw.p + i->offset, x64_loop_alignment, bytes);
 }
 
+/* the instructions in raw text of our own (a float's `mulss (%rax), %xmm1`), 0: something else,
+   as a directive or a label */
+static uint32_t raw_instructions(const CodegenContext *e, const Record &r)
+{
+    const char *text = e->raw.p + r.offset;
+    uint32_t count = 0;
+
+    if (r.shift == X64RawUser)
+        return 0;
+    for (uint32_t at = 0; at < r.reference; at++) {
+        if (at && text[at - 1] != '\n')
+            continue;
+        if (text[at] == '\n')
+            continue;
+        if (text[at] != '\t' || at + 1 == r.reference || text[at + 1] == '.')
+            return 0;
+        count++;
+    }
+    return count;
+}
+
 /* the bytes of the loop from its label, record k, to the branch back; 0: it is longer than
    LOOP_LINE_BYTES, or not simple */
-static uint32_t loop_bytes(const X64LoweringContext *x, uint32_t k)
+static uint32_t loop_bytes(const CodegenContext *e, uint32_t k)
 {
-    constexpr uint32_t instruction = 4, branch = 2;
+    const X64LoweringContext *x = e->x64_context;
+    constexpr uint32_t instruction = 4, raw = 6, branch = 2;
     const uint32_t label = x->records[k].label;
     uint32_t bytes = 0;
 
@@ -50,8 +72,15 @@ static uint32_t loop_bytes(const X64LoweringContext *x, uint32_t k)
                 return bytes;
             continue;
         }
-        if (r.opcode == X64OpRaw || r.opcode == X64OpReturn ||
-            r.opcode >= X64OpCount)
+        if (r.opcode == X64OpRaw) {
+            const uint32_t count = raw_instructions(e, r);
+
+            if (!count)
+                return 0;
+            bytes += raw * count;
+            continue;
+        }
+        if (r.opcode == X64OpReturn || r.opcode >= X64OpCount)
             return 0;
         bytes += instruction;
         /* (a displacement with a symbol or an immediate: one byte or four) */
@@ -71,7 +100,7 @@ VPRIV void x64_loops_align(CodegenContext *e)
         if (x->records[k + 1].opcode != X64OpLabel ||
             !x64_record_is_loop_alignment(e, i))
             continue;
-        const uint32_t bytes = loop_bytes(x, k + 1);
+        const uint32_t bytes = loop_bytes(e, k + 1);
         if (!bytes)
             continue;
         i->offset = static_cast<int32_t>(e->raw.n);
