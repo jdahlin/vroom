@@ -1313,8 +1313,8 @@ class Context : public Diagnostics
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
     /* a partial specialization's or function template's, from
-       `obligations` */
-    void set_obligations(Template of);
+       `obligations`, those from the `first`th on */
+    void set_obligations(Template of, uint32_t first = 0);
     Template declare_partial_specialization(
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);

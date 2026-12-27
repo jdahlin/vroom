@@ -94,12 +94,44 @@ NameKind Parser::declared_kind(NameKind plain)
 }
 
 /*
+ * [temp.dep.type]: whether the template-argument-list whose '>' is at
+ * lookahead `close` names a template parameter: what is in the specialization
+ * is a member of an unknown specialization, whose name is a template's only
+ * after the keyword template ([temp.names]/3).
+ */
+bool Parser::dependent_group_before(unsigned close)
+{
+    unsigned depth = 0;
+    for (unsigned i = close;; i--) {
+        const Token &t = peek(i);
+        if (is_operator(t, PreprocessingOpOrPunc::Greater))
+            depth++;
+        else if (is_operator(t, PreprocessingOpOrPunc::GreaterGreater))
+            depth += 2;
+        else if (is_operator(t, PreprocessingOpOrPunc::Less) && !--depth)
+            return false;
+        if (i == 0)
+            return false;
+        if (!at_identifier(i) ||
+            is_operator(peek(i - 1), PreprocessingOpOrPunc::ColonColon))
+            continue;
+        ScopeIndex region{};
+        bool dependent = false;
+        names.lookup_unqualified(tokens.identifier(position + i), region,
+                                 dependent);
+        if (dependent)
+            return true;
+    }
+}
+
+/*
  * [temp.names]/3: whether the < at lookahead i is the operator, as the token
  * before it names no template: after a literal, as in
  * R<0 < N<T>::value, T>; after a ')' that is not operator()'s, as in
  * C<sizeof(T) < 4>; after an unqualified name declared as a variable or
  * enumerator, as in C<x < 4>; after a template-id, as in C<V<T> < 64>; after a specialization's member that no class
- * declares as a template, as in C<N<T>::value < 4>.
+ * declares as a template, or whose arguments name a template parameter, as in
+ * C<N<T>::value < 4>.
  */
 bool Parser::less_than_operator(unsigned i)
 {
@@ -121,6 +153,8 @@ bool Parser::less_than_operator(unsigned i)
     if (i >= 3 && is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) &&
         is_operator(peek(i - 3), PreprocessingOpOrPunc::Greater)) {
         uint32_t member = tokens.identifier(position + i - 1);
+        if (dependent_group_before(i - 3))
+            return true;
         return !names.declared_as_member_template(member) &&
                !names.declared_as_member_variable_template(member);
     }

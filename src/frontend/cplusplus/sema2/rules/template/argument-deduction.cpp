@@ -1010,7 +1010,8 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
     /* ([over.over]: a template-id of one specialization is that one) */
     if (argument.kind() == ExpressionKind::OverloadSet) {
         auto single =
-            OverloadedAddress(context).single_specialization(argument);
+            OverloadedAddress::question(context).single_specialization(
+                argument);
         if (!single)
             return false;
         argument = *single;

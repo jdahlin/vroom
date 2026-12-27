@@ -54,7 +54,8 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
        pointer to F"; [impl.clang]: ill-formed for those whose calls are no
        calls, after which it goes on with the function; not of a name in an
        unevaluated operand, without & */
-    if ((set.overload_address() || !context.within.unevaluated) &&
+    if (!is_question &&
+        (set.overload_address() || !context.within.unevaluated) &&
         ExpressionRules::is_library_identity(context, f)) {
         Failed failed =
             ExpressionRules::library_identity_addressed(context, set.where());
@@ -256,6 +257,13 @@ Analysed<Expression> OverloadedAddress::resolved(Expression set, Type target)
         return found.failure();
     if (*found)
         return **found;
+    /* ([over.over]/3, Note 3: a target of no function chooses none, and the
+       template-id may identify one: (void)&f<int>) */
+    if (!function_of(target)) {
+        auto single = single_specialization(set);
+        if (!single || single->kind() != ExpressionKind::OverloadSet)
+            return single;
+    }
     /* (clang names the pointee, or the type itself of no function) */
     Type wanted = target.without_reference();
     if (auto pointer = wanted.as_pointer())

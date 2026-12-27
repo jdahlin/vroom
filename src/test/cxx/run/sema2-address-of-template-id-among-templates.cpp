@@ -52,5 +52,9 @@ int main()
     auto one = &kind<int>;
     if (one(nullptr) != 1)
         return 4;
+    /* nor is void one, or a type of no function */
+    (void)&kind<int>;
+    if (!static_cast<bool>(&kind<int>))
+        return 5;
     return 0;
 }

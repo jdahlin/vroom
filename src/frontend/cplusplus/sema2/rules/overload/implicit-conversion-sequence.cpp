@@ -192,7 +192,8 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
                 return made.failure();
             return standard(argument, of_class);
         }
-        auto chosen = OverloadedAddress(context).chosen(argument, parameter);
+        auto chosen =
+            OverloadedAddress::question(context).chosen(argument, parameter);
         if (!chosen)
             return chosen.failure();
         if (!*chosen)

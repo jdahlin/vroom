@@ -1,0 +1,19 @@
+_ZN4BaseIcED2Ev weak comdat
+_ZN5OwnerIiEC2Ev weak comdat
+_ZN5OwnerIiED2Ev weak comdat
+_ZN5OwnerIlED2Ev weak comdat
+_ZN6ParserILb1EEC2Ev weak comdat
+_ZN6ParserILb1EED0Ev weak comdat
+_ZN6ParserILb1EED2Ev weak comdat
+_ZN7VirtualD2Ev weak comdat
+_ZN8ImplicitILb1EED0Ev weak comdat
+_ZN8ImplicitILb1EED2Ev weak comdat
+_ZTV6ParserILb1EE weak comdat
+_ZTV8ImplicitILb1EE weak comdat
+_ZTVZ4mainE5Final local
+_ZZ4mainEN5Final5parseEv local
+_ZZ4mainEN5FinalC2Ev local
+_ZZ4mainEN5FinalD0Ev local
+_ZZ4mainEN5FinalD2Ev local
+destroyed global
+main global

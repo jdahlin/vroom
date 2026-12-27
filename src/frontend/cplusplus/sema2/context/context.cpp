@@ -1853,14 +1853,14 @@ Template Context::declare_template_parameter(
     return declared;
 }
 
-void Context::set_obligations(Template of)
+void Context::set_obligations(Template of, uint32_t first)
 {
     Storage::TemplateRecord &record = get_record(of);
     record.first_obligation = storage.obligations.next();
-    record.obligation_count = obligations.size();
-    for (const Obliged &o : obligations)
-        storage.obligations.append(
-            {.type = o.type.stored(), .default_of = o.default_of});
+    record.obligation_count = obligations.size() - first;
+    for (uint32_t i = first; i < obligations.size(); i++)
+        storage.obligations.append({.type = obligations[i].type.stored(),
+                                    .default_of = obligations[i].default_of});
 }
 
 Template Context::declare_partial_specialization(

@@ -1053,6 +1053,10 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
     Failures failed;
     for (Declaration member : c.members())
         failed.add(explicitly_instantiated_of(context, member, at, definition));
+    /* ([basic.def.odr]/8: its virtual table is emitted, whose destructor,
+       defaulted or implicit, calls those of its subobjects) */
+    if (definition && c.is_defined() && c.virtual_destructor_slot())
+        context.mark_constructed(c, context.location(at), ObjectUse::Destroyed);
     Specializations published(context);
     Explicitly declared = Explicitly::InstantiatedElsewhere;
     if (definition)

@@ -2184,6 +2184,7 @@ class Parser
     /* the lookahead after the '>' of the template-argument-list whose '<'
        is at tokens[ahead], brackets balanced; 0 when none ends before a
        ';', '{' or '}' */
+    bool dependent_group_before(unsigned close);
     bool less_than_operator(unsigned i);
     unsigned angle_group_end(unsigned ahead);
     /* angle_group_end of the current token, then a ( or a :: */

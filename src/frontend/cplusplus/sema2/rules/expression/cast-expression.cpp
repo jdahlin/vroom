@@ -965,6 +965,14 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     /* /2: "Otherwise, the expression is a prvalue of the specified type
        whose result object is direct-initialized ([dcl.init]) with the
        initializer" */
+    /* ([temp.deduct]/8: several values of a scalar type or void, valid with
+       no template arguments, are each instantiation's error) */
+    if (!to->as_class() && !to->as_deduced_class() && values.size() > 1)
+        for (Expression value : values)
+            if (value.is_type_dependent())
+                return made_dependent(context.location(at),
+                                      DependentForm::Construct, 0,
+                                      values.span(), *to);
     if (to->as_class() || to->as_deduced_class() || values.size() != 1 ||
         values[0].kind() == ExpressionKind::BracedList) {
         InitializationRules initialization(

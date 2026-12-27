@@ -340,6 +340,13 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
         if (type.as_class()) {
+            if (Checked made = TemplateRules(context).complete(type); !made)
+                return made.failure();
+            /* [temp.dep.type]/9: as below */
+            if (!type.is_complete() &&
+                !context.in_definition_of(*type.as_class()) &&
+                type.is_instantiation_dependent())
+                return dependent;
             auto pointed = arrow_operand(op, object);
             if (!pointed)
                 return pointed.failure();
@@ -349,6 +356,10 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             object = *pointed;
             type = object.type();
         }
+        /* [temp.dep.type]/6: the operator-> a dependent base may have */
+        if (auto c = type.as_class();
+            c && c->is_pattern() && c->dependent_base_count())
+            return dependent;
         if (type.as_class())
             return context.ill_formed(
                 op, "expr.ref",

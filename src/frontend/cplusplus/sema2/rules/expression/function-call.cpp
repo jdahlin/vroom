@@ -898,10 +898,11 @@ Analysed<Expression> ExpressionRules::member_call(const WrittenCall &call,
             member.found, call.arguments, call.items,
             context.last_location(call.written.node), member.specified,
             none_value, member.qualified, member.through);
-    /* (a data member's value is called through: [expr.call]/1;
-       its object, analysed already, is not analysed again) */
-    if (!member.found.first()->as_data_member() &&
-        !member.found.first()->as_property())
+    /* (a data member's value is called through, a static one's too:
+       [expr.call]/1; its object, analysed already, is not analysed again) */
+    Declaration named_first = *member.found.first();
+    if (!named_first.as_data_member() && !named_first.as_property() &&
+        !named_first.as_variable() && !named_first.as_enumerator())
         return context.not_yet(member.place, "class.mem",
                                "a call of a member other than a "
                                "function or data member");
