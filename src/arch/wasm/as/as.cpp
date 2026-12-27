@@ -215,8 +215,23 @@ Section *section_current(Parser *parser)
 
 /* ---------------- output ---------------- */
 
+/* The last .loc becomes a row where the next bytes or label are
+   (MCDwarfLineEntry::make). */
+static void loc_flush(Parser *parser)
+{
+    if (parser->loc_pending) {
+        Section *s = section_current(parser);
+        parser->loc_pending = false;
+        parser->loc.section = parser->section;
+        parser->loc.offset = static_cast<uint32_t>(s->bytes.n);
+        parser->loc.pieces_before = s->pieces.size();
+        parser->m->line_rows.push_back(parser->loc);
+    }
+}
+
 void bytes_emit(Parser *parser, const void *bytes, size_t n)
 {
+    loc_flush(parser);
     common::buffer_append(&section_current(parser)->bytes, bytes, n);
 }
 
@@ -274,8 +289,14 @@ void fixup_emit(Parser *parser, FixupKind kind, const Expression &value)
                .value = value,
                .line = m->line};
     s->fixups.push_back(f);
-    static const std::array<uint8_t, 10> zeros = {};
-    bytes_emit(parser, zeros.data(), fixup_size(kind));
+    /* a LEB's place holds a padded zero until the relocation's value */
+    std::array<uint8_t, 10> bytes = {};
+    uint32_t size = fixup_size(kind);
+    if (kind == FixupKind::Uleb32 || kind == FixupKind::Sleb32 ||
+        kind == FixupKind::Uleb64 || kind == FixupKind::Sleb64)
+        for (uint32_t i = 0; i + 1 < size; i++)
+            bytes[i] = 0x80;
+    bytes_emit(parser, bytes.data(), size);
 }
 
 void locals_ensure(Parser *parser)
@@ -1278,6 +1299,11 @@ static bool directive_file(Parser *parser, Cursor *c)
     if (!ok)
         return false;
     auto index = static_cast<uint32_t>(number);
+    if (!index) {
+        /* (MC: a root file makes the table DWARF 5's) */
+        m->dwarf_version = 5;
+        m->root_directory = file.directory_name;
+    }
     while (m->line_files.size() <= index)
         m->line_files.push_back({});
     m->line_files[index] = file;
@@ -1302,7 +1328,9 @@ static bool directive_loc(Parser *parser, Cursor *c)
     row.file = static_cast<uint32_t>(file);
     row.line = static_cast<uint32_t>(line);
     row.column = static_cast<uint32_t>(column);
-    row.flags = line_is_stmt;
+    row.isa = parser->loc_isa;
+    if (parser->loc_is_stmt)
+        row.flags = line_is_stmt;
     while (!at_end(c)) {
         Name word = {};
         if (!identifier_parse(c, &word))
@@ -1317,8 +1345,9 @@ static bool directive_loc(Parser *parser, Cursor *c)
         } else if (name_is(word, "is_stmt")) {
             if (!integer_parse(m, c, &value))
                 return false;
-            if (!value)
-                row.flags &= static_cast<uint8_t>(~line_is_stmt);
+            row.flags &= static_cast<uint8_t>(~line_is_stmt);
+            if (value)
+                row.flags |= line_is_stmt;
         } else if (name_is(word, "isa")) {
             if (!integer_parse(m, c, &value))
                 return false;
@@ -1335,11 +1364,13 @@ static bool directive_loc(Parser *parser, Cursor *c)
                          static_cast<int>(word.length), word.text);
         }
     }
-    Section *s = section_current(parser);
-    row.section = parser->section;
-    row.offset = static_cast<uint32_t>(s->bytes.n);
-    row.pieces_before = s->pieces.size();
-    m->line_rows.push_back(row);
+    parser->loc_isa = row.isa;
+    parser->loc_is_stmt = (row.flags & line_is_stmt) != 0;
+    /* (MCObjectStreamer::emitDwarfLocDirective: the one before it is a row
+       here first) */
+    loc_flush(parser);
+    parser->loc = row;
+    parser->loc_pending = true;
     m->has_line_table = true;
     return true;
 }
@@ -1476,6 +1507,7 @@ static bool label_define(Parser *parser, Name name)
             parser->locals_pending = false;
         }
     }
+    loc_flush(parser);
     Section *section = section_current(parser);
     s = &m->symbols[symbol];
     s->defined = true;
@@ -1556,7 +1588,6 @@ int assemble_with(const char *text, size_t len, const AssembleOptions &options,
     m->error = err;
     m->error_capacity = errcap;
     m->dwarf_version = 4;
-    m->line_table_symbol = none;
     if (errcap)
         err[0] = 0;
     Parser parser = {};

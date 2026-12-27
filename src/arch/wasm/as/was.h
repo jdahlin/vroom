@@ -203,7 +203,7 @@ struct Module {
     common::vector<Name> line_directories;
     uint32_t dwarf_version;
     bool has_line_table;
-    uint32_t line_table_symbol; /* the label MC puts at the table's start */
+    Name root_directory; /* .file 0 */
     /* errors */
     char *error;
     size_t error_capacity;
@@ -236,9 +236,11 @@ struct Parser {
         function_label; /* a function's label was read: .functype starts its body */
     bool locals_pending; /* the body has no locals declaration yet */
     uint32_t last_label;
-    /* .loc state that lasts */
-    uint32_t loc_file, loc_line, loc_column, loc_isa;
+    /* .loc: what lasts from one to the next, and the row the next bytes get */
+    uint32_t loc_isa;
     bool loc_is_stmt;
+    bool loc_pending;
+    LineRow loc;
 };
 
 /* as.cpp: lexing */

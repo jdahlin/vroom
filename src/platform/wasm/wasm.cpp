@@ -498,6 +498,10 @@ bool fixup_record(Writer *w, uint32_t section_index, const Fixup &f)
     if (f.value.modifier == static_cast<uint8_t>(Modifier::Got) ||
         f.value.modifier == static_cast<uint8_t>(Modifier::GotTls))
         m->symbols[a].used_in_got = true;
+    /* (WebAssemblyWasmObjectWriter::getRelocType) */
+    if (f.value.modifier == static_cast<uint8_t>(Modifier::Tlsrel) ||
+        f.value.modifier == static_cast<uint8_t>(Modifier::GotTls))
+        m->symbols[a].tls = true;
     section->relocations.push_back(
         {.offset = offset, .type = type, .symbol = a, .addend = addend});
     return true;
@@ -642,9 +646,7 @@ bool imports_collect(Writer *w)
             import.module = {.text = "GOT.func", .length = 8};
         import.field = s->name;
         import.kind = external_global;
-        import.value_type = type_i32;
-        if (w->is_64)
-            import.value_type = type_i64;
+        import.value_type = type_i32; /* (MC: on wasm64 too) */
         import.global_mutable = true;
         w->imports.push_back(import);
         s->got_index = w->global_imports++;

@@ -17,11 +17,12 @@ namespace wasm
 enum class Operands : uint8_t {
     None,
     EndFunction,
-    Block,        /* a block type */
-    TryTable,     /* a block type and catch clauses */
-    Immediates,   /* `parameter` unsigned numbers */
-    BrTable,      /* {N, ..., DEFAULT} */
-    Function,     /* a function symbol */
+    Block,      /* a block type */
+    TryTable,   /* a block type and catch clauses */
+    Zero,       /* nothing in the text, a zero byte (MC's `select`: no types) */
+    Immediates, /* `parameter` unsigned numbers */
+    BrTable,    /* {N, ..., DEFAULT} */
+    Function,   /* a function symbol */
     CallIndirect, /* [TABLE,] SIGNATURE */
     Global,       /* a global symbol */
     Tag,          /* a tag symbol */
@@ -243,9 +244,13 @@ static bool call_indirect(Parser *parser, Cursor *c)
 }
 
 /* OFFSET[:p2align=N]: the alignment, then the offset */
-static bool memory_operand(Parser *parser, Cursor *c, uint8_t natural)
+static bool memory_operand(Parser *parser, Cursor *c, uint8_t natural,
+                           bool narrow)
 {
     Module *m = parser->m;
+    /* MC's matcher takes the 32-bit form of a vector access on wasm64 too:
+       its offset is 32 bits and its relocation R_WASM_MEMORY_ADDR_LEB */
+    bool wasm32 = m->options.wasm32 || narrow;
     Expression offset = {};
     int64_t alignment = natural;
     if (!expression_parse(m, c, &offset))
@@ -259,13 +264,13 @@ static bool memory_operand(Parser *parser, Cursor *c, uint8_t natural)
     }
     uleb_emit(parser, static_cast<uint64_t>(alignment));
     if (offset.a == none) {
-        if (m->options.wasm32)
+        if (wasm32)
             uleb_emit(parser, static_cast<uint32_t>(offset.constant));
         else
             uleb_emit(parser, static_cast<uint64_t>(offset.constant));
         return true;
     }
-    if (m->options.wasm32)
+    if (wasm32)
         fixup_emit(parser, FixupKind::Uleb32, offset);
     else
         fixup_emit(parser, FixupKind::Uleb64, offset);
@@ -437,6 +442,9 @@ bool instruction_assemble(Parser *parser, Name mnemonic, Cursor *c)
         return block_type(parser, c);
     case Operands::TryTable:
         return try_table(parser, c);
+    case Operands::Zero:
+        byte_emit(parser, 0);
+        return true;
     case Operands::Immediates:
         for (uint8_t i = 0; i < row->parameter; i++) {
             if ((i && !accept(c, ',')) || !number_operand(m, c, &value))
@@ -472,16 +480,26 @@ bool instruction_assemble(Parser *parser, Name mnemonic, Cursor *c)
     case Operands::Tag:
         return index_operand(parser, c, SymbolKind::Tag);
     case Operands::Table:
+        if (row->parameter == 2) {
+            /* MC registers an instruction's symbols from the last operand
+               to the first */
+            Cursor ahead = *c;
+            Expression first = {};
+            Expression second = {};
+            if (expression_parse(m, &ahead, &first) && accept(&ahead, ',') &&
+                expression_parse(m, &ahead, &second) && second.a != none)
+                symbol_register(m, second.a);
+        }
         for (uint8_t i = 0; i < row->parameter; i++)
             if ((i && !accept(c, ',')) ||
                 !index_operand(parser, c, SymbolKind::Table))
                 return error(m, "expected %u tables", row->parameter);
         return true;
     case Operands::Memory:
-        return memory_operand(parser, c, row->parameter);
+        return memory_operand(parser, c, row->parameter, row->prefix == 0xfd);
     case Operands::MemoryLane:
-        if (!memory_operand(parser, c, row->parameter) || !accept(c, ',') ||
-            !number_operand(m, c, &value))
+        if (!memory_operand(parser, c, row->parameter, row->prefix == 0xfd) ||
+            !accept(c, ',') || !number_operand(m, c, &value))
             return error(m, "expected an offset and a lane");
         byte_emit(parser, static_cast<uint8_t>(value));
         return true;
