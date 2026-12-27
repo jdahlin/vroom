@@ -414,11 +414,11 @@ void narrow(Lowering *lowering, uint32_t value)
         /* max(x, 0), then min(that, 255) */
         line(lowering, "i32.const\t0");
         line_unsigned(lowering, "local.get", lane_local);
-        line(lowering, "i32.const\t0\n\ti32.gt_s\n\tselect");
+        line(lowering, "i32.const\t0\n\ti32.gt_s\n\ti32.select");
         line_unsigned(lowering, "local.tee", lane_local);
         line(lowering, "i32.const\t255");
         line_unsigned(lowering, "local.get", lane_local);
-        line(lowering, "i32.const\t255\n\ti32.lt_s\n\tselect");
+        line(lowering, "i32.const\t255\n\ti32.lt_s\n\ti32.select");
         common::buffer_format_append(
             lowering->out,
             "\ti64.extend_i32_u\n\ti64.const\t%u\n\ti64.shl\n\ti64.or\n",

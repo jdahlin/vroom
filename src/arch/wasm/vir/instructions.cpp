@@ -656,7 +656,7 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
             line_unsigned(lowering, "local.get", result);
             line_unsigned(lowering, "local.get", expected);
             typed(lowering, letter, "eq");
-            line(lowering, "select");
+            typed(lowering, letter, "select");
             common::buffer_format_append(out, "\t%s.store%s\t0:p2align=%u\n",
                                          type, narrow, log2);
         }
@@ -811,7 +811,7 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         value_push(lowering, in->b);
         value_push(lowering, in->c);
         condition_push(lowering, in->a);
-        line(lowering, "select");
+        typed(lowering, letter, "select");
         break;
     case vir::Op::Fadd:
         binary(lowering, in, "add");
