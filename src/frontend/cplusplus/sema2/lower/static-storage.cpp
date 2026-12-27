@@ -341,7 +341,11 @@ void Lowering::register_destruction(Type type, Location where, Value at,
         return;
     }
     Symbol destructor;
-    if (auto c = type.as_class()) {
+    /* (WebAssembly checks a called function's type, and a destructor there
+       returns its object: clang's function for an array's, for all) */
+    bool by_function =
+        vir::target_is_wasm(back_end.target()) && structor_returns_object(true);
+    if (auto c = type.as_class(); c && !by_function) {
         destructor = destructor_symbol(*c, true);
     } else {
         /* [impl.clang] __cxx_global_array_dtor: the elements' */

@@ -2822,7 +2822,44 @@ Symbol Lowering::function_symbol(Function f)
         inline_used.append(f);
     symbols[f.index()] = made;
     symbol_attributes(f, made);
+    if (!emitted)
+        note_signature(f, made);
     return made;
+}
+
+void Lowering::note_signature(Function f, Symbol made, bool variant)
+{
+    if (!vir::target_is_wasm(back_end.target()))
+        return;
+    Optional<Class> of = f.object_class();
+    bool destructor = f.name().is_destructor();
+    CallShape shape{.returns = f.return_type(),
+                    .member = of.has_value(),
+                    .returns_object = returns_object(f),
+                    .variadic = f.parameters().variadic()};
+    /* (f's own symbol is the base object one's; a variant is the complete
+       object's, told nothing more) */
+    if ((f.is_constructor() || destructor) && !variant)
+        shape.hidden = hidden_parameter(*of, destructor, false);
+    shape.declare(f.parameters());
+    AbiSignature abi;
+    abi_signature(shape, abi);
+    if (abi.described == Described::Whole)
+        back_end.signature_note(made, abi.signature);
+}
+
+/* a complete or deleting destructor's: the object, which a complete one
+   returns */
+void Lowering::note_destructor_signature(Symbol made, bool deleting)
+{
+    if (!vir::target_is_wasm(back_end.target()))
+        return;
+    AbiSignature abi;
+    abi_signature(
+        {.member = true,
+         .returns_object = !deleting && structor_returns_object(true)},
+        abi);
+    back_end.signature_note(made, abi.signature);
 }
 
 /* [class.mfct]/1: a member function defined in its class is inline, emitted

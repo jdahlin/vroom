@@ -344,7 +344,10 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
 
 bool Lowering::structor_returns_object(bool destructor) const
 {
+    /* (WebAssembly's C++ ABI: as Apple's arm64, clang's
+       WebAssemblyCXXABI::HasThisReturn) */
     return back_end.target() == vir::Target::A64Darwin ||
+           vir::target_is_wasm(back_end.target()) ||
            (context.microsoft_layout() && !destructor);
 }
 

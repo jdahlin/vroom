@@ -322,6 +322,9 @@ class BackEnd final : public codegen::gen::LaneTables
     /* [ext:gnu_attributes]: the function's calls and definition keep
        `convention`'s registers */
     void preserve(Symbol function, CallingConvention convention);
+    /* WebAssembly, where a function's symbol has its type: the signature of
+       a function the unit names and does not define (elsewhere: nothing) */
+    void signature_note(Symbol function, codegen::gen::Signature &signature);
     /* `member` is kept or dropped with the COMDAT group of `name`'s (ELF) */
     void in_group(Symbol member, const char *name, size_t length);
     /* COMDAT groups may hold a function of this unit alone and its entry in

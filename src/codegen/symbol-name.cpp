@@ -261,6 +261,14 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
         char result = 0;
 
         wasm_abi_function_signature(c, y.type, &parameters, &result);
+        /* (a front end that builds VIR: the function's signature) */
+        if (c->prebuilt_functions) {
+            const uint32_t *words = c->prebuilt_functions->signature(
+                codegen_symbol_canonical(c, s));
+
+            if (words && VIR_SIGNATURE_GROUP_COUNT(words[0]) == 2)
+                parameters.resize(2);
+        }
         if (parameters.empty()) {
             common::vtext_string_append(b, "__main_void");
             return;

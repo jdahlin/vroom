@@ -93,10 +93,17 @@ Symbol Lowering::entry_symbol(const VtableComponent &entry)
 {
     bool complete = entry.kind == VtableComponent::Kind::CompleteDestructor;
     bool deleting = entry.kind == VtableComponent::Kind::DeletingDestructor;
-    if (entry.function && entry.function->is_pure())
-        return library_function("__cxa_pure_virtual");
-    if (entry.function && entry.function->is_deleted())
-        return library_function("__cxa_deleted_virtual");
+    if (entry.function &&
+        (entry.function->is_pure() || entry.function->is_deleted())) {
+        /* void __cxa_pure_virtual(), void __cxa_deleted_virtual() */
+        const char *name = "__cxa_deleted_virtual";
+        if (entry.function->is_pure())
+            name = "__cxa_pure_virtual";
+        Symbol made = library_function(name);
+        codegen::gen::Signature none;
+        back_end.signature_note(made, none);
+        return made;
+    }
     if (entry.thunk.any())
         return thunk_symbol(entry);
     if (complete)
@@ -560,7 +567,9 @@ Symbol Lowering::complete_destructor(Class c)
                                         unit_local(c, mangler));
     else
         made = variant_symbol(declared, unit_local(c, mangler), name, emitted);
-    variant_attributes(made, declared, c);
+    if (!emitted)
+        note_destructor_signature(made, false);
+    variant_visibility(made, declared, c);
     symbols_of(c).complete = made;
     if (emitted && virtual_bases)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -593,7 +602,9 @@ Symbol Lowering::deleting_destructor(Class c)
                                         unit_local(c, mangler));
     else
         made = variant_symbol(declared, unit_local(c, mangler), name, emitted);
-    variant_attributes(made, declared, c);
+    if (!emitted)
+        note_destructor_signature(made, true);
+    variant_visibility(made, declared, c);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});

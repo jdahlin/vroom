@@ -386,6 +386,9 @@ bool PassingRules::vector(const VectorShape &of, bool result,
 {
     using Lane = VectorShape::Lane;
     Extent extent = {.size = of.size, .align = of.align};
+    /* (WebAssembly: LLVM's choice, by whether there is simd128: not yet) */
+    if (vir::target_is_wasm(target))
+        return false;
     if (microsoft) {
         /* (of 16 bytes or more an argument is by the address of a copy as
            any other, a result in xmm0, a wider one through a pointer; 8 or
@@ -484,6 +487,27 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
 {
     if (aggregate_by_size(of, result, out))
         return true;
+    if (vir::target_is_wasm(target)) {
+        /* the WebAssembly C ABI (clang's WebAssemblyABIInfo): an empty
+           class is nothing, one whose only member is a scalar of its size
+           is that scalar, any other is by the address of a copy (a result
+           through a pointer) */
+        if (!count) {
+            out.kind = Passing::Kind::Registers;
+            return true;
+        }
+        const Field &only = fields[0];
+        if (count != 1 || only.vector || only.x87 || only.memory || only.half ||
+            only.offset || scalar_size(only.scalar) != of.size)
+            return true;
+        uint8_t piece = vir::VirClassInt;
+        if (only.scalar == Scalar::F32)
+            piece = vir::VirClassF32;
+        else if (only.scalar == Scalar::F64)
+            piece = vir::VirClassF64;
+        out = one_register(piece, of.size, of.align);
+        return true;
+    }
     /* (what in_memory found is the answer until a register is) */
     Passing memory = out;
     if (!count) {

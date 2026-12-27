@@ -33,6 +33,10 @@ vir::Target BackEnd::target() const
         return vir::Target::X8664linux;
     case pp::PpDarwin:
         return vir::Target::A64Darwin;
+    case pp::PpWasm32:
+        return vir::Target::Wasm32;
+    case pp::PpWasm64:
+        return vir::Target::Wasm64;
     default:
         return vir::Target::A64Linux;
     }
@@ -275,6 +279,17 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+void BackEnd::signature_note(Symbol function,
+                             codegen::gen::Signature &signature)
+{
+    if (!vir::target_is_wasm(target()))
+        return;
+    uint32_t count = 0;
+    const uint32_t *words = signature.words(&count);
+    codegen::codegen_prebuilt_functions(&unit, target())
+        ->signature_note(function.reference(), words, count);
 }
 
 Symbol BackEnd::library_function(std::string_view name)

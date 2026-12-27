@@ -963,6 +963,11 @@ class Lowering
                              Optional<BaseSubobject> base = none_value);
     static bool unit_local(Declaration entity, const SymbolName &name);
     Symbol function_symbol(Function f);
+    /* WebAssembly: `made` is `f`'s symbol (a destructor's variant: the
+       complete or deleting one), not defined here: its type, for where its
+       address alone is used (BackEnd::signature_note) */
+    void note_signature(Function f, Symbol made, bool variant = false);
+    void note_destructor_signature(Symbol made, bool deleting);
     /* another symbol `name` for a variant of `f` (or, none, of an
        implicitly-defined member), linked as `f` is; `emitted`: its body is
        this unit's to make */
