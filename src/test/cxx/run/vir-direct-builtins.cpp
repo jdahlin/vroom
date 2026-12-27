@@ -31,6 +31,15 @@ template <class T> void stdc(T v)
            (unsigned long long)__builtin_stdc_bit_floor(v));
 }
 
+/* __builtin_clrsbl, as of an 8-byte long on every target */
+static int redundant_signs_of_long(long long v)
+{
+    long l = (long)v;
+    if (l != v)
+        return __builtin_clrsbll(v);
+    return __builtin_clrsbl(l) + (int)(64 - 8 * sizeof(long));
+}
+
 void bits(unsigned long long v)
 {
     unsigned char c = static_cast<unsigned char>(v);
@@ -40,7 +49,8 @@ void bits(unsigned long long v)
     stdc(s);
     stdc(u);
     stdc(v);
-    printf("%d %d %d\n", __builtin_clrsb((int)v), __builtin_clrsbl((long)v),
+    printf("%d %d %d\n", __builtin_clrsb((int)v),
+           redundant_signs_of_long((long long)v),
            __builtin_clrsbll((long long)v));
     printf("%x %x %x %llx %x\n", __builtin_bitreverse8(c),
            __builtin_bitreverse16(s), __builtin_bitreverse32(u),
