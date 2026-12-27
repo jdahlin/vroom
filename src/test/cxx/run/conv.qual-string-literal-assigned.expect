@@ -1,0 +1,2 @@
+vtest-expect exit=0
+first second 8 1

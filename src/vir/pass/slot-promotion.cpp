@@ -15,8 +15,9 @@
  *     covers a field in part;
  *   - stores of different types (a pointer and an i64 are one i64 field), a load that needs more
  *     than one conversion of the stored value, a vector field never written;
- *   - a field that needs a parameter at a landing pad (which takes none, 8.8) or at a block an
- *     indirect branch or asm goto reaches.
+ *   - a field that needs a parameter at a landing pad (it takes none, 8.8) or at a block an
+ *     indirect branch or asm goto reaches.  One with the same value at each invoke of the pad
+ *     needs none: a cleanup's record of the object it destroys.
  *
  * Integer accesses of different widths that overlap within 8 bytes are one mixed field
  * (std::optional's engaged byte, stored as a byte and copied as a word; a pair's second int

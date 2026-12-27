@@ -37,14 +37,6 @@ const vir::OpcodeInfo *opcode_find(const char *s, size_t n)
     return nullptr;
 }
 
-bool opcode_is_terminator(vir::Op op)
-{
-    return (op >= vir::Op::Br && op <= vir::Op::Trap &&
-            vir::opcode_info(op).name) ||
-           op == vir::Op::Invoke || op == vir::Op::Resume ||
-           op == vir::Op::Longjmp || op == vir::Op::Suspend;
-}
-
 uint32_t type_size(vir::Type ty)
 {
     if (ty == vir::Type::I32 || ty == vir::Type::F32) {

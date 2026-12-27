@@ -1,0 +1,25 @@
+; PASSES: canon,const-calls
+; CHANGES: no
+; a function that may read the exceptions that were raised keeps its call: rounding can raise one
+vir 1
+target x86_64-linux
+extern @ceil
+sig %s = () -> f64
+sig %d = (f64) -> f64
+func @f %s fenv {
+b0:
+  v0:f64 = call @ceil %d (0x1.2p+1:f64)
+  ret v0
+}
+; ---
+vir 1
+target x86_64-linux
+extern @ceil
+sig %s0 = () -> f64
+sig %s1 = (f64) -> f64
+
+func @f %s0 fenv {
+b0:
+  v0:f64 = call @ceil %s1 (0x1.2p+1:f64)
+  ret v0
+}

@@ -11,6 +11,10 @@
  * joins only where if-conversion can follow (a value, not control flow), `all` every pair,
  * `none` none.
  *
+ * Two compares of a float with a constant and its negative are one compare of its magnitude, where
+ * the two branches are: `x > c || x < -c` is fabs(x) > c, `x <= c && x >= -c` fabs(x) <= c (LLVM's
+ * InstCombine).  A NaN fails all four.
+ *
  * Before the joins, as the pre-IR did: a brif on a constant (or a slot's address) becomes a br,
  * and a jump is threaded where a block M only tests its parameter p (p, p == K, p != K, p ^ K, or p's
  * low bytes: a bool that a call returned)
@@ -18,7 +22,8 @@
  * The predecessor may be in front of a relay: a block that only hands its parameters on to M, as
  * the returns of functions inlined into each other are (`a.x == b.x && equal(a.y, b.y)`).
  * What M's parameters are read for must lie behind M's other target, and that target behind M
- * alone (`if (S *s = find()) use(s);`, find inlined and returning a null pointer).  When either happened the joins wait for the next run, as on the pre-IR.
+ * alone (`if (S *s = find()) use(s);`, find inlined and returning a null pointer).  The joins
+ * then see the blocks as that left them.
  *
  * On VIR an edge with arguments goes through a block of its own (rule C4): "O" and "X" are the
  * blocks behind such edge blocks, and the edge blocks themselves are kept as the edges b now
@@ -563,6 +568,74 @@ bool Pass::fold_and_thread()
 }
 
 /* one round of joins; whether any */
+/* fcmp's conditions that a magnitude has: ordered, and one the other's mirror image */
+constexpr uint32_t LESS = 2, LESS_EQUAL = 3, GREATER = 4, GREATER_EQUAL = 5;
+
+/* a compare of value with a constant, the constant second */
+struct ConstantCompare {
+    uint32_t value = 0, constant = 0, condition = 0;
+};
+
+/* v as such a compare; value 0: it is none */
+ConstantCompare constant_compare(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    ConstantCompare compare = {
+        .value = in.a, .constant = in.b, .condition = in.flags & 15U};
+
+    if (in.op != vir::Op::Fcmp || compare.condition < LESS ||
+        compare.condition > GREATER_EQUAL)
+        return {};
+    if (f->insns[in.a].op == vir::Op::Fconst) {
+        compare.value = in.b;
+        compare.constant = in.a;
+        /* (less and greater trade places) */
+        compare.condition ^= LESS ^ GREATER;
+    }
+    if (f->insns[compare.constant].op != vir::Op::Fconst ||
+        f->insns[compare.value].op == vir::Op::Fconst)
+        return {};
+    return compare;
+}
+
+/* c1 or c2 (either) or c1 and c2 as one compare of value's magnitude with the constant; value 0:
+   they are no such pair */
+ConstantCompare magnitude_compare(const vir::Function *f, uint32_t c1,
+                                  uint32_t c2, bool either)
+{
+    if (f->flags & vir::VirFunctionFlagFenv)
+        return {};
+    ConstantCompare above = constant_compare(f, c1),
+                    below = constant_compare(f, c2);
+    if (!above.value || above.value != below.value)
+        return {};
+    /* above: the one with the plain constant */
+    const bool outside = above.condition >= GREATER;
+    if (outside != either) {
+        const ConstantCompare first = above;
+        above = below;
+        below = first;
+    }
+    if (either) {
+        if (above.condition < GREATER)
+            return {};
+    } else if (above.condition > LESS_EQUAL) {
+        return {};
+    }
+    if (below.condition != (above.condition ^ LESS ^ GREATER))
+        return {};
+    const vir::Insn &plus = f->insns[above.constant],
+                    &minus = f->insns[below.constant];
+    constexpr uint32_t SIGN = 0x80000000U;
+    if (plus.type == vir::Type::F64) {
+        if (plus.b != minus.b || plus.c != (minus.c ^ SIGN))
+            return {};
+    } else if (plus.type != vir::Type::F32 || plus.b != (minus.b ^ SIGN)) {
+        return {};
+    }
+    return above;
+}
+
 bool Pass::join_round()
 {
     static constexpr std::array<uint8_t, 10> inverse = {1, 0, 5, 4, 3,
@@ -606,9 +679,13 @@ bool Pass::join_round()
             uint32_t x = behind(f, xe);
             if (x == s || x == b || x == o)
                 continue; /* (X == O: both of S's edges reach O; the pre-IR's S had one target) */
-            if (ctx->ccmp == 2)
+            const uint32_t c2 = f->insns[ts].a;
+            ConstantCompare magnitude = {};
+            if (!flip)
+                magnitude = magnitude_compare(f, c1, c2, onfalse);
+            if (ctx->ccmp == 2 && !magnitude.value)
                 continue;
-            if (ctx->ccmp == 0) {
+            if (ctx->ccmp == 0 && !magnitude.value) {
                 /* only where if-conversion can follow: X's edge an empty arm into O, or
                    both into one block.  Joining a plain branch pair costs the second compare
                    whenever the first decided alone (sqlite, all: +0.4 % instructions, cycles
@@ -625,16 +702,19 @@ bool Pass::join_round()
                 if (!ex || (jx != o && !(eo && f->insns[ot].a == jx)))
                     continue;
             }
-            uint32_t c2 = f->insns[ts].a, sb = 0, se = 0;
+            uint32_t sb = 0, se = 0;
             block_body(f, s, &sb, &se);
             if (blocks[s].parameter_count || se - sb != 1 || sb != c2 ||
-                f->insns[c2].op != vir::Op::Icmp || uses[c2] != 1 ||
-                is_zero_test(c2) || !is_chainable(c1, b))
+                uses[c2] != 1)
+                continue;
+            if (!magnitude.value && (f->insns[c2].op != vir::Op::Icmp ||
+                                     is_zero_test(c2) || !is_chainable(c1, b)))
                 continue;
             /* c1 is b's last instruction, or a compare that can move there */
             uint32_t bb = 0, be = 0;
             block_body(f, b, &bb, &be);
-            if ((be == bb || be - 1 != c1) && f->insns[c1].op != vir::Op::Icmp)
+            if (!magnitude.value && (be == bb || be - 1 != c1) &&
+                f->insns[c1].op != vir::Op::Icmp)
                 continue;
             /* O's parameters take the same values from b and from S */
             if (blocks[o].parameter_count) {
@@ -650,23 +730,43 @@ bool Pass::join_round()
             /* b: c1 last, c2 after it, then the and/or, then one brif */
             uint32_t first = blocks[b].first;
             ed.block_restart(b);
-            for (uint32_t q = first; q < be; q++)
-                if (q != c1)
+            uint32_t j = 0;
+            if (magnitude.value) {
+                for (uint32_t q = first; q < be; q++)
                     ed.copy(q);
-            ed.copy(c1);
-            uint32_t c2b = ed.copy(c2);
-            ed.debug_values_none(
-                s, true); /* (D5b: S's records ran on c1's side only) */
-            if (flip && c2b)
-                f->insns[c2b].flags =
-                    static_cast<uint16_t>((f->insns[c2b].flags & ~15u) |
-                                          inverse[f->insns[c2b].flags & 15]);
-            vir::Op join = vir::Op::And;
-            if (onfalse)
-                join = vir::Op::Or;
-            uint32_t j = ed.insert(
-                vir::Insn{.op = join, .type = vir::Type::I32, .a = c1, .b = c2},
-                t);
+                ed.debug_values_none(s, true);
+                const vir::Type type = f->insns[magnitude.value].type;
+                const uint32_t size = ed.insert(vir::Insn{.op = vir::Op::Fabs,
+                                                          .type = type,
+                                                          .a = magnitude.value},
+                                                t);
+                j = ed.insert(vir::Insn{.op = vir::Op::Fcmp,
+                                        .type = vir::Type::I32,
+                                        .flags = static_cast<uint16_t>(
+                                            magnitude.condition),
+                                        .a = size,
+                                        .b = magnitude.constant},
+                              t);
+            } else {
+                for (uint32_t q = first; q < be; q++)
+                    if (q != c1)
+                        ed.copy(q);
+                ed.copy(c1);
+                uint32_t c2b = ed.copy(c2);
+                ed.debug_values_none(
+                    s, true); /* (D5b: S's records ran on c1's side only) */
+                if (flip && c2b)
+                    f->insns[c2b].flags = static_cast<uint16_t>(
+                        (f->insns[c2b].flags & ~15u) |
+                        inverse[f->insns[c2b].flags & 15]);
+                vir::Op join = vir::Op::And;
+                if (onfalse)
+                    join = vir::Op::Or;
+                j = ed.insert(
+                    vir::Insn{
+                        .op = join, .type = vir::Type::I32, .a = c1, .b = c2},
+                    t);
+            }
             vir::Insn brif{
                 .op = vir::Op::Brif, .type = vir::Type::Void, .a = j};
             if (onfalse)
@@ -720,7 +820,11 @@ bool condition_merge_run(vir::Function *f, vir::PassContext *ctx)
         /* (the pre-IR ordered its blocks again after threading) */
         vir::blocks_reverse_postorder(f);
         vir::parameters_trivial_remove(f, ctx);
-        return true;
+        any = true;
+        if (!vir::cfg_build(f))
+            return true;
+        blocks_save(f);
+        pass.count();
     }
     while (pass.join_round()) {
         any = true;

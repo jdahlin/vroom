@@ -469,8 +469,8 @@ other than to equal values, must clear its UB flags (R2).
 | 96 | `prefetch` | void | v:ptr | # which | - | U | x86-64: prefetch the line at `a`; writes nothing, so loads forward past it |
 | 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | - | R,U | x86-64: the lanes at `b + a[i] * scale`. Flags: the scale's log2 in the low two bits, 4 lanes of 8 bytes, 8 the instruction of floats |
 | 120 | `x86gathermask` | `i64x4` | v | v:ptr | v:T mask | R,U | x86-64: `x86gather` of the lanes whose sign bit in `c` is set, the others zero |
-| 122 | `x86maskload` | vectors | v:ptr | v:T | v:int mask | R,U | x86-64: the lanes of the vector at `a` that the bits of `c` name, `b`'s in the others; flags bits 8-9 the lanes as `x86dot`'s; 2048 (`vpexpand`): the named lanes are next to each other in memory |
-| 123 | `x86maskstore` | `void` | v:ptr | v | v:int mask | W,U | x86-64: the lanes of `b` that the bits of `c` name stored at `a`, no other byte written; flags as `x86maskload`'s, 1024 (`vpcompress`): next to each other |
+| 123 | `x86maskload` | vectors | v:ptr | v:T | v:int mask | R,U | x86-64: the lanes of the vector at `a` that the bits of `c` name, `b`'s in the others; flags bits 8-9 the lanes as `x86dot`'s; 2048 (`vpexpand`): the named lanes are next to each other in memory |
+| 124 | `x86maskstore` | `void` | v:ptr | v | v:int mask | W,U | x86-64: the lanes of `b` that the bits of `c` name stored at `a`, no other byte written; flags as `x86maskload`'s, 1024 (`vpcompress`): next to each other |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
@@ -716,6 +716,7 @@ personality routine in `personality` and may use:
 |---|---|---|---|---|---|
 | 90 | `invoke` | v:ptr callee | sig | @x | A terminator: a `call` (section 9's values and flags) with two successors.  `extra[c]` = n, the n values, then the normal block and the unwind block.  Text: `invoke CALLEE %sig (VALUES) -> bN unwind bM [FLAGS]` |
 | 91 | `resume` | v:ptr | - | - | A terminator: continue unwinding with the exception (`_Unwind_Resume`) |
+| 122 | `unwind` | v:ptr | v:i32 | - | A terminator: `resume` with the landing pad's selector as `b`, in a function that may be inlined: its copy at an `invoke` branches to what is behind the caller's landing pad with the two.  No lowering has it: a function that is compiled itself has `resume` in its place (`vir::unwinds_resume`) |
 | 92 | `landingpad` | @x clauses | - | - | `multi`: `proj 0` the exception's address (`ptr`), `proj 1` the selector (`i32`).  `extra[a]` = flags (bit 0: cleanup), the clause count, then per clause the caught type's symbol + 1, or 0 for catch-all, or a filter: `LANDINGPAD_FILTER` (bit 31) with its type count, then each type's symbol + 1 (the clause count counts words; selector negative when the filter matched no type).  Text: `landingpad [cleanup] [catch @T \| catchall \| filter(@T...)]...` |
 | 93 | `ehtypeid` | @sym | - | - | `i32`: the selector a landing pad has when the clause catching `@sym` matched |
 
@@ -896,11 +897,15 @@ instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
 operand   = VALUE | const [ ":" TYPE ] .
 const     = INT | FLOAT | SYM [ addend ] | SLOT [ addend ] | "&" BLOCK .
 iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" INT
-          | "noreturn" | "pure" | "const" | "musttail" | "likely" | "unlikely" | "finite" .
+          | "noreturn" | "pure" | "const" | "musttail" | "allocation" | "likely" | "unlikely" | "finite" .
 ```
 
 `short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
 rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
+
+A `call` or `invoke` marked `allocation` is a new-expression's (with a result, which is not null) or a
+delete-expression's (without one). Unlike a call the program writes itself, the pair may be left out
+when nothing else needs the memory (C++ [expr.new]/13).
 
 A `call musttail` (C's `musttail`) is lowered as the frame's end and a jump to the callee: nothing
 after it in its block runs. Its arguments are in registers and none points into the frame; a lowering

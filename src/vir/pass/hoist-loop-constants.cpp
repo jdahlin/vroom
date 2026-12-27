@@ -1,6 +1,6 @@
 /*
- * hoist-loop-constants (-fhoist-loop-constants): the constants of an innermost loop that cost an
- * instruction each time round are made once in front of it.
+ * hoist-loop-constants (-fhoist-loop-constants): the constants of a loop that cost an instruction
+ * each time round are made once in front of it.
  *
  *     for (i = 0; i < n; i++) a[i] = b[i] + 1.0f;     leaq b(%rip) and the float's load, each round
  *
@@ -8,8 +8,12 @@
  * are loop-constants.h's), as an operand that loop-constants.h names: a call's callee and a block
  * copy's size stay constants.  At most HOIST_PINS to a loop, since each holds a register, and none
  * in a loop with a call, an atomic or a barrier (the register would have to survive it).  The loop
- * is a natural loop with a preheader (natural-loop.h) that has no loop inside it and whose header
- * tests at its top (a `brif`); a loop the vectorizer took has its own constants made.
+ * is a natural loop with a preheader (natural-loop.h); a loop the vectorizer took has its own
+ * constants made.
+ *
+ * A loop with loops inside it is taken whole when the constants of all its blocks are few
+ * (NEST_PINS in general registers): Shootout/sieve reads its array in both.  With more of them the
+ * loops inside are looked at each on its own.
  *
  * The preheader is rebuilt on the editing layer (vir/edit.h) with the pinned values at its end, and
  * each block of the loop that reads one is rebuilt with that read replaced.
@@ -28,7 +32,7 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t HOIST_PINS = 6, HOIST_WORK = 256;
+constexpr uint32_t HOIST_PINS = 6, NEST_PINS = 4, HOIST_WORK = 256;
 
 /* a constant to make in front of the loops whose preheader is pre, and the reads it replaces */
 struct Pin {
@@ -44,12 +48,14 @@ struct Work {
     uint32_t pin_count, read_count;
 };
 
-/* the loop's reads of a constant worth a register, into W (the loop's pins first) */
-void hoist_loop_collect(const LoopFinder &finder, bool x64, uint32_t pre,
+/* the loop's reads of a constant worth a register, into W (the loop's pins first); false: some
+   are left out, for want of registers */
+bool hoist_loop_collect(const LoopFinder &finder, bool x64, uint32_t pre,
                         uint32_t count, Work *work)
 {
     const vir::Function *f = finder.f;
     uint32_t first_pin = work->pin_count, first_read = work->read_count;
+    bool all = true;
 
     for (uint32_t i = 0; i < count; i++) {
         const vir::Block *k = &f->blocks[finder.queue[i]];
@@ -68,21 +74,45 @@ void hoist_loop_collect(const LoopFinder &finder, bool x64, uint32_t pre,
                 while (j < work->pin_count && work->pins[j].constant != v)
                     j++;
                 if (j == work->pin_count) {
-                    if (j - first_pin == HOIST_PINS || j == HOIST_WORK)
+                    if (j - first_pin == HOIST_PINS || j == HOIST_WORK) {
+                        all = false;
                         continue;
+                    }
                     work->pins[j] = Pin{.pre = pre, .constant = v, .made = 0};
                     work->pin_count++;
                 }
                 if (work->read_count == work->reads.size()) {
                     work->read_count = first_read;
                     work->pin_count = first_pin;
-                    return;
+                    return false;
                 }
                 work->reads[work->read_count++] =
                     Read{.insn = q, .slot = s, .pin = j};
             }
         }
     }
+    return all;
+}
+
+/* of the pins from the first on, those that hold a general register */
+uint32_t general_pins(const vir::Function *f, const Work &work, uint32_t first)
+{
+    uint32_t count = 0;
+
+    for (uint32_t i = first; i < work.pin_count; i++)
+        if (f->insns[work.pins[i].constant].op != vir::Op::Fconst)
+            count++;
+    return count;
+}
+
+/* `ptradd symbol, 0` is a pin that an earlier run made in front of a loop inside this one: it is
+   this one's */
+bool is_pin(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::Insn &offset = f->insns[in.b];
+
+    return in.op == vir::Op::Ptradd && offset.op == vir::Op::Iconst &&
+           !offset.b && !offset.c;
 }
 
 /* the value that stands for constant c, made before instruction at (the preheader's br) */
@@ -153,6 +183,15 @@ bool hoist_apply(vir::Function *f, vir::PassContext *ctx, Work *work,
         for (uint32_t v = first; v < first + np; v++)
             ed.copy(v);
         for (uint32_t v = first + np; v < t; v++) {
+            uint32_t pinned = 0;
+
+            for (uint32_t i = 0; i < work->read_count; i++)
+                if (work->reads[i].insn == v && is_pin(f, f->insns[v]))
+                    pinned = work->pins[work->reads[i].pin].made;
+            if (pinned) {
+                ed.replace(v, pinned);
+                continue;
+            }
             /* (a copy keeps the instruction's debug anchor; its operands are read afterwards) */
             uint32_t c = ed.copy(v);
 
@@ -184,19 +223,27 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t nb = f->block_count;
     bool x64 = f->target == vir::Target::X8664linux;
 
+    uint32_t *covered = x->bs[10]; /* the block is in a loop that was taken */
+
     work.pin_count = work.read_count = 0;
     for (uint32_t b = 0; b < nb; b++)
-        finder.in_loop[b] = 0;
-    for (uint32_t h = nb; h-- > 1;) {
-        uint32_t pre = 0, count = 0, t = vir::block_terminator(f, h);
+        finder.in_loop[b] = covered[b] = 0;
+    for (uint32_t h = 1; h < nb; h++) {
+        uint32_t pre = 0, count = 0;
 
-        if (f->blocks[h].predecessor_count != 2 || !t ||
-            f->insns[t].op != vir::Op::Brif ||
-            !(count = finder.find(h, &pre)) ||
-            !loop_is_innermost(finder, h, count) ||
-            !loop_is_plain(f, finder, count))
+        if (covered[h] || f->blocks[h].predecessor_count != 2 ||
+            !(count = finder.find(h, &pre)) || !loop_is_plain(f, finder, count))
             continue;
-        hoist_loop_collect(finder, x64, pre, count, &work);
+        const uint32_t pins = work.pin_count, reads = work.read_count;
+        const bool all = hoist_loop_collect(finder, x64, pre, count, &work);
+        if ((!all || general_pins(f, work, pins) > NEST_PINS) &&
+            !loop_is_innermost(finder, h, count)) {
+            work.pin_count = pins;
+            work.read_count = reads;
+            continue;
+        }
+        for (uint32_t i = 0; i < count; i++)
+            covered[finder.queue[i]] = 1;
     }
     if (!work.read_count)
         return false;

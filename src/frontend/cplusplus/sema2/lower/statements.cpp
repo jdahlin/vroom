@@ -346,8 +346,14 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
         end_full_expression(increment_mark, b);
     }
     end_scope(iteration, b);
-    if (!b.is_terminated())
-        b.branch(test);
+    /* [intro.progress]/1: "The implementation may assume that any thread will eventually
+       do one of the following: terminate, [...]"; [impl.clang]: not of `while (true);` */
+    if (!b.is_terminated()) {
+        if (ends && back_end.finite_loops())
+            b.branch_back(test);
+        else
+            b.branch(test);
+    }
     if (ends)
         b.place(exit);
     end_scope(mark, b);

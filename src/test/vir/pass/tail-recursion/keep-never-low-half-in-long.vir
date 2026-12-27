@@ -1,0 +1,41 @@
+; PASSES: canon,tail-recursion
+; CHANGES: no
+; x + (unsigned)f(n - 1, x) of 64 bits: the low half of the result is not the result
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v0, 0
+  brif v2, b1, b2
+b1:
+  ret 1099511627776:i64
+b2:
+  v3:i64 = add v0, -1
+  v4:i64 = call @f %s0 (v3, v1)
+  v5:i64 = ext.4u v4
+  v6:i64 = add v1, v5
+  ret v6
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v0, 0
+  brif v2, b1, b2
+b1:
+  ret 1099511627776:i64
+b2:
+  v3:i64 = add v0, -1
+  v4:i64 = call @f %s0 (v3, v1)
+  v5:i64 = ext.4u v4
+  v6:i64 = add v1, v5
+  ret v6
+}

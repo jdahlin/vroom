@@ -1,0 +1,61 @@
+; PASSES: canon,joined-loads
+; CHANGES: no
+; a call on one way may write the global behind its store
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+sig %v = () -> none
+extern @h
+extern @g
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v1, 0
+  brif v2, b1, b2
+b1:
+  store.8 @g, v1
+  br b3
+b2:
+  store.8 @g, 5:i64
+  call @h %v ()
+  br b3
+b3:
+  v3:i32 = icmp.eq v1, 3
+  brif v3, b4, b5
+b4:
+  v4:i64 = load.8u @g
+  ret v4
+b5:
+  ret v1
+}
+; ---
+vir 1
+target x86_64-linux
+extern @h
+extern @g
+sig %s0 = (int, int) -> int
+sig %s1 = () -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v1, 0
+  brif v2, b1, b2
+b1:
+  store.8 @g, v1
+  br b3
+b2:
+  store.8 @g, 5:i64
+  call @h %s1 ()
+  br b3
+b3:
+  v3:i32 = icmp.eq v1, 3
+  brif v3, b4, b5
+b4:
+  v4:i64 = load.8u @g
+  ret v4
+b5:
+  ret v1
+}

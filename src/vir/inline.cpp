@@ -34,8 +34,9 @@ namespace
 /* a callee's shape: whether it can be copied at all */
 struct Shape {
     bool usable = false;
-    bool pads = false;  /* invokes, landing pads or resumes of its own */
-    bool tails = false; /* musttail calls of its own */
+    bool pads = false;    /* invokes, landing pads or resumes of its own */
+    bool resumes = false; /* a resume that has no selector */
+    bool tails = false;   /* musttail calls of its own */
 };
 
 Shape shape_of(const vir::Function *g)
@@ -63,9 +64,12 @@ Shape shape_of(const vir::Function *g)
         case vir::Op::Frameaddr:
         case vir::Op::Retaddr:
             return s;
+        case vir::Op::Resume:
+            s.resumes = true;
+            [[fallthrough]];
         case vir::Op::Invoke:
         case vir::Op::Landingpad:
-        case vir::Op::Resume:
+        case vir::Op::Unwind:
             s.pads = true;
             break;
         case vir::Op::Call:
@@ -286,6 +290,72 @@ void site_prepare(vir::Function *f, Site &s)
     }
 }
 
+uint32_t invoke_pad(const vir::Function *f, const vir::Insn &invoke)
+{
+    return f->extra[invoke.c + 2 + f->extra[invoke.c]];
+}
+
+/* An invoke's landing pad as a copy with pads of its own needs it, whose exceptions go on to it
+ * by a jump:
+ *
+ *     b7 lpad:                                b8(v5:ptr, v6:i32):
+ *       v1:multi = landingpad cleanup catch @T    ... (what the pad did)
+ *       v2:ptr = proj v1, 0
+ *       v3:i32 = proj v1, 1
+ *       br b8(v2, v3)
+ */
+struct OuterPad {
+    uint32_t clauses = 0; /* the landingpad's list */
+    uint32_t goes_on =
+        VIR_BLOCK_NONE; /* the block behind it; none: not of this form */
+};
+
+OuterPad outer_pad_of(const vir::Function *f, uint32_t b)
+{
+    const vir::Block &k = f->blocks[b];
+    const uint32_t first = k.first;
+    if (k.insn_count != 4)
+        return {};
+    const vir::Insn &pad = f->insns[first], &exception = f->insns[first + 1],
+                    &selector = f->insns[first + 2], &br = f->insns[first + 3];
+    if (pad.op != vir::Op::Landingpad || exception.op != vir::Op::Proj ||
+        exception.a != first || exception.b != 0 ||
+        selector.op != vir::Op::Proj || selector.a != first ||
+        selector.b != 1 || br.op != vir::Op::Br ||
+        f->blocks[br.a].parameter_count != 2 || f->extra[br.c] != first + 1 ||
+        f->extra[br.c + 1] != first + 2)
+        return {};
+    return {.clauses = pad.a, .goes_on = br.a};
+}
+
+/* the clauses of a pad at `inner` of g, then those of the pad around the copy: the exception is
+   looked for in both when it is thrown.  Nothing passes a pad that catches everything */
+uint32_t clauses_join(vir::Function *f, const vir::Function *g, uint32_t inner,
+                      uint32_t outer)
+{
+    const uint32_t count = g->extra[inner + 1];
+    bool catches_all = false;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t clause = g->extra[inner + 2 + i];
+        catches_all = catches_all || !clause;
+        if (clause & vir::LANDINGPAD_FILTER)
+            i += clause & ~vir::LANDINGPAD_FILTER;
+    }
+    if (catches_all)
+        return vir::extra_add(f, &g->extra[inner], 2 + count);
+    const uint32_t outer_count = f->extra[outer + 1];
+    const std::array<uint32_t, 2> head = {g->extra[inner] | f->extra[outer],
+                                          count + outer_count};
+    const uint32_t list = vir::extra_add(f, head.data(), 2);
+    vir::extra_add(f, &g->extra[inner + 2], count);
+    /* (by index: the words may move as they grow) */
+    for (uint32_t i = 0; i < outer_count && !vir::is_failed(); i++) {
+        const uint32_t clause = f->extra[outer + 2 + i];
+        vir::extra_add(f, &clause, 1);
+    }
+    return list;
+}
+
 /* whether a call in a copy at an invoke has to become one */
 bool may_unwind(const vir::Insn &in)
 {
@@ -334,6 +404,9 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         normal = f->extra[call.c + 1 + n];
         unwind = f->extra[call.c + 2 + n];
     }
+    OuterPad outer;
+    if (invoke)
+        outer = outer_pad_of(f, unwind);
     for (uint32_t k = g->constant_count; k < g->insn_count; k++) {
         const vir::Insn &in = g->insns[k];
         if (in.op != vir::Op::Param || !group_in_memory(f, call, in.a))
@@ -386,6 +459,12 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 branch(after, values.data(), s.result_count, s.insn);
                 continue;
             }
+            if (from.op == vir::Op::Unwind && invoke) {
+                const std::array<uint32_t, 2> values = {s.values[from.a],
+                                                        s.values[from.b]};
+                branch(outer.goes_on, values.data(), 2, s.insn);
+                continue;
+            }
             vir::Insn in = from;
             uint8_t mask = vir::operand_field_masks[std::to_underlying(in.op)];
             std::array<uint32_t *, 3> fields = {&in.a, &in.b, &in.c};
@@ -425,7 +504,10 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 in.a = extra(&g->extra[from.a], vir::type_size(from.type) / 4);
                 break;
             case vir::Op::Landingpad:
-                in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
+                if (invoke)
+                    in.a = clauses_join(f, g, from.a, outer.clauses);
+                else
+                    in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;
             case vir::Op::Asm: {
                 /* [outputs, inputs, output descriptors, (descriptor, value)
@@ -530,6 +612,19 @@ uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
     return size;
 }
 
+/* a caller that is full still takes a callee about the size of the call: none of it may be left
+   (a class of one operation on constants, Adobe-C++/simple_types_constant_folding) */
+constexpr uint32_t SMALL_LEAF_MAX = 24, SMALL_CALLER_FACTOR = 4;
+bool is_small_leaf(const vir::Function *g)
+{
+    if (g->insn_count - g->constant_count > SMALL_LEAF_MAX)
+        return false;
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++)
+        if (vir::op_is_call(g->insns[i].op))
+            return false;
+    return true;
+}
+
 /* what expanded_size said of the callees asked for last: the calls of one caller, and its rounds,
    are of the same few */
 class ExpandedSizes
@@ -597,14 +692,18 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
             uint32_t most = host.caller_max;
             if (host.always && host.always(host.context, f->insns[in.a].a))
                 most = host.caller_always_max;
-            if (size > most || !sizes.fits(g, most - size))
+            if ((size > most || !sizes.fits(g, most - size)) &&
+                (size > SMALL_CALLER_FACTOR * host.caller_max ||
+                 !is_small_leaf(g)))
                 continue;
             /* (a recursive callee is copied into f once: the calls its copy
                holds stay calls, as LLVM's inliner leaves them) */
             if (!first && calls_symbol(g, f->insns[in.a].a))
                 continue;
             Shape shape = shape_of(g);
-            if (!shape.usable || (shape.pads && in.op == vir::Op::Invoke))
+            if (!shape.usable || (shape.resumes && in.op == vir::Op::Invoke) ||
+                (shape.pads && in.op == vir::Op::Invoke &&
+                 outer_pad_of(f, invoke_pad(f, in)).goes_on == VIR_BLOCK_NONE))
                 continue;
             if ((shape.tails || (in.flags & vir::VirInsnFlagCallMusttail)) &&
                 !(host.always && host.always(host.context, f->insns[in.a].a)))
@@ -701,7 +800,81 @@ void called_variables_resolve(vir::Function *f)
     }
 }
 
-/* one round: false if it found nothing */
+/* the pads of f's invokes of functions that have pads themselves take outer_pad_of's form */
+void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
+{
+    if (!(f->flags & vir::VirFunctionFlagEh))
+        return;
+    const uint32_t old_blocks = f->block_count;
+    common::AutoFree asked = static_cast<uint8_t *>(calloc(old_blocks, 1));
+    if (!asked)
+        common::out_of_memory();
+    bool any = false;
+    for (const vir::Block &block : f->blocks_range())
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = f->insns[i];
+            if (in.op != vir::Op::Invoke ||
+                (in.flags & vir::VirInsnFlagCallNoreturn) ||
+                f->insns[in.a].op != vir::Op::Symaddr)
+                continue;
+            const uint32_t pad = invoke_pad(f, in);
+            if (asked[pad] || outer_pad_of(f, pad).goes_on != VIR_BLOCK_NONE)
+                continue;
+            const vir::Function *g =
+                host.callee(host.context, f->insns[in.a].a);
+            if (!g)
+                continue;
+            const Shape shape = shape_of(g);
+            if (!shape.usable || !shape.pads || shape.resumes)
+                continue;
+            asked[pad] = 1;
+            any = true;
+        }
+    if (!any)
+        return;
+    vir::Editor edit(f);
+    for (uint32_t b = 0; b < old_blocks; b++) {
+        if (!asked[b])
+            continue;
+        const vir::Block block = f->blocks[b];
+        const uint32_t end = block.first + block.insn_count;
+        uint32_t pad = block.first;
+        while (f->insns[pad].op != vir::Op::Landingpad)
+            pad++; /* (behind nops) */
+        edit.block_restart(b);
+        const uint32_t lands = edit.copy(pad);
+        std::array<uint32_t, 2> values = {};
+        std::array<vir::Type, 2> types = {vir::Type::Ptr, vir::Type::I32};
+        for (uint32_t p = 0; p < 2; p++)
+            values[p] = edit.insert(
+                {.op = vir::Op::Proj, .type = types[p], .a = lands, .b = p},
+                pad);
+        const uint32_t list = vir::extra_add(f, values.data(), 2);
+        edit.insert({.op = vir::Op::Br,
+                     .type = vir::Type::Void,
+                     .a = f->block_count,
+                     .c = list},
+                    pad);
+        edit.block_add(static_cast<uint16_t>(
+            block.flags & ~static_cast<uint32_t>(vir::VirBlockFlagLpad)));
+        for (uint32_t p = 0; p < 2; p++)
+            values[p] =
+                edit.insert({.op = vir::Op::Bparam, .type = types[p]}, pad);
+        for (uint32_t q = pad + 1; q < end; q++) {
+            const vir::Insn in = f->insns[q];
+            if (in.op == vir::Op::Proj && in.a == pad) {
+                edit.replace(q, values[in.b]);
+                f->insns[q].op = vir::Op::Nop;
+            } else {
+                edit.copy(q);
+            }
+        }
+    }
+    edit.rename();
+}
+
+/* one round: the calls it inlined */
 uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
                    ExpandedSizes &sizes, bool first)
 {
@@ -710,6 +883,7 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
     if (!sites)
         common::out_of_memory();
     called_variables_resolve(f);
+    outer_pads_split(f, host);
     uint32_t count = sites_find(f, host, sizes, sites, SITE_MAX, first);
     if (!count) {
         free(sites);
@@ -907,6 +1081,25 @@ uint32_t inline_optimized_cost(const vir::Function *g)
     else if (vectors > count / 10)
         threshold += 75;
     return static_cast<uint32_t>(uint64_t{cost} * 100 / threshold);
+}
+
+void unwinds_resume(vir::Function *f)
+{
+    for (const vir::Block &block : f->blocks_range()) {
+        if (!block.insn_count)
+            continue;
+        vir::Insn &last = f->insns[block.first + block.insn_count - 1];
+        if (last.op != vir::Op::Unwind)
+            continue;
+        const uint32_t selector = last.b;
+        last.op = vir::Op::Resume;
+        last.b = 0;
+        /* (as the front end builds it: right before, for this alone) */
+        if (selector + 1 == block.first + block.insn_count - 1 &&
+            f->insns[selector].op == vir::Op::Load)
+            f->insns[selector] =
+                vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
+    }
 }
 
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)

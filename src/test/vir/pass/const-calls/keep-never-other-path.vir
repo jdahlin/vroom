@@ -1,0 +1,46 @@
+; PASSES: canon,const-calls
+; CHANGES: no
+; the first call is on one path only, so that the second cannot take its result; both are marked
+; already
+vir 1
+target x86_64-linux
+extern @floor
+sig %s = (f64, int) -> f64
+sig %d = (f64) -> f64
+func @f %s {
+b0:
+  v0:f64 = param 0.0
+  v1:i64 = param 1.0
+  brif v1, b1, b2
+b1:
+  v2:f64 = call @floor %d (v0) const
+  br b3(v2)
+b2:
+  v3:f64 = call @floor %d (v0) const
+  v4:f64 = fadd v3, v0
+  br b3(v4)
+b3(v5:f64):
+  ret v5
+}
+; ---
+vir 1
+target x86_64-linux
+extern @floor
+sig %s0 = (f64, int) -> f64
+sig %s1 = (f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:i64 = param 1.0
+  brif v1, b1, b2
+b1:
+  v2:f64 = call @floor %s1 (v0) const
+  br b3(v2)
+b2:
+  v3:f64 = call @floor %s1 (v0) const
+  v4:f64 = fadd v3, v0
+  br b3(v4)
+b3(v5:f64):
+  ret v5
+}

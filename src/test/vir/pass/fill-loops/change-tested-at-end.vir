@@ -1,0 +1,60 @@
+; PASSES: canon,fill-loops
+; CHANGES: yes
+; the test behind the store, of the next round: 1 to 256 are the rounds of a loop that tests first
+vir 1
+target x86_64-linux
+extern @memset
+extern @memcpy
+sig %f = (int, int, int) -> none
+func @f %f {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 2.0
+  br b1(1:i64)
+b1(v2:i64):
+  v4:i64 = mul v2, 4:i64
+  v5:ptr = ptradd v0, v4
+  store.4 v5, 0:i32 align 4
+  v6:i64 = add v2, 1:i64 nsw
+  v3:i32 = icmp.sle v6, 256:i64
+  brif v3, b2, b3
+b2:
+  br b1(v6)
+b3:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @memset
+extern @memcpy
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 2.0
+  v2:i32 = icmp.sle 1:i64, 256:i64
+  brif v2, b4, b5
+b1(v3:i64):
+  v4:i64 = mul v3, 4
+  v5:ptr = ptradd v0, v4
+  v6:i64 = add v3, 1 nsw
+  v7:i32 = icmp.sle v6, 256
+  brif v7, b2, b3
+b2:
+  br b1(v6)
+b3:
+  ret
+b4:
+  v8:i64 = sub 256, 1
+  v9:i64 = add v8, 1
+  v10:i64 = mul v9, 4
+  v11:i64 = mul 1, 4
+  v12:ptr = ptradd v0, v11
+  call @memset %s0 (v12, 0:i64, v10)
+  br b1(1)
+b5:
+  br b1(1)
+}
+; pass fill-loops @f: changed, 1 instructions

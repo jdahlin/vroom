@@ -536,6 +536,32 @@ int inline_calls()
         }
     }
     {
+        /* a caller with no room still takes a callee about the size of its call, as nothing may
+           be left of it, but not one of 40 instructions */
+        common::Buffer text = {.p = nullptr};
+
+        common::buffer_string_append(&text, INLINE_HEAD);
+        common::buffer_string_append(
+            &text, "func @c %i {\nb0:\n  v0:i64 = param 0.0\n");
+        for (uint32_t i = 1; i <= 40; i++)
+            common::buffer_format_append(&text, "  v%u:i64 = add v%u, 1\n", i,
+                                         i - 1);
+        common::buffer_string_append(&text, "  ret v40\n}\n");
+        common::buffer_string_append(
+            &text, "func @a %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = add v0, 1\n  ret v1\n}\n"
+                   "func @f %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @c %i (v0)\n  v2:i64 = call @a %i (v1)\n"
+                   "  v3:i64 = call @a %i (v2)\n  ret v3\n}\n");
+        Inlining t(text.p, text.n);
+        free(text.p);
+        if (t.run(4) != 2) {
+            printf(
+                "selftest: inline: a full caller takes small leaves alone\n");
+            failures++;
+        }
+    }
+    {
         /* a call through a slot written once is a call of what was written; written twice, or with
            its address handed on, it is not */
         struct Case {

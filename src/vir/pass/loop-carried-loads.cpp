@@ -191,7 +191,7 @@ bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx)
         Carried c = {};
         bool found = false;
 
-        hoist_values_home(&loop, f);
+        hoist_values_home(&loop, f, ctx);
         for (uint32_t h = f->block_count; h-- > 1 && !found;)
             found = carried_find(&loop, h, &c);
         if (!found)

@@ -947,9 +947,11 @@ bool reads_low_part(const vir::Function *f, const vir::Insn &in)
     case vir::Op::Lshr:
     case vir::Op::Ashr:
         return in.type == vir::Type::I32;
-    case vir::Op::Store: /* (of a float) */
+    case vir::Op::
+        Store: /* (of a float, or of a number of 32 bits: its flags have the width) */
         return !vir::type_is_vector(f->insns[in.b].type) &&
-               vir::register_class(f->insns[in.b].type);
+               (vir::register_class(f->insns[in.b].type) ||
+                f->insns[in.b].type == vir::Type::I32);
     case vir::Op::Icmp:
         return f->insns[in.a].type == vir::Type::I32;
     default:
