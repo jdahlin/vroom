@@ -1334,6 +1334,8 @@ static void virbuild_reference_name(void *context, uint32_t reference,
     std::array<char, 4096> text;
     common::Buffer t = {};
     common::buffer_fixed(&t, text.data(), text.size());
+    /* (a name too long for it is left out, not the end of the dump) */
+    t.flags |= common::VbufferSticky;
 
     if (k >= kinds.size()) {
         snprintf(buffer, n, "ref.%u", reference);
