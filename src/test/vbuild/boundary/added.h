@@ -17,3 +17,4 @@ enum AddedListed {
 #include "added-proto.h"
 #include "added-wide.h"
 #include "added-narrow.h"
+#include "added-guard-user.h"

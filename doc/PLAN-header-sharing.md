@@ -687,6 +687,19 @@ user-mode profiles do not show.  How much of it is the forks' copies is not meas
 when one core works, is not copying: it is the server analysing the file, with next to no kernel
 time.
 
+### The guard of a file not reached (2026-12-27)
+
+The guard of a hidden file stays in the macro table, so that the unit does not read the file
+again, and a unit that asked whether it was defined was a miss.  clang's `<stddef.h>` asks for
+`__STDDEF_H`, the guard of its `__stddef_header_macro.h`, whenever a unit reads it itself.
+`#ifdef` and `defined` now answer that it is not defined (`macro_is_defined`); a use of the name
+as anything else is still a miss (`added-guard-*.cpp`).
+
+Skia 513 of 551 shared (509), 280.6 G (284.3 G); dm 1,184 of 1,787 (1,180); Stockfish the same.
+One `__STDDEF_H` miss is left in each of Skia and dm.  Skia's: `SkShaper_factory.cpp` includes
+`<stddef.h>` a second time with the mark defined, and its group's file has a record of the first
+time only.  That file is `<cstring>` alone, so a fix would save next to nothing.
+
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
 - The leftovers of the first design go (TODO.md, R24-168): `prefix_share`, `prefix_hide`

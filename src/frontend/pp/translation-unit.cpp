@@ -1221,6 +1221,14 @@ VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
     return false;
 }
 
+VPRIV bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id)
+{
+    const pp::PrefixState *s = p->prefix;
+
+    return s->hiding && id < s->hidden_ids &&
+           (s->hidden_macros[id >> 6] >> (id & 63) & 1);
+}
+
 /* the file being read reads macro id, which is `macro` (null: not defined):
    expanded, or asked whether defined */
 VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
@@ -1229,8 +1237,7 @@ VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
     pp::PrefixState *s = p->prefix;
 
     if (s->hiding) {
-        if (id < s->hidden_ids && !s->first_macro &&
-            (s->hidden_macros[id >> 6] >> (id & 63) & 1))
+        if (!s->first_macro && pp::prefix_macro_is_hidden(p, id))
             s->first_macro = id;
         return;
     }

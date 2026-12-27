@@ -796,6 +796,9 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
                                 const pp::Macro *now);
 VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
                              const pp::Macro *macro);
+/* macro id is defined in the table alone: it is the guard of a file that
+   prefix_hide hid and the unit has not reached */
+VPRIV bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id);
 /* header-cache-statistics.c */
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
@@ -1072,6 +1075,9 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
         const pp::Macro *macro = nullptr;
         if (e)
             macro = e.macro();
+        /* (the guard of a file the unit has not reached) */
+        if (macro && pp::prefix_macro_is_hidden(p, id))
+            return false;
         pp::prefix_macro_read(p, id, macro);
     }
     return static_cast<bool>(e);
