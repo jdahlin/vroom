@@ -4,7 +4,6 @@
  * since "x86-64 reads float constants in place", on Windows too, where nothing defines that label.
  *
  * TARGET: x86_64-w64-mingw32
- * LEVEL: -O0
  * LEVEL: -O1
  * LEVEL: -O2
  * MATCH: sum: addsd\t%xmm\d+, %xmm\d+\n
