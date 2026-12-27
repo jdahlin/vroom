@@ -24,8 +24,12 @@ CandidateFunctions::matched(Template t, ScratchFrame<Expression> &all)
 
 Analysed<Optional<Function>> CandidateFunctions::of(Declaration d)
 {
-    if (auto t = d.as_template())
+    if (auto t = d.as_template()) {
+        if (converting_only && t->pattern() && t->pattern()->as_function() &&
+            t->pattern()->as_function()->is_explicit())
+            return Optional<Function>();
         return of(*t, {});
+    }
     return d.as_function();
 }
 

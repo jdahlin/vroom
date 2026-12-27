@@ -258,6 +258,7 @@ Checked InitializationRules::consider_constructors(
 {
     Name name = Name::constructor_of(Declaration(c).name());
     CandidateFunctions candidates(context, arguments);
+    candidates.converting(converting);
     for (Declaration d : context.lookup_in(c.members(), name))
         /* (a specialization inherited for an earlier initialization is a
            template's: it leaves the templates of `c` to be deduced) */
@@ -301,7 +302,7 @@ Checked InitializationRules::consider_constructors(
     }
     OwnedArray<Function> inherited;
     if (Checked found = SpecialMemberRules(context).inherited_specializations(
-            c, arguments, inherited);
+            c, arguments, converting, inherited);
         !found)
         return found;
     for (Function f : inherited)
@@ -997,6 +998,7 @@ Checked InitializationRules::one_argument_constructors(
     TemplateRules templates(context);
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(argument);
+    const bool only_converting = which == OneArgument::Converting || converting;
     OwnedArray<Declaration> declared;
     for (Declaration d : context.lookup_in(
              c.members(), Name::constructor_of(Declaration(c).name()))) {
@@ -1008,12 +1010,13 @@ Checked InitializationRules::one_argument_constructors(
     }
     OwnedArray<Function> inherited;
     if (Checked found = SpecialMemberRules(context).inherited_specializations(
-            c, arguments, inherited);
+            c, arguments, only_converting, inherited);
         !found)
         return found.failure();
     for (Function f : inherited)
         declared.append(f);
     CandidateFunctions candidates(context, arguments);
+    candidates.converting(only_converting);
     for (Declaration d : declared) {
         auto made = candidates.of(d);
         if (!made)
@@ -1022,8 +1025,7 @@ Checked InitializationRules::one_argument_constructors(
         if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;
-        if ((which == OneArgument::Converting || converting) &&
-            candidate->is_explicit())
+        if (only_converting && candidate->is_explicit())
             continue;
         /* [over.match.viable]/3 */
         auto satisfied = templates.satisfies(*candidate, argument.where());
