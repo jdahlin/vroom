@@ -190,7 +190,7 @@ char *judge_level(const char *name, const char *source, const char *test,
     if (debug)
         flags.push_back("-g");
     common::vector<char *> own;
-    directive_words(source, "cxx-run-flags", &own);
+    run_flag_words(source, test, &own);
     for (char *word : own)
         flags.push_back(word);
     /* the files of the three compiles: object and depfile; and the main

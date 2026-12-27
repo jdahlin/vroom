@@ -77,6 +77,9 @@ struct FileState {
     ino_t inode;
     off_t size;
     struct timespec modified;
+    // the inode's time, which no call sets: a generator that keeps the
+    // file's own time writes this one
+    struct timespec changed;
 };
 
 // a directory that paths without a file are in
@@ -86,7 +89,7 @@ struct AbsentFrom {
     // the names were looked for when it had this time, and it has not
     // changed unseen since
     bool is_settled = false;
-    struct timespec modified = {};
+    struct timespec changed = {}; // as FileState's
     dev_t device = 0;
     ino_t inode = 0;
     std::vector<std::string> paths = {};
@@ -165,6 +168,7 @@ bool state_of(const std::string &path, FileState *state)
     state->inode = st.st_ino;
     state->size = st.st_size;
     state->modified = st.st_mtim;
+    state->changed = st.st_ctim;
     return true;
 }
 
@@ -173,6 +177,11 @@ bool before(const struct timespec &a, const struct timespec &b)
     if (a.tv_sec != b.tv_sec)
         return a.tv_sec < b.tv_sec;
     return a.tv_nsec < b.tv_nsec;
+}
+
+bool same_time(const struct timespec &a, const struct timespec &b)
+{
+    return a.tv_sec == b.tv_sec && a.tv_nsec == b.tv_nsec;
 }
 
 bool is_there(const std::string &path)
@@ -194,9 +203,7 @@ bool still_absent()
         if (!is_directory)
             continue;
         if (from.is_settled && st.st_dev == from.device &&
-            st.st_ino == from.inode &&
-            st.st_mtim.tv_sec == from.modified.tv_sec &&
-            st.st_mtim.tv_nsec == from.modified.tv_nsec) {
+            st.st_ino == from.inode && same_time(st.st_ctim, from.changed)) {
             for (const std::string &path : from.links)
                 if (is_there(path))
                     return false;
@@ -204,12 +211,12 @@ bool still_absent()
         }
         struct timespec now;
         clock_gettime(CLOCK_REALTIME_COARSE, &now);
-        from.modified = st.st_mtim;
+        from.changed = st.st_ctim;
         from.device = st.st_dev;
         from.inode = st.st_ino;
         from.links.clear();
         // (made in the tick of the clock that it is: another file may be)
-        from.is_settled = before(st.st_mtim, now);
+        from.is_settled = before(st.st_ctim, now);
         for (const std::string &path : from.paths) {
             if (is_there(path))
                 return false;
@@ -247,8 +254,8 @@ bool files_unchanged()
         FileState now;
         if (!state_of(was.path, &now) || now.device != was.device ||
             now.inode != was.inode || now.size != was.size ||
-            now.modified.tv_sec != was.modified.tv_sec ||
-            now.modified.tv_nsec != was.modified.tv_nsec)
+            !same_time(now.modified, was.modified) ||
+            !same_time(now.changed, was.changed))
             return false;
     }
     return true;
@@ -275,11 +282,15 @@ struct Request {
 };
 
 constexpr size_t request_names = 5;
+// the bytes of a request's names: a longer one is not sent
+constexpr size_t request_bytes = 1 << 16;
 
-// waits: for one; otherwise none when none is there
+// waits: for one; false when vbuild sends no more.  Otherwise false when none
+// is there.  One that did not come whole ends the server, and so whatever
+// waits for an answer: its descriptors may have come, or not
 bool receive(Request *request, bool waits)
 {
-    static char text[1 << 16];
+    static char text[request_bytes];
     union {
         char bytes[CMSG_SPACE(2 * sizeof(int))];
         struct cmsghdr align;
@@ -297,8 +308,10 @@ bool receive(Request *request, bool waits)
     do {
         n = recvmsg(0, &message, flags);
     } while (n < 0 && errno == EINTR);
-    if (n <= 0)
+    if (n == 0 || (n < 0 && errno == EAGAIN))
         return false;
+    if (n < 0 || (message.msg_flags & (MSG_TRUNC | MSG_CTRUNC)))
+        _exit(3);
     for (struct cmsghdr *c = CMSG_FIRSTHDR(&message); c;
          c = CMSG_NXTHDR(&message, c)) {
         if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS ||
@@ -319,7 +332,9 @@ bool receive(Request *request, bool waits)
         request->names.emplace_back(text + at, end - at);
         at = end + 1;
     }
-    return request->names.size() == request_names && request->output >= 0;
+    if (request->names.size() != request_names || request->output < 0)
+        _exit(3);
+    return true;
 }
 
 const char *name_or_none(const std::string &name)
@@ -417,7 +432,8 @@ void at_boundary(void *, driver::BoundaryFiles *files)
         // written since the compile began: which of its texts was read is
         // not known
         if (!state_of(files->read[i], &state) ||
-            !before(state.modified, server.began))
+            !before(state.modified, server.began) ||
+            !before(state.changed, server.began))
             _exit(3);
         server.read.push_back(state);
     }
@@ -764,6 +780,17 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
         std::lock_guard<std::mutex> lock(mu);
         if (disabled)
             return SharedResult::NoServer;
+        std::string text;
+        const std::string definitions =
+            definitions_between(defines, job.defines);
+        for (const std::string *name :
+             {&job.main_file, &job.output, &job.depfile, &job.depfile_target,
+              &definitions}) {
+            text += *name;
+            text += '\0';
+        }
+        if (text.size() > request_bytes)
+            return SharedResult::NoServer;
         if (requests < 0 && !start(cwd)) {
             disabled = true;
             return SharedResult::NoServer;
@@ -774,15 +801,6 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             close(output[0]);
             close(output[1]);
             return SharedResult::NoServer;
-        }
-        std::string text;
-        const std::string definitions =
-            definitions_between(defines, job.defines);
-        for (const std::string *name :
-             {&job.main_file, &job.output, &job.depfile, &job.depfile_target,
-              &definitions}) {
-            text += *name;
-            text += '\0';
         }
         union {
             char bytes[CMSG_SPACE(2 * sizeof(int))];

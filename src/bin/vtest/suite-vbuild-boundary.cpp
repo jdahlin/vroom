@@ -109,6 +109,9 @@ struct Build {
     bool appearing = false; /* ... and there is none before */
     bool linked = false;    /* ... but a symbolic link to where it is made */
     bool quoted = false;    /* -MQ beside -MT */
+    bool restored =
+        false; /* changed: the file, or appearing: its directory, gets its time back */
+    bool oversized = false; /* the last unit has a macro of 67,000 characters */
     char *directory = nullptr;
 };
 
@@ -139,6 +142,8 @@ void flags_of(const Build &build, const Unit &unit,
     }
     for (const char *flag : unit.flags)
         flags->push_back(text_dup(flag));
+    if (build.oversized && !strcmp(unit.expect, "no-server"))
+        flags->push_back(text_format("-DOVERSIZED=%067000d", 0));
     if (build.added)
         return;
     flags->push_back(text_dup("-include"));
@@ -308,10 +313,22 @@ char *build_and_compare(Build &build, int jobs)
         }
     }
     if (build.changed) {
+        /* (as a generator that keeps times, or an archive unpacked) */
+        const char *timed = "changed-generated.h";
+        if (build.appearing)
+            timed = ".";
+        char *restore = text_dup("");
+        if (build.restored)
+            restore = text_format("touch -r %s/stamp %s/%s && ", directory,
+                                  build.directory, timed);
+        char *stamp = text_dup("");
+        if (build.restored)
+            stamp = text_format("touch -r %s/%s %s/stamp && ", build.directory,
+                                timed, directory);
         fprintf(f,
-                "rule rewrite\n  command = cat %s/changed-second.h.in "
-                "> %s/changed-generated.h && touch $out\n",
-                suite.fixtures, build.directory);
+                "rule rewrite\n  command = %scat %s/changed-second.h.in "
+                "> %s/changed-generated.h && %stouch $out\n",
+                stamp, suite.fixtures, build.directory, restore);
         fprintf(f, "build %s/rewritten: rewrite ||%s\n", directory, before);
     }
     fclose(f);
@@ -335,8 +352,8 @@ char *build_and_compare(Build &build, int jobs)
             return text_dup("headers shared without --share-headers");
     }
     char *command =
-        text_format("cd '%s' && rm -rf .vbuild && '%s' %s -k 0 -j %d -d "
-                    "report=report.tsv 2>&1",
+        text_format("cd '%s' && rm -rf .vbuild && timeout 120 '%s' %s -k 0 "
+                    "-j %d -d report=report.tsv 2>&1",
                     directory, suite.vbuild, share, jobs);
     char *printed = command_output(command);
     char *report_path = text_format("%s/report.tsv", directory);
@@ -486,7 +503,7 @@ void run_units(Build *build)
         char *source = file_text(path, &size);
         common::vector<char *> own;
         if (source)
-            directive_words(source, "cxx-run-flags", &own);
+            run_flag_words(source, path, &own);
         if (!source || !own.empty()) {
             free(path);
             free(source);
@@ -568,6 +585,9 @@ enum class How {
     Rewritten,
     Appearing,
     Linked,
+    Restored,
+    RestoredDirectory,
+    Oversized,
     Chosen
 };
 struct Kind {
@@ -575,7 +595,7 @@ struct Kind {
     const char *fixtures;
     How how;
 };
-constexpr std::array<Kind, 23> kinds = {{
+constexpr std::array<Kind, 27> kinds = {{
     {.tag = "cxx-run", .fixtures = "", .how = How::Named},
     {.tag = "warn", .fixtures = "warn", .how = How::Named},
     {.tag = "dated", .fixtures = "dated", .how = How::Named},
@@ -584,10 +604,16 @@ constexpr std::array<Kind, 23> kinds = {{
     {.tag = "rewritten", .fixtures = "rewritten", .how = How::Rewritten},
     {.tag = "appearing", .fixtures = "appearing", .how = How::Appearing},
     {.tag = "linked", .fixtures = "appearing", .how = How::Linked},
+    {.tag = "restored", .fixtures = "changed", .how = How::Restored},
+    {.tag = "restored-directory",
+     .fixtures = "appearing",
+     .how = How::RestoredDirectory},
+    {.tag = "oversized", .fixtures = "oversized", .how = How::Oversized},
     {.tag = "quoted", .fixtures = "quoted", .how = How::Quoted},
     {.tag = "named", .fixtures = "named", .how = How::Added},
     {.tag = "added", .fixtures = "added", .how = How::Added},
     {.tag = "emitted", .fixtures = "emitted", .how = How::Added},
+    {.tag = "kept", .fixtures = "kept", .how = How::Added},
     {.tag = "ordered", .fixtures = "ordered", .how = How::Added},
     {.tag = "started", .fixtures = "started", .how = How::Added},
     {.tag = "leaning", .fixtures = "leaning", .how = How::Added},
@@ -613,13 +639,17 @@ char *judge_build(void *, const Instance &instance)
     while (strcmp(kind->tag, build.tag))
         kind++;
     build.linked = kind->how == How::Linked;
-    build.appearing = kind->how == How::Appearing || build.linked;
+    build.restored =
+        kind->how == How::Restored || kind->how == How::RestoredDirectory;
+    build.appearing = kind->how == How::Appearing ||
+                      kind->how == How::RestoredDirectory || build.linked;
+    build.oversized = kind->how == How::Oversized;
     build.quoted = kind->how == How::Quoted;
     build.changed = kind->how == How::Changed || kind->how == How::Rewritten ||
-                    build.appearing;
+                    kind->how == How::Restored || build.appearing;
     build.chosen = kind->how == How::Chosen;
-    build.added =
-        kind->how != How::Named && kind->how != How::Changed && !build.quoted;
+    build.added = kind->how != How::Named && kind->how != How::Changed &&
+                  kind->how != How::Restored && !build.quoted;
     if (run) {
         build.quiet = true;
         run_units(&build);
@@ -637,7 +667,10 @@ char *judge_build(void *, const Instance &instance)
             if (unit.after == after)
                 compile_alone(build, unit);
     }
-    char *why = build_and_compare(build, 1);
+    int jobs = 1;
+    if (build.oversized) /* (behind the others in the queue) */
+        jobs = 6;
+    char *why = build_and_compare(build, jobs);
     if (!why && run)
         why = build_and_compare(build, 6);
     /* a test's result is one it gets: a build where nothing is shared
