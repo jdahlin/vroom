@@ -31,6 +31,7 @@
  * is alone in its: that edits the blocks it leaves to.
  */
 #include <array>
+#include "../float-constants.h"
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
@@ -636,6 +637,54 @@ bool moving_trips(const vir::Function *f, Loop *loop, uint32_t test,
     return false;
 }
 
+/* the rounds of a loop that counts in floating point from a constant to a constant
+   (`for (x = 1.0; x < 3.0; x = x + 1.0)`), by counting as it would; first_trips as moving_trips'.
+   The test reads the counter or, at the loop's end, its next value */
+bool float_trips(const vir::Function *f, Loop *loop, uint32_t test,
+                 bool continues_when_true, uint32_t first_trips)
+{
+    const vir::Insn compare = f->insns[test];
+    const uint32_t first = f->blocks[loop->header].first;
+    double bound = 0, step = 0, value = 0;
+
+    if (compare.op != vir::Op::Fcmp || compare.type != vir::Type::I32 ||
+        (f->flags & vir::VirFunctionFlagFenv) ||
+        !vir::float_constant(f, compare.b, &bound))
+        return false;
+    uint32_t counter = compare.a;
+    if (first_trips) {
+        if (f->insns[counter].op != vir::Op::Fadd)
+            return false;
+        counter = f->insns[counter].a;
+    }
+    if (counter < first || counter >= first + loop->parameter_count)
+        return false;
+    const uint32_t latch = vir::block_terminator(
+                       f, predecessor(f, loop->header, loop->latch_index)),
+                   entry = vir::block_terminator(f, loop->entry);
+    const uint32_t next = br_argument(f, latch, counter - first);
+    const vir::Insn &sum = f->insns[next];
+    if (sum.op != vir::Op::Fadd || sum.a != counter ||
+        (first_trips && next != compare.a) ||
+        !vir::float_constant(f, sum.b, &step) ||
+        !vir::float_constant(f, br_argument(f, entry, counter - first), &value))
+        return false;
+    loop->counter = NONE;
+    loop->first = loop->step = 0;
+    loop->narrow = 0;
+    loop->over_small_slot = false;
+    for (loop->trips = 0; loop->trips <= UNROLL_TRIPS; loop->trips++) {
+        if (loop->trips >= first_trips &&
+            vir::float_compare(compare.flags & 15, value, bound) !=
+                continues_when_true)
+            return true;
+        value += step;
+        if (sum.type == vir::Type::F32)
+            value = static_cast<float>(value);
+    }
+    return false;
+}
+
 /* b is an edge's own block from a brif (or switch): a br alone, one predecessor that does not
    end in br */
 bool edge_block_from_branch(const vir::Function *f, uint32_t b)
@@ -717,7 +766,8 @@ bool unroll_find(vir::Function *f, Loop *loop, uint32_t h)
             return false;
         /* (the reads after early exits, the dearest test, last) */
         return (unroll_trips(f, loop, side == 0) ||
-                moving_trips(f, loop, f->insns[t].a, side == 0, 0)) &&
+                moving_trips(f, loop, f->insns[t].a, side == 0, 0) ||
+                float_trips(f, loop, f->insns[t].a, side == 0, 0)) &&
                unroll_count(f, loop) &&
                (!loop->vectorizing || loop->has_vector ||
                 loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
@@ -774,7 +824,8 @@ bool bottom_find(vir::Function *f, Loop *loop, uint32_t h)
     const uint32_t entry = vir::block_terminator(f, loop->entry);
     if (loop->entry == back || !entry || f->insns[entry].op != vir::Op::Br)
         return false;
-    return moving_trips(f, loop, f->insns[t].a, goes_back, 1) &&
+    return (moving_trips(f, loop, f->insns[t].a, goes_back, 1) ||
+            float_trips(f, loop, f->insns[t].a, goes_back, 1)) &&
            unroll_count(f, loop) &&
            (!loop->vectorizing || loop->has_vector ||
             loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||

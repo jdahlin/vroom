@@ -49,12 +49,12 @@ constexpr const char *O2_ORDER =
     "-moves,lane-division,address-clone,row-offsets,address-offsets,car"
     "ry-placement,hoist-loop-loads,hoist-loop-values,wide-stores,pointe"
     "r-inductions,loop-bases,induction-offsets,dead-params,widen-counte"
-    "rs,hoist-loop-constants,unroll-two,unroll-counted,address-offsets,"
-    "hoist-loop-addresses,hoist-loop-loads,rotate-loops,hoist-loop-load"
-    "s,hoist-loop-values,loop-carried-loads,count-down,address-sink,ste"
-    "p-compare,increment-sink,float-extremes,pair-compares,branch-sink,"
-    "load-sink,rotate-form,wide-products,compact,redundant-extensions,d"
-    "emanded-bytes,dead-values,cold-blocks";
+    "rs,common-values,hoist-loop-constants,unroll-two,unroll-counted,ad"
+    "dress-offsets,hoist-loop-addresses,hoist-loop-loads,rotate-loops,h"
+    "oist-loop-loads,hoist-loop-values,loop-carried-loads,count-down,ad"
+    "dress-sink,step-compare,increment-sink,float-extremes,pair-compare"
+    "s,branch-sink,load-sink,rotate-form,wide-products,compact,redundan"
+    "t-extensions,demanded-bytes,dead-values,cold-blocks";
 
 /* passes of the registry that these functions do not test */
 struct Unreached {

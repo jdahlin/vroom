@@ -249,6 +249,8 @@ bool count_down_run(vir::Function *f, vir::PassContext *ctx);
 bool branch_sink_run(vir::Function *f, vir::PassContext *ctx);
 /* an int counter that its loop extends to index with counts in 64 bits (vir/pass/widen-counters.cpp) */
 bool widen_counters_run(vir::Function *f, vir::PassContext *ctx);
+/* what a dominating instruction computed is not computed again (vir/pass/common-values.cpp) */
+bool common_values_run(vir::Function *f, vir::PassContext *ctx);
 bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_two_run(vir::Function *f, vir::PassContext *ctx);

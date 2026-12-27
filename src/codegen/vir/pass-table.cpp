@@ -690,6 +690,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("widen-counters", 14)},
+    /* the parts of addresses that the rows above made more than once (vir/pass/common-values.cpp) */
+    {.name = "common-values",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("common-values", 13)},
     /* the symbols the byte offsets read, made once in front of the loop */
     {.name = "hoist-loop-constants-again",
      .run = nullptr,

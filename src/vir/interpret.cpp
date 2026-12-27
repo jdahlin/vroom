@@ -17,6 +17,7 @@
 #include "common/int128.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
+#include "float-constants.h"
 #include <array>
 #include <bit>
 #include <limits>
@@ -967,31 +968,6 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
     }
     r->lo = truncate(x, t);
     return true;
-}
-
-bool float_compare(uint32_t code, double a, double b)
-{
-    /* a NaN is the one value unequal to itself */
-    bool unordered = a != a || b != b;
-
-    switch (code) {
-    case 0:
-        return !unordered && a == b;
-    case 1:
-        return unordered || a != b;
-    case 2:
-        return !unordered && a < b;
-    case 3:
-        return !unordered && a <= b;
-    case 4:
-        return !unordered && a > b;
-    case 5:
-        return !unordered && a >= b;
-    case 6:
-        return unordered;
-    default:
-        return !unordered && a != b;
-    }
 }
 
 bool integer_compare(uint32_t code, uint64_t a, uint64_t b, uint32_t bits)

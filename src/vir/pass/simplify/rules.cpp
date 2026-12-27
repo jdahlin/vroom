@@ -8,6 +8,7 @@
 #include "common/checked-arithmetic.h"
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
+#include "../../float-constants.h"
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -314,6 +315,21 @@ void float_arithmetic_fold(State *state, const vir::Insn &in, uint32_t *r)
     double zd = common::softfloat_to_double(z.value);
     memcpy(&zb, &zd, 8);
     *r = constant_float(state, vir::Type::F64, zb);
+}
+
+/* two float constants compared (a NaN is unordered, as the instruction has it) */
+void float_compare_fold(State *state, const vir::Insn &in, uint32_t *r)
+{
+    double x = 0, y = 0;
+
+    if (in.type != vir::Type::I32 || !state->is_constant(in.a) ||
+        !state->is_constant(in.b) || !vir::float_constant(state->f, in.a, &x) ||
+        !vir::float_constant(state->f, in.b, &y))
+        return;
+    int64_t holds = 0;
+    if (vir::float_compare(in.flags & 15, x, y))
+        holds = 1;
+    *r = constant_integer(state, vir::Type::I32, holds);
 }
 
 /* fneg of a constant: its sign bit flipped (exact, a NaN's too, and raises nothing) */
@@ -2132,6 +2148,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::Fdiv:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_arithmetic_fold(state, in, r);
+        break;
+    case vir::Op::Fcmp:
+        if (!(f->flags & vir::VirFunctionFlagFenv))
+            float_compare_fold(state, in, r);
         break;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:
