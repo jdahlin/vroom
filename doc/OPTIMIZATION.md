@@ -184,7 +184,7 @@ last unmarked one changed the function.
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
 | `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
-| `delete-loops-hoisted`, `trivial-hoisted`*, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
+| `delete-loops-hoisted`, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
 | `hoist-loop-constants-again` | `-O1` | |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
