@@ -517,6 +517,8 @@ bool in_symbol_table(const Symbol &s)
         return false;
     if (s.kind == SymbolKind::Section)
         return false;
+    if (s.variable && s.alias.a == none && s.alias.b == none)
+        return false; /* a constant */
     return !s.omit_from_linking;
 }
 
@@ -770,6 +772,9 @@ bool definitions_collect(Writer *w)
         Symbol *s = &m->symbols[index];
         if (!s->variable)
             continue;
+        int64_t absolute = 0;
+        if (absolute_value(m, index, &absolute))
+            continue; /* a constant: no symbol of the object */
         m->line = s->line;
         uint32_t base_index = base_of(m, index);
         const Symbol &base = m->symbols[base_index];
@@ -1534,9 +1539,39 @@ bool object_build(Writer *w)
 
 } // namespace
 
-/* a - b + constant when that is a constant: no symbol, or two of one section */
-bool expression_evaluate(Module *m, const Expression &e, int64_t *value)
+/* the value of a symbol set to a constant (`.set NAME, 3`), also through
+   other such symbols */
+bool absolute_value(Module *m, uint32_t symbol, int64_t *value)
 {
+    int64_t total = 0;
+    for (int depth = 0; depth < 64; depth++) {
+        const Symbol &s = m->symbols[symbol];
+        if (!s.variable || s.alias.b != none || s.alias.modifier)
+            return false;
+        total += s.alias.constant;
+        if (s.alias.a == none) {
+            *value = total;
+            return true;
+        }
+        symbol = s.alias.a;
+    }
+    return false;
+}
+
+/* a - b + constant when that is a constant: no symbol, or two of one section;
+   a symbol set to a constant counts as that constant */
+bool expression_evaluate(Module *m, const Expression &given, int64_t *value)
+{
+    Expression e = given;
+    int64_t absolute = 0;
+    if (e.a != none && !e.modifier && absolute_value(m, e.a, &absolute)) {
+        e.constant += absolute;
+        e.a = none;
+    }
+    if (e.b != none && absolute_value(m, e.b, &absolute)) {
+        e.constant -= absolute;
+        e.b = none;
+    }
     if (e.a == none && e.b == none) {
         *value = e.constant;
         return true;

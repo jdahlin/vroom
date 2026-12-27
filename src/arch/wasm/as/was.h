@@ -277,6 +277,7 @@ bool line_table_emit(Module *m);
 bool object_write(Module *m, common::Buffer *out);
 
 /* layout helpers the writer and the line table share (as.cpp) */
+bool absolute_value(Module *m, uint32_t symbol, int64_t *value);
 bool expression_evaluate(Module *m, const Expression &e, int64_t *value);
 
 } // namespace wasm
