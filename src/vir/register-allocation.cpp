@@ -963,10 +963,12 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                         1ull << VIR_REGISTER_NUMBER(fx.operands[j]);
                 /* (a value that lives on is copied to a fixed register and stays where it is:
                    it keeps what a later instruction wants, as the loop parameter its result
-                   goes to, Shootout/random) */
+                   goes to, Shootout/random.  A loop parameter whose next value is made of it has
+                   itself for a hint: it wants nothing else) */
                 if (j < fx.operand_count &&
                     fx.operands[j] != vir::VirRegisterNone &&
-                    (!live || (!vir::op_is_call(in->op) && !ax.hint[v])) &&
+                    (!live || (!vir::op_is_call(in->op) &&
+                               (!ax.hint[v] || ax.hint[v] == v))) &&
                     !alloc_goes_round_deeper(a, v, round))
                     ax.hint[v] = VIR_ALLOC_HINT_REGISTER | fx.operands[j];
                 else if (in->op == vir::Op::Br &&
