@@ -20,6 +20,8 @@
 #include "common/span.h"
 
 #include "port/msvc-toolchain.h"
+#include "port/path.h"
+#include "port/process.h"
 
 namespace driver
 {
@@ -194,6 +196,64 @@ VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env)
     return installed[0];
 }
 
+/* The headers beside an installed v++ (cmake --install: PREFIX/bin/v++, PREFIX/lib/vcc/NAME), wherever PREFIX is;
+   empty in a build tree, which reads them where it was configured */
+struct InstalledHeaders {
+    std::array<char, 4096> own{};      /* VCC_INCDIR's */
+    std::array<char, 4096> resource{}; /* VCC_RESDIR's */
+};
+
+static InstalledHeaders installed_headers_find()
+{
+    InstalledHeaders found;
+    std::array<char, 4000> program{};
+
+    if (port::process_executable(program.data(), program.size()) <= 0)
+        return found;
+    for (int k = 0; k < 2; k++) { /* v++, then bin */
+        char *slash = port::path_last_separator(program.data());
+        if (!slash)
+            return found;
+        *slash = 0;
+    }
+    snprintf(found.own.data(), found.own.size(), "%s/lib/vcc/headers",
+             program.data());
+    if (port::path_access(found.own.data(), port::ACCESS_EXISTS)) {
+        found.own[0] = 0;
+        return found;
+    }
+    snprintf(found.resource.data(), found.resource.size(), "%s/lib/vcc/include",
+             program.data());
+    return found;
+}
+
+static const InstalledHeaders &installed_headers()
+{
+    static thread_local bool known;
+    static thread_local InstalledHeaders headers;
+
+    if (!known) {
+        headers = installed_headers_find();
+        known = true;
+    }
+    return headers;
+}
+
+/* vcc's own headers */
+static const char *own_headers()
+{
+    if (installed_headers().own[0])
+        return installed_headers().own.data();
+    return VCC_INCDIR;
+}
+
+/* a directory of them: "freestanding", "x86" */
+static const char *own_headers_part(const char *part, char (&out)[4200])
+{
+    snprintf(out, sizeof(out), "%s/%s", own_headers(), part);
+    return out;
+}
+
 VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 {
     /* search path: -iquote, -I, -isystem, -idirafter; exact duplicates dropped */
@@ -222,7 +282,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             !strcmp(job->system_directories[k] +
                         strlen(job->system_directories[k]) - 8,
                     "/include"))
-            ADD(VCC_INCDIR);
+            ADD(own_headers());
         ADD(job->system_directories[k]);
     }
     job->search_count = driver::searchpath_environment_split(
@@ -237,7 +297,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             sdk = "";
 
         /* (<stdatomic.h>, <arm_neon.h>, <arm_acle.h> ahead of the SDK's) */
-        ADD(VCC_INCDIR);
+        ADD(own_headers());
         if (job->cxx && !job->no_standard_cxx_includes) {
             snprintf(system[0], sizeof(system[0]), "%s/usr/include/c++/v1",
                      sdk);
@@ -253,7 +313,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                      job->resource_dir);
             ADD(system[3]);
         } else {
-            ADD(VCC_INCDIR "/freestanding");
+            ADD(own_headers_part("freestanding", system[3]));
         }
         snprintf(system[2], sizeof(system[2]), "%s/usr/include", sdk);
         job->pp_options.xc0 = job->search_count;
@@ -304,8 +364,8 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             snprintf(win[3], sizeof(win[3]), "%s/include", job->resource_dir);
             ADD(win[3]);
         } else {
-            ADD(VCC_INCDIR "/freestanding");
-            ADD(VCC_INCDIR "/x86");
+            ADD(own_headers_part("freestanding", win[3]));
+            ADD(own_headers_part("x86", win[4]));
         }
         if (job->target_msvc) {
             /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */
@@ -366,7 +426,10 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             for (size_t k = 0; k < gnu.count; k++)
                 ADD(gnu.path[k].data());
         }
-        ADD(VCC_RESDIR);
+        const char *resource = VCC_RESDIR;
+        if (installed_headers().resource[0])
+            resource = installed_headers().resource.data();
+        ADD(resource);
         snprintf(system[0], sizeof(system[0]), "%s/usr/local/include", sysroot);
         ADD(system[0]);
         job->pp_options.xc0 =
