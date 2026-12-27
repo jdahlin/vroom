@@ -217,7 +217,8 @@ last unmarked one changed the function.
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp`,
-SPEC-vir.md 15), the lowering (`arch/*/vir/`: block layout, loop rotation,
+SPEC-vir.md 15; a constant that both ways out of a branch make, and the moves
+for a loop's next round, go in front of the compare), the lowering (`arch/*/vir/`: block layout, loop rotation,
 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 ### The vectorizer (`-O2` and up)

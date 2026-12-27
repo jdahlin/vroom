@@ -4112,73 +4112,109 @@ bool alloc_register_is_idle(const Allocator *a, uint32_t b, uint32_t from,
     return true;
 }
 
+/* r may be written in block b as well: it is no callee-saved register, or b is one of the blocks
+   that have the frame */
+bool alloc_register_may_be_written(const Allocator *a, uint32_t r, uint32_t b)
+{
+    const uint64_t saved = a->registers->callee[VIR_REGISTER_CLASS(r)];
+
+    return !(saved >> VIR_REGISTER_NUMBER(r) & 1) ||
+           a->save_point == VIR_BLOCK_NONE ||
+           vir::block_dominates(a->function, a->save_point, b);
+}
+
+/* what the ends of block b make early, from ax.edit[a->edit_count] on until alloc_edits_insert */
+struct EarlyMoves {
+    Allocator *a = nullptr;
+    uint32_t block = 0, at = 0; /* in front of instruction at of the block */
+    uint32_t made = 0;
+
+    void add(const EdgeMove &move);
+    void constants_of_both(AllocEdge *yes, AllocEdge *no);
+    void next_round(AllocEdge *edge, uint32_t out);
+};
+
+void EarlyMoves::add(const EdgeMove &move)
+{
+    const uint32_t r = move.dst;
+    Edit edit{.pos = at,
+              .kind = move.kind,
+              .dst = static_cast<uint8_t>(r),
+              .src = static_cast<uint8_t>(VirRegisterNone),
+              .value = move.value};
+
+    if (move.kind == VirEditRematerialize) {
+        a->out->statistics.remats++;
+        a->out->statistics.edge_rematerializations--;
+    } else {
+        edit.src = static_cast<uint8_t>(move.src);
+        a->out->statistics.moves++;
+        a->out->statistics.edge_moves--;
+    }
+    ax.edit[a->edit_count + made++] = edit;
+    if (ax.cfirst[r] != VIR_BLOCK_NONE && ax.cfirst[r] > block)
+        ax.cfirst[r] = block;
+}
+
 /* A constant that both ways out of a branch make in one register is made once, in front of the
    compare: a loop's start value, and what its result is when it does not run.  The way past the
    loop is empty then, so the branch goes there itself; it was a move and a jump on one way in two
    of a recursive function (Shootout/fib2 at -O1: 1.09 of clang's cycles, now 1.00). */
-void alloc_edge_constants_hoist(Allocator *a)
+void EarlyMoves::constants_of_both(AllocEdge *yes, AllocEdge *no)
+{
+    for (uint32_t m = yes->first; m < yes->first + yes->count;) {
+        const EdgeMove move = ax.move[m++];
+        const uint32_t r = move.dst;
+
+        if (move.kind != VirEditRematerialize || r >= 128 ||
+            !alloc_register_may_be_written(a, r, block))
+            continue;
+        EdgeMove *first = alloc_edge_constant(yes, ax.move, r, move.value);
+        EdgeMove *second = alloc_edge_constant(no, ax.move, r, move.value);
+        if (!first || !second || !alloc_register_is_idle(a, block, at, r))
+            continue;
+        add(move);
+        a->out->statistics.edge_rematerializations--;
+        std::copy(first + 1, &ax.move[yes->first + yes->count], first);
+        std::copy(second + 1, &ax.move[no->first + no->count], second);
+        yes->count--;
+        no->count--;
+        m--;
+    }
+}
+
+/* What a loop's next round needs in other registers moves there in front of the compare, when the
+   way out of the loop, to block `out`, reads none of those registers: the branch goes back to the
+   header itself, where it left the loop over a block of the moves and a jump.  The last round
+   makes the moves for nothing. */
+void EarlyMoves::next_round(AllocEdge *edge, uint32_t out)
+{
+    constexpr uint32_t most = 6;
+
+    if (edge->count > most)
+        return;
+    for (const EdgeMove &m :
+         common::vspan(&ax.move[edge->first], edge->count)) {
+        if (m.dst >= 128 || !alloc_register_may_be_written(a, m.dst, block) ||
+            !alloc_register_is_idle(a, block, at, m.dst) ||
+            (m.kind != VirEditRematerialize &&
+             (m.kind != VirEditMove || m.src >= 128)))
+            return;
+        for (uint32_t j = 0; j < ax.ent_n[out]; j++)
+            if (ax.pr[ax.ent_off[out] + j] == m.dst)
+                return;
+    }
+    for (const EdgeMove &m : common::vspan(&ax.move[edge->first], edge->count))
+        add(m);
+    edge->count = 0;
+}
+
+/* the `made` edits behind the others into their blocks, from the last block back */
+void alloc_edits_insert(Allocator *a, uint32_t made)
 {
     const vir::Function *f = a->function;
     const uint32_t nb = f->block_count, count = a->edit_count;
-    uint32_t made = 0;
 
-    for (uint32_t b = 0; b < nb; b++) {
-        const uint32_t last = alloc_block_last(f, b);
-        const vir::Insn &t = f->insns[last];
-        if (t.op != vir::Op::Brif || t.b == t.c ||
-            ax.soff[b + 1] - ax.soff[b] != 2 ||
-            ax.eidx[ax.soff[b]] != VIR_BLOCK_NONE ||
-            ax.eidx[ax.soff[b] + 1] != VIR_BLOCK_NONE)
-            continue;
-        AllocEdge *yes = alloc_lone_edge(a, t.b);
-        AllocEdge *no = alloc_lone_edge(a, t.c);
-        if (!yes || !no)
-            continue;
-        uint32_t at = last;
-        if (t.a + 1 == last && f->insns[t.a].op == vir::Op::Icmp)
-            at = t.a;
-        for (uint32_t m = yes->first; m < yes->first + yes->count;) {
-            const EdgeMove move = ax.move[m];
-            const uint32_t r = move.dst;
-            const bool saved =
-                r < 128 && (a->registers->callee[VIR_REGISTER_CLASS(r)] >>
-                                VIR_REGISTER_NUMBER(r) &
-                            1);
-
-            m++;
-            if (move.kind != VirEditRematerialize || r >= 128 ||
-                count + 2 * static_cast<size_t>(made + 1) > edits_most ||
-                (saved && a->save_point != VIR_BLOCK_NONE &&
-                 !vir::block_dominates(f, a->save_point, b)))
-                continue;
-            EdgeMove *first = alloc_edge_constant(yes, ax.move, r, move.value);
-            EdgeMove *second = alloc_edge_constant(no, ax.move, r, move.value);
-            if (!first || !second || !alloc_register_is_idle(a, b, at, r))
-                continue;
-            ax.edit[count + made++] =
-                Edit{.pos = at,
-                     .kind = VirEditRematerialize,
-                     .dst = static_cast<uint8_t>(r),
-                     .src = static_cast<uint8_t>(VirRegisterNone),
-                     .value = move.value};
-            std::copy(first + 1, &ax.move[yes->first + yes->count], first);
-            std::copy(second + 1, &ax.move[no->first + no->count], second);
-            yes->count--;
-            no->count--;
-            m--;
-            if (saved && ax.cfirst[r] > b)
-                ax.cfirst[r] = b;
-            a->out->statistics.edge_rematerializations -= 2;
-            a->out->statistics.remats++;
-        }
-        if (!yes->count)
-            ax.eidx[ax.soff[t.b]] = VIR_BLOCK_NONE;
-        if (!no->count)
-            ax.eidx[ax.soff[t.c]] = VIR_BLOCK_NONE;
-    }
-    if (!made)
-        return;
-    /* the new ones into their places, from the last block back */
     std::copy_backward(&ax.edit[count], &ax.edit[count + made],
                        &ax.edit[count + 2 * static_cast<size_t>(made)]);
     const Edit *fresh = &ax.edit[count + made];
@@ -4201,6 +4237,48 @@ void alloc_edge_constants_hoist(Allocator *a)
                 ax.edit[to] = ax.edit[--old];
         }
     }
+}
+
+/* the moves on a branch's ways that are better made in front of its compare */
+void alloc_edge_moves_hoist(Allocator *a)
+{
+    const vir::Function *f = a->function;
+    EarlyMoves early{.a = a};
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t last = alloc_block_last(f, b);
+        const vir::Insn &t = f->insns[last];
+        if (t.op != vir::Op::Brif || t.b == t.c ||
+            ax.soff[b + 1] - ax.soff[b] != 2 ||
+            ax.eidx[ax.soff[b]] != VIR_BLOCK_NONE ||
+            ax.eidx[ax.soff[b] + 1] != VIR_BLOCK_NONE)
+            continue;
+        AllocEdge *yes = alloc_lone_edge(a, t.b);
+        AllocEdge *no = alloc_lone_edge(a, t.c);
+        size_t moves = 0;
+        if (yes)
+            moves += yes->count;
+        if (no)
+            moves += no->count;
+        if (!moves || a->edit_count + 2 * (early.made + moves) > edits_most)
+            continue;
+        early.block = b;
+        early.at = last;
+        if (t.a + 1 == last && f->insns[t.a].op == vir::Op::Icmp)
+            early.at = t.a;
+        if (yes && no)
+            early.constants_of_both(yes, no);
+        if (yes && yes->to <= b)
+            early.next_round(yes, t.c);
+        else if (no && no->to <= b)
+            early.next_round(no, t.b);
+        if (yes && !yes->count)
+            ax.eidx[ax.soff[t.b]] = VIR_BLOCK_NONE;
+        if (no && !no->count)
+            ax.eidx[ax.soff[t.c]] = VIR_BLOCK_NONE;
+    }
+    if (early.made)
+        alloc_edits_insert(a, early.made);
 }
 
 } // namespace
@@ -4425,7 +4503,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
         if (!a->save_point)
             a->save_point = VIR_BLOCK_NONE;
     }
-    alloc_edge_constants_hoist(a);
+    alloc_edge_moves_hoist(a);
     vir::alloc_spill_slots_share(a);
     out->slot = ax.slot;
     out->spill_defined = ax.sdef;
