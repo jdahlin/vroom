@@ -13,7 +13,7 @@ reuse impl Square {}
 trait Other {
     reuse impl Shape for u8;
 }
-extern "C" {
+unsafe extern "C" {
     reuse functions::known;
 }
 

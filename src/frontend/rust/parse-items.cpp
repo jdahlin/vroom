@@ -2259,6 +2259,10 @@ void Parser::function_parameters(Function *f)
 {
     OwnedArray<Parameter> parameters;
     expect(TokenKind::LeftParenthesis);
+    /* (#[a] self) */
+    bool has_attributes = at(TokenKind::Hash), is_first_out = false;
+    if (has_attributes)
+        is_first_out = attributes(Around::Parameter).is_left_out;
     uint32_t n = 0;
     if (at(TokenKind::And)) {
         n = 1;
@@ -2272,9 +2276,13 @@ void Parser::function_parameters(Function *f)
         f->has_self = true;
         if (!at(TokenKind::RightParenthesis))
             expect(TokenKind::Comma);
+        has_attributes = false;
     }
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
-        const bool is_left_out = attributes(Around::Parameter).is_left_out;
+        bool is_left_out = is_first_out;
+        if (!has_attributes)
+            is_left_out = attributes(Around::Parameter).is_left_out;
+        has_attributes = false;
         if (take(TokenKind::DotDotDot)) {
             f->is_variadic = !is_left_out;
             break;
@@ -2284,6 +2292,7 @@ void Parser::function_parameters(Function *f)
             p.pattern = unit.pool.make<Pattern>();
             p.pattern->at = current.at;
         } else {
+            pattern_place.keeps_alternatives = true;
             p.pattern = pattern();
             expect(TokenKind::Colon);
         }
@@ -2487,7 +2496,9 @@ void Parser::value_of(Constant *c)
     const uint32_t end = position;
     go_to(from);
     if (!calls || failed) {
+        const uint32_t start = position;
         c->value = expression();
+        check_parentheses(start, c->value, Enclosed::Assigned);
         return;
     }
     read_later({.kind = UnreadBody::Kind::Constant, .constant = c});
@@ -2571,6 +2582,8 @@ void Parser::external_block()
             of.convention = calling_convention();
     }
     expect(TokenKind::LeftBrace);
+    Attributes own;
+    inner_attributes(own);
     external_items(of);
     expect(TokenKind::RightBrace);
 }
@@ -4167,6 +4180,11 @@ void Parser::known_item(const Attributes &given)
             if (is_unsafe)
                 unit.lint(Lint::UnsafeCode, starts,
                           "usage of an `unsafe extern` block");
+            else if (unit.edition_at(starts, *scope) >= 2024)
+                refuse(starts, nullptr, "extern blocks must be unsafe");
+            else
+                unit.lint(Lint::ExternWithoutUnsafe, starts,
+                          "extern blocks should be unsafe");
             external_block();
             return;
         }

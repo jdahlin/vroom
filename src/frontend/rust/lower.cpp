@@ -922,6 +922,9 @@ bool CrateLowering::run()
         }
     }
     checker.check_implementables();
+    for (const Alias *a : unit.aliases)
+        if (a->type && a->generics.empty())
+            checker.check_foreign_pointers(a->type, {.module = a->module});
     is_sound = !unit.errors;
     for (Constant *c : unit.constants)
         if (!c->module->in_core && !c->function) {

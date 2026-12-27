@@ -79,6 +79,7 @@ struct MacroRule {
        parentheses, or `derive() (...) =>` */
     using Use = MacroUse;
     Use use = Use::Call;
+    Location at;
     List<MacroNode> matcher, body;
     uint32_t variables = 0;
 };

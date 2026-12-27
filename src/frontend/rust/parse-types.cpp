@@ -250,7 +250,9 @@ TypeSyntax *Parser::type()
             t->length = constant_argument(false);
         }
         expect(TokenKind::RightBracket);
-    } else if (take(TokenKind::LeftParenthesis)) {
+    } else if (at(TokenKind::LeftParenthesis)) {
+        const uint32_t from = position;
+        advance();
         t->kind = TypeSyntax::Kind::Tuple;
         OwnedArray<TypeSyntax *> elements;
         bool comma = true;
@@ -260,8 +262,10 @@ TypeSyntax *Parser::type()
         }
         expect(TokenKind::RightParenthesis);
         inner_depth--;
-        if (elements.size() == 1 && !comma)
+        if (elements.size() == 1 && !comma) {
+            check_parentheses(from);
             return elements[0];
+        }
         t->elements = unit.pool.list(elements);
         return t;
     } else if (at(TokenKind::Unsafe) && ahead(1).kind == TokenKind::Less) {
@@ -955,6 +959,9 @@ void Parser::range_end(Pattern *p)
         at(TokenKind::DotDotDot)) {
         p->kind = Pattern::Kind::Range;
         p->excludes_last = at(TokenKind::DotDot);
+        if (at(TokenKind::DotDotDot) && !matching)
+            unit.lint(Lint::RangesWithDots, current.at,
+                      "`...` range patterns are deprecated");
         advance();
         if (at_pattern_literal() || begins_path(current))
             p->last = unary();
@@ -1077,8 +1084,10 @@ Pattern *Parser::pattern_path()
             advance();
         if (p->is_rest)
             advance();
-        else if (take(TokenKind::At))
+        else if (take(TokenKind::At)) {
+            pattern_place.keeps_alternatives = true;
             p->element = pattern_alternative();
+        }
         return p;
     }
     p->kind = Pattern::Kind::Path;
@@ -1146,6 +1155,8 @@ Pattern *Parser::pattern_alternative()
 {
     auto *p = unit.pool.make<Pattern>();
     p->at = current.at;
+    const uint32_t from = position;
+    const PatternPlace place = std::exchange(pattern_place, {});
     constexpr uint32_t deepest = 200;
     if (inner_depth > deepest || port::stack_guard_low()) {
         unsupported("a pattern nested this deep");
@@ -1168,6 +1179,7 @@ Pattern *Parser::pattern_alternative()
         gate(p->at, "box_patterns", "box pattern syntax is experimental");
         advance();
         p->kind = Pattern::Kind::Dereferenced;
+        pattern_place = {.keeps_alternatives = true, .keeps_mutable = true};
         p->element = pattern_alternative();
     } else if (at(TokenKind::AndAnd) || at(TokenKind::And)) {
         p->kind = Pattern::Kind::Reference;
@@ -1176,6 +1188,7 @@ Pattern *Parser::pattern_alternative()
         else
             advance();
         p->is_mutable = take(TokenKind::Mut);
+        pattern_place = {.keeps_alternatives = true, .keeps_mutable = true};
         p->element = pattern_alternative();
     } else if (take(TokenKind::LeftParenthesis)) {
         p->kind = Pattern::Kind::Tuple;
@@ -1184,8 +1197,10 @@ Pattern *Parser::pattern_alternative()
         /* (p): p itself */
         bool comma = position >= 2 && position > start &&
                      tokens[position - 2].kind == TokenKind::Comma;
-        if (p->fields.count == 1 && !p->has_rest && !comma)
+        if (p->fields.count == 1 && !p->has_rest && !comma) {
             p = p->fields[0].pattern;
+            check_parentheses(from, *p, place);
+        }
     } else if (at(TokenKind::LeftBracket)) {
         advance();
         p->kind = Pattern::Kind::Slice;

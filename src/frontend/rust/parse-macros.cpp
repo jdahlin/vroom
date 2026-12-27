@@ -292,6 +292,7 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
 MacroRule Parser::macro_rule(bool has_arrow)
 {
     MacroRule rule;
+    rule.at = current.at;
     MacroNodes nodes;
     if (opens(ahead(1).kind) && at_word("attr"))
         rule.use = MacroRule::Use::Attribute;
@@ -383,6 +384,8 @@ void Parser::macro_definition(const Attributes &given)
     if (given.is_built_in)
         return;
     textual = m;
+    if (!scope->in_core && !matching)
+        unit.own_macros.push_back(m);
     if (!given.is_exported)
         return;
     define_macro(scope->root(), m);
@@ -457,6 +460,8 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     if (failed)
         return;
     m->rules = unit.pool.list(rules);
+    if (!scope->in_core && !matching)
+        unit.own_macros.push_back(m);
     define_macro(scope, m);
 }
 
@@ -1203,6 +1208,8 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
             farthest = std::max(farthest, position);
             continue;
         }
+        if (unit.has_levels && !m.scope->in_core)
+            unit.used_rules.push_back(&rule);
         if (!transcribe(unit, m, rule, last, call, made)) {
             stop();
             return false;

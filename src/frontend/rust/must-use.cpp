@@ -253,8 +253,8 @@ void UseCheck::value(const Expression *e)
         return;
     const char *what = unused_operator(*e);
     if (what)
-        unit.lint(Lint::UnusedMustUse, e->at, "unused %s that must be used",
-                  what);
+        unit.lint(Lint::UnusedMustUse, starts_at(*e),
+                  "unused %s that must be used", what);
 }
 
 } // namespace

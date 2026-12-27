@@ -195,6 +195,9 @@ void check_unused(Program &program, const Flow &flow, const Type *closure);
 void report_unused(Unit &unit, const Local &local);
 /* the lints unused_must_use and path_statements of `value;` (must-use.cpp) */
 void report_discarded(Program &program, const Expression *value);
+/* ... and of e, which does nothing (useless.cpp) */
+void check_useless(Program &program, const Expression &e);
+Location starts_at(const Expression &e);
 /* the lints non_snake_case and bindings_with_variant_name */
 void report_name(Unit &unit, const Local &local);
 /* the name says that it is not used: _x */

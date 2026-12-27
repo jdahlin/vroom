@@ -514,6 +514,7 @@ struct Generics : List<Generic> {
     List<Predicate> predicates;
 };
 
+struct MacroRule;
 struct MacroRules;
 
 /* a variable of one instance of a function */
@@ -764,6 +765,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
+    bool is_arm = false;         /* all that a match's arm does */
     bool is_move = false;        /* a closure's */
     bool is_constant = false;    /* ... `const || a` */
     bool is_constructor = false; /* a closure made for one, which is so too */

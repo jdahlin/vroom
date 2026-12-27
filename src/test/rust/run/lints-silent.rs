@@ -86,7 +86,40 @@ macro_rules! discards {
     };
 }
 
+unsafe extern "C" {
+    #![allow(improper_ctypes)]
+    #[allow(dead_code)]
+    unsafe fn unsafe_to_call(text: &str) -> (u8, u8);
+}
+
+#[repr(transparent)]
+struct Handle(*mut std::ffi::c_void);
+
+extern "C" fn doubled(n: Option<&i32>, _: Handle) -> i32 {
+    match n {
+        #![allow(unused_variables)]
+        Some(n) => (*n) * 2,
+        None => 0,
+    }
+}
+
+fn with_self(#[allow(unused_mut)] mut n: u8) -> bool {
+    /* (these parentheses say what belongs together) */
+    if (n as usize) < LIMIT { return n >= 1 && (n & 1) == 0; }
+    let of: &(dyn Fn(u8) -> (u8, u8) + Send) = &|n| (n, n);
+    let (Some(1 | 2) | None) = Some(of(n).0) else { return false };
+    true
+}
+
+impl Buffer {
+    fn first(#[allow(unused)] &self, #[cfg(any())] left_out: u8) -> u8 {
+        self.bytes[0]
+    }
+}
+
 fn main() {
+    assert_eq!(doubled(Some(&4), Handle(std::ptr::null_mut())), 8);
+    assert!(!with_self(7) && !with_self(1));
     let mut n = 0;
     while step(n) == Step::Next {
         n += 1;
@@ -103,6 +136,7 @@ fn main() {
     let s = Square(1.5);
     let unit: <Square as Shape>::Unit = s.twice();
     let b = Buffer { bytes: [7; 4] };
+    assert_eq!(b.first(), 7);
     let first = unsafe { read(b.bytes.as_ptr()) };
     let (_unused, 数) = (1, 2);
     match n {

@@ -36,6 +36,31 @@ struct AttributeUse {
     Name argument; /* the first */
 };
 
+/* what all of an expression is, for what is said of parentheses around it
+   (unused-parentheses.cpp) */
+enum class Enclosed : uint8_t {
+    Assigned,
+    AssignedOrElse, /* let p = v else { } */
+    Argument,
+    MethodArgument,
+    Index,
+    Returned,
+    Broken,
+    BlockValue,
+    ArmValue,
+    ClosureBody,
+    Condition,
+    WhileCondition,
+    Iterated,
+    Matched,
+    LetValue,
+};
+
+/* ... and a pattern: what `(a | b)` and `(mut a)` need them for */
+struct PatternPlace {
+    bool keeps_alternatives = false, keeps_mutable = false;
+};
+
 /* what the attributes that are read next belong to */
 enum class Around : uint8_t {
     Unsaid,
@@ -384,6 +409,10 @@ class Parser
     /* the levels are for the tokens from first to last */
     void stability(Attributes &given, bool is_stable);
     void deprecated(Attributes &given);
+    void check_parentheses(uint32_t from, const Expression *e, Enclosed as);
+    void check_parentheses(uint32_t from, const Pattern &p,
+                           const PatternPlace &in);
+    void check_parentheses(uint32_t from); /* a type */
     void check_symbols(const Attributes &given, const char *what);
     void check_unsafe_code(const Attributes &given, const Function &f,
                            Location at, bool is_method);
@@ -481,6 +510,7 @@ class Parser
     bool is_lifetime_predicate();
     [[nodiscard]] bool at_closure_binder() const;
     void element(OwnedArray<Expression *> &items);
+    void argument(OwnedArray<Expression *> &items, Enclosed as);
     void cannot_remove(Location where);
     void captured_generics();
 
@@ -688,7 +718,8 @@ class Parser
     {
         return depth > deepest_nesting || port::stack_guard_low();
     }
-    uint32_t inner_depth = 0; /* of types and patterns in each other */
+    PatternPlace pattern_place; /* of the pattern that is next */
+    uint32_t inner_depth = 0;   /* of types and patterns in each other */
     uint32_t constant_blocks = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;

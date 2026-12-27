@@ -861,8 +861,8 @@ bool Parser::check_attribute(Attributes &given, Location at, Name name,
     if (!rule)
         return true;
     /* (what is written is `#![` before it) */
-    check_text(text,
-               position >= 3 && tokens[position - 3].kind == TokenKind::Not);
+    check_text(text, !scope->parent && position >= 3 &&
+                         tokens[position - 3].kind == TokenKind::Not);
     const bool is_new = text.starts_with("ffi_") || text == "naked";
     if (!is_wrapped && rule->is_unsafe && !is_new &&
         unit.edition_at(at, *scope) < 2024)

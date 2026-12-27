@@ -614,6 +614,8 @@ void Checker::check_signature(Function &f)
         check_defining_lifetimes(f);
     if (unit.failures() == errors)
         check_receiver(f, in);
+    if (unit.failures() == errors)
+        check_foreign_types(f, in);
     program.is_for_any = false;
     program.scope = nullptr;
 }
@@ -635,6 +637,12 @@ void Checker::check_static(Constant &c)
         check_signature(*c.function);
     else if (c.annotation)
         check_written(*c.annotation, {.module = c.module});
+    if (c.annotation && !c.function) {
+        if (c.is_external)
+            check_foreign_static(c, program.constant_type(c));
+        else
+            check_foreign_pointers(c.annotation, {.module = c.module});
+    }
     if (c.is_external && c.annotation) {
         Type *of = program.constant_type(c);
         const Type *tail = program.unsized_tail(of);

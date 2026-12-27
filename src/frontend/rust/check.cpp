@@ -936,6 +936,7 @@ void Checker::check_fields(Adt &a)
             else
                 require_parts(field.type->at, t);
             check_written(field.type->at, t);
+            check_foreign_pointers(field.type, in);
         }
     check_written(a.generics, 0, in);
     check_defaults(a.generics, in);
@@ -1666,6 +1667,8 @@ void Checker::finish_expression(Expression *e)
 {
     finish_closure_use(e);
     check_constant_use(*e);
+    if (unit.has_levels || e->kind == Expression::Kind::Call)
+        check_useless(program, *e);
     if (e->kind == Expression::Kind::Constant)
         check_constant_borrows(*e->left, false);
     switch (e->kind) {

@@ -357,7 +357,9 @@ reserved impl (`From<!>`) only stands in the way of others.
 attribute (`#![deny(unused)]`) or an option (`--deny LINT`, `--forbid`, `--force-warn`,
 `--cap-lints`).  They are rows of `lints.cpp`; those with a file of their own are the
 names' style (`names-style.cpp`), `unused_must_use` (`must-use.cpp`), `dead_code`
-(`dead-code.cpp`) and unused variables (`unused.cpp`).  A lint that is not there yet
+(`dead-code.cpp`), unused variables (`unused.cpp`), `unused_parens`
+(`unused-parentheses.cpp`), comparisons, drops and macros without effect or use
+(`useless.cpp`) and `improper_ctypes` (`foreign-types.cpp`).  A lint that is not there yet
 says nothing.
 
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
@@ -368,12 +370,11 @@ rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
 with 1.97's library: 3611 of 3876 pass, and 106 are for
 other targets or for LLVM.
 
-Of the 11478 cases, a test for each of its revisions, that are to be refused, 5329 give
-exactly the errors that are marked, on the same lines with the same codes; 2141 are
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 6416 give
+exactly the errors that are marked, on the same lines with the same codes; 1538 are
 still accepted, most of them for a lint, a lifetime or a `const` trait.
 
-Of the 4398 that are only to compile (`check-pass`, `build-pass`) and need
-nothing we lack by design, 3109 passed before the forms below; the gaps with
+Of the 4034 that are only to compile (`check-pass`, `build-pass`), 3650 pass; the gaps with
 most tests are associated types with parameters, inherent associated types and
 `#![no_core]`.
 

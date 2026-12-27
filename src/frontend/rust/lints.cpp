@@ -137,12 +137,72 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::ForbiddenGroups,
      .level = LintLevel::Warn,
      .group = nullptr},
+    {.name = "missing_unsafe_on_extern",
+     .lint = Lint::ExternWithoutUnsafe,
+     .level = LintLevel::Allow,
+     .group = "rust_2024_compatibility"},
     {.name = "unsafe_code",
      .lint = Lint::UnsafeCode,
      .level = LintLevel::Allow,
      .group = nullptr},
     {.name = "deprecated",
      .lint = Lint::Deprecated,
+     .level = LintLevel::Warn,
+     .group = nullptr},
+    {.name = "unused_parens",
+     .lint = Lint::UnusedParentheses,
+     .level = LintLevel::Warn,
+     .group = "unused"},
+    {.name = "unused_comparisons",
+     .lint = Lint::UnusedComparisons,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "dropping_references",
+     .lint = Lint::DroppingReferences,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "dropping_copy_types",
+     .lint = Lint::DroppingCopies,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "forgetting_references",
+     .lint = Lint::ForgettingReferences,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "forgetting_copy_types",
+     .lint = Lint::ForgettingCopies,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "undropped_manually_drops",
+     .lint = Lint::UndroppedManually,
+     .level = LintLevel::Deny,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "unused_macros",
+     .lint = Lint::UnusedMacros,
+     .level = LintLevel::Warn,
+     .group = "unused"},
+    {.name = "unused_macro_rules",
+     .lint = Lint::UnusedMacroRules,
+     .level = LintLevel::Allow,
+     .group = "unused"},
+    {.name = "improper_ctypes",
+     .lint = Lint::ImproperForeign,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "improper_ctypes_definitions",
+     .lint = Lint::ImproperDefined,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "ellipsis_inclusive_range_patterns",
+     .lint = Lint::RangesWithDots,
      .level = LintLevel::Warn,
      .group = nullptr},
     {.name = "while_true",
@@ -249,6 +309,9 @@ bool Unit::is_of_library(Location at) const
             return true;
         at = by.call;
     }
+    for (const Places &crate : late_crates)
+        if (crate.first <= at.at && at.at <= crate.last)
+            return true;
     /* (what serves the macros of a crate, too) */
     return at.at < sources[main_source].base ||
            (own_source_end && at.at >= own_source_end);
@@ -280,15 +343,23 @@ static const char *level_name(LintLevel level)
     return "forbid";
 }
 
+/* whether another attribute in the same place already asked for less: it is
+   the one that is reported */
+bool Unit::is_changed_before(const LintRange &r) const
+{
+    for (const LintRange &before : lint_ranges)
+        if (before.lint == r.lint && before.level < LintLevel::Deny &&
+            before.expansion == r.expansion && before.from == r.from &&
+            before.to == r.to && before.at.at < r.at.at)
+            return true;
+    return false;
+}
+
 /* `allow` and the like, where something around it says `forbid` */
 void Unit::check_forbidden()
 {
-    /* (once it was changed, the next one in the same place may) */
-    const LintRange *said = nullptr;
     for (const LintRange &r : lint_ranges) {
-        if (r.level >= LintLevel::Deny || !r.name ||
-            (said && said->lint == r.lint && said->from == r.from &&
-             said->to == r.to))
+        if (r.level >= LintLevel::Deny || !r.name || is_changed_before(r))
             continue;
         bool is_forbidden = false, is_by_group = false;
         for (const LintRange &by : lint_ranges)
@@ -307,7 +378,6 @@ void Unit::check_forbidden()
             }
         if (!is_forbidden)
             continue;
-        said = &r;
         constexpr const char *format =
             "%s(%.*s) incompatible with previous forbid";
         const char *level = level_name(r.level);
@@ -326,6 +396,7 @@ void Unit::report_lints()
     const bool is_right = !errors;
     for (const FoundLint &found : found_lints)
         if ((is_right || !row_of(found.lint).is_late) &&
+            !is_of_library(found.at) &&
             level_of(found.lint, found.at) >= LintLevel::Deny)
             error(found.at, row_of(found.lint).code, "%s", found.message.items);
 }

@@ -2,7 +2,7 @@
 /* --test: tests that fail.  The harness gives each a process, so that one that
    ends its own is a failure, not (as with rustc) the end of all: what it prints
    has no path in it, as a panic's has */
-extern "C" { safe fn exit(code: i32) -> !; safe fn raise(signal: i32) -> i32; }
+unsafe extern "C" { safe fn exit(code: i32) -> !; safe fn raise(signal: i32) -> i32; }
 
 #[test]
 fn a_passes() { println!("not shown"); }

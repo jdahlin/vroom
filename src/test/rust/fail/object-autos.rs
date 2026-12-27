@@ -52,7 +52,7 @@ trait Both = B + Send;
 type One = dyn Both + Sync;
 type Two = dyn A + Both;
 
-extern "C" {
+unsafe extern "C" {
     type Foreign;
 }
 fn foreign(x: &Foreign) {

@@ -231,6 +231,9 @@ Module *crate_on_demand(Unit &unit, Name name)
     if (!unit.load(file_of(unit, sources, wanted->path), source))
         return nullptr;
     parse_crate(unit, source, root);
+    const SourceText &last = unit.sources[unit.sources.size() - 1];
+    unit.late_crates.push_back(
+        {.first = unit.sources[source].base, .last = last.base + last.length});
     return root;
 }
 
@@ -623,6 +626,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     bool is_lowered = CrateLowering(program, object).run();
     unit.report_gates();
     check_style(unit);
+    check_unused_macros(unit);
     check_dead_code(program);
     unit.report_lints();
     is_lowered = is_lowered && !unit.errors;

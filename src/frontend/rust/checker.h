@@ -185,6 +185,10 @@ class Checker
     void check_constness(const Generics &of);
     void check_fields(Adt &a);
     void check_signature(Function &f);
+    /* ---- what C has no equivalent of (foreign-types.cpp) ---- */
+    void check_foreign_types(Function &f, const Environment &in);
+    void check_foreign_pointers(const TypeSyntax *t, const Environment &in);
+    void check_foreign_static(const Constant &c, Type *t);
     /* what a `self: A` may lead to Self by: what the library says does; an
        impl of Receiver; and `*const Self` */
     enum class Receivers : uint8_t { Library, Traits, Pointers };

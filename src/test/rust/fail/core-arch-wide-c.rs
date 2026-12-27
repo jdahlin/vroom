@@ -4,7 +4,7 @@ use std::arch::x86_64::*;
 struct One(__m256i);
 #[repr(C)]
 struct Two(__m256i, __m256i);
-extern "C" {
+unsafe extern "C" {
     fn takes(a: *const __m256i, b: Two) -> __m128i;
     fn gives() -> One;
 }

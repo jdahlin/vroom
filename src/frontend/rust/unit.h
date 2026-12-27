@@ -210,6 +210,11 @@ class Unit
     /* the crate's root file among them; before it the library's, then from
        first_source those of the crates --extern names.  0: not read yet */
     uint32_t main_source = 0, first_source = 0;
+    /* the library's crates that were read once the program's named them */
+    struct Places {
+        uint32_t first = 0, last = 0;
+    };
+    OwnedArray<Places> late_crates;
     /* what relative paths are read from; null: the process's */
     const char *directory = nullptr;
     /* what cfg() asks of the target */
@@ -247,6 +252,9 @@ class Unit
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    /* the crate's macros, and the rules of them that a call came to */
+    OwnedArray<const MacroRules *> own_macros;
+    OwnedArray<const MacroRule *> used_rules;
     /* those of a crate of procedural macros */
     OwnedArray<MacroFunction> macro_functions;
     /* #[eii] (parse-implementable.cpp) */
@@ -319,6 +327,7 @@ class Unit
     /* once all is checked: those that are errors here */
     void report_lints();
     void check_forbidden();
+    bool is_changed_before(const LintRange &r) const;
     /* some crate is #![no_core]: it writes what the library has */
     bool has_own_core = false;
     bool has_opaque_items = false; /* an impl's `type A = impl B` */
