@@ -25,6 +25,7 @@
 #include "vbuild.h"
 
 #include <fcntl.h>
+#include <malloc.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/mman.h>
@@ -38,12 +39,14 @@
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string>
 #include <vector>
 
 #include "driver/driver.h"
+#include "frontend/c/cc.h"
 #include "frontend/cplusplus/owned.h"
 
 extern char **environ;
@@ -275,7 +278,6 @@ void become_job(Request &request, driver::BoundaryFiles *files)
         at += n;
     }
     close(server.printed);
-    driver::read_ahead_set(true);
     // (freeing what the server made would first copy its pages)
     cplusplus::process_ends_after_job = true;
     server.record = request.record;
@@ -322,6 +324,34 @@ static void tell_lines_in_error()
         (void)!send(0, &lines, sizeof lines, MSG_NOSIGNAL);
 }
 
+// What the server freed is taken from the heap's lists and kept: a child's
+// malloc would hand it out, and copy a page of the server's for each small
+// piece.  A child then has its own from the heap's end, side by side
+void take_free_memory()
+{
+    // (larger ones first: what is left of a piece is a smaller one.  From
+    // 1 KiB down each size malloc has a list for)
+    size_t size = size_t(1) << 20;
+    while (size >= 16) {
+        const char *end = static_cast<const char *>(sbrk(0));
+        size_t room = mallinfo2().keepcost;
+        for (;;) {
+            // (written to: a compiler may leave out a malloc of no use)
+            volatile char *at = static_cast<char *>(std::malloc(size));
+            if (!at)
+                return;
+            *at = 0;
+            // (none left of the size: it is from the end, or mapped)
+            if (at + room >= end)
+                break;
+        }
+        if (size > 1024)
+            size /= 2;
+        else
+            size -= 16;
+    }
+}
+
 // driver::Environment::cxx_boundary.  In the server it returns never; in a
 // child, once, with the job's names
 void at_boundary(void *, driver::BoundaryFiles *files)
@@ -347,6 +377,9 @@ void at_boundary(void *, driver::BoundaryFiles *files)
         server.read.push_back(state);
     }
     std::fflush(nullptr);
+    // (what each child would do again, and copy pages for)
+    cc::tables_ready();
+    take_free_memory();
     struct sigaction reap = {};
     reap.sa_handler = SIG_IGN;
     reap.sa_flags = SA_NOCLDWAIT;
@@ -403,6 +436,7 @@ int compile_server(int argc, char **argv)
         return 1;
     dup2(server.printed, 1);
     dup2(server.printed, 2);
+    // (nor in a child: most files it includes are read here)
     driver::read_ahead_set(false);
     clock_gettime(CLOCK_REALTIME_COARSE, &server.began);
     int status = driver::job_run(int(args.size()), a.data(), &env);

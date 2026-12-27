@@ -681,12 +681,6 @@ Found with it: a macro whose name a header makes with `##` was in no text and no
 that defined it got the header's object as it was without it.  A pasted name is a read now
 (`paste_tokens`; `defined-pasted-own.cpp`).
 
-The kernel's time over a cold Skia build is 5.5 of 29.4 CPU-s, with 3.2 M page faults, which
-user-mode profiles do not show.  How much of it is the forks' copies is not measured: the first
-0.6 s, the compiles asked with `-M`, before any fork, fault as often.  The half second after it,
-when one core works, is not copying: it is the server analysing the file, with next to no kernel
-time.
-
 ### The guard of a file not reached (2026-12-27)
 
 The guard of a hidden file stays in the macro table, so that the unit does not read the file
@@ -699,6 +693,36 @@ Skia 513 of 551 shared (509), 280.6 G (284.3 G); dm 1,184 of 1,787 (1,180); Stoc
 One `__STDDEF_H` miss is left in each of Skia and dm.  Skia's: `SkShaper_factory.cpp` includes
 `<stddef.h>` a second time with the mark defined, and its group's file has a record of the first
 time only.  That file is `<cstring>` alone, so a fix would save next to nothing.
+
+### The kernel's time (2026-12-27)
+
+By process, from `getrusage` and the user-mode page-fault event (no kernel profile here), a cold
+Skia build before this step:
+
+| | processes | system | page faults |
+|---|---|---|---|
+| children | 546 | 1.97 s | 1.86 M |
+| compiled alone | 38 | 0.86 s | 0.80 M |
+| servers, forks included | 6 | 0.54 s | 0.10 M |
+| `-M` scans | 68 | 0.46 s | 0.38 M |
+
+A child copied about 1,900 pages of the server's and touched 1,600 new ones.  Three causes were
+the server's to remove (`boundary-server.cpp`):
+
+- malloc in a child gave out pieces that the server had freed, each on a page of the server's:
+  570 of the copies.  The server takes them from the lists before the first fork
+  (`take_free_memory`).
+- Each child made the C front end's tables of builtin and attribute names.  The server makes
+  them (`cc::tables_ready`).
+- Each child started threads to read ahead files that the server had read.  It starts none.
+
+Page faults 3.17 M to 2.79 M (12 %).  System time, five builds each in turn on a loaded machine:
+median 6.6 s to 5.3 s, least 5.4 s to 4.7 s.
+
+What is left in a child is mostly the write of a slot in a large hash table: the declarations by
+scope and name are 230 pages.  Tried and worse: 2 MB pages for the heap
+(`glibc.malloc.hugetlb`).  Not done: the scans in one process, which would lex a header once and
+not 68 times (1.6 CPU-s of user and system time, at the start, when nothing else can run).
 
 ## HS6. Clean up, and what is not decided.  Status: not started.
 

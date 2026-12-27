@@ -761,5 +761,9 @@ void replay_coverage_statistics(char *buf, size_t n);
 /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/c/replay.cpp) */
 void replay_statistics(char *buf, size_t n);
 
+/* the tables of names that every compile of a process has are made, once: a
+   process that forks a child for each compile makes them before */
+void tables_ready();
+
 } // namespace cc
 #endif
