@@ -445,6 +445,8 @@ Substitution::dependent(Expression pattern,
                                        *destination);
             if (!made)
                 return made.failure();
+            /* (part of a symbol the outer arguments alone are known of) */
+            context.braced(*made, operands[0].operand_count());
             if (pattern.is_written_object())
                 InitializationRules(context).written_object(*made);
             return ExpressionRules(context).braced_as_written(
@@ -453,9 +455,12 @@ Substitution::dependent(Expression pattern,
         ScratchFrame<Expression> given(context.scratch);
         for (Expression operand : operands)
             given.append(operand);
-        return initialization.of_type(
+        auto made = initialization.of_type(
             initialization.direct_initialize(*destination, at, given),
             *destination);
+        if (made && written == DependentConstruct::Parenthesized)
+            context.constructed(*made, WrittenCast::Functional, given.span());
+        return made;
     }
     case DependentForm::Initialize: {
         auto destination_substituted = type(pattern.type());

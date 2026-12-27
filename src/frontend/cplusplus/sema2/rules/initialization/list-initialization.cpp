@@ -246,11 +246,13 @@ void InitializationRules::written_object(Expression made)
 /* [temp.dep.expr]: a list-initialization made at instantiation; the current
    instantiation's too where it cannot be made yet, incomplete, a default
    member initializer of its still to be written or of a dependent base, whose
-   constructors it may inherit */
+   constructors it may inherit; and an aggregate's ([temp.dep.type]/9), whose
+   array of N elements takes as many clauses as N is */
 bool InitializationRules::list_awaits_instantiation(Type destination,
                                                     Expression list)
 {
     auto later = destination.as_class();
+    auto element = destination.element_type().as_class();
     /* (by a constructor of the class, or a conversion function to another
        type) */
     bool by_conversion = false;
@@ -265,7 +267,9 @@ bool InitializationRules::list_awaits_instantiation(Type destination,
            list.is_type_dependent() ||
            (later && Declaration(*later).is_pattern() &&
             (!destination.is_complete() || awaits_initializer(*later) ||
-             later->dependent_base_count() != 0));
+             later->dependent_base_count() != 0)) ||
+           (element && Declaration(*element).is_pattern() &&
+            element->is_aggregate());
 }
 
 Expression InitializationRules::dependent_list(Type destination,
