@@ -631,7 +631,7 @@
   "src/arch/x64/codegen/print.cpp": 1,
   "src/arch/x64/codegen/simd.cpp": 1,
   "src/arch/x64/codegen/vex.cpp": 1,
-  "src/arch/x64/codegen/x64-internal.h": 7,
+  "src/arch/x64/codegen/x64-internal.h": 8,
   "src/as/call-frame-information.cpp": 1,
   "src/as/coff-directives.cpp": 1,
   "src/as/dwarf-line-table.cpp": 2,
