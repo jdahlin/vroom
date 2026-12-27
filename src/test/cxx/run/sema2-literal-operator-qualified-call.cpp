@@ -2,10 +2,10 @@
 /* [over.literal]/7: a literal operator called by its qualified
    literal-operator-id (Boost.Decimal's BOOST_DECIMAL_DETAIL_INT128_UINT128_C) */
 namespace n { namespace lit {
-constexpr decltype(sizeof(0)) long operator""_u(decltype(sizeof(0)) long v) { return v + 1; }
-constexpr decltype(sizeof(0)) long operator""_s(const char *, decltype(sizeof(0)) n) { return n; }
+constexpr unsigned long long operator""_u(unsigned long long v) { return v + 1; }
+constexpr unsigned long long operator""_s(const char *, decltype(sizeof(0)) n) { return n; }
 } }
-constexpr decltype(sizeof(0)) long a = n::lit::operator""_u(41);
+constexpr unsigned long long a = n::lit::operator""_u(41);
 static_assert(a == 42);
 int main()
 {
