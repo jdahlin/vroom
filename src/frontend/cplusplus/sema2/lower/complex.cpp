@@ -267,7 +267,8 @@ void ComplexLowering::product(Expression e, const Part &p, const Pair &x,
                    {.real = real, .imag = arithmetic(op, x.real, *y.imag, p)});
         return;
     }
-    if (p.type.is_floating_point()) {
+    bool is_floating = p.type.is_floating_point();
+    if (is_floating && divides) {
         runtime(e, p, x, y, at);
         return;
     }
@@ -297,6 +298,20 @@ void ComplexLowering::product(Expression e, const Part &p, const Pair &x,
         imag = arithmetic(BinaryOperator::Divide, other, under, p);
     }
     store_pair(p, at, {.real = real, .imag = imag});
+    if (!is_floating)
+        return;
+    /* (Annex G: an infinite operand gives an infinite product, which the helper finds; only then
+       are both parts NaN, as clang tests) */
+    codegen::gen::Label imaginary_test = b.label();
+    codegen::gen::Label recovers = b.label();
+    codegen::gen::Label joined = b.label();
+    b.branch_if(equal(Compare::Ne, real, real, p), imaginary_test, joined);
+    b.place(imaginary_test);
+    b.branch_if(equal(Compare::Ne, imag, imag, p), recovers, joined);
+    b.place(recovers);
+    runtime(e, p, x, y, at);
+    b.branch(joined);
+    b.place(joined);
 }
 
 /* [expr.add], [expr.mul] of operands one of which is complex: a real one
