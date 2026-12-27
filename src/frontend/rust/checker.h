@@ -303,7 +303,6 @@ class Checker
     void demand(Expression *e, Type *to);
     /* e, checked, coerced to `to`; false: there is no such coercion */
     bool coerce(Expression *e, Type *to);
-    bool only_in_tail(const Type &t, uint32_t i);
     bool unsizes(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_to_object(Expression *e, Type *from, Type *to, Type *whole);
     bool coerce_reference(Expression *e, Type *from, Type *to);

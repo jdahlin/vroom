@@ -418,6 +418,13 @@ class Program
 
     /* commits: what the only match finds of unknown parts stays found */
     Match satisfies(const TraitRef &wanted, bool commits);
+    /* ---- unsize.cpp ---- */
+    /* no field of struct t but the last names its type parameter i: a change
+       of it is one of the last field alone */
+    bool only_in_tail(const Type &t, uint32_t i);
+    /* from: Unsize<to>: an array as a slice, a value as an object, or a struct
+       that ends in one as the same that ends in the other */
+    Match unsizes(Type *from, Type *to, bool commits);
     /* `where [u8]: Sized` */
     bool is_said_sized(Type *t)
     {
@@ -597,6 +604,15 @@ class Program
     bool is_coercible(const Type &t) const;
     Type *box_of(Type *content);
     const Trait *coerce_trait = nullptr;
+    const Trait *unsize_trait = nullptr;
+    /* the expression that is being lowered, for what a layout is refused */
+    Location working_at;
+    bool works_on_constant = false;
+    void refuse_size(Type &t);
+    /* where the evaluation that was an Overflow last failed */
+    Location failed_at;
+    /* ... for its report, once; `whole`: what was evaluated */
+    Location failure_place(Location whole);
     /* whether a shared reference to a t may change it */
     bool has_cell(Type *t);
     Match is_transmutable(const TraitRef &wanted);
@@ -848,6 +864,9 @@ bool names_self(Unit &unit, const TypeSyntax &syntax);
 bool is_own_type(const Type &t, const Module &root);
 /* a number, bool, char, pointer or function */
 bool is_primitive(const Type &t);
+
+/* where e begins: its leftmost part's place */
+Location first_place(const Expression &e);
 
 } // namespace rust
 #endif

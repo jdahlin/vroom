@@ -287,6 +287,13 @@ Symbol CrateLowering::called_symbol(Type *definition)
         return callable_symbol(definition);
     if (Type *own = program.implementation_of(definition))
         definition = own;
+    if (definition->function->has_other_in_constant) {
+        const Symbol symbol = function_symbol(definition);
+        while (own_in_constant.size() <= symbol)
+            own_in_constant.push_back(nullptr);
+        own_in_constant[symbol] = definition;
+        return symbol;
+    }
     if (!program.is_tracked(definition))
         return function_symbol(definition);
     if (definition->tracked_symbol)
@@ -1550,6 +1557,8 @@ void FunctionLowering::run(const SignatureTypes &signature)
 {
     const Function &f = *instance->function;
     is_in_constant = f.is_constant && !f.module->in_core;
+    notes_places = f.constant != nullptr;
+    program.working_at = f.at;
     aborts = !f.may_unwind();
     OwnedArray<Value> received;
     receive(signature, received);
@@ -1571,6 +1580,7 @@ void FunctionLowering::run_constant(Expression *e, Type *called, Type *t,
                                     bool may_fail)
 {
     is_in_constant = !may_fail;
+    notes_places = true;
     unwinds = false;
     Value into = b.from_piece(b.parameter(0, Scalar::Ptr), Scalar::Ptr);
     Value v;

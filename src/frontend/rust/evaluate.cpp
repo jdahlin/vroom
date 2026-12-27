@@ -26,6 +26,8 @@ struct Run {
     /* of the data last asked for */
     OwnedArray<vir::RunAddress> addresses;
     bool has_panicked = false;
+    /* its value has the address of a heap's block that is no constant's */
+    bool has_lost = false;
     Type *destroyed =
         nullptr; /* its destructor would run, and is not `const` */
 };
@@ -38,6 +40,8 @@ const vir::Function *run_function(void *context, uint32_t symbol)
         run.has_panicked = true;
         return nullptr;
     }
+    if (run.crate.own_of_constants(symbol))
+        return nullptr;
     Program &program = run.crate.program;
     Type *dropped = run.crate.dropped_by(symbol);
     Unmet missing;
@@ -56,7 +60,7 @@ bool run_data(void *context, uint32_t symbol, vir::RunData *out)
     Run &run = *static_cast<Run *>(context);
     cc::RawData data{};
     if (!run.crate.object.data(symbol, data)) {
-        run.crate.refuse_open(symbol);
+        run.has_panicked = run.has_panicked || run.crate.is_open(symbol);
         return false;
     }
     run.addresses.clear();
@@ -80,13 +84,20 @@ uint64_t run_size(void *context, uint32_t symbol)
 
 std::string_view run_name(void *context, uint32_t symbol)
 {
-    return static_cast<Run *>(context)->crate.object.name(symbol);
+    const CrateLowering &crate = static_cast<Run *>(context)->crate;
+    if (const Function *own = crate.own_of_constants(symbol)) {
+        const Unit &unit = crate.program.unit;
+        return {unit.text_of(own->name),
+                static_cast<size_t>(unit.length_of(own->name))};
+    }
+    return crate.object.name(symbol);
 }
 
 bool run_finish(void *context, const vir::RunMemory &memory)
 {
     Run &run = *static_cast<Run *>(context);
-    return run.crate.finish_run(memory, run.type, run.at, run.out);
+    return run.crate.finish_run(memory, run.type, run.at, run.out,
+                                run.has_lost);
 }
 
 } // namespace
@@ -201,6 +212,62 @@ uint32_t CrateLowering::variant_in(Type *t, uint64_t at,
     return variant_of(*t, layout, at, data.bytes);
 }
 
+uint32_t CrateLowering::noted_place(Location at)
+{
+    if (noted_places.empty() || noted_places.back().at != at.at ||
+        noted_places.back().expansion != at.expansion)
+        noted_places.push_back(at);
+    return static_cast<uint32_t>(noted_places.size());
+}
+
+const Function *CrateLowering::own_of_constants(Symbol symbol) const
+{
+    if (symbol < own_in_constant.size() && own_in_constant[symbol])
+        return own_in_constant[symbol]->function;
+    return nullptr;
+}
+
+/* (what is in it no type says: a word that is an address of the run's is
+   one) */
+Symbol CrateLowering::keep_block(const vir::RunMemory &memory, uint64_t address,
+                                 const vir::RunPlace &place, uint32_t depth)
+{
+    constexpr uint32_t deepest = 100;
+    while (kept_blocks.size() <= place.symbol)
+        kept_blocks.push_back(0);
+    if (kept_blocks[place.symbol])
+        return kept_blocks[place.symbol];
+    StaticData data;
+    data.bytes.resize(place.size);
+    if (depth > deepest ||
+        !memory.copy(memory.run, address, place.size, data.bytes.data()))
+        return 0;
+    for (uint64_t at = 0; at + 8 <= place.size; at += 8) {
+        vir::RunPlace to =
+            memory.place(memory.run, number_at(data.bytes.data(), at, 8));
+        if (to.kind == vir::RunPlace::Kind::None)
+            continue;
+        if (to.kind == vir::RunPlace::Kind::Heap) {
+            const uint64_t start =
+                number_at(data.bytes.data(), at, 8) - to.offset;
+            to.symbol = keep_block(memory, start, to, depth + 1);
+        } else if (to.kind != vir::RunPlace::Kind::Symbol) {
+            is_block_lost = to.kind == vir::RunPlace::Kind::Lost;
+            return 0;
+        }
+        if (!to.symbol)
+            return 0;
+        write_bytes(data, at, 0, 8);
+        data.addresses.push_back({.offset = static_cast<uint32_t>(at),
+                                  .reference = to.symbol,
+                                  .addend = static_cast<int64_t>(to.offset),
+                                  .size = 8,
+                                  .image_relative = false});
+    }
+    kept_blocks[place.symbol] = constant_data(data, place.align, false);
+    return kept_blocks[place.symbol];
+}
+
 /* the address at `at` of out, of a run's memory: what it points to, a `to`, is
    made a constant's data (what rustc calls interning); false: that cannot be */
 bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
@@ -210,7 +277,15 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
     vir::RunPlace place = memory.place(memory.run, address);
     if (place.kind == vir::RunPlace::Kind::None)
         return true;
-    if (place.kind != vir::RunPlace::Kind::Symbol) {
+    if (place.kind == vir::RunPlace::Kind::Lost) {
+        is_block_lost = true;
+        return false;
+    }
+    if (place.kind == vir::RunPlace::Kind::Heap) {
+        place.symbol = keep_block(memory, address - place.offset, place, depth);
+        if (!place.symbol)
+            return false;
+    } else if (place.kind != vir::RunPlace::Kind::Symbol) {
         Type *to = t.element;
         const Layout &layout = program.layout_of(to);
         uint64_t size = layout.size;
@@ -343,10 +418,14 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
 }
 
 bool CrateLowering::finish_run(const vir::RunMemory &memory, Type *t,
-                               uint64_t at, StaticData &out)
+                               uint64_t at, StaticData &out, bool &has_lost)
 {
     interned.clear();
-    return keep(memory, t, at, out, 0);
+    kept_blocks.clear();
+    is_block_lost = false;
+    const bool is_kept = keep(memory, t, at, out, 0);
+    has_lost = is_block_lost;
+    return is_kept;
 }
 
 uint64_t CrateLowering::size_of_data(Symbol symbol)
@@ -361,12 +440,13 @@ uint64_t CrateLowering::size_of_data(Symbol symbol)
     return 0;
 }
 
-/* symbol's data are asked for, and it has none yet */
-void CrateLowering::refuse_open(Symbol symbol)
+/* symbol is a static's whose value is being made */
+bool CrateLowering::is_open(Symbol symbol) const
 {
+    bool found = false;
     for (const Constant *c : open_statics)
-        if (c->symbol == symbol)
-            report_cycle(*c);
+        found = found || c->symbol == symbol;
+    return found;
 }
 
 /* the value of e, or if that is null what `called` returns, into out */
@@ -424,8 +504,22 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
         refuse_destructor(run.destroyed, where);
         return Evaluation::Done;
     }
-    if (run.has_panicked || report.status == vir::RunStatus::Ub)
+    if (run.has_lost && !out.may_fail) {
+        unit.error(where, nullptr,
+                   "encountered `const_allocate` pointer in final value that "
+                   "was not made global");
+        return Evaluation::Done;
+    }
+    if (run.has_panicked || run.has_lost ||
+        report.status == vir::RunStatus::Ub) {
+        uint32_t place = report.stopped_at[0];
+        if (!e)
+            place = report.stopped_at[1];
+        program.failed_at = {};
+        if (place && !run.has_lost)
+            program.failed_at = noted_places[place - 1];
         return Evaluation::Overflow;
+    }
     if (report.status != vir::RunStatus::Ok)
         return Evaluation::NotConstant;
     return Evaluation::Done;
@@ -716,7 +810,7 @@ void CrateLowering::evaluate(Constant &c)
     if (done == Evaluation::NotConstant && !c.is_static)
         constant_symbol(c);
     if (done == Evaluation::Overflow && program.unit.failures() == errors)
-        program.unit.error(c.value->at, "E0080",
+        program.unit.error(program.failure_place(c.value->at), "E0080",
                            "evaluation of constant value failed");
 }
 

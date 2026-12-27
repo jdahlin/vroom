@@ -343,7 +343,7 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
     case Evaluation::Done:
         return number(t, bits);
     case Evaluation::Overflow:
-        unit.error(own->function->body->at, "E0080",
+        unit.error(program.failure_place(own->function->body->at), "E0080",
                    "evaluation of constant value failed");
         return anything(t, into);
     case Evaluation::NotConstant:
@@ -770,6 +770,22 @@ Value FunctionLowering::evaluate_cast(Expression *e)
 
 /* ---- all of them ---- */
 
+Location first_place(const Expression &e)
+{
+    const Expression *from = &e;
+    while (from->left && !from->is_parenthesized &&
+           (from->kind == Expression::Kind::Binary ||
+            from->kind == Expression::Kind::CompoundAssign ||
+            from->kind == Expression::Kind::Assign ||
+            from->kind == Expression::Kind::MethodCall ||
+            from->kind == Expression::Kind::Field ||
+            from->kind == Expression::Kind::Index ||
+            from->kind == Expression::Kind::Try ||
+            from->kind == Expression::Kind::Cast))
+        from = from->left;
+    return from->at;
+}
+
 /* where a panic of e's own is: an operator's is at its left operand */
 static Location place_of(const Expression &e)
 {
@@ -795,8 +811,18 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
         return anything(used_type(e), into);
     const Location outer = current;
     current = place_of(*e);
+    program.working_at = e->at;
+    program.works_on_constant = notes_places;
+    const uint32_t around = noted;
+    if (notes_places) {
+        noted = crate.noted_place(first_place(*e));
+        b.location(noted);
+    }
     const Value made = evaluate_adjusted(e, into);
     current = outer;
+    noted = around;
+    if (notes_places)
+        b.location(noted);
     return made;
 }
 

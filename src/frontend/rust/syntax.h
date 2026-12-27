@@ -995,6 +995,9 @@ struct Function {
     bool is_c = false;          /* extern "C" */
     bool is_unwinding = false;  /* extern "C-unwind" */
     bool is_variadic = false;
+    /* an intrinsic whose body is only for the running program: a run of a
+       constant has one of its own (evaluate.cpp) */
+    bool has_other_in_constant = false;
     /* `ap: ...`: what binds the list, in a function with a body */
     Pattern *rest = nullptr;
     bool is_final = false;     /* a trait's, which no impl has its own of */
@@ -1214,6 +1217,7 @@ enum class Marker : uint8_t {
     Callable,      /* Fn, FnMut, FnOnce */
     AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
     Tuple,
+    Unsize,
     FunctionPointer,
     Transmutable, /* TransmuteFrom */
     Integer,

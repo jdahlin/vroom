@@ -2363,6 +2363,9 @@ void Parser::make_intrinsic(Function &f)
         if (f.lanes)
             f.intrinsic = Intrinsic::Lanes;
     }
+    f.has_other_in_constant =
+        f.body && (name == "const_allocate" || name == "const_deallocate" ||
+                   name == "const_make_global");
     if (f.intrinsic == Intrinsic::None && !f.body) {
         f.body = unit.pool.make<Block>();
         f.body->refused = "this intrinsic";

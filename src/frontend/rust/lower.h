@@ -138,6 +138,10 @@ class CrateLowering
     /* the type that the function of that symbol drops, or null */
     Type *dropped_by(Symbol symbol) const;
     void has_other_in_constant(Type *f, Type *in_constant);
+    /* the number of a place, for VIR's instructions */
+    uint32_t noted_place(Location at);
+    /* the function that a run has something else for, by its symbol */
+    const Function *own_of_constants(Symbol symbol) const;
     Symbol symbol_in_constant(Symbol symbol);
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
@@ -172,8 +176,8 @@ class CrateLowering
     bool keep(const vir::RunMemory &memory, Type *t, uint64_t at,
               StaticData &out, uint32_t depth);
     bool finish_run(const vir::RunMemory &memory, Type *t, uint64_t at,
-                    StaticData &out);
-    void refuse_open(Symbol symbol);
+                    StaticData &out, bool &has_lost);
+    bool is_open(Symbol symbol) const;
     uint64_t size_of_data(Symbol symbol);
     /* a function that waits to be made, if symbol is one's */
     void make_now(Symbol symbol);
@@ -191,6 +195,9 @@ class CrateLowering
     void name_function(Type *definition, OwnedArray<char> &out);
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);
+    /* a whole block of a run's heap as data, `place` that of its start */
+    Symbol keep_block(const vir::RunMemory &memory, uint64_t address,
+                      const vir::RunPlace &place, uint32_t depth);
     bool keep_address(const vir::RunMemory &memory, const Type &t, uint64_t at,
                       StaticData &out, uint32_t depth);
     void run_associated(Type *own, Type *t, StaticData &out);
@@ -267,6 +274,8 @@ class CrateLowering
     OwnedArray<Type *> pending_drops;
     /* by a function's symbol: what a run has in its place, or null */
     OwnedArray<Type *> others_in_constant;
+    /* by symbol: of Function::has_other_in_constant */
+    OwnedArray<Type *> own_in_constant;
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     struct Table {
@@ -289,6 +298,11 @@ class CrateLowering
         Symbol symbol = 0;
     };
     OwnedArray<Kept> interned;
+    /* the blocks of a run's heap that are data, by their number */
+    OwnedArray<Symbol> kept_blocks;
+    /* CrateLowering::noted_place's, from 1 on */
+    OwnedArray<Location> noted_places;
+    bool is_block_lost = false; /* freed, or not made global */
     Symbol personality_symbol = 0;
     uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, private_count = 0;
@@ -851,6 +865,10 @@ class FunctionLowering
     /* it runs, or may run, as a constant is evaluated: no destructor does
        then */
     bool is_in_constant = false;
+    /* a constant's own function: its instructions have places, by which its
+       error says where it failed; `noted` is the one now */
+    bool notes_places = false;
+    uint32_t noted = 0;
     /* the constant whose part a reference is made to, and its data */
     const Expression *shared_base = nullptr;
     Symbol shared_data = 0;

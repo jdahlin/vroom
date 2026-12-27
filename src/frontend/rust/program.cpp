@@ -24,6 +24,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "destruct", .marker = Marker::Always},
     {.name = "pointee_trait", .marker = Marker::Always},
     {.name = "tuple_trait", .marker = Marker::Tuple},
+    {.name = "unsize", .marker = Marker::Unsize},
     {.name = "fn_ptr_trait", .marker = Marker::FunctionPointer},
     {.name = "transmute_trait", .marker = Marker::Transmutable},
     {.name = "copy", .marker = Marker::Copy},
@@ -195,6 +196,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
         if (a->module->in_core && unit.is_named(a->name, "CStr"))
             c_string = a;
     coerce_trait = lang_trait("coerce_unsized");
+    unsize_trait = lang_trait("unsize");
     index_trait = lang_trait("index");
     index_mutable_trait = lang_trait("index_mut");
     discriminant_trait = lang_trait("discriminant_kind");

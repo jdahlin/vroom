@@ -52,29 +52,22 @@ bool Checker::coerce_struct(Expression *e, Type *from, Type *to)
 /* e, a pointer to a `from`, as one of type `whole` to a `to` without a size: an
    array as a slice, a value as an object, or a struct that ends in one as the
    same that ends in the other */
-/* no field of struct t but the last names its type parameter i: a change of it
-   is one of the last field alone */
-bool Checker::only_in_tail(const Type &t, uint32_t i)
-{
-    OwnedArray<Type *> arguments;
-    for (Type *argument : t.arguments)
-        arguments.push_back(argument);
-    Type *any = types.unknown();
-    arguments[i] = any;
-    Type *own = types.adt(t.adt, unit.pool.list(arguments));
-    const Variant &v = t.adt->variants[0];
-    bool is_only = true;
-    for (uint32_t f = 0; f + 1 < v.fields.count; f++)
-        is_only =
-            is_only && !types.contains(program.field_type(own, v, f), any);
-    return is_only;
-}
-
 bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
 {
     from = settled(from);
     to = settled(to);
     const size_t mark = types.mark();
+    /* (a parameter: where T: Unsize<U>) */
+    if (program.unsize_trait && to->is(Type::Kind::Parameter) && from != to) {
+        const std::array<Type *, 2> both = {from, to};
+        const Bound *by = nullptr;
+        if (program.match_bounds({.trait = program.unsize_trait,
+                                  .arguments = unit.pool.list(both.data(), 2)},
+                                 false, by) != Match::One)
+            return false;
+        adjust(e, Adjustment::Unsize, whole);
+        return true;
+    }
     if (to->is(Type::Kind::Slice) && from->is(Type::Kind::Array)) {
         if (types.unify(from->element, to->element)) {
             adjust(e, Adjustment::Unsize, whole);
@@ -90,18 +83,21 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
         (old && !old->is(Type::Kind::Object)))
         return false;
     for (uint32_t i = 0; i < from->arguments.count; i++) {
-        if (program.unsized_tail(to->arguments[i])) {
-            if (!only_in_tail(*from, i))
-                return false;
-            if (unsizes(e, from->arguments[i], to->arguments[i], whole))
-                continue;
-        } else if (types.unify(from->arguments[i], to->arguments[i])) {
+        const bool is_unsized = program.unsized_tail(to->arguments[i]);
+        if (!is_unsized && types.unify(from->arguments[i], to->arguments[i]))
             continue;
-        }
+        if (program.only_in_tail(*from, i))
+            continue;
         types.undo(mark);
         return false;
     }
-    return e->adjustment == Adjustment::Unsize;
+    const Variant &v = from->adt->variants[0];
+    const uint32_t last = v.fields.count - 1;
+    if (unsizes(e, program.field_type(from, v, last),
+                program.field_type(to, v, last), whole))
+        return true;
+    types.undo(mark);
+    return false;
 }
 
 /* e, a reference or pointer to a value of type `from`, as one to the object

@@ -355,6 +355,14 @@ bool Program::is_past_end(const Expression &e, const Environment &in)
            bits >= of->length;
 }
 
+Location Program::failure_place(Location whole)
+{
+    const Location found = std::exchange(failed_at, {});
+    if (!found.at)
+        return whole;
+    return found;
+}
+
 Evaluation Program::evaluate(const Expression &e, Type *type,
                              const Environment &in, Bits &bits)
 {
@@ -363,6 +371,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
                      type->is(Type::Kind::Character);
     if (!is_scalar || depth > deepest_constant)
         return Evaluation::NotConstant;
+    if (!depth)
+        failed_at = {};
     depth++;
     Evaluation done = Evaluation::NotConstant;
     switch (e.kind) {
@@ -501,6 +511,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     default:
         break;
     }
+    if (done == Evaluation::Overflow && !failed_at.at)
+        failed_at = first_place(e);
     depth--;
     return done;
 }
@@ -741,7 +753,8 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     if (done == Evaluation::NotConstant)
         unit.unsupported(e.at, "this expression as an array's length");
     else
-        unit.error(e.at, "E0080", "evaluation of constant value failed");
+        unit.error(failure_place(e.at), "E0080",
+                   "evaluation of constant value failed");
     return types.unknown();
 }
 
@@ -749,7 +762,7 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
 bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
 {
     Type *stated = stated_type(e, in);
-    if (!stated || stated == of)
+    if (!stated || stated == of || stated->is(Type::Kind::Never))
         return true;
     Spelled wanted(types, of), given(types, stated);
     unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
@@ -861,7 +874,8 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
         unit.unsupported(e.at, "this expression as a type's constant");
         break;
     case Evaluation::Overflow:
-        unit.error(e.at, "E0080", "evaluation of constant value failed");
+        unit.error(failure_place(e.at), "E0080",
+                   "evaluation of constant value failed");
         break;
     }
     return types.unknown();

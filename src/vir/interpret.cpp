@@ -58,6 +58,8 @@ constexpr uint32_t symbol_bits = 28;
 constexpr uint64_t most_symbol_bytes = 1ull << symbol_bits;
 constexpr uint64_t ARGUMENT_BASE = 0x2000000000000000ull;
 constexpr uint64_t RESULT_BASE = 0x3000000000000000ull;
+/* const_allocate's block k, at k * 2^32 */
+constexpr uint64_t HEAP_BASE = 0x5000000000000000ull;
 constexpr uint64_t LABEL_BASE = 0x4000000000000000ull;
 constexpr uint64_t PAGE = 4096;
 
@@ -252,6 +254,13 @@ class Machine
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
     uint64_t *slot_addresses_ = nullptr;
     const Value *arguments_ = nullptr; /* the pieces of the call being run */
+    struct Block {
+        uint64_t size;
+        uint32_t align;
+        bool is_gone;
+        bool is_global; /* read only, and may be the result's */
+    };
+    common::vector<Block> heap_;
     uint64_t unnamed_ = 0; /* its variadic ones, eight bytes for each */
     uint32_t depth_ = 0;
 
@@ -260,6 +269,10 @@ class Machine
     bool has_large_object();
     bool check_program(uint64_t addr, uint64_t n);
     bool call_program(const vir::Insn *in, uint32_t id);
+    /* the block an address is in, none: null */
+    Block *block_at(uint64_t address);
+    bool call_heap(std::string_view name, const Value *a, uint32_t n,
+                   uint32_t id);
     bool pass_unnamed(const vir::Function &caller, const vir::Insn *in);
     bool start_list(uint64_t list);
     bool call_function(const vir::Function *called, const vir::Insn *in,
@@ -602,6 +615,10 @@ bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
 
 bool Machine::write(uint64_t addr, uint64_t n, const uint8_t *in)
 {
+    if (const Block *block = block_at(addr); block && block->is_global) {
+        fail(vir::RunStatus::Ub, "a write to what is read-only");
+        return false;
+    }
     if (!check(addr, n))
         return false;
     for (uint64_t i = 0; i < n; i++)
@@ -2351,6 +2368,12 @@ bool Machine::check_program(uint64_t addr, uint64_t n)
     if (addr >= RESULT_BASE && addr - RESULT_BASE < result_size_ &&
         n <= result_size_ - (addr - RESULT_BASE))
         return true;
+    if (const Block *block = block_at(addr)) {
+        const uint64_t offset = addr & UINT32_MAX;
+        if (!block->is_gone && offset <= block->size &&
+            n <= block->size - offset)
+            return true;
+    }
     if (addr >= SYMBOL_BASE && (addr - SYMBOL_BASE) >> 28 < objects_.size()) {
         const auto k = static_cast<uint32_t>((addr - SYMBOL_BASE) >> 28);
         const uint64_t offset = addr & 0xfffffff;
@@ -2452,6 +2475,16 @@ uint32_t Machine::return_pieces(const vir::Insn *in)
     return static_cast<uint32_t>(at);
 }
 
+/* where f's instruction `at` is from (location_add); 0: nothing says */
+static uint32_t source_of(const vir::Function &f, uint32_t at)
+{
+    uint32_t found = 0;
+    for (uint32_t i = 0; i < f.location_count && f.locations[i].first <= at;
+         i++)
+        found = f.locations[i].source_location;
+    return found;
+}
+
 /* runs called in a frame of its own; the result is id's value, for the call `in` of the caller's (null:
    none) */
 bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
@@ -2460,7 +2493,7 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     /* (the interpreter's own stack: a frame of it is small) */
     constexpr uint32_t deepest = 2000;
     if (depth_ >= deepest) {
-        fail(vir::RunStatus::Timeout, "calls nested more than %u deep",
+        fail(vir::RunStatus::Ub, "calls nested more than %u deep",
              deepest);
         return false;
     }
@@ -2484,6 +2517,8 @@ bool Machine::call_function(const vir::Function *called, const vir::Insn *in,
     if (depth_ == 1 && !stopped_ && !finish_program())
         fail(vir::RunStatus::Unsupported, "a result that has no symbols");
     uint32_t returned = 0, piece_count = 0;
+    if (stopped_ && depth_ <= report_.stopped_at.size())
+        report_.stopped_at[depth_ - 1] = source_of(copy, at_);
     if (!stopped_) {
         const vir::Insn *ret = &copy.insns[at_];
         piece_count = copy.extra[ret->c];
@@ -2572,6 +2607,60 @@ static bool round_library(std::string_view name, const Value *a, uint32_t n,
     return false;
 }
 
+Machine::Block *Machine::block_at(uint64_t address)
+{
+    const uint64_t number = (address - HEAP_BASE) >> 32;
+    if (address < HEAP_BASE || number >= heap_.size())
+        return nullptr;
+    return &heap_[static_cast<uint32_t>(number)];
+}
+
+/* Rust's allocator at compile time; false: the run is over */
+bool Machine::call_heap(std::string_view name, const Value *a, uint32_t n,
+                        uint32_t id)
+{
+    if (n == 2 && name == "const_allocate") {
+        constexpr uint32_t most = 1u << 20;
+        if (!std::has_single_bit(a[1].lo) && (a[0].lo || a[1].lo)) {
+            fail(vir::RunStatus::Ub, "invalid align passed to const_allocate");
+            return false;
+        }
+        if (heap_.size() >= most || a[0].lo > UINT32_MAX) {
+            fail(vir::RunStatus::Unsupported, "an allocation of %llu bytes",
+                 static_cast<unsigned long long>(a[0].lo));
+            return false;
+        }
+        values_[id] = {.lo = HEAP_BASE + (uint64_t{heap_.size()} << 32)};
+        heap_.push_back({.size = a[0].lo,
+                         .align = static_cast<uint32_t>(a[1].lo),
+                         .is_gone = false,
+                         .is_global = false});
+        return true;
+    }
+    /* (another constant's block is data by now, and stays) */
+    if (n == 3 && place(a[0].lo).kind == vir::RunPlace::Kind::Symbol)
+        return true;
+    Block *block = nullptr;
+    if (n && !(a[0].lo & UINT32_MAX))
+        block = block_at(a[0].lo);
+    if (!block || block->is_gone || block->is_global) {
+        fail(vir::RunStatus::Ub, "%.*s of what is no allocation",
+             static_cast<int>(name.size()), name.data());
+        return false;
+    }
+    if (name == "const_make_global") {
+        block->is_global = true;
+        values_[id] = a[0];
+        return true;
+    }
+    if (n != 3 || block->size != a[1].lo || block->align != a[2].lo) {
+        fail(vir::RunStatus::Ub, "const_deallocate with another layout");
+        return false;
+    }
+    block->is_gone = true;
+    return true;
+}
+
 /* a function no one has the body of: those that only copy, compare, divide or
    round */
 bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
@@ -2599,6 +2688,9 @@ bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
                                                    byte_read(a[1].lo + i));
         return true;
     }
+    if (name == "const_allocate" || name == "const_deallocate" ||
+        name == "const_make_global")
+        return call_heap(name, a, n, id);
     Value rounded = {};
     if (round_library(name, a, n, rounded)) {
         values_[id] = rounded;
@@ -2671,6 +2763,17 @@ vir::RunPlace Machine::place(uint64_t address)
                     objects_[(address - SYMBOL_BASE) >> symbol_bits].symbol,
                 .offset = address & (most_symbol_bytes - 1),
                 .size = 0};
+    if (const Block *block = block_at(address)) {
+        vir::RunPlace found{.kind = vir::RunPlace::Kind::Lost,
+                            .symbol = static_cast<uint32_t>(
+                                (address - HEAP_BASE) >> 32),
+                            .offset = address & UINT32_MAX,
+                            .size = block->size,
+                            .align = block->align};
+        if (block->is_global && !block->is_gone)
+            found.kind = vir::RunPlace::Kind::Heap;
+        return found;
+    }
     for (uint32_t s = 0; s < f_->slot_count; s++)
         if (address >= slot_addresses_[s] &&
             address - slot_addresses_[s] < f_->slot[s].size)

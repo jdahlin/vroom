@@ -336,7 +336,7 @@ void Program::number_variants(Adt &a)
             else
                 done = number_of_variant(a, v.index, number, bits);
             if (done == Evaluation::Overflow)
-                unit.error(v.discriminant->at, "E0080",
+                unit.error(failure_place(v.discriminant->at), "E0080",
                            "evaluation of constant value failed");
             else if (done != Evaluation::Done)
                 unit.unsupported(v.discriminant->at,
@@ -826,7 +826,7 @@ Layout *Program::laid_out(Type *t)
         const Layout &element = layout_of(t->element);
         made->align = element.align;
         if (element.size && t->length > largest_object / element.size)
-            unit.error({}, "E0080", "an array type is too big for the target");
+            refuse_size(*t);
         else
             made->size = element.size * t->length;
         return made;
@@ -951,6 +951,19 @@ Layout *Program::laid_out(Type *t)
     made->size = valign_up(made->size, made->align);
     made->variants = unit.pool.list(variants);
     return made;
+}
+
+/* t, which has more bytes than there are addresses */
+void Program::refuse_size(Type &t)
+{
+    const char *code = nullptr;
+    if (works_on_constant)
+        code = "E0080";
+    const Spelled name(types, &t);
+    unit.error(
+        working_at, code,
+        "values of the type `%s` are too big for the target architecture",
+        name.c_str());
 }
 
 const Layout &Program::layout_of(Type *t)

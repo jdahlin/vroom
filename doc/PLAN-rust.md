@@ -385,6 +385,10 @@ the body, `next_arg` is the C front end's `va_arg`, and C gets a list's address.
 constant VIR's interpreter has every unnamed argument in memory.  Not refused there:
 reading more arguments than were passed, or one of another type.
 
+A constant that allocates (`const_allocate`, on which `ThinBox` stands) has a heap in
+VIR's interpreter; what `const_make_global` was given becomes data.  An error in a
+constant is at the expression of its own body that failed, as rustc's is.
+
 `#[eii(name)]` on a function or static (`extern_item_impls`): an item marked with
 `#[name]`, of any crate, is its body or value (`parse-implementable.cpp`,
 `implementable.cpp`).  All crates are compiled together, so a call is of the

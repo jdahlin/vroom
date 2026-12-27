@@ -26,6 +26,12 @@ bool CrateLowering::ready(Constant &c)
 
 void CrateLowering::report_cycle(const Constant &c)
 {
+    if (c.is_static && c.value) {
+        program.unit.error(c.value->at, "E0080",
+                           "encountered static that tried to access itself "
+                           "during initialization");
+        return;
+    }
     program.unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",
                        program.unit.length_of(c.name),
                        program.unit.text_of(c.name));
@@ -202,7 +208,7 @@ bool CrateLowering::write_static(Expression &e, Type *t, uint64_t at,
         /* (it panics where it is) */
         if (out.may_fail)
             return false;
-        program.unit.error(e.at, "E0080",
+        program.unit.error(program.failure_place(e.at), "E0080",
                            "evaluation of constant value failed");
         break;
     }
@@ -664,6 +670,8 @@ Symbol CrateLowering::constant_symbol(Constant &c)
 {
     if (c.is_written || !open(c))
         return c.symbol;
+    program.working_at = c.at;
+    program.works_on_constant = true;
     c.symbol = evaluated(*c.value, c.type);
     c.is_lowering = false;
     c.is_written = true;
@@ -746,7 +754,8 @@ void CrateLowering::run_associated(Type *own, Type *t, StaticData &out)
     if (done == Evaluation::NotConstant)
         unit.unsupported(f.body->at, "this expression as a constant's value");
     if (done == Evaluation::Overflow)
-        unit.error(f.body->at, "E0080", "evaluation of constant value failed");
+        unit.error(program.failure_place(f.body->at), "E0080",
+                   "evaluation of constant value failed");
 }
 
 Symbol CrateLowering::associated_symbol(Type *own, Type *t)

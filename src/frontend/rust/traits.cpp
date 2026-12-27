@@ -1953,6 +1953,8 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
         return is_async_callable(wanted, commits);
     case Marker::Tuple:
         return match_if(t->is(Type::Kind::Tuple));
+    case Marker::Unsize:
+        return unsizes(t, wanted.arguments[1], commits);
     case Marker::Transmutable:
         return is_transmutable(wanted);
     case Marker::FunctionPointer:
