@@ -46,10 +46,12 @@ struct CplusplusCompileOptions {
        files.  Their declarations are parsed and analysed, then this is
        called once, with the analysis at rest and the main file not opened:
        it may name another main file in *path (which is then read from
-       there, not from `text`).  The translation unit goes on with that
-       file.  What the compile gives is that of the same command line
-       without a boundary */
-    void (*boundary)(void *context, const char **path);
+       there, not from `text`), and give lines of #define and #undef in
+       *definitions, which are run before it.  The translation unit goes on
+       with that file.  What the compile gives is that of the same command
+       line without a boundary */
+    void (*boundary)(void *context, const char **path,
+                     const char **definitions);
     void *boundary_context;
     /* set when that does not hold, and the unit is to be compiled without a
        boundary: before the call when it holds for no main file (an error in

@@ -247,6 +247,8 @@ struct SharedJob {
     std::string main_file, output, depfile, depfile_target;
     // the group's -include file is `prefix`, which the command does not name
     bool added = false;
+    // added: the macros of its -D options that are not in the key, by name
+    std::map<std::string, std::string> defines;
 };
 
 // prefix: a file whose analysis the edge's compile may share though its
@@ -277,21 +279,26 @@ struct SharedGroup {
     // empty: a child's result is the compile's only if the unit has of the
     // file just what it includes itself (boundary-server.cpp, "added")
     std::string added;
+    // the command the server runs, one of the group's, and its -D options
+    // that others of the group may not have (SharedJob::defines)
+    std::vector<std::string> argv;
+    std::map<std::string, std::string> defines;
+    // how many of the group's compiles, its first, have that command (or all,
+    // each with one of its own): `added` is chosen for them
+    size_t alike = 0;
     // `added` is vbuild's to choose, when the group's first compile starts
     bool choose = false;
     bool chosen = false; // ... and it was
     int dropped = 0;     // lines of it that did not compile
 
     ~SharedGroup();
-    SharedResult compile(const std::vector<std::string> &argv,
-                         const std::string &cwd, const SharedJob &job,
+    SharedResult compile(const std::string &cwd, const SharedJob &job,
                          Finished *r);
     void end();
 
   private:
-    bool start(const std::vector<std::string> &argv, const std::string &cwd);
-    SharedResult ask(const std::vector<std::string> &argv,
-                     const std::string &cwd, const SharedJob &job, Finished *r);
+    bool start(const std::string &cwd);
+    SharedResult ask(const std::string &cwd, const SharedJob &job, Finished *r);
     void gone(pid_t served);
 };
 

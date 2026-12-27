@@ -32,6 +32,8 @@
  *   chosen      chosen-*.cpp, with no file named anywhere: vbuild chooses the group's, the headers, the library's
  *               (src/test/vbuild/boundary-library, found by -I) and the sources' own, that two of the sources
  *               include, without one that does not compile by itself (HS5)
+ *   defined     defined-*.cpp with defined.h, whose commands differ in their -D options (`boundary-flags:`): a
+ *               macro that no file the unit includes reads leaves it shared
  *   changed     changed-*.cpp with changed.h, which includes a file that the build writes again between the
  *               `before` compiles and the `after` ones: the server ends, the after compiles run alone or with
  *               another server
@@ -69,10 +71,11 @@ VbuildSuite suite;
 
 /* one compile of a build */
 struct Unit {
-    char *source = nullptr; /* absolute */
-    char *name = nullptr;   /* of its files in the scratch directory */
-    char *prefix = nullptr; /* the file of -include */
-    char *expect = nullptr; /* its row in the report; "failed": none */
+    char *source = nullptr;       /* absolute */
+    char *name = nullptr;         /* of its files in the scratch directory */
+    char *prefix = nullptr;       /* the file of -include */
+    char *expect = nullptr;       /* its row in the report; "failed": none */
+    common::vector<char *> flags; /* its own (`boundary-flags:`) */
     bool after = false; /* changed: compiled after the header is rewritten */
     /* the compile alone */
     int status = 0;
@@ -114,6 +117,8 @@ void flags_of(const Build &build, const Unit &unit,
         flags->push_back(text_dup("-I"));
         flags->push_back(text_format("%s-library", suite.fixtures));
     }
+    for (const char *flag : unit.flags)
+        flags->push_back(text_dup(flag));
     if (build.added)
         return;
     flags->push_back(text_dup("-include"));
@@ -236,7 +241,7 @@ char *build_and_compare(Build &build, int jobs)
         flags_of(build, unit, &flags);
         fprintf(f, "rule cxx%zu\n  command = v++", i);
         for (char *flag : flags) {
-            fprintf(f, " %s", flag);
+            fprintf(f, " '%s'", flag);
             free(flag);
         }
         fprintf(f, " -c $in -o $out -MF $out.d\n");
@@ -395,6 +400,7 @@ void fixture_units(Build *build, const char *name)
         size_t size = 0;
         char *source = file_text(unit.source, &size);
         unit.expect = first_word(source);
+        directive_words(source, "boundary-flags", &unit.flags);
         unit.after = !strcmp(unit.expect, "after");
         if (unit.after || !strcmp(unit.expect, "before")) {
             free(unit.expect);
@@ -512,7 +518,8 @@ char *judge_build(void *, const Instance &instance)
     build.added =
         !strcmp(build.tag, "added") || !strcmp(build.tag, "emitted") ||
         !strcmp(build.tag, "ordered") || !strcmp(build.tag, "started") ||
-        !strcmp(build.tag, "leaning") || build.chosen;
+        !strcmp(build.tag, "leaning") || !strcmp(build.tag, "defined") ||
+        build.chosen;
     if (build.units.size() < 2)
         return text_format("%s: no compiles to share", build.tag);
     /* the compiles alone; of `changed`, those after the header's second
@@ -574,7 +581,7 @@ int run_vbuild_boundary(const Host &h, const Options &o)
     Collector collector;
     for (const char *build :
          {"cxx-run", "warn", "dated", "changed", "added", "emitted", "ordered",
-          "started", "leaning", "chosen"})
+          "started", "leaning", "defined", "chosen"})
         collector.test(build);
     return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
 }

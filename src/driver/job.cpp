@@ -351,14 +351,16 @@ struct CxxBoundary {
 
 /* CplusplusCompileOptions::boundary: Environment::cxx_boundary, and the
    names it gave in the job */
-static void cxx_boundary_reached(void *context, const char **path)
+static void cxx_boundary_reached(void *context, const char **path,
+                                 const char **definitions)
 {
     auto *b = static_cast<driver::CxxBoundary *>(context);
     driver::Job *job = b->job;
     driver::BoundaryFiles files = {.main_file = job->main_file,
                                    .output_file = job->output_file,
                                    .depfile = job->depfile,
-                                   .depfile_target = job->depfile_target};
+                                   .depfile_target = job->depfile_target,
+                                   .definitions = nullptr};
     common::vector<const char *> read;
     pp::file_names(b->p, &read, 0);
     files.read = read.data();
@@ -374,6 +376,7 @@ static void cxx_boundary_reached(void *context, const char **path)
         pp::dependency_main_set(b->p, files.main_file);
         *path = files.main_file;
     }
+    *definitions = files.definitions;
     job->main_file = files.main_file;
     b->options->dbg_name = files.main_file;
     job->output_file = files.output_file;

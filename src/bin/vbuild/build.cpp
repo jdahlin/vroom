@@ -596,7 +596,7 @@ struct Runner {
             if (compile_argv(edge, &words, &cwd) &&
                 shared_compile_key(words, cwd, sources_of(edge),
                                    added_prefix(edge), &key, &job))
-                r.shared = group->compile(words, cwd, job, &r);
+                r.shared = group->compile(cwd, job, &r);
             if (r.shared == SharedResult::Shared) {
                 r.duration_ms = now_ms() - t0;
                 return r;
@@ -708,17 +708,26 @@ struct Builder {
     bool ran_any = false;
     std::string err;
     FILE *report = nullptr;
-    // the compiles that share their -include files' analysis, by key; and
-    // each such edge's group
-    std::unordered_map<std::string, std::unique_ptr<SharedGroup>> groups;
+    // the compiles that share their -include files' analysis, and each such
+    // edge's group
+    std::vector<std::unique_ptr<SharedGroup>> groups;
     std::unordered_map<Edge *, SharedGroup *> group_of;
     std::unordered_map<SharedGroup *, std::vector<Edge *>> to_choose;
 
-    // Groups of two wanted compiles or more
+    // Groups of two wanted compiles or more.  One whose command no other has
+    // joins the largest group of commands that differ from it in -D options
+    // only (SharedJob::defines)
     void find_groups()
     {
-        std::unordered_map<std::string, std::vector<Edge *>> by_key;
-        std::unordered_map<std::string, std::string> added;
+        // the wanted compiles of one command
+        struct Command {
+            std::vector<std::string> argv;
+            std::string added;
+            std::vector<Edge *> edges;
+        };
+        std::unordered_map<
+            std::string, std::map<std::map<std::string, std::string>, Command>>
+            commands;
         for (Edge *e : wanted) {
             std::vector<std::string> words;
             std::string cwd, key;
@@ -731,23 +740,62 @@ struct Builder {
             if (compile_argv(e, &words, &cwd) &&
                 shared_compile_key(words, cwd, sources_of(e), prefix, &key,
                                    &job)) {
-                by_key[key].push_back(e);
-                if (job.added)
-                    added[key] = prefix;
+                Command &command = commands[key][job.defines];
+                if (command.edges.empty()) {
+                    command.argv = words;
+                    if (job.added)
+                        command.added = prefix;
+                }
+                command.edges.push_back(e);
             }
         }
-        for (auto &[key, edges] : by_key) {
-            if (edges.size() < 2)
-                continue;
-            SharedGroup *group =
-                groups.emplace(key, std::make_unique<SharedGroup>())
-                    .first->second.get();
-            group->added = added[key];
-            group->choose = group->added == prefix_to_choose;
-            if (group->choose)
-                to_choose[group] = edges;
-            for (Edge *e : edges)
-                group_of[e] = group;
+        for (auto &[key, by_defines] : commands) {
+            SharedGroup *largest = nullptr;
+            size_t most = 0;
+            std::vector<Edge *> alone;
+            for (auto &[defines, command] : by_defines) {
+                if (command.edges.size() < 2) {
+                    alone.push_back(command.edges[0]);
+                    continue;
+                }
+                SharedGroup *made =
+                    make_group(command.argv, defines, command.added);
+                add_to_group(made, command.edges);
+                made->alike = command.edges.size();
+                if (command.edges.size() > most) {
+                    most = command.edges.size();
+                    largest = made;
+                }
+            }
+            if (!largest && alone.size() > 1) {
+                auto &[defines, command] = *by_defines.begin();
+                largest = make_group(command.argv, defines, command.added);
+                largest->alike = alone.size();
+            }
+            if (largest)
+                add_to_group(largest, alone);
+        }
+    }
+
+    SharedGroup *make_group(const std::vector<std::string> &argv,
+                            const std::map<std::string, std::string> &defines,
+                            const std::string &added)
+    {
+        groups.push_back(std::make_unique<SharedGroup>());
+        SharedGroup *made = groups.back().get();
+        made->argv = argv;
+        made->defines = defines;
+        made->added = added;
+        made->choose = added == prefix_to_choose;
+        return made;
+    }
+
+    void add_to_group(SharedGroup *to, const std::vector<Edge *> &edges)
+    {
+        for (Edge *e : edges) {
+            group_of[e] = to;
+            if (to->choose)
+                to_choose[to].push_back(e);
         }
     }
 
@@ -759,7 +807,9 @@ struct Builder {
         std::vector<Edge *> edges = std::move(to_choose[group]);
         to_choose.erase(group);
         std::vector<PrefixScan> scans;
-        for (Edge *e : edges) {
+        // (not of those that joined it: their macros are others)
+        for (size_t i = 0; i < group->alike; i++) {
+            Edge *e = edges[i];
             PrefixScan scan;
             std::vector<std::string> sources = sources_of(e);
             if (!compile_argv(e, &scan.argv, &scan.cwd) || sources.empty())
@@ -1159,7 +1209,7 @@ struct Builder {
             on_done(e, ready);
         }
         // the servers end; what each group's used, a row of its own
-        for (auto &[key, g] : groups) {
+        for (const std::unique_ptr<SharedGroup> &g : groups) {
             g->end();
             if (report && g->servers)
                 std::fprintf(report, "boundary\t%d\t0\t%lld\t%lld\t-\n",

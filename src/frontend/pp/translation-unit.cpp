@@ -417,6 +417,9 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
         pp::text_file_lex(p, f, "<command line>", main.definitions,
                           main.definitions_length);
         pp::file_enter(p, f, "<command line>", -1);
+        /* (no file: not a dependency) */
+        const pp::PpContext *c = pp::file_context_current(p);
+        p->files[c->file_index].spelled_path = nullptr;
     }
     p->diagnostics.fatal_jump = outer;
     return true;
@@ -675,16 +678,31 @@ static bool prefix_read_same(const pp::Context *p,
            pp::macro_is_same(now, read.macro);
 }
 
+/* the order of `reads` from prefix_hide on */
+static bool prefix_read_before(const pp::PrefixMacroRead &a,
+                               const pp::PrefixMacroRead &b)
+{
+    if (a.reader != b.reader)
+        return a.reader < b.reader;
+    return a.step < b.step;
+}
+
 /* the reads record i made after `step` of its #include lines: the first
    that is not the unit's is noted */
 static void prefix_reads_hold(pp::Context *p, uint32_t i, uint32_t step)
 {
     pp::PrefixState *s = p->prefix;
 
-    for (uint32_t k = s->read_start[i]; k < s->read_start[i + 1]; k++)
-        if (s->reads[k].step == step && !s->misread &&
-            !pp::prefix_read_same(p, s->reads[k])) {
-            s->misread = s->reads[k].id;
+    if (s->misread)
+        return;
+    const pp::PrefixMacroRead *end = s->reads.data() + s->read_start[i + 1];
+    const pp::PrefixMacroRead *read = std::lower_bound(
+        end - (s->read_start[i + 1] - s->read_start[i]), end,
+        pp::PrefixMacroRead{.reader = i, .step = step}, pp::prefix_read_before);
+    for (; read < end && read->step == step; read++)
+        if (!pp::prefix_read_same(p, *read)) {
+            s->misread = read->id;
+            return;
         }
 }
 
@@ -1315,12 +1333,6 @@ void prefix_share(pp::Context *p, const pp::Context *from)
     }
 }
 
-static bool prefix_read_before(const pp::PrefixMacroRead &a,
-                               const pp::PrefixMacroRead &b)
-{
-    return a.reader < b.reader;
-}
-
 void prefix_hide(pp::Context *p)
 {
     pp::PrefixState *s = p->prefix;
@@ -1356,7 +1368,7 @@ void prefix_hide(pp::Context *p)
         file.orders = s->orders.size();
         s->orders.resize(s->orders.size() + file.include_count + 1, 0);
     }
-    /* the reads by reader */
+    /* the reads by reader and step */
     std::sort(s->reads.begin(), s->reads.end(), pp::prefix_read_before);
     s->read_start.resize(s->files.size() + 1, 0);
     for (const pp::PrefixMacroRead &read : s->reads)

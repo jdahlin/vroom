@@ -326,6 +326,8 @@ static cc::Unit &open_unit(pp::Context *p, const cc::Options *co,
 struct LeadingPart {
     /* the main file */
     const char *path = "";
+    /* the lines run before it, or null */
+    const char *definitions = {};
     /* the syntax the analysis read, of which it kept no copy */
     SyntaxRelease::Kept kept = {};
     /* the errors the analysis reported: no syntax errors */
@@ -452,11 +454,14 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
     }
     /* (the text styles keep the last message back until the next) */
     diag::pending_text_flush(pp::diagnostics(p));
-    o->boundary(o->boundary_context, &part.path);
-    /* (no text: read from its path; no definitions or search path of its
-       own) */
+    o->boundary(o->boundary_context, &part.path, &part.definitions);
+    /* (no text: read from its path; no search path of its own) */
     pp::LaterMain main = {};
     main.path = part.path;
+    if (part.definitions) {
+        main.definitions = part.definitions;
+        main.definitions_length = strlen(part.definitions);
+    }
     if (part.path == o->path) {
         main.text = o->text;
         main.text_length = o->text_length;

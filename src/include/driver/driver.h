@@ -26,6 +26,10 @@ struct BoundaryFiles {
     const char *output_file;    /* -o, or null */
     const char *depfile;        /* -MF, or null */
     const char *depfile_target; /* -MT/-MQ, or null */
+    /* lines of #define and #undef for the callee to give, or null: how the
+       job's command line defines macros otherwise than this one's.  They are
+       run before the main file, as its command line's */
+    const char *definitions;
     /* the files read so far, as spelled (not to change): what the analysis
        at the boundary is the analysis of */
     const char *const *read;

@@ -473,7 +473,7 @@ struct PrefixState {
        text between two #include lines of the record as its n-th such, 0 not */
     pp::PermanentVector<uint32_t> orders;
     uint32_t order_count;
-    /* from prefix_hide on: `reads` by reader, record i's from read_start[i]
+    /* from prefix_hide on: `reads` by reader and step, record i's from read_start[i]
        to read_start[i + 1] */
     pp::PermanentVector<uint32_t> read_start;
     /* by identifier: the prefix_effects_apply that set it last */

@@ -751,6 +751,10 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
          pp::PpTokenFlagFromMacro); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
     if (k == lex::LexTokenIdentifier) {
         t.id = port::intern_copy(b, t.len);
+        /* (no text has the name: that it is no macro here is told, too) */
+        if (p->prefix && !pp::prefix_hides(p)) [[unlikely]]
+            pp::prefix_macro_read(p, t.id,
+                                  pp::macro_table_get(p, t.id).macro());
     } else {
         t.id = 0;
     }

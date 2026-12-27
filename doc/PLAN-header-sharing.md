@@ -1,6 +1,6 @@
 # Header sharing on sema2 (steps HS0-HS6)
 
-Status (2026-12-26): a proposal; HS0 is measured, nothing else is started.  Why these steps and
+Status (2026-12-27): HS0-HS5 are built, HS6 is not started.  Why these steps and
 not others is [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md); what the feature was
 before it was deleted is [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md).  Update a step's status here.
 
@@ -657,6 +657,35 @@ What is left, for the 10 % to 20 % steps that remain:
   are included inside `extern "C"` or `extern "C++"` and may be saved.
 - In `dm`, 471 files miss because the unit declares what an early lookup would have found.
 - The back end is the largest part of a child, spread over many passes.
+
+### Commands that differ in their -D options (2026-12-27)
+
+A compile whose command no other has joins the largest group whose commands differ from it in
+`-D` options only (`find_groups`, `defines_from`).  The server runs the command of most of the
+group; a child is given `#define` and `#undef` lines that make its macros the job's own, run
+before the main file as if the file began with them (`driver::BoundaryFiles::definitions`).  What
+a shared header read is then held against them as against a unit's own macros, so a header that
+asks for one that differs is a miss.  `-U`, a name defined twice, function-like macros and names
+with a leading underscore keep commands apart; so do `-I`, `-std` and `-march`.
+
+Merging every such group was tried first and is worse: `SkAPI.h` asks for `SKIA_IMPLEMENTATION`,
+so two files that shared a server of their own missed, and their sources changed the chosen file
+for the other 529 (504 shared, not 508; 293 G instructions, not 286).  So a command of two compiles
+or more keeps its server, and the file is chosen for the compiles of the server's command alone.
+
+Skia 509 of 551 shared (508), 284.3 G (285.9 G); dm 1,180 of 1,787 (1,162), 2,687 G (2,730 G);
+Stockfish the same.  Every object and depfile is the plain compile's.  Skia's other small groups
+differ in an `-I` too and read `SKIA_IMPLEMENTATION`: nothing to gain there.
+
+Found with it: a macro whose name a header makes with `##` was in no text and no read, so a unit
+that defined it got the header's object as it was without it.  A pasted name is a read now
+(`paste_tokens`; `defined-pasted-own.cpp`).
+
+The kernel's time over a cold Skia build is 5.5 of 29.4 CPU-s, with 3.2 M page faults, which
+user-mode profiles do not show.  How much of it is the forks' copies is not measured: the first
+0.6 s, the compiles asked with `-M`, before any fork, fault as often.  The half second after it,
+when one core works, is not copying: it is the server analysing the file, with next to no kernel
+time.
 
 ## HS6. Clean up, and what is not decided.  Status: not started.
 

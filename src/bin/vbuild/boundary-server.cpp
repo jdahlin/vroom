@@ -35,6 +35,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -191,8 +192,8 @@ void write_all(int fd, const void *bytes, size_t size)
     }
 }
 
-// A job: main file, output, depfile and depfile target (each ends in a NUL;
-// an empty one is none), with the two descriptors its child writes to: its
+// A job: main file, output, depfile, depfile target and the #define and #undef
+// lines of its macros (each ends in a NUL; an empty one is none), with the two descriptors its child writes to: its
 // output, and its record
 struct Request {
     std::vector<std::string> names;
@@ -200,7 +201,7 @@ struct Request {
     int record = -1;
 };
 
-constexpr size_t request_names = 4;
+constexpr size_t request_names = 5;
 
 bool receive(Request *request)
 {
@@ -283,6 +284,7 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     files->output_file = name_or_none(server.names[1]);
     files->depfile = name_or_none(server.names[2]);
     files->depfile_target = name_or_none(server.names[3]);
+    files->definitions = name_or_none(server.names[4]);
 }
 
 // argv: vbuild --compile-server COMPILER ARGS; the requests come on
@@ -415,6 +417,69 @@ int compile_server(int argc, char **argv)
 
 // ---- vbuild's side ---------------------------------------------------------
 
+// `word`, a -D option, defines a macro whose definition may be left to a
+// line run before the main file: an object-like one of a name that is no
+// compiler's or library's, and of one line
+bool define_of(const std::string &word, std::string *name, std::string *value)
+{
+    size_t end = word.find('=');
+    *value = "1";
+    if (end == std::string::npos)
+        end = word.size();
+    else
+        *value = word.substr(end + 1);
+    *name = word.substr(2, end - 2);
+    if (name->empty() || *name == "defined" || *name == "unix" ||
+        *name == "linux" || (*name)[0] == '_' ||
+        std::isdigit(static_cast<unsigned char>((*name)[0])))
+        return false;
+    for (unsigned char c : *name)
+        if (!std::isalnum(c) && c != '_')
+            return false;
+    return value->find_first_of("\n\r\\") == std::string::npos;
+}
+
+// The -D options that compiles of a group may differ in, taken out of the
+// key: a unit has of an added file what it has when it defines such a macro
+// itself before it includes it, which the compiler tells
+// (PrefixFact::MacroUsed, ReachedAfterMacros).  None when an option reads
+// macros or their order: -U, a name defined twice (a warning), -imacros
+void defines_from(const std::vector<std::string> &argv, SharedJob *job)
+{
+    std::string name, value;
+    for (const std::string &word : argv) {
+        if (word.rfind("-U", 0) == 0 || word.rfind("-imacros", 0) == 0 ||
+            word.rfind("-Wp,", 0) == 0 || word == "-D" ||
+            word == "-Xpreprocessor" || word == "-Xclang") {
+            job->defines.clear();
+            return;
+        }
+        if (word.rfind("-D", 0) == 0 && define_of(word, &name, &value) &&
+            !job->defines.emplace(name, value).second) {
+            job->defines.clear();
+            return;
+        }
+    }
+}
+
+// The lines that make the macros of `from` those of `to`
+std::string definitions_between(const std::map<std::string, std::string> &from,
+                                const std::map<std::string, std::string> &to)
+{
+    std::string lines;
+    for (const auto &[name, value] : from) {
+        auto kept = to.find(name);
+        if (kept == to.end() || kept->second != value)
+            lines += "#undef " + name + "\n";
+    }
+    for (const auto &[name, value] : to) {
+        auto had = from.find(name);
+        if (had == from.end() || had->second != value)
+            lines += "#define " + name + " " + value + "\n";
+    }
+    return lines;
+}
+
 // The compile's names in its argv, and the argv without them: equal keys are
 // compiles that differ in those names alone.  False when the compile is not
 // one to share: no -include, a name given in a way this does not read, or
@@ -427,7 +492,16 @@ bool shared_compile_key(const std::vector<std::string> &argv,
 {
     *key = cwd;
     bool includes = false, depends = false, debug = false;
+    for (const std::string &word : argv) {
+        includes = includes || word == "-include";
+        debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
+    }
+    // (-g: the files an added one reads are in the line table's list)
+    job->added = !includes && !prefix.empty() && !debug;
+    if (job->added)
+        defines_from(argv, job);
     size_t mains = 0;
+    std::string defined, value;
     for (size_t i = 0; i < argv.size(); i++) {
         const std::string &word = argv[i];
         if (!word.empty() && word[0] == '@')
@@ -446,8 +520,9 @@ bool shared_compile_key(const std::vector<std::string> &argv,
             *key += '\0' + word;
             continue;
         }
-        includes = includes || word == "-include";
-        debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
+        if (word.rfind("-D", 0) == 0 && define_of(word, &defined, &value) &&
+            job->defines.contains(defined))
+            continue;
         depends = depends || word == "-MD" || word == "-MMD";
         bool main = false;
         for (const std::string &source : sources)
@@ -460,8 +535,6 @@ bool shared_compile_key(const std::vector<std::string> &argv,
         }
         *key += '\0' + word;
     }
-    // (-g: the files an added one reads are in the line table's list)
-    job->added = !includes && !prefix.empty() && !debug;
     if (job->added)
         *key += std::string(1, '\0') + "<added>" + prefix;
     if ((!includes && !job->added) || mains != 1 || job->output.empty())
@@ -515,8 +588,7 @@ void SharedGroup::end()
                      (ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000;
 }
 
-bool SharedGroup::start(const std::vector<std::string> &argv,
-                        const std::string &cwd)
+bool SharedGroup::start(const std::string &cwd)
 {
     int ends[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends) != 0)
@@ -555,8 +627,7 @@ bool SharedGroup::start(const std::vector<std::string> &argv,
 // The job's compile as a child of the group's server.  The answer says
 // whether the child's result is the compile's (Shared: r has it); otherwise
 // why not, and the caller compiles the job alone.
-SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
-                                  const std::string &cwd, const SharedJob &job,
+SharedResult SharedGroup::compile(const std::string &cwd, const SharedJob &job,
                                   Finished *r)
 {
     // (as often as a header is dropped: each has a line of the file)
@@ -566,7 +637,7 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
             std::lock_guard<std::mutex> lock(mu);
             before = dropped;
         }
-        SharedResult result = ask(argv, cwd, job, r);
+        SharedResult result = ask(cwd, job, r);
         std::lock_guard<std::mutex> lock(mu);
         if (result != SharedResult::NoServer || dropped == before)
             return result;
@@ -574,8 +645,7 @@ SharedResult SharedGroup::compile(const std::vector<std::string> &argv,
 }
 
 // compile, by the server there is or one started
-SharedResult SharedGroup::ask(const std::vector<std::string> &argv,
-                              const std::string &cwd, const SharedJob &job,
+SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
                               Finished *r)
 {
     int output[2] = {-1, -1}, record[2] = {-1, -1};
@@ -584,7 +654,7 @@ SharedResult SharedGroup::ask(const std::vector<std::string> &argv,
         std::lock_guard<std::mutex> lock(mu);
         if (disabled)
             return SharedResult::NoServer;
-        if (requests < 0 && !start(argv, cwd)) {
+        if (requests < 0 && !start(cwd)) {
             disabled = true;
             return SharedResult::NoServer;
         }
@@ -596,8 +666,11 @@ SharedResult SharedGroup::ask(const std::vector<std::string> &argv,
             return SharedResult::NoServer;
         }
         std::string text;
+        const std::string definitions =
+            definitions_between(defines, job.defines);
         for (const std::string *name :
-             {&job.main_file, &job.output, &job.depfile, &job.depfile_target}) {
+             {&job.main_file, &job.output, &job.depfile, &job.depfile_target,
+              &definitions}) {
             text += *name;
             text += '\0';
         }
