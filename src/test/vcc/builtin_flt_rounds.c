@@ -22,17 +22,16 @@ int main(void)
 	return 0;
 }
 #elif defined(__x86_64__)
+int fesetround(int); /* <fenv.h>'s, which the suite's headers do not have */
 int main(void)
 {
-	unsigned short saved, word;
+	static const int modes[4] = {0, 0x400, 0x800, 0xc00};
 
-	__asm__ volatile("fnstcw %0" : "=m"(saved));
-	for (unsigned rc = 0; rc < 4; rc++) {
-		word = (unsigned short)((saved & ~0xc00u) | rc << 10);
-		__asm__ volatile("fldcw %0" : : "m"(word));
+	for (int rc = 0; rc < 4; rc++) {
+		fesetround(modes[rc]);
 		int r = FLT_ROUNDS;
-		__asm__ volatile("fldcw %0" : : "m"(saved));
-		printf("rmode %u: %d\n", rc, r);	/* 1 3 2 0 */
+		fesetround(modes[0]);
+		printf("rmode %d: %d\n", rc, r);	/* 1 3 2 0 */
 	}
 	printf("default: %d\n", __builtin_flt_rounds());
 	return 0;
