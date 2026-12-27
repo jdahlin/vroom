@@ -1733,6 +1733,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
 VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
                                        const char *defsec, uint32_t s,
                                        const char *suffix);
+/* arch/wasm/vir/calls.cpp */
+VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+                                     uint32_t reference);
 struct WalkArgument;
 /* the letters one parameter of type t takes in a function type */
 VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,

@@ -10,6 +10,7 @@
  * address), and passes the buffer's address last.
  */
 #include "lowering-internal.h"
+#include "codegen/gen.h"
 #include "common/bytes.h"
 #include "port/buffer-regions.h"
 
@@ -54,8 +55,8 @@ VPRIV const char *letter_name(char letter)
     }
 }
 
-VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
-                              uint32_t piece)
+/* a piece's letter; 0: a piece wider than 128 bits */
+static char piece_letter_of(const uint32_t *group, uint32_t piece)
 {
     switch (VIR_GROUP_CLASS(group[0], piece)) {
     case vir::VirClassInt:
@@ -72,6 +73,14 @@ VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
     default:
         break;
     }
+    return 0;
+}
+
+VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
+                              uint32_t piece)
+{
+    if (char letter = piece_letter_of(group, piece))
+        return letter;
     fail(const_cast<Lowering *>(lowering), "a piece wider than 128 bits");
 }
 
@@ -80,22 +89,27 @@ static bool group_is_unnamed(const uint32_t *group)
     return (VIR_GROUP_FLAGS(group[0]) & VIR_GROUP_UNNAMED) != 0;
 }
 
-VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
-                            Signature *signature)
+/* the function type of VIR signature `words`; false: it has a piece no
+   WebAssembly value holds */
+static bool signature_letters(const uint32_t *words, bool is_32,
+                              Signature *signature)
 {
     const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
     const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
-    const char address = lowering->is_32 ? 'i' : 'l';
+    const char address = is_32 ? 'i' : 'l';
     const uint32_t *result = words + 1;
 
     signature->parameters.clear();
     signature->result = 0;
     if (VIR_GROUP_KIND(result[0]) == vir::VirGroupSret ||
-        result_is_by_address(words))
+        result_is_by_address(words)) {
         signature->parameters.push_back(address);
-    else if (VIR_GROUP_KIND(result[0]) == vir::VirGroupReg &&
-             VIR_GROUP_PIECE_COUNT(result[0]))
-        signature->result = group_piece_letter(lowering, result, 0);
+    } else if (VIR_GROUP_KIND(result[0]) == vir::VirGroupReg &&
+               VIR_GROUP_PIECE_COUNT(result[0])) {
+        signature->result = piece_letter_of(result, 0);
+        if (!signature->result)
+            return false;
+    }
     for (uint32_t g = 0; g < count; g++) {
         const uint32_t *group = words + 3 + 2 * g;
 
@@ -107,8 +121,10 @@ VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
         }
         for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
              piece++) {
-            char letter = group_piece_letter(lowering, group, piece);
+            char letter = piece_letter_of(group, piece);
 
+            if (!letter)
+                return false;
             if (letter == 'W') {
                 signature->parameters.push_back('l');
                 letter = 'l';
@@ -118,6 +134,14 @@ VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
     }
     if (variadic)
         signature->parameters.push_back(address);
+    return true;
+}
+
+VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
+                            Signature *signature)
+{
+    if (!signature_letters(words, lowering->is_32, signature))
+        fail(lowering, "a piece wider than 128 bits");
 }
 
 VPRIV bool result_is_by_address(const uint32_t *words)
@@ -204,10 +228,10 @@ VPRIV void library_call(Lowering *lowering, const char *name,
 }
 
 /* the type the unit declares function symbol `reference` with */
-static bool symbol_signature(Lowering *lowering, uint32_t reference,
-                             Signature *signature)
+static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
+                                  Signature *signature)
 {
-    cc::Unit *c = lowering->unit;
+    const bool is_32 = c->o->target == pp::PpWasm32;
 
     if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
         return false;
@@ -216,6 +240,14 @@ static bool symbol_signature(Lowering *lowering, uint32_t reference,
     if (symbol.kind != cc::AstSymbolFunction ||
         KIND(c, symbol.type) != cc::AstTypeFunction)
         return false;
+    /* a front end that builds VIR gives no C type: the function's own
+       signature, or the one it noted for a function it only names */
+    if (c->prebuilt_functions) {
+        const uint32_t *words = c->prebuilt_functions->signature(
+            codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference)));
+
+        return words && signature_letters(words, is_32, signature);
+    }
     wasm_abi_function_signature(c, symbol.type, &signature->parameters,
                                 &signature->result);
     if (!(T(c, symbol.type)->flags & cc::AstTypeFlagNoPrototype))
@@ -245,9 +277,36 @@ static bool symbol_signature(Lowering *lowering, uint32_t reference,
             signature->parameters.push_back(letter);
     }
     if (variadic)
-        signature->parameters.push_back(lowering->is_32 ? 'i' : 'l');
+        signature->parameters.push_back(is_32 ? 'i' : 'l');
     return true;
 }
+
+static bool symbol_signature(Lowering *lowering, uint32_t reference,
+                             Signature *signature)
+{
+    return unit_symbol_signature(lowering->unit, reference, signature);
+}
+
+} // namespace wasm
+
+/* the .functype line of function `reference`, where data names it: an
+   undefined function is an import, which has a type */
+VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+                                     uint32_t reference)
+{
+    wasm::Signature signature;
+
+    if (!wasm::unit_symbol_signature(c, reference, &signature))
+        return;
+    common::vtext_string_append(b, "\t.functype\t");
+    codegen_reference_name_append(c, b, reference);
+    common::vtext_char_append(b, ' ');
+    wasm::signature_append(b, signature);
+    common::vtext_char_append(b, '\n');
+}
+
+namespace wasm
+{
 
 /* a function's address in the body: declared with the unit's type for it */
 VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
@@ -256,7 +315,8 @@ VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
 
     /* (one only declared without a prototype: the type's, no parameters) */
     if (!symbol_signature(lowering, reference, &signature) &&
-        !reference_is_function(lowering, reference))
+        (lowering->unit->prebuilt_functions ||
+         !reference_is_function(lowering, reference)))
         fail(lowering, "the address of a function without a type");
     function_declare(lowering, reference, signature);
 }
@@ -431,8 +491,8 @@ VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call)
     cc::Unit *c = lowering->unit;
     const vir::Insn *callee = &lowering->function->insns[call->a];
 
-    if (call->op != vir::Op::Call || callee->op != vir::Op::Symaddr ||
-        callee->b || callee->c ||
+    if ((call->op != vir::Op::Call && call->op != vir::Op::Invoke) ||
+        callee->op != vir::Op::Symaddr || callee->b || callee->c ||
         CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
         return 0;
     uint32_t symbol =
@@ -534,6 +594,24 @@ static void longjmp_lower(Lowering *lowering, uint32_t value)
     line(lowering, "unreachable");
 }
 
+/* an exception's tag, whose value is an address */
+VPRIV void tag_declare(Lowering *lowering, const char *tag)
+{
+    static thread_local common::Buffer text;
+
+    for (const char *have : lowering->library_declared)
+        if (!strcmp(have, tag))
+            return;
+    lowering->library_declared.push_back(tag);
+    if (!text.p)
+        port::vtext_init(&text, static_cast<size_t>(1) << 12);
+    text.n = 0;
+    common::buffer_format_append(&text, "\t.tagtype\t%s %s\n", tag,
+                                 address_type(lowering));
+    for (size_t i = 0; i < text.n; i++)
+        lowering->declarations.push_back(text.p[i]);
+}
+
 /* what follows the body's try: a longjmp to one of this activation's
    setjmps runs the function again from that call, another's goes on */
 VPRIV void setjmp_catch_lower(Lowering *lowering)
@@ -544,21 +622,8 @@ VPRIV void setjmp_catch_lower(Lowering *lowering)
     const uint32_t thrown = local_new(lowering, letter);
     common::Buffer *out = lowering->out;
     static const char tag[] = "__c_longjmp";
-    bool known = false;
 
-    for (const char *have : lowering->library_declared)
-        known = known || !strcmp(have, tag);
-    if (!known) {
-        static thread_local common::Buffer text;
-
-        lowering->library_declared.push_back(tag);
-        if (!text.p)
-            port::vtext_init(&text, static_cast<size_t>(1) << 12);
-        text.n = 0;
-        common::buffer_format_append(&text, "\t.tagtype\t%s %s\n", tag, type);
-        for (size_t i = 0; i < text.n; i++)
-            lowering->declarations.push_back(text.p[i]);
-    }
+    tag_declare(lowering, tag);
     common::buffer_format_append(out, "\tcatch\t%s\n", tag);
     line_unsigned(lowering, "local.set", thrown);
     line_unsigned(lowering, "local.get", lowering->frame_local);

@@ -545,6 +545,19 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
     case vir::Op::Proj: {
         const vir::Insn *source = &f->insns[in->a];
 
+        if (source->op ==
+            vir::Op::Landingpad) { /* the exception, its selector */
+            if (in->b) {
+                line_unsigned(lowering, "local.get", lowering->selector_local);
+                if (type_letter(lowering, in->type) == 'l')
+                    line(lowering, "i64.extend_i32_s");
+            } else {
+                line_unsigned(lowering, "local.get", lowering->exception_local);
+                address_widen(lowering);
+            }
+            value_pop(lowering, value);
+            return true;
+        }
         if (source->op != vir::Op::Call && source->op != vir::Op::Invoke)
             fail(lowering, "a part of what is no call's result");
         if (wide)

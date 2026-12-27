@@ -760,6 +760,13 @@ VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
         wide_instruction_lower(lowering, value))
         return;
     switch (in->op) {
+    case vir::Op::Ehtypeid: /* the type's index in the function's table */
+        line_unsigned(lowering, "i32.const",
+                      codegen_eh_ttype_index(lowering->context,
+                                             &lowering->tables,
+                                             CODEGEN_REFERENCE_INDEX(in->a)));
+        break;
+    case vir::Op::Landingpad: /* (its values: the invoke's catch) */
     case vir::Op::Nop:
     case vir::Op::Bparam:
     case vir::Op::Barrier:

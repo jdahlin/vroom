@@ -880,6 +880,13 @@ class PrebuiltFunctions
     {
         return by_symbol.size();
     }
+    /* WebAssembly, where a function symbol has a type, in an import and in
+       the table too: the signature (SPEC-vir.md 9's words) of a function
+       the unit names and does not define, which VIR has at its calls only.
+       Noted by the front end before code is generated. */
+    void signature_note(uint32_t s, const uint32_t *words, uint32_t count);
+    /* s's signature: its function's, or the one noted; null: neither */
+    const uint32_t *signature(uint32_t s) const;
     /* s's function as added, unchanging while code is generated; null: none */
     const vir::Function *find(uint32_t s) const
     {
@@ -908,6 +915,8 @@ class PrebuiltFunctions
     common::Owned<common::vector<uint32_t>> labels;
     /* the debug events: symbol, count, then the events */
     common::Owned<common::vector<uint32_t>> events;
+    /* signature_note: the words, and per symbol where its start, plus 1 */
+    common::Owned<common::vector<uint32_t>> signatures, signature_starts;
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

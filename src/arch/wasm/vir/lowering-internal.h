@@ -75,6 +75,13 @@ struct Lowering {
     common::vector<uint32_t> setjmp_blocks;
     uint32_t setjmp_count, resume_local, setjmp_value_local;
     uint64_t setjmp_identity;
+    /* exceptions (function.cpp, "exceptions"): the landing pads' blocks
+       (a pad's place here is its number for the personality routine) and
+       their actions; the exception caught and its selector; the tables */
+    common::vector<uint32_t> pad_blocks, pad_actions;
+    uint32_t exception_local, selector_local;
+    bool has_invoke;
+    CodegenEhLsda tables;
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
@@ -118,6 +125,7 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
 VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call);
 VPRIV void setjmp_region_open(Lowering *lowering);
 VPRIV void setjmp_catch_lower(Lowering *lowering);
+VPRIV void tag_declare(Lowering *lowering, const char *tag);
 VPRIV void library_call(Lowering *lowering, const char *name,
                         const char *parameters, char result);
 

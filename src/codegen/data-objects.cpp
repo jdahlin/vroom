@@ -516,6 +516,9 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
             } else {
                 selected = "\t.xword\t";
             }
+            if (CODEGEN_IS_WASM(e->compile_context))
+                wasm_function_type_append(e->compile_context, b,
+                                          e->relocations[ri].reference);
             common::vtext_string_append(b, selected);
             codegen_reference_offset_append(e->compile_context, b,
                                             e->relocations[ri].reference,

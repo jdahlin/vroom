@@ -2317,6 +2317,27 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     inline_costs.push_back(vir::inline_cost(&unit.functions.back()));
 }
 
+void PrebuiltFunctions::signature_note(uint32_t s, const uint32_t *words,
+                                       uint32_t count)
+{
+    while (signature_starts.size() <= s)
+        signature_starts.push_back(0);
+    if (signature_starts[s])
+        return;
+    signature_starts[s] = signatures.size() + 1;
+    for (uint32_t i = 0; i < count; i++)
+        signatures.push_back(words[i]);
+}
+
+const uint32_t *PrebuiltFunctions::signature(uint32_t s) const
+{
+    if (const vir::Function *f = find(s))
+        return &f->extra[f->signature];
+    if (s >= signature_starts.size() || !signature_starts[s])
+        return nullptr;
+    return &signatures[signature_starts[s] - 1];
+}
+
 void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
                                     uint32_t cost)
 {

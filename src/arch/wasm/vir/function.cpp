@@ -196,6 +196,151 @@ static void return_lower(Lowering *lowering, const vir::Insn *in)
     line(lowering, "return");
 }
 
+/* ---- exceptions ----
+ *
+ * As clang with -fwasm-exceptions, over libc++abi and libunwind: a C++
+ * exception is WebAssembly's tag __cpp_exception with the address of its
+ * _Unwind_Exception.  An invoke is its call in a try; the catch has the
+ * exception, puts the stack pointer back, and for a landing pad with
+ * handlers asks the personality routine which one: it is told the pad's
+ * number and the function's table through __wasm_lpad_context
+ * {lpad_index, lsda, selector} and answers there (_Unwind_CallPersonality,
+ * libunwind's Unwind-wasm.c).  The table is GCC's (codegen/eh-table.cpp)
+ * with a call-site record per pad, as for setjmp/longjmp exceptions:
+ * the pad's number and its action.  The landing pad's two values are two
+ * locals.  resume throws the exception again.  Only __cpp_exception is
+ * caught: another tag's exception (a longjmp) runs no cleanup, as on the
+ * other targets.
+ */
+static const char cpp_tag[] = "__cpp_exception";
+
+static bool pad_has_handlers(const vir::Function *f, uint32_t block)
+{
+    const vir::Block *pad = &f->blocks[block];
+
+    for (uint32_t v = pad->first; v < pad->first + pad->insn_count; v++)
+        if (f->insns[v].op == vir::Op::Landingpad)
+            return f->extra[f->insns[v].a + 1] != 0;
+    return false;
+}
+
+static uint32_t pad_number(Lowering *lowering, uint32_t block)
+{
+    for (uint32_t k = 0; k < lowering->pad_blocks.size(); k++)
+        if (lowering->pad_blocks[k] == block)
+            return k;
+    lowering->pad_blocks.push_back(block);
+    lowering->pad_actions.push_back(codegen_eh_vir_action_record(
+        lowering->context, &lowering->tables, lowering->function, block));
+    return lowering->pad_blocks.size() - 1;
+}
+
+static void context_address_push(Lowering *lowering)
+{
+    common::buffer_format_append(lowering->out,
+                                 "\t%s.const\t__wasm_lpad_context\n",
+                                 address_type(lowering));
+}
+
+static void invoke_lower(Lowering *lowering, uint32_t value)
+{
+    const vir::Function *f = lowering->function;
+    const vir::Insn *in = &f->insns[value];
+    const uint32_t count = f->extra[in->c];
+    const uint32_t normal = f->extra[in->c + 1 + count],
+                   unwind = f->extra[in->c + 2 + count];
+    const char *type = address_type(lowering);
+    const uint32_t word = lowering->is_32 ? 4 : 8;
+    const char personality[2] = {lowering->is_32 ? 'i' : 'l', 0};
+    common::Buffer *out = lowering->out;
+
+    /* (setjmp and longjmp throw nothing, and have their own lowering) */
+    if (int kind = call_jump_kind(lowering, in)) {
+        call_lower(lowering, value);
+        if (kind == 1)
+            jump(lowering, normal);
+        return;
+    }
+    if (!(lowering->features & ::wasm::FeatureExceptionHandling))
+        fail(lowering, "exceptions without -fwasm-exceptions");
+    tag_declare(lowering, cpp_tag);
+    line(lowering, "try");
+    lowering->nesting++;
+    call_lower(lowering, value);
+    common::buffer_format_append(out, "\tcatch\t%s\n", cpp_tag);
+    line_unsigned(lowering, "local.set", lowering->exception_local);
+    line_unsigned(lowering, "local.get", lowering->frame_local);
+    line(lowering, "global.set\t__stack_pointer");
+    if (pad_has_handlers(f, unwind)) {
+        const uint32_t number = pad_number(lowering, unwind);
+
+        context_address_push(lowering);
+        line_unsigned(lowering, "i32.const", number);
+        line(lowering, "i32.store\t0");
+        context_address_push(lowering);
+        common::buffer_format_append(
+            out, "\t%s.const\t.Lvcclsda%u\n\t%s.store\t%u\n", type,
+            lowering->context->top_symbol, type, word);
+        line_unsigned(lowering, "local.get", lowering->exception_local);
+        library_call(lowering, "_Unwind_CallPersonality", personality, 'i');
+        line(lowering, "drop");
+        context_address_push(lowering);
+        common::buffer_format_append(out, "\ti32.load\t%u\n", 2 * word);
+    } else {
+        line(lowering, "i32.const\t0");
+    }
+    line_unsigned(lowering, "local.set", lowering->selector_local);
+    jump(lowering, unwind);
+    lowering->nesting--;
+    line(lowering, "end_try");
+    jump(lowering, normal);
+}
+
+/* the function's table: .Lvcclsda<symbol> */
+static void exception_table_append(Lowering *lowering, common::Buffer *b)
+{
+    cc::Unit *c = lowering->unit;
+    const CodegenEhLsda *l = &lowering->tables;
+    const uint32_t id = lowering->context->top_symbol;
+    const char *word = lowering->is_32 ? ".long" : ".quad";
+
+    if (lowering->pad_blocks.empty())
+        return;
+    common::vtext_string_append(
+        b, "\t.section\t.rodata.gcc_except_table,\"\",@\n\t.p2align\t2\n");
+    /* LPStart: none; the types: absolute addresses; the call sites: uleb128 */
+    common::buffer_format_append(
+        b,
+        ".Lvcclsda%u:\n\t.int8\t255\n\t.int8\t0\n"
+        "\t.uleb128 .Lvccttb%u-.Lvccttr%u\n.Lvccttr%u:\n\t.int8\t1\n"
+        "\t.uleb128 .Lvcccse%u-.Lvcccsb%u\n.Lvcccsb%u:\n",
+        id, id, id, id, id, id, id);
+    for (uint32_t k = 0; k < lowering->pad_blocks.size(); k++)
+        common::buffer_format_append(b, "\t.uleb128 %u\n\t.uleb128 %u\n", k,
+                                     lowering->pad_actions[k]);
+    common::buffer_format_append(b, ".Lvcccse%u:\n", id);
+    for (auto action : common::vspan(l->action_table, l->action_table_size))
+        common::buffer_format_append(b, "\t.int8\t%u\n", action);
+    common::vtext_string_append(b, "\t.p2align\t2\n");
+    /* entry i (1-based) is i words in front of the base: the last first */
+    for (uint32_t i = l->ttype_count; i > 0; i--) {
+        common::buffer_format_append(b, "\t%s\t", word);
+        if (l->ttype_entries[i - 1])
+            codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
+        else
+            common::vtext_char_append(b, '0');
+        common::vtext_char_append(b, '\n');
+    }
+    common::buffer_format_append(b, ".Lvccttb%u:\n", id);
+    for (auto spec : common::vspan(l->exception_specs, l->exception_specs_size))
+        common::buffer_format_append(b, "\t.int8\t%u\n", spec);
+    common::buffer_format_append(
+        b,
+        "\t.p2align\t2\n.Lvcclsde%u:\n"
+        "\t.size\t.Lvcclsda%u, .Lvcclsde%u-.Lvcclsda%u\n",
+        id, id, id, id);
+}
+
 VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
@@ -237,6 +382,14 @@ VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
         return;
     case vir::Op::Trap:
         line(lowering, "unreachable");
+        return;
+    case vir::Op::Invoke:
+        invoke_lower(lowering, value);
+        return;
+    case vir::Op::Resume:
+        tag_declare(lowering, cpp_tag);
+        address_push(lowering, in->a);
+        common::buffer_format_append(lowering->out, "\tthrow\t%s\n", cpp_tag);
         return;
     default:
         snprintf(lowering->context->vir_builder->failure_detail,
@@ -291,6 +444,14 @@ static bool has_backward_branch(const vir::Function *f)
             break;
         case vir::Op::Ibr:
             return true;
+        case vir::Op::Invoke: {
+            const uint32_t count = f->extra[in->c];
+
+            if (f->extra[in->c + 1 + count] <= b ||
+                f->extra[in->c + 2 + count] <= b)
+                return true;
+            break;
+        }
         default:
             break;
         }
@@ -367,7 +528,8 @@ static void frame_lay_out(Lowering *lowering)
         common::align_up_power(lowering->outgoing_bytes,
                                uint64_t{lowering->frame_alignment}) +
         slots;
-    lowering->has_frame = lowering->frame_bytes != 0 || dynamic;
+    lowering->has_frame =
+        lowering->frame_bytes != 0 || dynamic || lowering->has_invoke;
 }
 
 static void prologue(Lowering *lowering)
@@ -404,7 +566,8 @@ static void locals_assign(Lowering *lowering)
         char letter = type_letter(lowering, in->type);
 
         lowering->locals[v] = UINT32_MAX;
-        if (v < f->constant_count || !letter || is_terminator(in->op))
+        if (v < f->constant_count || !letter ||
+            (is_terminator(in->op) && in->op != vir::Op::Invoke))
             continue;
         lowering->locals[v] = local_new(lowering, letter);
     }
@@ -530,8 +693,10 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.has_indirect_branch = false;
     lowering.is_32 = c->o->target == pp::PpWasm32;
     lowering.features = c->o->wasm_features;
-    if (lowering.function->flags & vir::VirFunctionFlagEh)
-        wasm::fail(&lowering, "exceptions");
+    lowering.pad_blocks.clear();
+    lowering.pad_actions.clear();
+    lowering.has_invoke = false;
+    memset(&lowering.tables, 0, sizeof lowering.tables);
     e->top_symbol = s;
     wasm::parameters_assign(&lowering);
     lowering.frame_local =
@@ -543,9 +708,17 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.setjmp_blocks.clear();
     lowering.setjmp_count = 0;
     for (uint32_t v = lowering.function->constant_count;
-         v < lowering.function->insn_count; v++)
+         v < lowering.function->insn_count; v++) {
         if (wasm::call_jump_kind(&lowering, &lowering.function->insns[v]) == 1)
             lowering.setjmp_count++;
+        if (lowering.function->insns[v].op == vir::Op::Invoke)
+            lowering.has_invoke = true;
+    }
+    if (lowering.has_invoke) {
+        lowering.exception_local =
+            wasm::local_new(&lowering, lowering.is_32 ? 'i' : 'l');
+        lowering.selector_local = wasm::local_new(&lowering, 'i');
+    }
     if (lowering.setjmp_count) {
         lowering.resume_local = wasm::local_new(&lowering, 'i');
         lowering.setjmp_value_local = wasm::local_new(&lowering, 'i');
@@ -585,6 +758,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         common::vtext_char_append(b, '\n');
     }
     common::vtext_append(b, body.p, body.n);
+    wasm::exception_table_append(&lowering, b);
     const Attrs *attributes = codegen_symbol_attributes(c, s);
     if (attributes->constructor)
         codegen_constructor_entry_append(c, b, s, false);
