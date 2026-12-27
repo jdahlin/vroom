@@ -1774,41 +1774,63 @@ bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
                                 static_cast<uint64_t>(c2), &r);
 }
 
-/* q = (x + c1) + c2 with the inner sum of one use: x + (c1 + c2), one addition.  A no-overflow
-   promise survives only when both additions had it and c1 + c2 does not overflow itself
-   (x + c1 and then + c2 not overflowing says nothing about x + (c1 + c2) then) */
+/* `in` adds a constant to its first operand or takes one from it: the constant added, and the
+   no-overflow promises that hold for the addition */
+static bool constant_added(const State *state, const vir::Insn &in, int64_t *k,
+                           uint16_t *promises)
+{
+    if ((in.op != vir::Op::Add && in.op != vir::Op::Sub) ||
+        !value_integer_constant(state, in.b, k))
+        return false;
+    *promises = in.flags;
+    if (in.op == vir::Op::Add)
+        return true;
+    /* (x - k does not overflow when x + -k does not, but for the k that has no negation) */
+    int64_t least = INT64_MIN;
+    if (in.type == vir::Type::I32)
+        least = INT32_MIN;
+    *promises &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
+    if (*k == least)
+        *promises &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
+    *k = static_cast<int64_t>(0 - static_cast<uint64_t>(*k));
+    return true;
+}
+
+/* q = (x + c1) + c2: x + (c1 + c2), an addition less, or where the inner sum has another reader in
+   this block, one that does not wait for it.  `a[i++] = x; a[i++] = x; ...` is a chain of such
+   sums, each extended for its address (Shootout-C++/ary2): with every index i and a constant, one
+   extension and displacements do.  A no-overflow promise survives only when both additions had it
+   and c1 + c2 does not overflow itself (x + c1 and then + c2 not overflowing says nothing about
+   x + (c1 + c2) then) */
 bool add_chain_simplify(State *state, uint32_t q, const vir::Insn &in)
 {
     vir::Function *f = state->f;
     int64_t k = 0, j = 0;
+    uint16_t keep = 0, inner_keeps = 0;
 
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
-        !value_integer_constant(state, in.b, &k) || state->is_constant(in.a))
+        !constant_added(state, in, &k, &keep) || state->is_constant(in.a))
         return false;
-    vir::Insn inner = f->insns[in.a];
+    const vir::Insn inner = f->insns[in.a];
 
-    if ((inner.op != vir::Op::Add && inner.op != vir::Op::Sub) ||
-        inner.type != in.type || state->use_counts[in.a] != 1 ||
-        !value_integer_constant(state, inner.b, &j))
+    if (inner.type != in.type ||
+        !constant_added(state, inner, &j, &inner_keeps))
         return false;
-    /* (a subtraction of a constant is the addition of its negation: the promises go) */
-    bool negated = in.op == vir::Op::Sub || inner.op == vir::Op::Sub;
-
-    if (in.op == vir::Op::Sub)
-        k = static_cast<int64_t>(0 - static_cast<uint64_t>(k));
-    if (inner.op == vir::Op::Sub)
-        j = static_cast<int64_t>(0 - static_cast<uint64_t>(j));
+    keep &= inner_keeps;
+    if (constant_sum_overflows(in.type, j, k, true))
+        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
+    if (constant_sum_overflows(in.type, j, k, false))
+        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
+    if (state->use_counts[in.a] != 1 &&
+        (!(keep & vir::VirInsnFlagNsw) ||
+         state->block_of[in.a] != state->block_of[q]))
+        return false;
     uint32_t sum =
         constant_integer(state, in.type,
                          static_cast<int64_t>(static_cast<uint64_t>(j) +
                                               static_cast<uint64_t>(k)));
     if (!sum)
         return false;
-    auto keep = static_cast<uint16_t>(in.flags & inner.flags);
-    if (negated || constant_sum_overflows(in.type, j, k, true))
-        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNsw);
-    if (negated || constant_sum_overflows(in.type, j, k, false))
-        keep &= static_cast<uint16_t>(~vir::VirInsnFlagNuw);
     use_count_decrement(state, in.a), use_count_decrement(state, in.b);
     use_count_increment(state, inner.a), use_count_increment(state, sum);
     f->insns[q].op = vir::Op::Add;
