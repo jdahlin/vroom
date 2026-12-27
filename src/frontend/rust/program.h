@@ -85,7 +85,9 @@ struct GenericScope {
 /* a bound, and what named it: T: A, where trait A: B<Item = u8> */
 /* the lints of how names are written (names-style.cpp) */
 void check_style(Unit &unit);
-void check_unused_macros(Unit &unit); /* useless.cpp */
+void check_unused_macros(Unit &unit);       /* useless.cpp */
+void check_lifetime_uses(Program &program); /* lifetimes.cpp */
+void check_unused_imports(Unit &unit);      /* unused-imports.cpp */
 /* the lint dead_code (dead-code.cpp) */
 class Program;
 void check_dead_code(Program &program);

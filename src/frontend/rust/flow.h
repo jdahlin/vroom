@@ -119,6 +119,7 @@ struct FlowLoan {
 struct FlowBlock {
     uint32_t first = 0, count = 0;
     bool is_reached = false;
+    bool is_panic = false; /* a loop's that unwinds */
 };
 
 struct FlowEdge {
@@ -131,6 +132,12 @@ struct FlowStop {
     uint32_t event = 0; /* the first one after it */
     /* the future it waits for, and what is evaluated and not used yet */
     List<Type *> types;
+};
+
+/* where a function calls itself */
+struct FlowCall {
+    uint32_t block = 0;
+    bool is_tail = false; /* become f() */
 };
 
 struct Flow;
@@ -153,6 +160,9 @@ struct Flow {
     OwnedArray<FlowLoan> loans; /* (loan 0 is not used) */
     OwnedArray<uint32_t> uses;
     OwnedArray<FlowStop> stops;
+    OwnedArray<FlowCall> own_calls;
+    /* the calls of methods that no call has as an argument */
+    OwnedArray<const Expression *> lent;
     /* the places up to here are of the function's parameters */
     uint32_t parameters = 0;
     /* a body whose generics may be anything: what it is called from */
@@ -180,6 +190,8 @@ void build_flow(Program &program, const FlowBody &body, RegionTable &regions,
 /* E0381, E0382, E0384, E0507 to E0509, E0594 and E0596.  closure: whose body
    it is; null: a function's or constant's */
 void check_moves(Program &program, const Flow &flow, const Type *closure);
+/* the lint unconditional_recursion of f, which flow is of (recursion.cpp) */
+void check_recursion(Unit &unit, const Flow &flow, const Function &f);
 /* the lint unreachable_code, in a function or constant and its closures */
 void check_reachable(Unit &unit, const FlowBody &body);
 
@@ -195,6 +207,13 @@ void check_unused(Program &program, const Flow &flow, const Type *closure);
 void report_unused(Unit &unit, const Local &local);
 /* the lints unused_must_use and path_statements of `value;` (must-use.cpp) */
 void report_discarded(Program &program, const Expression *value);
+/* the lint must_not_suspend of a type that a coroutine has where it stops */
+void report_held(Program &program, Type *t, Location at);
+/* (discarded.cpp) */
+void report_let(Program &program, const Statement &s);
+void report_statement(Program &program, const Expression &e);
+void report_loop(Program &program, const Expression &e);
+void report_pointers(Program &program, const Flow &flow);
 /* ... and of e, which does nothing (useless.cpp) */
 void check_useless(Program &program, const Expression &e);
 Location starts_at(const Expression &e);

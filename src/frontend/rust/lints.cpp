@@ -205,6 +205,67 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::RangesWithDots,
      .level = LintLevel::Warn,
      .group = nullptr},
+    {.name = "unused_imports",
+     .lint = Lint::UnusedImports,
+     .level = LintLevel::Warn,
+     .group = "unused",
+     .is_late = true},
+    {.name = "redundant_imports",
+     .lint = Lint::RedundantImports,
+     .level = LintLevel::Allow,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "unused_lifetimes",
+     .lint = Lint::UnusedLifetimes,
+     .level = LintLevel::Allow,
+     .group = nullptr},
+    {.name = "single_use_lifetimes",
+     .lint = Lint::SingleUseLifetimes,
+     .level = LintLevel::Allow,
+     .group = nullptr},
+    {.name = "must_not_suspend",
+     .lint = Lint::MustNotSuspend,
+     .level = LintLevel::Allow,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "unconditional_recursion",
+     .lint = Lint::UnconditionalRecursion,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "let_underscore_lock",
+     .lint = Lint::LetUnderscoreLock,
+     .level = LintLevel::Deny,
+     .group = "let_underscore",
+     .is_late = true},
+    {.name = "let_underscore_drop",
+     .lint = Lint::LetUnderscoreDrop,
+     .level = LintLevel::Allow,
+     .group = "let_underscore",
+     .is_late = true},
+    {.name = "map_unit_fn",
+     .lint = Lint::MapUnitFn,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "for_loops_over_fallibles",
+     .lint = Lint::ForLoopsOverFallibles,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "dangling_pointers_from_temporaries",
+     .lint = Lint::DanglingPointers,
+     .level = LintLevel::Warn,
+     .group = nullptr,
+     .is_late = true},
+    {.name = "renamed_and_removed_lints",
+     .lint = Lint::RenamedLints,
+     .level = LintLevel::Warn,
+     .group = nullptr},
+    {.name = "unknown_lints",
+     .lint = Lint::UnknownLints,
+     .level = LintLevel::Warn,
+     .group = nullptr},
     {.name = "while_true",
      .lint = Lint::WhileTrue,
      .level = LintLevel::Warn,
@@ -231,6 +292,8 @@ bool is_lint(std::string_view name)
 
 void lints_named(std::string_view name, OwnedArray<Lint> &out)
 {
+    if (const std::string_view *now = lint_renamed(name))
+        name = *now;
     for (const LintRow &row : lints)
         if (name == row.name || (row.group && name == row.group))
             out.push_back(row.lint);
@@ -393,12 +456,20 @@ void Unit::check_forbidden()
 void Unit::report_lints()
 {
     check_forbidden();
+    for (const UnstableLint &l : unstable_lints)
+        if (!has_feature(*root, l.feature))
+            lint(Lint::UnknownLints, l.at, "unknown lint: `%.*s`",
+                 length_of(l.name), text_of(l.name));
     const bool is_right = !errors;
-    for (const FoundLint &found : found_lints)
+    for (const FoundLint &found : found_lints) {
+        const std::string_view *feature = lint_feature(row_of(found.lint).name);
+        if (feature && !has_feature(*root, *feature))
+            continue;
         if ((is_right || !row_of(found.lint).is_late) &&
             !is_of_library(found.at) &&
             level_of(found.lint, found.at) >= LintLevel::Deny)
             error(found.at, row_of(found.lint).code, "%s", found.message.items);
+    }
 }
 
 } // namespace rust

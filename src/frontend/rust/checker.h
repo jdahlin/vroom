@@ -416,6 +416,7 @@ class Checker
     Type *find_bounded(Type *parameter, const PathSegment &s, SelfMode mode);
     Type *find_own(Type *of, const PathSegment &s, SelfMode mode);
     bool was_borrowed(const Type *of) const;
+    void use_trait(const Trait &t);
     Type *find_of_trait(Type *of, const PathSegment &s, SelfMode mode);
     Type *find_associated(Type *of, const PathSegment &s, SelfMode mode);
     void take_constant(Expression &call);
@@ -576,6 +577,8 @@ class Checker
     OwnedArray<Location> useful_unsafe;
     /* of `a;`, for the lints (must-use.cpp) */
     OwnedArray<const Expression *> discarded;
+    OwnedArray<const Statement *> lets; /* and loops */
+    OwnedArray<const Expression *> loops_over;
     Features features = 0; /* the function's */
     /* control does not come here */
     bool ended = false;

@@ -104,7 +104,7 @@ struct Definitions {
 
 /* reference.items.use: `use path as name` or `use path::*` */
 struct Import {
-    Location at;
+    Location at, name_at;
     Module *in = nullptr;
     Path *path = nullptr;
     Name name; /* none: `as _` */
@@ -113,6 +113,8 @@ struct Import {
     /* m::{self}: only the module */
     bool type_only = false;
     bool is_resolved = false;
+    /* (unused-imports.cpp) a name is found by it; another crate may use it */
+    mutable bool is_used = false, is_exposed = false;
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
     uint32_t inside = 0; /* Unit::nestings */
@@ -122,6 +124,20 @@ struct Import {
 
 /* what the first `next` segments of a path name; found null: segment `next`
    is not in the module `in`, or, `next` past the last, the path is `in` */
+/* an import as it is written, or an empty {}, from its first token to where its
+   last one ends */
+struct UseTree {
+    Location at, end, word; /* its `use` */
+    uint32_t statement = 0; /* which `use` it is of */
+    const Import *import = nullptr;
+};
+
+/* the first name of a path to what is built in: #[derive(fmt::Debug)] */
+struct NamedInPassing {
+    const Module *scope = nullptr;
+    Name name;
+};
+
 struct Resolved {
     const Definitions *found = nullptr;
     Module *in = nullptr;
@@ -252,6 +268,9 @@ class Unit
     OwnedArray<Alias *> aliases;
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
+    OwnedArray<UseTree> use_trees;
+    uint32_t uses = 0; /* how many `use`s were read */
+    OwnedArray<NamedInPassing> named_in_passing;
     /* the crate's macros, and the rules of them that a call came to */
     OwnedArray<const MacroRules *> own_macros;
     OwnedArray<const MacroRule *> used_rules;
@@ -316,6 +335,7 @@ class Unit
     LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
     bool has_levels = false; /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
+    OwnedArray<UnstableLint> unstable_lints;
     VFORMAT(4, 5)
     void lint(Lint lint, Location at, const char *format, ...);
     /* what a procedural macro says */
@@ -434,6 +454,9 @@ class Unit
     Definitions *define(Module *m, Name name);
     /* what a name means where it is written: a block's, the module's, a
        crate, the standard prelude's */
+    /* ... of the crates and the prelude */
+    const Definitions *look_up_outside(const Module *scope, Name name,
+                                       Namespace n) const;
     const Definitions *look_up(const Module *scope, Name name,
                                Namespace n) const;
     /* the path's first `segments` segments, the last in namespace n;
@@ -456,6 +479,10 @@ class Unit
     bool gives_size(const Trait *t, uint32_t depth);
     /* whether a method of t can be called from scope by its name */
     bool is_trait_in_scope(const Module *scope, const Trait &t);
+    /* the `use`s by which d or t is known are not for nothing
+       (unused-imports.cpp) */
+    void use_imports(const Definitions &d, Namespace n) const;
+    void use_trait(const Module *scope, const Trait &t);
     bool stands_for(const Trait *t, const Trait &wanted);
     /* i32, bool, str, ... */
     bool is_primitive(Name name) const;

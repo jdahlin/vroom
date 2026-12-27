@@ -114,6 +114,8 @@ void Checker::enter(const Environment &in)
     unsafe_block = nullptr;
     useful_unsafe.clear();
     discarded.clear();
+    lets.clear();
+    loops_over.clear();
     ended = false;
     environment.block = in.module;
     pattern_scope = 0;
@@ -1722,6 +1724,8 @@ void Checker::finish_expression(Expression *e)
         }
         return;
     case Expression::Kind::For: {
+        if (!environment.module->in_core)
+            loops_over.push_back(e);
         if (e->source != LoopSource::Range)
             return;
         const Type *t = used_type(e->left->left);
@@ -2664,6 +2668,9 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
                                                   "const_precise_live_drops");
     }
     check_moves(program, flow, of_closure);
+    if (body.function && !of_closure)
+        check_recursion(unit, flow, *body.function);
+    report_pointers(program, flow);
     find_held(program, flow, of_closure, environment.function);
     check_unused(program, flow, of_closure);
     check_placeholders(unit, regions);
@@ -2715,6 +2722,14 @@ bool Checker::check_flow()
         report_name(unit, *local);
     for (const Expression *e : discarded)
         report_discarded(program, e);
+    if (unit.errors == before) {
+        for (const Expression *e : discarded)
+            report_statement(program, *e);
+        for (const Statement *s : lets)
+            report_let(program, *s);
+        for (const Expression *e : loops_over)
+            report_loop(program, *e);
+    }
     return unit.errors == before;
 }
 

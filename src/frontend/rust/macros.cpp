@@ -437,11 +437,14 @@ class MacroSearch
     const MacroRules *exported(const Module *crate, Name name);
     /* the module a path's first `segments` segments name, or null */
     const Module *module(const Path &path, uint32_t segments);
+    /* the `use`s that find something are not for nothing */
+    bool marks = false;
 
   private:
     const MacroRules *imported(const Module *m, Name name, bool only_public);
     const MacroRules *imported_by(const Import &i, Name name, bool only_public);
     const Module *submodule(const Module *m, Name name);
+    const Module *found_by(const Import &i, const Module *m) const;
     const Module *module_of(const Import &i, uint32_t segments);
     const Module *crate_named(const Module *scope, Name name) const;
     /* (modules that `use` each other) */
@@ -459,8 +462,13 @@ class MacroSearch
 const MacroRules *MacroSearch::in_module(const Module *m, Name name)
 {
     if (const Definitions *d = unit.definitions(m, name))
-        if (d->macro)
+        if (d->macro) {
+            /* (`use m as name;`, m in scope where that is written) */
+            for (const Import *i = m->first_import; i && marks;
+                 i = i->next_in_module)
+                i->is_used = i->is_used || (!i->all && i->name == name);
             return d->macro;
+        }
     return imported(m, name, false);
 }
 
@@ -540,9 +548,21 @@ const MacroRules *MacroSearch::imported_by(const Import &i, Name name,
     if (!i.all)
         name = i.path->last().name;
     /* (`pub use a::*` does not give what a has for its crate only) */
+    const MacroRules *found = nullptr;
     if (only_public)
-        return exported(of, name);
-    return in_module(of, name);
+        found = exported(of, name);
+    else
+        found = in_module(of, name);
+    if (found && marks)
+        i.is_used = true;
+    return found;
+}
+
+const Module *MacroSearch::found_by(const Import &i, const Module *m) const
+{
+    if (m && marks)
+        i.is_used = true;
+    return m;
 }
 
 const Module *MacroSearch::submodule(const Module *m, Name name)
@@ -560,13 +580,13 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     const Module *found = nullptr;
     for (const Import *i = m->first_import; i; i = i->next_in_module)
         if (!found && !i->all && i->name == name && !gives_up())
-            found = module_of(*i, i->path->segments.count);
+            found = found_by(*i, module_of(*i, i->path->segments.count));
     for (const Import *i = m->first_import; i; i = i->next_in_module) {
         if (found || !i->all || gives_up())
             continue;
         const Module *of = module_of(*i, i->path->segments.count);
         if (of && of != m)
-            found = submodule(of, name);
+            found = found_by(*i, submodule(of, name));
     }
     depth--;
     return found;
@@ -653,6 +673,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
     if (path.of)
         return nullptr;
     MacroSearch search(unit);
+    search.marks = !path.scope->in_core;
     const Name name = path.last().name;
     if (path.segments.count > 1 || path.is_global) {
         const Module *m = search.module(path, path.segments.count - 1);

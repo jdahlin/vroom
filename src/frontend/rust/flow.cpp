@@ -241,6 +241,10 @@ class FlowBuilder
     RegionScope names;
     FlowValue returned;
     const Expression *becomes = nullptr; /* the call of a `become` */
+    const Type *definition = nullptr;    /* the function's, not a closure's */
+    bool is_argument = false;            /* in what a call is given */
+    bool is_tail = false;                /* what is called next is one's */
+    void note_recursion(Type *callee);
     void end_before(const Expression *call);
     RegionType resumed; /* a coroutine's: what its `yield`s give */
     /* why the values of a joined expression's branches go where they go */
@@ -968,11 +972,34 @@ static bool has_binder(const Generics &all)
 }
 
 /* what a definition gives for those arguments */
+/* a call of the function that the graph is of, for the same type if it is a
+   trait's */
+void FlowBuilder::note_recursion(Type *callee)
+{
+    const bool was_tail = std::exchange(is_tail, false);
+    if (!definition || !callee || !callee->is(Type::Kind::Definition) ||
+        current == nowhere ||
+        callee->function->name != definition->function->name)
+        return;
+    const Function &own = *definition->function;
+    if (callee->function != &own)
+        callee = program.implementation_of(callee);
+    if (!callee || callee->function != &own)
+        return;
+    if (own.trait)
+        for (uint32_t i = 0; i <= own.trait->generics.count; i++)
+            if (types.resolve(callee->arguments[i], true) !=
+                types.resolve(definition->arguments[i], true))
+                return;
+    flow.own_calls.push_back({.block = current, .is_tail = was_tail});
+}
+
 FlowValue FlowBuilder::called(Type *callee,
                               const OwnedArray<FlowValue> &arguments,
                               Type *result, Location at, const Path *path,
                               const PathSegment *method)
 {
+    note_recursion(callee);
     bool is_needed = table.count_of(result) != 0;
     for (const FlowValue &v : arguments)
         is_needed = is_needed || v.place;
@@ -1352,10 +1379,12 @@ void FlowBuilder::add_arguments(const Expression &call,
                                 OwnedArray<FlowValue> &out)
 {
     const uint32_t before = waiting.size();
+    const bool outer = std::exchange(is_argument, true);
     for (Expression *item : call.items) {
         out.push_back(argument(item));
         waiting.push_back(item->type);
     }
+    is_argument = outer;
     waiting.resize(before);
 }
 
@@ -1367,6 +1396,7 @@ void FlowBuilder::end_before(const Expression *call)
     if (call != becomes)
         return;
     becomes = nullptr;
+    is_tail = true;
     end(0, scheduled.size(), true);
 }
 
@@ -1417,8 +1447,10 @@ FlowValue FlowBuilder::call(Expression *e)
             of = borrowed(place, use == Use::Write, e->left->at, true);
     }
     arguments.push_back(of);
+    const bool outer = std::exchange(is_argument, true);
     for (Expression *item : e->items)
         arguments.push_back(value(item));
+    is_argument = outer;
     end_before(e);
     const RegionType result = table.fresh(e->type);
     if (t->is(Type::Kind::Definition)) {
@@ -1496,6 +1528,8 @@ void FlowBuilder::through_trait(const Expression *e, RegionType callee,
 FlowValue FlowBuilder::method_call(Expression *e)
 {
     OwnedArray<FlowValue> arguments;
+    if (!is_argument && e->callee && e->callee->is(Type::Kind::Definition))
+        flow.lent.push_back(e);
     if (e->borrows || e->borrows_mutable || e->peeled) {
         Use use = Use::Read;
         if (e->borrows_mutable)
@@ -1843,6 +1877,7 @@ FlowValue FlowBuilder::loop(Expression *e)
         edge(unwinds);
         jump(first);
         begin(unwinds);
+        flow.blocks[unwinds].is_panic = true;
         unwind();
         begin(first);
     }
@@ -2105,6 +2140,7 @@ FlowValue FlowBuilder::statements(const Block *b)
 {
     const Cause cause = std::exchange(joins, Cause::Other);
     const uint32_t outer = scheduled.size();
+    const bool was_argument = std::exchange(is_argument, false);
     for (const Statement &s : b->statements) {
         const uint32_t first = scheduled.size();
         if (s.pattern)
@@ -2135,6 +2171,7 @@ FlowValue FlowBuilder::statements(const Block *b)
     FlowValue result{.of = {.type = types.unit_type}};
     uint32_t last = scheduled.size();
     joins = cause;
+    is_argument = was_argument;
     if (b->tail)
         result = value(b->tail);
     joins = Cause::Other;
@@ -2791,6 +2828,7 @@ void FlowBuilder::run(const FlowBody &body)
     Location at;
     const Expression *tail = nullptr;
     if (body.function) {
+        definition = body.definition;
         returned = held(own.result);
         parameters(body.function->parameters, own.parameters);
         flow.parameters = flow.places.size();

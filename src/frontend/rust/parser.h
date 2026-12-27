@@ -146,6 +146,7 @@ struct Attributes {
     bool may_overlap = false; /* #[marker] */
     bool is_fundamental = false;
     bool must_use = false;
+    bool must_not_suspend = false;
     bool is_open = false; /* #[non_exhaustive] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
@@ -405,6 +406,7 @@ class Parser
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);
+    void check_lint(const Token &t);
     void lint_level(Attributes &given, LintLevel level);
     /* the levels are for the tokens from first to last */
     void stability(Attributes &given, bool is_stable);
@@ -460,6 +462,9 @@ class Parser
     Alias *alias(bool declared_only, Visibility visible);
     Alias *associated_alias(bool declared_only);
     void use_declaration(Visibility visible);
+    void name_in_passing(Name name);
+    bool is_nested_use = false; /* within its {} */
+    Location use_at;            /* the word `use` */
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
     /* what is in a trait or an impl */

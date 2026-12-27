@@ -9,6 +9,7 @@
 #include <stdio.h>
 
 #include "lifetimes.h"
+#include "lints.h"
 
 namespace rust
 {
@@ -59,8 +60,12 @@ class LifetimeCheck
     void adt(const Adt &a);
     void alias(const Alias &a, const Declared *outer, LeftOut missing);
     void constant(const Constant &c, const Declared *outer);
+    /* the lints single_use_lifetimes and unused_lifetimes */
+    void report_uses(const List<LifetimeParameter> &all);
 
   private:
+    void use(const LifetimeParameter &p);
+    void unused(const LifetimeParameter &p);
     void declare(const List<LifetimeParameter> &all, const Declared *outer);
     void declare_types(const List<Generic> &all, const List<Generic> &outer);
     void generics(const Generics &all, const Declared &in);
@@ -102,6 +107,8 @@ class LifetimeCheck
     uint32_t own = 0;
     /* a result's errors are one */
     bool is_result = false;
+    bool is_bound = false; /* in the bounds of what is generic */
+    Name result_is; /* the name of the one that it takes, if it leaves it out */
     uint32_t missing_count = 0;
     Location missing_at;
 };
@@ -148,6 +155,42 @@ void LifetimeCheck::declare(const List<LifetimeParameter> &all,
     }
 }
 
+void LifetimeCheck::use(const LifetimeParameter &p)
+{
+    bool may_be_left_out = false;
+    if (is_result)
+        may_be_left_out = result_is == p.name;
+    else if (is_bound)
+        may_be_left_out = false;
+    else
+        may_be_left_out = candidates || (how == LeftOut::AnyButIn && !in_body);
+    if (p.uses || !may_be_left_out)
+        p.uses = 2;
+    else
+        p.uses = 1;
+}
+
+void LifetimeCheck::unused(const LifetimeParameter &p)
+{
+    unit.lint(Lint::UnusedLifetimes, p.at,
+              "lifetime parameter `'%.*s` never used", unit.length_of(p.name),
+              unit.text_of(p.name));
+}
+
+void LifetimeCheck::report_uses(const List<LifetimeParameter> &all)
+{
+    for (const LifetimeParameter &p : all) {
+        const int length = unit.length_of(p.name);
+        const char *text = unit.text_of(p.name);
+        if (!p.uses)
+            unused(p);
+        else if (p.uses == 1)
+            unit.lint(Lint::SingleUseLifetimes, p.at,
+                      "lifetime parameter `'%.*s` only used once", length,
+                      text);
+    }
+}
+
 void LifetimeCheck::named(const Lifetime &one, const Declared *in)
 {
     if (unit.is_named(one.name, "static")) {
@@ -162,6 +205,7 @@ void LifetimeCheck::named(const Lifetime &one, const Declared *in)
         for (const LifetimeParameter &p : around->names) {
             if (p.name != one.name)
                 continue;
+            use(p);
             if (is_beyond && around->is_binder)
                 unit.error(one.at, "E0657",
                            "`impl Trait` cannot capture higher-ranked "
@@ -355,7 +399,10 @@ void LifetimeCheck::path(const Path &p, const Declared *in, bool is_trait)
             segment(s, in, nullptr, "");
         return;
     }
+    /* (Holder<'a>::Item: its Holder<'a> is read as a type once more) */
+    const bool outer = is_bound;
     for (uint32_t i = 0; i < p.segments.count; i++) {
+        is_bound = outer || i + 1 < p.segments.count;
         const Generics *declared = nullptr;
         const char *what = "struct";
         /* (what a type's own name is behind is another's) */
@@ -455,9 +502,13 @@ void LifetimeCheck::result_of(const TypeSyntax &t, const Declared *in,
     is_result = true;
     missing_count = 0;
     how = LeftOut::Missing;
-    if (is_one)
+    const Name outer_result = std::exchange(result_is, {});
+    if (is_one) {
         how = LeftOut::Any;
+        result_is = found[0].name;
+    }
     type(t, in);
+    result_is = outer_result;
     if (missing_count > 1)
         unit.error(missing_at, "E0106", "missing lifetime specifiers");
     else if (missing_count)
@@ -494,6 +545,8 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
     const Declared unsafe{.names = t.binder, .outer = in, .is_binder = true};
     if (t.kind != TypeSyntax::Kind::Function && !t.binder.empty()) {
         declare(t.binder, in);
+        for (const LifetimeParameter &p : t.binder)
+            p.uses = 0;
         in = &unsafe;
     }
     switch (t.kind) {
@@ -521,7 +574,12 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
     case TypeSyntax::Kind::Function: {
         declare(t.binder, in);
         const Declared inner{.names = t.binder, .outer = in, .is_binder = true};
+        for (const LifetimeParameter &p : t.binder)
+            p.uses = 0;
+        const bool was_result = std::exchange(is_result, false);
         signature(t.elements, t.element, &inner);
+        is_result = was_result;
+        report_uses(t.binder);
         if (t.element)
             require_bound(t.binder, t.elements, {}, *t.element, "E0581", {});
         break;
@@ -556,6 +614,10 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
     case TypeSyntax::Kind::Primitive:
         break;
     }
+    if (in == &unsafe)
+        for (const LifetimeParameter &p : t.binder)
+            if (!p.uses)
+                unused(p);
 }
 
 /* ---- items ---- */
@@ -564,6 +626,7 @@ void LifetimeCheck::type(const TypeSyntax &t, const Declared *in)
 void LifetimeCheck::generics(const Generics &all, const Declared &in)
 {
     const LeftOut outer = how;
+    const bool was_bound = std::exchange(is_bound, true);
     how = LeftOut::Refused;
     for (const LifetimeParameter &p : all.lifetimes)
         outlived(p.bounds, &in);
@@ -599,7 +662,15 @@ void LifetimeCheck::generics(const Generics &all, const Declared &in)
         type(*p.type, &inner);
         bounds(p.bounds, &inner);
         outlived(p.outlives, &inner);
+        /* (T: A<B: C<'a>> is a predicate of its own, too) */
+        bool is_plain = !p.type->path || !p.type->path->of;
+        for (const Predicate &other : all.predicates)
+            is_plain = is_plain && (&other == &p || !other.type->path ||
+                                    !other.type->path->of || p.binder.empty());
+        if (is_plain)
+            report_uses(p.binder);
     }
+    is_bound = was_bound;
     how = outer;
 }
 
@@ -652,6 +723,13 @@ void LifetimeCheck::function(const Function &f, const Declared *outer)
     OwnedArray<Lifetime> of_self;
     for (uint32_t i = 0; i < f.parameters.count; i++) {
         type(*f.parameters[i].type, &in);
+        /* (A::<'a>: patterns are not looked at) */
+        if (f.parameters[i].pattern &&
+            f.parameters[i].pattern->kind != Pattern::Kind::Binding &&
+            f.parameters[i].pattern->kind != Pattern::Kind::Wildcard)
+            for (const Declared *some = &in; some; some = some->outer)
+                for (const LifetimeParameter &p : some->names)
+                    p.uses = 2;
         if (i || !f.has_self)
             continue;
         found.clear();
@@ -853,6 +931,24 @@ void check_lifetimes(Program &program)
     for (const Alias *a : unit.aliases)
         if (!a->module->in_core)
             check.alias(*a, nullptr, LeftOut::Missing);
+}
+
+void check_lifetime_uses(Program &program)
+{
+    const Unit &unit = program.unit;
+    LifetimeCheck check(program.unit, false);
+    for (const Trait *t : unit.traits)
+        for (const Function *f : t->functions)
+            check.report_uses(f->generics.lifetimes);
+    for (const Impl *i : unit.impls) {
+        if (i->is_derived)
+            continue;
+        check.report_uses(i->generics.lifetimes);
+        for (const Function *f : i->functions)
+            check.report_uses(f->generics.lifetimes);
+    }
+    for (const Function *f : unit.functions)
+        check.report_uses(f->generics.lifetimes);
 }
 
 void check_lifetimes(Program &program, const FlowBody &body,

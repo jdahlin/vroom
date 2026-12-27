@@ -34,6 +34,8 @@ class HeldTypes
         bool has_value = false, is_borrowed = false, is_used = false;
     };
     uint32_t root_of(uint32_t place, bool &is_whole) const;
+    bool is_behind(uint32_t place) const;
+    bool needs_drop(Type *t) const;
     void go_on(const FlowEvent &e, OwnedArray<State> &at) const;
     void go_back(const FlowEvent &e, OwnedArray<State> &at) const;
     void solve_on();
@@ -59,6 +61,24 @@ uint32_t HeldTypes::root_of(uint32_t place, bool &is_whole) const
         place = flow.places[place].parent;
     }
     return place;
+}
+
+/* whether it is what a reference or pointer leads to */
+bool HeldTypes::is_behind(uint32_t place) const
+{
+    bool is = false;
+    for (; flow.places[place].parent; place = flow.places[place].parent)
+        is = is || flow.places[place].step == Step::Dereference;
+    return is;
+}
+
+/* ... at its end, as far as is known here */
+bool HeldTypes::needs_drop(Type *t) const
+{
+    t = program.types.resolve(t, true);
+    if (t->is(Type::Kind::Opaque))
+        return !program.is_copy(t);
+    return program.needs_drop(program.types.erase(t));
 }
 
 void HeldTypes::go_on(const FlowEvent &e, OwnedArray<State> &at) const
@@ -101,9 +121,11 @@ void HeldTypes::go_back(const FlowEvent &e, OwnedArray<State> &at) const
         root.is_used = true;
         break;
     case Event::Assign:
-        root.is_used = root.is_used && !is_whole;
-        break;
     case Event::Set:
+        /* (*a = b needs a) */
+        root.is_used = (root.is_used && !is_whole && e.kind == Event::Assign) ||
+                       is_behind(e.place);
+        break;
     case Event::Declare:
     case Event::Dead:
         root.is_used = false;
@@ -214,9 +236,13 @@ void HeldTypes::stop(const FlowStop &s)
             (place.step != Step::Variable && place.step != Step::Temporary) ||
             (place.local && place.local->closure != closure))
             continue;
-        if (at[p].is_borrowed || after[p].is_used ||
-            program.needs_drop(program.types.erase(place.type)))
+        if (at[p].is_borrowed || after[p].is_used || needs_drop(place.type)) {
             take(place.type);
+            Location where = place.at;
+            if (place.local)
+                where = place.local->at;
+            report_held(program, place.type, where);
+        }
     }
     for (Type *t : s.types)
         take(t);

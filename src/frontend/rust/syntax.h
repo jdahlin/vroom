@@ -377,6 +377,8 @@ struct LifetimeParameter {
     Location at;
     List<Lifetime> bounds;
     bool may_dangle = false; /* #[may_dangle], of an impl of Drop */
+    /* how often it is named; 2: more than once, or where `'_` cannot be */
+    mutable uint8_t uses = 0;
 };
 
 struct FieldOffset;
@@ -1135,7 +1137,8 @@ struct Adt {
     /* #[fundamental]: of a type of this crate, it is this crate's too */
     bool is_fundamental = false;
     bool must_use = false; /* #[must_use] */
-    bool is_open = false;  /* #[non_exhaustive]: an enum with more variants */
+    bool must_not_suspend = false;
+    bool is_open = false; /* #[non_exhaustive]: an enum with more variants */
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
     /* ... or what its one field may be */
@@ -1278,9 +1281,10 @@ struct Trait {
     bool is_live = false, is_exposed = false;
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
     bool must_use = false;       /* #[must_use] */
-    bool may_overlap = false;    /* #[marker]: a type may have several impls */
-    bool is_built_in = false;    /* only the compiler says what has it */
-    bool is_incoherent = false;  /* its impls may not all be there */
+    bool must_not_suspend = false;
+    bool may_overlap = false;   /* #[marker]: a type may have several impls */
+    bool is_built_in = false;   /* only the compiler says what has it */
+    bool is_incoherent = false; /* its impls may not all be there */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     bool has_unit = false;         /* the library writes its impl for () */

@@ -167,6 +167,8 @@ void Checker::check_statement(Statement &s)
     }
     Type *t = nullptr;
     const uint32_t failures = unit.failures();
+    if (s.value && !environment.module->in_core)
+        lets.push_back(&s);
     if (!s.value) {
         t = types.unknown();
         if (s.annotation)

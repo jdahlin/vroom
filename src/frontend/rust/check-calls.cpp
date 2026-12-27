@@ -230,6 +230,12 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
         const Bound *by = nullptr;
         if (program.match_bounds(bound, true, by) == Match::None)
             continue;
+        /* (an `impl A` has A's items where A is in scope) */
+        if (parameter->is(Type::Kind::Opaque) &&
+            !program.is_in_scope(*f->trait, environment)) {
+            out_of_scope = f->trait;
+            continue;
+        }
         found.push_back(f->trait);
         if (chosen && program.nearest_of(found, environment) != f->trait)
             continue;
@@ -238,6 +244,8 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
     }
     if (chosen && program.nearest_of(found, environment) != chosen->trait)
         unit.error(s.at, "E0034", "multiple applicable items in scope");
+    if (chosen && parameter->is(Type::Kind::Opaque))
+        use_trait(*chosen->trait);
     if (chosen)
         return instance_of(chosen, from.arguments, s);
     return nullptr;
@@ -328,9 +336,20 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     }
     if (chosen && program.nearest_of(found, environment) != chosen->trait)
         unit.error(s.at, "E0034", "multiple applicable items in scope");
-    if (chosen)
-        return instance_of(chosen, from.arguments, s);
-    return nullptr;
+    if (!chosen)
+        return nullptr;
+    use_trait(*chosen->trait);
+    return instance_of(chosen, from.arguments, s);
+}
+
+/* t, some item of which is found by its name alone */
+void Checker::use_trait(const Trait &t)
+{
+    const Module *names = environment.block;
+    if (!names)
+        names = environment.module;
+    if (names && !names->in_core)
+        unit.use_trait(names, t);
 }
 
 Type *Checker::find_associated(Type *of, const PathSegment &s, SelfMode mode)

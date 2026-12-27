@@ -97,6 +97,12 @@ const Definitions *Unit::look_up(const Module *scope, Name name,
         if (!m->is_block)
             break;
     }
+    return look_up_outside(scope, name, n);
+}
+
+const Definitions *Unit::look_up_outside(const Module *scope, Name name,
+                                         Namespace n) const
+{
     const Definitions *of_prelude = nullptr;
     if (has_prelude(scope))
         of_prelude = definitions(std_prelude, name);
@@ -277,6 +283,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             refuse_ambiguous(path.segments[0],
                              r.found->binding(namespace_at(0, segments, n)),
                              false);
+        use_imports(*r.found, namespace_at(0, segments, n));
         r.in = r.found->submodule;
         r.next = 1;
     }
@@ -310,6 +317,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
                   text_of(s.name));
         if (reports)
             refuse_ambiguous(s, binding, in->root() != path.scope->root());
+        use_imports(*d, of);
         r.found = d;
         r.in = nullptr;
         if (of == Namespace::Type)
@@ -710,6 +718,8 @@ bool Collector::widen(Import &i, Definitions &to, const Definitions &from,
         narrower(wanted, binding.visibility).in != binding.visibility.in)
         return false;
     binding.visibility = wanted;
+    binding.by->is_used = i.is_used = true;
+    unit.use_imports(from, n);
     i.is_resolved = changed = true;
     return true;
 }
@@ -763,6 +773,10 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
             return;
         }
     }
+    /* (a variant's or a trait's item is not a module's) */
+    const Definitions *source = nullptr;
+    if (from.module)
+        source = &from;
     /* (what is ambiguous in a module is through a `*` of it) */
     const bool is_ambiguous = i.all && given.is_ambiguous;
     /* (another `*` may have found something else, or let more see it) */
@@ -773,7 +787,7 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
     changed = true;
     binding = {.visibility = wanted,
                .by = &i,
-               .from = &from,
+               .from = source,
                .is_ambiguous = is_ambiguous,
                .second = given.second,
                .was_accepted = is_ambiguous && was_missed(i, from, given, n)};

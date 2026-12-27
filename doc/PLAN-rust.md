@@ -359,8 +359,11 @@ attribute (`#![deny(unused)]`) or an option (`--deny LINT`, `--forbid`, `--force
 names' style (`names-style.cpp`), `unused_must_use` (`must-use.cpp`), `dead_code`
 (`dead-code.cpp`), unused variables (`unused.cpp`), `unused_parens`
 (`unused-parentheses.cpp`), comparisons, drops and macros without effect or use
-(`useless.cpp`) and `improper_ctypes` (`foreign-types.cpp`).  A lint that is not there yet
-says nothing.
+(`useless.cpp`), `improper_ctypes` (`foreign-types.cpp`), imports that nothing uses
+(`unused-imports.cpp`), lifetimes that are named for nothing (`lifetimes.cpp`),
+`unconditional_recursion` (`recursion.cpp`) and values that are dropped at once
+(`discarded.cpp`).  Of a name that rustc has and vroom has not nothing is said; those that
+rustc renamed, removed or never had are lints of their own (`lint-names.cpp`).
 
 Lifetimes are names that are looked up, declared once and counted (`lifetimes.cpp`):
 one that is undeclared, hides another or is left out where nothing says which it is,
@@ -370,8 +373,8 @@ rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
 with 1.97's library: 3611 of 3876 pass, and 106 are for
 other targets or for LLVM.
 
-Of the 11478 cases, a test for each of its revisions, that are to be refused, 6416 give
-exactly the errors that are marked, on the same lines with the same codes; 1538 are
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 6471 give
+exactly the errors that are marked, on the same lines with the same codes; 1480 are
 still accepted, most of them for a lint, a lifetime or a `const` trait.
 
 Of the 4034 that are only to compile (`check-pass`, `build-pass`), 3650 pass; the gaps with

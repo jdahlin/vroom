@@ -651,8 +651,14 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
             continue;
         TraitRef from = open_ref(*c->function->trait, of);
         if (is_in_scope(*c->function->trait, in) &&
-            satisfies(from, true) != Match::None)
+            satisfies(from, true) != Match::None) {
+            const Module *names = in.block;
+            if (!names)
+                names = in.module;
+            if (names && !names->in_core)
+                unit.use_trait(names, *c->function->trait);
             add_candidate(*c, from, s, in, found, out);
+        }
     }
     if (out.definition && !nearest_of(found, in))
         unit.error(s.at, "E0034", "multiple applicable items in scope");

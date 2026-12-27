@@ -4,6 +4,7 @@
 #![deny(warnings, nonstandard_style, unused, dead_code, unused_must_use)]
 
 use std::fmt;
+use std::fmt::Write as _;
 
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -53,6 +54,24 @@ impl fmt::Display for Square {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
     }
+}
+
+/* (one call may go, another returns) */
+#[deny(unused_lifetimes, single_use_lifetimes)]
+fn longest<'a>(all: &[&'a str], best: &'a str) -> &'a str {
+    match all {
+        [] => best,
+        [one, rest @ ..] if one.len() > best.len() => longest(rest, one),
+        [_, rest @ ..] => longest(rest, best),
+    }
+}
+
+#[deny(let_underscore_drop, redundant_imports)]
+fn written() -> String {
+    let mut out = String::new();
+    let _ = write!(out, "{}", longest(&["a", "bcd", "ef"], ""));
+    let _ = out.len();
+    out
 }
 
 const LIMIT: usize = 3;
@@ -118,6 +137,7 @@ impl Buffer {
 }
 
 fn main() {
+    assert_eq!(written(), "bcd");
     assert_eq!(doubled(Some(&4), Handle(std::ptr::null_mut())), 8);
     assert!(!with_self(7) && !with_self(1));
     let mut n = 0;

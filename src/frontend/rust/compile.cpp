@@ -357,8 +357,8 @@ static bool read_levels(Unit &unit, std::string_view rest)
             else if (names == "warn")
                 unit.highest_level = LintLevel::Warn;
             else if (names != "deny" && names != "forbid") {
-                unit.error({}, nullptr, "unknown lint level: `%s`",
-                           names.data());
+                dprintf(unit.errfd, "error: unknown lint level: `%s`\n",
+                        names.data());
                 return false;
             }
             continue;
@@ -627,6 +627,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.report_gates();
     check_style(unit);
     check_unused_macros(unit);
+    check_unused_imports(unit);
+    check_lifetime_uses(program);
     check_dead_code(program);
     unit.report_lints();
     is_lowered = is_lowered && !unit.errors;

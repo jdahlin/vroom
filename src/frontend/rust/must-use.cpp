@@ -1,7 +1,8 @@
 /*
  * must-use.cpp: the lint unused_must_use: a statement `a;` whose value is not
  * to be thrown away, by its type, the function it is of or its operator
- * (reference.attributes.diagnostics.must_use).
+ * (reference.attributes.diagnostics.must_use).  And must_not_suspend: what a
+ * coroutine has where it stops, by its type.
  */
 #include "checker.h"
 #include "flow.h"
@@ -26,16 +27,23 @@ enum class Need : uint8_t {
 /* what is written around the name of the type that is to be used */
 struct Around {
     const char *before = "", *behind = "";
+    const char *path = ""; /* ... its module's */
     bool is_plural = false;
 };
 
 class UseCheck
 {
   public:
-    explicit UseCheck(Program &of) : program(of), unit(of.unit)
+    /* suspends: for must_not_suspend */
+    UseCheck(Program &of, bool suspends)
+        : program(of), unit(of.unit), is_held(suspends)
     {
     }
     void value(const Expression *e);
+    void held(Type *t, Location at)
+    {
+        type(t, nullptr, at, {});
+    }
 
   private:
     const char *joined(const char *a, const char *b, const char *c = "") const
@@ -55,16 +63,43 @@ class UseCheck
     Need opaque(Type *t, Location at, Around around);
     Need adt(Type *t, Location at, Around around);
     bool function(const Expression *e);
+    template <class T> bool is_marked(const T &of) const
+    {
+        if (is_held)
+            return of.must_not_suspend;
+        return of.must_use;
+    }
+    const char *path_of(const Adt &a) const;
 
     Program &program;
     Unit &unit;
+    bool is_held;
 };
+
+/* std::sync:: for one of the library's */
+const char *UseCheck::path_of(const Adt &a) const
+{
+    const Module *m = a.module;
+    if (!is_held || !m->in_core || !m->parent)
+        return "";
+    while (m->parent->parent)
+        m = m->parent;
+    const std::string_view name = unit.written(m->name);
+    return joined("std::", unit.pool.text(name.data(), name.size(), "", 0, ""),
+                  "::");
+}
 
 Need UseCheck::named(Location at, Name name, const Around &around)
 {
-    unit.lint(Lint::UnusedMustUse, at, "unused %s`%.*s`%s that must be used",
-              around.before, unit.length_of(name), unit.text_of(name),
-              around.behind);
+    if (is_held)
+        unit.lint(Lint::MustNotSuspend, at,
+                  "%s`%s%.*s`%s held across a suspend point, but should not be",
+                  around.before, around.path, unit.length_of(name),
+                  unit.text_of(name), around.behind);
+    else
+        unit.lint(Lint::UnusedMustUse, at,
+                  "unused %s`%.*s`%s that must be used", around.before,
+                  unit.length_of(name), unit.text_of(name), around.behind);
     return Need::Reported;
 }
 
@@ -108,7 +143,7 @@ Need UseCheck::opaque(Type *t, Location at, Around around)
         what = "implementers of ";
     around.before = joined(around.before, what);
     for (const Trait *trait : unit.traits) {
-        if (!trait->must_use)
+        if (!is_marked(*trait))
             continue;
         OwnedArray<Bound *> found;
         program.bounds_about(t, *trait, found);
@@ -120,17 +155,23 @@ Need UseCheck::opaque(Type *t, Location at, Around around)
 
 Need UseCheck::adt(Type *t, Location at, Around around)
 {
+    if (program.is_box(*t) && is_held && t->arguments.count > 1) {
+        Around allocator = around;
+        allocator.before = joined(around.before, "allocator ");
+        if (type(t->arguments[1], nullptr, at, allocator) == Need::Reported)
+            return Need::Reported;
+    }
     if (program.is_box(*t)) {
         around.before = joined(around.before, "boxed ");
         return type(t->arguments[0], nullptr, at, around);
     }
-    if (is_library(t, "Pin")) {
+    if (is_library(t, "Pin") && !is_held) {
         around.before = joined(around.before, "pinned ");
         return type(t->arguments[0], nullptr, at, around);
     }
     /* (one that is never an error is as good as what it has) */
     const bool is_result = is_library(t, "Result");
-    if ((is_result || is_library(t, "ControlFlow")) &&
+    if (!is_held && (is_result || is_library(t, "ControlFlow")) &&
         t->arguments.count == 2) {
         Type *value = t->arguments[0], *error = t->arguments[1];
         const char *behind = " in a `Result` with an uninhabited error";
@@ -143,7 +184,8 @@ Need UseCheck::adt(Type *t, Location at, Around around)
             return type(value, nullptr, at, around);
         }
     }
-    if (t->adt->must_use)
+    around.path = path_of(*t->adt);
+    if (is_marked(*t->adt))
         return named(at, t->adt->name, around);
     return Need::None;
 }
@@ -163,7 +205,7 @@ Need UseCheck::type(Type *t, const Expression *e, Location at, Around around)
             return Need::None;
         return opaque(t, at, around);
     case Type::Kind::Object:
-        if (!t->trait || !t->trait->must_use)
+        if (!t->trait || !is_marked(*t->trait))
             return Need::None;
         if (around.is_plural)
             around.behind = joined(" trait objects", around.behind);
@@ -181,7 +223,17 @@ Need UseCheck::type(Type *t, const Expression *e, Location at, Around around)
             around.before = joined(around.before, "array of ");
         around.is_plural = true;
         return type(t->element, nullptr, at, around);
+    case Type::Kind::Reference:
+        if (!is_held)
+            return Need::None;
+        if (around.is_plural)
+            around.before = joined(around.before, "references to ");
+        else
+            around.before = joined(around.before, "reference to ");
+        return type(t->element, nullptr, at, around);
     case Type::Kind::Closure:
+        if (is_held)
+            return Need::None;
         return closure(at, around);
     default:
         return Need::None;
@@ -261,7 +313,13 @@ void UseCheck::value(const Expression *e)
 
 void report_discarded(Program &program, const Expression *value)
 {
-    UseCheck(program).value(value);
+    UseCheck(program, false).value(value);
+}
+
+void report_held(Program &program, Type *t, Location at)
+{
+    if (program.unit.has_levels)
+        UseCheck(program, true).held(t, at);
 }
 
 } // namespace rust

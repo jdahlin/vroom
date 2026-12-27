@@ -45,6 +45,19 @@ enum class Lint : uint8_t {
     DeadCode,
     ForbiddenGroups,
     UnusedParentheses,
+    RenamedLints,
+    UnknownLints,
+    LetUnderscoreLock,
+    LetUnderscoreDrop,
+    MapUnitFn,
+    ForLoopsOverFallibles,
+    DanglingPointers,
+    UnconditionalRecursion,
+    MustNotSuspend,
+    UnusedLifetimes,
+    SingleUseLifetimes,
+    UnusedImports,
+    RedundantImports,
     RangesWithDots,
     ExternWithoutUnsafe,
     ImproperForeign,
@@ -83,6 +96,13 @@ struct CommandLevel {
     bool is_group = false; /* as LintRange's */
 };
 
+/* one that a feature has to ask for, which may be read later */
+struct UnstableLint {
+    Name name;
+    std::string_view feature;
+    Location at;
+};
+
 struct FoundLint {
     Lint lint = Lint::Warnings;
     Location at;
@@ -93,6 +113,14 @@ class Unit;
 
 /* the lints that a name in an attribute stands for: itself, or a group's */
 bool is_lint(std::string_view name);
+/* (lint-names.cpp) */
+bool is_lint_known(std::string_view name);
+/* the name that it has now; null: it has another only here */
+const std::string_view *lint_renamed(std::string_view name);
+/* why it is gone; null: it is not */
+const std::string_view *lint_removed(std::string_view name);
+/* the feature that is to be asked for; null: none */
+const std::string_view *lint_feature(std::string_view name);
 void lints_named(std::string_view name, OwnedArray<Lint> &out);
 
 } // namespace rust

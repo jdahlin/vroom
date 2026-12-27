@@ -380,6 +380,13 @@ List<Derived> Parser::with_derived(List<Derived> before, Derived last)
     return unit.pool.list(all);
 }
 
+/* what is built in, by the first name of its path */
+void Parser::name_in_passing(Name name)
+{
+    if (!scope->in_core)
+        unit.named_in_passing.push_back({.scope = scope, .name = name});
+}
+
 void Parser::derive_list(Attributes &given, bool is_constant)
 {
     expect(TokenKind::LeftParenthesis);
@@ -405,6 +412,8 @@ void Parser::derive_list(Attributes &given, bool is_constant)
                 break;
             continue;
         }
+        if (at(TokenKind::Identifier))
+            name_in_passing(current.name);
         skip_library_path();
         const DeriveRow *found = nullptr;
         for (const DeriveRow &row : derives)
@@ -573,6 +582,26 @@ static const LintLevelName *lint_level_named(const Unit &unit, Name name)
     return nullptr;
 }
 
+/* the name of a lint, which rustc has, had or does not know */
+void Parser::check_lint(const Token &t)
+{
+    const std::string_view name = unit.written(t.name);
+    unit.has_levels = true;
+    if (const std::string_view *now = lint_renamed(name))
+        unit.lint(Lint::RenamedLints, t.at,
+                  "lint `%.*s` has been renamed to `%s`",
+                  unit.length_of(t.name), unit.text_of(t.name), now->data());
+    else if (const std::string_view *why = lint_removed(name))
+        unit.lint(Lint::RenamedLints, t.at, "lint `%.*s` has been removed: %s",
+                  unit.length_of(t.name), unit.text_of(t.name), why->data());
+    else if (const std::string_view *feature = lint_feature(name))
+        unit.unstable_lints.push_back(
+            {.name = t.name, .feature = *feature, .at = t.at});
+    else if (!is_lint_known(name))
+        unit.lint(Lint::UnknownLints, t.at, "unknown lint: `%.*s`",
+                  unit.length_of(t.name), unit.text_of(t.name));
+}
+
 /* (unused, clippy::all, reason = "...") */
 void Parser::lint_level(Attributes &given, LintLevel level)
 {
@@ -591,7 +620,16 @@ void Parser::lint_level(Attributes &given, LintLevel level)
             given.allows_overflow =
                 given.allows_overflow || at_word("overflowing_literals");
         OwnedArray<Lint> named;
-        if (at(TokenKind::Identifier) && !scope->in_core)
+        const TokenKind behind = ahead(1).kind;
+        /* (clippy::all) */
+        const bool is_ours =
+            at(TokenKind::Identifier) && !scope->in_core &&
+            tokens[position - 1].kind != TokenKind::PathSeparator;
+        if (is_ours && !matching &&
+            (behind == TokenKind::Comma ||
+             behind == TokenKind::RightParenthesis))
+            check_lint(current);
+        if (is_ours)
             lints_named(unit.written(current.name), named);
         for (const Lint lint : named)
             levels.push_back(
@@ -850,6 +888,7 @@ void Parser::attribute(Attributes &given)
     } else if ((unit.is_named(name, "requires") ||
                 unit.is_named(name, "ensures")) &&
                at(TokenKind::LeftParenthesis)) {
+        name_in_passing(name);
         contract_clause(unit.is_named(name, "ensures"));
     } else if (unit.is_named(name, "rustc_std_internal_symbol")) {
         given.is_internal = scope->in_core;
@@ -912,6 +951,9 @@ void Parser::attribute(Attributes &given)
         given.is_built_in = true;
     } else if (unit.is_named(name, "must_use")) {
         given.must_use = true;
+        skip_attribute_arguments();
+    } else if (unit.is_named(name, "must_not_suspend")) {
+        given.must_not_suspend = true;
         skip_attribute_arguments();
     } else if (unit.is_named(name, "fundamental")) {
         given.is_fundamental = true;
@@ -1917,9 +1959,10 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
             (scope->in_core || scope->root()->has_own_core ||
              unit.has_feature(*scope->root(), "sized_hierarchy")) &&
             (unit.is_named(bound->last().name, "PointeeSized") ||
-             unit.is_named(bound->last().name, "MetaSized")))
+             unit.is_named(bound->last().name, "MetaSized"))) {
             may_be_unsized = true;
-        else if (bound)
+            name_in_passing(bound->segments[0].name);
+        } else if (bound)
             found.push_back(bound);
         if (is_wrapped)
             expect(TokenKind::RightParenthesis);
@@ -2090,7 +2133,9 @@ Generics Parser::generics()
         fail(">");
     for (size_t i = 0; i < found.size(); i++)
         for (size_t k = 0; k < i; k++)
-            if (found[i].name == found[k].name)
+            if (found[i].name == found[k].name &&
+                unit.site(found[i].at.expansion) ==
+                    unit.site(found[k].at.expansion))
                 unit.error(found[i].at, "E0403",
                            "the name `%.*s` is already used for a generic "
                            "parameter",
@@ -2743,6 +2788,7 @@ void Parser::structure(Visibility visible, const Attributes &given,
     a->is_never_null = given.is_never_null;
     a->is_fundamental = given.is_fundamental;
     a->must_use = given.must_use;
+    a->must_not_suspend = given.must_not_suspend;
     a->at = current.at;
     if (a->representation.packed && a->representation.align > 1)
         unit.error(a->at, "E0587",
@@ -2794,6 +2840,7 @@ void Parser::enumeration(Visibility visible, const Attributes &given)
     a->derived = given.derived;
     a->is_enum = true;
     a->must_use = given.must_use;
+    a->must_not_suspend = given.must_not_suspend;
     a->is_open = given.is_open;
     a->representation = given.representation;
     a->at = current.at;
@@ -2994,12 +3041,22 @@ void Parser::use_tree(Visibility visible, bool is_global,
     size_t outside = prefix.size();
     Import made;
     made.at = current.at;
+    UseTree tree{.at = current.at, .word = use_at, .statement = unit.uses};
+    if (prefix.empty() && position && !is_nested_use &&
+        tokens[position - 1].kind == TokenKind::PathSeparator)
+        tree.at = tokens[position - 1].at;
     bool is_done = false;
     /* {::a, ::b} */
     if (prefix.empty() && take(TokenKind::PathSeparator))
         is_global = true;
     while (!is_done) {
         if (take(TokenKind::LeftBrace)) {
+            if (at(TokenKind::RightBrace) && !scope->in_core) {
+                tree.end = current.at;
+                tree.end.at += current.length;
+                unit.use_trees.push_back(tree);
+            }
+            is_nested_use = true;
             while (!at(TokenKind::RightBrace) && !at(TokenKind::End)) {
                 use_tree(visible, is_global, prefix);
                 if (!take(TokenKind::Comma))
@@ -3041,6 +3098,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
         return;
     }
     made.name = prefix[prefix.size() - 1].name;
+    made.name_at = prefix[prefix.size() - 1].at;
     if (!made.all && !at(TokenKind::As) &&
         (unit.is_named(made.name, "self") ||
          unit.is_named(made.name, "super") ||
@@ -3053,6 +3111,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
     }
     if (!made.all && take(TokenKind::As)) {
         made.name = {};
+        made.name_at = current.at;
         if (at_word("_"))
             advance();
         else
@@ -3069,6 +3128,13 @@ void Parser::use_tree(Visibility visible, bool is_global,
     auto *kept = unit.pool.make<Import>();
     *kept = made;
     unit.add(kept);
+    if (!scope->in_core && !matching && position) {
+        const Token &last = tokens[position - 1];
+        tree.end = last.at;
+        tree.end.at += last.length;
+        tree.import = kept;
+        unit.use_trees.push_back(tree);
+    }
     /* `pub(crate) use m;`: a macro in scope here gets a path to it */
     if (prefix.size() == 1 && !made.all && !is_global)
         if (const MacroRules *m = find_macro(unit, *made.path, textual))
@@ -3088,6 +3154,13 @@ void Parser::use_declaration(Visibility visible)
     OwnedArray<PathSegment> prefix;
     bool is_global = take(TokenKind::PathSeparator);
     use_crate = nullptr;
+    is_nested_use = false;
+    unit.uses++;
+    use_at = {};
+    if (position)
+        use_at = tokens[position - 1].at;
+    if (is_global && position > 1)
+        use_at = tokens[position - 2].at;
     use_tree(visible, is_global, prefix);
     expect(TokenKind::Semicolon);
 }
@@ -3435,6 +3508,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->visibility = visible;
     t->name = identifier();
     t->must_use = given.must_use;
+    t->must_not_suspend = given.must_not_suspend;
     t->is_constant = allows_conditional = are_constant;
     t->generics = generics();
     bool unused = false;

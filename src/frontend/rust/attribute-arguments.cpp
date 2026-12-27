@@ -131,6 +131,7 @@ bool Parser::check_value()
                tokens[n].kind == TokenKind::Crate)
             n++;
         if (tokens[n].kind == TokenKind::Not) {
+            name_in_passing(first.name);
             n = closing(n + 1) + 1;
             break;
         }
