@@ -60,14 +60,14 @@ struct Environment {
        compile: -S, -fcxx-dump=) fails, and writes nothing */
     void (*cxx_boundary)(void *context, BoundaryFiles *files);
     void *cxx_boundary_context;
-    /* with cxx_boundary: set when the job is not that of the same command
+    /* with cxx_boundary, and not null then: set when the job is not that of the same command
        line without a boundary, and is to be run again without one.  Before
        the callback when that is so whatever the main file (the -include
        files' own template definitions, made before the stop, have an
        error, or their text expanded __DATE__, __TIME__, __TIMESTAMP__ or
        __BASE_FILE__); else at the job's end, which then fails and writes no
        output (the main file declares a function one of those definitions
-       would have called).  Null: the job fails with an error instead */
+       would have called). */
     bool *cxx_boundary_missed;
     /* with cxx_boundary, or null: the job's -include files are not the
        command's own, and the unit may not include them all.  What it

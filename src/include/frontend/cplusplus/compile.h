@@ -57,8 +57,8 @@ struct CplusplusCompileOptions {
        boundary: before the call when it holds for no main file (an error in
        a template definition made for the -include files), else by the end
        of the compile, which then fails without an output (the main file
-       declares what such a definition would have found).  NULL: that is
-       an error on errfd */
+       declares what such a definition would have found).  Not NULL when
+       there is a boundary */
     bool *boundary_missed;
     /* with boundary, or NULL: the unit may not include the -include files
        itself, and what it reaches and depends on of them is told

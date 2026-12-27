@@ -1221,7 +1221,7 @@ struct Builder {
         for (const std::unique_ptr<SharedGroup> &g : groups) {
             g->end();
             if (report && g->servers)
-                std::fprintf(report, "boundary\t%d\t0\t%lld\t%lld\t-\n",
+                std::fprintf(report, "boundary\t%d\t0\t%lld\t%lld\t\t-\n",
                              g->servers, (long long)g->server_cpu_ms,
                              (long long)g->server_peak_rss_kb);
         }

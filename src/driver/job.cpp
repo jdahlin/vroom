@@ -369,11 +369,9 @@ static void cxx_boundary_reached(void *context, const char **path,
     files.read_count = read.size();
     files.absent = b->absent.data();
     files.absent_count = b->absent.size();
-    if (b->env->cxx_boundary_missed && pp::names_time_or_main(b->p))
-        *b->env->cxx_boundary_missed = true;
     /* (files the unit may not include: its own __COUNTER__ begins at 0) */
-    if (b->env->cxx_boundary_missed && b->env->cxx_prefix_watch &&
-        pp::counter_value(b->p))
+    if (pp::names_time_or_main(b->p) ||
+        (b->env->cxx_prefix_watch && pp::counter_value(b->p)))
         *b->env->cxx_boundary_missed = true;
     b->env->cxx_boundary(b->env->cxx_boundary_context, &files);
     if (strcmp(files.main_file, job->main_file)) {

@@ -397,18 +397,6 @@ struct PrefixReached {
     }
 };
 
-/* compile.h, boundary_missed */
-static void boundary_missed(const CplusplusCompileOptions *o, const char *why)
-{
-    if (o->boundary_missed)
-        *o->boundary_missed = true;
-    else
-        dprintf(o->errfd,
-                "vcc: error: this unit cannot go on from its -include "
-                "files' analysis: %s\n",
-                why);
-}
-
 /* the boundary (compile.h; doc/PLAN-header-sharing.md, I1).  The tokens end
    after the predefines and the -include files: their declarations are
    parsed and, when they parsed, analysed; then the caller's stop, and the
@@ -440,8 +428,7 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         part.analysed = true;
         if (analysis.leading_missed()) {
             part.missed = true;
-            boundary_missed(o, "a template definition made for them is "
-                               "ill-formed");
+            *o->boundary_missed = true;
         }
     }
     /* (one that a file leaves in effect would be in effect in a unit that
@@ -449,7 +436,7 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
     if (o->prefix_watch &&
         (tokens.files.pragmas_in_effect() || pp::pragmas_in_effect(p))) {
         part.missed = true;
-        boundary_missed(o, "they leave a pragma in effect");
+        *o->boundary_missed = true;
     }
     /* (only what was analysed is told of: else the unit's analysis does
        all of it, and the caller is told that it missed) */
@@ -575,8 +562,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         analysis.translation_unit(release);
     }
     if (leading.analysed && !leading.missed && analysis.leading_missed()) {
-        boundary_missed(o, "it declares a function that a template "
-                           "definition made for them would have called");
+        *o->boundary_missed = true;
         return 1;
     }
     if (claims)

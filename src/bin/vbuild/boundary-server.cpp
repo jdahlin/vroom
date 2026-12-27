@@ -23,6 +23,7 @@
 // have ended is compiled alone, by the caller.
 #include "unit-watch.h"
 #include "vbuild.h"
+#include "port/file.h"
 
 #include <fcntl.h>
 #include <malloc.h>
@@ -246,23 +247,9 @@ int thread_count()
     return 0;
 }
 
-void write_all(int fd, const void *bytes, size_t size)
-{
-    const char *at = static_cast<const char *>(bytes);
-    while (size) {
-        ssize_t n = write(fd, at, size);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            return;
-        at += n;
-        size -= size_t(n);
-    }
-}
-
 // A job: main file, output, depfile, depfile target and the #define and #undef
-// lines of its macros (each ends in a NUL; an empty one is none), with the two descriptors its child writes to: its
-// output, and its record
+// lines of its macros (each ends in a NUL; an empty one is none), with the two
+// descriptors its child writes to: its output, and its record
 struct Request {
     std::vector<std::string> names;
     int output = -1;
@@ -339,7 +326,7 @@ void become_job(Request &request, driver::BoundaryFiles *files)
         ssize_t n = pread(server.printed, bytes, sizeof bytes, at);
         if (n <= 0)
             break;
-        write_all(1, bytes, size_t(n));
+        (void)port::file_write_all(1, bytes, size_t(n));
         at += n;
     }
     close(server.printed);
@@ -456,7 +443,7 @@ void at_boundary(void *, driver::BoundaryFiles *files)
         Request request;
         if (!receive(&request) || !files_unchanged() || !still_absent())
             _exit(0);
-        write_all(request.record, "F", 1);
+        (void)port::file_write_all(request.record, "F", 1);
         pid_t child = fork();
         if (child == 0) {
             become_job(request, files);

@@ -508,10 +508,9 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-175 arm64: a vector under 8 bytes as a parameter or result** (`typedef short v __attribute__((vector_size(4)))`) is
   refused, on Linux and macOS: clang passes it in a general register (1 to 4 bytes, on Apple's stack 4) and returns
   2 lanes of `char` in v0 widened.  *Validate:* `cxx/run/{sema2-vector-operators,vector-lane-operations*}` for arm64.
-- [ ] **R24-168 A shared header prefix for C++** (`-fcxx-prefix=`, `vbuild --shared-prefix`), on sema2: what made Skia's
-  library build in 6 s (doc/PLAN-cxx-prefix.md).  What it stood on has no caller now: `pp::main_enter` and
-  the frozen prefix in `frontend/pp/translation-unit.cpp`, `share_from` in the lexer and parser, `stable-array.h`'s
-  snapshots.  Use it or delete it.  *Validate:* `src/test/cxx/prefix` and `suite-cxx-prefix.cpp` of `289b103f21`.
+- [ ] **R24-168 What is left of the first shared C++ prefix.**  vbuild shares headers by a fork at the boundary now
+  (doc/PLAN-header-sharing.md).  `share_from` in the lexer and parser and `stable-array.h`'s snapshots have no caller.
+  Delete them.  *Validate:* the build, `vtest cxx-run`.
 - [ ] **R24-162 Rules of C++98 to C++17 that sema2 lacks.**  Refused: the definition of a function whose dynamic exception
   specification names types (`std::unexpected` is not called; a declaration is fine), C++98's implicit copies,
   value-initialization and explicit instantiation in another namespace, `auto int x = 3;`, a constant conversion in a

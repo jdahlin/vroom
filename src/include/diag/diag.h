@@ -202,8 +202,6 @@ struct Engine {
 void engine_open(Engine *engine, const Options *options,
                  const SourceMap *source, void *source_context,
                  common::Region *memory);
-/* `to` begins with the #pragma diagnostic state of `from` */
-void pragma_state_copy(Engine *to, const Engine *from);
 
 /* ---------------- reporting ---------------- */
 

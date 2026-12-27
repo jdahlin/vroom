@@ -827,9 +827,7 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
 {
     if (!k)
         return 0;
-    /* (a copy: a file shown may be one the unit enters again, which adds
-       no link, but the vector is the unit's own from prefix_share on) */
-    pp::PrefixLink link = p->prefix->links[k - 1];
+    const pp::PrefixLink link = p->prefix->links[k - 1];
 
     if (link.item == pp::prefix_no_record) {
         uint32_t before = pp::prefix_show_included(p, reader, link.next);
@@ -914,7 +912,6 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
     else
         pp::prefix_file_mark(p, i, false);
     file->order = ++s->shown_count;
-    file->read_again = !skipped;
     if (skipped && p->options->deps)
         pp::dependency_add(p, path, file->system);
     /* (one the unit reads itself is not told: what the unit has of the
@@ -1315,58 +1312,6 @@ void prefix_track(pp::Context *p)
     p->prefix->read = decltype(p->prefix->read)(permanent);
 }
 
-/* a copy of count of the prefix's records, with room for capacity */
-template <class T>
-static T *prefix_copy(pp::Context *p, const T *from, size_t count,
-                      size_t capacity)
-{
-    if (!from)
-        return nullptr;
-    auto *to = static_cast<T *>(
-        common::region_alloc(&p->permanent_region, capacity * sizeof(T)));
-
-    if (count)
-        memcpy(static_cast<void *>(to), from, count * sizeof(T));
-    return to;
-}
-
-void prefix_share(pp::Context *p, const pp::Context *from)
-{
-    /* the macros are immutable, the table's entries are not */
-    for (size_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++)
-        if (from->macro_directory[d])
-            p->macro_directory[d] =
-                pp::prefix_copy(p, from->macro_directory[d], PP_MACRO_PAGE_SIZE,
-                                PP_MACRO_PAGE_SIZE);
-    /* the files and their locations; the unit's placeholder goes with
-       main_enter */
-    memcpy(p->files, from->files, from->file_count * sizeof(*p->files));
-    p->file_count = from->file_count;
-    p->next_location_base = from->next_location_base;
-    p->once_files.clear();
-    p->once_files.append_range(from->once_files);
-    p->pushed_macro_count = from->pushed_macro_count;
-    p->pushed_macros =
-        pp::prefix_copy(p, from->pushed_macros, from->pushed_macro_count, 4096);
-    p->line_mark_count = from->line_mark_count;
-    if (from->line_mark_count)
-        memcpy(p->line_marks, from->line_marks,
-               from->line_mark_count * sizeof(*p->line_marks));
-    diag::pragma_state_copy(&p->diagnostics, &from->diagnostics);
-    p->counter_value = from->counter_value;
-    /* as main_enter expects it: the placeholder alone */
-    p->context_depth = 1;
-    p->file_context_count = 1;
-    if (from->prefix) {
-        pp::prefix_track(p);
-        *p->prefix = *from->prefix;
-        /* (the links are read only: this one hides, it does not record) */
-        p->prefix->files = decltype(p->prefix->files)(
-            common::RegionAllocator{&p->permanent_region});
-        p->prefix->files.append_range(from->prefix->files);
-    }
-}
-
 void prefix_hide(pp::Context *p)
 {
     pp::PrefixState *s = p->prefix;
@@ -1453,15 +1398,6 @@ bool pragmas_in_effect(const pp::Context *p)
 bool prefix_hides(const pp::Context *p)
 {
     return p->prefix && p->prefix->hiding;
-}
-
-bool location_is_hidden(const pp::Context *p, uint32_t loc)
-{
-    if (!pp::prefix_hides(p))
-        return false;
-    const pp::FileEntry *e = pp::location_file_entry(p, loc);
-
-    return e && e->prefix_file && p->prefix->files[e->prefix_file - 1].hidden;
 }
 
 uint64_t prefix_section_at(const pp::Context *p, uint32_t loc)

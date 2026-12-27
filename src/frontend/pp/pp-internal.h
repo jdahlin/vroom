@@ -391,11 +391,8 @@ struct PrefixFile {
     uint32_t includes; /* a PrefixLink list */
     uint32_t macros;   /* a PrefixMacroEffect list */
     uint8_t system, hidden;
-    uint8_t entered; /* the first record: the file was entered */
-    uint32_t order;  /* shown as the unit's order-th, 0: not shown */
-    /* shown because the unit reads the file itself: what this record
-       defined, the unit's reading defines where it is */
-    uint8_t read_again;
+    uint8_t entered;   /* the first record: the file was entered */
+    uint32_t order;    /* shown as the unit's order-th, 0: not shown */
     uint8_t unguarded; /* no guard and no #pragma once: read each time */
     uint8_t showing;   /* what it did is being done (prefix_record_run) */
     /* the records of one file are a list, by index + 1: its first, and in

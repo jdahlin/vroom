@@ -1143,8 +1143,6 @@ class SourceFiles
     /* pp::prefix_section_at, pp::prefix_order */
     uint64_t prefix_section(SourceLocation location) const;
     uint64_t prefix_order(uint64_t section) const;
-    /* pp::location_is_hidden: ... and the unit has not included it */
-    bool prefix_hidden(SourceLocation location) const;
     /* not a header's nor the predefines' */
     bool in_main_file(SourceLocation location) const;
     /* a line marker at location, its flags 3 or not */

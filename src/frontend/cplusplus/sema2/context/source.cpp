@@ -58,13 +58,6 @@ bool SourceReader::in_system_header(Location at) const
                                                severities->location_base);
 }
 
-bool SourceReader::prefix_hidden(Location at) const
-{
-    return severities && severities->files &&
-           severities->files->prefix_hidden(tokens.location(at.token) +
-                                            severities->location_base);
-}
-
 Optional<const char *> SourceReader::prefix_file(TokenIndex at) const
 {
     if (!severities || !severities->files)

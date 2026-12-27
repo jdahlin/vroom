@@ -165,22 +165,18 @@ struct LaterMain {
 };
 bool main_enter(pp::Context *p, const pp::LaterMain &main);
 /*
- * A prefix read once and shared by units on several threads (vbuild): P is
- * opened with #include of it and LaterMain's placeholder, prefix_track()ed,
- * read to the end and left as it is; each unit then opens its own, takes P's
- * state with prefix_share() and goes on with main_enter().  P outlives them.
+ * Files read before the main file that the unit may not include (vbuild's,
+ * Environment::cxx_prefix_watch).  prefix_track, before the first of them:
+ * what each reads, defines and includes is recorded.
  */
 void prefix_track(Context *p);
-void prefix_share(Context *p, const Context *from);
-/* -fcxx-prefix-checked: what the prefix read is hidden until the unit
-   includes it */
+/* before main_enter: what they did is hidden until the unit includes them */
 void prefix_hide(Context *p);
 bool prefix_hides(const Context *p);
 /* the files read so far, as spelled: those prefix_hide hid too */
 void prefix_file_names(const Context *p, common::vector<const char *> *names);
 /* a #pragma push_macro or diagnostic, not undone, is in effect here */
 bool pragmas_in_effect(const Context *p);
-bool location_is_hidden(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown
