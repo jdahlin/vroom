@@ -375,7 +375,12 @@ inline bool hoist_store_sinks(LoopAccesses *hoist, uint32_t s, uint32_t count,
                     hoist->covered[hoist->queue[i]] = LoopAccesses::STORES;
                 continue;
             }
-            if (vir::may_alias(vir::access_tag(&store), vir::access_tag(&in)) &&
+            /* (a store gives memory a new type: two of different types may write the same bytes, the
+               later one last) */
+            const bool types_may_alias =
+                in.op == vir::Op::Store ||
+                vir::may_alias(vir::access_tag(&store), vir::access_tag(&in));
+            if (types_may_alias &&
                 !alias::accesses_distinct(hoist->pointers, store, in))
                 return false;
         }

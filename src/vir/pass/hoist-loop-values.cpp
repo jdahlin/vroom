@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <array>
 
+#include "library-calls.h"
 #include "loop-motion.h"
 #include "port/reserve.h"
 #include "vir/register-allocation.h"
@@ -92,16 +93,16 @@ bool is_division(const vir::Insn &in)
 }
 
 /* its result depends on its arguments alone (const-calls) */
-bool is_const_call(const vir::Insn &in)
+bool is_const_call(const vir::Function *f, const vir::Insn &in)
 {
-    return in.op == vir::Op::Call && (in.flags & vir::VirInsnFlagCallConst) &&
+    return in.op == vir::Op::Call && is_const_of_operands(f, in) &&
            in.type != vir::Type::Void && in.type != vir::Type::Multi;
 }
 
-bool is_slow(const vir::Insn &in)
+bool is_slow(const vir::Function *f, const vir::Insn &in)
 {
     return in.op == vir::Op::Fdiv || in.op == vir::Op::Fsqrt ||
-           is_division(in) || is_const_call(in);
+           is_division(in) || is_const_call(f, in);
 }
 
 /* in may run where the program would not have (and when: VIR 7.3); reached: the program does run
@@ -113,7 +114,7 @@ bool is_movable(const Values &s, const vir::Insn &in, bool reached)
     if (is_division(in) && !vir::type_is_vector(in.type))
         return reached;
     /* (what a program declares const may loop for ever) */
-    if (is_const_call(in))
+    if (is_const_call(f, in))
         return reached || vir::rounding_call(f, s.ctx, in);
     if ((vir::opcode_info(in.op).effects &
          ~static_cast<uint32_t>(vir::VirEffectF | vir::VirEffectUf)) !=
@@ -235,8 +236,9 @@ ClassCounts values_choose(Values *s, uint32_t header, Taken taken, bool *any)
                 continue;
             if ((bits & INVARIANT) && (bits & READ) && !(bits & MOVES) &&
                 !cold && is_worth_register(f, *in, bits & COMPUTED) &&
-                (taken == Taken::All || (taken == Taken::DearerThanReload &&
-                                         (is_slow(*in) || is_chain(*s, in)))))
+                (taken == Taken::All ||
+                 (taken == Taken::DearerThanReload &&
+                  (is_slow(s->f, *in) || is_chain(*s, in)))))
                 s->add(v, MOVES);
             const bool moves = s->bits(v) & MOVES;
             *any = *any || moves;

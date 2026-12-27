@@ -141,7 +141,7 @@ struct Returns {
     bool is_returned(uint32_t b, uint32_t v, bool narrow) const;
     bool is_word(uint32_t v, uint32_t depth) const;
     bool all_words() const;
-    bool is_of_result(const Site &site, uint32_t i) const;
+    bool is_of_result(const Site &site, uint32_t i, bool words) const;
     bool site_find(uint32_t b, bool words, Site *site) const;
 };
 
@@ -216,10 +216,13 @@ bool Returns::all_words() const
     return true;
 }
 
-/* whether instruction i of the site's block has a part of the result, and only passes it on */
-bool Returns::is_of_result(const Site &site, uint32_t i) const
+/* whether instruction i of the site's block is the result passed on: with `words`, its low half,
+   which is all of it (a function of 64 bits reads the half as another value) */
+bool Returns::is_of_result(const Site &site, uint32_t i, bool words) const
 {
-    const uint32_t v = word(i);
+    uint32_t v = i;
+    if (words)
+        v = word(i);
 
     return v == site.call || (site.operation && v == site.operation);
 }
@@ -243,14 +246,14 @@ bool Returns::site_find(uint32_t b, bool words, Site *site) const
         vir::Insn in = f->insns[i];
         uint64_t identity = 0;
 
-        if (in.op == vir::Op::Nop || is_of_result(*site, i))
+        if (in.op == vir::Op::Nop || is_of_result(*site, i, words))
             continue;
         /* (a promise of no overflow made after the call would be made before it) */
         if (!is_pure(in))
             return false;
-        const bool a = is_of_result(*site, in.a);
+        const bool a = is_of_result(*site, in.a, words);
         if (!site->operation && identity_of(in.op, &identity) &&
-            a != is_of_result(*site, in.b)) {
+            a != is_of_result(*site, in.b, words)) {
             site->operation = i;
             site->other = in.a;
             if (a)
@@ -263,7 +266,7 @@ bool Returns::site_find(uint32_t b, bool words, Site *site) const
         vir::operand_iterator_init(&it, f, &in, false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
-            if (is_of_result(*site, *o))
+            if (is_of_result(*site, *o, words))
                 return false;
     }
     if (!site->operation)
@@ -567,7 +570,8 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(s.block);
         for (uint32_t j = k.first; j < k.first + k.insn_count; j++) {
             /* (what reads the call's result is read by nothing now) */
-            if (j == k.first + k.insn_count - 1 || returns.is_of_result(s, j))
+            if (j == k.first + k.insn_count - 1 ||
+                returns.is_of_result(s, j, words))
                 continue;
             ed.copy(j);
         }

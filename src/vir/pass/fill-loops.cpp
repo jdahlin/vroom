@@ -42,7 +42,8 @@ constexpr uint32_t NO_HOME = VIR_BLOCK_NONE;
 /* the objects that an address may be in: slots, symbols, new memory, parameters */
 struct Objects {
     std::array<uint32_t, 8> root = {};
-    uint32_t count = 0;
+    std::array<uint32_t, 16> parameter = {}; /* the block parameters followed */
+    uint32_t count = 0, parameter_count = 0;
     bool all_known = true;
 };
 
@@ -109,7 +110,7 @@ class FillLoops
     bool fill_fits(uint32_t store);
     bool is_one_byte(uint32_t v, uint32_t bytes) const;
     bool others_are_apart(uint32_t address, uint32_t tag, bool written) const;
-    void objects_collect(uint32_t v, Objects *to, uint32_t depth) const;
+    void objects_collect(uint32_t v, Objects *to) const;
     bool are_apart(uint32_t a, uint32_t b) const;
     bool are_two_objects(uint32_t a, uint32_t b) const;
     bool is_new_memory(uint32_t v) const;
@@ -407,7 +408,7 @@ bool FillLoops::is_new_memory(uint32_t v) const
 }
 
 /* the objects v may point into, through block parameters; null is in none */
-void FillLoops::objects_collect(uint32_t v, Objects *to, uint32_t depth) const
+void FillLoops::objects_collect(uint32_t v, Objects *to) const
 {
     while (f->insns[v].op == vir::Op::Ptradd)
         v = f->insns[v].a;
@@ -424,21 +425,19 @@ void FillLoops::objects_collect(uint32_t v, Objects *to, uint32_t depth) const
             to->root[to->count++] = v;
         return;
     }
-    if (!depth) {
+    for (uint32_t i = 0; i < to->parameter_count; i++)
+        if (to->parameter[i] == v)
+            return;
+    if (to->parameter_count == to->parameter.size()) {
         to->all_known = false;
         return;
     }
+    to->parameter[to->parameter_count++] = v;
     const vir::Block &k = f->blocks[home[v]];
-    for (uint32_t j = 0; j < k.predecessor_count; j++) {
+    for (uint32_t j = 0; j < k.predecessor_count && to->all_known; j++) {
         const uint32_t p = f->extra[k.predecessor_first + j];
         const vir::Insn &br = f->insns[vir::block_terminator(f, p)];
-        const uint32_t from = f->extra[br.c + v - k.first];
-        uint32_t base = from;
-        while (f->insns[base].op == vir::Op::Ptradd)
-            base = f->insns[base].a;
-        /* (a pointer that moves through its object) */
-        if (base != v)
-            objects_collect(from, to, depth - 1);
+        objects_collect(f->extra[br.c + v - k.first], to);
     }
 }
 
@@ -465,11 +464,10 @@ bool FillLoops::are_two_objects(uint32_t a, uint32_t b) const
 /* no byte reached from address a is one reached from address b */
 bool FillLoops::are_apart(uint32_t a, uint32_t b) const
 {
-    constexpr uint32_t depth = 6;
     Objects x, y;
 
-    objects_collect(a, &x, depth);
-    objects_collect(b, &y, depth);
+    objects_collect(a, &x);
+    objects_collect(b, &y);
     if (!x.all_known || !y.all_known)
         return false;
     for (uint32_t i = 0; i < x.count; i++)
