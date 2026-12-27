@@ -136,6 +136,7 @@ enum {
     X64OpEhmark, /* .Lvcceh<label>: a call site's bounds or a landing pad, for the exception table (no effect) */
     X64OpBsf,
     X64OpBsr,   /* r0 = index of the lowest / highest set bit of r1 */
+    X64OpBlsr,  /* r0 = r1 without its lowest one bit (sz 4, 8; BMI) */
     X64OpBswap, /* r0 = r0 byte-reversed (sz 4, 8) */
     X64OpCrc32, /* SSE4.2: r0 = crc32c(r1, low sz bytes of r2) (sz 1, 2, 4, 8; r0 32-bit unless sz 8) */
     X64OpPopcnt, /* r0 = number of one bits of r1 (sz 4, 8; POPCNT) */
@@ -329,7 +330,7 @@ VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
 VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s);
 /* an X64OpSetcc's shift field: its register is zero already, so nothing extends the byte
    (x64_two_address_convert) */
-inline constexpr int X64SetccZeroed = 1;
+enum { X64SetccZeroed = 1 };
 /* a raw record's shift field: its text is the user's inline asm */
 inline constexpr int X64RawUser = 1;
 /* a loop's head at 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */

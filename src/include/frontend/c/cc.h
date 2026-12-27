@@ -28,6 +28,7 @@
 #include <stdint.h>
 
 #include "frontend/pp/pp.h"
+#include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
 #include "common/span.h"
 
@@ -660,6 +661,7 @@ struct
     int lse;        /* target has LSE atomics (else ldaxr/stlxr loops) */
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
+    x64::Tuning x86_tuning; /* -mtune=, else -march=: arch/x64/tuning.h */
     int x86_features_set; /* explicitly resolved by the driver; zero uses x86-64 */
     int strict_align; /* -mstrict-align: no unaligned access is made of aligned ones */
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
