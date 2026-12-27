@@ -211,6 +211,125 @@ void lazy_symbols_demote(Link *l)
     }
 }
 
+namespace
+{
+
+/* the function symbol a use is of; none: of the type the symbol has */
+uint32_t function_use_other(const Link *l, const FunctionUse &use)
+{
+    uint32_t id = l->files[use.file].symbols[use.index];
+    const Symbol &s = l->symbols[id];
+    if (s.kind != wasm::SymbolKind::Function || s.signature == none ||
+        s.signature == use.signature)
+        return none;
+    return id;
+}
+
+/* whether the file has a call instruction of the symbol: only its type has
+   to be right (clang gives a function whose address alone it takes none) */
+bool function_use_is_call(const Link *l, const FunctionUse &use)
+{
+    for (uint32_t function : l->files[use.file].functions) {
+        const Chunk &c = l->chunks[function];
+        for (uint32_t i = 0; i < c.relocation_count; i++) {
+            const Relocation &reloc = l->relocations[c.relocations + i];
+            if (reloc.type == wasm::Reloc::FunctionIndexLeb &&
+                reloc.index == use.index)
+                return true;
+        }
+    }
+    return false;
+}
+
+/* (the use's type, then the definition's or the first call's) */
+void function_mismatch_report(Link *l, uint32_t id, const FunctionUse &use)
+{
+    const Symbol &s = l->symbols[id];
+    Text name = symbol_display(l, s.name);
+    Text is = signature_display(l, use.signature);
+    Text wanted = signature_display(l, s.signature);
+    constexpr const char *text =
+        "function signature mismatch: %.*s\n>>> defined as %.*s in %s\n>>> "
+        "defined as %.*s in %s";
+    if (symbol_is_undefined(s) && !symbol_is_weak(s))
+        error(l, text, text_length(name), name.p, text_length(wanted), wanted.p,
+              file_name(l, s.file), text_length(is), is.p,
+              file_name(l, use.file));
+    else
+        warning(l, text, text_length(name), name.p, text_length(is), is.p,
+                file_name(l, use.file), text_length(wanted), wanted.p,
+                file_name(l, s.file));
+}
+
+struct Variant {
+    uint32_t symbol;
+    uint32_t signature;
+    uint32_t stands; /* the symbol that stands for it */
+};
+
+/* a function of the type a file calls `id` with, which traps */
+uint32_t function_variant(Link *l, common::vector<Variant> *variants,
+                          uint32_t id, uint32_t signature)
+{
+    for (const Variant &v : *variants)
+        if (v.symbol == id && v.signature == signature)
+            return v.stands;
+    Text shown = symbol_display(l, l->symbols[id].name);
+    Text name =
+        text_format(l, "signature_mismatch:%.*s", text_length(shown), shown.p);
+    Symbol s = symbol_blank(name);
+    s.kind = wasm::SymbolKind::Function;
+    s.flags = wasm::symbol_local | wasm::symbol_hidden;
+    s.local = true;
+    s.state = Definition::Defined;
+    s.file = none;
+    s.chunk = unreachable_function_add(l, name, name, signature);
+    s.signature = signature;
+    s.referenced = !l->options.gc_sections;
+    uint32_t stands = symbol_add_local(l, s);
+    variants->push_back(
+        {.symbol = id, .signature = signature, .stands = stands});
+    return stands;
+}
+
+} // namespace
+
+/* wasm-ld's handleSymbolVariants: a file that calls a function with another
+   type than its definition's gets one that traps, and a warning; an import
+   has the type that the first call has */
+void function_variants_resolve(Link *l)
+{
+    common::vector<Variant> variants = {};
+    common::vector<uint32_t> settled = {};
+    for (uint32_t i = 0; i < l->function_uses.size(); i++) {
+        const FunctionUse use = l->function_uses[i];
+        uint32_t id = function_use_other(l, use);
+        if (id == none)
+            continue;
+        if (!symbol_is_defined(l->symbols[id]) &&
+            std::find(settled.begin(), settled.end(), id) == settled.end()) {
+            settled.push_back(id);
+            for (const FunctionUse &first : l->function_uses)
+                if (l->files[first.file].symbols[first.index] == id &&
+                    function_use_is_call(l, first)) {
+                    l->symbols[id].signature = first.signature;
+                    l->symbols[id].file = first.file;
+                    break;
+                }
+            /* (the uses before this one had the type it had) */
+            i = none;
+            continue;
+        }
+        if (!function_use_is_call(l, use))
+            continue;
+        function_mismatch_report(l, id, use);
+        uint32_t stands = function_variant(l, &variants, id, use.signature);
+        l->files[use.file].symbols[use.index] = stands;
+    }
+    settled.release();
+    variants.release();
+}
+
 void weak_undefined_handle(Link *l)
 {
     uint32_t count = l->symbol_order.size();

@@ -809,6 +809,7 @@ void link_release(Link *l)
     l->tables.release();
     l->signatures.release();
     l->signature_types.release();
+    l->function_uses.release();
     l->synthetic_functions.release();
     l->synthetic_globals.release();
     l->synthetic_tables.release();
@@ -904,6 +905,9 @@ void link_steps(Link *l, const common::vector<Loaded> &loaded)
         if (symbol != none && symbol_is_defined(l->symbols[symbol]))
             l->symbols[symbol].force_export = true;
     }
+    function_variants_resolve(l);
+    if (l->errors)
+        return;
     weak_undefined_handle(l);
     if (entry != none)
         l->symbols[entry].flags &= ~wasm::symbol_hidden;

@@ -59,3 +59,6 @@ tls-shared-64: -m wasm64 tls64.o --shared-memory --no-entry --export-all
 table-import-64: -m wasm64 a64.o b64.o --import-table --import-memory
 width-unset: a64.o b64.o
 export-section-bounds: -m wasm32 section32.o --no-entry --export-if-defined=__start_notes --export-if-defined=__stop_notes
+mismatch: -m wasm32 mismatch32.o mismatch-other32.o --allow-undefined --export=other
+mismatch-order: -m wasm32 mismatch-other32.o mismatch32.o --allow-undefined --export=other
+mismatch-64: -m wasm64 mismatch-other64.o mismatch64.o --allow-undefined --export-all

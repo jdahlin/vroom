@@ -1,0 +1,4 @@
+sha256 8d8e623a19dcde4b100994d857a30b98a0a2a8a5a1cc76edfb680a8c2827ed13 1133
+wasm-ld: warning: function signature mismatch: wide
+>>> defined as (i32, i32) -> i32 in mismatch64.o
+>>> defined as (i64) -> i32 in mismatch-other64.o

@@ -871,7 +871,7 @@ uint32_t symbol_find(Link *l, Text name)
     return found->second;
 }
 
-static Symbol symbol_blank(Text name)
+Symbol symbol_blank(Text name)
 {
     Symbol s = {};
     s.name = name;
@@ -996,19 +996,7 @@ static bool symbol_type_check(Link *l, uint32_t symbol, const Symbol &next)
               file_name(l, next.file));
         return false;
     }
-    if (s.kind == wasm::SymbolKind::Function && s.signature != none &&
-        next.signature != none && s.signature != next.signature) {
-        /* (wasm-ld links each use to a variant that traps; here the
-           definition stands for all) */
-        Text was = signature_display(l, s.signature);
-        Text is = signature_display(l, next.signature);
-        warning(l,
-                "function signature mismatch: %.*s\n>>> defined as %.*s in "
-                "%s\n>>> defined as %.*s in %s",
-                text_length(name), name.p, text_length(was), was.p,
-                file_name(l, s.file), text_length(is), is.p,
-                file_name(l, next.file));
-    }
+    /* (two types of a function: function_variants_resolve) */
     return true;
 }
 
@@ -1390,6 +1378,9 @@ bool symbols_read(Parse *p, Reader r)
             else
                 id = symbol_add_undefined(l, s);
         }
+        if (raw.kind == wasm::SymbolKind::Function && !s.local)
+            l->function_uses.push_back(
+                {.file = p->file, .index = i, .signature = s.signature});
         file_of(p)->symbols.push_back(id);
         if (l->errors > 100)
             return false;

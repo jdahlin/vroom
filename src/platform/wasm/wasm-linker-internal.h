@@ -234,6 +234,13 @@ struct StubEntry {
     uint32_t dependency_count;
 };
 
+/* the type one object gives a global function */
+struct FunctionUse {
+    uint32_t file;
+    uint32_t index; /* in the file's symbols */
+    uint32_t signature;
+};
+
 struct Signature {
     uint32_t at; /* in Link::signature_types: the parameters, the results */
     uint32_t parameters;
@@ -373,6 +380,7 @@ struct Link {
     common::vector<Table> tables;
     common::vector<Signature> signatures;
     common::vector<uint8_t> signature_types;
+    common::vector<FunctionUse> function_uses;
     common::vector<uint32_t> synthetic_functions; /* chunks */
     common::vector<uint32_t> synthetic_globals;
     common::vector<uint32_t> synthetic_tables;
@@ -435,6 +443,7 @@ Text signature_display(Link *l, uint32_t signature);
 uint32_t symbol_find(Link *l, Text name);
 /* the table's symbol of that name, made undefined-and-unnamed if new */
 uint32_t symbol_insert(Link *l, Text name, bool *inserted);
+Symbol symbol_blank(Text name);
 uint32_t symbol_add_local(Link *l, const Symbol &symbol);
 bool symbol_is_defined(const Symbol &s);
 bool symbol_is_undefined(const Symbol &s);
@@ -457,6 +466,7 @@ uint32_t chunk_add(Link *l, const Chunk &chunk);
 
 /* ---- wasm-linker-layout.cpp ---- */
 void synthetic_symbols_create(Link *l);
+void function_variants_resolve(Link *l);
 void optional_symbols_create(Link *l);
 void weak_undefined_handle(Link *l);
 void lazy_symbols_demote(Link *l);

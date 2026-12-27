@@ -749,7 +749,7 @@ void ClassLayout::record_empty(Class type, uint64_t at, bool complete,
    elements, except that a local or global array variable of length at least
    16 bytes ... always has alignment of at least 16 bytes"; [impl.clang]: a
    declaration that asks for an alignment has that one, and Microsoft's
-   compiler does not do it */
+   compiler does not do it; clang does for WebAssembly */
 Optional<uint64_t> Variable::object_alignment(const Context &context) const
 {
     Type type = this->type();
@@ -758,7 +758,7 @@ Optional<uint64_t> Variable::object_alignment(const Context &context) const
         return none_value;
     SymbolAttributes asked = symbol_attributes();
     uint64_t alignment = std::max<uint64_t>(asked.alignment, layout->alignment);
-    if (!asked.alignment && context.is_x86_64() &&
+    if (!asked.alignment && (context.is_x86_64() || context.is_wasm()) &&
         !context.microsoft_layout() && type.as_array() && layout->size >= 16)
         alignment = std::max<uint64_t>(alignment, 16);
     return alignment;
