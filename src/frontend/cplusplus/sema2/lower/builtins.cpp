@@ -695,7 +695,8 @@ Value Lowering::lock_free_query(Expression e, FunctionBuilder &b)
     Value object = b.integer(vir::Type::Ptr, 0);
     if (given.size() > 1)
         object = given[1];
-    std::array passed = {b.to_piece(given[0], Scalar::I64), object};
+    std::array passed = {b.to_piece(from_word(given[0], false, b), Scalar::I64),
+                         object};
     return runtime_call("__atomic_is_lock_free", {passed.data(), passed.size()},
                         Scalar::Bool, false, b);
 }
@@ -1180,9 +1181,9 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         if (asked)
             if (auto passed = passed_size(*e.arguments().begin(),
                                           static_cast<uint64_t>(*asked), b))
-                return *passed;
+                return to_word(*passed, b);
         if (auto known = constant(e))
-            return b.integer(vir::Type::I64, *known);
+            return to_word(b.integer(vir::Type::I64, *known), b);
         /* (an object the analysis did not find: the largest size, or the
            least of the kinds that ask for a minimum) */
         auto kind = constant(*std::next(e.arguments().begin()));
@@ -1193,7 +1194,7 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         int64_t size = -1;
         if (*kind & 2)
             size = 0;
-        return b.integer(vir::Type::I64, size);
+        return to_word(b.integer(vir::Type::I64, size), b);
     }
     /* (what is not known to be lock-free libatomic says) */
     if (id == BuiltinId::AlwaysLockFree || id == BuiltinId::IsLockFree)
@@ -1398,21 +1399,21 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     /* [abi:class-types]: the virtual table pointer is at the object's
        start */
     case BuiltinId::GetVtablePointer:
-        return b.load(
-            {.address = values[0], .scalar = Scalar::Ptr, .align = 8});
+        return b.load(pointer_place(values[0]));
     case BuiltinId::TriviallyRelocate: {
         auto layout = context.layout(pointee(0));
         Value size = b.binary(
-            codegen::gen::Binary::Mul, values[2],
+            codegen::gen::Binary::Mul, from_word(values[2], false, b),
             b.integer(vir::Type::I64, static_cast<int64_t>(layout->size)),
             false, false);
         codegen::gen::Signature signature;
         signature.result(Scalar::Ptr);
         signature.parameter(Scalar::Ptr);
         signature.parameter(Scalar::Ptr);
-        signature.parameter(Scalar::U64);
+        signature.parameter(word_scalar());
         Symbol move = back_end.declared_function("memmove", 7);
-        const std::array<Value, 3> passed = {values[0], values[1], size};
+        const std::array<Value, 3> passed = {values[0], values[1],
+                                             to_word(size, b)};
         return b.call(b.symbol_address(move.reference()), signature,
                       passed.data(), 3, Scalar::Ptr, true);
     }
@@ -1429,7 +1430,7 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return none;
     }
     case BuiltinId::Alloca:
-        return stack_space(e, values[0], b);
+        return stack_space(e, from_word(values[0], false, b), b);
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

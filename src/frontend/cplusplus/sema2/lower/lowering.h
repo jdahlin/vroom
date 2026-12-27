@@ -134,6 +134,27 @@ class Lowering
     bool held_in_memory(Type type) const;
 
   private:
+    /* the target's word: the bytes of a pointer, and of size_t and
+       ptrdiff_t (8, or wasm32's 4), and the scalar a ptrdiff_t is */
+    uint32_t word_bytes() const;
+    codegen::gen::Scalar word_scalar() const;
+    /* the ptrdiff_t or size_t at `address`, as the 64 bits code computes
+       with */
+    codegen::gen::Value load_word(codegen::gen::Value address,
+                                  codegen::gen::FunctionBuilder &b,
+                                  bool is_volatile = false);
+    /* ... given the low bits of `word` */
+    void store_word(codegen::gen::Value address, codegen::gen::Value word,
+                    codegen::gen::FunctionBuilder &b);
+    /* `value` of size_t or ptrdiff_t as 64 bits; 64 bits as a size_t or
+       ptrdiff_t (each itself where those are 64 bits) */
+    static codegen::gen::Value from_word(codegen::gen::Value value,
+                                         bool is_signed,
+                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value to_word(codegen::gen::Value value,
+                                codegen::gen::FunctionBuilder &b) const;
+    /* where a pointer is, at `address` */
+    codegen::gen::Place pointer_place(codegen::gen::Value address) const;
     /* [abi:member-pointers] (member-pointers.cpp) */
     struct MemberFunctionWords {
         /* ptr: a function's address, or this value */
@@ -180,7 +201,9 @@ class Lowering
     void zero_initialize(Type type, uint64_t size, codegen::gen::Value at,
                          codegen::gen::FunctionBuilder &b);
     void zero_contents(Symbol symbol, Type type);
-    void member_pointer_bytes(Type type, ObjectData &data, uint32_t offset);
+    void member_pointer_bytes(Type type, uint64_t value, ObjectData &data,
+                              uint32_t offset);
+    uint64_t kept_member_pointer(Type type, const uint8_t *bytes) const;
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
     /* [ext:gnu_vector_size] (vectors.cpp) */

@@ -243,6 +243,9 @@ struct PassingRules {
 
 /* a signature (SPEC-vir.md 9) under construction: scalars in registers and
    aggregates as PassingRules says */
+/* the bytes of a pointer in memory (a Scalar::Ptr's value has eight) */
+uint32_t pointer_bytes(vir::Target target);
+
 class Signature
 {
   public:
@@ -261,8 +264,8 @@ class Signature
     {
         is_microsoft = true;
     }
-    /* the words of section 9's layout */
-    const uint32_t *words(uint32_t *count);
+    /* the words of section 9's layout, a pointer of `pointer_bytes` */
+    const uint32_t *words(uint32_t *count, uint32_t pointer_bytes = 8);
 
   private:
     static void group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
@@ -270,9 +273,12 @@ class Signature
     static void group(common::Owned<common::vector<uint32_t>> &out,
                       const Passing &p, bool result, uint32_t flags = 0);
     common::Owned<common::vector<uint32_t>> argument_words, built;
+    /* the parameters that are pointers, by number */
+    common::Owned<common::vector<uint32_t>> pointers;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
-    bool has_result = false, is_variadic = false, is_microsoft = false;
+    bool has_result = false, is_variadic = false, is_microsoft = false,
+         result_is_pointer = false;
 };
 
 /* comparisons: icmp's codes (SPEC-vir.md 7), fcmp's ordered ones */

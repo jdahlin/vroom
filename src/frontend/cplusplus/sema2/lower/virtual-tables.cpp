@@ -130,12 +130,14 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
                              const OwnedBuffer &name, TableHome home)
 {
     VtableLayout layout(asked);
-    ObjectData data(8 * layout.components.size());
+    uint32_t word = word_bytes();
+    ObjectData data(word * layout.components.size());
     uint32_t offset = 0;
     for (const VtableComponent &entry : layout.components) {
         switch (entry.kind) {
         case VtableComponent::Kind::Offset:
-            data.store_integer(offset, static_cast<uint64_t>(entry.offset));
+            data.store_integer(offset, static_cast<uint64_t>(entry.offset),
+                               word);
             break;
         case VtableComponent::Kind::Typeinfo:
             /* (-fno-rtti: a null typeinfo pointer) */
@@ -148,7 +150,7 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
             data.store_address(offset, entry_symbol(entry));
             break;
         }
-        offset += 8;
+        offset += word;
     }
     if (back_end.is_unoptimized() && !asked.construction())
         for (const VtableComponent &entry : layout.beside)
@@ -161,7 +163,7 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
         asked.of.is_instantiated(how) && how == Explicitly::Instantiated;
     bool kept = !asked.construction() && (explicit_ || key_function(asked.of));
     Symbol made =
-        back_end.defined_data(name, data, 8, table_linkage(home), kept);
+        back_end.defined_data(name, data, word, table_linkage(home), kept);
     if (home != TableHome::Unit)
         type_symbol_visibility(made, Type::of_class(asked.within));
     return made;
@@ -177,11 +179,15 @@ Symbol Lowering::vtable_symbol(Class c)
     Mangler(context, name.get())
         .special_symbol(itanium::Terminal::TVVirtualTable, c);
     TableHome home = table_home(c);
-    VtableRequest asked{.of = c, .within = c, .at = 0, .is_virtual = false};
+    VtableRequest asked{.of = c,
+                        .within = c,
+                        .word = word_bytes(),
+                        .at = 0,
+                        .is_virtual = false};
     if (home == TableHome::Elsewhere) {
-        uint32_t size = 8 * VtableLayout(asked).components.size();
-        Symbol declared =
-            back_end.declared_bytes(name.data(), name.size(), size, 8);
+        uint32_t size = word_bytes() * VtableLayout(asked).components.size();
+        Symbol declared = back_end.declared_bytes(name.data(), name.size(),
+                                                  size, word_bytes());
         declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).vtable = declared;
         return declared;
@@ -204,11 +210,12 @@ Symbol Lowering::vtt_symbol(Class c)
     OwnedBuffer name;
     Mangler(context, name.get()).special_symbol(itanium::Terminal::TTVtt, c);
     TableHome home = table_home(c);
-    VttLayout layout(c);
-    uint32_t size = 8 * layout.entries.size();
+    uint32_t word = word_bytes();
+    VttLayout layout(c, word);
+    uint32_t size = word * layout.entries.size();
     if (home == TableHome::Elsewhere) {
         Symbol declared =
-            back_end.declared_bytes(name.data(), name.size(), size, 8);
+            back_end.declared_bytes(name.data(), name.size(), size, word);
         declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).vtt = declared;
         return declared;
@@ -230,12 +237,12 @@ Symbol Lowering::vtt_symbol(Class c)
         VtableLayout table(layout.tables[entry.table]);
         data.store_address(
             offset, tables[entry.table],
-            int64_t{8} *
+            int64_t{word} *
                 table.address_point(entry.point.of, entry.point.offset));
-        offset += 8;
+        offset += word;
     }
     Symbol made =
-        back_end.defined_data(name, data, 8, table_linkage(home), true);
+        back_end.defined_data(name, data, word, table_linkage(home), true);
     if (home != TableHome::Unit)
         type_symbol_visibility(made, Type::of_class(c));
     symbols_of(c).vtt = made;
@@ -323,16 +330,21 @@ Symbol Lowering::typeinfo_symbol(Class c)
             (only.base.is_empty() || only.base.is_dynamic() == c.is_dynamic()))
             kind = Kind::Single;
     }
-    uint32_t size = 16;
+    /* [abi:rtti-layout]: the virtual table pointer and the name; then
+       __si_class_type_info's base, or __vmi_class_type_info's flags and
+       number of bases, an unsigned int each, and each base's pointer and
+       long */
+    uint32_t word = word_bytes();
+    uint32_t size = 2 * word;
     if (kind == Kind::Single)
-        size = 24;
+        size = 3 * word;
     else if (kind == Kind::Several)
-        size = 24 + 16 * bases.size();
+        size = 2 * word + 8 + 2 * word * bases.size();
     if (home == TableHome::Elsewhere) {
         OwnedBuffer name;
         spelled.symbol(itanium::Terminal::TITypeinfo, name);
         Symbol declared =
-            back_end.declared_bytes(name.data(), name.size(), size, 8);
+            back_end.declared_bytes(name.data(), name.size(), size, word);
         declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).typeinfo = declared;
         return declared;
@@ -347,14 +359,14 @@ Symbol Lowering::typeinfo_symbol(Class c)
                     library_names[static_cast<size_t>(kind)], linkage, data);
     /* (a base is complete before the class: no cycle) */
     if (kind == Kind::Single)
-        data.store_address(16, typeinfo_symbol((*bases.begin()).base));
+        data.store_address(2 * word, typeinfo_symbol((*bases.begin()).base));
     if (kind == Kind::Several) {
         SeenBases seen;
         uint32_t flags = 0;
         for (BaseClass base : bases)
             flags |= hierarchy_flags(base, seen);
-        data.store_integer(16, flags | (uint64_t{bases.size()} << 32));
-        uint32_t at = 24;
+        data.store_integer(2 * word, flags | (uint64_t{bases.size()} << 32));
+        uint32_t at = 2 * word + 8;
         for (BaseClass base : bases) {
             data.store_address(at, typeinfo_symbol(base.base));
             /* __offset_flags: virtual, public, then the offset (a virtual
@@ -363,13 +375,13 @@ Symbol Lowering::typeinfo_symbol(Class c)
             auto offset = static_cast<int64_t>(base.offset);
             if (base.virtual_) {
                 about |= 1;
-                offset = vbase_entry(c, base.base);
+                offset = vbase_entry(c, base.base, word);
             }
             if (base.access == MemberAccess::Public)
                 about |= 2;
-            data.store_integer(at + 8,
-                               about | (static_cast<uint64_t>(offset) << 8));
-            at += 16;
+            data.store_integer(
+                at + word, about | (static_cast<uint64_t>(offset) << 8), word);
+            at += 2 * word;
         }
     }
     Symbol made = define_type_info(spelled, Type::of_class(c), linkage, data);
@@ -400,7 +412,11 @@ void Lowering::store_vtable_pointers(Class c, Value at, Optional<Value> vtt,
         store_function_tables(c, at, b);
         return;
     }
-    VtableLayout layout({.of = c, .within = c, .at = 0, .is_virtual = false});
+    VtableLayout layout({.of = c,
+                         .within = c,
+                         .word = word_bytes(),
+                         .at = 0,
+                         .is_virtual = false});
     OwnedArray<Class> seen;
     SubobjectPlace whole{.of = c, .in = none_value, .within = 0};
     PointerStores stores{
@@ -409,7 +425,7 @@ void Lowering::store_vtable_pointers(Class c, Value at, Optional<Value> vtt,
         store_pointers(stores, whole, false, seen, b);
         return;
     }
-    VttLayout entries(c);
+    VttLayout entries(c, word_bytes());
     stores.vtt = &entries;
     store_pointers(stores, whole, false, seen, b);
 }
@@ -436,17 +452,15 @@ void Lowering::store_pointers(const PointerStores &stores,
             uint32_t index = 0;
             if (Declaration(place.of) != Declaration(stores.c))
                 index = *(*stores.vtt)->secondary_pointer(place.of, offset);
-            table =
-                b.load({.address = b.offset(*stores.given, int64_t{8} * index),
-                        .scalar = Scalar::Ptr,
-                        .align = 8});
+            table = b.load(pointer_place(
+                b.offset(*stores.given, int64_t{word_bytes()} * index)));
         } else {
-            table = b.offset(
-                b.symbol_address(vtable_symbol(stores.c).reference()),
-                int64_t{8} * stores.layout.address_point(place.of, offset));
+            table =
+                b.offset(b.symbol_address(vtable_symbol(stores.c).reference()),
+                         int64_t{word_bytes()} *
+                             stores.layout.address_point(place.of, offset));
         }
-        b.store({.address = holder, .scalar = Scalar::Ptr, .align = 8},
-                b.to_piece(table, Scalar::Ptr));
+        b.store(pointer_place(holder), b.to_piece(table, Scalar::Ptr));
     }
     auto primary = place.of.primary_base();
     for (BaseClass base : place.of.bases()) {
@@ -475,10 +489,9 @@ Value Lowering::virtual_base_address(Value at, Class c, Class base,
         int64_t place = int64_t{4} * MicrosoftTables::base_index(c, base);
         return b.offset(holder, base_table_offset(holder, place, b));
     }
-    Value table = b.load({.address = at, .scalar = Scalar::Ptr, .align = 8});
-    Value offset = b.load({.address = b.offset(table, vbase_entry(c, base)),
-                           .scalar = Scalar::I64,
-                           .align = 8});
+    Value table = b.load(pointer_place(at));
+    Value offset =
+        load_word(b.offset(table, vbase_entry(c, base, word_bytes())), b);
     return b.offset(at, offset);
 }
 
@@ -522,10 +535,9 @@ Value Lowering::virtual_callee(Function f, Value &object, FunctionBuilder &b)
         object = slot_object(object, c, *slot, b);
         place = slot->index;
     }
-    Value table =
-        b.load({.address = object, .scalar = Scalar::Ptr, .align = 8});
-    Value entry = b.offset(table, int64_t{8} * place);
-    return b.load({.address = entry, .scalar = Scalar::Ptr, .align = 8});
+    Value table = b.load(pointer_place(object));
+    Value entry = b.offset(table, int64_t{word_bytes()} * place);
+    return b.load(pointer_place(entry));
 }
 
 /* ---- destructor variants ---- */
@@ -680,12 +692,11 @@ void Lowering::table_thunk_body(const ThunkBody &body)
     FunctionBuilder b = body_builder(built, signature);
     for (uint32_t i = 0; i < given.size(); i++)
         arguments[i] = b.parameter(i, given[i]);
-    Value table =
-        b.load({.address = arguments[0], .scalar = Scalar::Ptr, .align = 8});
-    Value callee =
-        b.load({.address = b.offset(table, int64_t{8} * *body.table_slot),
-                .scalar = Scalar::Ptr,
-                .align = 8});
+    Value table = b.load(pointer_place(arguments[0]));
+    Value callee = b.load(
+        {.address = b.offset(table, int64_t{word_bytes()} * *body.table_slot),
+         .scalar = Scalar::Ptr,
+         .align = 8});
     b.musttail_next();
     (void)b.call(callee, signature, arguments.data(), arguments.size(),
                  Scalar::I32, false);
@@ -701,11 +712,8 @@ Value Lowering::adjusted(Value pointer, int64_t constant, int64_t entry,
     if (constant && !result)
         pointer = b.offset(pointer, constant);
     if (entry) {
-        Value table =
-            b.load({.address = pointer, .scalar = Scalar::Ptr, .align = 8});
-        pointer = b.offset(pointer, b.load({.address = b.offset(table, entry),
-                                            .scalar = Scalar::I64,
-                                            .align = 8}));
+        Value table = b.load(pointer_place(pointer));
+        pointer = b.offset(pointer, load_word(b.offset(table, entry), b));
     }
     if (constant && result)
         pointer = b.offset(pointer, constant);

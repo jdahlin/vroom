@@ -415,7 +415,7 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
                     exit, b);
 }
 
-/* [abi:guards]: `v`'s guard variable, eight bytes, of `v`'s visibility:
+/* [abi:guards]: `v`'s guard variable, of `v`'s visibility:
    another module's guard would keep this one's from its initialization */
 Symbol Lowering::guard_variable(Variable v, const OwnedBuffer &name,
                                 ObjectLinkage linkage)
@@ -438,8 +438,12 @@ Symbol Lowering::guard_variable(Variable v, const OwnedBuffer &name,
                               static_cast<size_t>(n));
     }
     common::buffer_append(guard.get(), name.data() + skip, name.size() - skip);
-    Symbol made =
-        back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
+    /* ([impl.clang]: size_t's bytes on WebAssembly) */
+    uint32_t guard_bytes = 8;
+    if (vir::target_is_wasm(back_end.target()))
+        guard_bytes = word_bytes();
+    Symbol made = back_end.object(guard.data(), guard.size(), guard_bytes,
+                                  guard_bytes, false, linkage);
     if (!visibilities.all_default() && !has_local_symbol(v))
         give_visibility(made, visibilities.of_entity(v, asked_of(v)));
     return made;

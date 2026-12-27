@@ -392,7 +392,9 @@ void DebugInformation::virtual_bases(Class c, RecordedType made)
         if (!base.virtual_)
             continue;
         places.append(class_type(base.base, false));
-        places.append(static_cast<uint32_t>(-vbase_entry(c, base.base)));
+        places.append(static_cast<uint32_t>(-vbase_entry(
+            c, base.base,
+            static_cast<uint32_t>(context.pointer_layout().size))));
     }
     if (!places.empty())
         cc::ast_builder_type_record_debug_virtual_bases(

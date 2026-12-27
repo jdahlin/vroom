@@ -1748,8 +1748,8 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
         vtt = *vtt_value;
     else
         vtt = b.symbol_address(vtt_symbol(c).reference());
-    uint32_t index = *VttLayout(c).sub_vtt(base, offset);
-    return {.vtt = b.offset(vtt, int64_t{8} * index),
+    uint32_t index = *VttLayout(c, word_bytes()).sub_vtt(base, offset);
+    return {.vtt = b.offset(vtt, int64_t{word_bytes()} * index),
             .most_derived = none_value};
 }
 
@@ -1909,7 +1909,7 @@ void Lowering::initialize_members(Class c, Value at,
 void Lowering::variable_bound(Expression e, FunctionBuilder &b)
 {
     Expression bound = e.operand();
-    Value count = expression(bound, b);
+    Value count = from_word(expression(bound, b), false, b);
     for (const VariableCount &held : variable_counts)
         if (held.bound == bound.index()) {
             b.store(held.count, count);
@@ -3045,7 +3045,7 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::Await:
         return expression(await(e, b), b);
     case ExpressionKind::VariableSize:
-        return object_bytes(e.where(), e.measured_type(), b);
+        return to_word(object_bytes(e.where(), e.measured_type(), b), b);
     case ExpressionKind::VariableBound:
         variable_bound(e, b);
         return Value{};
@@ -3372,7 +3372,7 @@ void Lowering::share_common(Expression conditional, FunctionBuilder &b)
     else if (points_to_member_function(operand->type()) &&
              held_in_memory(operand->type())) {
         /* (two words, kept in a slot for both uses) */
-        value = b.slot(16, 8);
+        value = b.slot(2 * word_bytes(), word_bytes());
         member_function_pointer(*operand, value, b);
     } else
         value = expression(*operand, b);
@@ -3669,10 +3669,13 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
     /* [ext:clang_vla]: a variably sized element's stride is known at run
        time */
     Value scale = object_bytes(e.where(), pointee, b);
+    if (!e.right().type().as_pointer())
+        right = from_word(
+            right, context.is_signed(e.right().type().representation()), b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
         /* [expr.add]/5.1: both point into one array */
-        return b.exact_quotient(bytes, scale);
+        return to_word(b.exact_quotient(bytes, scale), b);
     }
     if (checks_bounds)
         check_bounds(e, right, b);
@@ -4221,8 +4224,10 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         /* [class.copy.assign]/12: the subobjects, not the virtual table
            pointer: the left object's dynamic type stays */
         if (assigned.is_polymorphic()) {
-            if (size > 8)
-                b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8, size - 8);
+            uint32_t word = word_bytes();
+            if (size > word)
+                b.copy(b.offset(left, word), word, b.offset(right, word), word,
+                       size - word);
             return left;
         }
         if (!assigned.is_empty()) {

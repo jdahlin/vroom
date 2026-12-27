@@ -287,7 +287,8 @@ void BackEnd::signature_note(Symbol function,
     if (!vir::target_is_wasm(target()))
         return;
     uint32_t count = 0;
-    const uint32_t *words = signature.words(&count);
+    const uint32_t *words =
+        signature.words(&count, codegen::gen::pointer_bytes(target()));
     codegen::codegen_prebuilt_functions(&unit, target())
         ->signature_note(function.reference(), words, count);
 }
@@ -730,8 +731,12 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
            as the scalar has */
         std::array<uint8_t, 8> bytes{};
         vbytes_store_u64(bytes.data(), std::bit_cast<uint64_t>(value));
-        cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(),
-                                        codegen::gen::scalar_size(scalar));
+        uint32_t size = codegen::gen::scalar_size(scalar);
+        /* (wasm32: a pointer in memory has four bytes) */
+        if (scalar == codegen::gen::Scalar::Ptr &&
+            target() == vir::Target::Wasm32)
+            size = 4;
+        cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), size);
     }
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
@@ -801,7 +806,7 @@ void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
     relocations.resize(0);
     for (const StoredAddress &stored : addresses) {
         uint8_t size = 8;
-        if (stored.in_image)
+        if (stored.in_image || target() == vir::Target::Wasm32)
             size = 4;
         relocations.append({.offset = stored.offset,
                             .reference = stored.symbol.reference(),

@@ -71,10 +71,12 @@ struct AddressPoint {
 
 /* the virtual tables of class `of`, as a complete object or (a
    construction virtual table group, [abi:vtable-ctor]) as the base class
-   subobject at `at` of an object of class `within` */
+   subobject at `at` of an object of class `within`; `word`: the bytes of an
+   entry, the target's pointer's */
 struct VtableRequest {
     Class of;
     Class within;
+    uint32_t word;
     uint64_t at = 0;
     bool is_virtual = false;
     bool construction() const
@@ -123,8 +125,9 @@ class VtableLayout
 };
 
 /* [abi:vtable-components]: where the virtual table of a class holds the
-   offset of its virtual base `base` (in bytes from the address point) */
-int64_t vbase_entry(Class of, Class base);
+   offset of its virtual base `base` (in bytes from the address point, an
+   entry `word` bytes) */
+int64_t vbase_entry(Class of, Class base, uint32_t word);
 
 /* [abi:vtable-ctor-vtt]: the VTT of a class: the virtual table pointers
    its base object constructors and destructors are given.  Each entry is
@@ -142,7 +145,7 @@ struct SubVtt {
 class VttLayout
 {
   public:
-    explicit VttLayout(Class of);
+    VttLayout(Class of, uint32_t word);
     /* the index of the sub-VTT of the base class subobject of class `base`
        at `offset`; of its virtual table pointer as a secondary one */
     Optional<uint32_t> sub_vtt(Class base, uint64_t offset) const;
@@ -159,6 +162,7 @@ class VttLayout
     void pointer(Class base, uint64_t offset, uint32_t table);
 
     Class whole;
+    uint32_t word;
     OwnedArray<SubVtt> subs;
     struct Secondary {
         Class of;

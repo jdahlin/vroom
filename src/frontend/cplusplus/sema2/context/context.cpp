@@ -654,6 +654,8 @@ Context::Context(TokenStream &tokens, DiagnosticSink &sink)
       current(storage, region(none_value, ScopeKind::Namespace)),
       global(current)
 {
+    if (pointer_layout().size < sizeof(uint64_t))
+        constants.narrow_addresses();
 }
 
 ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
@@ -2278,7 +2280,7 @@ void Context::make_bit_field(DataMember member, uint32_t declared)
 
 bool Context::lays_out_bit_fields() const
 {
-    return width(FundamentalType::LongInt) == 64 || microsoft_layout();
+    return !is_windows() || microsoft_layout();
 }
 
 void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)

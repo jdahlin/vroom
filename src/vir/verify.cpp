@@ -677,8 +677,11 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         else if (op == vir::Op::Ext)
             vt = opty[0], vir_alloc_checker = true;
         if (vir_alloc_checker) {
-            const uint32_t sz =
+            uint32_t sz =
                 vir::type_lane_size(vt); /* (a vector's width is its lanes') */
+            /* (wasm32: a pointer in memory is four bytes) */
+            if (vt == vir::Type::Ptr && f->target == vir::Target::Wasm32)
+                sz = 4;
             bool fp = vt == vir::Type::F32 || vt == vir::Type::F64 ||
                       vt == vir::Type::Ptr || vir::type_is_vector(vt);
 

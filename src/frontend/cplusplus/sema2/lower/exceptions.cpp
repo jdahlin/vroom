@@ -24,11 +24,6 @@ using codegen::gen::Scalar;
 using codegen::gen::Value;
 using Kind = StatementKind;
 
-static Place pointer_at(Value address)
-{
-    return {.address = address, .scalar = Scalar::Ptr, .align = 8};
-}
-
 static Place selector_at(Value address)
 {
     return {.address = address, .scalar = Scalar::I32, .align = 4};
@@ -89,6 +84,8 @@ Value Lowering::runtime_call(const char *name, CheckedSpan<const Value> given,
         signature.result(*result);
     OwnedArray<Value> pieces;
     for (Value value : given) {
+        /* (a size_t or a ptrdiff_t) */
+        value = to_word(value, b);
         Scalar scalar = Scalar::I64;
         if (value.type == vir::Type::Ptr)
             scalar = Scalar::Ptr;
@@ -215,7 +212,7 @@ void Lowering::landing_pad(uint32_t node, FunctionBuilder &b)
     Value selector{};
     Value exception = b.landing_pad(*unwind_nodes[node - 1].pad, types.data(),
                                     types.size(), cleanup, selector);
-    b.store(pointer_at(*exception_slot), exception);
+    b.store(pointer_place(*exception_slot), exception);
     b.store(selector_at(*selector_slot), selector);
     b.branch(unwind_nodes[node - 1].block);
 }
@@ -294,14 +291,13 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
     }
     if (resume_block) {
         b.place(*resume_block);
-        b.resume(b.load(pointer_at(*exception_slot)),
-                 b.load(selector_at(*selector_slot)));
+        b.resume(b.load(pointer_place(*exception_slot)));
     }
     /* [except.terminate]/1: std::terminate, the exception being handled
        ([abi:eh-2.5.3]) */
     if (terminate_pad) {
         Value exception = b.landing_pad(*terminate_pad, true);
-        b.store(pointer_at(*exception_slot), exception);
+        b.store(pointer_place(*exception_slot), exception);
         if (!terminate_block)
             terminate_block = b.label();
         b.branch(*terminate_block);
@@ -311,7 +307,7 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
         codegen::gen::Signature signature;
         signature.parameter(Scalar::Ptr);
         Value exception =
-            b.to_piece(b.load(pointer_at(*exception_slot)), Scalar::Ptr);
+            b.to_piece(b.load(pointer_place(*exception_slot)), Scalar::Ptr);
         if (context.microsoft_layout()) {
             runtime_call("__vccxx_terminate", {&exception, 1}, none_value,
                          false, b);
@@ -489,12 +485,12 @@ void Lowering::destroy_elements(Class c, Value begin, Value extent,
     BlockLabel body = b.label();
     BlockLabel done_ = b.label();
     b.place(test);
-    Value current = b.load(pointer_at(extent));
+    Value current = b.load(pointer_place(extent));
     b.branch_if(b.compare(codegen::gen::Compare::Ne, current, begin, false),
                 body, done_);
     b.place(body);
     Value element = b.offset(current, -size);
-    b.store(pointer_at(extent), element);
+    b.store(pointer_place(extent), element);
     /* [except.ctor]/3: the elements left are destroyed when one throws */
     uint32_t mark = live.size();
     Restore<Optional<uint32_t>> depth(unwinding_depth);
@@ -629,7 +625,7 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
     try_regions.append(region);
     live.append(marker);
     if (region.stack)
-        b.store(pointer_at(*region.stack), b.stack_save());
+        b.store(pointer_place(*region.stack), b.stack_save());
     bool constructor = whole && whole->is_constructor();
     bool destructor = whole && whole->name().is_destructor();
     if (constructor)
@@ -697,7 +693,7 @@ void Lowering::handler(Statement s, uint32_t region, bool rethrows,
     uint32_t mark = live.size();
     DebugBlock block(debug);
     debug.place(s.where(), b);
-    Value exception = b.load(pointer_at(*exception_slot));
+    Value exception = b.load(pointer_place(*exception_slot));
     auto type = s.caught_type();
     auto variable = s.caught_variable();
     LiveObject handled{
@@ -737,7 +733,7 @@ void Lowering::handler(Statement s, uint32_t region, bool rethrows,
                 object = b.offset(exception, int64_t{32});
             } else {
                 Value slot = b.slot(8, 8);
-                b.store(pointer_at(slot), object);
+                b.store(pointer_place(slot), object);
                 object = slot;
             }
         }

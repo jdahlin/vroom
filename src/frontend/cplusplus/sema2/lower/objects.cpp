@@ -418,12 +418,16 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
             p.passing = codegen::gen::PassingRules::unnamed(p.passing);
         parameters.append(p);
     }
+    /* (size_t) */
+    Scalar size_scalar = Scalar::U64;
+    if (word_bytes() == 4)
+        size_scalar = Scalar::U32;
     uint32_t i = 0;
     for (const CallShape::Taken &taken : shape.parameters) {
         out.places.append(out.groups.size());
         out.add(parameters[i++], taken.unnamed);
         if (taken.object_size)
-            out.add({.scalar = Scalar::U64}, taken.unnamed);
+            out.add({.scalar = size_scalar}, taken.unnamed);
     }
     if (last) {
         out.hidden_group = out.groups.size();

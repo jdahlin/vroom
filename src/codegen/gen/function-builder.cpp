@@ -140,6 +140,7 @@ void Signature::result(Scalar s)
     group(words, s, 0);
     result_words = {words[0], words[1]};
     has_result = true;
+    result_is_pointer = s == Scalar::Ptr;
 }
 
 void Signature::result(const Passing &p)
@@ -165,10 +166,12 @@ void Signature::parameter(Scalar s, bool unnamed)
     if (unnamed)
         flags = VIR_GROUP_UNNAMED;
     group(argument_words, s, flags);
+    if (s == Scalar::Ptr)
+        pointers.push_back(groups);
     groups++;
 }
 
-const uint32_t *Signature::words(uint32_t *count)
+const uint32_t *Signature::words(uint32_t *count, uint32_t pointer_bytes)
 {
     built.clear();
     built.push_back(VIR_SIGNATURE_HEADER(groups, is_variadic));
@@ -183,8 +186,25 @@ const uint32_t *Signature::words(uint32_t *count)
     }
     for (unsigned int argument_word : argument_words)
         built.push_back(argument_word);
+    if (pointer_bytes != 8) {
+        const uint32_t size =
+            VIR_GROUP_WORD1(pointer_bytes, log2_of(pointer_bytes));
+
+        /* (after the header two words of the result, two a parameter) */
+        if (has_result && result_is_pointer)
+            built[2] = size;
+        for (unsigned int parameter : pointers)
+            built[4 + 2 * parameter] = size;
+    }
     *count = built.size();
     return built.data();
+}
+
+uint32_t pointer_bytes(vir::Target target)
+{
+    if (target == vir::Target::Wasm32)
+        return 4;
+    return 8;
 }
 
 /* ---- the function ---- */
@@ -202,7 +222,7 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     aapcs_list = target == vir::Target::A64Linux;
     vir::function_begin(f, target, symbol, 0);
     uint32_t n = 0;
-    const uint32_t *w = signature.words(&n);
+    const uint32_t *w = signature.words(&n, pointer_bytes(target));
     f->signature = vir::extra_add(f, w, n);
     open_block();
 }
@@ -835,7 +855,10 @@ Value FunctionBuilder::symbol_address(uint32_t symbol)
 
 uint16_t FunctionBuilder::memory_flags(const Place &p) const
 {
-    uint32_t flags = log2_of(scalar_size(p.scalar)) | log2_of(p.align) << 4;
+    uint32_t size = scalar_size(p.scalar);
+    if (p.scalar == Scalar::Ptr)
+        size = pointer_bytes(f->target);
+    uint32_t flags = log2_of(size) | log2_of(p.align) << 4;
     if (p.is_volatile)
         flags |= vir::VirInsnFlagVol;
     return static_cast<uint16_t>(flags);
@@ -1700,7 +1723,7 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     uint32_t n = 0;
     if (microsoft)
         signature.microsoft();
-    const uint32_t *w = signature.words(&n);
+    const uint32_t *w = signature.words(&n, pointer_bytes(f->target));
     uint32_t sig = vir::extra_add(f, w, n);
     argument_words.clear();
     argument_words.push_back(count);

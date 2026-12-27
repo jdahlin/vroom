@@ -25,13 +25,13 @@ Symbol Lowering::noop_coroutine(Location at)
     static constexpr const char *frame_name = ".L__NoopCoro_Frame";
     Symbol function =
         back_end.defined_function(function_name, strlen(function_name), true);
-    ObjectData data(16);
+    ObjectData data(2 * word_bytes());
     data.store_address(0, function);
-    data.store_address(8, function);
+    data.store_address(word_bytes(), function);
     /* (writable, as any coroutine's frame) */
     Symbol frame =
-        back_end.defined_contents(frame_name, strlen(frame_name), data, 8,
-                                  false, ObjectLinkage::Internal);
+        back_end.defined_contents(frame_name, strlen(frame_name), data,
+                                  word_bytes(), false, ObjectLinkage::Internal);
     noop = NoopCoroutine{.frame = frame, .function = function, .at = at};
     return frame;
 }
@@ -55,8 +55,7 @@ Value Lowering::coroutine_builtin(Expression e, BuiltinId which,
         return b.symbol_address(noop_coroutine(e.where()).reference());
     Value frame = arguments[0];
     if (which == BuiltinId::CoroutineDone) {
-        Value resume =
-            b.load({.address = frame, .scalar = Scalar::Ptr, .align = 8});
+        Value resume = b.load(pointer_place(frame));
         return b.compare(codegen::gen::Compare::Eq, resume,
                          b.integer(vir::Type::Ptr, 0), false);
     }
@@ -76,8 +75,8 @@ Value Lowering::coroutine_builtin(Expression e, BuiltinId which,
     }
     Value from = frame;
     if (which == BuiltinId::CoroutineDestroy)
-        from = b.offset(frame, 8);
-    Value code = b.load({.address = from, .scalar = Scalar::Ptr, .align = 8});
+        from = b.offset(frame, int64_t{word_bytes()});
+    Value code = b.load(pointer_place(from));
     codegen::gen::Signature signature;
     signature.parameter(Scalar::Ptr);
     /* (the coroutine's body can throw through unhandled_exception) */

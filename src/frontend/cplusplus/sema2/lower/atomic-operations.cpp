@@ -462,13 +462,14 @@ Value Lowering::atomic_fetch(const AtomicOperation &operation,
             old = atomic_truncated(
                 b.binary(Binary::Add, old, delta, false, false), bits, b);
         if (moves)
-            return b.offset(b.integer(vir::Type::Ptr, 0), old);
+            return b.offset(b.integer(vir::Type::Ptr, 0),
+                            from_word(old, false, b));
         return b.convert(old, bits, held);
     }
     /* (the bytes of a pointer and of a bool as an integer) */
     Scalar computed = held;
     if (held == Scalar::Ptr)
-        computed = Scalar::U64;
+        computed = atomic_bits(word_bytes());
     if (held == Scalar::Bool)
         computed = Scalar::U8;
     if (computed != passed)
@@ -493,7 +494,8 @@ Value Lowering::atomic_fetch(const AtomicOperation &operation,
     if (operation.after)
         result = made;
     if (held == Scalar::Ptr)
-        return b.offset(b.integer(vir::Type::Ptr, 0), result);
+        return b.offset(b.integer(vir::Type::Ptr, 0),
+                        from_word(result, false, b));
     if (computed != held)
         return b.convert(result, computed, held);
     return result;

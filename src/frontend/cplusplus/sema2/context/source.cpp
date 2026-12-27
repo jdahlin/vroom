@@ -880,7 +880,7 @@ Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
 
 FundamentalType SourceReader::size_type() const
 {
-    if (width(FundamentalType::UnsignedLongInt) < 64)
+    if (is_windows())
         return FundamentalType::UnsignedLongLongInt;
     return FundamentalType::UnsignedLongInt;
 }
@@ -895,7 +895,7 @@ FundamentalType SourceReader::uint64_type() const
 
 FundamentalType SourceReader::difference_type() const
 {
-    if (width(FundamentalType::LongInt) < 64)
+    if (is_windows())
         return FundamentalType::LongLongInt;
     return FundamentalType::LongInt;
 }
