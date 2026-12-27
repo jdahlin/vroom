@@ -33,13 +33,17 @@ consteval long double immediate(long double x)
     return x / 3;
 }
 
+#if __LDBL_MANT_DIG__ > 53
 static_assert(third != 1.0 / 3 && third * 3 == 1);
 static_assert(-0.1L < 0 && 0.1L && !(0.1L == 0.1));
+#endif
 static_assert(minus_third == -third && __builtin_fabsl(minus_third) == third);
 static_assert(__builtin_copysignl(0.1L, -1) == -0.1L);
 static_assert((int)(-12.7L) == -12 && (int)(0.1L * 1000) == 100);
+#if __LDBL_MANT_DIG__ > 53
 static_assert((unsigned long)18446744073709551615.0L == ~0UL);
 static_assert((long double)~0UL == 18446744073709551615.0L);
+#endif
 
 int main()
 {

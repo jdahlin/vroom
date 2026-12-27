@@ -970,6 +970,10 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         auto name = string_argument(context, a);
         if (!name)
             return name.failure();
+        /* [impl.clang]: Mach-O has none (apple_layout: the target is Apple's) */
+        if (context.apple_layout())
+            return context.ill_formed(a.name, "ext:gnu_attributes",
+                                      "aliases are not supported on darwin");
         effects.symbol.alias_of = *name;
         context.has_alias = true;
         return done;
