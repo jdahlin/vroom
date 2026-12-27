@@ -343,6 +343,7 @@
   "src/as/symbol.cpp": 4,
   "src/as/variable-items.cpp": 3,
   "src/bin/lextest/lextest.cpp": 4,
+  "src/bin/v++/v++.cpp": 2,
   "src/bin/vasm/vasm.cpp": 1,
   "src/bin/viralloc/viralloc.cpp": 15,
   "src/bin/virtest/edit-test.cpp": 2,
@@ -635,6 +636,7 @@
   "src/as/coff-directives.cpp": 1,
   "src/as/dwarf-line-table.cpp": 2,
   "src/bin/lextest/lextest.cpp": 1,
+  "src/bin/v++/v++.cpp": 1,
   "src/bin/vasm/vasm.cpp": 1,
   "src/bin/viralloc/viralloc.cpp": 1,
   "src/bin/virtest/virtest.cpp": 1,
@@ -702,6 +704,7 @@
  "custom-module-namespace-function": {
   "src/arch/a64/as/enc.cpp": 127,
   "src/bin/lextest/lextest.cpp": 7,
+  "src/bin/v++/v++.cpp": 5,
   "src/bin/vasm/vasm.cpp": 2,
   "src/bin/viralloc/viralloc.cpp": 4,
   "src/bin/virtest/virtest.cpp": 5,
@@ -721,6 +724,7 @@
   "src/arch/a64/as/enc.cpp": 7,
   "src/arch/a64/codegen/instruction.h": 6,
   "src/bin/lextest/lextest.cpp": 1,
+  "src/bin/v++/v++.cpp": 2,
   "src/bin/vasm/vasm.cpp": 1,
   "src/bin/viralloc/viralloc.cpp": 1,
   "src/bin/virtest/virtest.cpp": 2,
@@ -782,6 +786,7 @@
   "src/as/expression.cpp": 3,
   "src/as/macro.cpp": 7,
   "src/as/variable-items.cpp": 2,
+  "src/bin/v++/v++.cpp": 1,
   "src/bin/viralloc/viralloc.cpp": 14,
   "src/bin/virtest/virtest.cpp": 1,
   "src/codegen/chunk-commit.cpp": 3,
@@ -1016,6 +1021,7 @@
   "src/as/dwarf-line-table.cpp": 4,
   "src/as/variable-items.cpp": 2,
   "src/bin/lextest/lextest.cpp": 2,
+  "src/bin/v++/v++.cpp": 4,
   "src/bin/vasm/vasm.cpp": 1,
   "src/bin/viralloc/viralloc.cpp": 2,
   "src/bin/virtest/virtest.cpp": 8,
@@ -1172,8 +1178,7 @@
  "modernize-use-auto": {
   "src/driver/link-mingw.cpp": 2
  },
- "modernize-use-designated-initializers": {
- },
+ "modernize-use-designated-initializers": {},
  "readability-identifier-naming": {
   "src/arch/a64/as/enc.cpp": 1,
   "src/codegen/codegen-internal.h": 1,

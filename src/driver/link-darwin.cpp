@@ -86,6 +86,12 @@ bool link_flag_takes_value(const char *a)
     return found;
 }
 
+/* -lNAME, -LDIR and -FDIR, written as one word */
+bool names_library(const char *a)
+{
+    return a[0] == '-' && (a[1] == 'l' || a[1] == 'L' || a[1] == 'F') && a[2];
+}
+
 /* one link: its lines, and the objects it made */
 class DarwinLink
 {
@@ -246,16 +252,13 @@ int DarwinLink::inputs_add()
         } else if (!strcmp(a, "-shared") || !strcmp(a, "-dynamiclib")) {
             append(line, "-dylib");
         } else if (!strcmp(a, "-bundle") || !strcmp(a, "-r") ||
-                   !strcmp(a, "-dead_strip")) {
+                   !strcmp(a, "-dead_strip") || names_library(a)) {
             append(line, a);
         } else if (!strcmp(a, "-framework") || !strcmp(a, "-rpath") ||
                    !strcmp(a, "-l") || !strcmp(a, "-L") || !strcmp(a, "-F")) {
             append(line, a);
             if (has_next)
                 append(line, argv[++i]);
-        } else if (!strncmp(a, "-l", 2) || !strncmp(a, "-L", 2) ||
-                   !strncmp(a, "-F", 2)) {
-            append(line, a);
         } else if (a[0] == '-' && a[1]) {
             if (driver::option_takes_value(a))
                 i++;

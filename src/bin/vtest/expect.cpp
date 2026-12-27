@@ -65,7 +65,7 @@ char *expectation_own_path(char *path)
     char *dot = strrchr(path, '.');
     if (!own || !dot)
         return path;
-    size_t stem = static_cast<size_t>(dot - path);
+    auto stem = static_cast<size_t>(dot - path);
     for (const char *tag : {expect_arch, expect_os}) {
         if (!tag)
             continue;

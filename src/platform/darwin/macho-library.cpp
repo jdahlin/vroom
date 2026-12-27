@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -53,11 +54,11 @@ uint32_t load_word(const char *at)
 /* one library being read: the files it came from stay in memory, the names
    in `exports` point into them */
 struct Reading {
-    const char *sdk;
-    MachoLibrary *library;
+    const char *sdk = nullptr;
+    MachoLibrary *library = nullptr;
     common::vector<std::string_view> read;      /* install names */
     common::vector<std::string_view> reexports; /* to read, in the SDK */
-    const char *why;
+    const char *why = nullptr;
 
     ~Reading()
     {
@@ -71,10 +72,8 @@ struct Reading {
     }
     bool has_read(std::string_view install) const
     {
-        for (std::string_view one : read)
-            if (one == install)
-                return true;
-        return false;
+        return std::ranges::any_of(
+            read, [&](std::string_view one) { return one == install; });
     }
 };
 
@@ -155,8 +154,7 @@ void stub_read(Reading &reading, std::string_view text)
         size_t list = start + colon + 1;
         auto items = [&](auto each) {
             size_t after = list_items(text, list, each);
-            if (after > at)
-                at = after;
+            at = std::max(at, after);
         };
         if (key == "targets") {
             for_arm64 = false;
@@ -194,7 +192,7 @@ void stub_read(Reading &reading, std::string_view text)
 std::string_view arm64_image(std::string_view file)
 {
     auto big = [&](size_t at) {
-        return __builtin_bswap32(load_word(file.data() + at));
+        return std::byteswap(load_word(file.data() + at));
     };
     if (file.size() < 8 || big(0) != 0xcafebabe)
         return file;

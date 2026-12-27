@@ -10,9 +10,9 @@ namespace ld
 {
 
 struct MachoLibrary {
-    const char *path;    /* the file read */
-    const char *install; /* what dyld loads */
-    uint32_t version;    /* xxxx.yy.zz, as LC_LOAD_DYLIB has it */
+    const char *path = nullptr;    /* the file read */
+    const char *install = nullptr; /* what dyld loads */
+    uint32_t version = 0;          /* xxxx.yy.zz, as LC_LOAD_DYLIB has it */
     common::unordered_set<common::StringKey> exports;
 };
 

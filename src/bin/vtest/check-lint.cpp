@@ -8,11 +8,13 @@
  * the baseline is then expected and not reported).  Runs clang-tidy, through run-clang-tidy and
  * its own thread pool, with the checked-in .clang-tidy on every file of compile_commands.json
  * under PATH (default src/), headers under src/ included, and counts the unique findings per
- * check and file.  Fails when a count is above src/scripts/cxx-lint-baseline.json: new code meets the
+ * check and file.  Fails when a count is above src/scripts/cxx-lint-baseline.json (on macOS also
+ * cxx-lint-baseline-macos.json): new code meets the
  * style, old code is a ratchet.  A count below it is reported so that --bless lowers it in the
  * same commit as the fix.  --report prints the totals per check, largest first.
  */
 #include <algorithm>
+#include <string_view>
 #include <limits.h>
 #include <stdio.h>
 #include <host/posix.h>
@@ -62,8 +64,9 @@ char *first_line(const char *command)
 
 char *tool(const char *name)
 {
-    char *command =
-        vtest_suite::text_format("command -v %s-23 2>/dev/null", name);
+    char *command = vtest_suite::text_format(
+        "command -v %s-23 /opt/homebrew/opt/llvm@23/bin/%s 2>/dev/null", name,
+        name);
     char *found = first_line(command);
     free(command);
     if (found)
@@ -109,9 +112,15 @@ struct JsonReader {
     }
 };
 
-bool baseline_load(const Context &c, common::vector<Entry> *out)
+constexpr const char *baseline_name = "src/scripts/cxx-lint-baseline.json";
+/* on macOS a count may be this one's instead: the NEON paths, Apple's va_list and uint64_t and what only a Mac
+   compiles; only what is above baseline_name */
+constexpr const char *macos_name = "src/scripts/cxx-lint-baseline-macos.json";
+
+bool baseline_load(const Context &c, const char *name,
+                   common::vector<Entry> *out)
 {
-    char *path = c.path("src/scripts/cxx-lint-baseline.json");
+    char *path = c.path(name);
     size_t length = 0;
     char *text = vtest_suite::file_text(path, &length);
     free(path);
@@ -142,10 +151,11 @@ bool baseline_load(const Context &c, common::vector<Entry> *out)
     return true;
 }
 
-void baseline_save(const Context &c, common::vector<Entry> &entries)
+void baseline_save(const Context &c, const char *name,
+                   common::vector<Entry> &entries)
 {
     std::sort(entries.begin(), entries.end(), entry_less);
-    char *path = c.path("src/scripts/cxx-lint-baseline.json");
+    char *path = c.path(name);
     FILE *f = fopen(path, "w");
     free(path);
     if (!f)
@@ -200,6 +210,25 @@ bool wanted_check(const char *list, const char *check)
 char *quoted(const char *s)
 {
     return vtest_suite::text_format("'%s'", s);
+}
+
+constexpr const char *run_failed = "cxx-lint: run-clang-tidy failed";
+
+/* run-clang-tidy's name of the one file PATH: it takes regular expressions, and v++.cpp is none */
+char *file_pattern(const char *path)
+{
+    size_t length = strlen(path);
+    auto *out = static_cast<char *>(malloc(2 * length + 3));
+    size_t n = 0;
+    out[n++] = '^';
+    for (const char *p = path; *p; p++) {
+        if (strchr("+.()[]{}*?^$|\\", *p))
+            out[n++] = '\\';
+        out[n++] = *p;
+    }
+    out[n++] = '$';
+    out[n] = 0;
+    return out;
 }
 
 bool path_wanted(const char *file, common::vector<char *> &paths)
@@ -263,6 +292,28 @@ char *missing_pch(const char *text)
     return nullptr;
 }
 
+/* the database DATABASE without its precompiled headers, as a file of DIRECTORY; the header each stands for is
+   still included as text (-Xclang -include).  On macOS vcc is built by Apple's clang, whose .pch another clang-tidy
+   refuses. */
+bool database_without_pch(const char *database, const char *directory)
+{
+    char *path =
+        vtest_suite::text_format("%s/compile_commands.json", directory);
+    FILE *f = fopen(path, "w");
+    free(path);
+    if (!f)
+        return false;
+    static constexpr std::string_view option = "-Xclang -include-pch -Xclang ";
+    const char *from = database;
+    while (const char *at = strstr(from, option.data())) {
+        fwrite(from, 1, static_cast<size_t>(at - from), f);
+        from = at + option.size();
+        from += strcspn(from, " \"");
+    }
+    fputs(from, f);
+    return fclose(f) == 0;
+}
+
 /* FILE:LINE:COL: warning: ... [check,check]  -> checks and position */
 bool warning_line(char *line, char **file, char **position, char **checks)
 {
@@ -303,7 +354,11 @@ int run_lint(Context &c)
         return 2;
     char *src = vtest_suite::text_format("%s/src", root);
     const char *build_env = getenv("VCC_BUILD");
+#ifdef __APPLE__
+    char *build = vtest_suite::text_format("%s/build/src", root);
+#else
     char *build = vtest_suite::text_format("%s/build/linux/src", root);
+#endif
     if (build_env)
         build = vtest_suite::text_dup(build_env);
     common::vector<char *> paths;
@@ -358,7 +413,13 @@ int run_lint(Context &c)
         int jobs = c.jobs;
         if (jobs <= 0)
             jobs = static_cast<int>(port::online_cpus());
+#ifdef __APPLE__
+        if (!database_without_pch(database, wrapper_dir))
+            return 2;
+        char *q_build = quoted(wrapper_dir);
+#else
         char *q_build = quoted(build);
+#endif
         char *q_wrapper = quoted(wrapper);
         char *config = vtest_suite::text_format("%s/.clang-tidy", root);
         char *q_config = quoted(config);
@@ -380,18 +441,28 @@ int run_lint(Context &c)
             command = vtest_suite::text_format("%s '%s'", command, selected);
         }
         for (int i = 0; i < std::ssize(files); i++) {
-            char *q = quoted(files[i]);
+            char *q = quoted(file_pattern(files[i]));
             command = vtest_suite::text_format("%s %s", command, q);
             free(q);
         }
-        command = vtest_suite::text_format("%s 2>/dev/null", command);
+        char *errors = vtest_suite::text_format("%s/stderr", wrapper_dir);
+        command = vtest_suite::text_format("%s 2>'%s' || echo '%s'", command,
+                                           errors, run_failed);
         char *out = vtest_suite::command_output(command);
         if (!out)
             return 2;
         /* each finding once: check, file, line, column */
         common::vector<char *> seen;
+        int broken = 0;
         size_t src_length = strlen(src);
         for (char *rest = out, *line = nullptr; (line = strsep(&rest, "\n"));) {
+            if (!strcmp(line, run_failed))
+                broken++;
+            /* (a file that does not compile has not been checked) */
+            if (strstr(line, "[clang-diagnostic-error]")) {
+                c.print("%s", line);
+                broken++;
+            }
             char *file = nullptr, *position = nullptr, *checks = nullptr;
             if (!warning_line(line, &file, &position, &checks))
                 continue;
@@ -407,6 +478,10 @@ int run_lint(Context &c)
                  (check = strsep(&rest2, ","));)
                 seen.push_back(vtest_suite::text_format("%s\t%s\t%s", check,
                                                         relative, position));
+        }
+        if (broken) {
+            c.print("cxx-lint: clang-tidy failed on the sources: %s", errors);
+            return 1;
         }
         std::sort(seen.begin(), seen.end(), string_less);
         for (int i = 0; i < std::ssize(seen); i++) {
@@ -470,7 +545,35 @@ int run_lint(Context &c)
         c.print("%8d in all", total);
     }
     common::vector<Entry> base;
-    baseline_load(c, &base);
+    baseline_load(c, baseline_name, &base);
+#ifdef __APPLE__
+    common::vector<Entry> macos;
+    const char *own_name = macos_name;
+    if (c.bless) {
+        common::vector<Entry> above;
+        for (const Entry &e : counts)
+            if (e.n > count_of(base, e.check, e.path))
+                above.push_back(e);
+        counts = std::move(above);
+        base.clear();
+        baseline_load(c, macos_name, &base);
+    } else {
+        baseline_load(c, macos_name, &macos);
+        for (const Entry &e : macos) {
+            bool found = false;
+            for (Entry &known : base) {
+                if (strcmp(known.check, e.check) || strcmp(known.path, e.path))
+                    continue;
+                known.n = std::max(known.n, e.n);
+                found = true;
+            }
+            if (!found)
+                base.push_back(e);
+        }
+    }
+#else
+    const char *own_name = baseline_name;
+#endif
     if (c.bless) {
         common::vector<Entry> out;
         if (c.checks) {
@@ -480,10 +583,9 @@ int run_lint(Context &c)
         }
         for (int i = 0; i < std::ssize(counts); i++)
             out.push_back(counts[i]);
-        baseline_save(c, out);
-        c.print("cxx-lint: %s/src/scripts/cxx-lint-baseline.json written, %d "
-                "findings",
-                root, total);
+        baseline_save(c, own_name, out);
+        c.print("cxx-lint: %s/%s written, %d counts", root, own_name,
+                static_cast<int>(out.size()));
         return 0;
     }
     int worse = 0, better = 0;
