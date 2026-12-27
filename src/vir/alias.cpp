@@ -39,6 +39,15 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
     return true;
 }
 
+bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value)
+{
+    if (!integer_constant(f, v, value))
+        return false;
+    if (f->insns[v].type == vir::Type::I32)
+        *value = static_cast<int32_t>(*value);
+    return true;
+}
+
 uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
 {
     int64_t k = 0;

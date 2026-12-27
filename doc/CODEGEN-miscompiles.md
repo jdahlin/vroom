@@ -61,6 +61,7 @@ Template:
 | A register move is asked for with the value it moves, so that its width is the value's | 2026-12-27 (result of an invoke) | allocator moves and invoke results; the lowerings' own `x64_mov` open |
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
+| What a record reads as an operand and what it only keeps of its result are two answers of its description | 2026-12-27 (reload in front of a sum) | open |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
@@ -211,6 +212,20 @@ Template:
 - **Fix and test**: `comma_values` resolves both operands without a target.  The test fails before.
 - **Class**: a rule applied where the syntax is read and not where the instantiation is built.
 - **Structure**: one builder per operator, which both use.
+
+### 2026-12-27 x86-64: a sum reads the slot of the value its result replaces
+- **Symptom**: `d3 + d7` was `d11 + d7`: `addsd 56(%rsp)` of another variable's slot.  `-O1` to `-O3`, functions with more doubles
+  than registers and a call in a loop.
+- **Reduced**: `vcc/reload_replaced_by_sum.c`; found by review, with random programs of 16 doubles.
+- **Root cause**: `x64_load_operand_fold_at` took a sum or product that uses the reloaded register, and does not have it as its
+  second operand, to have it as its first.  A scalar sum also counts as reading its result's register (the upper lanes stay), so
+  a reload of what the sum overwrites was taken for an operand.
+- **Why the reload was there**: it puts the register back as the loop's header expects it, and the loop writes it before reading it.
+- **Why nothing caught it**: such a reload needs a value that is spilled over the loop's edge and dead in its register behind it; the
+  suites have few functions with that many doubles, and `-fvir-check` ends where the records begin.
+- **Fix and test**: the fold asks for the register among the operands, as the integer one did.  The test fails without it at `-O1` to `-O3`.
+- **Class**: a reader's operand concluded from elimination.
+- **Structure**: a record's description tells an operand from a result that keeps some of its register.
 
 ### 2026-12-27 x86-64: a 32- or 64-byte vector returned by a call that may throw loses its bytes above 16
 - **Symptom**: simdjson's AVX-512 scanner missed every `]` behind the first 16 bytes of a 64-byte block ("parse error" on valid
@@ -736,6 +751,7 @@ Template:
   `cxx/run/class.mem-empty-subobject-past-the-largest.cpp` fails without it.
 - **Class**: a layout rule of clang's that the ABI's text does not have.
 - **Structure**: none known; random class layouts compared with clang's by hand would have found it.
+
 ### 2026-12-25 Rust: a `let`'s variable is not dropped if a temporary's destructor panics
 - **Symptom**: a destructor does not run, for a program that catches the panic; every level and target.
 - **Reduced**: `let (_x, _) = (Loud(1), Loud(2));` where dropping `Loud(2)` panics: `_x` leaked.
@@ -2318,6 +2334,7 @@ Template:
 - **Why nothing caught it**: the assembler's tests had what is valid, and clang writes `movq`.
 - **Fix and test**: MC's rule; `decorations` and `least` in the table.  98 of the 113 lines of `vasm-refused` were accepted before.
 - **Class**: operands that are ignored instead of refused.
+
 ### 2026-12-25 `let (u, b);`, given values later, drops what was never there (Rust)
 - **Symptom**: a crash in the destructor of the old `u` at `u = make();`, at every level.
 - **Reduced**: `late` of `test/rust/run/late-and-unsized-patterns.rs`; found by rustc's own `tests/ui/issues/issue-27240.rs`.

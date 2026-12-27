@@ -106,6 +106,18 @@ struct Pass {
                resolve(x.c) == v;
     }
 
+    /* v is x with its lowest bit flipped or set */
+    bool low_bit_changes(uint32_t v, uint32_t x) const
+    {
+        const vir::Insn &in = f->insns[v];
+        int64_t k = 0;
+
+        return (in.op == vir::Op::Xor || in.op == vir::Op::Or) &&
+               (in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
+               resolve(in.a) == resolve(x) && integer_constant(f, in.b, &k) &&
+               k == 1;
+    }
+
     /* a and b compute the same: the same pure expression, budget bounding the search */
     bool same_expression(uint32_t a, uint32_t b, uint32_t *budget) const
     {
@@ -583,6 +595,20 @@ bool Pass::convert(uint32_t b)
                                      .a = cond,
                                      .b = zero},
                            t);
+        } else if (cond_is_boolean && low_bit_changes(tv[k], fv[k])) {
+            /* c ? x ^ 1 : x is x ^ c, and so with or (McGill/misr) */
+            uint32_t bit = cond;
+
+            if (ty == vir::Type::I64)
+                bit = ed->insert(vir::Insn{.op = vir::Op::Ext,
+                                           .type = ty,
+                                           .flags = 2, /* (from 32 bits) */
+                                           .a = cond},
+                                 t);
+            s = ed->insert(
+                vir::Insn{
+                    .op = f->insns[tv[k]].op, .type = ty, .a = fv[k], .b = bit},
+                t);
         } else {
             s = ed->insert(vir::Insn{.op = vir::Op::Select,
                                      .type = ty,

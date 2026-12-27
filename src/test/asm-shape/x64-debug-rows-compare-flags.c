@@ -8,8 +8,8 @@
  * TARGET: x86_64-linux-gnu
  * FLAGS: -g
  * MATCH: f: \.loc\t0 19 \d+\n(?:\.Ldbg_\w+:\n)*\tleaq\t3\(%rdx\)
- * MATCH: f: \.loc\t0 20 \d+\n(?:\.Ldbg_\w+:\n)*\tleaq\t5\(%rcx\)
- * MATCH: f: \.loc\t0 21 \d+\n(?:\.Ldbg_\w+:\n)*\tleaq\t\(%rdi,%rdx,1\)
+ * MATCH: f: \.loc\t0 20 \d+\n(?:\.Ldbg_\w+:\n)*\taddq\t\$5, %rcx
+ * MATCH: f: \.loc\t0 21 \d+\n(?:\.Ldbg_\w+:\n)*\taddq\t%rdx, %rdi
  */
 long f(const unsigned char *s, const unsigned char *m, long a, long b, long *o)
 {

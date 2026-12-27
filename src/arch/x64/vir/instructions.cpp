@@ -1499,6 +1499,24 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
         if (i->b != context->vector_load)
             first = c; /* (they trade places) */
+        if (d != first && !context->avx &&
+            (i->op == vir::Op::Fmul || i->op == vir::Op::Fadd)) {
+            /* the first operand lives on: the load into d, not a copy of it there and the
+               memory operand.  A loop's a * x[i] + y[i] took 1.35 cycles a round on Zen 5 for
+               1.01 (Linpack/linpack-pc) */
+            const char *load = "movsd";
+
+            if (i->type == vir::Type::F32)
+                load = "movss";
+            std::array<char, 160> text = {};
+            snprintf(text.data(), sizeof text, "\t%s\t%s, %%xmm%d\n", load,
+                     context->vector_address, x64_vector_index(d));
+            x64_vir_text_append(context, text.data());
+            x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, d,
+                              first);
+            context->vector_load = 0;
+            return;
+        }
         x64_vir_simd_memory_emit(context, x64_vir_scalar_mnemonic(*i), d, first,
                                  context->vector_address);
         context->vector_load = 0;

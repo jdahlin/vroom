@@ -1,0 +1,46 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; EQUIV: @f 1 0 ; @f 4 0 ; @f 7 5
+; the loop's value starts as any number: its compare with 1 is not xor 1
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v1
+  br b1(v2, 1)
+b1(v3:i32, v4:i64):
+  v5:i32 = icmp.ne v3, 1
+  v6:i64 = add v4, 1
+  v7:i32 = icmp.sgt v6, v0
+  brif v7, b3, b2
+b2:
+  br b1(v5, v6)
+b3:
+  v8:i64 = ext.4u v5
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v1
+  br b1(v2, 1)
+b1(v3:i32, v4:i64):
+  v5:i32 = icmp.ne v3, 1
+  v6:i64 = add v4, 1
+  v7:i32 = icmp.sgt v6, v0
+  brif v7, b3, b2
+b2:
+  br b1(v5, v6)
+b3:
+  v8:i64 = ext.4u v5
+  ret v8
+}
