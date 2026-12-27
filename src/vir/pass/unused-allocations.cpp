@@ -20,6 +20,7 @@
 
 #include "../vir-internal.h"
 #include "common/scoped-cleanup.h"
+#include "library-calls.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -27,20 +28,6 @@ namespace vir
 
 namespace
 {
-
-struct NamedFunction {
-    const char *name;
-    vir::LibraryFunction function;
-};
-
-/* (for virtest: the compiler's host tells which symbols are the library's) */
-constexpr auto named_functions = std::to_array<NamedFunction>({
-    {.name = "malloc", .function = vir::LibraryFunction::Malloc},
-    {.name = "calloc", .function = vir::LibraryFunction::Calloc},
-    {.name = "free", .function = vir::LibraryFunction::Free},
-    {.name = "memset", .function = vir::LibraryFunction::Memset},
-    {.name = "memcpy", .function = vir::LibraryFunction::Memcpy},
-});
 
 struct Allocations {
     vir::Function *f = nullptr;
@@ -50,38 +37,15 @@ struct Allocations {
     uint32_t *uses = nullptr;
     uint8_t *kept = nullptr; /* per allocation */
 
-    vir::LibraryFunction called(const vir::Insn &in) const;
+    vir::LibraryFunction called(const vir::Insn &in) const
+    {
+        return vir::library_function_called(f, ctx, in);
+    }
     bool uses_as_address(const vir::Insn &in, uint32_t v, uint32_t of) const;
     bool find();
     void follow();
     uint32_t remove();
 };
-
-vir::LibraryFunction Allocations::called(const vir::Insn &in) const
-{
-    if (in.op != vir::Op::Call || (in.flags & vir::VirInsnFlagCallMusttail))
-        return vir::LibraryFunction::None;
-    const vir::Insn &callee = f->insns[in.a];
-    if (callee.op != vir::Op::Symaddr || callee.b || callee.c)
-        return vir::LibraryFunction::None;
-    if (ctx->unit) {
-        const char *name = ctx->unit->symbols[callee.a].name;
-        for (const NamedFunction &known : named_functions)
-            if (!strcmp(name, known.name))
-                return known.function;
-    } else if (ctx->simplify_host) {
-        return ctx->simplify_host->library_function(ctx->simplify_host->host,
-                                                    &callee);
-    }
-    return vir::LibraryFunction::None;
-}
-
-bool is_allocation(vir::LibraryFunction function)
-{
-    return function == vir::LibraryFunction::Malloc ||
-           function == vir::LibraryFunction::Calloc ||
-           function == vir::LibraryFunction::OperatorNew;
-}
 
 /* the allocations: whether there is any */
 bool Allocations::find()

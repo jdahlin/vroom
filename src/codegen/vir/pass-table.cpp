@@ -391,10 +391,20 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-branches", 13)},
-    {.name = "delete-loops-again",
+    /* (before the loop is turned, unrolled or vectorized; delete-loops takes what is left) */
+    {.name = "fill-loops",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("fill-loops", 10)},
+    {.name = "delete-loops-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("delete-loops", 12)},
+    /* (the first round's test and the count of rounds, often constants) */
+    {.name = "simplify-emptied",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     {.name = "unused-allocations-again",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
@@ -643,6 +653,18 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
+    /* the loop passes below take a loop of one back edge (vir/pass/separate-loops.cpp) */
+    {.name = "separate-loops",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("separate-loops", 14)},
+    /* a load behind the loop's test may go in front of the loop when the test is there too */
+    {.name = "guard-loops",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("guard-loops", 11),
+     .option =
+         &cc::Optimizations::rotate_loops}, /* vir/pass/rotate-loops.cpp */
     /* a bound that the header loads (`i < s->n`) is one from outside the loop for the next two */
     {.name = "hoist-loop-loads-early",
      .run = nullptr,

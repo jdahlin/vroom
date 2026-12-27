@@ -138,7 +138,8 @@ last unmarked one changed the function.
 | `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
 | `unused-allocations`, `unused-allocations-again` | `-O1` | memory from `malloc` or `calloc` that is only written, tested for null and freed is not allocated, and the loop that filled it in goes |
 | `dead-branches` | `-O1` | a branch whose two ways do nothing and meet again with the same values is a jump |
-| `delete-loops`, `delete-loops-again` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round is a product |
+| `fill-loops` | `-O1` | a loop that stores one repeated byte to consecutive addresses is a call of `memset`, one that copies elements to an object of its own a call of `memcpy` (not with `-ffreestanding`, `-fno-builtin`) |
+| `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
 | `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
@@ -183,6 +184,8 @@ last unmarked one changed the function.
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `address-offsets-unrolled`* | `-O2` | the copies' `i + 1` as displacements |
 | `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
+| `separate-loops` | `-O1` | two nested loops that go back to one block get a header each |
+| `guard-loops` | `-O1` | a loop's first test also in front of it, when a load of its body can then leave the loop (`-fno-rotate-loops`) |
 | `rotate-loops`, `hoist-loop-loads-rotated`*, `hoist-loop-values-again` | `-O1` | a loop's test at its end, when the test is short or a load can then leave the loop |
 | `loop-carried-loads` | `-O1` | `*p += a[i]` carries the sum in a register and still stores it each round; also past several stores to it in a round |
 | `address-sink-late` | `-O1` only | x86-64 |

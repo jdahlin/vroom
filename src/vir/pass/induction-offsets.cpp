@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <string.h>
 
 #include "../vir-internal.h"
 #include "vir/edit.h"
@@ -341,19 +342,60 @@ bool ind_pays(const Counter &counter)
     return false;
 }
 
+/* the last block that reads each value, into the context's auxiliary array */
+void ind_readers_find(vir::Function *f)
+{
+    uint32_t *last = vir::context_get()->auxiliary;
+
+    memset(last, 0, f->insn_count * sizeof *last);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            vir::OperandIterator it = {};
+
+            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                last[*o] = b;
+        }
+    }
+}
+
+/* the last block that reads i, i + c, the compare or a widening of i */
+uint32_t ind_last_block(const vir::Function *f, const Counter *counter)
+{
+    const uint32_t *last = vir::context_get()->auxiliary;
+    const uint32_t end = last[counter->value];
+    uint32_t most = std::max(end, last[counter->next]);
+
+    if (counter->compare)
+        most = std::max(most, last[counter->compare]);
+    if (!counter->narrow)
+        return most;
+    for (uint32_t b = counter->header; b <= end; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
+            if (ind_is_widening(f, v, counter->value, counter->sign))
+                most = std::max(most, last[v]);
+    }
+    return most;
+}
+
 /* the uses of i and its widenings: the scales they ask for into C and the tags into f->scratch;
-   false: nothing to gain.  They are where the header dominates: the rest of a large function is
-   not read for every counter in it */
+   false: nothing to gain.  They are where the header dominates, up to the last block that has
+   one: the rest of a large function is not read for every counter in it */
 bool ind_uses_classify(vir::Function *f, Counter *counter)
 {
     uint32_t *tag = f->scratch;
+    const uint32_t end = ind_last_block(f, counter);
     uint32_t other = 0, compare_uses = 0, next_uses = 0;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
         tag[v] = 0;
     counter->scale_count = 0;
     /* the widenings' and the scaled values' readers, block by block */
-    for (uint32_t b = 0; b < f->block_count; b++) {
+    for (uint32_t b = counter->header; b <= end; b++) {
         const vir::Block *k = &f->blocks[b];
 
         if (!ind_dominates(f, counter->header, b))
@@ -407,7 +449,7 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
     }
     /* a widening read other than by a scaled value reads the offset of scale 1 */
     if (counter->narrow && counter->bounded) {
-        for (uint32_t b = 0; b < f->block_count; b++) {
+        for (uint32_t b = counter->header; b <= end; b++) {
             const vir::Block *k = &f->blocks[b];
 
             if (!ind_dominates(f, counter->header, b))
@@ -704,6 +746,7 @@ bool ind_find(vir::Function *f, Counter *counter)
 {
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
+    ind_readers_find(f);
     for (uint32_t h = 1; h < f->block_count; h++) {
         const vir::Block *hb = &f->blocks[h];
 

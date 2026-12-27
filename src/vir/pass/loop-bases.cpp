@@ -11,9 +11,12 @@
  * induction-offsets makes a counter of 64 bits or of bytes.  b and x come from outside the loop,
  * an innermost one without calls (the new base holds a register round it); a 32-bit sum is nsw, so
  * that its extension is the sum of the extensions.  s may be i - x as well.  With a constant x the
- * base stays and p1 gets the displacement: p1 = ptradd (ptradd b, k1), 4 * x.
+ * base stays and p1 gets the displacement: p1 = ptradd (ptradd b, k1), 4 * x.  An index of several such
+ * terms loses one a round, TERMS_MAX at most.
  *
- * At most BASES_MAX new bases to a loop; two accesses of one base, x and scale share it.
+ * At most BASES_MAX new bases to a loop that take one more register, as those do whose x something
+ * else reads too; two accesses of one base, x and scale share it.  (Misc/himenobmtxpa's stencil has 34
+ * accesses with a sum each, which are in memory as the bases are then.)
  */
 #include <algorithm>
 #include <array>
@@ -32,6 +35,7 @@ namespace
 
 constexpr uint32_t BASES_MAX = 4;
 constexpr uint32_t ACCESSES_MAX = 64;
+constexpr uint32_t TERMS_MAX = 3;
 constexpr uint16_t SignedWord = 2 | vir::VirInsnFlagMs;
 
 /* p = ptradd base, (index + fixed) * scale */
@@ -44,7 +48,8 @@ struct Access {
     bool narrow = false;   /* 32-bit index and fixed, sign-extended */
     bool constant = false; /* fixed is `offset` */
     int64_t offset = 0;
-    uint32_t made = 0; /* the new base, in the preheader */
+    uint32_t made = 0;    /* the new base, in the preheader */
+    uint32_t indexed = 0; /* with a constant: the address in front of it */
 };
 
 struct Accesses {
@@ -164,13 +169,35 @@ bool same_base(const Access &a, const Access &b)
            a.preheader == b.preheader;
 }
 
+/* leaves out the loop's accesses, from `first` on, whose new bases are too many: a base takes a
+   register, but where nothing else reads x it takes that one's */
+void bases_limit(const uint8_t *uses, uint32_t first, Accesses *accesses)
+{
+    uint32_t kept = first, bases = 0;
+
+    for (uint32_t i = first; i < accesses->count; i++) {
+        const Access access = accesses->list[i];
+        bool shared = false;
+        uint32_t readers = 0;
+
+        for (uint32_t j = first; j < kept; j++)
+            shared = shared || same_base(accesses->list[j], access);
+        for (uint32_t j = i; j < accesses->count; j++)
+            readers += same_base(accesses->list[j], access);
+        if (!shared && !access.constant && uses[access.fixed] != readers &&
+            bases++ >= BASES_MAX)
+            continue;
+        accesses->list[kept++] = access;
+    }
+    accesses->count = kept;
+}
+
 /* the accesses of the loop in the finder's queue */
 void collect(const LoopFinder &finder, const uint8_t *uses, uint32_t blocks,
              uint32_t preheader, Accesses *accesses)
 {
     const vir::Function *f = finder.f;
     const uint32_t first = accesses->count;
-    uint32_t bases = 0;
 
     for (uint32_t i = 0; i < blocks; i++) {
         const vir::Block &k = f->blocks[finder.queue[i]];
@@ -178,22 +205,18 @@ void collect(const LoopFinder &finder, const uint8_t *uses, uint32_t blocks,
         for (uint32_t v = k.first + k.parameter_count;
              v < k.first + k.insn_count; v++) {
             Access access;
-            bool shared = false;
 
             if (accesses->count == ACCESSES_MAX)
-                return;
+                break;
             if (f->insns[v].op != vir::Op::Ptradd ||
                 !access_of(finder, uses, v, &access))
                 continue;
             access.block = finder.queue[i];
             access.preheader = preheader;
-            for (uint32_t j = first; j < accesses->count; j++)
-                shared = shared || same_base(accesses->list[j], access);
-            if (!shared && !access.constant && bases++ >= BASES_MAX)
-                continue;
             accesses->list[accesses->count++] = access;
         }
     }
+    bases_limit(uses, first, accesses);
 }
 
 uint32_t constant(vir::Editor &ed, int64_t k, uint32_t at)
@@ -261,20 +284,41 @@ void bases_make(vir::Editor &ed, uint32_t p, Accesses *accesses)
 }
 
 /* the address of `access`, at the end of the open block */
-uint32_t address_make(vir::Editor &ed, const Access &access)
+uint32_t address_make(vir::Editor &ed, Access &access)
 {
     const uint32_t index = scaled(ed, access, access.index, access.step);
 
     if (!access.constant)
         return pointer_sum(ed, access.made, index, access.address);
-    return pointer_sum(ed, pointer_sum(ed, access.base, index, access.address),
+    access.indexed = pointer_sum(ed, access.base, index, access.address);
+    return pointer_sum(ed, access.indexed,
                        constant(ed, access.offset, access.address),
                        access.address);
 }
 
-} // namespace
+/* v, a field of an element that has its displacement now, as one displacement from the element's
+   index (`a[i + 1].y`); 0: v is something else */
+uint32_t field_make(vir::Editor &ed, const Accesses &accesses, uint32_t v)
+{
+    const vir::Insn in = ed.f->insns[v];
+    int64_t k = 0;
 
-bool loop_bases_run(vir::Function *f, vir::PassContext *ctx)
+    if (in.op != vir::Op::Ptradd || !integer_of(ed.f, in.b, &k))
+        return 0;
+    for (uint32_t i = 0; i < accesses.count; i++) {
+        const Access &access = accesses.list[i];
+
+        if (access.address == in.a && access.indexed &&
+            k == static_cast<int32_t>(k) &&
+            k + access.offset == static_cast<int32_t>(k + access.offset))
+            return pointer_sum(ed, access.indexed,
+                               constant(ed, k + access.offset, v), v);
+    }
+    return 0;
+}
+
+/* one term taken out of each index; whether there was one */
+bool bases_round(vir::Function *f, vir::PassContext *ctx)
 {
     thread_local Accesses accesses;
 
@@ -330,13 +374,18 @@ bool loop_bases_run(vir::Function *f, vir::PassContext *ctx)
             continue;
         ed.block_restart(b);
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-            const Access *access = nullptr;
+            Access *access = nullptr;
 
             for (uint32_t i = 0; i < accesses.count; i++)
                 if (accesses.list[i].address == v)
                     access = &accesses.list[i];
-            if (access)
+            if (access) {
                 ed.replace(v, address_make(ed, *access));
+                continue;
+            }
+            const uint32_t field = field_make(ed, accesses, v);
+            if (field)
+                ed.replace(v, field);
             else
                 ed.copy(v);
         }
@@ -346,6 +395,18 @@ bool loop_bases_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     vir::dead_values_remove(f);
     return true;
+}
+
+} // namespace
+
+bool loop_bases_run(vir::Function *f, vir::PassContext *ctx)
+{
+    bool changed = false;
+
+    /* (`a[k - i + 1]`: the 1, then the i) */
+    for (uint32_t round = 0; round < TERMS_MAX && bases_round(f, ctx); round++)
+        changed = true;
+    return changed;
 }
 
 } // namespace vir

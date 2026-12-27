@@ -612,6 +612,19 @@ uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
     return size;
 }
 
+/* a caller that is full still takes a callee about the size of the call: none of it may be left
+   (a class of one operation on constants, Adobe-C++/simple_types_constant_folding) */
+constexpr uint32_t SMALL_LEAF_MAX = 24, SMALL_CALLER_FACTOR = 4;
+bool is_small_leaf(const vir::Function *g)
+{
+    if (g->insn_count - g->constant_count > SMALL_LEAF_MAX)
+        return false;
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++)
+        if (vir::op_is_call(g->insns[i].op))
+            return false;
+    return true;
+}
+
 /* what expanded_size said of the callees asked for last: the calls of one caller, and its rounds,
    are of the same few */
 class ExpandedSizes
@@ -674,8 +687,10 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 host.callee(host.context, f->insns[in.a].a);
             if (!g)
                 continue;
-            if (size > host.caller_max ||
-                !sizes.fits(g, host.caller_max - size))
+            if ((size > host.caller_max ||
+                 !sizes.fits(g, host.caller_max - size)) &&
+                (size > SMALL_CALLER_FACTOR * host.caller_max ||
+                 !is_small_leaf(g)))
                 continue;
             /* (a recursive callee is copied into f once: the calls its copy
                holds stay calls, as LLVM's inliner leaves them) */
@@ -781,7 +796,6 @@ void called_variables_resolve(vir::Function *f)
     }
 }
 
-/* one round: false if it found nothing */
 /* the pads of f's invokes of functions that have pads themselves take outer_pad_of's form */
 void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
 {
@@ -856,6 +870,7 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
     edit.rename();
 }
 
+/* one round: the calls it inlined */
 uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
                    ExpandedSizes &sizes, bool first)
 {

@@ -61,6 +61,8 @@ struct MathFunction {
 const vir::MathFunction *math_function_find(const char *name, size_t length);
 bool math_call_fits(const vir::Function *f, const vir::Insn &call,
                     const vir::MathFunction &m);
+/* SimplifyHost::library_symbol: there is none */
+inline constexpr uint32_t NO_LIBRARY_SYMBOL = UINT32_MAX;
 struct SimplifyHost {
     const void *host;
     /* the C library function a symaddr callee is (memcmp only when its declaration has the
@@ -82,6 +84,10 @@ struct SimplifyHost {
     /* the linker may replace the function's definition (weak, outside the one definition's
        copies): a call of itself may reach another body (nullptr: no host) */
     bool (*function_replaceable)(const void *host, uint32_t reference);
+    /* the symbol to call the C library's memset or memcpy by; NO_LIBRARY_SYMBOL where the
+       compiler may make no such call (-ffreestanding, -fno-builtin, or the function is itself
+       one of them) */
+    uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function);
 };
 
 struct PassContext {
@@ -236,6 +242,10 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
    round before stored takes that value */
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* loops nested in one header get one each (separate-loops.cpp) */
+bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* the first test of a loop in front of it, where a load leaves the loop then (rotate-loops.cpp) */
+bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
@@ -289,6 +299,8 @@ bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool delete_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* a branch whose two ways do nothing and meet again is a jump (vir/pass/dead-branches.cpp) */
 bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that fills or copies memory is a call of memset or memcpy (vir/pass/fill-loops.cpp) */
+bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 /* an extension of which nobody reads the extended bytes is its operand

@@ -300,4 +300,155 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
     return last;
 }
 
+/* value v of the loop's header, as the first round has it, is value g from in front: v itself, the
+   entry's argument, or the same computation of such */
+inline bool hoist_first_value_is(const LoopAccesses *hoist, uint32_t header,
+                                 uint32_t arguments, uint32_t v, uint32_t g,
+                                 uint32_t depth)
+{
+    const vir::Function *f = hoist->f;
+    const vir::Block &k = f->blocks[header];
+
+    if (hoist_home(hoist, v) != header)
+        return v == g;
+    if (v < k.first + k.parameter_count)
+        return f->extra[arguments + v - k.first] == g;
+    const vir::Insn &x = f->insns[v], &y = f->insns[g];
+    const vir::OpcodeInfo &info = vir::opcode_info(x.op);
+
+    return depth && info.effects == vir::VirEffectP &&
+           info.form == vir::VirFormStd && x.op == y.op && x.type == y.type &&
+           x.flags == y.flags &&
+           hoist_first_value_is(hoist, header, arguments, x.a, y.a,
+                                depth - 1) &&
+           hoist_first_value_is(hoist, header, arguments, x.b, y.b,
+                                depth - 1) &&
+           x.c == y.c;
+}
+
+/* a signed test of a number against a constant: value <holds> constant */
+struct NumberTest {
+    uint32_t value = 0;
+    int64_t constant = 0;
+    IntCondition holds = IntCondition::Eq;
+
+    bool operator==(const NumberTest &) const = default;
+};
+
+/* `a <holds> b` as such a test; false when neither is a constant.  32-bit x extended and times S,
+   against k * S, is x against k (no such product leaves 64 bits): what induction-offsets makes of
+   a counter's test */
+inline bool number_test_of(const vir::Function *f, IntCondition holds,
+                           uint32_t a, uint32_t b, NumberTest *test)
+{
+    int64_t scale = 1, ignored = 0;
+
+    if (alias::integer_constant(f, a, &ignored)) {
+        std::swap(a, b);
+        holds = int_condition_swapped(holds);
+    }
+    if (!alias::integer_constant(f, b, &test->constant))
+        return false;
+    if (f->insns[b].type == vir::Type::I32)
+        test->constant = static_cast<int32_t>(f->insns[b].b);
+    test->value = a;
+    test->holds = holds;
+    switch (holds) {
+    case IntCondition::Eq:
+    case IntCondition::Ne:
+    case IntCondition::Slt:
+    case IntCondition::Sle:
+    case IntCondition::Sgt:
+    case IntCondition::Sge:
+        break;
+    default:
+        return true;
+    }
+    if (f->insns[a].type != vir::Type::I64)
+        return true;
+    if ((f->insns[a].op == vir::Op::Mul || f->insns[a].op == vir::Op::Shl) &&
+        alias::integer_constant(f, f->insns[a].b, &scale)) {
+        if (f->insns[a].op == vir::Op::Shl) {
+            if (scale < 0 || scale > 30)
+                return true;
+            scale = int64_t{1} << scale;
+        }
+        a = f->insns[a].a;
+    }
+    const vir::Insn &extension = f->insns[a];
+    if (scale <= 0 || scale > INT32_MAX || test->constant % scale ||
+        extension.op != vir::Op::Ext ||
+        (extension.flags & 7u) != (2u | vir::VirInsnFlagMs) ||
+        f->insns[extension.a].type != vir::Type::I32)
+        return true;
+    /* (a constant that 32 bits do not hold is not one of the narrow test) */
+    if (test->constant / scale != static_cast<int32_t>(test->constant / scale))
+        return true;
+    test->constant /= scale;
+    test->value = extension.a;
+    return true;
+}
+
+/* the header's test sends the first round into the loop: it compares two constants, or the block
+   in front, `before`, is entered only behind the same test (guard-loops) */
+inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
+                                  uint32_t before)
+{
+    constexpr uint32_t depth = 4;
+    const vir::Function *f = hoist->f;
+    const vir::Insn &branch = f->insns[vir::block_terminator(f, header)],
+                    &entry = f->insns[vir::block_terminator(f, before)];
+
+    if (branch.op != vir::Op::Brif || entry.op != vir::Op::Br)
+        return false;
+    const vir::Insn &test = f->insns[branch.a];
+    if (test.op != vir::Op::Icmp || hoist_home(hoist, branch.a) != header)
+        return false;
+    vir::IntCondition stay = vir::int_condition(&test);
+    if (hoist->in_loop[branch.b] != hoist->stamp)
+        stay = vir::int_condition_inverted(stay);
+    const vir::Block &k = f->blocks[header];
+    std::array<uint32_t, 2> first = {test.a, test.b};
+    std::array<int64_t, 2> number = {};
+    bool known = true;
+
+    for (uint32_t i = 0; i < 2; i++) {
+        if (first[i] >= k.first && first[i] < k.first + k.parameter_count)
+            first[i] = f->extra[entry.c + first[i] - k.first];
+        known = known && hoist_constant(f, first[i], &number[i]);
+    }
+    if (known)
+        return vir::compare_constants(static_cast<uint32_t>(stay),
+                                      f->insns[test.a].type, number[0],
+                                      number[1]);
+    if (f->blocks[before].predecessor_count != 1)
+        return false;
+    const uint32_t above = f->extra[f->blocks[before].predecessor_first];
+    const vir::Insn &guard = f->insns[vir::block_terminator(f, above)];
+    if (guard.op != vir::Op::Brif || guard.b == guard.c)
+        return false;
+    const vir::Insn &asked = f->insns[guard.a];
+    if (asked.op != vir::Op::Icmp)
+        return false;
+    vir::IntCondition holds = vir::int_condition(&asked);
+    if (guard.b != before)
+        holds = vir::int_condition_inverted(holds);
+    NumberTest now, then;
+    if (number_test_of(f, stay, first[0], first[1], &now) &&
+        number_test_of(f, holds, asked.a, asked.b, &then) &&
+        (hoist_home(hoist, now.value) != header) && now == then &&
+        f->insns[now.value].type == f->insns[then.value].type)
+        return true;
+    if (f->insns[asked.a].type != f->insns[test.a].type)
+        return false;
+    if (holds == stay &&
+        hoist_first_value_is(hoist, header, entry.c, test.a, asked.a, depth) &&
+        hoist_first_value_is(hoist, header, entry.c, test.b, asked.b, depth))
+        return true;
+    return holds == vir::int_condition_swapped(stay) &&
+           hoist_first_value_is(hoist, header, entry.c, test.a, asked.b,
+                                depth) &&
+           hoist_first_value_is(hoist, header, entry.c, test.b, asked.a, depth);
+}
+
 } // namespace vir

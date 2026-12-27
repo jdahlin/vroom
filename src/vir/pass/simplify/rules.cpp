@@ -1162,6 +1162,33 @@ bool compare_without_step(State *state, uint32_t q)
     return false;
 }
 
+/* the address of a pointer compared, with a constant or another such, is the pointer compared: its
+   address as an integer is a second value that lives beside it (`mov`, then `test`) */
+bool addresses_compare(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const vir::Insn left = f->insns[in.a], right = f->insns[in.b];
+    const uint32_t code = in.flags & 15u;
+    int64_t k = 0;
+    uint32_t to = 0;
+
+    /* (pointers have no signed order) */
+    if (left.op != vir::Op::P2i || in.flags & ~15u || (code > 1 && code < 6))
+        return false;
+    if (right.op == vir::Op::P2i)
+        to = right.a;
+    else if (value_integer_constant(state, in.b, &k))
+        to = constant_integer(state, vir::Type::Ptr, k);
+    if (!to)
+        return false;
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    use_count_increment(state, left.a), use_count_increment(state, to);
+    f->insns[q].a = left.a;
+    f->insns[q].b = to;
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1185,6 +1212,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
             static_cast<uint16_t>((in.flags & ~15u) | exchanged_condition[cc]);
         return true;
     }
+    if (addresses_compare(state, q))
+        return true;
     if (in.type == vir::Type::I32 && quotients_compare(state, q, in, cc))
         return true;
     /* a value compared with itself: equal (an integer has no NaN) */

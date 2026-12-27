@@ -258,6 +258,33 @@ static bool virbuild_host_function_replaceable(const void *host,
     return (y.flags & cc::AstSymbolFlagWeak) && !copies;
 }
 
+/* (the C library's own memset is not a call of memset) */
+static uint32_t virbuild_host_library_symbol(const void *host,
+                                             vir::LibraryFunction function)
+{
+    const auto *e = static_cast<const CodegenContext *>(host);
+    uint64_t disabled = 0;
+
+    for (auto disabled_builtin : e->unit->options->disabled_builtins)
+        disabled |= disabled_builtin;
+    /* (Windows x64: such a call needs the other convention's signature) */
+    if (e->unit->options->no_builtin || disabled ||
+        CODEGEN_IS_WIN64(e->compile_context))
+        return vir::NO_LIBRARY_SYMBOL;
+    const uint32_t name = SymbolInfo::of(e->compile_context,
+                                         e->walk_state->function_symbol, false)
+                              .name_id;
+    if (CODEGEN_IDENTIFIER_IS(name, "memset") ||
+        CODEGEN_IDENTIFIER_IS(name, "memcpy") ||
+        CODEGEN_IDENTIFIER_IS(name, "memmove"))
+        return vir::NO_LIBRARY_SYMBOL;
+    if (function == vir::LibraryFunction::Memset)
+        return CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset);
+    if (function == vir::LibraryFunction::Memcpy)
+        return CODEGEN_FIXED_REFERENCE(CodegenLibraryMemcpy);
+    return vir::NO_LIBRARY_SYMBOL;
+}
+
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
     return vir::SimplifyHost{
@@ -268,6 +295,7 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
         .returns_twice = virbuild_host_returns_twice,
         .symbol_size = virbuild_host_symbol_size,
         .symbol_owns_storage = virbuild_host_symbol_owns_storage,
-        .function_replaceable = virbuild_host_function_replaceable};
+        .function_replaceable = virbuild_host_function_replaceable,
+        .library_symbol = virbuild_host_library_symbol};
 }
 } // namespace codegen

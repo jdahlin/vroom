@@ -1,0 +1,54 @@
+; PASSES: canon,fill-loops
+; CHANGES: yes
+; the last round's address is where a memset of a loop that walks back starts
+vir 1
+target x86_64-linux
+extern @memset
+extern @memcpy
+sig %f = (int, int, int) -> none
+func @f %f {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  br b1(v1)
+b1(v2:ptr):
+  v3:i32 = icmp.ne v2, v0
+  brif v3, b2, b3
+b2:
+  store.2 v2, -1:i32 align 2
+  v4:ptr = ptradd v2, -2:i64
+  br b1(v4)
+b3:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @memset
+extern @memcpy
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = icmp.ne v1, v0
+  brif v2, b4, b5
+b1(v3:ptr):
+  v4:i32 = icmp.ne v3, v0
+  brif v4, b2, b3
+b2:
+  v5:ptr = ptradd v3, -2
+  br b1(v5)
+b3:
+  ret
+b4:
+  v6:i64 = psub v1, v0
+  v7:i64 = sub 2, v6
+  v8:ptr = ptradd v1, v7
+  call @memset %s0 (v8, 255:i64, v6)
+  br b1(v1)
+b5:
+  br b1(v1)
+}
+; pass fill-loops @f: changed, 1 instructions

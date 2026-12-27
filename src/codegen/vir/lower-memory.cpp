@@ -449,7 +449,10 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
             ty = vir::Type::Void;
         }
     } else {
-        if (size == 8) {
+        if (size == 8 && e->access_is_pointer) {
+            /* (what is added to it is then a ptradd: the passes on addresses look for those) */
+            ty = vir::Type::Ptr;
+        } else if (size == 8) {
             ty = vir::Type::I64;
         } else if (sgn) {
             ty = vir::Type::I64;

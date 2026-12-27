@@ -103,15 +103,16 @@ bool is_older_than_allocations(const State *state, uint32_t base, uint32_t call)
            (state->block_of[base] == state->block_of[call] && base < call);
 }
 
-/* the Symaddr (a symbol plus a constant) of the global object that address a is an index into (a plus any offsets, the
+/* the Symaddr or Slotaddr of the object that address a is an index into (a plus any offsets, the
    variable ones too: in bounds, as the language says), else NONE */
-static uint32_t global_root(const State *state, uint32_t a)
+static uint32_t object_root(const State *state, uint32_t a)
 {
     const vir::Function *f = state->f;
 
     for (int hop = 0; hop < 16; hop++) {
         a = state->resolve(a);
-        if (f->insns[a].op == vir::Op::Symaddr)
+        if (f->insns[a].op == vir::Op::Symaddr ||
+            f->insns[a].op == vir::Op::Slotaddr)
             return a;
         if (f->insns[a].op != vir::Op::Ptradd)
             return NONE;
@@ -120,13 +121,34 @@ static uint32_t global_root(const State *state, uint32_t a)
     return NONE;
 }
 
+/* the roots are two objects: slots, or globals, or one of each (symbols that name storage of
+   their own: an asm label may make two names one) */
+static bool are_two_objects(const State *state, uint32_t one, uint32_t other)
+{
+    if (one == NONE || other == NONE)
+        return false;
+    const vir::Insn &a = state->f->insns[one], &b = state->f->insns[other];
+
+    if (a.op != b.op)
+        return true;
+    if (a.a == b.a)
+        return false;
+    return a.op == vir::Op::Slotaddr ||
+           (state->host && state->host->symbol_owns_storage &&
+            state->host->symbol_owns_storage(state->host->host, a.a) &&
+            state->host->symbol_owns_storage(state->host->host, b.a));
+}
+
 /* nothing at positions (lo, hi] may write the w bytes at A, read with alias tag tag (0: any) */
 bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
                          const Address *address, int64_t w, bool on_paths,
                          uint32_t tag)
 {
     const vir::Function *f = state->f;
-    uint32_t i = 0, n = state->writer_count;
+    uint32_t i = 0, n = state->writer_count, root = NONE;
+
+    if (!address->slot)
+        root = object_root(state, address->base);
 
     while (i < n) { /* the first writer after lo */
         uint32_t m = i + (n - i) / 2;
@@ -172,18 +194,11 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
                 return false;
             continue;
         }
-        /* (a global is never in the frame: a copy or a fill of a slot, or a store to one, leaves
-           it alone) */
-        if (!address->slot && f->insns[address->base].op == vir::Op::Symaddr &&
-            (in->op == vir::Op::Store || in->op == vir::Op::Memcpy ||
-             in->op == vir::Op::Memset)) {
-            uint32_t destination = 0;
-            int64_t offset = 0;
-
-            if (vir::alias::slot_address(f, state->resolve(in->a), &destination,
-                                         &offset))
-                continue;
-        }
+        /* (what is stored, copied or filled is in another object, whatever the offset into either) */
+        if ((in->op == vir::Op::Store || in->op == vir::Op::Memcpy ||
+             in->op == vir::Op::Memset) &&
+            are_two_objects(state, root, object_root(state, in->a)))
+            continue;
         if (in->op != vir::Op::Store)
             return false;
         /* (a plain store of another alias tag than the bytes' own does not write them) */
@@ -191,20 +206,6 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
             !vir::may_alias(tag, vir::access_tag(in)))
             continue;
         address_decompose(state, in->a, &b);
-        /* (two different global objects, whatever the offset into either) */
-        if (!address->slot && !b.slot &&
-            f->insns[address->base].op == vir::Op::Symaddr) {
-            uint32_t root = global_root(state, in->a);
-
-            /* (symbols that name storage of their own: an asm label may make two names one) */
-            if (root != NONE && f->insns[root].a != f->insns[address->base].a &&
-                state->host && state->host->symbol_owns_storage &&
-                state->host->symbol_owns_storage(state->host->host,
-                                                 f->insns[root].a) &&
-                state->host->symbol_owns_storage(state->host->host,
-                                                 f->insns[address->base].a))
-                continue;
-        }
         auto sw = static_cast<int64_t>(access_bytes(f, in));
         /* (a wider access than the scalar global is not inside it: an int store through a
            pointer leaves a char global alone) */
