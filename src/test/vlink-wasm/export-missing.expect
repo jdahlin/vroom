@@ -1,0 +1,2 @@
+failed
+wasm-ld: error: symbol exported via --export not found: nope

@@ -35,6 +35,9 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
     }
     Collector collector;
     for (char *name : names) {
+        /* (the WebAssembly sources are suite vas-obj-wasm's) */
+        if (!strncmp(name, "wasm32-", 7) || !strncmp(name, "wasm64-", 7))
+            continue;
         char *path = text_format("%s/%s", dir, name);
         const char *target = "--target=aarch64-linux-gnu";
         if (!strncmp(name, "x86-", 4))

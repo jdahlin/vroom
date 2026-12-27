@@ -1,0 +1,2 @@
+failed
+wasm-ld: error: entry symbol not defined (pass --no-entry to suppress): nope

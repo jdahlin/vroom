@@ -1,0 +1,9 @@
+sha256 e47d2f2ce71db2df8d7bce28b6b2ad8e5a89ec74eee172b943dbc6e6db04c5e3 833
+wasm-ld: warning: a32.o: undefined symbol: counter
+wasm-ld: warning: a32.o: undefined symbol: counter
+wasm-ld: warning: a32.o: undefined symbol: counter
+wasm-ld: warning: a32.o: undefined symbol: msg
+wasm-ld: warning: a32.o: undefined symbol: add
+wasm-ld: warning: a32.o: undefined symbol: counter
+wasm-ld: warning: a32.o: undefined symbol: msg
+wasm-ld: warning: a32.o: undefined symbol: add

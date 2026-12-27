@@ -1,0 +1,60 @@
+# One link a line: `NAME: ARGUMENTS` (wasm-ld's), run in this directory with -o NAME.wasm.
+# NAME.expect is wasm-ld 24's answer: `sha256 HEX SIZE` of the module and its warnings, or
+# `failed` and its errors.  The objects are clang 23's from src/ (wasm32 unless named 64):
+#   clang --target=wasm32 -O2 -c src/a.c -o a32.o        (a32g.o b32g.o: -O1 -g
+#   -fdebug-compilation-dir=/vtest; tls*: -pthread; lib32.a lib64.a: llvm-ar rcsD of lib1-3)
+plain: -m wasm32 a32.o b32.o
+allow-undefined: -m wasm32 a32.o b32.o --allow-undefined
+debug: -m wasm32 a32g.o b32g.o
+strip-debug: -m wasm32 a32g.o b32g.o --strip-debug
+strip-all: -m wasm32 a32.o b32.o --strip-all
+no-gc: -m wasm32 a32.o b32.o --no-gc-sections
+export-all: -m wasm32 a32.o b32.o --export-all --no-entry
+export-dynamic: -m wasm32 a32.o b32.o --export-dynamic
+no-stack-first: -m wasm32 a32.o b32.o --no-stack-first -z stack-size=131072
+global-base: -m wasm32 a32.o b32.o --global-base=4096 --no-stack-first
+memory-limits: -m wasm32 a32.o b32.o --initial-memory=1048576 --max-memory=2097152
+no-growable-memory: -m wasm32 a32.o b32.o --no-growable-memory
+initial-heap: -m wasm32 a32.o b32.o --initial-heap=131072
+table-export: -m wasm32 a32.o b32.o --growable-table --export-table
+table-import: -m wasm32 a32.o b32.o --import-table
+memory-import: -m wasm32 a32.o b32.o --import-memory
+memory-import-named: -m wasm32 a32.o b32.o --import-memory=foo,bar --export-memory=mem
+no-merge-strings: -m wasm32 a32.o b32.o -O0
+export: -m wasm32 a32.o b32.o --export=add --export=table --export=__heap_base --export=__data_end
+export-missing: -m wasm32 a32.o b32.o --export=nope
+export-if-defined: -m wasm32 a32.o b32.o --export-if-defined=nope --export-if-defined=msg
+entry: -m wasm32 a32.o b32.o -e run
+entry-missing: -m wasm32 a32.o b32.o -e nope
+no-entry: -m wasm32 a32.o b32.o --no-entry
+undefined: -m wasm32 a32.o
+undefined-warn: -m wasm32 a32.o --warn-unresolved-symbols
+undefined-ignore: -m wasm32 a32.o --unresolved-symbols=ignore-all
+import-undefined: -m wasm32 a32.o --import-undefined
+duplicate: -m wasm32 a32.o b32.o b32.o
+comdat: -m wasm32 c32.o d32.o --no-entry --export-all
+comdat-entry: -m wasm32 c32.o d32.o --allow-undefined
+archive: -m wasm32 usearch32.o lib32.a --allow-undefined
+archive-whole: -m wasm32 usearch32.o --whole-archive lib32.a --no-whole-archive --allow-undefined
+archive-u: -m wasm32 usearch32.o lib32.a -u lib_get --allow-undefined
+archive-l: -m wasm32 usearch32.o -L. -l32 --allow-undefined
+library-missing: -m wasm32 usearch32.o -L. -lnope
+tls-shared: -m wasm32 tls32.o --shared-memory --no-entry --export-all
+tls-shared-max: -m wasm32 tls32.o --shared-memory --max-memory=1048576 --export=__wasm_init_tls
+tls-single: -m wasm32 tls32.o --no-entry --export-all
+tls-import-memory: -m wasm32 tls32.o --shared-memory --import-memory --no-entry --export-all
+tls-segments: -m wasm32 tls3-32.o --shared-memory --no-entry --export-all
+tags: -m wasm32 eh32.o --allow-undefined --no-entry --export-all
+tags-two: -m wasm32 eh2-32.o eh32.o --no-entry --export-all
+features: -m wasm32 a32.o b32.o --features=mutable-globals,sign-ext,bulk-memory,nontrapping-fptoint,multivalue,reference-types,bulk-memory-opt,call-indirect-overlong
+features-missing: -m wasm32 a32.o b32.o --features=mutable-globals,sign-ext,bulk-memory,nontrapping-fptoint,multivalue,reference-types,bulk-memory-opt
+shared-memory-features: -m wasm32 a32.o b32.o --shared-memory
+width-mismatch: -m wasm32 a64.o b64.o
+width-mismatch-64: -m wasm64 a32.o b32.o
+plain-64: -m wasm64 a64.o b64.o
+export-all-64: -m wasm64 a64.o b64.o --export-all --no-entry
+no-stack-first-64: -m wasm64 a64.o b64.o --no-stack-first --global-base=65536
+archive-64: -m wasm64 usearch64.o lib64.a --allow-undefined
+tls-shared-64: -m wasm64 tls64.o --shared-memory --no-entry --export-all
+table-import-64: -m wasm64 a64.o b64.o --import-table --import-memory
+width-unset: a64.o b64.o

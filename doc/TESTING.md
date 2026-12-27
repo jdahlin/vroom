@@ -185,7 +185,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
-| Assembler and linker | `vas-obj`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-msvc-cmdline`, `pic` |
+| Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |
 | Diagnostics and driver | `diag`, `explain`, `onboarding`, `contracts`, `builtin-consistency` |
 | vtest itself | `vtest-self` (src/test/vtest) |
@@ -231,6 +231,7 @@ build/linux/src/vtest cfi     # -fasynchronous-unwind-tables over src/test/vcc a
 build/linux/src/vtest dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
 build/linux/src/vtest onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)
 build/linux/src/vtest vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)
+build/linux/src/vtest vlink-wasm   # WebAssembly links against wasm-ld 24's recorded answers (src/test/vlink-wasm: cases.txt, clang's objects, NAME.expect with the module's SHA-256 or the errors) and corrupt objects and archives (bad-*), in process (<0.1 s)
 build/linux/src/vtest vlink-opts   # vlink's options against ld.lld's answers (src/test/vlink-opts: inputs and lld's image hashes, program headers, stderr checked in; in process, <0.2 s)
 build/linux/src/vtest vlink-dyn  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now, -fPIC, -rdynamic --gc-sections; outputs src/test/vlink-dyn/*.expected (<1 s)
 build/linux/src/vtest interrupt|host-dispatch|x86features|x86target|opt-debug|x86-leaf-frame|vir-x86|switch-bitsets|constant-control|slot-observable|opt-rules-compile   # x86-64 and codegen contracts, in process, native programs linked by vlink against glibc (each <1 s)
@@ -322,6 +323,7 @@ virtest --rules > d; virtest --equiv-dump d   # small functions for each of the 
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 vtest vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
+build/linux/src/vtest vas-obj-wasm   # WebAssembly assembler objects = clang -c's (src/test/vas-obj/wasm32-*.s, wasm64-*.s; the first line has clang's flags), in process (<0.1 s)
 ```
 Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 `vcc-sema.py batch` (3 s [33 s]), `vcc-diff.py batch --cmp --kernel` (3 s
