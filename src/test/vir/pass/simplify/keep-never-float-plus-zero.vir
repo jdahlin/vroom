@@ -1,0 +1,25 @@
+; PASSES: canon,simplify
+; CHANGES: no
+; x + 0 is 0 for -0, and x - -0 too
+vir 1
+target x86_64-linux
+sig %s = (f64) -> f64
+func @f %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = fadd v0, 0x0p+0
+  v2:f64 = fsub v1, -0x0p+0
+  ret v2
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = fadd v0, 0x0p+0
+  v2:f64 = fsub v1, -0x0p+0
+  ret v2
+}

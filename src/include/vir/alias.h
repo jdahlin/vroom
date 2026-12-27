@@ -48,8 +48,10 @@ bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
                   int64_t *offset);
 /* the bytes a load or a store moves (a vector's size, else the width flag) */
 uint32_t access_bytes(const vir::Function *f, const vir::Insn *in);
-/* an integer constant's value */
+/* an integer constant's value, an i32's with zeros above */
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value);
+/* an integer constant's value as a signed number of its type */
+bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value);
 /* v without the constants added to it, which go to *offset */
 uint32_t without_constants(const vir::Function *f, uint32_t v,
                            uint64_t *offset);

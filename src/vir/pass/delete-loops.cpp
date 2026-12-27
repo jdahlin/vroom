@@ -666,6 +666,9 @@ void loop_delete(vir::Editor &ed, const Loop *loop)
     for (uint32_t i = 0; i < loop->count; i++)
         ed.debug_values_none(loop->list[i], false);
     ed.block_restart(loop->header);
+    /* (no loop's header any more, so not one of few rounds either) */
+    f->blocks[loop->header].flags &=
+        static_cast<uint16_t>(~uint32_t{vir::VirBlockFlagShort});
     std::array<uint32_t, FINALS> entry = {};
     uint32_t counter = 0;
 
