@@ -494,6 +494,9 @@ by its effect, whoever found it and however sure it is.
 **Tests** (the gates rest on them: G0)
 
 - [ ] **R24-19 [P] vtest suites ignore `VROOM_WORK`**, while `fetch-testsuites.sh` writes to the main checkout's `work/`.
+- [ ] **vtest: `s1-acceptance` deletes `vcc`'s programs**: it runs `vtest vcc -k ...`, which empties
+  `vtest-out/vcc-O2` while the `vcc` suite of the same run works there; now and then all of `vcc` then fails to link.
+  *Validate:* `vtest vcc s1-acceptance`, ten times.
 - [ ] **R24-49 vtest: failures that count as passes**: with several suites in one run, a failing suite whose log says
   "fetch-testsuites" becomes SKIPPED and the exit status is 0 (`suite.cpp`; `vtest --tests` is not affected); nine suites
   return 0 instead of 77 on a host they cannot run on; tests with PASS_REGULAR_EXPRESSION ignore the exit status.

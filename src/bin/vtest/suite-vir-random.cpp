@@ -44,8 +44,8 @@ constexpr const char *O2_ORDER =
     "hes,fill-loops,delete-loops,vector-constants,dead-stores,null-chec"
     "ks,narrow-parameters,simplify,switch-values,condition-merge,thread"
     "-branches,unread-stores,slot-halves,promote,simplify,if-conversion"
-    ",unroll,simplify,unroll,simplify,constant-division,sorted-table,"
-    "vectorize,vecto"
+    ",unroll,simplify,unroll,simplify,constant-division,sorted-table,vectorize,"
+    "vecto"
     "rize-rest,search-loops,hoist-loop-constants,dead-params,join-blocks,lane-"
     "moves,"
     "simplify,dead-stores,vector-scalars,float-extremes,loop-pairs,floa"
@@ -71,7 +71,7 @@ struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 10> unreached = {{
+constexpr std::array<Unreached, 9> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
@@ -82,12 +82,10 @@ constexpr std::array<Unreached, 10> unreached = {{
     {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},
-    {.pass = "sorted-table",
-     .why = "no unit has a constant table; vcc's sorted_table_search"},
-    {.pass = "search-loops",
-     .why = "no function looks for an element of an array; vir-shape's "
-            "search-loops"},
     {.pass = "unused-allocations", .why = "no function allocates memory"},
+    {.pass = "sorted-table",
+     .why = "only the compiler knows a constant table's elements, virtest "
+            "does not; vcc's and cxx-run's sorted-table-search"},
 }};
 
 bool is_unreached(std::string_view pass)
