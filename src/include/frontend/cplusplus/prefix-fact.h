@@ -3,6 +3,24 @@
  * unit may not include them itself (driver::Environment::cxx_prefix_watch;
  * doc/PLAN-header-sharing.md, I2 and I3).  What it means
  * for the compile's result is the caller's to decide.
+ *
+ * What a change of the analysis has to keep.  A fact that is not told is a
+ * wrong object that nothing reports, so each new way for the result to depend
+ * on a declaration needs its call, and a file in src/test/vbuild/boundary
+ * that fails without it:
+ *  - whatever takes a declaration from a lookup tells `uses` of it.  Of a set
+ *    of functions the one chosen is told when it is chosen: by a call, or by
+ *    its address (Context::uses_brought); when none is, all of them
+ *  - a using-declaration that brought it is told beside it
+ *  - what is given to an entity after its first declaration is `altered` or
+ *    `named_again`
+ *  - whatever keeps an answer to give again, in a table or on an entity, is
+ *    between answer_begins and answer_ends, and tells uses_answer each time
+ *  - a question that must not count (a warning's, a dump's) is in `aside`
+ *  - whatever goes by the order of declarations asks unit_order or precedes,
+ *    never compares numbers or tokens
+ *  - what the preprocessor keeps of a file is replayed when the unit reaches
+ *    the file (frontend/pp/translation-unit.cpp)
  */
 #pragma once
 #include <cstddef>

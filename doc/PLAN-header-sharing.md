@@ -13,8 +13,9 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    for byte those of the command run alone.  A compile that can not show it is a *miss*: what it
    wrote is removed and the command runs alone.  A miss costs time and never changes a result.
 2. **Nothing in the build changes.**  No header list, no project name, no option of the
-   compiler.  `vbuild_prefix = none` in a manifest leaves its compiles alone;
-   `vbuild_prefix = FILE` names the file to share.
+   compiler.  It is asked for with `vbuild --share-headers`; without that, only compiles whose
+   command names an `-include` file of its own share, and that one.  `vbuild_prefix = none` in a
+   manifest leaves its compiles alone; `vbuild_prefix = FILE` names the file to share.
 3. **One mechanism**: a fork.  No table is shared between threads, and nothing lists the state
    of the analysis.  A host without fork shares nothing.
 4. **vbuild decides, the front end tells.**  Every rule is in `src/bin/vbuild/`.  The front end
@@ -40,7 +41,7 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    first that does not hold ends the child.
 
 The server ends when a file it read or looked for changed (device, inode, size, time; a
-directory's time for one that was not there), when it has a thread, when the headers use
+directory's time for one that was not there, and each link that leads to no file), when it has a thread, when the headers use
 `__DATE__`, `__TIME__`, `__TIMESTAMP__`, `__BASE_FILE__` or `__COUNTER__`, and when they leave a
 `#pragma` in effect.  C and C++ commands have no server in common; C is compiled as before.
 
@@ -68,7 +69,8 @@ and included, in order.  At the boundary the macros go back to what they were be
 unit reaches a file, its record is replayed and each read compared
 (`frontend/pp/translation-unit.cpp`).  The depfile's entries come out in the unit's order.  Of
 an `#ifndef X`, `typedef`, `#define X` that several files have, each file's is run
-(`PrefixDeclaredOnce`), so whichever the unit reaches declares it.
+(`PrefixDeclaredOnce`), so whichever the unit reaches declares it.  One in a namespace declares
+another name: then a unit with the macro defined before is a miss.
 
 **What an answer leans on.**  The headers' own analysis is checked too: for each file the unit
 reaches, what its declarations asked must hold with what the unit has reached by then.  So must
@@ -90,7 +92,7 @@ follow the unit's order of declarations and not the shared file's (`unit_order`,
 
 ## Tests
 
-- `vtest vbuild-boundary`: 20 builds of `src/test/vbuild/boundary` and `cxx/run`.  Each compile
+- `vtest vbuild-boundary`: 23 builds of `src/test/vbuild/boundary` and `cxx/run`.  Each compile
   is run alone and by vbuild; object, depfile and output must be equal, and each file states what
   it is to be (`shared`, `missed`, ...).  Nearly every rule above has a file that is a miss and
   one beside it that is not.
@@ -104,12 +106,19 @@ machine was loaded, so instructions first.  Every object and depfile is equal.
 
 | | Plain | Shared | Files that shared |
 |---|---:|---:|---:|
-| Skia, `libskia` | 1,164 G | **299 G** | 504 of 551 (91 %) |
-| Skia, `dm` | not measured on this main | 1,780 G | 1,540 of 1,787 (86 %) |
-| Stockfish 17.1 | 82.4 G | **49.5 G** | 21 of 23 |
+| Skia, `libskia` | 1,180 G | **313 G** | 504 of 551 (91 %) |
+| Skia, `dm` | not measured on this main | 1,825 G | 1,540 of 1,787 (86 %) |
+| Stockfish 17.1 | 84.4 G | **51.6 G** | 21 of 23 |
 
 A compile that shares nothing, against main: the front end +0.33 % on ten standard headers
 (1,793.8 to 1,799.7 M), none on an empty file (budget: +0.5 %).
+
+(Until the review these were 299, 1,780 and 49.5 G.  They were taken with a change to what is
+measured for inlining that is not in this branch; it also changes the object of `SkBitmap`.)
+
+Peak memory of a cold Skia at `-j 6`, all processes (PSS): about 600 MB shared, 416 MB plain.
+Taking the server's freed memory from its heap before the forks was tried and removed: no
+difference in memory, page faults or instructions.
 
 Wall time of a cold Skia on the loaded machine (load 8 to 9): 6.2, 6.3 and 6.5 s shared, 18.8 s
 plain (one run).  Clang 23 under ninja took 38.7 s earlier the same day, so this is about six
@@ -139,10 +148,12 @@ preprocessor's tables, and only the analysis knows what it looked up.
 
 ## Open
 
-- **Choosing is on by default** for every group of two files or more.  Whether it stays so is
-  the owner's decision.
-- Not covered: two files with the same declare-once group, one of them inside a namespace; a
-  using-declaration that brings in a function whose address is taken and which is not called.
+- **Choosing is asked for** (`--share-headers`) since the review of 2026-12-27: a fact that the
+  front end does not tell is a wrong object that nothing reports, and that review found two such
+  places.  Before it is the default: the check that compiles shared files alone too and compares
+  (TODO.md).
+- The server looks at every file it read, about 1,300 of Skia's, after each request, once for all
+  that wait.  Less often would let a header pass that was written meanwhile.
 - An explicit instantiation definition in a shared file is emitted by every unit, so each file
   that does not include it is a miss.  Exact, and rare.
 - 41 files of `dm` are `found-since`, not traced.  A file included in `extern "C"` is a miss also
