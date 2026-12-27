@@ -2005,6 +2005,61 @@ class Context : public Diagnostics
     };
     Optional<WaitedBody> waiting_body;
     unordered_map<uint32_t, DeclarationIndex> waited_bodies;
+    /* types substituted lately (Substitution::type), each in the place its
+       key's hash gives, the last one there */
+    class SubstitutedTypes
+    {
+      public:
+        struct Key {
+            uint64_t generation = 0;
+            uint32_t findings = 0;
+            Optional<uint32_t> element;
+            uint32_t how = 0;
+            StoredType pattern;
+            friend bool operator==(const Key &, const Key &) = default;
+        };
+        uint64_t next_generation()
+        {
+            return ++generations;
+        }
+        /* a class is completed or a friend declared ([temp.inst]/3): an
+           expression in a type may be valid now, or find another function */
+        void found_otherwise()
+        {
+            findings++;
+        }
+        uint32_t current_findings() const
+        {
+            return findings;
+        }
+        Optional<StoredType> find(const Key &key) const
+        {
+            const Entry &entry = entries[place(key)];
+            if (!(entry.key == key))
+                return none_value;
+            return entry.made;
+        }
+        void keep(const Key &key, StoredType made)
+        {
+            entries[place(key)] = {.key = key, .made = made};
+        }
+
+      private:
+        struct Entry {
+            Key key;
+            StoredType made;
+        };
+        static constexpr uint32_t count = 1024;
+        static uint32_t place(const Key &key)
+        {
+            return static_cast<uint32_t>(
+                (key.generation * 61 + key.pattern.hashed()) % count);
+        }
+        uint64_t generations = 0;
+        uint32_t findings = 0;
+        std::array<Entry, count> entries;
+    };
+    SubstitutedTypes substituted_types;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
        name was written at, none: here) as its template's definition had
        it */

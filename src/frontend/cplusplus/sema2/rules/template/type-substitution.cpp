@@ -69,6 +69,21 @@ Checked Substitution::reached_alias(AliasAlignment alias)
     return done;
 }
 
+uint32_t Substitution::how_asked() const
+{
+    uint32_t how = 0;
+    for (bool flag : {drops_alias, names_class, empty_arrays, keeps_pack_counts,
+                      keep_concepts, diagnoses_failures})
+        how = how << 1 | uint32_t{flag};
+    return how;
+}
+
+bool Substitution::keeps_types() const
+{
+    return !keeps_alias && !outside_of && !subobject_type && !partial &&
+           invalid_at == 0 && !context.is_trapping();
+}
+
 Substituted<Type> Substitution::type(Type pattern)
 {
     if (!pattern.is_instantiation_dependent() && instances.empty() &&
@@ -77,6 +92,34 @@ Substituted<Type> Substitution::type(Type pattern)
     /* (a complex type's part is never dependent) */
     if (pattern.form() == TypeForm::Fundamental || pattern.as_complex())
         return made(pattern);
+    /* (a class or an enumeration is found as fast) */
+    if (pattern.form() != TypeForm::Compound || !keeps_types() ||
+        pattern.is_variably_modified())
+        return type_anew(pattern);
+    if (generation == 0 || generation_levels != levels_around) {
+        generation = context.substituted_types.next_generation();
+        generation_levels = levels_around;
+    }
+    Context::SubstitutedTypes::Key key{
+        .generation = generation,
+        .findings = context.substituted_types.current_findings(),
+        .element = element,
+        .how = how_asked(),
+        .pattern = pattern.stored()};
+    if (auto kept = context.substituted_types.find(key))
+        return made(context.bound_type(*kept));
+    auto substituted = type_anew(pattern);
+    /* (unless what it instantiated added to this substitution; one with a
+       lambda-expression ([expr.prim.lambda.closure]/1: of another type each
+       time) completed a class, its closure type, and is not found again) */
+    if (substituted && *substituted && generation == key.generation &&
+        generation_levels == levels_around)
+        context.substituted_types.keep(key, (*substituted)->stored());
+    return substituted;
+}
+
+Substituted<Type> Substitution::type_anew(Type pattern)
+{
     if (outside_of) {
         Optional<Declaration> named;
         if (auto enumeration = pattern.as_enumeration())
