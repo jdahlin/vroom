@@ -16,6 +16,8 @@ and need rechecking against VIR.
 
 Qt Base 6.12.1, static, compiles with vcc (1215 files at `-O0`, `-O2` and
 `-O3`), and 441 of its test programs of one file give what clang's give.
+With libstdc++ 13 that needs the fix of `<new>`'s redeclared `launder` too, on
+branch claude/nice-ritchie-yk41xy and not on main when this was measured.
 Validated by a run or diagnostic test each:
 - `using Base::Template;` in a class template whose dependent base alone
   derives from `Base`: `Template<int>` is refused ("is not a template").
