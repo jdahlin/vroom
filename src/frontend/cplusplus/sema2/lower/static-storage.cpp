@@ -245,6 +245,19 @@ bool Lowering::initialized_without_effects(Variable v)
     return !effects.side_effects && !effects.calls;
 }
 
+/* `v`'s initialization, or its destruction, runs code that does something */
+bool Lowering::initialized_with_effects(Variable v)
+{
+    if (v.is_constexpr() && trivially_destructible(v.type()))
+        return false;
+    if (!trivially_destructible(v.type()))
+        return true;
+    if (!v.initializer() || constant_object(v))
+        return false;
+    OperandEffects effects = temporary_effects(*v.initializer());
+    return effects.side_effects || effects.calls;
+}
+
 /* the object of `v`, and its initialization or destruction by the code
    that runs before main when it has one */
 void Lowering::namespace_object(Variable v)
@@ -496,6 +509,7 @@ void Lowering::dynamic_initializer(uint32_t i)
     }
     if (!finish_void_body(d.of.where(), built, b))
         return;
+    dynamic_initializers[i].code = symbol;
     /* [impl.clang]: a guarded one is in the group of its variable, run at
        the start by an entry there: the linker keeps one unit's */
     if (d.guarded && !d.thread && back_end.elf()) {
@@ -505,13 +519,106 @@ void Lowering::dynamic_initializer(uint32_t i)
     }
     /* [basic.start.dynamic]/1: a specialization's "is unordered"; [impl.clang]:
        an entry of its own (a static variable template's) */
-    if (!d.thread && back_end.elf() && !asked_of(d.of).init_priority &&
-        d.of.explicitly() != Explicitly::Specialized &&
-        (d.of.specialization() || d.of.instantiated_from())) {
+    if (back_end.elf() && runs_by_itself(d)) {
         back_end.run_at(symbol, true, false, 0);
         return;
     }
     dynamic_initializers[i].function = symbol;
+}
+
+/* a template's: "unordered" ([basic.start.dynamic]/1) */
+static bool unordered(Variable v)
+{
+    return v.explicitly() != Explicitly::Specialized &&
+           (v.specialization() || v.instantiated_from());
+}
+
+/* [impl.clang]: an entry of its own, before the unit's own variables */
+bool Lowering::runs_by_itself(const DynamicInitializer &d)
+{
+    return !d.thread &&
+           (d.guarded || (unordered(d.of) && !asked_of(d.of).init_priority));
+}
+
+/* the initializers that run by themselves, in front of the others: in the
+   order they were lowered in, which is that of the definitions but for the
+   implicit instantiations' ([basic.start.dynamic]/3).  A template's are
+   unordered; [impl.clang]: one runs after those that its initializer uses,
+   itself or by the functions it calls, and programs rely on it.  (What is
+   reached by a virtual function alone is not seen.) */
+void Lowering::order_of_initializers()
+{
+    OwnedArray<DynamicInitializer> found;
+    unordered_map<uint32_t, uint32_t> by_object;
+    for (const DynamicInitializer &d : dynamic_initializers) {
+        if (runs_by_itself(d) && d.code && unordered(d.of))
+            by_object[d.object.reference()] = found.size();
+        found.append(d);
+    }
+    if (by_object.empty())
+        return;
+    dynamic_initializers.clear();
+    OwnedArray<Symbol> order;
+    OwnedArray<uint8_t> placed;
+    placed.resize_zeroed(found.size());
+    auto place = [&](uint32_t i) {
+        if (placed[i])
+            return;
+        placed[i] = 1;
+        dynamic_initializers.append(found[i]);
+        if (runs_by_itself(found[i]) && found[i].code)
+            order.append(*found[i].code);
+    };
+    /* a depth-first walk of what the code names; `initializer`: to be placed
+       once everything above it on the stack is done */
+    struct Step {
+        Symbol symbol;
+        Optional<uint32_t> initializer;
+    };
+    OwnedArray<Step> stack;
+    unordered_set<uint32_t> seen;
+    auto walk = [&](uint32_t root) {
+        stack.append({.symbol = *found[root].code, .initializer = root});
+        stack.append({.symbol = *found[root].code, .initializer = none_value});
+        while (!stack.empty()) {
+            Step step = stack.back();
+            stack.truncate(stack.size() - 1);
+            if (step.initializer) {
+                place(*step.initializer);
+                continue;
+            }
+            if (!seen.insert(step.symbol.reference()).second)
+                continue;
+            auto object = by_object.find(step.symbol.reference());
+            if (object != by_object.end()) {
+                Symbol code = *found[object->second].code;
+                /* (one being walked is placed by its own step) */
+                if (seen.contains(code.reference()))
+                    continue;
+                stack.append({.symbol = code, .initializer = object->second});
+                stack.append({.symbol = code, .initializer = none_value});
+                continue;
+            }
+            uint32_t first = stack.size();
+            for (Symbol named : back_end.names_in(step.symbol))
+                stack.append({.symbol = named, .initializer = none_value});
+            std::reverse(stack.begin() + first, stack.end());
+        }
+    };
+    OwnedArray<uint32_t> roots;
+    for (uint32_t i = 0; i < found.size(); i++)
+        if (runs_by_itself(found[i]) && found[i].code)
+            roots.append(i);
+    /* (a symbol made later has a greater number) */
+    std::sort(roots.begin(), roots.end(), [&](uint32_t x, uint32_t y) {
+        return found[x].code->reference() < found[y].code->reference();
+    });
+    for (uint32_t root : roots)
+        walk(root);
+    for (uint32_t i = 0; i < found.size(); i++)
+        place(i);
+    if (back_end.elf())
+        back_end.run_in_order(order);
 }
 
 /* [basic.start.dynamic]/2: "the initialization of ... variables with
@@ -536,6 +643,7 @@ void Lowering::dynamic_initialization(const char *main_path)
     for (uint32_t i = 0; i < dynamic_initializers.size(); i++)
         if (!dynamic_initializers[i].lowered)
             dynamic_initializer(i);
+    order_of_initializers();
     if (context.microsoft_layout()) {
         initializer_tables();
         return;

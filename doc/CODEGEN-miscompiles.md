@@ -67,6 +67,25 @@ Template:
 
 ## Entries
 
+### 2026-12-27 Static members of templates initialized before what they use, or never (C++)
+- **Symptom**: a template's static data member or variable read another's zeros when the program started, where that one was
+  reached through a chain, a function or a nested class; one named only in `if (false)`, in an inline or static function that
+  nothing calls, or (from `-O1`) in a comparison of addresses that folds was never initialized, its effects lost.
+- **Reduced**: `test/cxx/run/basic.start.dynamic-templates-after-what-they-use.cpp`,
+  `test/cxx/run/temp.inst-static-member-named-where-nothing-runs.cpp`; found while building Qt, whose resources and metatypes
+  register themselves so.
+- **Root cause**: an initializer's place in `.init_array` was that of its function's symbol, made when the lowering first met
+  the variable, so what an initializer uses came after it.  And a variable was made only where emitted code names it, though
+  its instantiation has effects of its own.
+- **Why nothing caught it**: the standard gives these no order ([basic.start.dynamic]/1), so the tests avoided asking; clang
+  instantiates what an initializer uses before it, and programs rely on that.  The tests of unused functions have no variable
+  with effects in them.
+- **Fix and test**: `order_of_initializers()` walks what each initializer's code names, by the functions it calls too, and
+  `Attrs::start_order` places the entries; `kept_instantiations()` makes the instantiated variables whose initialization or
+  destruction has effects.  Both tests failed without it.  What an initializer reaches by a virtual call alone is not seen.
+- **Class**: an order that follows from when something was first met.
+- **Structure**: the order of initialization is computed from the dependencies, once every body exists, not left by the lowering.
+
 ### 2026-12-27 C, x86-64: a function that uses `FLT_ROUNDS` is missing from the object
 - **Symptom**: `v++ -c` exits with 0 and writes an object without the function, at every level; CPython's link
   failed for `PyFloat_GetInfo` and `_Py_dg_strtod`.

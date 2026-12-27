@@ -380,6 +380,12 @@ void ast_builder_symbol_constructor(cc::Unit *unit, uint32_t s)
     ast_builder_attributes(c, s)->constructor = 1;
 }
 
+void ast_builder_symbol_start_order(cc::Unit *unit, uint32_t s, uint32_t place)
+{
+    cc::Context *c = cc::context_of(unit);
+    ast_builder_attributes(c, s)->start_order = place;
+}
+
 void ast_builder_symbol_destructor(cc::Unit *unit, uint32_t s)
 {
     cc::Context *c = cc::context_of(unit);

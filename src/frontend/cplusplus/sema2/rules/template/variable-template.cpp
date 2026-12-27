@@ -621,7 +621,7 @@ Analysed<Variable> TemplateRules::variable_specialization(
         Checked defined = done;
         if (variable.type().is_array_of_unknown_bound())
             defined = define_specialization(variable);
-        else if (!context.within.unevaluated)
+        else if (!context.within.unevaluated && !context.nesting.discarded)
             defined = initialized_late(variable, at);
         if (!defined)
             return defined.failure();
@@ -769,6 +769,8 @@ Analysed<Variable> TemplateRules::instantiate_variable(
         defined = initialize_instance(made, pattern, substitution, at);
     if (!defined)
         return defined.failure();
+    if (!context.within.unevaluated && !context.nesting.discarded)
+        context.instantiated_variables.append(made.index());
     return made;
 }
 
@@ -901,6 +903,8 @@ Checked TemplateRules::define_specialization(Variable used)
         if (*type)
             context.complete_variable_type(used, **type);
     }
+    if (!context.within.unevaluated && !context.nesting.discarded)
+        context.instantiated_variables.append(used.index());
     if (used.initializer())
         return done;
     return initialize_instance(used, pattern, substitution, used.where());

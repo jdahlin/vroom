@@ -943,6 +943,9 @@ Checked TemplateRules::define(Variable used)
     else if (!made)
         state = Instantiation::Unsupported;
     published.instantiation(used, state);
+    /* (what sizeof names is defined for its type alone) */
+    if (made && !context.within.unevaluated && !context.nesting.discarded)
+        context.instantiated_variables.append(used.index());
     return made;
 }
 
