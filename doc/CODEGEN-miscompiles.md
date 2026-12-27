@@ -65,6 +65,17 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a base's trivial `operator=` made visible writes the whole derived object
+- **Symptom**: with `struct D : B { int t; using B::operator=; };` and a trivially copyable `B`, `d = b` copied `sizeof(D)` bytes
+  to `d` from `b`: `t` got what follows `b`, and with a second base the first one was written.  All levels and targets.
+- **Reduced**: `cxx/run/namespace.udecl-trivial-assignment-of-base.cpp`; found by Boost.Beast's filtering_cancellation_slot.
+- **Root cause**: `class_assignment()` made the trivial assignment of the left operand as written, without the conversion to the
+  class of the member chosen ([over.match.funcs]/5), which the call `d.B::operator=(b)` and a nontrivial one got.
+- **Why nothing caught it**: tests of `using B::operator=` had one written by the user.
+- **Fix and test**: the operand is converted to the member's class; the test fails before.
+- **Class**: a short cut for a trivial member that leaves out a step of the call.
+- **Structure**: the trivial case is decided after the implicit object argument is converted.
+
 ### 2026-12-27 C++: a base's pointer to member taken as a template argument of the derived class's type
 - **Symptom**: with `template <class C> char has(Same<void (C::*)() const, &C::check> *);`, `has<D>(0)` was chosen for a `D` that only
   inherits `check()`, so a detector of a class's own member function said yes and the member ran twice.  All levels and targets.

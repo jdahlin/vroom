@@ -385,7 +385,9 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Type parameter = (*best->parameters().begin()).type;
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual() &&
         !InitializationRules(context).call_measured(*best))
-        return trivial_assignment(at, left, right, parameter);
+        /* ([namespace.udecl]: a base's may be, of the base subobject) */
+        return trivial_assignment(at, to_member_class(left, *best), right,
+                                  parameter);
     ScratchFrame<Type> parameters(context.scratch);
     parameters.append(parameter);
     ScratchFrame<SyntaxElement> written(context.scratch);

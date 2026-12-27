@@ -50,6 +50,10 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
             declared.append(*variable);
         else if (!type && (member.as_class() || member.as_enumeration()))
             type = member.index();
+        /* (as an alias-declaration's type, alias_statement) */
+        else if (auto aliased = member.as_type_alias();
+                 aliased && block.is_templated() && aliased->is_dependent())
+            context.saved_checks.append({.type = *aliased, .default_of = {}});
     }
     /* (each specialization of a template declares its own) */
     bool functions = context.block_functions.size() != functions_before;
