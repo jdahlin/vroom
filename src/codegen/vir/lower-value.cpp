@@ -3069,14 +3069,15 @@ VPRIV CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
         KIND(c, to) == cc::AstTypeInt128 || KIND(c, to) == cc::AstTypeUint128;
     if (fw && tw)
         return v;
-    if ((fw && (KIND(c, to) == cc::AstTypeFloat ||
-                KIND(c, to) == cc::AstTypeDouble)) ||
-        (tw && (KIND(c, from) == cc::AstTypeFloat ||
-                KIND(c, from) == cc::AstTypeDouble)))
-        return virbuild_wide_float_convert(e, v, from, to, tw);
-    int other = KIND(c, from);
+    cc::AstQualifiedType other_type = from;
     if (fw)
-        other = KIND(c, to);
+        other_type = to;
+    int other = KIND(c, other_type);
+    if ((fw || tw) &&
+        (other == cc::AstTypeFloat || other == cc::AstTypeDouble ||
+         (other == cc::AstTypeLongDouble && /* (Apple's and MSVC's) */
+          codegen_type_size(c, other_type) == 8)))
+        return virbuild_wide_float_convert(e, v, from, to, tw);
     if ((fw || tw) && other == cc::AstTypeLongDouble && CODEGEN_IS_X64(c))
         return codegen::virbuild_soft_cvt(e, v, from, to); /* (x87) */
     if ((fw || tw) && (other == cc::AstTypeFloat128 ||

@@ -1,4 +1,3 @@
-/*% xfail when=os:darwin bug=T-darwin-vtest */
 /* vcc-skip-win64: 63-bit long bit-fields need LP64 (Windows is LLP64) */
 #include <stdio.h>
 #include "bf.h"

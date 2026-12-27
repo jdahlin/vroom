@@ -111,6 +111,7 @@ char *stream_text(FILE *f, size_t *length = nullptr);
 void host_probe(Host *h, const char *argv0, const char *msvc_root);
 extern const char *
     expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
+extern const char *expect_os; /* "darwin" on macOS (NAME.darwin.expect) */
 /* the C runtime files of this host's target (x86-64 or arm64) */
 bool host_has_native_runtime(const Host &h);
 /* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */
@@ -127,6 +128,9 @@ struct Expectation {
 };
 /* plain_ok: a file without the header line is plain standard output with exit 0 (tcc's own) */
 void expectation_read(const char *path, Expectation *e, bool plain_ok = false);
+/* where this host writes the expectation read from PATH: NAME.darwin.expect,
+   NAME.aarch64.expect or PATH */
+char *expectation_own_path(char *path);
 bool expectation_write(const char *path, int exit_code, const char *out,
                        size_t length);
 

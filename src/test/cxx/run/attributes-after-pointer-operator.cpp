@@ -1,3 +1,4 @@
+//% skip when=os:darwin why=ELF section names (Mach-O's are SEGMENT,SECTION)
 /* vtest-expect exit=0
    [ext:gnu_attributes]: __attribute__ after a pointer or reference operator is
    of what the declarator declares, not of the pointer type */

@@ -94,6 +94,7 @@ char *command_output(const char *command)
 }
 
 const char *expect_arch = nullptr;
+const char *expect_os = nullptr;
 
 /* the newest version directory under DIR, or null */
 static char *newest_version(const char *dir)
@@ -217,6 +218,7 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
         /* macOS: arm64 images of the Mach-O linker, libSystem through -lc, the SDK's headers; no crt files */
         h->cpu = "aarch64";
         expect_arch = "aarch64";
+        expect_os = "darwin";
         h->triple = "arm64-apple-macos";
         h->native_triple = h->triple;
         h->dynamic_linker = nullptr;

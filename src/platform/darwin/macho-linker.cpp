@@ -1611,6 +1611,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         static_cast<const char **>(ctx->memory.allocate_zeroed(
             static_cast<size_t>(argc) * sizeof(char *)));
     uint32_t ninputs = 0;
+    bool verbose = false;
     common::vector<const char *> library_names, framework_names, found;
     auto name_lists_release = [&] {
         library_names.release();
@@ -1647,6 +1648,10 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             if (!*directory && i + 1 < argc)
                 directory = argv[++i];
             ctx->framework_directories.push_back(directory);
+            continue;
+        }
+        if (!strcmp(a, "-v")) {
+            verbose = true;
             continue;
         }
         if (!strcmp(a, "-framework") && i + 1 < argc) {
@@ -1707,6 +1712,16 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     macho_library_add(ctx, in_sdk("/usr/lib/libSystem.B.tbd"));
     ctx->library_directories.push_back(in_sdk("/usr/lib"));
     ctx->framework_directories.push_back(in_sdk("/System/Library/Frameworks"));
+    /* (ld64's lines, which CMake reads the implicit directories from) */
+    if (verbose) {
+        FILE *to = ctx->diagnostics.error_stream;
+        fputs("Library search paths:\n", to);
+        for (const char *directory : ctx->library_directories)
+            fprintf(to, "\t%s\n", directory);
+        fputs("Framework search paths:\n", to);
+        for (const char *directory : ctx->framework_directories)
+            fprintf(to, "\t%s\n", directory);
+    }
     for (const char *name : library_names)
         macho_library_find(ctx, name, &found);
     for (const char *name : framework_names)

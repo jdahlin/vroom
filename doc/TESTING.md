@@ -70,6 +70,7 @@ A case passes when its result matches what is checked in next to it:
 - run suites (`vcc`, `gcc`, `tcc`, `cxx-run`, `abi`, `eh`, ...): `NAME.expect`
   (exit status and stdout); `cxx-run` at `-O0` also `NAME.symbols`, the
   object's defined symbols as clang `-O0` makes them.
+- macOS differences: `NAME.darwin.expect`, read before the arm64 one.
 - arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, and
   `when=arch:aarch64` in an `xfail` or `skip`.
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
