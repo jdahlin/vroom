@@ -223,10 +223,19 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
            (an alias of a specialization), so written without template:
            [temp.names]/2 makes it a template-name when lookup finds a
            template, and a name that classes declare only as member class
-           or alias templates is taken to be one, naming a type */
+           or alias templates is taken to be one, naming a type.  So is a
+           name alone that lookup finds nowhere: a member of the class of the
+           member function being defined, when the parser cannot look into
+           that class (unless a call's, whose arguments may find it) */
+        auto called = [&] {
+            unsigned end = p.angle_group_end(after);
+            return !end || p.at(PreprocessingOpOrPunc::LeftParenthesis, end);
+        };
         bool member_type_template =
-            (opaque || (qualified && kind == NameKind::NotDeclared)) &&
-            !dependent && p.names.declared_only_as_member_type_template(name);
+            (opaque || kind == NameKind::NotDeclared) && !dependent &&
+            p.names.declared_only_as_member_type_template(name) &&
+            (opaque || qualified ||
+             (p.at(PreprocessingOpOrPunc::Less, after) && !called()));
         if (p.at(PreprocessingOpOrPunc::Less, after) &&
             ((opaque && template_keyword) || member_type_template ||
              (!opaque &&
@@ -319,8 +328,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 return NameClass::Type;
             if (no_class)
                 return NameClass::NotAType;
-            if (of_unknown_base && !p.names.within_template() &&
-                only_type_stands(p, ahead, after))
+            if (of_unknown_base && only_type_stands(p, ahead, after))
                 return NameClass::Type;
             if (!dependent && !of_unknown_base)
                 return NameClass::Unknown;
@@ -385,12 +393,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                no type without typename.  M<A, I>::initialize(x); is a call,
                not a declaration */
             if (may_be_unknown_bases()) {
-                /* outside a template nothing is dependent, and a name where
+                /* nothing here is dependent, and a name where
                    only a type can stand (S::iterator it;, S::iterator *>,
                    const S::value_type) is one: the argument's base member,
                    for analysis to find */
-                if (!p.names.within_template() &&
-                    only_type_stands(p, ahead, after))
+                if (only_type_stands(p, ahead, after))
                     return NameClass::Type;
                 return NameClass::Dependent;
             }

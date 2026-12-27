@@ -44,9 +44,12 @@ bool Parser::nested_name_specifier_follows(unsigned ahead)
         return true;
     if (!at(PreprocessingOpOrPunc::Less, ahead + 1))
         return false;
-    NameKind kind =
-        names.lookup_unqualified(tokens.identifier(position + ahead));
-    if (!is_template_kind(kind))
+    /* (a name found nowhere: as nested_component_length) */
+    const uint32_t name = tokens.identifier(position + ahead);
+    NameKind kind = names.lookup_unqualified(name);
+    if (!is_template_kind(kind) &&
+        (kind != NameKind::NotDeclared ||
+         !names.declared_as_member_template(name)))
         return false;
     unsigned end = angle_group_end(ahead + 1);
     return end && at(PreprocessingOpOrPunc::ColonColon, end);
@@ -99,8 +102,9 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
        member template of it, as member_name_may_be_template says, and the
        '::' after the '>' says it is a component.  So may one be that the
        parser finds in no class it knows: a member of a base it cannot look
-       into */
-    if (!names && qualified && !found && !p.qualifier_dependent)
+       into, and a first component that it finds nowhere: a member of the
+       class it cannot look into whose member function this is */
+    if (!names && !found && !p.qualifier_dependent)
         names = p.names.declared_as_member_template(
             p.tokens.identifier(p.position + i));
     if (!names)
