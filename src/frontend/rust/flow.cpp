@@ -876,7 +876,9 @@ void FlowBuilder::lent_later(FlowValue &v)
 {
     if (current == nowhere)
         return;
-    v.loan = flow.events.back().loan;
+    FlowEvent &lent = flow.events.back();
+    lent.is_kept = lent.kind == Event::Change;
+    v.loan = lent.loan;
     if (v.loan)
         flow.loans[v.loan].is_receiver = true;
 }

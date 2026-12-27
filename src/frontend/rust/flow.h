@@ -90,6 +90,8 @@ struct FlowEvent {
     /* it is in a guard of a `match`, which is not to do it */
     bool is_guarded = false;
     /* a Look for one pattern of a `match`, that nothing else asks of */
+    /* a Change: a shared borrow until the call that it is an argument of */
+    bool is_kept = false;
     bool is_test = false;
     bool is_captured = false;  /* by a closure, whose body says how */
     bool is_copied = false;    /* a Change by a copy, of a Reborrow type */

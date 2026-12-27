@@ -458,6 +458,7 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
         count = 0;
     uint32_t length = 0, first_pointer = count, last_shared = 0;
     bool has_mutable = false; /* it leads through a `&mut` */
+    const Use asked = use;
     const Type *t = TypeTable::known(local->type);
     for (; length < count; length++) {
         const bool is_dereference = steps[length].is_dereference;
@@ -488,9 +489,12 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
     c.use = std::max(c.use, use);
     const bool takes_whole = takes_variables();
     /* (... and one that is a `&mut` alone) */
+    Use of_whole = use;
+    if (asked == Use::Move && first_pointer < count)
+        of_whole = asked;
     if (takes_whole)
         found.push_back({.local = local,
-                         .use = use,
+                         .use = of_whole,
                          .at = at,
                          .is_unique = use == Use::Write &&
                                       !c.expression->is_move && has_mutable});

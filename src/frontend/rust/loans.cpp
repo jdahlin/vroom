@@ -648,9 +648,6 @@ void LoanCheck::check(uint32_t at, const uint64_t *there)
     if (!e.place)
         return;
     const uint32_t root = root_of(e.place);
-    /* (a receiver's `&mut` is a shared one until the call) */
-    const bool is_kept =
-        e.kind == Event::Change && e.loan && flow.loans[e.loan].is_receiver;
     for (uint32_t i = 1; i < loans; i++) {
         /* (one of the time before in a loop is another) */
         if (!BitTable::has(there, i) ||
@@ -664,7 +661,7 @@ void LoanCheck::check(uint32_t at, const uint64_t *there)
         const bool is_mutable = lent.is_mutable && is_active;
         if (!writes && !is_mutable)
             continue;
-        if (is_kept && !lent.is_mutable)
+        if (e.is_kept && !lent.is_mutable)
             continue;
         if (!conflicts(lent.place, e.place, reach))
             continue;
