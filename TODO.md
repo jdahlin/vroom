@@ -1779,8 +1779,11 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
   the ELF loader's (`bin/vtest/vtest.cpp`), not `macho-run.cpp`'s.  Validate:
   the three cases `s1-acceptance` drops on macOS.
 - [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
-  `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
-  Validate: that test with the self-hosted `vtest`.
+  1.65 times clang's over sema2's functions, 2.1 before the slots of inlined copies
+  shared their places.  `cxx-run/instantiation-depth-1000` passes with the self-built
+  v++ on Linux since (CI's `x86.self-host`; 14.7 of the 16 MB it may take, clang's
+  v++ 7.4); on macOS, where it was refused, not run since.
+  Validate: that test with the self-hosted `vtest` on macOS.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 

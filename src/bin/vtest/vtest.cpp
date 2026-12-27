@@ -1886,6 +1886,8 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    /* (as v++: a compile here nests as deep as there, on the pool's threads too) */
+    port::stack_limit_raise(16u << 20);
     {
         int exit_code = 0;
         int translated_argc = 0;
@@ -1976,7 +1978,6 @@ int main(int argc, char **argv)
         static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
     bool build = argc > 1 && !strcmp(argv[1], "build");
 
-    port::stack_limit_raise(16u << 20);
     link_inputs =
         static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
     exe_pre =
