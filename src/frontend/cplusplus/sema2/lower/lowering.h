@@ -971,6 +971,7 @@ class Lowering
        specialization, emitted */
     void explicit_instantiation(Function f);
     void explicit_specializations();
+    void kept_instantiations();
     void explicit_variables(Optional<Location> at);
     uint32_t next_explicit = 0;
     static bool made_where_used(Function f);

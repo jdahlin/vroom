@@ -305,6 +305,7 @@ class TemplateRules
     bool of_class_with_packs(Function used);
     /* `used`, a function to instantiate at the end of the unit */
     void define_later(Function used, Location at);
+    void define_kept_members(Class made);
     void use_compared(Function comparison, Location at);
     /* [class.mem]/10: the default member initializer of a specialization's
        member, used by an initialization: made now from the template's */

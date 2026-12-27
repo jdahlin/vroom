@@ -1854,3 +1854,8 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   output equals a reference's: build a base from the merge-base there once the macOS job's
   checkout has history (`vbench.py mkbase` is gone).
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
+
+## C++: names in a template argument of an unevaluated operand (2026-12-27, Boost)
+`sizeof(I<&f<int>>)` with `template <void (*)()> struct I` and an `f` with the attribute `used` defines and emits `f<int>` in clang and GCC:
+the template-argument is a constant expression of its own ([expr.context]/1), not part of the unevaluated operand.  sema2 leaves it undefined,
+and `requires (&f<T> != nullptr)` defines one that clang does not.  Validated by: a `cxx-run` test whose `.symbols` are clang's.

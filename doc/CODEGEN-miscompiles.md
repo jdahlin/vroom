@@ -65,6 +65,17 @@ Template:
 
 ## Entries
 
+### 2026-12-27 C++: a class template's member function with the attribute `used` is not emitted
+- **Symptom**: `template <class T> struct S { __attribute__((used)) static void f() { ... } };`: the implicit instantiation of `S<int>`
+  neither defined nor emitted `f`, nor the static data members it uses, whose initializations never ran; nor was a function template's
+  specialization that only a template argument names.  All levels and targets.
+- **Reduced**: `cxx/run/attribute-used-of-instantiated-member.cpp`; found by 26 of Boost.Serialization's tests ("unregistered class").
+- **Root cause**: the attribute was read for functions that are no templates' alone.
+- **Why nothing caught it**: the tests of `used` had plain functions.
+- **Fix and test**: `define_kept_members()` asks for the definitions with the class, `kept_instantiations()` emits them; the test fails before.
+- **Class**: an attribute not carried from the pattern to its instantiation.
+- **Structure**: one question, `asked_of()`, for a declaration's attributes, asked wherever a function is chosen to be emitted.
+
 ### 2026-12-27 C++: an lvalue of `std::nullptr_t` that is read is not evaluated
 - **Symptom**: with `std::nullptr_t &f();`, neither `int *p = f();`, `f() == nullptr` nor `std::nullptr_t x = f();` called `f`; an
   exception it throws was lost.  All levels and targets.  `constexpr int *p = f();` was accepted.

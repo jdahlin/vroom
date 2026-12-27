@@ -274,6 +274,20 @@ void TemplateRules::define_later(Function used, Location at)
                                         .within = context.defining_use});
 }
 
+/* [ext:gnu_attributes] a member function with the attribute used is defined
+   with its class's specialization, though nothing uses it */
+void TemplateRules::define_kept_members(Class made)
+{
+    for (Declaration member : made.members()) {
+        auto function = member.as_function();
+        if (!function)
+            continue;
+        if (auto pattern = function->instantiated_from();
+            pattern && pattern->symbol_attributes().used)
+            define_later(*function, needed_at.value_or(made.where()));
+    }
+}
+
 /* the functions a defaulted comparison calls, used now that it is (one
    itself a defaulted comparison uses its own) */
 void TemplateRules::use_compared(Function comparison, Location at)
@@ -2677,6 +2691,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
+    define_kept_members(made);
     return done;
 }
 

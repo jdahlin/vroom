@@ -174,6 +174,7 @@ void Lowering::translation_unit(const char *main_path)
     }
     scope(context.global_scope());
     explicit_specializations();
+    kept_instantiations();
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -232,6 +233,18 @@ void Lowering::translation_unit(const char *main_path)
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
+}
+
+/* [ext:gnu_attributes] the implicit instantiations of functions with the
+   attribute used, which are emitted though nothing here uses them */
+void Lowering::kept_instantiations()
+{
+    for (const Context::UsedInstantiation &one : context.used_instantiations) {
+        auto f = context.declaration(one.function).as_function();
+        if (f && f->body() && asked_of(*f).used &&
+            f->explicitly() == Explicitly::No && !f->is_templated())
+            function_symbol(*f);
+    }
 }
 
 /* the explicit specializations and instantiations of variables and the
