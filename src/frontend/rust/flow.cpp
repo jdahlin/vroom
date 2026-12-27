@@ -1221,10 +1221,12 @@ FlowValue FlowBuilder::used_place(Expression *e)
             TypeTable::known(e->adjusted)->is(Type::Kind::Reference) &&
             !TypeTable::known(e->adjusted)->is_mutable;
         found = borrowed(dereferenced(place), !is_shared, e->at, false);
-    } else if (how == Adjustment::Read || program.is_copy(e->type))
+    } else if (how == Adjustment::Read || program.is_copy(e->type)) {
         found = used(Event::Copy, place, e->at);
-    else
+    } else {
         found = used(Event::Move, place, e->at);
+        e->moves_away = true;
+    }
     e->adjustment = how;
     return found;
 }
@@ -2046,6 +2048,11 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
             flow.places[place].regions = written.regions;
     }
     bind(s.pattern, place, s.value->at, Phase::All);
+    if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
+        !s.pattern->binds_reference &&
+        flow.places[place].step == Step::Variable &&
+        !program.is_copy(s.value->type))
+        s.value->moves_away = true;
     binding_cause = Cause::Usage;
 }
 

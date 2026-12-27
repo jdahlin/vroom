@@ -224,6 +224,12 @@ void HeldTypes::stop(const FlowStop &s)
 
 List<Type *> HeldTypes::run()
 {
+    for (const FlowEvent &e : flow.events) {
+        bool is_whole = false;
+        const FlowPlace &root = flow.places[root_of(e.place, is_whole)];
+        if ((e.kind == Event::Borrow || e.kind == Event::Change) && root.local)
+            root.local->is_lent = true;
+    }
     known.resize(flow.blocks.size() * flow.places.size());
     solve_on();
     solve_back();

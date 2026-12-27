@@ -655,21 +655,14 @@ class FunctionLowering
         Type *type = nullptr;
     };
     Resumption resumption;
-    struct Slot {
-        Value address;
-        uint64_t size = 0;
-        uint32_t align = 0;
-        bool is_free = false;
-        uint64_t made = 0; /* the how manieth */
-    };
-    OwnedArray<Slot> slots;
+    /* what it has made and still uses: when it is done with one it says so */
+    OwnedArray<Value> slots;
     Value make_slot(uint64_t size, uint32_t align);
     void release_slots(size_t first);
     /* those made since then that a call of definition took as its arguments,
        which gave `given`: it has moved out of them */
-    void release_arguments(uint64_t since, Type *definition,
+    void release_arguments(size_t since, Type *definition,
                            const OwnedArray<Value> &arguments, Value given);
-    uint64_t slots_made = 0;
     void set_state(uint32_t state);
     void suspend();
     Value is_dropping();

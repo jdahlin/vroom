@@ -508,12 +508,17 @@ Value FunctionLowering::moved(Expression *e, Value into)
         refuse_move(e->at);
     if (program.needs_drop(t))
         move_out(e);
-    if (form_of(t) != Form::Memory)
-        return v;
-    if (!into.id)
-        into = slot_of(t);
-    store(t, into, v);
-    return into;
+    if (form_of(t) == Form::Memory) {
+        if (!into.id)
+            into = slot_of(t);
+        store(t, into, v);
+        v = into;
+    }
+    /* (as rustc has it, one that was borrowed keeps its room) */
+    if (resumption.frame.id && e->kind == Expression::Kind::Path && e->local &&
+        e->moves_away && !e->local->is_lent)
+        b.end_slot(at.address);
+    return v;
 }
 
 /* ---- values with parts ---- */

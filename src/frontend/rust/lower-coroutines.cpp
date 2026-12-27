@@ -389,11 +389,7 @@ Value FunctionLowering::is_dropping()
 void FunctionLowering::suspend()
 {
     Label next = b.label();
-    OwnedArray<Value> over;
-    for (const Slot &slot : slots)
-        if (slot.is_free)
-            over.push_back(slot.address);
-    b.suspend(next, over.data(), over.size());
+    b.suspend(next);
     b.place(next);
     Label drops = b.label(), runs = b.label();
     b.branch_if(is_dropping(), drops, runs);
@@ -465,10 +461,9 @@ Value FunctionLowering::evaluate_await(Expression *e, Value into)
     b.place(waits);
     write_pending();
     /* (each poll writes its own) */
-    release_slots(polls);
-    suspend();
     for (size_t i = polls; i < slots.size(); i++)
-        slots[i].is_free = false;
+        b.end_slot(slots[i]);
+    suspend();
     b.branch(again);
     b.place(ready);
     const FieldLayout &field = program.layout_of(poll).variants[0][0];
@@ -480,9 +475,8 @@ Value FunctionLowering::evaluate_await(Expression *e, Value into)
     }
     end_scope(outer);
     /* (the temporaries of what is awaited are the statement's) */
-    for (size_t i = 0; i < slots.size(); i++)
-        if (i >= polls || slots[i].address.id == future.id)
-            slots[i].is_free = true;
+    release_slots(polls);
+    b.end_slot(future);
     if (field.type->is(Type::Kind::Never) && !b.is_terminated())
         b.trap();
     return value;

@@ -486,7 +486,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         return anything(e->type, into);
     }
     const size_t first = scheduled.size();
-    const uint64_t since = slots_made;
+    const size_t since = slots.size();
     const uint32_t named = std::min(e->items.count, f.parameters.count);
     evaluate_arguments(*e, {.items = e->items.items, .count = named},
                        arguments);
@@ -518,7 +518,7 @@ Value FunctionLowering::evaluate_method_call(Expression *e, Value into)
 {
     OwnedArray<Value> arguments;
     const size_t first = scheduled.size();
-    const uint64_t since = slots_made;
+    const size_t since = slots.size();
     if (!e->borrows && !e->peeled) {
         arguments.push_back(evaluate(e->left));
         hold(*e, used_type(e->left), arguments[0]);

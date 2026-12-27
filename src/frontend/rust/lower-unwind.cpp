@@ -165,9 +165,11 @@ void FunctionLowering::finish_unwinding()
             b.branch(pad.cleans);
         }
         b.place(pad.cleans);
-        if (pad.value)
+        if (pad.value) {
             drop_owned(*pad.value);
-        else
+            if (resumption.frame.id)
+                b.end_slot(pad.value->address);
+        } else
             finish_rest(*pad.rest);
         Label next = goes_on;
         if (pad.next)

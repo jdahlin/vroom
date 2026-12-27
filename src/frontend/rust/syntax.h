@@ -539,6 +539,7 @@ struct Local {
     /* what is done with it anywhere, for the lints (unused.cpp) */
     bool is_read = false, is_assigned = false, is_changed = false;
     bool is_reached = false;
+    bool is_lent = false; /* a coroutine's: it is borrowed somewhere */
     Type *type = nullptr;
     /* the closure whose own it is, or null */
     const Type *closure = nullptr;
@@ -844,6 +845,8 @@ struct Expression {
     const Trait *async_call = nullptr;
     /* a temporary that lives as long as the variable of the `let` around it */
     bool is_extended = false;
+    /* a place whose value moves away here (flow.cpp) */
+    bool moves_away = false;
     /* an If or a Match, whose branches may have such temporaries */
     bool may_keep = false;
     /* the types of a closure in each instance of its function */

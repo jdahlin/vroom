@@ -1233,36 +1233,21 @@ Value FunctionLowering::zero_of(Scalar s, FunctionBuilder &b)
    there the memory of a block that has ended is another one's */
 Value FunctionLowering::make_slot(uint64_t size, uint32_t align)
 {
-    if (!resumption.frame.id)
-        return b.slot(size, align);
-    Slot made{.size = size, .align = align, .made = ++slots_made};
-    size_t from = 0;
-    while (from < slots.size() &&
-           (!slots[from].is_free || slots[from].size != size ||
-            slots[from].align < align))
-        from++;
-    if (from == slots.size()) {
-        made.address = b.slot(size, align);
+    const Value made = b.slot(size, align);
+    if (resumption.frame.id)
         slots.push_back(made);
-        return made.address;
-    }
-    /* (it is the last one made now) */
-    made.address = slots[from].address;
-    made.align = slots[from].align;
-    for (; from + 1 < slots.size(); from++)
-        slots[from] = slots[from + 1];
-    slots[from] = made;
-    return made.address;
+    return made;
 }
 
 /* nothing uses what was made since there were `first` */
 void FunctionLowering::release_slots(size_t first)
 {
     for (size_t i = first; i < slots.size(); i++)
-        slots[i].is_free = true;
+        b.end_slot(slots[i]);
+    slots.resize(first);
 }
 
-void FunctionLowering::release_arguments(uint64_t since, Type *definition,
+void FunctionLowering::release_arguments(size_t since, Type *definition,
                                          const OwnedArray<Value> &arguments,
                                          Value given)
 {
@@ -1274,9 +1259,9 @@ void FunctionLowering::release_arguments(uint64_t since, Type *definition,
         if (form_of(signature.parameters[i]) != Form::Memory ||
             arguments[i].id == given.id)
             continue;
-        for (Slot &slot : slots)
-            if (slot.made > since && slot.address.id == arguments[i].id)
-                slot.is_free = true;
+        for (size_t at = since; at < slots.size(); at++)
+            if (slots[at].id == arguments[i].id)
+                b.end_slot(slots[at]);
     }
 }
 
