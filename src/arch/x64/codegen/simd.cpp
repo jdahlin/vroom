@@ -1524,6 +1524,17 @@ VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
     return codegen::x64_mixed_code(e->compile_context, e, n, fn, out);
 }
 
+/* vpdpbusd of 32 or 64 bytes: AVX-512 VNNI's, or AVX-VNNI's of 32 */
+static bool x64_has_byte_dot(X86Features features, uint64_t bytes)
+{
+    const bool vnni = x86_feature_has(features, X86_FEATURE_AVX512VNNI);
+    if (bytes == 64)
+        return vnni && x86_feature_has(features, X86_FEATURE_AVX512BW);
+    return bytes == 32 &&
+           (x86_feature_has(features, X86_FEATURE_AVXVNNI) ||
+            (vnni && x86_feature_has(features, X86_FEATURE_AVX512VL)));
+}
+
 /* the stencils on whole vectors that are one instruction of a register: max,
    min, sqrt, round, the permutes, and as vir::Op::X86Dot the fused
    multiply-add, the dot product of bytes and the blends (all lanes, the current rounding), node n in
@@ -1705,9 +1716,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         operands = 3;
         fused = true;
         select = vir::VirInsnFlagDotPermi2pd;
-    } else if (bytes >= 32 && is("ia32_vpdpbusd%s") && count == 3 &&
-               x86_feature_has(features, X86_FEATURE_AVX512BW) &&
-               x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
+    } else if (is("ia32_vpdpbusd%s") && count == 3 &&
+               x64_has_byte_dot(features, bytes)) {
         operands = 3;
         fused = true;
         accumulate = true;
@@ -1896,17 +1906,6 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
             if (!strcmp(name, bits[static_cast<size_t>(i)]))
                 return 4 + i;
     }
-    /* (the width is the built function's; an intrinsic's own target names
-       only what its instruction needs) */
-    bool zmm =
-        x86_feature_has(cc::x86_features_get(c, e->walk_state->function_symbol),
-                        X86_FEATURE_AVX512BW);
-
-    if (zmm &&
-        x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX512VNNI) &&
-        (!strcmp(name, "ia32_vpdpbusd512") ||
-         !strcmp(name, "ia32_vpdpbusd256")))
-        return 8;
     if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))

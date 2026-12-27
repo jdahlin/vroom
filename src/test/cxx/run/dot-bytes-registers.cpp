@@ -8,6 +8,7 @@ extern "C" int printf(const char *, ...);
 #define VNNI                                                                   \
     __attribute__((noinline,                                                   \
                    target("avx512f,avx512bw,avx512vl,avx512vnni")))
+#define VEX __attribute__((noinline, target("avx2,avxvnni")))
 typedef int Ints __attribute__((vector_size(16)));
 typedef float Floats __attribute__((vector_size(16)));
 typedef long long Longs __attribute__((vector_size(16)));
@@ -57,6 +58,15 @@ VNNI void half(__m256i *out, const __m256i *v)
     out[2] = _mm256_dpbusd_epi32(v[0], v[6], v[7]);
 }
 
+/* the same with AVX-VNNI's encoding */
+VEX void half_vex(__m256i *out, const __m256i *v)
+{
+    out[0] = _mm256_dpbusd_avx_epi32(v[0], v[1], v[2]);
+    __m256i sum = v[3];
+    out[1] = _mm256_dpbusd_avx_epi32(sum, v[1], sum);
+    out[2] = _mm256_dpbusd_avx_epi32(v[0], v[6], v[7]);
+}
+
 VNNI void loop(__m512i *out, const __m512i *v, const int *in, int count)
 {
     __m512i sums[2] = {v[0], v[1]};
@@ -85,6 +95,18 @@ __attribute__((noinline)) Longs equal(long long x)
     return Longs{x, x};
 }
 
+static void half_check(const char *what,
+                       void (*half)(__m256i *, const __m256i *))
+{
+    alignas(64) __m256i small[3];
+    int want[24];
+    half(small, reinterpret_cast<const __m256i *>(bytes));
+    reference(want, bytes[0], bytes[0] + 32, bytes[1], 8);
+    reference(want + 8, bytes[1] + 32, bytes[0] + 32, bytes[1] + 32, 8);
+    reference(want + 16, bytes[0], bytes[3], bytes[3] + 32, 8);
+    check(what, small, want, 24);
+}
+
 VNNI void dots()
 {
     alignas(64) __m512i out[4];
@@ -102,12 +124,7 @@ VNNI void dots()
                                       static_cast<unsigned>(three[i]));
     check("wide", out, want[0], 64);
 
-    alignas(64) __m256i small[3];
-    half(small, reinterpret_cast<const __m256i *>(bytes));
-    reference(want[0], bytes[0], bytes[0] + 32, bytes[1], 8);
-    reference(want[0] + 8, bytes[1] + 32, bytes[0] + 32, bytes[1] + 32, 8);
-    reference(want[1], bytes[0], bytes[3], bytes[3] + 32, 8);
-    check("half", small, want[0], 24);
+    half_check("half", half);
 
     const int in[3] = {0x01ff807f, -2, 0x7f7f7f7f};
     loop(out, v, in, 3);
@@ -134,6 +151,8 @@ int main()
     if (__builtin_cpu_supports("avx512vnni") &&
         __builtin_cpu_supports("avx512bw") && __builtin_cpu_supports("avx512vl"))
         dots();
+    if (__builtin_cpu_supports("avxvnni"))
+        half_check("half_vex", half_vex);
     Ints a = equal(-7), b = unequal(3, 4);
     Floats c = equal(-0.0f);
     Longs d = equal(1LL << 40 | 5);
