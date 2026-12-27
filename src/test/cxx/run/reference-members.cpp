@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [expr.ref]/6.1: a member of reference type is the object it refers to;
    [abi:class-types]: laid out as a pointer */
 struct Counter {

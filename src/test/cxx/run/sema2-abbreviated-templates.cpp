@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 // [dcl.fct]/18: abbreviated function templates: of a namespace, of a class,
 // outside it, beside a written template-head, constrained and declared again

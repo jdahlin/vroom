@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* A flag output of asm goto is set on the label's way too, not only on the one that falls through:
  * its slot had the bits the register held before. */
 __attribute__((noinline)) static int compare(unsigned a, unsigned b)

@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=no file system in a standalone WebAssembly module (nothing to reopen or remove) */
 /* Verify that calls to a function declared wiith attribute format (printf)
    don't get eliminated even if their result on success can be computed at
    compile time (they can fail).

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // #pragma pack(push, label, N) and pack(pop, label): pop to the labelled entry.
 
 #pragma pack(push, outer, 1)

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* sema2: [abi:class-types]: class layouts (ClassLayout), each size and

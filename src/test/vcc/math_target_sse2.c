@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=-mgeneral-regs-only, an option of x86-64 and arm64 */
 /* vcc-flags: -mgeneral-regs-only -ffast-math */
 #if defined(__x86_64__)
 extern double fabs(double), copysign(double,double), pow(double,double);

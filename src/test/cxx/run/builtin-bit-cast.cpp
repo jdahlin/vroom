@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [ext:clang_bit_cast] __builtin_bit_cast ([bit.cast]): the object
    representation as another type, folded in constant expressions,
    copied at run time (libc++'s std::bit_cast). */

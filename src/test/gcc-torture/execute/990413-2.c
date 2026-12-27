@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86 (the x87 stack) */
 /*% skip when=arch:aarch64 why=x86 assembly: the constraint '=t' (x87 stack) */
 /* This tests for a bug in regstack that was breaking glibc's math library. */
 /* { dg-skip-if "" { ! { i?86-*-* x86_64-*-* } } } */

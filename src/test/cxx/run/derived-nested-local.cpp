@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [class.derived], [class.nest], [class.local]: a nested class and a local
 // class with a base-clause, the nested one overriding a virtual function.
 struct B {

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [except.ctor]/3: "If the initialization of an element ... exits via an exception, the elements already
 // initialized are destroyed": local, member, static, temporary and new'd arrays, their default arguments'
 // temporaries ([class.temporary]/4) and the storage of a new[] ([expr.new]/25).  Every construction and

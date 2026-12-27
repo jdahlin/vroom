@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [class.union.anon]/1 with clang's extension of an unnamed struct: an
 // anonymous struct member whose members have default member initializers
 // and non-trivial special members (libc++'s _LIBCPP_COMPRESSED_PAIR).

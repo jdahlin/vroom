@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* __builtin_os_log_format and _buffer_size (Apple's os/log.h, CPython's
  * pylifecycle.c): the buffer clang writes, byte for byte (expected bytes
  * from clang 23), and the size as an integer constant expression.  On

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [temp.res]/8, [temp.inst]/4: the body of a member function of a class
    template is analysed for the first specialization that needs it: one
    defined in the class or after it, a member template's, a nested class's,

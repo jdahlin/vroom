@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /*% skip when=arch:aarch64 why=x86 assembly */
 #include <stdio.h>
 #include <stdlib.h>

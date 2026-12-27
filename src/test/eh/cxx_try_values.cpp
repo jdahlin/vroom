@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // Values across invokes (doc/PLAN-vir-eh.md): a local written between calls in a try body and read in the
 // handler (it stays in memory: a landing pad takes no block parameters), an invoke whose normal successor
 // takes block parameters (a loop around the call: the edge gets its own block), a two-register result

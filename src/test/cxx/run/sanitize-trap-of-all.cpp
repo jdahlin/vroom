@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=inline assembly of x86-64 and arm64
 /* cxx-run-flags: -std=c++20 -w -fsanitize=undefined -fsanitize-trap */
 /* vtest-expect exit=0
    [ext:clang_array_bounds]: -fsanitize-trap without a list is of every check */

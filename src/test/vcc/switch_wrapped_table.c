@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* Switches whose dense jump table wraps past the top of the selector's type: case -1 with the
    bytes after it (a lexer's EOF and characters, as nlohmann/json's scan_string), negative and
    positive values around zero, and the same in 64 bits.  Each value from well below to well

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* [temp.param]/6.4, /11: template parameters of placeholder types, called and
    mangled ([impl.clang]: Tn Da, Dc and Dk <type-constraint>) */

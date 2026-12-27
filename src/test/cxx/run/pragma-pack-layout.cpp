@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* #pragma pack caps the members' alignment ([ext.clang], GCC's) */
 
 #pragma pack(push, 1)

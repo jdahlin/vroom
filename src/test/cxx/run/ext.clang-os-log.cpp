@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* [ext:clang_builtin_functions] __builtin_os_log_format and _buffer_size: the
    buffer clang writes, byte for byte (test/vcc/builtin_os_log.c's cases), the

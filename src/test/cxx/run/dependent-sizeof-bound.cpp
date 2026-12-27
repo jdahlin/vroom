@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [temp.dep.constexpr]/2: in a function template's own declaration, an array
 // bound with sizeof or alignof of a dependent type-id or expression is
 // value-dependent; a parameter of that array type is a pointer

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [meta.trans.sign] through clang's __make_signed and __make_unsigned
    (libc++'s __make_unsigned_t) */
 template <class A, class B> struct same { enum { value = 0 }; };

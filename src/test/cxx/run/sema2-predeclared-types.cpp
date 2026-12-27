@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 // [impl.clang]: the typedef-names __builtin_va_list, __int128_t and
 // __uint128_t, which no declaration introduces.
