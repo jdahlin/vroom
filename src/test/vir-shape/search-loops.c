@@ -17,6 +17,9 @@
 // COUNT: find_short: i16x8 = vicmp.eq : 2
 // COUNT: find_byte: i32x4 = load : 2
 // COUNT: find_byte: i32x4 = vicmp.eq : 1
+// COUNT: find_rounds: i32x4 = load : 4
+// COUNT: find_rounds: i64 = select : 2
+// COUNT: find_rounds_of_three: i32x4 = load : 0
 // COUNT: find_greater: i32x4 = vicmp.sgt : 2
 // COUNT: find_short_greater: i16x8 = load : 0
 // COUNT: find_step_two: i32x4 = load : 0
@@ -116,4 +119,42 @@ long find_byte(const unsigned char *a, long n, int key)
         if (a[i] == key)
             break;
     return i;
+}
+
+/* four elements a round and a count of rounds, then the rest (libstdc++'s std::find): the
+   rounds read two vectors a chunk, and so does the loop of the rest */
+const int *find_rounds(const int *first, const int *last, int key)
+{
+    long trips = (last - first) >> 2;
+
+    for (; trips > 0; --trips) {
+        if (first[0] == key)
+            return first;
+        if (first[1] == key)
+            return first + 1;
+        if (first[2] == key)
+            return first + 2;
+        if (first[3] == key)
+            return first + 3;
+        first += 4;
+    }
+    for (; first != last; ++first)
+        if (*first == key)
+            return first;
+    return last;
+}
+
+/* a round of 12 bytes: chunks of 32 do not end where rounds do */
+const int *find_rounds_of_three(const int *first, long trips, int key)
+{
+    for (; trips > 0; --trips) {
+        if (first[0] == key)
+            return first;
+        if (first[1] == key)
+            return first + 1;
+        if (first[2] == key)
+            return first + 2;
+        first += 3;
+    }
+    return first;
 }

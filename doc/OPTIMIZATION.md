@@ -238,10 +238,16 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
   gcc 13 at `-O2`: long index 0.26, 0.11 (0.15, 0.26); pointer 0.24, 0.11
   (0.17, 0.25); `short` 0.26, 0.06 (0.16, 0.26); bytes 0.26,
   0.07 (0.17, 0.27); `int` index with a return
-  0.38, 0.11 (0.17, 0.25).  Not yet: 8-byte elements, 256-bit vectors,
-  a record's field, a key that
-  is converted inside the loop (arm64, a `short` key), libstdc++'s `std::find` (its loop does four elements a
-  round).
+  0.38, 0.11 (0.17, 0.25).  A loop of rounds (K
+  elements tested one after the other, a count of rounds: libstdc++'s
+  `std::find` has four a round) walks the aligned 32-byte chunks from the one
+  its first element is in and returns to the loop as after the rounds in front
+  of the chunk it stopped at; the key may be a load of a slot (the C++ path
+  leaves `std::find`'s there).  `std::find` over 4096 ints and 4096 shorts:
+  0.36, 0.16 (clang 0.28, gcc 0.31).  Not yet: 8-byte elements, 256-bit
+  vectors, a record's field, a key that is converted inside the loop (arm64, a
+  `short` key), a round whose bytes are no power of two, two conditions a
+  round (`strchr`).
 - **Loop constants** (`codegen/vir/loop-constants.c`): in an innermost loop
   without calls, up to six constants that cost instructions each round (a
   symbol's address, a floating-point constant, a compare's bound that is not
