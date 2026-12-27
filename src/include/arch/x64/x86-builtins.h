@@ -9,10 +9,15 @@
 
 #include "arch/x64/x86features.h"
 
+namespace codegen
+{
+
 /* whether the target features have, those of the command line, include the
    ones builtin name needs ("aes" for __builtin_ia32_aesenc128); true for a
    name that needs none.  As clang's __has_builtin */
 bool x86_builtin_available(const char *name, size_t length,
                            const X86Features &have);
+
+} // namespace codegen
 
 #endif

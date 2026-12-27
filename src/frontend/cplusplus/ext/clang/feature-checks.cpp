@@ -255,7 +255,7 @@ static bool builtin_not_of_target(const ImplementationDefinedBehavior &b,
     };
     if (starts("__builtin_ia32_"))
         return !b.x86_64 || !b.x86_features ||
-               !x86_builtin_available(name, length, *b.x86_features);
+               !codegen::x86_builtin_available(name, length, *b.x86_features);
     if (is_among({x86_library_builtins.data(), x86_library_builtins.size()},
                  name, length))
         return !b.x86_64 || b.microsoft_abi;

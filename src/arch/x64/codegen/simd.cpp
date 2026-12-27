@@ -528,8 +528,8 @@ static void x64_stencil_bytes_append(common::Buffer *rb, const uint8_t *code,
     }
 }
 
-static bool x64_builtin_available(const char *name, size_t length,
-                                  const X86Features &have)
+bool x86_builtin_available(const char *name, size_t length,
+                           const X86Features &have)
 {
     for (const X64Instruction &in : frontend::x86_instructions) {
         if (strlen(in.name) != length || memcmp(in.name, name, length))
@@ -2467,9 +2467,3 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
     return 0;
 }
 } // namespace codegen
-
-bool x86_builtin_available(const char *name, size_t length,
-                           const X86Features &have)
-{
-    return codegen::x64_builtin_available(name, length, have);
-}

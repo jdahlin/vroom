@@ -573,12 +573,16 @@ void Lowering::alias(Declaration entity, Name target)
     }
     if (auto function = of->as_function();
         function &&
-        (function->is_constructor() || function->name().is_destructor()))
-        return refuse(entity.where(), "ext:gnu_attributes",
-                      "an alias of a constructor or destructor");
-    if (has_local_symbol(entity))
-        return refuse(entity.where(), "ext:gnu_attributes",
-                      "an alias with internal linkage");
+        (function->is_constructor() || function->name().is_destructor())) {
+        refuse(entity.where(), "ext:gnu_attributes",
+               "an alias of a constructor or destructor");
+        return;
+    }
+    if (has_local_symbol(entity)) {
+        refuse(entity.where(), "ext:gnu_attributes",
+               "an alias with internal linkage");
+        return;
+    }
     /* (one emitted where it is used is used here) */
     if (auto kept = symbol_of(*of); kept && of->is_defined())
         back_end.keep(*kept);
@@ -633,8 +637,7 @@ bool Lowering::has_symbol(Declaration entity, std::string_view symbol)
     /* (a symbol has its entity's identifier in it) */
     if (entity.name().is_identifier()) {
         const char *own = context.spelling(entity.name(), &length);
-        if (symbol.find(std::string_view(own, length)) ==
-            std::string_view::npos)
+        if (!symbol.contains(std::string_view(own, length)))
             return false;
     }
     OwnedBuffer name;
