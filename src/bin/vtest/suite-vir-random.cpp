@@ -44,8 +44,10 @@ constexpr const char *O2_ORDER =
     "hes,fill-loops,delete-loops,vector-constants,dead-stores,null-chec"
     "ks,narrow-parameters,simplify,switch-values,condition-merge,thread"
     "-branches,unread-stores,slot-halves,promote,simplify,if-conversion"
-    ",unroll,simplify,unroll,simplify,constant-division,vectorize,vecto"
-    "rize-rest,hoist-loop-constants,dead-params,join-blocks,lane-moves,"
+    ",unroll,simplify,unroll,simplify,constant-division,sorted-table,vectorize,"
+    "vecto"
+    "rize-rest,search-loops,hoist-loop-constants,dead-params,join-blocks,lane-"
+    "moves,"
     "simplify,dead-stores,vector-scalars,float-extremes,loop-pairs,floa"
     "t-pairs,merge-stores,pair-stores,overwritten-stores,factor-sums,si"
     "mplify,lane-moves,lane-division,address-clone,row-offsets,address-"
@@ -69,7 +71,7 @@ struct Unreached {
     std::string_view pass;
     const char *why = "";
 };
-constexpr std::array<Unreached, 8> unreached = {{
+constexpr std::array<Unreached, 9> unreached = {{
     {.pass = "compact",
      .why = "a function that is read, or that a pass returns, is compact "
             "already; the passes that make nops call its code"},
@@ -81,6 +83,9 @@ constexpr std::array<Unreached, 8> unreached = {{
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},
     {.pass = "unused-allocations", .why = "no function allocates memory"},
+    {.pass = "sorted-table",
+     .why = "only the compiler knows a constant table's elements, virtest "
+            "does not; vcc's and cxx-run's sorted-table-search"},
 }};
 
 bool is_unreached(std::string_view pass)
