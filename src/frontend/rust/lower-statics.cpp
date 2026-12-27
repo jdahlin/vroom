@@ -662,6 +662,11 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run,
 Symbol CrateLowering::evaluated(Expression &e, Type *t)
 {
     const Layout &layout = program.layout_of(t);
+    /* (which is said; what is made of it has no layout) */
+    if (program.has_infinite_type) {
+        program.unit.hushed++;
+        return 0;
+    }
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, layout.size);
@@ -754,6 +759,7 @@ void CrateLowering::run_associated(Type *own, Type *t, StaticData &out)
     }
     const uint32_t errors = unit.failures();
     const Type *outer = instance;
+    note_asker(own);
     instance = own;
     run_depth++;
     const Evaluation done = run_checked(own, t, out);

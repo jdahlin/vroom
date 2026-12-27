@@ -221,6 +221,42 @@ bool Program::needs_drop(Type *t)
     return *t->needs_drop;
 }
 
+/* struct S<T> { a: Box<S<(T,)>> }: a value of one has a finite size, but the
+   function that drops it would call one for another type each time (rustc's
+   dropck constraints, E0320) */
+bool Program::drops_endlessly(Type *t, uint32_t level)
+{
+    constexpr uint32_t deepest = 400;
+    t = TypeTable::known(t);
+    if (t->drops_endlessly)
+        return *t->drops_endlessly;
+    if (level > deepest)
+        return true;
+    t->drops_endlessly = false;
+    bool found = false;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || drops_endlessly(element, level + 1);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        found = drops_endlessly(t->element, level + 1);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || drops_endlessly(c.type, level + 1);
+    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
+        is_lang(*t, "manually_drop")) {
+        t->drops_endlessly = found;
+        return found;
+    }
+    /* (what a Box or a Vec owns is behind a pointer) */
+    if (is_lang(*t, "phantom_data") || is_lang(*t, "owned_box"))
+        found = drops_endlessly(t->arguments[0], level + 1);
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found = drops_endlessly(field_type(t, v, i), level + 1);
+    t->drops_endlessly = found;
+    return found;
+}
+
 bool Program::always_drops(Type *t)
 {
     if (!needs_drop(t))

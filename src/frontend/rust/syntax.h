@@ -776,8 +776,9 @@ struct Expression {
        one that has_parameters_of it */
     Coroutine coroutine = Coroutine::None;
     bool has_parameters_of = false;
-    bool is_static = false; /* a coroutine's: it stays where it is */
-    bool is_raw = false;    /* a Borrow that is &raw */
+    bool is_whole_body = false; /* the coroutine that an async fn returns */
+    bool is_static = false;     /* a coroutine's: it stays where it is */
+    bool is_raw = false;        /* a Borrow that is &raw */
     /* (or the Break that is all of its body) */
     bool is_labeled_block = false; /* a Loop that is one */
     bool is_try_block = false;     /* ... that is `try { }`, or its Break */

@@ -553,7 +553,19 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     write_bytes(data, word, layout.size, word);
     write_bytes(data, 2 * word, std::max(layout.align, 1u), word);
     for (uint32_t i = 0; i < functions.size(); i++) {
+        const Function &f = *functions[i]->function;
         Type *own = program.implementation_of(functions[i]);
+        /* (its impl is of ever larger types: no answer is found) */
+        if (!own && of->is(Type::Kind::Adt)) {
+            if (!is_too_deep)
+                program.unit.error(
+                    program.working_at, nullptr,
+                    "reached the recursion limit while instantiating `%.*s`",
+                    program.unit.length_of(f.name),
+                    program.unit.text_of(f.name));
+            is_too_deep = true;
+            return 0;
+        }
         Symbol symbol = 0;
         if (own && functions[i]->function->is_tracked)
             symbol = called_symbol(own);

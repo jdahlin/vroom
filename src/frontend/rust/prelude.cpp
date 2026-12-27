@@ -1945,6 +1945,7 @@ static constexpr std::string_view own_modules = R"rust(
 }
 pub mod marker {
     pub use crate::__library::{Sized, Send, Sync, Copy};
+    #[lang = "phantom_data"] pub struct PhantomData<T: ?Sized>;
     #[lang = "reborrow"] pub trait Reborrow {}
     #[lang = "coerce_shared"] pub trait CoerceShared<Target: Copy>: Reborrow {}
 }

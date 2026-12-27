@@ -626,6 +626,8 @@ bool Program::is_uninhabited(Type *t, uint32_t level)
     t = TypeTable::known(t);
     if (t->is(Type::Kind::Never))
         return true;
+    if (t->inhabited != Type::Inhabited::Unasked)
+        return t->inhabited == Type::Inhabited::No;
     if (level > deepest)
         return false;
     bool found = false;
@@ -638,6 +640,12 @@ bool Program::is_uninhabited(Type *t, uint32_t level)
         found = true;
         for (const Variant &v : t->adt->variants)
             found = found && has_no_value(t, v, level + 1);
+    }
+    /* (a type's parts may be of the same types over and over) */
+    if (!t->is_open()) {
+        t->inhabited = Type::Inhabited::Yes;
+        if (found)
+            t->inhabited = Type::Inhabited::No;
     }
     return found;
 }

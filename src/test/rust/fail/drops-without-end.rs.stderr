@@ -1,0 +1,6 @@
+drops-without-end.rs:16:9: error: overflow while adding drop-check rules for `Holds<u32>` [E0320]
+   16 | fn take(x: Holds<u32>) {}
+      |         ^
+drops-without-end.rs:19:9: error: overflow while adding drop-check rules for `Option<Holds<u8>>` [E0320]
+   19 |     let y: Option<Holds<u8>> = None;
+      |         ^

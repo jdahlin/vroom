@@ -407,12 +407,24 @@ void CrateLowering::place(Symbol s, const Placement &placement)
 }
 
 /* its body is made later */
+/* the instance that is made is the first that needs this one.  An instance
+   whose code is made, a coroutine's among them, has been through here, so that
+   nothing is asked for by what it asked for itself */
+void CrateLowering::note_asker(Type *definition)
+{
+    if (definition->has_asker)
+        return;
+    definition->has_asker = true;
+    if (instance != definition)
+        definition->asked_by = instance;
+}
+
 void CrateLowering::ask_for(Type *definition)
 {
     const Function &f = *definition->function;
     /* (rustc's limit is its recursion_limit too) */
     constexpr uint32_t deepest = 128, most_parts = 1u << 16;
-    definition->asked_by = instance;
+    note_asker(definition);
     uint32_t instances = 0;
     for (const Type *t = definition; t && !t->arguments.empty();
          t = t->asked_by)

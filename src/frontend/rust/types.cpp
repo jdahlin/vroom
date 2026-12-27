@@ -178,6 +178,9 @@ Type *TypeTable::make(const Type &given)
     made->layout = nullptr;
     made->symbol = 0;
     made->asked_by = nullptr;
+    made->has_asker = false;
+    made->drops_endlessly.reset();
+    made->inhabited = Type::Inhabited::Unasked;
     made->hidden = {};
     made->unerased = {};
     made->bounds_in = nullptr;

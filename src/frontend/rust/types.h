@@ -293,6 +293,9 @@ struct Type {
     std::optional<Type *> tail;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
+    /* whether what is dropped with it is of ever larger types; false while
+       that is found (Program::drops_endlessly) */
+    std::optional<bool> drops_endlessly;
     /* whether a part of it is an UnsafeCell (Program::has_cell) */
     std::optional<bool> has_cell;
     /* a definition's symbol in the object, and the instance whose lowering
@@ -307,6 +310,10 @@ struct Type {
     enum class Value : uint8_t { None, Running, Known };
     Value value = Value::None;
     const Type *asked_by = nullptr;
+    bool has_asker = false;
+    /* whether it has no values, once that is asked of the whole type */
+    enum class Inhabited : uint8_t { Unasked, Yes, No };
+    Inhabited inhabited = Inhabited::Unasked;
     /* a definition's: the types behind its opaque ones, found by its body */
     List<Type *> hidden;
     /* ... the same while that is checked, as the body has them */

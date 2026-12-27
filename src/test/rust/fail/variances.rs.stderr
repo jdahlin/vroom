@@ -10,9 +10,6 @@ variances.rs:11:16: error: lifetime parameter `'a` is never used [E0392]
 variances.rs:12:50: error: type parameter `T` is only used recursively
    12 | struct Itself<T: 'static>(Option<&'static Itself<T>>);
       |                                                  ^
-variances.rs:13:32: error: cannot find type `PhantomData` in this scope [E0425]
-   13 | struct Marked<T>(core::marker::PhantomData<T>);
-      |                                ^
 variances.rs:16:8: error: ['a: +, 'b: +, T: +, U: o, V: -]
    16 | struct Varies<'a, 'b, T, U, V> {
       |        ^

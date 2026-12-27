@@ -1,0 +1,3 @@
+awaits-itself.rs:2:10: error: recursion in an async fn requires boxing [E0733]
+    2 | async fn one<T>(x: T) {
+      |          ^

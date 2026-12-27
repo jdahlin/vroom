@@ -189,6 +189,7 @@ class CrateLowering
     /* of the function with definition's own body */
     static Symbol body_symbol(const Type &definition);
     void ask_for(Type *definition);
+    void note_asker(Type *definition);
     void name_function(Type *definition, OwnedArray<char> &out);
     void scalar_fields(Type *t, uint64_t at,
                        OwnedArray<codegen::gen::Field> &out);

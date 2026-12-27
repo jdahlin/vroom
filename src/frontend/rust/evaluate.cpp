@@ -448,7 +448,7 @@ uint64_t CrateLowering::size_of_data(Symbol symbol)
         return data.size;
     /* (one of zeros has no data, only a size) */
     for (const Constant *c : program.unit.constants)
-        if (c->is_static && c->symbol == symbol)
+        if (c->is_static && symbol && c->symbol == symbol)
             return program.layout_of(c->type).size;
     return 0;
 }

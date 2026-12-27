@@ -189,6 +189,7 @@ void Parser::coroutine_body(Block &into, const Function &f)
     whole->tail->block = body;
     whole->tail->ends_temporaries = true;
     Expression *e = make(Expression::Kind::Closure, into.at);
+    e->is_whole_body = true;
     e->coroutine = f.coroutine;
     e->is_move = true;
     e->left = make(Expression::Kind::Block, into.at);

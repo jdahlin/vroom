@@ -120,8 +120,13 @@ Layout *Program::coroutine_layout(Type *t)
         open_coroutines[n].is_found = true;
         made = laid_out(t);
         if (made->size != c.assumed->size || made->align != c.assumed->align) {
-            unit.error(t->closure->expression->at, "E0733",
-                       "recursion in an async block requires boxing");
+            const Expression &e = *t->closure->expression;
+            if (e.is_whole_body && t->closure->in)
+                unit.error(t->closure->in->function->at, "E0733",
+                           "recursion in an async fn requires boxing");
+            else
+                unit.error(e.at, "E0733",
+                           "recursion in an async block requires boxing");
             has_infinite_type = true;
         }
     }
@@ -152,6 +157,7 @@ void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
                 return;
             called_symbol(c.in);
         }
+        note_asker(c.in);
         instance = c.in;
     }
     /* (the function around it may be in the middle of being made: its

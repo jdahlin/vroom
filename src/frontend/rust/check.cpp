@@ -2454,6 +2454,8 @@ bool Checker::differs_from_known()
         while (n < alias.function->opaques.count &&
                alias.function->opaques[n] != h.syntax)
             n++;
+        if (refuse_endless(h.type, *alias.function))
+            return true;
         Type *t = types.resolve(h.type, true);
         if (n == whole.hidden.count || t->has_unknown ||
             types.erase(t) == whole.hidden[n])
@@ -3261,6 +3263,15 @@ bool Checker::finish(uint32_t errors_before)
     reveal();
     erase();
     /* (a function called here, whose result's type its body does not say) */
+    if (unit.failures() != errors_before)
+        return false;
+    for (const Local *local : locals)
+        if (program.drops_endlessly(local->type)) {
+            const Spelled name(types, local->type);
+            unit.error(local->at, "E0320",
+                       "overflow while adding drop-check rules for `%s`",
+                       name.c_str());
+        }
     if (unit.failures() != errors_before)
         return false;
     /* (what is laid out may have asked for this check, or a body that is in
