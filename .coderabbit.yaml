@@ -49,8 +49,6 @@ reviews:
         - Clang is the reference: matching clang's behaviour, output, layout
           or diagnostics is correct even when it looks odd. Do not suggest
           diverging from clang.
-        - No conditional operator (?:); use if/else, switch, a table or a
-          named helper.
         - Use the C++ header allowlist in src/bin/vtest/check-std-headers.cpp
           (vtest --check std-headers).
           Never suggest std::string, std::vector, std::map, std::function,

@@ -114,10 +114,9 @@ void loop_collect(const vir::Function *f, Loop *loop)
 bool has_inner_cycle(vir::Function *f, Loop *loop, uint32_t b)
 {
     uint32_t t = vir::block_terminator(f, b);
-    vir::OperandIterator it = {};
 
     loop->mark[b] = ON_PATH;
-    vir::operand_iterator_init(&it, f, &f->insns[t], true);
+    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         uint32_t s = *o;
 
@@ -156,9 +155,8 @@ bool effect_free(vir::Function *f, Loop *loop)
 
         if (op != vir::Op::Br && op != vir::Op::Brif && op != vir::Op::Switch)
             return false;
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
             if (loop->mark[*o] != OUTSIDE)
                 continue;
@@ -222,9 +220,9 @@ void values_read_outside(vir::Function *f, common::vector<Loop> &loops,
         }
     for (const vir::Block &k : f->blocks_range()) {
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *o = vir::operand_iterator_next(&it)) {
                 if (!owner[*o] || owner[*o] == owner[v])
                     continue;
@@ -359,10 +357,9 @@ uint32_t unchanging_size(vir::Function *f, const Loop *loop, uint32_t v,
     if (!depth || effects != vir::VirEffectP || in.op == vir::Op::Bparam ||
         (in.type != vir::Type::I32 && in.type != vir::Type::I64))
         return none;
-    vir::OperandIterator it = {};
     uint32_t size = 1;
 
-    vir::operand_iterator_init(&it, f, &in, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &in, false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         if (o != &in.a && o != &in.b && o != &in.c)
             return none;
@@ -385,9 +382,8 @@ uint32_t unchanging_emit(vir::Editor &ed, const Loop *loop,
         return v;
     vir::Insn made = f->insns[v];
     const vir::OpcodeInfo &info = vir::opcode_info(made.op);
-    vir::OperandIterator it = {};
 
-    vir::operand_iterator_init(&it, f, &made, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &made, false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         *o = unchanging_emit(ed, loop, header, *o, at);
     /* (it runs now also when the loop would not) */
@@ -513,9 +509,8 @@ bool finals_computable(vir::Function *f, Loop *loop)
 
     for (uint32_t i = 0; i < loop->count; i++) {
         uint32_t t = vir::block_terminator(f, loop->list[i]);
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             edges += loop->mark[*o] == OUTSIDE;
     }

@@ -1,0 +1,33 @@
+inherent-impls.rs:14:5: error: cannot define inherent `impl` for a type outside of the crate where the type is defined [E0116]
+   14 | impl<T> Option<T> {}
+      |     ^
+inherent-impls.rs:15:6: error: cannot define inherent `impl` for a type outside of the crate where the type is defined [E0116]
+   15 | impl dyn std::fmt::Debug {}
+      |      ^
+inherent-impls.rs:16:6: error: cannot define inherent `impl` for primitive types [E0390]
+   16 | impl u8 {}
+      |      ^
+inherent-impls.rs:17:6: error: cannot define inherent `impl` for primitive types [E0390]
+   17 | impl &Own<u8> {}
+      |      ^
+inherent-impls.rs:18:6: error: cannot define inherent `impl` for primitive types [E0390]
+   18 | impl (Own<u8>, u8) {}
+      |      ^
+inherent-impls.rs:19:9: error: no nominal type found for inherent implementation [E0118]
+   19 | impl<T> T {}
+      |         ^
+inherent-impls.rs:20:6: error: no nominal type found for inherent implementation [E0118]
+   20 | impl <u8 as A>::Item {}
+      |      ^
+inherent-impls.rs:21:6: error: cannot define inherent `impl` for a dyn auto trait [E0785]
+   21 | impl dyn Auto {}
+      |      ^
+inherent-impls.rs:22:6: error: cannot define inherent `impl` for a dyn auto trait [E0785]
+   22 | impl dyn Send {}
+      |      ^
+inherent-impls.rs:25:16: error: cannot find type `Missing` in this scope [E0425]
+   25 | type Unknown = Missing;
+      |                ^
+inherent-impls.rs:26:13: error: `Own` takes 1 generic arguments but 2 were supplied [E0107]
+   26 | type Many = Own<u8, u8>;
+      |             ^

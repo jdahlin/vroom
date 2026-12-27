@@ -63,7 +63,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
                                              uint32_t fallback, unsigned bits,
                                              uint32_t loc)
 {
-    cc::Value cv;
+    cc::Value cv{};
     unsigned limbs = (bits + 63) / 64;
     if (cc::eval(c, x, &cv) && cv.kind == cc::CcValueBitint && cv.ice) {
         unsigned count = 0, words = (bits + 31) / 32;

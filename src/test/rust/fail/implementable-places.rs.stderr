@@ -1,0 +1,18 @@
+implementable-places.rs:5:3: error: `#[eii]` is only valid on functions and statics
+    5 | #[eii]
+      |   ^
+implementable-places.rs:11:3: error: `#[eii]` requires the name as an explicit argument when used on a static
+   11 | #[eii]
+      |   ^
+implementable-places.rs:14:3: error: `#[twice]` is only valid on functions and statics
+   14 | #[twice]
+      |   ^
+implementable-places.rs:19:7: error: `#[eii]` is only valid on functions and statics
+   19 |     #[eii]
+      |       ^
+implementable-places.rs:23:3: error: cannot find `path` in this attribute's path [E0433]
+   23 | #[some::path]
+      |   ^
+implementable-places.rs:25:7: error: `#[eii]` can only be used on functions inside a module
+   25 |     #[eii]
+      |       ^

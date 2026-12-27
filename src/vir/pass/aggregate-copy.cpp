@@ -312,7 +312,6 @@ void slot_operand_counts(Pass *pass)
 
         for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
             vir::Insn *in = &f->insns[q];
-            vir::OperandIterator it;
             const uint32_t *p = nullptr;
 
             if (state.forward[q] != q || in->op == vir::Op::Nop)
@@ -322,7 +321,7 @@ void slot_operand_counts(Pass *pass)
                 pass->host->returns_twice(pass->host->host,
                                           &f->insns[pass->resolve(in->a)]))
                 returns_twice = true;
-            vir::operand_iterator_init(&it, f, in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, in, false);
             while ((p = vir::operand_iterator_next(&it))) {
                 if (*p >= f->insn_count)
                     continue;
@@ -536,10 +535,9 @@ bool retarget_allowed(Pass *pass, uint32_t count, uint32_t copy,
     return line_each(pass, count, copy, [&](uint32_t q) {
         vir::Insn *in = &f->insns[q];
         bool uses = false, destination = false, allowed = true;
-        vir::OperandIterator it;
         const uint32_t *p = nullptr;
 
-        vir::operand_iterator_init(&it, f, in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, in, false);
         while ((p = vir::operand_iterator_next(&it))) {
             if (*p >= f->insn_count)
                 continue;

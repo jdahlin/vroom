@@ -82,12 +82,12 @@ static void suffix_extension_report(pp::Context *p, const pp::Ptok *t,
 VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 {
     char *tmp = VALLOCA(char, t->len + 1);
-    size_t n, i = 0;
+    size_t n = 0, i = 0;
     const char *s = pp::token_spell(t, tmp, &n);
     unsigned base = 10;
     uint64_t v = 0;
     bool over = false, u = false;
-    pp::IfValue r;
+    pp::IfValue r{};
 
     if (n > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
         base = 16;
@@ -151,13 +151,13 @@ undefined_identifier_report(pp::Context *p, uint32_t id, uint32_t loc)
 static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
 {
     char *tmp = VALLOCA(char, t->len + 1);
-    size_t n;
-    const char *s = pp::token_spell(t, tmp, &n), *e;
+    size_t n = 0;
+    const char *s = pp::token_spell(t, tmp, &n), *e = nullptr;
     uint64_t v = 0;
     unsigned cnt = 0;
     bool narrow = t->kind == lex::LexTokenCharacter ||
                   t->kind == lex::LexTokenUtf8Character;
-    pp::IfValue r;
+    pp::IfValue r{};
 
     while (*s != '\'') {
         s++;
@@ -165,7 +165,7 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
     }
     e = s + n - 1;
     for (s++; s < e; cnt++) {
-        uint64_t c;
+        uint64_t c = 0;
 
         if (*s == '\\') {
             s++;
@@ -228,7 +228,7 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
         }
     }
     if (cnt > 1 && t->kind == lex::LexTokenCharacter) {
-        diag::Span sp;
+        diag::Span sp{};
         diag::Info d = {.what = "warning",
                         .loc = t->loc,
                         .r = &sp,
@@ -399,8 +399,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
         return r;
     case lex::LexTokenIdentifier:
         if (e->lookahead.id == cc::KW_defined) {
-            pp::Ptok n;
-            bool paren;
+            pp::Ptok n{};
+            bool paren = false;
 
             if (pp::location_is_object_macro(p, e->lookahead.loc))
                 [[unlikely]] {
@@ -531,8 +531,8 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
 
     for (;;) {
         int op = e->lookahead.kind, pr = pp::if_operator_precedence(op);
-        pp::IfValue r;
-        bool u;
+        pp::IfValue r{};
+        bool u = false;
 
         if (!pr || pr < minp || e->failed)
             return l;
@@ -682,7 +682,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
 
 static pp::IfValue if_conditional_parse(pp::IfEvaluation *e, bool live)
 {
-    pp::IfValue c = pp::if_binary_parse(e, 1, live), a, b;
+    pp::IfValue c = pp::if_binary_parse(e, 1, live), a{}, b{};
 
     if (e->lookahead.kind != lex::LexTokenQuestion || e->failed)
         return c;
@@ -732,7 +732,7 @@ static void if_end_check(pp::IfEvaluation *e)
                      .ms = nullptr,
                      .mlen = 0};
     char *tmp = VALLOCA(char, e->lookahead.len + 1);
-    size_t ml;
+    size_t ml = 0;
 
     if (e->lookahead.flags &
         pp::PpTokenFlagFromMacro) /* (the note at the macro's body token) */
@@ -750,7 +750,7 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e)
 {
     int d = p->context_depth;
-    uint32_t selected;
+    uint32_t selected = 0;
     if (b > 0) {
         selected = b - 1;
     } else {
@@ -758,7 +758,7 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
     }
     pp::IfEvaluation evaluation = {
         .p = p, .loc = fc->location + fc->lexed_tokens[selected].off};
-    pp::IfValue r;
+    pp::IfValue r{};
 
     if (b >= e) {
         PP_ERROR(p, evaluation.loc, "#if with no expression");
@@ -791,14 +791,14 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
                               uint64_t *v, bool *negative)
 {
     int d = p->context_depth;
-    uint32_t selected;
+    uint32_t selected = 0;
     if (n) {
         selected = t[0].loc;
     } else {
         selected = 0;
     }
     pp::IfEvaluation evaluation = {.p = p, .loc = selected};
-    pp::IfValue r;
+    pp::IfValue r{};
 
     if (!n)
         return false;

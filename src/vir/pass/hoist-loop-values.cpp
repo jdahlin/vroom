@@ -159,10 +159,9 @@ bool is_worth_register(const vir::Function *f, const vir::Insn &in,
 /* in, invariant, and what it reads of the loop take more than one instruction */
 bool is_chain(const Values &s, vir::Insn *in)
 {
-    vir::OperandIterator it = {};
     const uint32_t *o = nullptr;
 
-    vir::operand_iterator_init(&it, s.f, in, false);
+    vir::OperandIterator it = vir::operand_iterator(s.f, in, false);
     while ((o = vir::operand_iterator_next(&it))) {
         if (*o >= s.f->constant_count && (s.bits(*o) & INVARIANT) &&
             is_worth_register(s.f, s.f->insns[*o], true))
@@ -192,10 +191,9 @@ bool invariants_find(Values *s, uint32_t header)
                 s->calls = s->calls || calls;
                 continue;
             }
-            vir::OperandIterator it = {};
             const uint32_t *o = nullptr;
             bool constant = true, invariant = true;
-            vir::operand_iterator_init(&it, s->f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(s->f, &in, false);
             while ((o = vir::operand_iterator_next(&it))) {
                 constant = constant && *o < f->constant_count;
                 invariant = invariant && s->stays_constant(*o);
@@ -244,9 +242,8 @@ ClassCounts values_choose(Values *s, uint32_t header, Taken taken, bool *any)
             *any = *any || moves;
             if (moves && (bits & READ))
                 through[vir::register_class(in->type)]++;
-            vir::OperandIterator it = {};
             const uint32_t *o = nullptr;
-            vir::operand_iterator_init(&it, f, in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, in, false);
             while ((o = vir::operand_iterator_next(&it))) {
                 if (*o < f->constant_count)
                     continue;

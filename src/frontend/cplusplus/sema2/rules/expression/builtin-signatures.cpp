@@ -222,11 +222,14 @@ Analysed<Type> BuiltinSignatures::classification()
         return of.failure();
     parameters.append(*of);
     if (builtin.id == BuiltinId::IsFpClass) {
-        auto classes = constant(1);
-        if (!classes)
-            return classes.failure();
-        if (*classes > 0x3ff)
-            return wrong(1, "a value from 0 to 1023");
+        /* (a value-dependent one is looked at at instantiation) */
+        if (!arguments[1].is_value_dependent()) {
+            auto classes = constant(1);
+            if (!classes)
+                return classes.failure();
+            if (*classes > 0x3ff)
+                return wrong(1, "a value from 0 to 1023");
+        }
         parameters.append(answer);
     }
     return answer;
@@ -317,12 +320,15 @@ Analysed<Type> BuiltinSignatures::assume_aligned()
         return object.failure();
     if (object->as_function_type())
         return wrong(0, wanted);
-    auto alignment = constant(1);
-    if (!alignment)
-        return alignment.failure();
-    if (!std::has_single_bit(*alignment))
-        return context.ill_formed(place, "expr.call",
-                                  "requested alignment is not a power of 2");
+    /* (a value-dependent one is looked at at instantiation) */
+    if (!arguments[1].is_value_dependent()) {
+        auto alignment = constant(1);
+        if (!alignment)
+            return alignment.failure();
+        if (!std::has_single_bit(*alignment))
+            return context.ill_formed(
+                place, "expr.call", "requested alignment is not a power of 2");
+    }
     Type any = Type::fundamental(FundamentalType::Void)
                    .qualified({.const_ = true, .volatile_ = true});
     parameters.append(context.pointer_to(any));

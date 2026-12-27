@@ -7,8 +7,8 @@ namespace diag
 static void narrated_place_say(diag::Engine *engine, common::Buffer *b,
                                const char *what, uint32_t loc)
 {
-    const char *name;
-    uint32_t nl, line, col;
+    const char *name = nullptr;
+    uint32_t nl = 0, line = 0, col = 0;
 
     if (diag::location_presumed(engine, loc, &name, &nl, &line, &col))
         common::buffer_format_append(b, "%s line %u, column %u", what, line,

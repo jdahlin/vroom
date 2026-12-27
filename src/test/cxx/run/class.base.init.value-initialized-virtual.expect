@@ -1,0 +1,5 @@
+vtest-expect exit=0
+Virtual(40)
+Virtual(50)
+42 0 0
+52 0 0

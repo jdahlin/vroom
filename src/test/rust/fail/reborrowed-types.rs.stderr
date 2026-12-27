@@ -1,0 +1,9 @@
+reborrowed-types.rs:13:5: error: implementing `Reborrow` requires that a single lifetime parameter is passed between source and target
+   13 | impl<'a, 'b> Reborrow for Two<'a, 'b> {}
+      |     ^
+reborrowed-types.rs:25:20: error: cannot borrow `a` as mutable more than once at a time [E0499]
+   25 |     let c = change(a);
+      |                    ^
+reborrowed-types.rs:32:9: error: cannot move out of `a` because it is borrowed [E0505]
+   32 |     let _d = a;
+      |         ^

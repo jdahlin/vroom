@@ -7,9 +7,9 @@ sema2-non-addressable-library-functions.cpp:16:45: error: taking address of non-
 sema2-non-addressable-library-functions.cpp:16:88: error: taking address of non-addressable standard library function [namespace.std]
    16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
       |                                                                                        ^
-sema2-non-addressable-library-functions.cpp:16:115: error: taking address of non-addressable standard library function [namespace.std]
+sema2-non-addressable-library-functions.cpp:16:109: error: taking address of non-addressable standard library function [namespace.std]
    16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
-      |                                                                                                                   ^
+      |                                                                                                             ^
 sema2-non-addressable-library-functions.cpp:17:39: error: taking address of non-addressable standard library function [namespace.std]
    17 | template <class T> void g(T t) { take(&std::move<T &>); }
       |                                       ^

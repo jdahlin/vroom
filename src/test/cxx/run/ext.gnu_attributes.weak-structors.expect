@@ -1,0 +1,7 @@
+vtest-expect exit=0
+made
+Base
+made
+destroyed
+3
+destroyed

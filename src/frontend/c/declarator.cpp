@@ -105,8 +105,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c->prototype_tags.clear();
         c->in_proto++;
         for (;;) {
-            cc::DeclarationSpecifiers ds;
-            cc::Declarator d;
+            cc::DeclarationSpecifiers ds{};
+            cc::Declarator d{};
             uint32_t first = 0, nops = 0, s = 0;
             cc::AstQualifiedType t = 0;
 
@@ -357,7 +357,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
     {
         uint32_t n = cc::node_rvalue(c, cc::assignment_parse(c));
         I128 v = 0;
-        cc::Value bound;
+        cc::Value bound{};
 
         cc::token_expect(c, lex::LexTokenRightSquare, "']'");
         if (!cc::type_is_integer(c, AST_NODE(n)->ty)) {
@@ -462,7 +462,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     int np = 0, ns = 0;
     uint32_t ifirst = 0, inops = 0;
     bool inner = false;
-    cc::Declarator id;
+    cc::Declarator id{};
 
     if (port::stack_guard_low()) /* int (((((... nests declarators */
         cc::report_fatal(c, cc::tok(c)->loc, "declarator nested too deeply");
@@ -732,8 +732,8 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
 
 CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
 {
-    cc::DeclarationSpecifiers ds;
-    cc::Declarator d;
+    cc::DeclarationSpecifiers ds{};
+    cc::Declarator d{};
     uint32_t first = 0, nops = 0;
     cc::AstQualifiedType t = 0;
 

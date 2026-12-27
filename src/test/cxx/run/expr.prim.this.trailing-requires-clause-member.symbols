@@ -1,0 +1,4 @@
+_ZN5SizedIiE5whichEvQeqszcl4dataELm4E weak comdat
+_ZN7DerivedIiE1gEvQnt6CallsFI4BaseE weak comdat
+_ZNK5SizedIiE5whichEvQeqszcldtdefpT4sizeELm2E weak comdat
+main global

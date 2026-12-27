@@ -1,0 +1,6 @@
+_Z2fwIiEOT_RS0_ weak comdat
+_ZN1Q2qTIRKNS_1VEiJEEEDTpldtfp_1nfp0_EOT_OT0_DpT1_ weak comdat
+_ZN1Q2qTIRKNS_1VEiJiEEEDTpldtfp_1nfp0_EOT_OT0_DpT1_ weak comdat
+_ZNK1Q1V3tokIiJEEEDTcl2qTdefpTcl2fwIT_Efp_Espfp0_EEOS2_DpT0_ weak comdat
+_ZNK1Q1V3tokIiJiEEEDTcl2qTdefpTcl2fwIT_Efp_Espfp0_EEOS2_DpT0_ weak comdat
+main global

@@ -124,11 +124,11 @@ struct Pass {
         for (uint32_t b = 0; b < f->block_count; b++)
             for (uint32_t i = blocks[b].first;
                  i < blocks[b].first + blocks[b].insn_count; i++) {
-                vir::OperandIterator it;
                 const uint32_t *o = nullptr;
 
                 block_of[i] = b;
-                vir::operand_iterator_init(&it, f, &f->insns[i], false);
+                vir::OperandIterator it =
+                    vir::operand_iterator(f, &f->insns[i], false);
                 while ((o = vir::operand_iterator_next(&it)))
                     if (*o < f->insn_count)
                         uses[*o]++;
@@ -152,10 +152,10 @@ struct Pass {
         for (uint32_t b = 0; b < f->block_count; b++)
             for (uint32_t i = blocks[b].first;
                  i < blocks[b].first + blocks[b].insn_count; i++) {
-                vir::OperandIterator it = {};
                 const uint32_t *o = nullptr;
 
-                vir::operand_iterator_init(&it, f, &f->insns[i], false);
+                vir::OperandIterator it =
+                    vir::operand_iterator(f, &f->insns[i], false);
                 while ((o = vir::operand_iterator_next(&it))) {
                     if (*o >= f->insn_count ||
                         f->insns[*o].op != vir::Op::Bparam)

@@ -49,6 +49,9 @@ enum class Intrinsic : uint8_t {
     ChecksOn,
     Absolute, /* of a float */
     CallerLocation,
+    FieldOffset,  /* of a type field_of! gives */
+    StartList,    /* the arguments behind `...` */
+    NextArgument, /* ... the next one */
     CatchUnwind,
     TheAllocator, /* the program's own, &'static A */
     NeedsDrop,
@@ -108,7 +111,14 @@ enum class Intrinsic : uint8_t {
     Splat, /* 64 bits in each lane of a vector */
     LoadUnaligned,
     StoreUnaligned,
-    Lanes, /* core::intrinsics::simd's (Function::lanes) */
+    /* every one of these stays, in order */
+    LoadVolatile,
+    StoreVolatile,
+    LoadVolatileUnaligned,
+    StoreVolatileUnaligned,
+    VariantCount,
+    MoveTo, /* Move, with where it goes first */
+    Lanes,  /* core::intrinsics::simd's (Function::lanes) */
 };
 
 /* what one of core::intrinsics::simd does with its vectors, one lane after

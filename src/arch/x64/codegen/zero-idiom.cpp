@@ -26,7 +26,7 @@ static bool x64_zero_flags_dead(const CodegenContext *e, uint32_t k)
 
     for (uint32_t j = k + 1; j < x->record_count && j <= k + X_ZERO_SCAN; j++) {
         const Record *i = &x->records[j];
-        RecordEffects f;
+        RecordEffects f{};
 
         if (i->opcode == X64OpLabel || x64_record_is_loop_alignment(e, i))
             continue;

@@ -1,0 +1,6 @@
+_ZN6Source4bothEv weak comdat
+_ZN8CallbackIM6SourceKFiiEE4callIXadL_ZNKS0_4plusEiEEEEiPvi weak comdat
+_ZN8CallbackIM6SourceKFiiEE4callIXadL_ZNKS0_5timesEiEEEEiPvi weak comdat
+_ZNK6Source4plusEi weak comdat
+_ZNK6Source5timesEi weak comdat
+main global

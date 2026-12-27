@@ -218,20 +218,31 @@ enum class TokenKind : uint8_t {
 const char *token_spelling(TokenKind kind);
 
 enum class Fragment : uint8_t;
+/* whether a blank follows a token: what its place says, or what the program of a
+   procedural macro does */
+enum class Spacing : uint8_t { OfPlace, Alone, Joint };
+
 struct Token {
     TokenKind kind = TokenKind::End;
     Fragment fragment{}; /* a group's */
     /* of the #[doc = "..."] that a comment is to a macro, at the comment */
     bool is_comment = false;
     bool is_raw = false; /* r#name */
+    Spacing spacing = Spacing::OfPlace;
     Location at;
     uint32_t length = 0;
-    Name name;      /* an identifier's or lifetime's */
-    Name suffix;    /* a number's: u8, f32 */
-    Bits value = 0; /* an integer's or character's */
+    Name name;   /* an identifier's or lifetime's */
+    Name suffix; /* a literal's: u8, f32 */
+    /* a literal that is one no more: that is said already */
+    bool is_wrong = false;
+    bool is_too_large = false; /* an integer that has too many bits */
+    Bits value = 0;            /* an integer's or character's */
     double floating = 0;
     float single = 0;   /* the same as an f32: rounded once */
     List<uint8_t> text; /* a string's bytes */
+    /* all of a literal or r#name that a program wrote (macro-server.h), which is
+       not what is at its place; none: it is */
+    Name written;
 };
 
 /* ---- syntax ---- */
@@ -244,6 +255,7 @@ struct Block;
 struct Adt;
 struct Variant;
 struct Function;
+struct Implementation;
 struct Constant;
 struct Impl;
 struct Trait;
@@ -254,6 +266,7 @@ struct Definitions;
 struct Module;
 struct Import;
 struct MacroCrate;
+struct GlobDelegation;
 struct Visibility {
     Module *in = nullptr;
     bool is_public() const
@@ -316,6 +329,7 @@ struct Module {
     bool has_own_core = false;
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
+    const Block *block = nullptr; /* ... which it is of */
     Function *function = nullptr; /* ... the body of this one */
     /* a block's with items: how its items' symbols differ from others' */
     uint32_t number = 0;
@@ -366,8 +380,11 @@ struct LifetimeParameter {
     Location at;
     List<Lifetime> bounds;
     bool may_dangle = false; /* #[may_dangle], of an impl of Drop */
+    /* how often it is named; 2: more than once, or where `'_` cannot be */
+    mutable uint8_t uses = 0;
 };
 
+struct FieldOffset;
 struct TypeSyntax {
     enum class Kind : uint8_t {
         Path,
@@ -382,10 +399,13 @@ struct TypeSyntax {
         Object, /* dyn A + B: bounds */
         Inferred,
         Constant, /* a const generic's argument that is no path: length */
+        Field,    /* core's `builtin # field_of(T, a)`: the type of a field */
         Primitive /* `use u32;`: the language's, whatever has its name */
     };
     Kind kind = Kind::Inferred;
     bool is_mutable = false;
+    /* Inferred: an error says why there is none */
+    bool is_wrong = false;
     Convention convention; /* a function's */
     Location at;
     Lifetime lifetime;              /* a reference's */
@@ -404,7 +424,8 @@ struct TypeSyntax {
     uint32_t number = 0;
     bool may_be_unsized = false;
     List<Path *> bounds;
-    List<Predicate> implied; /* an opaque type's: impl A<Item: B> */
+    FieldOffset *field = nullptr; /* a Field's */
+    List<Predicate> implied;      /* an opaque type's: impl A<Item: B> */
 };
 
 /* Iterator<Item = T>, and the result of Fn(A) -> T as its Output */
@@ -443,6 +464,7 @@ struct Path {
     bool is_crate = false;
     /* the compiler's own, to an item that may be private */
     bool is_made = false;
+    bool is_qualifier = false; /* the A of <T as A>::f */
     /* what a first segment `crate` is, if it was $crate: the macro's crate */
     Module *macro_crate = nullptr;
     /* <T>::f: the segments follow this type */
@@ -500,6 +522,7 @@ struct Generics : List<Generic> {
     List<Predicate> predicates;
 };
 
+struct MacroRule;
 struct MacroRules;
 
 /* a variable of one instance of a function */
@@ -513,13 +536,23 @@ struct Local {
     /* no variable, but where a macro is defined among them: what that writes
        may name those before (reference.macros-by-example.hygiene) */
     const MacroRules *macro = nullptr;
+    /* no variable either, but where a block with items begins: those hide the
+       variables before (reference.names.scopes) */
+    const Module *block = nullptr;
     bool is_mutable = false;
+    bool is_of_field = false; /* Pattern's */
+    /* nothing but its name is written: it could be a variant's */
+    bool is_plain = false;
     bool is_late = false; /* given a value after its `let` */
     /* something is wrong in its `let`: that its type is, is not said too */
     bool is_doubtful = false;
+    /* it never changes, and is this number (known-panics.cpp) */
+    bool is_known = false;
+    Bits known = 0;
     /* what is done with it anywhere, for the lints (unused.cpp) */
     bool is_read = false, is_assigned = false, is_changed = false;
     bool is_reached = false;
+    bool is_lent = false; /* a coroutine's: it is borrowed somewhere */
     Type *type = nullptr;
     /* the closure whose own it is, or null */
     const Type *closure = nullptr;
@@ -572,6 +605,7 @@ struct Pattern {
     bool is_never = false;
     /* what is to the left of an `=`: it looks through no reference */
     bool is_assigned = false;
+    bool is_of_field = false; /* `S { x }`: a field gives it its name */
     /* Dereferenced: not written (the feature deref_patterns) */
     bool is_implicit = false;
     Location at, name_at;
@@ -658,6 +692,7 @@ enum class Adjustment : uint8_t {
     FunctionValue, /* a function's name as a fn pointer */
     Diverges,      /* an expression of type ! as any type */
     Dereference,   /* &T as &Target by `steps`, then as Read */
+    Share,         /* a Reborrow type as one it is CoerceShared to: its bits */
 };
 
 /* one overloaded dereference of a coercion: the references read through to
@@ -681,6 +716,7 @@ enum class Coroutine : uint8_t { None, Async, Gen, AsyncGen, Yielding };
 
 /* offset_of!(of, a.b): each part a Field without a left */
 struct FieldOffset {
+    Location at;
     TypeSyntax *of = nullptr;
     List<Expression *> parts;
 };
@@ -737,6 +773,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
+    bool is_arm = false;         /* all that a match's arm does */
     bool is_move = false;        /* a closure's */
     bool is_constant = false;    /* ... `const || a` */
     bool is_constructor = false; /* a closure made for one, which is so too */
@@ -762,8 +799,10 @@ struct Expression {
     Location at, name_at; /* (an Index's bracket) */
     Expression *left = nullptr, *right = nullptr, *third = nullptr;
     List<Expression *> items;
-    Name name;   /* a field or method, a loop's label */
-    Name suffix; /* a literal's */
+    Name name;                 /* a field or method, a loop's label */
+    Name suffix;               /* a literal's */
+    bool is_wrong = false;     /* Token::is_wrong */
+    bool is_too_large = false; /* Token::is_too_large */
     Bits value = 0;
     double floating = 0;
     float single = 0; /* the same as an f32: rounded once */
@@ -809,9 +848,11 @@ struct Expression {
     bool broken = false;
     /* a break's or continue's loop */
     Expression *loop = nullptr;
+    /* a Return that is a `become`: what is here goes before the call */
+    bool is_tail = false;
     LoopSource source = LoopSource::Range;
-    /* a &mut T used where a reference is wanted: it is borrowed from, not
-       moved */
+    /* a &mut T used where a reference is wanted, or a value of a Reborrow type
+       where one is: it is borrowed from, not moved */
     bool is_reborrowed = false;
     /* ... a &T: a closure captures what it refers to */
     bool is_lent_again = false;
@@ -821,10 +862,17 @@ struct Expression {
     const Trait *async_call = nullptr;
     /* a temporary that lives as long as the variable of the `let` around it */
     bool is_extended = false;
+    /* a place whose value moves away here (flow.cpp) */
+    bool moves_away = false;
     /* an If or a Match, whose branches may have such temporaries */
     bool may_keep = false;
     /* the types of a closure in each instance of its function */
     Type *closure_types = nullptr;
+    /* a coroutine's: the types of what it has where it stops, as they are in
+       held_in, a function's instance or null */
+    List<Type *> held;
+    const Type *held_in = nullptr;
+    bool is_held_known = false;
     /* a path to a number of the language's own, u8::MAX: it is in value or
        floating */
     /* a const { }'s data, in the instance of its function made last */
@@ -901,6 +949,46 @@ struct Placement {
     bool is_kept = false;   /* #[used] */
     bool is_thread = false; /* #[thread_local]: each thread has its own */
     Name section;           /* #[link_section] */
+    /* #[rustc_align], #[rustc_align_static]; 0: it does not say */
+    uint32_t align = 0;
+};
+
+/* what #[eii] is on (parse-implementable.cpp): one of the two is there */
+struct Implementable {
+    Name name; /* its attribute's */
+    Location at;
+    bool is_unsafe = false; /* #[unsafe_eii]: to implement */
+    /* #[eii_declaration(f)]: the foreign function, which is looked up when all
+       is read */
+    Name declared;
+    Module *module = nullptr;
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+    /* null: its own body or value */
+    const Implementation *implementation = nullptr;
+    bool is_repeated = false; /* there are more, which is said */
+};
+
+/* an item with the attribute that an #[eii] made */
+struct Implementation {
+    Implementable *of = nullptr;
+    Location at;
+    bool is_unsafe = false;  /* #[unsafe(name)] */
+    bool is_default = false; /* #[name(default)] */
+    Function *function = nullptr;
+    Constant *constant = nullptr;
+};
+
+/* reuse path { block }: a function that calls another (delegation.cpp) */
+struct Delegation {
+    Location at;            /* `reuse` */
+    Path *path = nullptr;   /* the function called */
+    Block *block = nullptr; /* its first argument, or null */
+    Function *callee = nullptr;
+    Trait *trait = nullptr; /* the path's, that the callee is of */
+    bool is_made = false;
+    bool is_wrong = false;
+    bool is_of_glob = false; /* reuse Trait::* */
 };
 
 struct Function {
@@ -922,6 +1010,7 @@ struct Function {
     List<TypeSyntax *> opaques; /* the result's `impl A` */
     /* the instance that its body was checked for last */
     const Type *checked_for = nullptr;
+    bool is_refused = false; /* that check found an error */
     /* what moves in it has been looked at, for all instances */
     bool is_flow_checked = false;
     bool has_checked_lifetimes = false;
@@ -933,8 +1022,16 @@ struct Function {
     bool is_c = false;          /* extern "C" */
     bool is_unwinding = false;  /* extern "C-unwind" */
     bool is_variadic = false;
+    /* an intrinsic whose body is only for the running program: a run of a
+       constant has one of its own (evaluate.cpp) */
+    bool has_other_in_constant = false;
+    /* `ap: ...`: what binds the list, in a function with a body */
+    Pattern *rest = nullptr;
+    bool is_rest_refused = false;
     bool is_final = false;     /* a trait's, which no impl has its own of */
     bool is_internal = false;  /* of the library: known by its name alone */
+    bool must_use = false;     /* #[must_use] */
+    bool is_live = false;      /* it is used somewhere (dead-code.cpp) */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
     /* #[rustc_do_not_const_check]: it calls what a constant may not */
     bool is_unchecked = false;
@@ -978,6 +1075,8 @@ struct Function {
     Constant *constant = nullptr;
     /* the next method or associated function of the same name */
     Function *same_name = nullptr;
+    const Implementable *implementable = nullptr;
+    Delegation *delegation = nullptr;
 };
 
 struct FieldSyntax {
@@ -985,7 +1084,8 @@ struct FieldSyntax {
     Location at;
     Visibility visibility; /* a variant's: public */
     TypeSyntax *type = nullptr;
-    List<Token> written; /* the type */
+    List<Token> written;  /* the type */
+    bool is_live = false; /* it is read somewhere (dead-code.cpp) */
 };
 
 struct Variant {
@@ -1001,8 +1101,11 @@ struct Variant {
     uint32_t index = 0;
     Adt *adt = nullptr;
     bool is_default = false; /* #[default] */
+    bool is_live = false;    /* it is made somewhere (dead-code.cpp) */
     /* #[non_exhaustive]: it may have more fields, a struct's too */
     bool is_open = false;
+    /* a syntax error among its fields: some are not known */
+    bool is_unfinished = false;
 };
 
 namespace derive
@@ -1024,6 +1127,7 @@ struct Representation {
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
     /* one of core::arch's, which is in a vector register */
     bool is_vector = false;
+    bool is_transparent = false;
     bool is_simd = false; /* repr(simd): lanes, in one field, an array */
 };
 
@@ -1042,8 +1146,11 @@ struct Adt {
     Visibility visibility;
     bool is_enum = false;
     bool is_union = false;
+    bool has_minor_destructor = false; /* #[rustc_insignificant_dtor] */
     /* #[fundamental]: of a type of this crate, it is this crate's too */
     bool is_fundamental = false;
+    bool must_use = false; /* #[must_use] */
+    bool must_not_suspend = false;
     bool is_open = false; /* #[non_exhaustive]: an enum with more variants */
     /* core's NonNull: Option<it> needs no tag */
     bool is_never_null = false;
@@ -1058,6 +1165,8 @@ struct Adt {
        once has_variances for good */
     List<uint8_t> variances;
     bool has_variances = false;
+    /* it is used, and by what is outside the crate (dead-code.cpp) */
+    bool is_live = false, is_exposed = false;
     bool dumps_variances = false; /* they are reported */
     /* PhantomData, though it is not the library's */
     bool is_phantom = false;
@@ -1090,6 +1199,7 @@ struct Adt {
 enum class Evaluation : uint8_t { Done, NotConstant, Overflow };
 
 struct Constant {
+    bool is_live = false;    /* it is used somewhere (dead-code.cpp) */
     bool is_default = false; /* an impl for less may replace it */
     Name name;
     Location at;
@@ -1118,10 +1228,13 @@ struct Constant {
     Function *function = nullptr;
     /* the next associated constant of the same name */
     Constant *same_name = nullptr;
+    const Implementable *implementable = nullptr;
+    bool is_unsafe = false; /* ... whose use is */
 };
 
 /* (also an impl's `type Name = T;`, and without its type a trait's) */
 struct Alias {
+    bool is_live = false; /* it is used somewhere (dead-code.cpp) */
     Name name;
     Location at;
     Module *module = nullptr;
@@ -1146,6 +1259,8 @@ enum class Marker : uint8_t {
     Callable,      /* Fn, FnMut, FnOnce */
     AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
     Tuple,
+    Unsize,
+    Field, /* core::field::Field */
     FunctionPointer,
     Transmutable, /* TransmuteFrom */
     Integer,
@@ -1174,11 +1289,15 @@ struct Trait {
     List<Alias *> types;
     List<Constant *> constants;
     Impl *first_impl = nullptr;
-    bool is_alias = false;       /* `trait A = B + C;` */
+    bool is_alias = false; /* `trait A = B + C;` */
+    /* it is used, and by what is outside the crate (dead-code.cpp) */
+    bool is_live = false, is_exposed = false;
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
-    bool may_overlap = false;    /* #[marker]: a type may have several impls */
-    bool is_built_in = false;    /* only the compiler says what has it */
-    bool is_incoherent = false;  /* its impls may not all be there */
+    bool must_use = false;       /* #[must_use] */
+    bool must_not_suspend = false;
+    bool may_overlap = false;   /* #[marker]: a type may have several impls */
+    bool is_built_in = false;   /* only the compiler says what has it */
+    bool is_incoherent = false; /* its impls may not all be there */
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     bool has_unit = false;         /* the library writes its impl for () */
@@ -1209,6 +1328,7 @@ struct Impl {
     bool is_reserved = false; /* no type has it yet: in Unit::refusals */
     bool is_wrong = false;    /* its header: it conflicts with none */
     bool is_unsaid = false;   /* ... which has not been reported yet */
+    bool is_walked = false;   /* by dead-code.cpp */
     bool is_derived = false;  /* written for a #[derive(...)] */
     bool is_constant = false; /* `impl const A for B` */
     bool has_loose_lifetimes = false; /* E0207 */

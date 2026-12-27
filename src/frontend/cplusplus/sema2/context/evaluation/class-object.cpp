@@ -421,7 +421,7 @@ bool Evaluator::zero_initialize(ConstantAddress place, Type type, Expression at)
         return true;
     FoundSubobject found;
     if (find_subobject(context, context.bound_type(in->type), place.offset(),
-                       type, none_value, found))
+                       type, none_value, found, place.union_path()))
         for (uint32_t i = 0; i < unions; i++)
             in->active[found.union_ + i] = 1;
     return true;
@@ -633,8 +633,9 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
         (void)inactive(at, *source, from);
         return false;
     }
-    if (unions && !find_subobject(context, context.bound_type(target->type),
-                                  to.offset(), type, none_value, written)) {
+    if (unions &&
+        !find_subobject(context, context.bound_type(target->type), to.offset(),
+                        type, none_value, written, to.union_path())) {
         (void)unsupported(at, "a copy of this object");
         return false;
     }
@@ -669,9 +670,9 @@ Optional<uint16_t *> Evaluator::active_member(ConstantAddress union_, Class c)
 {
     auto in = view(union_);
     FoundSubobject found;
-    if (!in ||
-        !find_subobject(context, context.bound_type(in->type), union_.offset(),
-                        Type::of_class(c), none_value, found))
+    if (!in || !find_subobject(context, context.bound_type(in->type),
+                               union_.offset(), Type::of_class(c), none_value,
+                               found, union_.union_path()))
         return none_value;
     return in->active + found.union_;
 }

@@ -7,6 +7,7 @@
  * the frame's mark.  Nesting is limited by AS_FRAMES_MAX and reported as an error, and so is a
  * missing .endm or .endr.  \@ counts instantiations through a->macro_instance_count; .altmacro changes the argument
  * syntax (a->altmacro_mode). */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "as-internal.h"
@@ -49,7 +50,7 @@ static int macro_body_collect(as::Context *a, int macro, as::Text *body)
     const char *start = f->cursor;
     int depth = 0;
     while (f->cursor < f->end) {
-        const char *raw, *s;
+        const char *raw = nullptr, *s = nullptr;
         size_t n = as::statement_next(a, f, &raw, &s);
         const char *t = as::whitespace_skip(s, s + n);
         if (t == s + n || *t != '.')
@@ -124,7 +125,7 @@ static int operator_length(const char *p, const char *e)
 static int macro_argument_parse_plain(const char **pp, const char *e,
                                       int vararg, as::Text *out)
 {
-    const char *p = *pp, *end;
+    const char *p = *pp, *end = nullptr;
     if (vararg) {
         p = as::whitespace_skip(p, e);
         const char *q = e;
@@ -309,8 +310,8 @@ template_compile(as::Context *a, common::Region *r, as::Text body,
         i = static_cast<size_t>(q - b);
         if (i + 1 == n)
             break;
-        int32_t k;
-        size_t skip;
+        int32_t k = 0;
+        size_t skip = 0;
         if (at && b[i + 1] == '@')
             k = -2, skip = 2;
         else if (b[i + 1] == '+')
@@ -322,7 +323,7 @@ template_compile(as::Context *a, common::Region *r, as::Text body,
             while (j < n &&
                    as::char_is_identifier(static_cast<unsigned char>(b[j])))
                 j++;
-            uint32_t m;
+            uint32_t m = 0;
             for (m = 0; m < ps.size(); m++)
                 if (ps[m].name.length == j - pos &&
                     !memcmp(ps[m].name.text, b + pos, j - pos))
@@ -370,7 +371,7 @@ template_compile_altmacro(common::Region *r, as::Text body,
             while (j < n &&
                    as::char_is_identifier(static_cast<unsigned char>(b[j])))
                 j++;
-            uint32_t m;
+            uint32_t m = 0;
             for (m = 0; m < ps.size(); m++)
                 if (ps[m].name.length == j - i &&
                     !memcmp(ps[m].name.text, b + i, j - i))
@@ -401,7 +402,7 @@ static int macro_argument_parse_altmacro(as::Context *a, const char **pp,
     const char *p = *pp;
     if (*p == '%') {
         p++;
-        int64_t v;
+        int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v))
             return -1;
         std::array<char, 24> buf;
@@ -479,14 +480,13 @@ static size_t template_expand_bound(as::Text body,
 {
     size_t m = 0;
     for (const auto &arg : args)
-        if (arg.length > m)
-            m = arg.length;
+        m = std::max<size_t>(arg.length, m);
     return body.length * (m + 12) + 16;
 }
 
 VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
 {
-    as::Text name;
+    as::Text name{};
     /* names from file text (not a->statement_buffer) stay valid; others are copied */
     int keep = a->frames[a->frame_count - 1].kind == as::AsFrameFile &&
                !(p >= a->statement_buffer &&
@@ -535,7 +535,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
         }
         if (p < e && *p == '=') {
             p = as::whitespace_skip(p + 1, e);
-            as::Text d;
+            as::Text d{};
             size_t mark = a->expansion_text.used;
             if (as::macro_argument_parse(a, &p, e, 0, &d))
                 return -1;
@@ -546,7 +546,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
         if (p < e && *p == ',')
             p = as::whitespace_skip(p + 1, e);
     }
-    as::Text body;
+    as::Text body{};
     if (as::macro_body_collect(a, 1, &body))
         return -1;
     auto *m = static_cast<as::Macro *>(
@@ -598,7 +598,7 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
                 q++;
             const char *r = as::whitespace_skip(q, e);
             int kw = q > p && r < e && *r == '=' && !(r + 1 < e && r[1] == '=');
-            uint32_t k;
+            uint32_t k = 0;
             if (kw) {
                 for (k = 0; k < np; k++)
                     if (m->params[k].name.length ==
@@ -670,7 +670,7 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
                     m->name.text);
         }
     }
-    as::Template tt;
+    as::Template tt{};
     if (a->altmacro_mode)
         tt = as::template_compile_altmacro(&a->definitions, m->body,
                                            common::vspan(m->params, np));
@@ -694,18 +694,18 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
 
 VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
 {
-    int64_t cnt;
+    int64_t cnt = 0;
     if (as::expression_absolute_parse(a, &p, e, &cnt))
         return -1;
     if (cnt < 0)
         return as::error_report(a, "Count is negative");
-    uint32_t at;
+    uint32_t at = 0;
     if (a->frame_count) {
         at = a->frames[a->frame_count - 1].statement_line;
     } else {
         at = 0;
     } /* (the .rept line, not .endr's) */
-    as::Text body;
+    as::Text body{};
     if (as::macro_body_collect(a, 0, &body))
         return -1;
     size_t mark = a->expansion_text.used;
@@ -734,7 +734,7 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
         p++;
     if (p == s)
         return as::error_report(a, "expected identifier in '.irp' directive");
-    as::MacroParameter par;
+    as::MacroParameter par{};
     memset(&par, 0, sizeof par);
     par.name = VCC_LITERAL(as::Text, s, (uint32_t)(p - s));
     p = as::whitespace_skip(p, e);
@@ -755,10 +755,10 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
         if (*p == ',')
             p = as::whitespace_skip(p + 1, e);
     }
-    as::Text body;
+    as::Text body{};
     /* the param name lives in a->statement_buffer, which as_macro_body_collect overwrites */
     par.name = as::text_duplicate(a, par.name.text, par.name.length);
-    uint32_t at;
+    uint32_t at = 0;
     if (a->frame_count) {
         at = a->frames[a->frame_count - 1].statement_line;
     } else {

@@ -74,8 +74,8 @@ static void json_location_append(diag::Engine *engine, common::Buffer *b,
                                  uint32_t loc)
 {
     diag::SourceFile e{};
-    const char *name;
-    uint32_t nl, line, col;
+    const char *name = nullptr;
+    uint32_t nl = 0, line = 0, col = 0;
 
     if (loc == UINT32_MAX) {
         common::buffer_string_append(b, "null");
@@ -106,13 +106,13 @@ static void json_include_stack_append(diag::Engine *engine, common::Buffer *b,
     if (loc != UINT32_MAX && diag::location_is_valid(engine, loc, &e))
         n = diag::include_chain(engine, e, chain.data());
     for (int i = n, first = 1; i-- > 0;) {
-        const char *name;
-        uint32_t nl, line, col;
+        const char *name = nullptr;
+        uint32_t nl = 0, line = 0, col = 0;
 
         if (!diag::location_presumed(engine, chain[static_cast<size_t>(i)],
                                      &name, &nl, &line, &col))
             continue;
-        const char *selected;
+        const char *selected = nullptr;
         if (first) {
             selected = "{\"file\":";
         } else {
@@ -135,7 +135,7 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
     common::buffer_format_append(b, R"(,"level":"%s","flag":)",
                                  json_level_names[d->level]);
     diag::json_cstring_append(b, d->flag);
-    const char *selected;
+    const char *selected = nullptr;
     if (d->werror) {
         selected = "true";
     } else {
@@ -155,7 +155,7 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
     }
     common::buffer_string_append(b, ",\"spans\":[");
     for (uint32_t i = 0; i < d->nspan; i++) {
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (i) {
             selected_2 = ",{\"start\":";
         } else {
@@ -171,7 +171,7 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
     }
     common::buffer_string_append(b, "],\"fixits\":[");
     for (uint32_t i = 0; i < d->nfix; i++) {
-        const char *selected_3;
+        const char *selected_3 = nullptr;
         if (i) {
             selected_3 = ",{\"start\":";
         } else {
@@ -208,10 +208,10 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
         engine->last_file = 0;
         bool color = engine->color;
         engine->color = 0;
-        diag::record_render_plain(engine, &r, VUNCONST(diag::Record *, d));
+        diag::record_render_plain(engine, &r, const_cast<diag::Record *>(d));
         engine->color = color;
         engine->last_file = fe;
-        const char *selected_4;
+        const char *selected_4 = nullptr;
         if (r.p) {
             selected_4 = r.p;
         } else {
@@ -226,7 +226,7 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
 /* write the pending JSON record */
 VPRIV void json_record_flush(diag::Engine *engine)
 {
-    int fd;
+    int fd = 0;
     if (engine->options->errfd) {
         fd = engine->options->errfd;
     } else {

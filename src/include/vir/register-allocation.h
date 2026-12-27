@@ -76,14 +76,15 @@ struct RegisterConstraint {
         [2]; /* written before: no operand without a fixed register may be in one */
 };
 
-static inline void fix_clear(vir::RegisterConstraint *x)
+static inline vir::RegisterConstraint fix_none()
 {
-    *x = VCC_LITERAL(vir::RegisterConstraint, 0);
-    for (auto &operand : x->operands)
+    vir::RegisterConstraint x = {};
+    for (auto &operand : x.operands)
         operand = vir::VirRegisterNone;
-    x->result = vir::VirRegisterNone;
+    x.result = vir::VirRegisterNone;
+    return x;
 }
-/* x says nothing: as fix_clear left it */
+/* x says nothing: as fix_none made it */
 static inline bool fix_is_clear(const vir::RegisterConstraint *x)
 {
     if (x->operand_count || x->result != vir::VirRegisterNone || x->flags ||

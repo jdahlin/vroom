@@ -878,7 +878,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
     if (fs == ts && fs != SoftNone && fs != SoftQuad)
         return v;
-    CodegenValue converted;
+    CodegenValue converted{};
     if (x87_convert(e, v, from, to, &converted))
         return converted;
     if (fs == SoftX87 || ts == SoftX87)

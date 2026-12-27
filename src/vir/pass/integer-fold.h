@@ -10,9 +10,9 @@ namespace vir
    product, division, bitwise operation or shift of i32 or i64; 0: it is none of them */
 uint32_t integer_operands(const vir::Insn &in);
 
-/* the value of `in` with constants a and b (b: 0 with one operand) as its operands, a signed
-   number of its type; false: it would trap, or is none of the operations above */
-bool integer_fold(const vir::Insn &in, int64_t a, int64_t b, int64_t *result);
+/* the value of `in` with constants k and k2 (k2: 0 with one operand) as its operands, a signed
+   number of its type, in *r; false: it would trap, or is none of the operations above */
+bool integer_fold(const vir::Insn &in, int64_t k, int64_t k2, int64_t *r);
 
 } // namespace vir
 

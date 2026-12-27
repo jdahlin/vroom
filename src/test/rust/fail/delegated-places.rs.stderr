@@ -1,0 +1,18 @@
+delegated-places.rs:10:7: error: glob delegation is only supported in impls
+   10 | reuse Shape::*;
+      |       ^
+delegated-places.rs:11:1: error: empty list delegation is not supported
+   11 | reuse functions::{};
+      | ^
+delegated-places.rs:12:1: error: only trait impls can be reused
+   12 | reuse impl Square {}
+      | ^
+delegated-places.rs:14:5: error: implementation is not supported in `trait`s or `impl`s
+   14 |     reuse impl Shape for u8;
+      |     ^
+delegated-places.rs:17:5: error: delegation is not supported in `extern` blocks
+   17 |     reuse functions::known;
+      |     ^
+delegated-places.rs:12:12: error: expected trait, found struct `Square` [E0404]
+   12 | reuse impl Square {}
+      |            ^

@@ -23,7 +23,7 @@ struct JudgeCase {
     const char *report; /* a line the report holds */
 };
 
-constexpr std::array<JudgeCase, 6> judge_cases = {{
+constexpr std::array<JudgeCase, 7> judge_cases = {{
     {.name = "all-pass",
      .results = "TIME link 3.5\nnoise\nPASS  a\nPASS  b\n",
      .status = 0,
@@ -40,6 +40,13 @@ constexpr std::array<JudgeCase, 6> judge_cases = {{
      .results = "PASS  a\nCOMPILE  b\n",
      .status = 1,
      .report = "COMPILE  b"},
+    {.name = "reasons",
+     .results = "PASS  a\nCOMPILE  b exit 1 b.cpp:2:1: error: no PASS\n"
+                "LINK  c exit 1120 c.obj : error LNK2019: unresolved f\n",
+     .status = 1,
+     .report = "COMPILE  b exit 1 b.cpp:2:1: error: no PASS\n"
+               "LINK  c exit 1120 c.obj : error LNK2019: unresolved f\n"
+               "msvc-run-tests: 1 pass, 2 failed"},
     {.name = "crash-and-empty",
      .results = "PASS  a\nCRASH  b\nEMPTY  c\n",
      .status = 1,

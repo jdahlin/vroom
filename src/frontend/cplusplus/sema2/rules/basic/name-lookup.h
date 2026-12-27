@@ -87,6 +87,12 @@ class NameLookup
         outermost = last;
         return unqualified(name, at);
     }
+    /* [over.match.oper]/3.2: "except that all member functions are ignored":
+       no class is searched */
+    void ignore_members()
+    {
+        members_ignored = true;
+    }
     /* [temp.dep.candidate]/1: the lookup as it was at a template's
        definition: a namespace's or block's declarations made from `limit`
        on are not found, nor what the using-directives written from there on
@@ -185,6 +191,7 @@ class NameLookup
     LookupFor which;
     Optional<Scope> outermost;
     Optional<DeclarationIndex> horizon;
+    bool members_ignored = false;
 };
 
 } // namespace cplusplus::sema2

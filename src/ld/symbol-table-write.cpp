@@ -74,7 +74,7 @@ static void local_symbols_write(void *arg, size_t i)
             shndx = ld::ShnAbs;
             val = y->st_value;
         } else {
-            uint32_t sec = o->first_input_section + y->st_shndx;
+            uint32_t sec = o->first_input_section + ld::symbol_section(o, y);
             shndx = ld::symbol_section_index_of_input_section(ctx, sec);
             val = ld::symbol_table_value(
                 ctx, y->st_info & 0xf,

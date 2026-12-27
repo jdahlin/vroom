@@ -9,7 +9,7 @@
  *   vcc-xfail-darwin: ITEM the same on a macOS host only
  *   vcc-xfail-levels: 123  the xfail holds at those -O levels only
  *   vcc-skip-vflags: F     not collected when --vflags has F
- *   vcc-requires: R...     cpu=x86_64, cpu-has=avx2|avx512f|avx512bw|avx512dq|avx512vl|avx512vnni|f16c (the host CPU's feature: the .expect is of a run that took every gated half), os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
+ *   vcc-requires: R...     cpu=x86_64, cpu-has=avx2|avx512f|avx512bw|avx512dq|avx512vl|avx512vnni|f16c|sve (the host CPU's feature: the .expect is of a run that took every gated half), os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
  */
 #include "collect.h"
 #include "collector.h"

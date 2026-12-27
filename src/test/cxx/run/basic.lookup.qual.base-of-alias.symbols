@@ -1,0 +1,20 @@
+_ZN1A3getEv weak comdat
+_ZN1A3setERKi weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B3getEv weak comdat
+_ZN1B3setERKi global
+_ZN1BC2Ev weak comdat
+_ZN1C3getEv weak comdat
+_ZN1C3setERKi weak comdat
+_ZN1CC2Ev weak comdat
+_ZN6helper6HelperI9Container9InterfaceEC2Ev weak comdat
+_ZN9Container3getEv weak comdat
+_ZN9Container3setERKi weak comdat
+_ZN9ContainerC2Ev weak comdat
+_ZN9InterfaceC2Ev weak comdat
+_ZTV1A weak comdat
+_ZTV1B global
+_ZTV1C weak comdat
+_ZTV9Interface weak comdat
+_ZTVN6helper6HelperI9Container9InterfaceEE weak comdat
+main global

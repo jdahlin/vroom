@@ -120,6 +120,7 @@ endif()
 add_custom_target(vcc ALL DEPENDS ${vcc_all})
 
 include(cmake/vbuild-vccrt.cmake)
+include(cmake/install.cmake)
 
 # ---- compile_commands.json for editors, at the Makefile's place ----
 add_custom_target(compile-commands

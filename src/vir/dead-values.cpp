@@ -46,9 +46,8 @@ uint32_t dead_values_remove(vir::Function *f)
     for (uint32_t v = 0; v < f->insn_count; v++)
         uses[v] = 0;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it;
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             uses[*o]++;
     }
@@ -57,9 +56,8 @@ uint32_t dead_values_remove(vir::Function *f)
             stack[count++] = v;
     while (count) {
         uint32_t v = stack[--count];
-        vir::OperandIterator it;
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             if (!--uses[*o] && *o >= f->constant_count &&
                 value_removable(f, *o))

@@ -50,6 +50,16 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
                  .format = ProbeFormat::Assembled,
                  .output_file = "@OBJECT@",
                  .expectation = expect});
+        char *stack_expect = text_format("%s.noexecstack.object", path);
+        if (file_exists(stack_expect))
+            collector.test(text_format("%s -Wa,--noexecstack", name))
+                .source(path)
+                .probe({.argv = {"v++", target,
+                                 "-Wa,--fatal-warnings,--noexecstack", "-c",
+                                 name, "-o", "@OBJECT@"},
+                        .format = ProbeFormat::Assembled,
+                        .output_file = "@OBJECT@",
+                        .expectation = stack_expect});
         /* -g: MC's debug information for an assembler source, with the producer and compilation directory the
            expected object was made with; a source clang rejects has no -g object */
         if (!file_exists(debug_expect))

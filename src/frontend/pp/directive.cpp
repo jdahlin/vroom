@@ -62,7 +62,7 @@ static inline void directive_extra_tokens_check(pp::Context *p,
                                                 const pp::PpContext *c,
                                                 const pp::DirectiveSpan *d)
 {
-    uint32_t i;
+    uint32_t i = 0;
 
     switch (d->kind) {
     case pp::PpDirectiveElse:
@@ -96,7 +96,7 @@ static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
     case pp::PpDirectiveIfndef:
     case pp::PpDirectiveElifdef:
     case pp::PpDirectiveElifndef: {
-        bool def;
+        bool def = false;
 
         if (b >= d->end_token ||
             c->lexed_tokens[b].kind != lex::LexTokenIdentifier) {
@@ -273,7 +273,7 @@ VPRIV void *memory_shared_allocate(void *a, size_t n)
 /* the macro name in ("NAME") of push_macro/pop_macro, or 0 */
 static uint32_t pragma_macro_name_read(const char *s, size_t n)
 {
-    const char *e = s + n, *q;
+    const char *e = s + n, *q = nullptr;
 
     while (s < e && *s != '"')
         s++;
@@ -348,7 +348,7 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
                                                const char *q, const char *e,
                                                uint32_t loc)
 {
-    const char *b, *m;
+    const char *b = nullptr, *m = nullptr;
     bool par = false;
     diag::Info d = {.what = err ? "error" : "warning",
                     .loc = loc,
@@ -399,7 +399,7 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
     return;
 bad:
     d.what = "error";
-    const char *selected;
+    const char *selected = nullptr;
     if (err) {
         selected = "error";
     } else {
@@ -491,7 +491,7 @@ static void pragma_operands_expand(pp::Context *p, pp::Ptok *out,
     memcpy(kept + operands, made.data(), made.size());
     memset(kept + operands + made.size(), 0, 129);
     out->s = kept;
-    out->len = operands + static_cast<uint32_t>(made.size());
+    out->len = operands + made.size();
     out->flags &= static_cast<uint16_t>(~pp::PpTokenFlagSourceText);
 }
 
@@ -598,7 +598,7 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                 &r, e,
                 "GCC")) { /* #pragma GCC warning/error "msg" (_Pragma: not modelled) */
             const char *w = r;
-            bool err;
+            bool err = false;
 
             while (w < e && (*w == ' ' || *w == '\t'))
                 w++;
@@ -646,9 +646,9 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
 {
     int d = p->context_depth;
     const lex::Token *last = &c->lexed_tokens[e - 1];
-    pp::LineMark *m;
-    pp::Ptok n, f;
-    pp::IfValue v;
+    pp::LineMark *m = nullptr;
+    pp::Ptok n{}, f{};
+    pp::IfValue v{};
 
     pp::context_directive_line_push(p, c, b, e);
     if (expand_line) {
@@ -682,8 +682,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
     m->name = nullptr;
     m->system = pp::LineMarkSystem::None;
     if (f.kind == lex::LexTokenString) {
-        char *tmp = VALLOCA(char, f.len + 1), *w;
-        size_t l;
+        char *tmp = VALLOCA(char, f.len + 1), *w = nullptr;
+        size_t l = 0;
         const char *s = pp::token_spell(&f, tmp, &l);
 
         w = static_cast<char *>(
@@ -697,7 +697,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         *w = '\0';
         m->name_length = static_cast<uint32_t>(w - m->name);
         if (expand_line) {
-            pp::Ptok x;
+            pp::Ptok x{};
 
             p->in_directive++;
             pp::token_expanded_next(p, &x);
@@ -729,7 +729,7 @@ static VCOLD VNOINLINE void imacros_run(pp::Context *p, pp::PpContext *c,
                                         uint32_t b, uint32_t e, uint32_t loc)
 {
     int nfile = p->file_context_count;
-    pp::Ptok t;
+    pp::Ptok t{};
 
     pp::include_run(p, c, b + 1, e, pp::PpDirectiveInclude, loc);
     do
@@ -893,24 +893,24 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         else
             f = l + 1;
         {
-            int lv;
+            int lv = 0;
             if (d->kind == pp::PpDirectiveError) {
                 lv = diag::LevelError;
             } else {
                 lv = diag::warning_level(&p->diagnostics, "#warnings", true,
                                          nullptr, UINT32_MAX);
             }
-            diag::Record *r;
+            diag::Record *r = nullptr;
 
             if (lv < 0)
                 return 0;
-            int selected;
+            int selected = 0;
             if (e - b > 1) {
                 selected = static_cast<int>(l->off + l->len - f->off);
             } else {
                 selected = 0;
             }
-            const char *selected_2;
+            const char *selected_2 = nullptr;
             if (e - b > 1) {
                 selected_2 = c->source + f->off;
             } else {
@@ -935,7 +935,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             goto pass;
         [[fallthrough]];
     case pp::PpDirectiveLine: {
-        uint32_t selected_3;
+        uint32_t selected_3 = 0;
         if (d->kind == pp::PpDirectiveLine) {
             selected_3 = b + 1;
         } else {

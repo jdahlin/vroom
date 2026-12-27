@@ -33,7 +33,7 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
         } else {
             a = nullptr;
         }
-        diag::Span r;
+        diag::Span r{};
 
         if (y->kind != cc::AstSymbolVariable || !y->name ||
             (y->flags &

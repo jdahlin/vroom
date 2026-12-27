@@ -513,8 +513,14 @@ Checked InitializationRules::check_narrowing(Type destination,
     Type from_type = source.type().unqualified();
     Type to_type = destination.unqualified();
     Location at = source.where();
-    if (from_type.as_pointer() || from_type.as_complex()) {
+    if (from_type.as_pointer() || from_type.as_member_pointer() ||
+        from_type.as_complex()) {
         if (to_type == Type::fundamental(FundamentalType::Bool)) {
+            /* (the message names the type the clause has) */
+            if (source.kind() == ExpressionKind::Conversion &&
+                (source.conversion() == ConversionKind::ArrayToPointer ||
+                 source.conversion() == ConversionKind::FunctionToPointer))
+                from_type = source.operand().type();
             Checked reported =
                 context.extension_error(at, "c++11-narrowing",
                                         "type '{}' cannot be narrowed to '{}' "
@@ -526,9 +532,21 @@ Checked InitializationRules::check_narrowing(Type destination,
         }
         return done;
     }
+    /* (an unscoped enumeration's values are those of its underlying type:
+       [impl.clang], also where [dcl.enum]/8 gives it fewer) */
+    auto enumeration = from_type.as_enumeration();
+    if (enumeration && !enumeration->is_scoped()) {
+        from_type = Type::fundamental(enumeration->underlying_type());
+        /* ([conv.prom]/3: the type it promotes to has all its values, int
+           those of one whose underlying type is unsigned) */
+        if (to_type.is_arithmetic() &&
+            enumeration->promotion_type() == to_type.fundamental_type())
+            return done;
+    }
     if (!from_type.is_arithmetic() || !to_type.is_arithmetic())
         return done;
     FundamentalType f = from_type.fundamental_type();
+    from_type = source.type().unqualified();
     FundamentalType t = to_type.fundamental_type();
     if (from_type.is_floating_point() && to_type.is_integral()) {
         narrowed = true;

@@ -67,7 +67,7 @@ inline uintptr_t stack_main_low()
     if (!end || end < rl.rlim_cur)
         return 0;
     /* (Valgrind runs the program on a stack of its own, and the line is its) */
-    auto here = reinterpret_cast<uintptr_t>(port::frame_address());
+    auto here = std::bit_cast<uintptr_t>(port::frame_address());
     if (here >= end || here < end - rl.rlim_cur)
         return 0;
     return end - rl.rlim_cur;
@@ -78,7 +78,7 @@ inline uintptr_t stack_low()
 {
     pthread_t t = pthread_self();
 #ifdef __APPLE__
-    return reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(t)) -
+    return std::bit_cast<uintptr_t>(pthread_get_stackaddr_np(t)) -
            pthread_get_stacksize_np(t);
 #else
     pthread_attr_t a = {};

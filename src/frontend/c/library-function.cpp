@@ -338,7 +338,7 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep =
                 static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));
-            Attrs a;
+            Attrs a{};
 
             keep[0] = '_';
             memcpy(keep + pre, lib, ll + 1);

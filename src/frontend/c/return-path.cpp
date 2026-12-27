@@ -101,7 +101,7 @@ static bool expression_is_noreturn(cc::Context *c, uint32_t n, bool reach,
 static int condition_value(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
-    cc::Value v;
+    cc::Value v{};
 
     if (!n)
         return 1; /* for (;;) */

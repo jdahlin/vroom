@@ -99,11 +99,10 @@ bool SunkStores::exits_find()
     exit_count = 0;
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t b = loop->queue[i], t = vir::block_terminator(f, b);
-        vir::OperandIterator it = {};
 
         if (!t)
             return false;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             if (loop->in_loop[*o] != loop->stamp && !exit_add(b, *o))

@@ -284,7 +284,8 @@ static const Expression *next_of(const Expression &e, bool holds)
 const Expression *Program::overflowing(const Expression *e,
                                        const Environment &in)
 {
-    if (!e || depth > deepest_constant)
+    if (!e || depth > deepest_constant ||
+        e->kind == Expression::Kind::Closure) /* (it is not called) */
         return nullptr;
     depth++;
     const Expression *found = overflowing(e->left, in);
@@ -354,6 +355,14 @@ bool Program::is_past_end(const Expression &e, const Environment &in)
            bits >= of->length;
 }
 
+Location Program::failure_place(Location whole)
+{
+    const Location found = std::exchange(failed_at, {});
+    if (!found.at)
+        return whole;
+    return found;
+}
+
 Evaluation Program::evaluate(const Expression &e, Type *type,
                              const Environment &in, Bits &bits)
 {
@@ -362,6 +371,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
                      type->is(Type::Kind::Character);
     if (!is_scalar || depth > deepest_constant)
         return Evaluation::NotConstant;
+    if (!depth)
+        failed_at = {};
     depth++;
     Evaluation done = Evaluation::NotConstant;
     switch (e.kind) {
@@ -409,6 +420,13 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
             bits = integer_wrapped(bits, *type);
             break;
         }
+        if (e.left->kind == Expression::Kind::Float &&
+            type->is(Type::Kind::Integer) && e.left->floating < 1e18) {
+            bits = std::min(Bits{static_cast<uint64_t>(e.left->floating)},
+                            integer_greatest(*type));
+            done = Evaluation::Done;
+            break;
+        }
         Type *from = stated_type(*e.left, in);
         if (!from)
             from = types.i32;
@@ -440,6 +458,11 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        if (!in.is_stale && e.local && e.local->is_known) {
+            bits = e.local->known;
+            done = Evaluation::Done;
+            break;
+        }
         if (Type *parameter = constant_parameter(path, in)) {
             parameter = types.erase(parameter);
             if (parameter->is(Type::Kind::Constant) && is_number(*type)) {
@@ -488,6 +511,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     default:
         break;
     }
+    if (done == Evaluation::Overflow && !failed_at.at)
+        failed_at = first_place(e);
     depth--;
     return done;
 }
@@ -582,11 +607,11 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
 
 void Program::add_candidate(const Constant &c, const TraitRef &from,
                             const PathSegment &s, const Environment &in,
+                            OwnedArray<const Trait *> &found,
                             AssociatedConstant &out)
 {
-    if (out.definition)
-        unit.error(s.at, "E0034", "multiple applicable items in scope");
-    else
+    found.push_back(from.trait);
+    if (!out.definition || nearest_of(found, in) == from.trait)
         out.definition = constant_definition(c.function, from.arguments, s, in);
 }
 
@@ -596,6 +621,7 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
 {
     const Name name = s.name;
     Constant *first = unit.entry(name).first_constant;
+    OwnedArray<const Trait *> found;
     if (TypeTable::known(of)->is(Type::Kind::Parameter))
         for (const Constant *c = first; c; c = c->same_name) {
             if (!c->function->trait)
@@ -603,10 +629,13 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
             TraitRef from = open_ref(*c->function->trait, of);
             const Bound *by = nullptr;
             if (match_bounds(from, true, by) != Match::None)
-                add_candidate(*c, from, s, in, out);
+                add_candidate(*c, from, s, in, found, out);
         }
-    if (out.definition)
+    if (out.definition) {
+        if (!nearest_of(found, in))
+            unit.error(s.at, "E0034", "multiple applicable items in scope");
         return true;
+    }
     if (known_number(of, name, out.type, out.bits, out.floating))
         return true;
     for (const Constant *c = first; c; c = c->same_name) {
@@ -622,9 +651,17 @@ bool Program::associated_constant(Type *of, const PathSegment &s,
             continue;
         TraitRef from = open_ref(*c->function->trait, of);
         if (is_in_scope(*c->function->trait, in) &&
-            satisfies(from, true) != Match::None)
-            add_candidate(*c, from, s, in, out);
+            satisfies(from, true) != Match::None) {
+            const Module *names = in.block;
+            if (!names)
+                names = in.module;
+            if (names && !names->in_core)
+                unit.use_trait(names, *c->function->trait);
+            add_candidate(*c, from, s, in, found, out);
+        }
     }
+    if (out.definition && !nearest_of(found, in))
+        unit.error(s.at, "E0034", "multiple applicable items in scope");
     return out.definition != nullptr;
 }
 
@@ -669,7 +706,10 @@ bool Program::is_generic(const Expression &e, const Environment &in,
         if (t.kind == TokenKind::SelfType && in.self) {
             const Type *self = TypeTable::known(in.self);
             is = is || self->has_unknown ||
-                 (!open && (in.outer.count || self->has_parameter));
+                 (!open &&
+                  (in.outer.count || self->has_parameter ||
+                   (!in.outer.lifetimes.empty() && self->is(Type::Kind::Adt) &&
+                    !self->adt->generics.lifetimes.empty())));
         }
         if (t.kind != TokenKind::Identifier || !is_first)
             continue;
@@ -722,7 +762,8 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     if (done == Evaluation::NotConstant)
         unit.unsupported(e.at, "this expression as an array's length");
     else
-        unit.error(e.at, "E0080", "evaluation of constant value failed");
+        unit.error(failure_place(e.at), "E0080",
+                   "evaluation of constant value failed");
     return types.unknown();
 }
 
@@ -730,7 +771,7 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
 bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
 {
     Type *stated = stated_type(e, in);
-    if (!stated || stated == of)
+    if (!stated || stated == of || stated->is(Type::Kind::Never))
         return true;
     Spelled wanted(types, of), given(types, stated);
     unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
@@ -765,8 +806,22 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
                     return types.constant(of, i);
     }
     if (named->kind == Expression::Kind::Path)
-        if (Type *t = constant_parameter(*named->path, in))
+        if (Type *t = constant_parameter(*named->path, in)) {
+            const Name name = named->path->segments[0].name;
+            if (Type *stated = constant_type(name, in))
+                if (is_number(*stated) && is_number(*of) && stated != of) {
+                    const Spelled wanted(types, of);
+                    if (unit.quiet || unit.is_first(e.at, "constant's type"))
+                        unit.error(e.at, nullptr,
+                                   "the constant `%.*s` is not of type `%s`",
+                                   unit.length_of(name), unit.text_of(name),
+                                   wanted.c_str());
+                    else
+                        unit.hushed++;
+                    return types.unknown();
+                }
             return t;
+        }
     OwnedArray<Type *> known;
     if (!where->root()->has_generic_constants) {
         if (is_generic(e, in, false)) {
@@ -828,7 +883,8 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
         unit.unsupported(e.at, "this expression as a type's constant");
         break;
     case Evaluation::Overflow:
-        unit.error(e.at, "E0080", "evaluation of constant value failed");
+        unit.error(failure_place(e.at), "E0080",
+                   "evaluation of constant value failed");
         break;
     }
     return types.unknown();

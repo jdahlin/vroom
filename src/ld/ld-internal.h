@@ -107,8 +107,9 @@ struct Options {
     const char *comment;  /* .comment linker string */
     const char *build_id; /* NULL, "sha1", "md5", "fast" */
     const char *map;
-    bool relocatable, shared, bsymbolic, notext, no_apply_dynamic_relocations,
-        no_undefined;
+    bool relocatable, shared, bsymbolic, bsymbolic_functions, notext,
+        no_apply_dynamic_relocations, no_undefined;
+    bool noinhibit_exec; /* --noinhibit-exec: an undefined symbol only warns */
     bool discard_locals, discard_all, strip_debug, pic_veneers, nmagic;
     bool stubs; /* define unresolved symbols as -O0 stubs */
     bool relax;
@@ -135,6 +136,9 @@ struct Object {
     const ld::ElfSectionHeader *section_headers;
     uint32_t section_header_count;
     const ld::ElfSymbol *symbols;
+    /* SHT_SYMTAB_SHNDX: the section of each symbol whose st_shndx is SHN_XINDEX
+       (an object of 0xff00 sections or more), or none */
+    const uint32_t *extended_section_indices;
     uint32_t symbol_count, first_global_index;
     const char *string_table; /* symbol string table */
     const char *section_name_table;
@@ -161,6 +165,21 @@ struct Object {
     const uint8_t *mapping;
     size_t mapping_size;
 };
+
+/* not undefined, absolute or common */
+inline bool symbol_is_in_section(const ld::ElfSymbol *y)
+{
+    return (y->st_shndx != ld::ShnUndef && y->st_shndx < ld::ShnLoreserve) ||
+           y->st_shndx == ld::ShnXindex;
+}
+
+/* the section of `o` that its symbol `y`, one in a section, is defined in */
+inline uint32_t symbol_section(const ld::Object *o, const ld::ElfSymbol *y)
+{
+    if (y->st_shndx == ld::ShnXindex) [[unlikely]]
+        return o->extended_section_indices[y - o->symbols];
+    return y->st_shndx;
+}
 
 /* ld_compact_relocations_expand */
 enum CrelResult {
@@ -1040,7 +1059,6 @@ VPRIV bool string_before(const char *a, const char *b);
 VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                      uint32_t n);
 /* option-parse.c */
-VPRIV const char *library_find(ld::Context *ctx, const char *name);
 VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv);
 /* lazy-archive.c */
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p);
@@ -1182,10 +1200,10 @@ static inline void relocation_target_final_find(ld::Context *ctx,
         }
     } else {
         const ld::ElfSymbol *y = &o->symbols[symidx];
-        if (y->st_shndx != ld::ShnUndef && y->st_shndx < 0xff00) {
+        if (ld::symbol_is_in_section(y)) {
             uint64_t b = ctx->relocations
                              .final_section_addresses[o->first_input_section +
-                                                      y->st_shndx];
+                                                      ld::symbol_section(o, y)];
             if (b != UINT64_MAX) {
                 t->is_undefined = t->discarded = false;
                 t->key = symidx;

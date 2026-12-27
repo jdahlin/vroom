@@ -1,0 +1,119 @@
+; PASSES: canon,vectorize
+; CHANGES: yes
+; EQUIV: @f 3 4 40 ; @f 3 4 23 ; @f 3 4 5
+; how far bytes are apart, summed, without psadbw
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> int 4
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  br b1(9, 0)
+b1(v3:i32, v4:i64):
+  v5:i32 = icmp.sge v4, v2
+  brif v5, b3, b2
+b2:
+  v6:ptr = ptradd v0, v4
+  v7:i32 = load.1u v6
+  v8:ptr = ptradd v1, v4
+  v9:i32 = load.1u v8
+  v10:i32 = sub v7, v9 nsw
+  v11:i32 = neg v10
+  v12:i32 = icmp.sge v10, 0
+  v13:i32 = select v12, v10, v11
+  v14:i32 = add v3, v13 nsw
+  v15:i64 = add v4, 1 nsw
+  br b1(v14, v15) finite
+b3:
+  v16:i64 = ext.4u v3
+  ret v16
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> int 4
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  br b1
+b1:
+  v3:i32 = icmp.slt 0, v2
+  v4:i32 = icmp.sge v2, 16
+  v5:i32 = and v4, v3
+  brif v5, b3, b2
+b2:
+  br b7(9, 0)
+b3:
+  v6:i64 = and v2, -16
+  v7:i32x4 = vsplat 0
+  v8:i32x4 = vsplat 65535
+  br b4(v6, 0, v7, 0)
+b4(v9:i64, v10:i64, v11:i32x4, v12:i64):
+  v13:ptr = ptradd v0, v12
+  v14:f64 = load.8 v13
+  v15:i16x8 = vwiden v14
+  v16:ptr = ptradd v1, v12
+  v17:f64 = load.8 v16
+  v18:i16x8 = vwiden v17
+  v19:i16x8 = vicmp.ult v15, v18
+  v20:i16x8 = sub v15, v18
+  v21:i16x8 = xor v20, v19
+  v22:i16x8 = sub v21, v19
+  v23:i32x4 = bitcast v22
+  v24:i32x4 = and v23, v8
+  v25:i32x4 = lshr v23, 16:i32
+  v26:i32x4 = add v24, v25
+  v27:i32x4 = add v11, v26
+  v28:i64 = add v12, 8
+  v29:ptr = ptradd v0, v28
+  v30:f64 = load.8 v29
+  v31:i16x8 = vwiden v30
+  v32:ptr = ptradd v1, v28
+  v33:f64 = load.8 v32
+  v34:i16x8 = vwiden v33
+  v35:i16x8 = vicmp.ult v31, v34
+  v36:i16x8 = sub v31, v34
+  v37:i16x8 = xor v36, v35
+  v38:i16x8 = sub v37, v35
+  v39:i32x4 = bitcast v38
+  v40:i32x4 = and v39, v8
+  v41:i32x4 = lshr v39, 16:i32
+  v42:i32x4 = add v40, v41
+  v43:i32x4 = add v27, v42
+  v44:i64 = add v12, 16
+  v45:i32 = icmp.ne v44, v6
+  brif v45, b5, b6
+b5:
+  br b4(v9, v10, v43, v44)
+b6:
+  v46:i32 = vreduce v43
+  v47:i32 = add 9, v46
+  br b7(v47, v6)
+b7(v48:i32, v49:i64):
+  br b8(v48, v49)
+b8(v50:i32, v51:i64) short:
+  v52:i32 = icmp.sge v51, v2
+  brif v52, b10, b9
+b9:
+  v53:ptr = ptradd v0, v51
+  v54:i32 = load.1u v53
+  v55:ptr = ptradd v1, v51
+  v56:i32 = load.1u v55
+  v57:i32 = sub v54, v56 nsw
+  v58:i32 = neg v57
+  v59:i32 = icmp.sge v57, 0
+  v60:i32 = select v59, v57, v58
+  v61:i32 = add v50, v60 nsw
+  v62:i64 = add v51, 1 nsw
+  br b8(v61, v62) finite
+b10:
+  v63:i64 = ext.4u v50
+  ret v63
+}
+; pass vectorize @f: changed, 69 instructions

@@ -74,6 +74,12 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     while (!cc::token_is(c, lex::LexTokenRightBrace)) {
         cc::DeclarationSpecifiers ds{};
 
+        /* (of the member before) */
+        c->in_extension = rv.in_extension;
+        if (cc::token_is_keyword(c, cc::KW___extension__)) {
+            cc::next(c);
+            c->in_extension++;
+        }
         if (cc::token_is(c, lex::LexTokenEof)) {
             cc::report_error(c, pp::token_end_find(c->p, c->prevloc),
                              "expected '}'");
@@ -263,6 +269,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             cc::record_member_semicolon_expect(c);
     }
     CC_RECOVERY_POP(c, &rv);
+    c->in_extension = rv.in_extension;
     cc::next(c);
     c->in_struct--;
     cc::attribute_list_parse(c, &post);

@@ -69,6 +69,9 @@ vcc_add_test(NAME driver-link-script-run COMMAND ${OUT}/link-script)
 vcc_test_properties(driver-link-script PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-script)
 vcc_test_properties(driver-link-script-last PROPERTIES LABELS "x86;fast")
 vcc_test_properties(driver-link-script-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-script)
+# ... which refuses an arm64 shared library (vlink makes none yet) instead of writing one without a .dynsym
+vcc_add_test(NAME driver-link-shared-a64 COMMAND ${OUT}/v++ --target=aarch64-linux-gnu -shared ${SRC}/test/driver/link-linux.c -o ${OUT}/link-shared-a64)
+vcc_test_properties(driver-link-shared-a64 PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION "-shared is not supported for arm64 Linux yet")
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
   vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
@@ -95,6 +98,9 @@ endforeach()
 vcc_add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
 vcc_test_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "\\?\\?=define replaced 1\nlong big = 1'000'000\;\nconst char \\*raw = R\"x\\(\\?\\?=\\)x\"\;\nint attribute = 201907L;")
+vcc_add_test(NAME driver-input-second-letter-w COMMAND ${OUT}/v++ -fsyntax-only MWAWCell.cpp
+  WORKING_DIRECTORY ${SRC}/test/driver)
+vcc_test_properties(driver-input-second-letter-w PROPERTIES LABELS fast)
 # C++20's module and import directives in the C preprocessor
 vcc_add_test(NAME driver-preprocess-cxx-module COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-module.cpp)
 vcc_test_properties(driver-preprocess-cxx-module PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
@@ -131,15 +137,19 @@ vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULA
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 # a target v++ has no link step for: an error, not some other output
-foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc)
+foreach(target x86_64-pc-windows-msvc)
   vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "cannot link for ${target}")
   vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target}-status PROPERTIES LABELS fast WILL_FAIL TRUE)
 endforeach()
 # rustc's options are no options of a C program, as in clang
-foreach(option -Cpanic=abort -Zcrate-attr=no_std)
-  vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/v++ ${option} -fsyntax-only ${SRC}/test/driver/link-linux.c)
+foreach(option -Cpanic=abort -Zcrate-attr=no_std --crate-type --test)
+  set(given ${option})
+  if(option STREQUAL "--crate-type")
+    set(given --crate-type proc-macro)
+  endif()
+  vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/v++ ${given} -fsyntax-only ${SRC}/test/driver/link-linux.c)
   vcc_test_properties(driver-rust-option${option} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "error: unknown argument: '${option}'")
 endforeach()
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
@@ -333,6 +343,31 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # what the last of -Bsymbolic, -Bsymbolic-functions and -Bno-symbolic binds within the library
+  set(symbolic_flags_functions -Wl,-Bsymbolic,-Bsymbolic-functions)
+  set(symbolic_result_functions 1112)
+  set(symbolic_flags_all -Wl,-Bsymbolic-functions,-Bsymbolic)
+  set(symbolic_result_all 1111)
+  set(symbolic_flags_none -Wl,-Bsymbolic-functions,-Bno-symbolic)
+  set(symbolic_result_none 2222)
+  foreach(bound functions all none)
+    set(name vlink-symbolic-${bound})
+    vcc_test(${name}-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/symbolic-lib.c
+      -o ${OUT}/lib${name}.so -Wl,-soname,lib${name}.so ${symbolic_flags_${bound}})
+    vcc_test_properties(${name}-library PROPERTIES FIXTURES_SETUP ${name}-library)
+    vcc_test(${name}-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/symbolic-app.c ${OUT}/lib${name}.so
+      -Wl,-rpath,${OUT} -o ${OUT}/${name}-program)
+    vcc_test_properties(${name}-program PROPERTIES FIXTURES_REQUIRED ${name}-library
+      FIXTURES_SETUP ${name}-program)
+    vcc_test(${name}-run "x86;fast" ${OUT}/${name}-program)
+    vcc_test_properties(${name}-run PROPERTIES FIXTURES_REQUIRED ${name}-program PASS_REGULAR_EXPRESSION
+      "^${symbolic_result_${bound}}\n$")
+  endforeach()
+  vcc_test(vlink-noinhibit-exec-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/noinhibit-exec.c
+    -Wl,--noinhibit-exec -o ${OUT}/vlink-noinhibit-exec-program)
+  vcc_test_properties(vlink-noinhibit-exec-program PROPERTIES FIXTURES_SETUP vlink-noinhibit-exec-program)
+  vcc_test(vlink-noinhibit-exec-run "x86;fast" ${OUT}/vlink-noinhibit-exec-program)
+  vcc_test_properties(vlink-noinhibit-exec-run PROPERTIES FIXTURES_REQUIRED vlink-noinhibit-exec-program)
   # an output section's place is by the flags of all its inputs
   vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
     ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)
@@ -423,7 +458,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names conditional-operator arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability)
+  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
@@ -492,6 +527,15 @@ if(vtest_dep)
         vtest_suite(rust-core-O${level} "x86;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify --sysroot=${rust_sysroot}"
                     -d ${OUT}/vtest-out/rust-core-O${level})
       endforeach()
+    endif()
+    # ... and procedural macros, which need those of 1.97
+    set(rust_sysroot "${SRC}/../work/rust-src/rust-src-1.97.0/rust-src")
+    if(DEFINED ENV{VROOM_WORK})
+      set(rust_sysroot "$ENV{VROOM_WORK}/rust-src/rust-src-1.97.0/rust-src")
+    endif()
+    if(EXISTS "${rust_sysroot}/lib/rustlib/src/rust/library/core/src/lib.rs")
+      vtest_suite(rust-macros "x86;vtest;fast" rust-macros --vflags "--sysroot=${rust_sysroot}"
+                  -d ${OUT}/vtest-out/rust-macros)
     endif()
   endif()
   vtest_suite(rust-fail "x86;vtest;fast" rust-fail -d ${OUT}/vtest-out/rust-fail)

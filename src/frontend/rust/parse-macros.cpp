@@ -5,6 +5,7 @@
  */
 #include <algorithm>
 
+#include "macro-server.h"
 #include "parser.h"
 
 namespace rust
@@ -240,6 +241,11 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
             continue;
         }
         if (!take(TokenKind::Dollar)) {
+            const bool is_delimiter =
+                opens(current.kind) || closes(current.kind);
+            token.token.spacing = Spacing::Alone;
+            if (is_delimiter && touches(current, ahead(1)))
+                token.token.spacing = Spacing::Joint;
             advance();
             out.nodes.push_back(token);
             continue;
@@ -286,6 +292,7 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
 MacroRule Parser::macro_rule(bool has_arrow)
 {
     MacroRule rule;
+    rule.at = current.at;
     MacroNodes nodes;
     if (opens(ahead(1).kind) && at_word("attr"))
         rule.use = MacroRule::Use::Attribute;
@@ -377,9 +384,16 @@ void Parser::macro_definition(const Attributes &given)
     if (given.is_built_in)
         return;
     textual = m;
+    if (!scope->in_core && !matching)
+        unit.own_macros.push_back(m);
     if (!given.is_exported)
         return;
-    Definitions *d = unit.define(scope->root(), m->name);
+    define_macro(scope->root(), m);
+}
+
+void Parser::define_macro(Module *in, const MacroRules *m)
+{
+    Definitions *d = unit.define(in, m->name);
     if (d->macro)
         unit.error(m->at, "E0428", "the name `%.*s` is defined multiple times",
                    unit.length_of(m->name), unit.text_of(m->name));
@@ -389,7 +403,7 @@ void Parser::macro_definition(const Attributes &given)
 /* `macro name(matcher) { body }`, or `macro name { rules }` with a
    comma between them.  An item of its module, and what it writes may name what
    is there */
-void Parser::item_macro(Visibility visible)
+void Parser::item_macro(Visibility visible, const Attributes &given)
 {
     advance(); /* macro */
     auto *m = unit.pool.make<MacroRules>();
@@ -398,10 +412,18 @@ void Parser::item_macro(Visibility visible)
     m->is_item = true;
     m->inside = nested;
     m->is_exported = visible.is_public();
+    m->allowed = given.allowed;
     m->name = identifier();
     /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
        defines) */
     uint32_t body = position;
+    if (given.implementable.declared) {
+        m->implementable = unit.pool.make<Implementable>();
+        *m->implementable = given.implementable;
+        m->implementable->name = m->name;
+        m->implementable->module = scope;
+        keep_implementable(m->implementable);
+    }
     if (at(TokenKind::LeftParenthesis))
         body = closing(position) + 1;
     const uint32_t body_end = closing(body);
@@ -409,11 +431,15 @@ void Parser::item_macro(Visibility visible)
         body_end == body + 1) {
         go_to(body_end);
         advance();
+        m->is_quote = unit.is_named(m->name, "quote");
+        if (m->is_quote)
+            unit.define(scope, m->name)->macro = m;
         return;
     }
     for (uint32_t i = body; i < body_end; i++)
         if (tokens[i].kind == TokenKind::Hash &&
-            unit.is_named(tokens[i - 1].name, "builtin")) {
+            unit.is_named(tokens[i - 1].name, "builtin") &&
+            !unit.is_named(tokens[i + 1].name, "field_of")) {
             go_to(body_end);
             advance();
             return;
@@ -434,7 +460,9 @@ void Parser::item_macro(Visibility visible)
     if (failed)
         return;
     m->rules = unit.pool.list(rules);
-    unit.define(scope, m->name)->macro = m;
+    if (!scope->in_core && !matching)
+        unit.own_macros.push_back(m);
+    define_macro(scope, m);
 }
 
 /* ---- matching ---- */
@@ -555,7 +583,7 @@ bool Parser::begins(Fragment fragment) const
             return is_literal || is_type;
         }
     case Fragment::Identifier:
-        return is_word && !at_word("_");
+        return (is_word && !at_word("_")) || at(TokenKind::DollarCrate);
     case Fragment::Lifetime:
         return at(TokenKind::Lifetime);
     case Fragment::Literal:
@@ -738,9 +766,19 @@ List<Token> Parser::matched_tokens(Fragment kind)
         half.length = current.at.at - half.at.at;
         taken.push_back(half);
     }
+    for (Token &t : taken)
+        if (t.is_comment)
+            t = as_attribute(unit, t);
     group.kind = TokenKind::CloseGroup;
     if (is_group)
         taken.push_back(group);
+    else if (!taken.empty() && taken[taken.size() - 1].kind != group.kind) {
+        Token &end = taken[taken.size() - 1];
+        const bool keeps = kind == Fragment::TokenTree && touches(end, current);
+        end.spacing = Spacing::Alone;
+        if (keeps)
+            end.spacing = Spacing::Joint;
+    }
     return unit.pool.list(taken);
 }
 
@@ -1090,12 +1128,9 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     if (scope->edition < 2021 && called.scope == unit.core &&
         unit.is_named(called.name, "panic"))
         used = before_2021(unit, "__panic_2015");
-    /* (`unreachable!("{}")`, which is no format either) */
+    /* (`unreachable!("{}")`, `unreachable!(a)`) */
     if (scope->edition < 2021 && called.scope == unit.core &&
-        unit.is_named(called.name, "unreachable") &&
-        ahead(1).kind == TokenKind::String &&
-        (closes(ahead(2).kind) ||
-         (ahead(2).kind == TokenKind::Comma && closes(ahead(3).kind))))
+        unit.is_named(called.name, "unreachable"))
         used = before_2021(unit, "__unreachable_2015");
     const uint32_t end = closing(position);
     OwnedArray<Token> made;
@@ -1108,6 +1143,32 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     go_to(0);
     nest();
     return true;
+}
+
+/* expand_rules() of a procedural macro */
+bool Parser::run_program(const MacroRules &m, uint32_t end, Location call,
+                         OwnedArray<Token> &made)
+{
+    const uint32_t first = position + 1;
+    if (m.is_quote)
+        return quote(unit, m,
+                     {.items = tokens.items + first, .count = end - first},
+                     call, made);
+    uint32_t length = 0;
+    const Token &last = tokens[end];
+    if (m.use == MacroUse::Call && last.at.expansion == call.expansion &&
+        last.at.at > call.at)
+        length = last.at.at + last.length - call.at;
+    if (m.use != MacroUse::Attribute)
+        return call_macro(unit, m, {},
+                          {.items = tokens.items + first, .count = end - first},
+                          call, length, made);
+    const uint32_t behind = closing(first);
+    return call_macro(
+        unit, m,
+        {.items = tokens.items + first + 1, .count = behind - first - 1},
+        {.items = tokens.items + behind + 1, .count = end - behind - 1}, call,
+        length, made);
 }
 
 /* the first rule of that use that what is behind the delimiter here, up to the
@@ -1123,6 +1184,16 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         return false;
     }
     const uint32_t open = position;
+    if (m.program || m.is_quote) {
+        if (!run_program(m, end, call, made)) {
+            stop();
+            return false;
+        }
+        Token after = tokens[end];
+        after.kind = TokenKind::End;
+        made.push_back(after);
+        return true;
+    }
     uint32_t farthest = 0;
     for (const MacroRule &rule : m.rules) {
         if (rule.use != use)
@@ -1137,6 +1208,8 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
             farthest = std::max(farthest, position);
             continue;
         }
+        if (unit.has_levels && !m.scope->in_core)
+            unit.used_rules.push_back(&rule);
         if (!transcribe(unit, m, rule, last, call, made)) {
             stop();
             return false;
@@ -1172,7 +1245,7 @@ void Parser::leave(const Stream &outside)
         unit.error(current.at, nullptr,
                    "macro expansion ignores `%.*s` and any tokens following",
                    static_cast<int>(found.size()), found.data());
-        failed = true;
+        failed = !recovers();
     }
     expansions--;
     go_back(outside);
@@ -1198,14 +1271,27 @@ Expression *Parser::macro_expression(Path *name)
         return made;
     }
     if (!find_macro(unit, *name, textual) && !is_selection(*name) &&
-        !is_inclusion(*name))
-        return built_in_macro(name);
+        !is_inclusion(*name)) {
+        const uint32_t errors = unit.errors;
+        const Stream open = here();
+        made = built_in_macro(name);
+        if (resume(open))
+            advance();
+        if (unit.errors != errors && recovers())
+            made = wrong_expression(name->at);
+        return made;
+    }
     Stream outside;
     if (!enter_call(*name, outside))
         return made;
     made = expression();
     /* (`m!()` of a macro that writes `e;`) */
     take(TokenKind::Semicolon);
+    if (failed && recovers()) {
+        failed = false;
+        made = wrong_expression(name->at);
+        go_to(tokens.count - 1);
+    }
     leave(outside);
     made->is_parenthesized = true;
     return made;
@@ -1344,6 +1430,7 @@ bool Parser::enter_item_macro(ItemMacro &call)
     Path *name = path(true);
     advance();
     call.needs_semicolon = !at(TokenKind::LeftBrace);
+    const Stream open = here();
     if (unit.is_named(name->last().name, "compile_error")) {
         built_in_macro(name);
         return false;
@@ -1354,13 +1441,20 @@ bool Parser::enter_item_macro(ItemMacro &call)
             expect(TokenKind::Semicolon);
         return false;
     }
+    bool is_in = false;
     if (!find_macro(unit, *name, textual) && is_inclusion(*name))
-        return enter_file(*name, true, call.outside);
-    return enter_call(*name, call.outside);
+        is_in = enter_file(*name, true, call.outside);
+    else
+        is_in = enter_call(*name, call.outside);
+    if (!is_in && resume_behind(open))
+        take(TokenKind::Semicolon);
+    return is_in;
 }
 
 void Parser::leave_item_macro(const ItemMacro &call)
 {
+    if (recovers())
+        failed = false;
     leave(call.outside);
     if (call.needs_semicolon)
         expect(TokenKind::Semicolon);

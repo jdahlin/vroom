@@ -122,6 +122,8 @@ class AccessRules
     {
         return accessible_found(context.location(at), found);
     }
+    /* whether it is, asked without a word: nothing is reported or deferred */
+    bool found_allowed(Location at, const LookupResult &found) const;
     /* the same where the name is used as a type's or a class's: an
        injected-class-name of several bases is ambiguous ([temp.local]/4) */
     Checked injected_unambiguous(SyntaxElement at, const LookupResult &found);

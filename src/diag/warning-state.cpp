@@ -33,7 +33,7 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
 {
     static const auto acts = std::to_array<const char *const>(
         {"ignored", "warning", "error", "fatal"});
-    size_t n;
+    size_t n = 0;
     int act = 0;
 
     while (q < e && (*q == ' ' || *q == '\t'))
@@ -187,6 +187,13 @@ const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
     return &engine->pragma_enabling_count;
 }
 
+/* a warning -Werror leaves one (clang's DefaultWarnNoWerror: what the source
+   says to its reader); -Werror=FLAG makes it an error */
+static bool stays_warning(const char *flag)
+{
+    return !strcmp(flag, "#pragma-messages");
+}
+
 /* the command line's state of flag; *w: -w (no pragma turns it on) */
 static int warning_state_compute(const diag::Engine *engine, const char *flag,
                                  bool on, const char *const *groups, bool *w,
@@ -200,7 +207,7 @@ static int warning_state_compute(const diag::Engine *engine, const char *flag,
         const char *a = engine->options->wargs[i];
         bool no = !strncmp(a, "-Wno-", 5);
         const char *n = a + (no ? 5 : 2);
-        bool hit;
+        bool hit = false;
 
         if (!strcmp(a, "-w")) {
             if (!deferr)
@@ -208,7 +215,7 @@ static int warning_state_compute(const diag::Engine *engine, const char *flag,
             continue;
         }
         if (!strcmp(a, "-Werror")) {
-            allerr = true;
+            allerr = !stays_warning(flag);
             continue;
         }
         if (!strcmp(a, "-Wno-error")) {
@@ -255,7 +262,7 @@ static int warning_state_compute(const diag::Engine *engine, const char *flag,
 int warning_state(const diag::Engine *engine, const char *flag, bool on,
                   const char *const *groups)
 {
-    bool w;
+    bool w = false;
 
     return warning_state_compute(engine, flag, on, groups, &w, false);
 }
@@ -264,7 +271,7 @@ int warning_state(const diag::Engine *engine, const char *flag, bool on,
 int warning_level(diag::Engine *engine, const char *flag, bool on,
                   const char *const *groups, uint32_t loc)
 {
-    bool w;
+    bool w = false;
     int st = warning_state_compute(engine, flag, on, groups, &w, false);
 
     if (engine->pragma_transition_count && loc != UINT32_MAX && !w) [[unlikely]]
@@ -283,7 +290,7 @@ int warning_level(diag::Engine *engine, const char *flag, bool on,
 int error_level(diag::Engine *engine, const char *flag,
                 const char *const *groups, uint32_t loc)
 {
-    bool w;
+    bool w = false;
     int st = warning_state_compute(engine, flag, true, groups, &w, true);
 
     if (engine->pragma_transition_count && loc != UINT32_MAX) [[unlikely]]
@@ -310,8 +317,8 @@ int warning_error_named(const diag::Engine *engine, const char *flag,
     int r = 0;
 
     for (int i = 0; i < engine->options->nwargs; i++) {
-        const char *a = engine->options->wargs[i], *n;
-        bool hit;
+        const char *a = engine->options->wargs[i], *n = nullptr;
+        bool hit = false;
 
         if (!strncmp(a, "-Werror=", 8))
             n = a + 8;
@@ -339,7 +346,7 @@ bool warning_report(diag::Engine *engine, const char *flag, bool on,
 {
     diag::report_site_pc = port::return_address();
     int lv = diag::warning_level(engine, flag, on, groups, di->loc);
-    diag::Record *d;
+    diag::Record *d = nullptr;
     va_list ap;
 
     if (lv < 0)

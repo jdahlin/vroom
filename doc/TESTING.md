@@ -148,8 +148,9 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 
 ## Other targets
 
-- **arm64 Linux:** the same suites; natively on an arm64 host, or on x86-64
-  with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
+- **arm64 Linux:** the same suites; natively on an arm64 host, on an Apple
+  Silicon Mac in a virtual machine ([vm.sh](../src/scripts/env/linux/vm.sh)),
+  or on x86-64 with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
 - **Windows MSVC target:** `vtest cxx-run --msvc-root DIR` under Wine, or
   `vtest --tests -L windows` when configuring found msvc-wine
   ([PLAN-msvc.md](PLAN-msvc.md)).

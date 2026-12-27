@@ -54,7 +54,6 @@ static bool same_edges(const vir::Insn &x, const vir::Insn &y)
     case vir::Op::Br:
         return x.a == y.a;
     case vir::Op::Brif:
-        return x.b == y.b && x.c == y.c;
     case vir::Op::Switch:
     case vir::Op::Ibr:
     case vir::Op::Asmgoto:
@@ -328,12 +327,11 @@ bool Editor::rename()
         for (uint32_t q = block.first; q < block.first + block.insn_count;
              q++) {
             vir::Insn &y = f->insns[q];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
             if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
                 continue;
-            vir::operand_iterator_init(&it, f, &y, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &y, false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count)
                     *p = map[*p];

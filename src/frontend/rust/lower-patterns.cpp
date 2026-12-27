@@ -20,7 +20,7 @@ Value FunctionLowering::load_tag(Type *t, Value address)
 {
     const Layout &layout = program.layout_of(t);
     if (layout.is_single)
-        return b.integer(codegen::gen::scalar_type(t->adt->tag),
+        return b.integer(codegen::gen::scalar_type(layout.own_tag),
                          t->adt->variants[layout.largest].value);
     if (t->adt->has_wide_tag) {
         Value index = size_constant(0);
@@ -32,7 +32,7 @@ Value FunctionLowering::load_tag(Type *t, Value address)
         return index;
     }
     if (!layout.is_tagless)
-        return load_scalar(t->adt->tag, address);
+        return load_scalar(layout.own_tag, address);
     const Scalar scalar = layout.tag.scalar;
     const auto at = static_cast<int64_t>(layout.tag.offset);
     Value value = load_scalar(scalar, b.offset(address, at));
@@ -81,10 +81,38 @@ Value FunctionLowering::discriminant(Type *t, Value address)
     if (layout.is_single)
         return size_constant(
             static_cast<uint64_t>(t->adt->variants[layout.largest].value));
-    Scalar tag = t->adt->tag;
+    Scalar tag = layout.own_tag;
     if (layout.is_tagless)
         tag = Scalar::I32;
     return b.convert(load_tag(t, address), tag, Scalar::I64);
+}
+
+/* ... as an isize that is less than another's if it is */
+Value FunctionLowering::ordered_discriminant(Type *t, Value address)
+{
+    if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->variants.empty())
+        return discriminant(t, address);
+    const Adt &a = *t->adt;
+    if (a.tag == Scalar::U64)
+        return combine(Binary::Xor, discriminant(t, address),
+                       b.integer(vir::Type::I64, INT64_MIN));
+    if (!a.has_wide_tag)
+        return discriminant(t, address);
+    const bool is_signed = Program::number_of(a, types)->is_signed;
+    const Value index = load_tag(t, address);
+    Value rank = size_constant(0);
+    for (const Variant &v : a.variants) {
+        uint32_t below = 0;
+        for (const Variant &other : a.variants) {
+            const bool is_flipped =
+                is_signed && (other.bits >> 127) != (v.bits >> 127);
+            below += static_cast<uint32_t>((other.bits < v.bits) != is_flipped);
+        }
+        rank = b.select(
+            b.compare(Compare::Eq, index, size_constant(v.index), false),
+            size_constant(below), rank);
+    }
+    return rank;
 }
 
 /* ... of an enum whose are of 128 bits */
@@ -342,6 +370,16 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
     if (t->is(Type::Kind::Str))
         t = types.reference(t, false);
     Value v = load(t, address);
+    if (t->is(Type::Kind::Float) && p->kind == Pattern::Kind::Range) {
+        Compare up_to = Compare::Le;
+        if (p->excludes_last)
+            up_to = Compare::Lt;
+        if (p->first)
+            test(compare_numbers(Compare::Ge, t, v, evaluate(p->first)), no);
+        if (p->last)
+            test(compare_numbers(up_to, t, v, evaluate(p->last)), no);
+        return;
+    }
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Float)) {
         test(equals(t, v, evaluate(p->first)), no);
         return;

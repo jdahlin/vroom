@@ -165,7 +165,7 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
          i < state->writer_count && state->positions[state->writers[i]] <= hi;
          i++, n++) {
         const vir::Insn *in = &f->insns[state->writers[i]];
-        Address b;
+        Address b{};
 
         if (on_paths && state->path_marks[state->block_of[state->writers[i]]] !=
                             state->path_stamp)
@@ -176,7 +176,7 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
             return false;
         if (in->op ==
             vir::Op::Store) { /* (a store into memory malloc just gave) */
-            Address w_address;
+            Address w_address{};
 
             address_decompose(state, in->a, &w_address);
             uint32_t call = w_address.base;

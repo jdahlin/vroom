@@ -216,10 +216,9 @@ bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx)
     for (const vir::Block &b : common::vspan(f->blocks, f->block_count))
         for (uint32_t i = b.first; i < b.first + b.insn_count; i++) {
             vir::Insn in = f->insns[i];
-            vir::OperandIterator it = {};
 
             any = any || other_lane(f, in);
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             for (const uint32_t *p = nullptr;
                  (p = vir::operand_iterator_next(&it));)
                 readers[*p] |= reader_of(f, in, *p);

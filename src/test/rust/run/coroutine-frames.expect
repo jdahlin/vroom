@@ -1,0 +1,11 @@
+vtest-expect exit=0
+0: Some(3), 0 left
+1: Some(6), 0 left
+2: Some(8), 0 left
+3: Some(11), 0 left
+4: Some(13), 0 left
+true
+true
+46
+true
+0 1 2 

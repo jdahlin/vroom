@@ -440,6 +440,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Location at = context.location(written);
     AttributeEffects effects;
     effects.sizes_only = true;
+    effects.of_lambda = true;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Function, effects);
         !checked)
@@ -517,7 +518,15 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     Checked trailing = done;
     Restore<Optional<LambdaBody &>> declarator_of(context.lambda_declarator,
                                                   context.lambda_declarator);
+    /* ([temp.deduct]/8: a generic lambda's declaration is its call operator
+       template's, whose types may be invalid with deduced arguments) */
+    uint32_t obliged = context.obligations.size();
     if (declared) {
+        Restore<bool> collecting(context.collecting_obligations,
+                                 context.collecting_obligations || generic);
+        /* (nor are its array bounds the declaration's around it) */
+        Restore<bool> uncollected(context.vla.collecting,
+                                  context.vla.collecting && !generic);
         /* (its noexcept-specifier) */
         lambda.in_specifiers = !specifiers.parameters;
         if (lambda.in_specifiers)
@@ -575,13 +584,17 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (specifiers.consteval_)
         constant = ConstexprKind::Consteval;
     declare_operator(lambda, parameters, returns, list, constant, constraints);
+    if (generic) {
+        context.set_obligations(
+            *lambda.closure.closure()->call_operator()->as_template(), obliged);
+        context.obligations.truncate(obliged);
+    }
     Function call = *lambda.call;
     call.mark_inline(context);
     /* [ext:clang_pragma_attribute]: apply_to=function is a lambda's
        operator() too */
     SymbolAttributes by_pragma;
-    by_pragma.target =
-        context.target_features(written, call.symbol_attributes().target);
+    by_pragma.target = context.target_features(written, effects.symbol.target);
     by_pragma.coroutine_wrapper = effects.symbol.coroutine_wrapper;
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)

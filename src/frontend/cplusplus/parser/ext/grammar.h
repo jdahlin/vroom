@@ -314,6 +314,7 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
     /* ---- clang Language Extensions, C11 _Thread_local in C++ ---- */
 
     {.extension = Extension::ClangC11ThreadLocal, .nonterminal = "storage-class-specifier", .alternative = "_Thread_local"},
+    {.extension = Extension::ClangC11Noreturn, .nonterminal = "function-specifier", .alternative = "_Noreturn"},
     {.extension = Extension::GnuThreadLocal, .nonterminal = "storage-class-specifier", .alternative = "__thread"},
 
     /* ---- clang Language Extensions, _BitInt in C++ ---- */

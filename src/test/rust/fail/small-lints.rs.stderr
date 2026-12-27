@@ -1,0 +1,9 @@
+small-lints.rs:10:5: error: denote infinite loops with `loop { ... }`
+   10 |     while true {
+      |     ^
+small-lints.rs:13:16: error: unnecessary trailing semicolon
+   13 |     let _a = 1;;
+      |                ^
+small-lints.rs:19:9: error: pattern binding `Red` is named the same as one of the variants of the type `Color` [E0170]
+   19 |         Red => {}
+      |         ^

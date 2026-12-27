@@ -64,6 +64,7 @@ class ObjectUnit
                         uint32_t align);
     /* section: empty for the usual; is_kept: also if nothing refers to it */
     void place(Symbol s, std::string_view section, bool is_weak, bool is_kept);
+    void align(Symbol s, uint32_t bytes);
     /* each thread has its own: thread_model says how it is found */
     void make_thread(Symbol s);
     int thread_model(bool is_defined) const;

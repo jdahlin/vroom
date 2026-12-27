@@ -402,6 +402,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions, global variables, Objective-C methods, and Objective-C "
          "properties",
          "ext:gnu_attributes", true),
+    rule("alias", AttributeMeaning::Alias, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "functions and global variables", "ext:gnu_attributes", true),
     rule("target", AttributeMeaning::Target, vendor, function, "functions",
          "ext:gnu_attributes", true),
     rule("gnu_inline", AttributeMeaning::GnuInline, vendor, function,
@@ -963,6 +966,18 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         effects.symbol.section = *name;
         return done;
     }
+    case AttributeMeaning::Alias: {
+        auto name = string_argument(context, a);
+        if (!name)
+            return name.failure();
+        /* [impl.clang]: Mach-O has none (apple_layout: the target is Apple's) */
+        if (context.apple_layout())
+            return context.ill_formed(a.name, "ext:gnu_attributes",
+                                      "aliases are not supported on darwin");
+        effects.symbol.alias_of = *name;
+        context.has_alias = true;
+        return done;
+    }
     case AttributeMeaning::Target: {
         auto features = string_argument(context, a);
         if (!features)
@@ -1312,6 +1327,7 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
     case AttributeMeaning::Section:
+    case AttributeMeaning::Alias:
     case AttributeMeaning::Visibility:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
@@ -1390,13 +1406,13 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (a ptr-operator's: a parameter's pass_object_size alone; those a
        lambda-expression's operator() takes) */
     bool taken =
-        effects &&
-        (!effects->sizes_only || passed ||
-         r.meaning == AttributeMeaning::PassObjectSize ||
-         r.meaning == AttributeMeaning::Cleanup ||
-         r.meaning == AttributeMeaning::DiagnoseIf ||
-         r.meaning == AttributeMeaning::AddressSpace ||
-         (r.meaning == AttributeMeaning::Target && effects->passes_declared));
+        effects && (!effects->sizes_only || passed ||
+                    r.meaning == AttributeMeaning::PassObjectSize ||
+                    r.meaning == AttributeMeaning::Cleanup ||
+                    r.meaning == AttributeMeaning::DiagnoseIf ||
+                    r.meaning == AttributeMeaning::AddressSpace ||
+                    (r.meaning == AttributeMeaning::Target &&
+                     (effects->passes_declared || effects->of_lambda)));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the
@@ -1538,6 +1554,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
     case AttributeMeaning::Section:
+    case AttributeMeaning::Alias:
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:

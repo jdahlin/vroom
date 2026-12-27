@@ -85,9 +85,8 @@ bool row_offsets_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t v = 0; v < f->insn_count; v++)
         uses[v] = 0;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             uses[*o]++;

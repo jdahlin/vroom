@@ -864,7 +864,12 @@ Checked TemplateRules::define_specialization(Variable used)
         used.instantiation() == Instantiation::Used && !used.initializer();
     if ((used.is_defined() && !named_only) ||
         used.explicitly() == Explicitly::Specialized || !from ||
-        !from->is_defined() || !used.specialization())
+        !used.specialization())
+        return done;
+    /* ([class.static.data]/4: a const member's initializer is in its class,
+       where it is declared alone) */
+    if (!from->is_defined() &&
+        !(named_only && from->as_variable()->initializer()))
         return done;
     if (named_only)
         Specializations(context).instantiation(used, Instantiation::Defining);
@@ -886,7 +891,7 @@ Checked TemplateRules::define_specialization(Variable used)
     }
     Substitution substitution(context, pattern.where(), own.depth(), arguments);
     (void)enclose(of, substitution);
-    if (!used.is_defined())
+    if (!used.is_defined() && pattern.is_defined())
         context.define_variable(used, used.where(), used.is_inline());
     /* [dcl.array]/3: the bound the definition alone states */
     if (used.type().is_array_of_unknown_bound()) {

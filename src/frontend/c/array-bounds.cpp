@@ -179,7 +179,7 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
     const cc::Node *x = AST_NODE(n);
     uint32_t a = 0, s = 0;
     const cc::Ctype *at = nullptr;
-    cc::Value cv;
+    cc::Value cv{};
     I128 i = 0;
 
     if (x->op != cc::AstNodeIndex ||

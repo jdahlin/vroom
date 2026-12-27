@@ -1,0 +1,4 @@
+_ZN8EmplacerI4IntsE3sumIS0_EEiN6HandleIT_E7elementE weak comdat
+_ZN8EmplacerI4IntsEC2Ei weak comdat
+_ZN8EmplacerI4IntsEclEOi weak comdat
+main global

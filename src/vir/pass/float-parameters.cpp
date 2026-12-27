@@ -59,10 +59,9 @@ bool readers_check(vir::Function *f, uint32_t i)
 {
     uint32_t *state = f->scratch;
     vir::Insn &in = f->insns[i];
-    vir::OperandIterator it = {};
     bool any = false;
 
-    vir::operand_iterator_init(&it, f, &in, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &in, false);
     for (const uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         if (*o >= f->insn_count || state[*o] == OTHER)
             continue;

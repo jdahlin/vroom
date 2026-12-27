@@ -24,7 +24,7 @@ VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
 {
     const char *id = nullptr;
     bool any = false;
-    int outfd;
+    int outfd = 0;
     if (env->outfd >= 0) {
         outfd = env->outfd;
     } else {

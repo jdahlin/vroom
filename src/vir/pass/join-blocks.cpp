@@ -85,12 +85,11 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
     for (uint32_t b = 0; b < f->block_count && f->blocks[b].first < gone[0];
          b++) {
         uint32_t t = vir::block_terminator(f, b);
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
         if (t >= gone[0])
             break;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         while ((p = vir::operand_iterator_next(&it)))
             *p = renumber[*p];
     }
@@ -103,20 +102,20 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
             continue;
         }
         vir::Insn y = f->insns[i];
-        vir::OperandIterator it;
+        vir::OperandIterator it{};
         uint32_t *p = nullptr;
 
         /* (values first, while the blocks are as they were: a br's list is as long as its
            target's parameters; then block ids, when a switch's stride is read from its
            scrutinee, already moved to its new index) */
         if (g) {
-            vir::operand_iterator_init(&it, f, &y, false);
+            it = vir::operand_iterator(f, &y, false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p > gone[0])
                     *p = moved[*p];
         }
         moved[i] = to;
-        vir::operand_iterator_init(&it, f, &y, true);
+        it = vir::operand_iterator(f, &y, true);
         while ((p = vir::operand_iterator_next(&it)))
             *p = renumber[*p];
         f->insns[to++] = y;
@@ -203,12 +202,11 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
         taken[b] = edges[b] = 0;
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t t = vir::block_terminator(f, b);
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
         if (!t)
             return false;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         while ((p = vir::operand_iterator_next(&it)))
             if (*p < f->block_count)
                 edges[*p]++;

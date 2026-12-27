@@ -441,6 +441,23 @@ size_t SourceReader::literal_suffix_offset(SyntaxElement literal) const
     return tokens.files.value_of(tokens[literal.token()]).ud_suffix_offset;
 }
 
+void SourceReader::string_literal_suffix(SyntaxElement literal,
+                                         common::Buffer *out) const
+{
+    size_t count = 0;
+    tokens.pieces(literal.token(), &count);
+    for (size_t k = 0; k < count; k++) {
+        OwnedBuffer text;
+        tokens.piece_spelling(literal.token(), k, text.get());
+        std::string_view piece(text.data(), text.size());
+        size_t at = piece.find_last_of('"') + 1;
+        if (at < piece.size()) {
+            common::buffer_append(out, piece.data() + at, piece.size() - at);
+            return;
+        }
+    }
+}
+
 ConstantValue SourceReader::long_double_of(std::string_view digits) const
 {
     return ConstantValue::of_bits(common::softfloat_parse_with_precision(

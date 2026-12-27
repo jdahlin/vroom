@@ -436,6 +436,12 @@ class Lowering
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
     void scope(Scope region);
+    void aliases(Scope region);
+    void alias(Declaration entity, Name target);
+    Optional<Symbol> symbol_of(Declaration entity);
+    bool has_symbol(Declaration entity, std::string_view symbol);
+    Optional<Declaration> definition_named(Scope region,
+                                           std::string_view symbol);
     void function(Function f, Optional<Symbol> as = none_value);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
@@ -980,6 +986,7 @@ class Lowering
        specialization, emitted */
     void explicit_instantiation(Function f);
     void explicit_specializations();
+    void kept_instantiations();
     void explicit_variables(Optional<Location> at);
     uint32_t next_explicit = 0;
     static bool made_where_used(Function f);
@@ -1094,9 +1101,11 @@ class Lowering
     SymbolVisibilities visibilities;
     DebugInformation debug;
     void give_visibility(Symbol made, SymbolVisibility v);
+    void entity_visibility(Symbol made, Declaration entity,
+                           const SymbolAttributes &asked);
     void type_symbol_visibility(Symbol made, Type type);
     void declared_type_visibility(Symbol declared, Type type);
-    void variant_visibility(Symbol made, Optional<Function> f, Class c);
+    void variant_attributes(Symbol made, Optional<Function> f, Class c);
     /* by declaration index: a function's or global variable's symbol, a
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;

@@ -1,0 +1,9 @@
+generic-constants-unused.rs:6:19: error: mismatched types: expected `u8`, found `&str` [E0308]
+    6 |     const K: u8 = "a";
+      |                   ^
+generic-constants-unused.rs:17:19: error: mismatched types: expected `u8`, found `bool` [E0308]
+   17 |     const Y: u8 = false;
+      |                   ^
+generic-constants-unused.rs:11:19: error: mismatched types: expected `u8`, found `&str` [E0308]
+   11 |     const X: u8 = "b";
+      |                   ^

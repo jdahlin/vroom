@@ -61,8 +61,8 @@ VPRIV void value_fold(as::Context *a, as::Value *v)
 /* v is a temporary defined by a deferred expression (elf_expr_sym) */
 static int value_is_deferred_symbol(as::Context *a, const as::Value *v)
 {
-    int op;
-    obj::ElfVal x, y;
+    int op = 0;
+    obj::ElfVal x{}, y{};
     return v->add && !v->sub && !v->c &&
            obj::elf_expr_get(a->object, v->add, &op, &x, &y);
 }
@@ -70,7 +70,7 @@ static int value_is_deferred_symbol(as::Context *a, const as::Value *v)
 /* a value the layout settles: a constant, a label difference, a deferred expression */
 VPRIV int value_is_deferrable(as::Context *a, const as::Value *v)
 {
-    return as::value_is_absolute(a, VUNCONST(as::Value *, v)) ||
+    return as::value_is_absolute(a, const_cast<as::Value *>(v)) ||
            (v->add && v->sub) || as::value_is_deferred_symbol(a, v);
 }
 
@@ -120,7 +120,7 @@ static int number_parse(as::ExpressionReader *l, as::Value *v)
             for (const char *q = s; q < p; q++)
                 num = num * 10 + static_cast<uint32_t>(*q - '0');
             as::NumericLabel *nl = &l->context->numeric_labels[num];
-            uint32_t y;
+            uint32_t y = 0;
             if (*p == 'b') {
                 if (!nl->current)
                     return as::error_report(l->context,
@@ -214,7 +214,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         if (as::value_is_deferred_symbol(a, v) ||
             (v->add && v->sub)) { /* ~x = x ^ -1, !x = x == 0 */
             as::Value k = {.add = 0, .sub = 0, .c = c == '~' ? -1 : 0};
-            int selected;
+            int selected = 0;
             if (c == '~') {
                 selected = '^';
             } else {
@@ -257,7 +257,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         const char *p = l->cursor + 1;
         if (p >= l->end)
             return as::error_report(a, "bad character literal");
-        int64_t x;
+        int64_t x = 0;
         if (*p == '\\' && p + 1 < l->end) {
             p++;
             switch (*p) {
@@ -293,7 +293,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         c == '"' ||
         ((c == '@') && as::names_have_at(a) &&
          !as::at_is_specifier(l->cursor + 1, l->end))) {
-        const char *s, *p;
+        const char *s = nullptr, *p = nullptr;
         if (c == '"') {
             s = l->cursor + 1;
             p = s;
@@ -521,7 +521,7 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
         *x = VCC_LITERAL(as::Value, t, 0, 0);
         return 0;
     }
-    int64_t p = x->c, q = y->c, r;
+    int64_t p = x->c, q = y->c, r = 0;
     switch (op) {
     case '*':
         r = static_cast<int64_t>(static_cast<uint64_t>(p) *
@@ -612,7 +612,7 @@ static int expression_precedence_parse(as::ExpressionReader *l, as::Value *v,
         return -1;
     for (;;) {
         const char *save = l->cursor;
-        int op, p = as::operator_parse(l, &op);
+        int op = 0, p = as::operator_parse(l, &op);
         if (!p || p < minp) {
             l->cursor = save;
             return 0;

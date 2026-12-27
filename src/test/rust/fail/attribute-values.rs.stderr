@@ -1,0 +1,66 @@
+attribute-values.rs:18:3: error: cannot find `must_use` in this attribute's path [E0433]
+   18 | #[must_use::skip]
+      |   ^
+attribute-values.rs:8:16: error: the name `Documented` is defined multiple times [E0428]
+    8 |         struct Documented;
+      |                ^
+attribute-values.rs:12:1: note: in a call of `documented!`
+   12 | documented!("a" + "b");
+      | ^
+attribute-values.rs:8:16: error: the name `Documented` is defined multiple times [E0428]
+    8 |         struct Documented;
+      |                ^
+attribute-values.rs:13:1: note: in a call of `documented!`
+   13 | documented!(concat!("not", " wrong"));
+      | ^
+attribute-values.rs:3:16: error: `#![doc(alias = "...")]` isn't allowed as a crate-level attribute
+    3 | #![doc(alias = "crate")]
+      |                ^
+attribute-values.rs:11:13: error: attribute value must be a literal
+   11 | documented!((concat!("a", "b")));
+      |             ^
+attribute-values.rs:12:13: error: attribute value must be a literal
+   12 | documented!("a" + "b");
+      |             ^
+attribute-values.rs:15:14: error: suffixed literals are not allowed in attributes
+   15 | #[must_use = 1u8]
+      |              ^
+attribute-values.rs:15:3: error: malformed `must_use` attribute input [E0539]
+   15 | #[must_use = 1u8]
+      |   ^
+attribute-values.rs:21:24: error: `export_name` may not be empty
+   21 | #[unsafe(export_name = "")]
+      |                        ^
+attribute-values.rs:25:19: error: link name may not contain null characters [E0648]
+   25 |     #[link_name = "a\0b"]
+      |                   ^
+attribute-values.rs:29:12: error: expected one of `(`, `,`, `::`, or `=`, found `-`
+   29 | #[allow(two-words)]
+      |            ^
+attribute-values.rs:32:15: error: '\t' character isn't allowed in `#[doc(alias = "...")]`
+   32 | #[doc(alias = "a\tb", alias("Shape", "round", "round "), inline)]
+      |               ^
+attribute-values.rs:32:47: error: `#[doc(alias = "...")]` cannot start or end with ' '
+   32 | #[doc(alias = "a\tb", alias("Shape", "round", "round "), inline)]
+      |                                               ^
+attribute-values.rs:32:29: error: `#[doc(alias = "Shape"]` is the same as the item's name
+   32 | #[doc(alias = "a\tb", alias("Shape", "round", "round "), inline)]
+      |                             ^
+attribute-values.rs:32:58: error: conflicting doc inlining attributes
+   32 | #[doc(alias = "a\tb", alias("Shape", "round", "round "), inline)]
+      |                                                          ^
+attribute-values.rs:36:7: error: `#[doc(keyword)]` is meant for internal use only [E0658]
+   36 | #[doc(keyword = "match")]
+      |       ^
+attribute-values.rs:36:7: error: `#[doc(keyword = "...")]` should be used on modules
+   36 | #[doc(keyword = "match")]
+      |       ^
+attribute-values.rs:39:15: error: `#[doc(alias = "...")]` isn't allowed on implementation block
+   39 | #[doc(alias = "text")]
+      |               ^
+attribute-values.rs:44:5: error: attributes in `where` clause are unstable [E0658]
+   44 |     #[doc = "text"]
+      |     ^
+attribute-values.rs:44:5: error: most attributes are not supported in `where` clauses
+   44 |     #[doc = "text"]
+      |     ^

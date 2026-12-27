@@ -120,6 +120,10 @@ class OverloadResolution
     {
         converts_by_user = false;
     }
+    bool considers_user_conversions() const
+    {
+        return converts_by_user;
+    }
     /* [over.match.oper]/7: "The argument list contains all of the
        operands of the operator": a member candidate's implicit object
        parameter is matched by the first ([over.match.funcs]/2) */

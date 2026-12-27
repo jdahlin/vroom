@@ -21,6 +21,13 @@ struct Stability {
     bool is_allowed_through = false;
 };
 
+/* #[deprecated(note = "...")] on an item: what is in it is so, too */
+struct DeprecatedRange {
+    uint32_t expansion = 0;
+    uint32_t from = 0, to = 0;
+    Name note; /* or null */
+};
+
 /* the attribute's item, from its first token to its last */
 struct StableRange {
     uint32_t expansion = 0;

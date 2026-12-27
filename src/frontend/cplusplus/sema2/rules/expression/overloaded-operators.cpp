@@ -263,41 +263,14 @@ Analysed<LookupResult>
 ExpressionRules::operator_lookup(Location at, Name name, Scope from,
                                  Optional<DeclarationIndex> before)
 {
-    LookupResult unqualified;
-    bool simple_assignment =
-        name.operator_token() == PreprocessingOpOrPunc::Equal;
+    if (name.operator_token() == PreprocessingOpOrPunc::Equal)
+        return LookupResult();
     NameLookup lookup(context);
+    lookup.ignore_members();
     if (before)
         lookup.before(*before);
     EnteredScope written_in(context, from);
-    if (!simple_assignment) {
-        auto found = lookup.unqualified(name, at);
-        if (!found)
-            return found.failure();
-        unqualified = *found;
-    }
-    /* (member functions ignored: looked up again from the scope around the
-       class that declares them, a function's body for a local class) */
-    Scope outer = context.scope();
-    for (;;) {
-        bool members_found = false;
-        for (Declaration d : unqualified)
-            members_found = members_found ||
-                            (d.as_function() && d.as_function()->member_of());
-        if (!members_found)
-            break;
-        while (outer.kind() != ScopeKind::Class &&
-               outer.kind() != ScopeKind::Namespace)
-            outer = *outer.enclosing();
-        if (outer.kind() == ScopeKind::Class)
-            outer = *outer.enclosing();
-        EnteredScope around(context, outer);
-        auto found = lookup.unqualified(name, at);
-        if (!found)
-            return found.failure();
-        unqualified = *found;
-    }
-    return unqualified;
+    return lookup.unqualified(name, at);
 }
 
 /* [over.match.oper]/3.1: the member candidates, of the first operand's

@@ -31,6 +31,8 @@ class ClassRules
     /* (`id` its name there) */
     Checked template_attributes(SyntaxElement at, SyntaxElement id, Template of,
                                 bool definition, AttributeEffects &effects);
+    Checked attributes_after_definition(SyntaxElement at, Declaration defined,
+                                        const SymbolAttributes &asked);
     /* #pragma vtordisp's effect on a class or class template that the
        declaration of the name `id` does not define */
     void note_displacement(SyntaxElement id, Declaration declared);

@@ -234,6 +234,8 @@ class RegionTable
     /* they are what the `dyn A` says, from that one on.  (at the end of a body:
        what the type is may be known later) */
     void prove_coerced(uint32_t from);
+    /* ... one call of what has a Fn trait */
+    CalledTypes called(const RegionType &of);
     /* what the signature of the function itself says */
     OwnedArray<RegionConstraint> known;
     /* ... and the types that are in it */
@@ -263,6 +265,10 @@ class RegionTable
     uint32_t called_with = 0;
     /* a type that is written has to be well-formed */
     void require_formed(const RegionType &of, Location at);
+    /* ... and is made of others that have to be so, though it does not say so */
+    void require_written(const TypeSyntax &s, const RegionScope &in,
+                         Location at);
+    void require_copy(const RegionType &of, Location at);
     /* the types are those of an item: Cause::Assignment is said of what a
        reference leads to, Argument of a bound */
     bool is_item = false;
@@ -293,7 +299,13 @@ class RegionTable
                          OwnedArray<uint32_t> &out);
     bool fill_associated(const RegionType &self, const TraitRef &of, Name name,
                          Type *actual, OwnedArray<uint32_t> &out,
-                         const RegionTrait *as = nullptr);
+                         const RegionTrait *as = nullptr,
+                         const PathSegment *last = nullptr,
+                         const RegionScope *at = nullptr);
+    bool fill_binding(const Type &parameter, const Trait &of, Name name,
+                      Type *actual, const PathSegment *last,
+                      const RegionScope *at, OwnedArray<uint32_t> &out);
+    void require_written(const TypeSyntax &s, const RegionScope &in);
     void fill_lifetimes(const PathSegment &s, uint32_t count,
                         const RegionScope &in, OwnedArray<uint32_t> &out);
     void fill_arguments(const PathSegment &s, const Type &actual,
@@ -334,6 +346,7 @@ class RegionTable
                           OwnedArray<RegionName> &out);
     bool has_placeholder(const RegionTrait &t) const;
     CalledTypes called_types(const RegionType &of);
+    CalledTypes called_parameter(const Type &t);
     /* it is called with any lifetimes that are bound in `given` */
     void call_with(const CalledTypes &its, const List<uint32_t> &given,
                    const Trait &of);
@@ -375,12 +388,18 @@ class RegionTable
     void prove_asked(const RegionType &t, const RegionTrait &asked,
                      const TraitRef &wanted);
     void prove_given(const RegionType &t, const RegionTrait &asked);
+    void prove_super(const RegionType &t, const RegionTrait &asked);
+    void supers_as(const RegionType &t, const RegionTrait &has,
+                   const Trait &wanted, OwnedArray<RegionTrait> &found,
+                   uint32_t nested);
     bool is_given(const Trait &of) const;
     List<RegionName> binder_of(const List<LifetimeParameter> &binder);
     RegionScope scope_of(const RegionType &t, const RegionTrait &asked,
                          const TraitRef &wanted, const FoundImpl &found);
-    RegionTrait trait_as(const PathSegment &s, const TraitRef &wanted,
-                         const RegionScope &in);
+    RegionTrait trait_as(const RegionType &t, const PathSegment &s,
+                         const TraitRef &wanted, const RegionScope &in);
+    RegionType argument_left_out(const RegionType &t, const Trait &of, Type *is,
+                                 const OwnedArray<RegionType> &before);
     void know_trait(const RegionType &of, RegionScope &in);
     void prove_parameter(const Type &t, const RegionTrait &asked);
     void prove_impl(const RegionType &t, const RegionTrait &asked,
@@ -471,6 +490,7 @@ uint32_t early_lifetimes(const Function &f);
    with; 0: it uses it nowhere */
 const List<uint8_t> &variances_of(Unit &unit, Adt &a);
 void check_generics_used(Unit &unit, Adt &a);
+void check_alias_used(Unit &unit, const Alias &a);
 /* E0309, E0310, E0477, E0478 and E0491 of the types in an item, whose
    parameters are open */
 void check_formed(Program &program, const Adt &a, const Environment &in);

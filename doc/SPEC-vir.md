@@ -745,7 +745,7 @@ next call is built with
 
 | # | Op | a | b | c | Meaning |
 |---|---|---|---|---|---|
-| 121 | `suspend` | # block | @x slots | - | A terminator: return nothing; the next call goes on in block `a`.  `extra[b]` = n, then n slots whose content is not needed there |
+| 121 | `suspend` | # block | - | - | A terminator: return nothing; the next call goes on in block `a` |
 
 - `coroutine_split()` (`vir/coroutine.h`) takes the function, canonical and as
   the front end built it, and leaves none: a `suspend` becomes a store of a
@@ -759,8 +759,15 @@ next call is built with
 - In the frame are the number, the values that are used behind a `suspend`
   they are defined before, and the slots that may have something there which is
   read: a slot whose address is known to nothing outside the function is kept
-  only if it is read again before it is written whole.  The frame's size is
-  known only then, so what has a coroutine in it is laid out after it.
+  only if it is read again before it is written whole.  A `memset` of no bytes
+  at a slot's start says that what is in the slot is not needed from there on;
+  `coroutine_split()` takes it away.  Slots that are never in use together may
+  have the same place: a slot is in use from where its address is used to such a
+  `memset`, on each way there by itself, whether or not a way that goes back to a
+  loop's start has the `memset`.  Of two that are in use together, one was when the
+  other one's address was used first; a call is not taken for such a first use only
+  where the slot is in use on every way there (behind a branch on a flag: on every
+  way on which the flag has that value).  The frame's size is known only then, so what has a coroutine in it is laid out after it.
 - A value of several results is taken apart by its `proj`s before the next
   `suspend`: it has no one type to be kept with.
 
@@ -934,7 +941,7 @@ br b2(v3, v4)
 brif v4, b3, b4 likely
 switch v1, b9 [0: b1, 1..5: b2]
 ibr v1 [b3, b4]
-suspend b3 [$0, $2]                     ; 8.9; slots 0 and 2 are over
+suspend b3                              ; 8.9
 asmgoto !4 outs() ins(0 v1) -> b5 [b6]
 ret v3
 trap

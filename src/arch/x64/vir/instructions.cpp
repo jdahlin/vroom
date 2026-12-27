@@ -84,6 +84,17 @@ static void x64_vir_float_wait_break(X64VirContext *context, int d, int source)
                                         d);
 }
 
+/* bsf, bsr and blsr wait for what wrote d last on some CPUs (arch/x64/tuning.h): xor d, d in front.
+   It writes the flags, as they do */
+static void x64_vir_scan_wait_break(X64VirContext *context, int d, int source)
+{
+    const cc::Options *options = context->context->unit->options;
+
+    if (options->opt && !options->minimum_size && d != source &&
+        options->x86_tuning.scan_waits_for_destination)
+        x64_record_emit_three_registers(context->context, X64OpXor, 4, d, d, d);
+}
+
 /* d, a float of `size` bytes, from the integer of `from` bytes in general register a */
 static void x64_vir_float_from_integer(X64VirContext *context, int size, int d,
                                        int a, int from)
@@ -92,6 +103,31 @@ static void x64_vir_float_from_integer(X64VirContext *context, int size, int d,
     x64_record_emit_three_registers(context->context, X64OpCvti2f, size, d, a,
                                     X64RegisterNone)
         ->shift = static_cast<uint8_t>(from);
+}
+
+/* v, x - 1, is read by the `and` with x behind it alone: x & (x - 1), x without its lowest one,
+   is one blsr, which reads x.  Two operations that wait for each other otherwise, in every round of
+   a loop over the ones of a number */
+static bool x64_vir_lowest_one_clears(X64VirContext *context, uint32_t b,
+                                      uint32_t v)
+{
+    const vir::Function *f = context->function;
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (!context->bmi || !context->context->unit->options->opt ||
+        (in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+        (in.op != vir::Op::Add && in.op != vir::Op::Sub) ||
+        !x64_vir_value_immediate(f, in.b, &k) ||
+        k != (in.op == vir::Op::Add ? -1 : 1) || context->uses[v] != 1 ||
+        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
+        return false;
+    const vir::Insn &next = f->insns[v + 1];
+    return next.op == vir::Op::And && next.type == in.type &&
+           ((next.a == v && next.b == in.a) ||
+            (next.b == v && next.a == in.a)) &&
+           x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone);
 }
 
 /* the bytes that icmp `in` compares */
@@ -316,11 +352,13 @@ static void x64_vir_bit_scan(X64VirContext *context, const vir::Insn &in,
     const int size = x64_vir_type_size(in.type);
 
     if (in.flags & vir::VirInsnFlagNz) {
+        x64_vir_scan_wait_break(context, result, operand);
         x64_record_emit_three_registers(e, scan, size, result, operand,
                                         X64RegisterNone);
         return;
     }
     const int found = context->general_temporary;
+    x64_vir_scan_wait_break(context, found, operand);
     x64_record_emit_three_registers(e, scan, size, found, operand,
                                     X64RegisterNone);
     x64_record_emit_three_registers(e, X64OpMovi, 4, result, X64RegisterNone,
@@ -1527,6 +1565,22 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             vector_operation_emit(context, *i, d, a, c);
         else
             x64_vir_simd_emit(context, x64_vir_scalar_mnemonic(*i), d, a, c);
+        return;
+    }
+    if (x64_vir_lowest_one_clears(context, b, v)) {
+        context->lowest_one_value = v;
+        return;
+    }
+    if (i->op == vir::Op::And && context->lowest_one_value &&
+        context->lowest_one_value == v - 1) {
+        int source = a;
+
+        if (i->a == v - 1)
+            source = c;
+        context->lowest_one_value = 0;
+        x64_vir_scan_wait_break(context, d, source);
+        x64_record_emit_three_registers(e, X64OpBlsr, sz, d, source,
+                                        X64RegisterNone);
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
@@ -3681,7 +3735,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Afence:
-        x64_record_emit(e, X64OpMfence);
+        /* (64 bytes into the red zone, as clang: nothing waits for a store to the stack's top) */
+        if (!e->unit->options->x86_tuning.fence_by_lock)
+            x64_record_emit(e, X64OpMfence);
+        else if (e->unit->options->no_red_zone || context->ms)
+            x64_vir_text_append(context, "\tlock orl\t$0, (%rsp)\n");
+        else
+            x64_vir_text_append(context, "\tlock orl\t$0, -64(%rsp)\n");
         return;
     case vir::Op::Astore:
         x64_record_emit_three_registers(

@@ -23,7 +23,7 @@ static bool walker_switch_values(CodegenContext *e, uint32_t n)
         e->dry_run_depth || state->inline_call || !state->cleanups.empty() ||
         CODEGEN_IS_DARWIN(c) || Target::op_nfree(e) < 3)
         return false;
-    EmSwitchValuesRecipe p;
+    EmSwitchValuesRecipe p{};
     if (!em_switch_values_plan(c, n, &p) || !em_switch_values_queue(e, n, &p))
         return false;
     CodegenValue v = walk_value_emit_t<Target>(e, N(n)->a);

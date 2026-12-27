@@ -42,7 +42,7 @@ uint32_t location_included_from(const pp::Context *p, uint32_t loc)
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
-    uint32_t l, fe;
+    uint32_t l = 0, fe = 0;
 
     if (!e)
         return 0;
@@ -104,7 +104,7 @@ int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
-    uint32_t off, b;
+    uint32_t off = 0, b = 0;
 
     if (!e || loc - e->location_base > e->lex_file->size) {
         *name = "<built-in>", *namelen = 10, *line = *col = 0;

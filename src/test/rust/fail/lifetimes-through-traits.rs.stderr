@@ -1,0 +1,39 @@
+lifetimes-through-traits.rs:10:5: error: borrowed data escapes outside of function [E0521]
+   10 |     f(x)
+      |     ^
+lifetimes-through-traits.rs:52:5: error: lifetime may not live long enough
+   52 |     x.use_both(own, own);
+      |     ^
+lifetimes-through-traits.rs:55:13: error: lifetime may not live long enough
+   55 |     let _y: &dyn Middle<&'b u8> = x;
+      |             ^
+lifetimes-through-traits.rs:55:13: error: lifetime may not live long enough
+   55 |     let _y: &dyn Middle<&'b u8> = x;
+      |             ^
+lifetimes-through-traits.rs:79:7: error: explicit lifetime required in the type of `w` [E0621]
+   79 |     w.next()
+      |       ^
+lifetimes-through-traits.rs:94:15: error: lifetime may not live long enough
+   94 | fn copied<'a>(c: Some<'a>) {
+      |               ^
+lifetimes-through-traits.rs:109:14: error: lifetime may not live long enough
+  109 |     let _x = None::<&'a &'b u8>;
+      |              ^
+lifetimes-through-traits.rs:113:13: error: lifetime may not live long enough
+  113 |     let _z: <&'a u16 as Has>::Type = 1;
+      |             ^
+lifetimes-through-traits.rs:7:5: error: borrowed data escapes outside of function [E0521]
+    7 |     f(x)
+      |     ^
+lifetimes-through-traits.rs:16:5: error: lifetime may not live long enough
+   16 |     f(x)
+      |     ^
+lifetimes-through-traits.rs:32:7: error: `l` does not live long enough [E0597]
+   32 |     f(&l);
+      |       ^
+lifetimes-through-traits.rs:30:5: error: explicit lifetime required in the type of `y` [E0621]
+   30 |     f(y);
+      |     ^
+lifetimes-through-traits.rs:84:7: error: lifetime may not live long enough
+   84 |     t.next()
+      |       ^

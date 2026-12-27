@@ -15,6 +15,7 @@ l-missing|imgmsg|-Llib -lnosuch a.o
 l-no-L|imgmsg|-lx a.o
 start-group|img|--start-group a.o x.o --end-group
 unknown|img|--frobnicate a.o x.o
+unknown-one-dash|imgmsg|-frobnicate a.o x.o
 lazy-l|img|-Llib a.o -lx
 lazy-before-object|img|-Llib -lx a.o
 lazy-chain|img|./c.o lib/libch.a
@@ -96,6 +97,7 @@ dyn-export-as-needed-dropped|dyn|dyn/start.o dyn/comdat.o --as-needed dyn/lib.so
 dyn-export-gc|dyn|-pie --gc-sections dyn/prog.o dyn/comdat.o dyn/lib.so
 dyn-export-version-local|dyn|-pie --version-script=dyn/local.map --gc-sections dyn/prog.o dyn/comdat.o dyn/lib.so
 dyn-export-version-one|dyn|-pie --version-script=dyn/one.map dyn/prog.o dyn/comdat.o dyn/lib.so
+dyn-version-script-one-dash|dyn|-pie -version-script=dyn/one.map dyn/prog.o dyn/comdat.o dyn/lib.so
 dyn-export-dynamic-list|dyn|-pie --dynamic-list=dyn/dynamic.list --gc-sections dyn/prog.o dyn/lib.so
 dyn-export-bsymbolic|dyn|-pie -Bsymbolic dyn/prog.o dyn/lib.so
 dyn-export-all|dyn|-pie -E dyn/prog.o dyn/lib.so

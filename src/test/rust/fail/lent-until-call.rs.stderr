@@ -1,0 +1,9 @@
+lent-until-call.rs:6:14: error: cannot borrow `*x.1` as mutable, as it is behind a `&` reference [E0596]
+    6 |     change(x.1);
+      |              ^
+lent-until-call.rs:11:20: error: cannot borrow `*x.1` as mutable, as it is behind a `&` reference [E0596]
+   11 |     let _changed = &mut *x.1;
+      |                    ^
+lent-until-call.rs:11:20: error: cannot borrow `*x.1` as mutable because it is also borrowed as immutable [E0502]
+   11 |     let _changed = &mut *x.1;
+      |                    ^

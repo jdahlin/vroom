@@ -1,5 +1,5 @@
 /*
- * link-linux.cpp: `v++ x.cc y.o -lz -o x` for x86_64 Linux (glibc, the system's GNU start files): compile each
+ * link-linux.cpp: `v++ x.cc y.o -lz -o x` for x86-64 and arm64 Linux (glibc, the system's GNU start files): compile each
  * source with job_run to a temporary object next to the output, then link with vlink on the line clang's
  * GNU toolchain gives ld (`clang -###`):
  *
@@ -9,6 +9,8 @@
  *         -L(GCC dir) -L(libc dirs) -L(user) OBJECTS, -l, -Wl, and -Xlinker in command-line order
  *         [-lstdc++|-lc++ -lm] [-lpthread] -lgcc_s -lgcc -lc -lgcc_s -lgcc  (-static: --start-group -lgcc -lgcc_eh -lc --end-group)
  *         crtendS.o|crtend.o crtn.o
+ *
+ * (arm64: -m aarch64linux and /lib/ld-linux-aarch64.so.1; LinuxTarget holds what differs.)
  *
  * The C++ libraries are added when the program is called by a name ending in "++" (clang++'s rule) or with
  * -stdlib=libc++ chosen by -stdlib=; -nostdlib drops the start files and the libraries, -nodefaultlibs the
@@ -31,31 +33,76 @@ namespace driver
 namespace
 {
 
-constexpr const char *kGnuTriple = "x86_64-linux-gnu";
+/* what a link for one CPU's Linux has of its own */
+struct LinuxTarget {
+    const char *architecture; /* the triple's first part, with its dash */
+    const char *emulation;    /* ld's -m */
+    const char *dynamic_linker;
+    /* below the sysroot: where GCC's version directories are (Debian's,
+       Arch's, Fedora's triple; a cross compiler's), then where crt1.o and
+       libc.so are */
+    std::array<const char *, 4> gcc_directories;
+    std::array<const char *, 5> libc_directories;
+};
 
-/* the triple says x86-64 Linux (glibc) */
-bool linux_triple(const char *t)
+constexpr LinuxTarget x64_target = {
+    .architecture = "x86_64-",
+    .emulation = "elf_x86_64",
+    .dynamic_linker = "/lib64/ld-linux-x86-64.so.2",
+    .gcc_directories = {"/usr/lib/gcc/x86_64-linux-gnu",
+                        "/usr/lib/gcc/x86_64-pc-linux-gnu",
+                        "/usr/lib/gcc/x86_64-redhat-linux",
+                        "/usr/lib/gcc-cross/x86_64-linux-gnu"},
+    .libc_directories = {"/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu",
+                         "/usr/x86_64-linux-gnu/lib", "/usr/lib64", "/lib64"}};
+
+constexpr LinuxTarget a64_target = {
+    .architecture = "aarch64-",
+    .emulation = "aarch64linux",
+    .dynamic_linker = "/lib/ld-linux-aarch64.so.1",
+    .gcc_directories = {"/usr/lib/gcc/aarch64-linux-gnu",
+                        "/usr/lib/gcc/aarch64-unknown-linux-gnu",
+                        "/usr/lib/gcc/aarch64-redhat-linux",
+                        "/usr/lib/gcc-cross/aarch64-linux-gnu"},
+    .libc_directories = {"/usr/lib/aarch64-linux-gnu", "/lib/aarch64-linux-gnu",
+                         "/usr/aarch64-linux-gnu/lib", "/usr/lib64", "/lib64"}};
+
+/* the target of a triple, null when it is not Linux (glibc) on a CPU above */
+const LinuxTarget *triple_target(const char *triple)
 {
-    return !strncmp(t, "x86_64-", 7) && strstr(t, "linux") &&
-           !strstr(t, "android");
+    if (!strstr(triple, "linux") || strstr(triple, "android"))
+        return nullptr;
+    for (const LinuxTarget *target : {&x64_target, &a64_target})
+        if (!strncmp(triple, target->architecture,
+                     strlen(target->architecture)))
+            return target;
+    return nullptr;
 }
 
-/* the GCC install directory holding crtbeginS.o: /usr/lib/gcc/TRIPLE/N (Debian's, Arch's, Fedora's triple), the highest N */
-bool gcc_directory(const char *sysroot, char *out, size_t cap)
+/* the target without a --target: this host's, null when it is not one */
+const LinuxTarget *host_target()
 {
-    static constexpr std::array triples{kGnuTriple, "x86_64-pc-linux-gnu",
-                                        "x86_64-redhat-linux"};
+#if defined(__linux__) && defined(__x86_64__)
+    return &x64_target;
+#elif defined(__linux__) && defined(__aarch64__)
+    return &a64_target;
+#else
+    return nullptr;
+#endif
+}
 
-    for (const char *triple : triples) {
+/* the GCC install directory holding crtbeginS.o, the highest version */
+bool gcc_directory(const LinuxTarget &target, const char *sysroot, char *out,
+                   size_t cap)
+{
+    for (const char *directory : target.gcc_directories) {
         for (int version = 30; version >= 4; version--) {
             std::array<char, PATH_MAX> probe{};
 
-            snprintf(probe.data(), probe.size(),
-                     "%s/usr/lib/gcc/%s/%d/crtbeginS.o", sysroot, triple,
-                     version);
+            snprintf(probe.data(), probe.size(), "%s%s/%d/crtbeginS.o", sysroot,
+                     directory, version);
             if (port::path_access(probe.data(), port::ACCESS_READ) == 0) {
-                snprintf(out, cap, "%s/usr/lib/gcc/%s/%d", sysroot, triple,
-                         version);
+                snprintf(out, cap, "%s%s/%d", sysroot, directory, version);
                 return true;
             }
         }
@@ -63,14 +110,11 @@ bool gcc_directory(const char *sysroot, char *out, size_t cap)
     return false;
 }
 
-/* the directory of crt1.o and libc.so: /usr/lib/x86_64-linux-gnu, /lib/x86_64-linux-gnu or /usr/lib64 */
-bool libc_directory(const char *sysroot, char *out, size_t cap)
+/* the directory of crt1.o and libc.so */
+bool libc_directory(const LinuxTarget &target, const char *sysroot, char *out,
+                    size_t cap)
 {
-    static constexpr std::array candidates{"/usr/lib/x86_64-linux-gnu",
-                                           "/lib/x86_64-linux-gnu",
-                                           "/usr/lib64", "/lib64"};
-
-    for (const char *candidate : candidates) {
+    for (const char *candidate : target.libc_directories) {
         std::array<char, PATH_MAX> probe{};
 
         snprintf(probe.data(), probe.size(), "%s%s/crt1.o", sysroot, candidate);
@@ -103,12 +147,8 @@ bool linux_link_wanted(int argc, char **argv)
     if (!driver::link_requested(argc, argv, &triple))
         return false;
     if (triple)
-        return linux_triple(triple);
-#if defined(__linux__) && defined(__x86_64__)
-    return true;
-#else
-    return false;
-#endif
+        return triple_target(triple) != nullptr;
+    return host_target() != nullptr;
 }
 
 int linux_link_run(int argc, char **argv, const driver::Environment *env,
@@ -132,6 +172,9 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         errfd = env->errfd;
     int nsrc = 0;
     bool is_rust = false;
+    /* (linux_link_wanted saw one of the two: null only for a contradiction
+       inside an @file) */
+    const LinuxTarget *target = host_target();
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -148,6 +191,11 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             sysroot = a + 10;
         else if (!strcmp(a, "--sysroot") && i + 1 < argc)
             sysroot = argv[++i];
+        else if (!strncmp(a, "--target=", 9))
+            target = triple_target(a + 9);
+        else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
+                 i + 1 < argc)
+            target = triple_target(argv[++i]);
         else if (!strcmp(a, "-r"))
             relocatable = true;
         else if (!strcmp(a, "-static-libstdc++"))
@@ -191,6 +239,17 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             for (const char *c = a; (c = strchr(c, ',')); c++)
                 commas++;
     }
+    if (!target) {
+        dprintf(errfd, "vcc: error: no Linux link for this --target\n");
+        return 1;
+    }
+    if (shared && target == &a64_target) {
+        /* vlink would write one without .dynsym and .dynamic, which nothing
+           can link against or load */
+        dprintf(errfd, "vcc: error: -shared is not supported for arm64 Linux "
+                       "yet (vlink links arm64 executables only)\n");
+        return 1;
+    }
     std::array<char, PATH_MAX> gcc{}, libc{};
 
     /* a Rust crate's sysroot is Rust's library: the C one is the host's */
@@ -204,16 +263,16 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         pie = false;
     }
     if (!nostdlib && !nostartfiles &&
-        (!gcc_directory(sysroot, gcc.data(), gcc.size()) ||
-         !libc_directory(sysroot, libc.data(), libc.size()))) {
+        (!gcc_directory(*target, sysroot, gcc.data(), gcc.size()) ||
+         !libc_directory(*target, sysroot, libc.data(), libc.size()))) {
         dprintf(errfd, "vcc: error: no GCC installation with crtbeginS.o and "
                        "no libc start files (crt1.o) found; "
                        "-nostdlib links without them\n");
         return 1;
     }
     if (nostdlib || nostartfiles) { /* the directories, when there are any */
-        gcc_directory(sysroot, gcc.data(), gcc.size());
-        libc_directory(sysroot, libc.data(), libc.size());
+        gcc_directory(*target, sysroot, gcc.data(), gcc.size());
+        libc_directory(*target, sysroot, libc.data(), libc.size());
     }
     /* what the line is made of: pointers to arguments and to strings made here */
     size_t cap = static_cast<size_t>(argc) * 2 + 96 + commas;
@@ -291,7 +350,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         line[nl++] = own("--sysroot=%s", sysroot);
     line[nl++] = const_cast<char *>("--eh-frame-hdr");
     line[nl++] = const_cast<char *>("-m");
-    line[nl++] = const_cast<char *>("elf_x86_64");
+    line[nl++] = const_cast<char *>(target->emulation);
     if (relocatable) {
         line[nl++] = const_cast<char *>("-r");
     } else if (shared) {
@@ -302,7 +361,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         if (pie)
             line[nl++] = const_cast<char *>("-pie");
         line[nl++] = const_cast<char *>("-dynamic-linker");
-        line[nl++] = const_cast<char *>("/lib64/ld-linux-x86-64.so.2");
+        line[nl++] = const_cast<char *>(target->dynamic_linker);
     }
     if (rdynamic)
         line[nl++] = const_cast<char *>("--export-dynamic");

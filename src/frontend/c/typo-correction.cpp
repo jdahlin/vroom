@@ -261,7 +261,7 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
         const char *t = cc::identifier_name(selected, &m);
         char *fs = static_cast<char *>(
             cc::heap_allocate(c, static_cast<size_t>(m) + 1));
-        diag::Fixit fx;
+        diag::Fixit fx{};
 
         memcpy(fs, t, static_cast<size_t>(m)), fs[m] = 0;
         fx = VCC_LITERAL(diag::Fixit, r.b, r.e, fs, diag::ApplicabilityMaybe);

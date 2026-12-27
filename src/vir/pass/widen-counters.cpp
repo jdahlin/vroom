@@ -315,9 +315,8 @@ void insn_make(vir::Editor &ed, WidenedCounter &counter, uint32_t v)
     }
     std::array<uint32_t, 3> halves = {};
     vir::Insn in = f->insns[v];
-    vir::OperandIterator it = {};
 
-    vir::operand_iterator_init(&it, f, &in, false);
+    vir::OperandIterator it = vir::operand_iterator(f, &in, false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
         const uint32_t wide = wide_of(counter, *o);
 

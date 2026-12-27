@@ -42,7 +42,7 @@ bool SourceFile::open(const char *path)
     /* a regular file of 16 KB or more is mapped, as clang's MemoryBuffer
        does: its pages are the page cache's, shared by the build's
        compilers, not copied into each */
-    port::FileStat mapped_st;
+    port::FileStat mapped_st{};
     if (port::file_stat(fileno(f), &mapped_st) == 0 &&
         port::mode_is_regular(mapped_st.st_mode) &&
         mapped_st.st_size >= 16384 &&
@@ -58,7 +58,7 @@ bool SourceFile::open(const char *path)
        padding (most headers are far smaller than a chunk); anything else,
        and a file that grew meanwhile, chunk by chunk */
     size_t chunk = 65536;
-    port::FileStat st;
+    port::FileStat st{};
     if (port::file_stat(fileno(f), &st) == 0 &&
         port::mode_is_regular(st.st_mode)) {
         /* too big for the 32-bit offsets: refused here, with f closed (the

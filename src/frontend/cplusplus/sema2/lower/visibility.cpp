@@ -27,6 +27,19 @@ static SymbolVisibility more_restrictive(SymbolVisibility a, SymbolVisibility b)
     return a;
 }
 
+/* a visibility and the narrower of the two: an attribute's when either is and
+   they are the same */
+SymbolVisibilities::Found SymbolVisibilities::more_restrictive_found(Found a,
+                                                                     Found b)
+{
+    if (a.visibility == b.visibility)
+        return {.visibility = a.visibility,
+                .by_attribute = a.by_attribute || b.by_attribute};
+    if (more_restrictive(a.visibility, b.visibility) == b.visibility)
+        return b;
+    return a;
+}
+
 /* what a declaration asks; a class template specialization's class, else
    the class its definition is instantiated from, else its template's; a
    function template specialization's, its template's */
@@ -96,21 +109,22 @@ SymbolVisibility SymbolVisibilities::attributed(Optional<Declaration> around,
 
 /* `found` or, when more restrictive, the visibility of a type that is a
    template argument of `entity` or of what is around it */
-SymbolVisibility SymbolVisibilities::narrowed(SymbolVisibility found,
-                                              Declaration entity,
-                                              uint32_t depth) const
+SymbolVisibilities::Found SymbolVisibilities::narrowed(Found found,
+                                                       Declaration entity,
+                                                       uint32_t depth) const
 {
     for (Optional<Declaration> each = entity; each; each = around_it(*each))
-        found = more_restrictive(found, arguments_visibility(*each, depth));
+        found =
+            more_restrictive_found(found, arguments_visibility(*each, depth));
     return found;
 }
 
-SymbolVisibility SymbolVisibilities::type_visibility(Type type,
-                                                     uint32_t depth) const
+SymbolVisibilities::Found
+SymbolVisibilities::type_visibility(Type type, uint32_t depth) const
 {
     /* (a bound on the types inside template arguments of types) */
     if (depth > 8)
-        return SymbolVisibility::Default;
+        return {};
     if (auto array = type.as_array())
         return type_visibility(array->element(), depth + 1);
     if (auto pointer = type.as_pointer())
@@ -118,7 +132,7 @@ SymbolVisibility SymbolVisibilities::type_visibility(Type type,
     if (auto reference = type.as_reference())
         return type_visibility(reference->referred(), depth + 1);
     if (auto member = type.as_member_pointer())
-        return more_restrictive(
+        return more_restrictive_found(
             type_visibility(member->member_type(), depth + 1),
             type_visibility(member->class_type(), depth + 1));
     Optional<Declaration> named;
@@ -127,7 +141,7 @@ SymbolVisibility SymbolVisibilities::type_visibility(Type type,
     if (auto e = type.as_enumeration())
         named = *e;
     if (!named)
-        return SymbolVisibility::Default;
+        return {};
     /* (its own type_visibility is over its visibility) */
     SymbolVisibility found = asked_of(*named).type_visibility;
     if (found == SymbolVisibility::Unsaid)
@@ -138,15 +152,17 @@ SymbolVisibility SymbolVisibilities::type_visibility(Type type,
          each && found == SymbolVisibility::Unsaid; each = around_it(*each))
         found = asked_of(*each).type_visibility;
     if (found == SymbolVisibility::Unsaid)
-        found = otherwise;
-    return narrowed(found, *named, depth + 1);
+        return narrowed({.visibility = otherwise}, *named, depth + 1);
+    return narrowed({.visibility = found, .by_attribute = true}, *named,
+                    depth + 1);
 }
 
 /* an explicitly instantiated or specialized class with a visibility takes
    none from its template arguments (libc++'s extern template class
    _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>) */
-SymbolVisibility SymbolVisibilities::arguments_visibility(Declaration entity,
-                                                          uint32_t depth) const
+SymbolVisibilities::Found
+SymbolVisibilities::arguments_visibility(Declaration entity,
+                                         uint32_t depth) const
 {
     Optional<Specialization> made;
     if (auto c = entity.as_class()) {
@@ -155,19 +171,19 @@ SymbolVisibility SymbolVisibilities::arguments_visibility(Declaration entity,
             SymbolAttributes asked = asked_of(entity);
             if (asked.visibility != SymbolVisibility::Unsaid ||
                 asked.type_visibility != SymbolVisibility::Unsaid)
-                return SymbolVisibility::Default;
+                return {};
         }
     }
     if (auto f = entity.as_function())
         made = f->specialization();
     if (auto v = entity.as_variable())
         made = v->specialization();
-    SymbolVisibility found = SymbolVisibility::Default;
+    Found found;
     if (!made)
         return found;
     for (uint32_t i = 0; i < made->argument_count(); i++)
         if (made->argument(i).kind == TemplateArgumentKind::Type)
-            found = more_restrictive(
+            found = more_restrictive_found(
                 found, type_visibility(made->argument_type(i), depth));
     return found;
 }
@@ -234,12 +250,15 @@ SymbolVisibilities::of_entity(Declaration entity,
     } else {
         found = attributed(around, true);
     }
+    Found least{.visibility = otherwise};
     if (found != SymbolVisibility::Unsaid)
-        return narrowed(found, entity, 0);
-    SymbolVisibility least = narrowed(otherwise, entity, 0);
-    if (least != otherwise)
-        return least;
-    return SymbolVisibility::Unsaid;
+        least = {.visibility = found, .by_attribute = true};
+    least = narrowed(least, entity, 0);
+    /* (-fvisibility='s is of definitions alone, also when it is an
+       argument's type that has it) */
+    if (!least.by_attribute)
+        return SymbolVisibility::Unsaid;
+    return least.visibility;
 }
 
 SymbolVisibility SymbolVisibilities::of_implicit_member(Class c) const
@@ -249,12 +268,12 @@ SymbolVisibility SymbolVisibilities::of_implicit_member(Class c) const
     SymbolVisibility found = attributed(Declaration(c), true);
     if (found == SymbolVisibility::Unsaid)
         found = otherwise;
-    return narrowed(found, c, 0);
+    return narrowed({.visibility = found}, c, 0).visibility;
 }
 
 SymbolVisibility SymbolVisibilities::of_type(Type type) const
 {
-    return type_visibility(type, 0);
+    return type_visibility(type, 0).visibility;
 }
 
 } // namespace cplusplus::sema2

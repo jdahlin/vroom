@@ -208,7 +208,8 @@ static bool virbuild_inline_declared(const SymbolInfo &y)
 
 /* s's cost is above what is inlined as the front end built it, but may be
    less once it is optimized */
-static bool virbuild_inline_unsure(const cc::Unit *c, uint32_t s)
+static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
+                                   uint32_t s)
 {
     const uint32_t cost = c->prebuilt_functions->inline_cost(s);
     SymbolInfo y = SymbolInfo::of(c, s, false);
@@ -218,8 +219,8 @@ static bool virbuild_inline_unsure(const cc::Unit *c, uint32_t s)
     else if (y.flags & cc::AstSymbolFlagWeak)
         return false;
     return cost > max && cost <= INLINE_COST_MEASURED_MAX &&
-           !(y.flags &
-             (cc::AstSymbolFlagNoinline | cc::AstSymbolFlagAlwaysInline));
+           !(y.flags & cc::AstSymbolFlagAlwaysInline) &&
+           !codegen_is_noinline(unit, y.flags);
 }
 
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
@@ -243,7 +244,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
                   (y.flags & cc::AstSymbolFlagAlwaysInline);
     if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
         return nullptr;
-    if ((y.flags & cc::AstSymbolFlagNoinline) ||
+    if (codegen_is_noinline(e->unit, y.flags) ||
         (!always && !declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
     if (y.attributes->alias)
@@ -469,7 +470,8 @@ static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
-    if (!c->prebuilt_functions->find(s) || !virbuild_inline_unsure(c, s))
+    if (!c->prebuilt_functions->find(s) ||
+        !virbuild_inline_unsure(e->unit, c, s))
         return;
     /* (once: a unit is emitted in several rounds, and a function stays as it is) */
     if (c->prebuilt_functions->optimized_cost(s) != UINT32_MAX)
@@ -848,8 +850,10 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
     if (virbuild_function_try(e, s))
         return;
     const char *why = e->vir_failure_reason;
-    if (why == VIRBUILD_FAILURE(emitter_error))
-        return; /* the walker reported it */
+    /* (reported where it was found; if nothing was, the function would be
+       missing from an object that is written) */
+    if (why == VIRBUILD_FAILURE(emitter_error) && e->unit->errors)
+        return;
     /* a function past a limit of VIR (a block's parameters, an instruction's
        operands for the allocator) built again with most of its locals in
        their slots; one directly built also without inlining, which can leave
@@ -862,7 +866,7 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
             return;
     }
     why = e->vir_failure_reason;
-    if (why == VIRBUILD_FAILURE(emitter_error))
+    if (why == VIRBUILD_FAILURE(emitter_error) && e->unit->errors)
         return;
     if (!why)
         why = VIRBUILD_FAILURE(build_failed);

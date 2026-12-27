@@ -47,6 +47,9 @@ enum class LibraryFunction : uint8_t {
     Fmaxf,
     Fabs,
     Fabsf,
+    Abs,
+    Labs,
+    Llabs,
     Floor,
     Floorf,
     Ceil,
@@ -56,7 +59,14 @@ enum class LibraryFunction : uint8_t {
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {
-    enum class Operation : uint8_t { SquareRoot, Minimum, Maximum, Magnitude };
+    enum class Operation : uint8_t {
+        SquareRoot,
+        Minimum,
+        Maximum,
+        Magnitude,
+        MagnitudeOfInt, /* of the low 32 bits */
+        MagnitudeOfLong
+    };
     const char *name;
     vir::LibraryFunction function;
     Operation operation;
@@ -146,6 +156,8 @@ struct PassContext {
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
     uint32_t
         vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
+    /* the accumulators vectorize spreads an integer sum over: 1 (0 too), 2 or 4 */
+    uint32_t sum_accumulators;
     bool
         aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool

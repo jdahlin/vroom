@@ -251,7 +251,7 @@ VPRIV uint32_t codegen_eh_vir_action_record(CodegenContext *e, CodegenEhLsda *l,
                                             const vir::Function *f, uint32_t b)
 {
     const vir::Block *k = &f->blocks[b];
-    CodegenEhChain chain;
+    CodegenEhChain chain{};
 
     memset(&chain, 0, sizeof chain);
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {

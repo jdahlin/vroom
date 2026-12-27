@@ -28,7 +28,7 @@ struct Case {
     Case(const char *case_name, const char *body) : name(case_name)
     {
         common::Buffer src = {.p = nullptr};
-        vir::ParseError error;
+        vir::ParseError error{};
 
         common::buffer_format_append(&src,
                                      "vir 1\ntarget arm64-linux\n"
@@ -414,7 +414,7 @@ struct Inlining {
 
     Inlining(const char *body, size_t size)
     {
-        vir::ParseError error;
+        vir::ParseError error{};
 
         vir::unit_init(&unit);
         if (!vir::parse(&unit, body, size, &error)) {

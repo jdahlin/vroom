@@ -1,0 +1,21 @@
+misplaced-attributes.rs:6:8: error: the `#![no_std]` attribute can only be used at the crate root
+    6 |     #![no_std]
+      |        ^
+misplaced-attributes.rs:7:8: error: allow(non_ascii_idents) is ignored unless specified at crate level
+    7 |     #![allow(non_ascii_idents)]
+      |        ^
+misplaced-attributes.rs:9:3: error: crate-level attribute should be an inner attribute: add an exclamation mark: `#![crate_type]`
+    9 | #[crate_type = "lib"]
+      |   ^
+misplaced-attributes.rs:10:3: error: deny(uncommon_codepoints) is ignored unless specified at crate level
+   10 | #[deny(uncommon_codepoints)]
+      |   ^
+misplaced-attributes.rs:12:3: error: `#[inline]` is ignored on externally exported functions
+   12 | #[inline]
+      |   ^
+misplaced-attributes.rs:18:3: error: `#[inline]` is ignored on externally exported functions
+   18 | #[inline]
+      |   ^
+misplaced-attributes.rs:25:3: error: unused attribute
+   25 | #[used]
+      |   ^

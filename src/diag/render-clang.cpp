@@ -1,4 +1,5 @@
 /* Clang's text style: colours, include stack, snippet and the text of a record. */
+#include <algorithm>
 #include <array>
 #include "diag-internal.h"
 
@@ -38,8 +39,8 @@ static void include_stack_render(diag::Engine *engine, common::Buffer *b,
     std::array<uint32_t, diag::include_chain_max> chain{};
 
     for (int i = diag::include_chain(engine, e, chain.data()); i-- > 0;) {
-        const char *name;
-        uint32_t nl, line, col;
+        const char *name = nullptr;
+        uint32_t nl = 0, line = 0, col = 0;
 
         if (diag::location_presumed(engine, chain[static_cast<size_t>(i)],
                                     &name, &nl, &line, &col))
@@ -112,10 +113,8 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
             rb -= e->location_base, re -= e->location_base;
             if (re <= ls || rb >= le || (re == ls && rb < ls))
                 continue;
-            if (rb < ls)
-                rb = ls;
-            if (re > le)
-                re = le;
+            rb = std::max(rb, ls);
+            re = std::min(re, le);
             /* clang highlights from the first to the last non-blank column */
             while (rb < re && (s[rb] == ' ' || s[rb] == '\t'))
                 rb++;
@@ -135,8 +134,7 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
             rb -= e->location_base, re -= e->location_base;
             if (rb < ls || rb >= le)
                 continue;
-            if (re > le)
-                re = le;
+            re = std::min(re, le);
             while (rb < re && (s[rb] == ' ' || s[rb] == '\t'))
                 rb++;
             while (re > rb && (s[re - 1] == ' ' || s[re - 1] == '\t'))
@@ -159,7 +157,7 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
             /* clang highlights an insertion's empty range too: the caret line reaches its
 			   column unless a blank is next to it (highlightRange trims blanks) */
             for (uint32_t i = 0; caret && i < d->nfix; i++) {
-                uint32_t fb = d->fix[i].b, c0;
+                uint32_t fb = d->fix[i].b, c0 = 0;
 
                 if (fb < e->location_base || fb - e->location_base < ls ||
                     fb - e->location_base > le || !*d->fix[i].s ||
@@ -191,13 +189,14 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
                            const diag::SourceFile *e, const diag::Record *d)
 {
     const char *s = e->lex_file->src;
-    uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls, le,
-             line, width, nd;
+    uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls = 0,
+             le = 0, line = 0, width = 0, nd = 0;
     std::array<char, 16> num;
     common::Buffer cl = {.p = nullptr}, fl = {.p = nullptr};
     bool anyfix = false;
-    uint32_t l0,
-        l1; /* the lines shown (clang: grown to the ranges, at most 16) */
+    uint32_t
+        l0 = 0,
+        l1 = 0; /* the lines shown (clang: grown to the ranges, at most 16) */
 
     for (ls = off; ls > 0 && s[ls - 1] != '\n'; ls--)
         ;
@@ -215,13 +214,13 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
     }
     l0 = l1 = line;
     for (uint32_t i = 0; i < d->nspan; i++) {
-        uint32_t rb = d->span[i].b, re = d->span[i].e, a, z;
+        uint32_t rb = d->span[i].b, re = d->span[i].e, a = 0, z = 0;
 
         if (rb < e->location_base || re < rb || re - e->location_base > size ||
             d->span[i].label) /* (a label: not a clang range) */
             continue;
         a = diag::location_line(engine, rb);
-        uint32_t selected;
+        uint32_t selected = 0;
         if (re > rb && s[re - e->location_base - 1] == '\n') {
             selected = re - 1;
         } else {
@@ -247,7 +246,7 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
 
             while (en < size && s[en] != '\n')
                 en++;
-            uint32_t ee;
+            uint32_t ee = 0;
             if (en > st && s[en - 1] == '\r') {
                 ee = en - 1;
             } else {
@@ -267,7 +266,7 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
             /* fix-it hints on this line */
             for (uint32_t i = 0; i < d->nfix; i++) {
                 uint32_t fb = d->fix[i].b;
-                uint32_t c0, have;
+                uint32_t c0 = 0, have = 0;
 
                 if (fb < e->location_base || fb - e->location_base < ls ||
                     fb - e->location_base > le ||
@@ -275,8 +274,7 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
                     continue;
                 c0 = diag::columns_width(s, ls, fb - e->location_base, 0);
                 have = static_cast<uint32_t>(fl.n);
-                if (c0 < have)
-                    c0 = have;
+                c0 = std::max(c0, have);
                 diag::text_char_repeat(&fl, ' ', static_cast<int>(c0 - have));
                 common::buffer_string_append(&fl, d->fix[i].s);
                 anyfix = true;
@@ -302,8 +300,8 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
 VPRIV bool head_render(diag::Engine *engine, common::Buffer *b,
                        const diag::Record *d, diag::SourceFile *file)
 {
-    const char *name, *what = diag::level_name(d->level);
-    uint32_t nl, line, col;
+    const char *name = nullptr, *what = diag::level_name(d->level);
+    uint32_t nl = 0, line = 0, col = 0;
     diag::SourceFile e = {};
     bool has = d->loc != UINT32_MAX &&
                diag::location_is_valid(engine, d->loc,
@@ -350,7 +348,7 @@ VPRIV bool head_render(diag::Engine *engine, common::Buffer *b,
     if (engine->options->diag_show_id) {
         const char *docs =
             getenv("VCC_DIAG_DOCS"); /* where `vcc --explain` pages are (D6) */
-        const char *id;
+        const char *id = nullptr;
         if (d->id) {
             id = d->id;
         } else {
@@ -400,8 +398,8 @@ VPRIV void fixits_parseable_render(diag::Engine *engine, common::Buffer *b,
     if (!engine->options->diag_parseable) [[likely]]
         return;
     for (uint32_t i = 0; i < d->nfix; i++) {
-        const char *nb, *ne;
-        uint32_t lb, le, l1, c1, l2, c2;
+        const char *nb = nullptr, *ne = nullptr;
+        uint32_t lb = 0, le = 0, l1 = 0, c1 = 0, l2 = 0, c2 = 0;
 
         if (!diag::location_presumed(engine, d->fix[i].b, &nb, &lb, &l1, &c1) ||
             !diag::location_presumed(engine, d->fix[i].e, &ne, &le, &l2, &c2) ||

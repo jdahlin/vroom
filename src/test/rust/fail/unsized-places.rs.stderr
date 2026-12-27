@@ -1,0 +1,30 @@
+unsized-places.rs:6:11: error: the size for values of type `T` cannot be known at compilation time [E0277]
+    6 |     data: T,
+      |           ^
+unsized-places.rs:18:18: error: the size for values of type `[i8]` cannot be known at compilation time [E0277]
+   18 |     static LIST: [i8];
+      |                  ^
+unsized-places.rs:32:5: error: the size for values of type `[u8]` cannot be known at compilation time [E0277]
+   32 |     offset_of!(Tail<[u8]>, z);
+      |     ^
+unsized-places.rs:33:5: error: the size for values of type `dyn Send` cannot be known at compilation time [E0277]
+   33 |     offset_of!(Tail<dyn Send>, z);
+      |     ^
+unsized-places.rs:34:16: error: the size for values of type `[u16]` cannot be known at compilation time [E0277]
+   34 |     offset_of!(([u16], u8), 1);
+      |                ^
+unsized-places.rs:35:23: error: `Round` is an enum variant; expected field at end of `offset_of` [E0795]
+   35 |     offset_of!(Shape, Round);
+      |                       ^
+unsized-places.rs:36:23: error: no variant named `Square` found for enum `Shape` [E0599]
+   36 |     offset_of!(Shape, Square);
+      |                       ^
+unsized-places.rs:40:5: error: the size for values of type `T` cannot be known at compilation time [E0277]
+   40 |     offset_of!(Tail<T>, z);
+      |     ^
+unsized-places.rs:35:5: error: using enums in offset_of is experimental [E0658]
+   35 |     offset_of!(Shape, Round);
+      |     ^
+unsized-places.rs:36:5: error: using enums in offset_of is experimental [E0658]
+   36 |     offset_of!(Shape, Square);
+      |     ^

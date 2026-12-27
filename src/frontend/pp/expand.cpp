@@ -32,7 +32,7 @@ VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
     /* the last "#define NAME" seen (a redefinition replaces the earlier one) */
     for (uint32_t i = 0; i < p->file_count; i++) {
         const lex::File *f = p->files[i].lex_file;
-        const lex::Token *q;
+        const lex::Token *q = nullptr;
 
         if (!f || !f->tok)
             continue;
@@ -71,12 +71,12 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                                           pp::MacroArguments *a, pp::Ptok *rp)
 {
     uint32_t np = m->parameter_count, slots = np ? np : 1, k = 0, depth = 0,
-             end;
+             end = 0;
     size_t base = p->scratch_token_count;
     size_t excess = 0; /* where the first argument too many starts */
     bool va = m->flags & pp::PpMacroFlagVariadic;
-    const pp::Ptok *tok;
-    pp::Ptok t;
+    const pp::Ptok *tok = nullptr;
+    pp::Ptok t{};
 
     a->variadic_elided = false;
     /* pre, then st, ln, preln, then prest: one allocation */
@@ -323,7 +323,7 @@ static bool macro_arguments_collect(pp::Context *p, const pp::Macro *m,
                                     const pp::Ptok *name, pp::MacroArguments *a,
                                     pp::Ptok *rp)
 {
-    bool r;
+    bool r = false;
 
     if (!p->collecting_arguments)
         p->collecting_location = name->loc, p->collecting_name = m->name;
@@ -355,7 +355,7 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
     uint8_t pend = p->owed_spacing;
     int d = p->context_depth;
     size_t base = p->scratch_token_count;
-    pp::Ptok t;
+    pp::Ptok t{};
 
     if (port::stack_guard_low())
         PP_FATAL(p, at->loc, "macro arguments nested too deeply");
@@ -435,7 +435,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                                      uint32_t n, pp::Ptok *out)
 {
     size_t cap = 3;
-    char *b, *w;
+    char *b = nullptr, *w = nullptr;
 
     size_t longest = 0;
 
@@ -463,7 +463,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
             *w++ = ' ';
         if (pp::kind_is_string_literal(t[i].kind)) {
             char *tmp = spelling;
-            size_t l;
+            size_t l = 0;
             const char *s = pp::token_spell(&t[i], tmp, &l);
 
             for (size_t j = 0; j < l; j++) {
@@ -606,7 +606,7 @@ const common::IndexedTable<uint8_t, 256> identifier_character_table =
 static int paste_result_classify(const char *s, size_t n, int rkind, bool raw,
                                  lex::IdentifierCharacters allowed)
 {
-    size_t i;
+    size_t i = 0;
 
     if (!n)
         return -1;
@@ -614,7 +614,7 @@ static int paste_result_classify(const char *s, size_t n, int rkind, bool raw,
          !(s[0] >= '0' && s[0] <= '9')) ||
         lex::identifier_escape_length(s, n, true, allowed)) {
         for (i = 0; i < n;) {
-            size_t u;
+            size_t u = 0;
 
             if (pp::character_is_identifier(static_cast<unsigned char>(s[i])))
                 i++;
@@ -714,10 +714,10 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
 {
     char *b = static_cast<char *>(
              common::region_alloc(&p->temporary_region, l->len + r->len + 24)),
-         *w;
+         *w = nullptr;
     pp::Ptok t = *l;
-    int k;
-    uint32_t ll;
+    int k = 0;
+    uint32_t ll = 0;
 
     w = pp::token_spell_to_padded(b, l); /* (24 to spare) */
     ll = static_cast<uint32_t>(w - b);
@@ -821,20 +821,20 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
     const uint32_t *pidx = m->parameter_indices;
     uint32_t np = m->parameter_count;
     bool ngs = *ngsp, va = m->flags & pp::PpMacroFlagVariadic;
-    pp::Ptok t;
+    pp::Ptok t{};
 
     bool special = m->flags & (pp::PpMacroFlagVaOpt | pp::PpMacroFlagHasHash);
     bool owed = false; /* a space before an empty first operand of ## */
 
     for (uint32_t i = from; i < to; i++) {
         const lex::Token *cur = &body[i];
-        uint32_t k;
+        uint32_t k = 0;
         if (pidx) {
             k = pidx[i];
         } else {
             k = 0;
         }
-        bool before_nonempty, before, after;
+        bool before_nonempty = false, before = false, after = false;
 
         if (i && (cur->flags & lex::LexTokenFlagSpaceBefore))
             ngs = true;
@@ -869,7 +869,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
         }
     plain:
         if (!k) {
-            pp::Ptok *w;
+            pp::Ptok *w = nullptr;
 
             if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX) [[unlikely]] {
                 PP_FATAL(p, 0, "macro expansion too large");
@@ -911,7 +911,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
         /* operand of ##: the unexpanded argument */
         if (a->lengths[k]) {
             bool pseudo = false;
-            size_t f;
+            size_t f = 0;
 
             if (before_nonempty && p->scratch_token_count - base >= 2 &&
                 p->scratch_tokens[p->scratch_token_count - 2].kind ==
@@ -961,7 +961,7 @@ static void scratch_tokens_paste(pp::Context *p, size_t base, uint32_t eloc)
     size_t w = base, e = p->scratch_token_count;
 
     for (size_t i = base; i < e;) {
-        pp::Ptok cur;
+        pp::Ptok cur{};
 
         if (!(i + 2 < e && pp::paste_operator_is(&p->scratch_tokens[i + 1]))) {
             /* not pasted: stays (moves down once something was) */
@@ -973,7 +973,7 @@ static void scratch_tokens_paste(pp::Context *p, size_t base, uint32_t eloc)
         cur = p->scratch_tokens[i++];
 
         while (i + 1 < e && pp::paste_operator_is(&p->scratch_tokens[i])) {
-            pp::Ptok r2;
+            pp::Ptok r2{};
 
             if (p->options->asm_mode &&
                 !pp::paste_is_valid(p, &cur, &p->scratch_tokens[i + 1])) {
@@ -1069,8 +1069,8 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
             trailing_placemarker = true;
     }
     if (str) {
-        pp::Ptok t;
-        uint32_t n;
+        pp::Ptok t{};
+        uint32_t n = 0;
         const pp::Ptok *r = pp::scratch_tokens_take(p, start, &n);
 
         pp::macro_argument_stringify(p, r, n, &t);
@@ -1121,7 +1121,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
     const char *src = m->source;
     uint32_t nb = m->body_count, n = 0;
     bool ngs = false;
-    pp::Ptok *r, *w;
+    pp::Ptok *r = nullptr, *w = nullptr;
 
     if (pidx) {
         for (uint32_t i = 0; i < nb; i++) {
@@ -1150,7 +1150,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
         common::region_alloc(&p->temporary_region, n * sizeof(pp::Ptok)));
     for (uint32_t i = 0; i < nb; i++) {
         const lex::Token *cur = &body[i];
-        uint32_t k;
+        uint32_t k = 0;
         if (pidx) {
             k = pidx[i];
         } else {
@@ -1205,12 +1205,12 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
 {
     const lex::Token *body = m->body;
     const uint32_t *pidx = m->parameter_indices;
-    uint32_t nb = m->body_count, n;
+    uint32_t nb = m->body_count, n = 0;
     uint8_t nf = name->flags &
                  (lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore);
     bool ngs = false;
-    size_t base;
-    pp::Ptok *r;
+    size_t base = 0;
+    pp::Ptok *r = nullptr;
 
     if (a && !(m->flags & (pp::PpMacroFlagPaste | pp::PpMacroFlagVaOpt |
                            pp::PpMacroFlagHasHash))) {
@@ -1320,8 +1320,8 @@ static VNOINLINE VCOLD void macro_text_position_note(pp::Context *p,
 /* expand macro m named by t; 1 if t now holds the result token, 2 if the next raw one */
 VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 {
-    pp::MacroArguments a;
-    pp::Ptok rp;
+    pp::MacroArguments a{};
+    pp::Ptok rp{};
 
     if (p->output_text_mode && !p->in_directive &&
         p->contexts[p->context_depth - 1].type == pp::PpContextFile)
@@ -1343,7 +1343,7 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     if (m->kind == pp::PpMacroBuiltin)
         return pp::builtin_macro_expand(p, m, t);
     if (m->kind == pp::PpMacroObjectLike) {
-        pp::PpContext *c;
+        pp::PpContext *c = nullptr;
 
         if (!m->body_count) {
             p->owed_spacing |= nf,

@@ -171,7 +171,7 @@ pp::Context *pp_open(const pp::Opts *o)
         &(pp::translation_unit_regions =
               port::job_region_pool_take(&pp::translation_unit_pool))[0],
         sizeof(pp::Context), "pp"));
-    const lex::File *mf;
+    const lex::File *mf = nullptr;
     size_t n = strlen(o->predef);
 
     port::intern_init();
@@ -191,9 +191,9 @@ pp::Context *pp_open(const pp::Opts *o)
         1ull << 30, "preprocessor arena full");
     common::region_init(
         &p->temporary_region,
-        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 31,
+        port::job_region_acquire(&pp::translation_unit_regions[3], 1ull << 34,
                                  "pp.tmp"),
-        1ull << 31, "preprocessor arena full");
+        1ull << 34, "preprocessor arena full");
     p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
@@ -225,7 +225,7 @@ pp::Context *pp_open(const pp::Opts *o)
 
         port::once(&once, pp::builtin_macros_init);
         for (size_t i = 0; i < std::size(pp::builtin_macro_names); i++) {
-            int selected;
+            int selected = 0;
             if (o->cxx) {
                 selected = pp::PpBuiltinHasCAttribute;
             } else {
@@ -254,17 +254,17 @@ pp::Context *pp_open(const pp::Opts *o)
     if (!mf) {
         std::array<char, 4200> m;
         std::array<char, 4200> fp;
-        port::FileStat st;
-        bool big;
+        port::FileStat st{};
+        bool big = false;
 
         /* the lexer takes files below 2 GB (32-bit offsets): say so rather than "cannot read" */
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (!port::path_is_absolute(o->main) && o->cwd) {
             selected_2 = o->cwd;
         } else {
             selected_2 = "";
         }
-        const char *selected_3;
+        const char *selected_3 = nullptr;
         if (!port::path_is_absolute(o->main) && o->cwd) {
             selected_3 = "/";
         } else {
@@ -278,20 +278,19 @@ pp::Context *pp_open(const pp::Opts *o)
                              : "vcc: error: %s: cannot read\n",
                          o->main);
 
-        int __fd;
+        int __fd = 0;
         if (o->errfd) {
             __fd = o->errfd;
         } else {
             __fd = 2;
         }
-        size_t selected_4;
+        size_t selected_4 = 0;
         if (l < static_cast<int>(sizeof(m))) {
             selected_4 = static_cast<size_t>(l);
         } else {
             selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
         }
-        (void)!port::file_write_bytes(__fd, m.data(),
-                                      static_cast<size_t>(selected_4));
+        (void)!port::file_write_bytes(__fd, m.data(), selected_4);
         pp::pp_close(p);
         return nullptr;
     }

@@ -65,6 +65,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
         return cc::arm_rsr_body_build(c, (*args)[0], ty, loc);
     if (id == cc::CcBuiltinThreadPointer && args->empty())
         return cc::thread_pointer_body_build(c, ty, loc);
+    if (id == cc::CcBuiltinFltRounds && args->empty() && CC_X86_64(c))
+        return cc::flt_rounds_body_build(c, ty, loc);
     if (id == cc::CcBuiltinReadCycleCounter && args->empty())
         return cc::cycle_counter_body_build(c, ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is
@@ -72,7 +74,7 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
 	   Restrict this lowering to a stable base so no operand effects are lost. */
     if (id == cc::CcBuiltinDynamicObjectSize && args->size() == 2) {
         uint32_t m = (*args)[0];
-        cc::Value mode;
+        cc::Value mode{};
         while (AST_NODE(m)->op == cc::AstNodeCast)
             m = AST_NODE(m)->a;
         if (AST_NODE(m)->op == cc::AstNodeMember &&
@@ -638,7 +640,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             if (args.size() != 1)
                 return cc::node_error_new(c, loc);
             uint32_t n = cc::builtin_node_new(c, b->id, rt, loc, &args);
-            cc::Value cv;
+            cc::Value cv{};
 
             if (cc::eval(c, n, &cv) &&
                 (cv.kind == cc::CcValueInteger || cv.kind == cc::CcValueFloat))

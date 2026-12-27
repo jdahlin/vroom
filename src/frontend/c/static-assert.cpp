@@ -177,7 +177,7 @@ static uint32_t static_assert_failed_term(cc::Context *c, uint32_t e)
 static VCOLD VNOINLINE void
 static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
 {
-    diag::Span r;
+    diag::Span r{};
     size_t len = 0;
     const char *t = nullptr;
 

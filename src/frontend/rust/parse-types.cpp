@@ -33,15 +33,25 @@ bool Parser::take(TokenKind kind)
     return true;
 }
 
+void Parser::refuse_string_suffix()
+{
+    if (at(TokenKind::String) && current.suffix)
+        unit.error(current.at, nullptr,
+                   "suffixes on string literals are invalid");
+}
+
 void Parser::expect(TokenKind kind)
 {
-    if (!take(kind))
-        fail(token_spelling(kind));
+    refuse_string_suffix();
+    if (take(kind) ||
+        (kind == TokenKind::Semicolon && takes_missing_semicolon()))
+        return;
+    fail(token_spelling(kind));
 }
 
 void Parser::fail(const char *wanted)
 {
-    if (!failed) {
+    if (!failed && !refuse_conflict()) {
         const char *found = token_spelling(current.kind);
         if (at(TokenKind::Identifier))
             unit.error(current.at, nullptr, "expected `%s`, found `%.*s`",
@@ -101,25 +111,34 @@ Name Parser::field_name()
 {
     if (!at(TokenKind::Integer))
         return identifier();
-    const Name name = unit.intern(unit.text_at(current));
+    std::string_view text = unit.text_at(current);
+    if (current.suffix) {
+        unit.error(current.at, nullptr,
+                   "suffixes on a tuple index are invalid");
+        text.remove_suffix(unit.written(current.suffix).size());
+    }
+    const Name name = unit.intern(text);
     advance();
     return name;
 }
 
 /* reference.keywords.reserved */
-bool Parser::is_reserved() const
+bool Parser::is_reserved(Name name, uint32_t edition) const
 {
     constexpr uint32_t added = 2018, added_later = 2024;
-    if (current.is_raw || scope->in_core)
-        return false;
     for (const char *word :
          {"abstract", "become", "box", "do", "final", "macro", "override",
           "priv", "typeof", "unsized", "virtual", "yield"})
-        if (unit.is_named(current.name, word))
+        if (unit.is_named(name, word))
             return true;
-    const uint32_t edition = unit.edition_at(current.at, *scope);
-    return (edition >= added && unit.is_named(current.name, "try")) ||
-           (edition >= added_later && unit.is_named(current.name, "gen"));
+    return (edition >= added && unit.is_named(name, "try")) ||
+           (edition >= added_later && unit.is_named(name, "gen"));
+}
+
+bool Parser::is_reserved() const
+{
+    return !current.is_raw && !scope->in_core &&
+           is_reserved(current.name, unit.edition_at(current.at, *scope));
 }
 
 Name Parser::identifier()
@@ -147,6 +166,50 @@ bool Parser::at_word(const char *word) const
 }
 
 /* ---- types ---- */
+
+/* the names in a.b or a.0, first to last; false: e is something else */
+static bool field_names(Expression *e, OwnedArray<Expression *> &out)
+{
+    if (e->kind == Expression::Kind::Path && !e->path->of &&
+        e->path->segments.count == 1) {
+        e->name = e->path->last().name;
+        e->path = nullptr;
+    } else if (e->kind == Expression::Kind::Field && e->left) {
+        if (!field_names(e->left, out))
+            return false;
+        e->left = nullptr;
+    } else if (e->kind != Expression::Kind::Integer) {
+        return false;
+    }
+    e->kind = Expression::Kind::Field;
+    out.push_back(e);
+    return true;
+}
+
+/* builtin # field_of(T, Variant.a), which core's field_of! writes */
+void Parser::field_type(TypeSyntax &t)
+{
+    advance();
+    advance();
+    if (!at_word("field_of"))
+        fail("field_of");
+    advance();
+    expect(TokenKind::LeftParenthesis);
+    t.kind = TypeSyntax::Kind::Field;
+    t.element = type();
+    expect(TokenKind::Comma);
+    t.field = unit.pool.make<FieldOffset>();
+    t.field->at = t.at;
+    t.field->of = t.element;
+    OwnedArray<Expression *> parts;
+    Expression *named = expression();
+    if (!failed && !field_names(named, parts))
+        unit.error(named->at, nullptr,
+                   "`field_of!` expects dot-separated field and variant names");
+    t.field->parts = unit.pool.list(parts);
+    take(TokenKind::Comma);
+    expect(TokenKind::RightParenthesis);
+}
 
 TypeSyntax *Parser::type()
 {
@@ -188,6 +251,8 @@ TypeSyntax *Parser::type()
         if (!t->is_mutable)
             expect(TokenKind::Const);
         t->element = type();
+    } else if (at_word("builtin") && ahead(1).kind == TokenKind::Hash) {
+        field_type(*t);
     } else if (at(TokenKind::Not)) {
         if (!may_not_return)
             gate(t->at, "never_type", "the `!` type is experimental");
@@ -201,18 +266,22 @@ TypeSyntax *Parser::type()
             t->length = constant_argument(false);
         }
         expect(TokenKind::RightBracket);
-    } else if (take(TokenKind::LeftParenthesis)) {
+    } else if (at(TokenKind::LeftParenthesis)) {
+        const uint32_t from = position;
+        advance();
         t->kind = TypeSyntax::Kind::Tuple;
         OwnedArray<TypeSyntax *> elements;
         bool comma = true;
         while (comma && !at(TokenKind::RightParenthesis)) {
             elements.push_back(type());
-            comma = take(TokenKind::Comma);
+            comma = list_goes_on(TokenKind::RightParenthesis);
         }
         expect(TokenKind::RightParenthesis);
         inner_depth--;
-        if (elements.size() == 1 && !comma)
+        if (elements.size() == 1 && !comma) {
+            check_parentheses(from);
             return elements[0];
+        }
         t->elements = unit.pool.list(elements);
         return t;
     } else if (at(TokenKind::Unsafe) && ahead(1).kind == TokenKind::Less) {
@@ -251,6 +320,10 @@ TypeSyntax *Parser::type()
                 break;
         }
         expect(TokenKind::RightParenthesis);
+        if (t->convention.is_variadic && !t->convention.is_c)
+            unit.error(t->at, "E0045",
+                       "C-variadic functions with the \"Rust\" calling "
+                       "convention are not supported");
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow)) {
             may_be_never = true;
@@ -355,6 +428,7 @@ TypeSyntax *Parser::misplaced_impl(TypeSyntax *t)
     List<Path *> of;
     bool unused = false;
     bounds(of, unused);
+    t->is_wrong = !is_variable_type;
     return t;
 }
 
@@ -400,7 +474,8 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
         return t;
     }
     std::array<char, 32> name{};
-    snprintf(name.data(), name.size(), "impl#%u", f.generics.count);
+    snprintf(name.data(), name.size(), "impl#%u",
+             f.generics.count + open_impls);
     const List<char> kept = unit.pool.list(
         name.data(), static_cast<uint32_t>(strlen(name.data())) + 1);
     Generic made{
@@ -409,7 +484,9 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
     OwnedArray<Predicate> predicates;
     for (const Predicate &p : f.generics.predicates)
         predicates.push_back(p);
+    open_impls++;
     bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    open_impls--;
     made.outlives = bound_lifetimes;
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
@@ -715,10 +792,42 @@ PathSegment Parser::segment(bool in_expression)
 
 Module *crate_of(const Unit &unit, Location at)
 {
-    uint32_t in = at.expansion;
-    while (unit.expansions[in].outside)
-        in = unit.expansions[in].outside;
-    return unit.expansions[in].macro->scope->root();
+    /* (a procedural macro's own, but at the call, is of the macro's crate) */
+    const Expansion *in = &unit.expansions[at.expansion];
+    while (in->outside && (!in->macro->program || in->is_transparent))
+        in = &unit.expansions[in->outside];
+    return in->macro->scope->root();
+}
+
+/* what is before a path's segments: `::`, `<T as Trait>::` */
+void Parser::begin_path(Path &into)
+{
+    Path *const p = &into;
+    if (at(TokenKind::DollarCrate))
+        p->macro_crate = crate_of(unit, current.at);
+    if (at(TokenKind::Less) || at(TokenKind::ShiftLeft)) {
+        if (at(TokenKind::ShiftLeft))
+            split(TokenKind::Less);
+        else
+            advance();
+        const char *const was_in = std::exchange(no_impl_in, "paths");
+        p->of = type();
+        if (take(TokenKind::As))
+            p->as_trait = path(false);
+        if (p->as_trait)
+            p->as_trait->is_qualifier = true;
+        if (p->as_trait)
+            refuse_bindings(p->as_trait->last());
+        no_impl_in = was_in;
+        if (!take_greater())
+            fail(">");
+        expect(TokenKind::PathSeparator);
+    } else {
+        p->is_global = take(TokenKind::PathSeparator);
+        /* (::core::marker::ConstParamTy_) */
+        p->is_made = p->is_global && is_deriving;
+    }
+    p->is_made = p->is_made || p->at.at >= unit.made_from;
 }
 
 Path *Parser::path(bool in_expression)
@@ -735,28 +844,7 @@ Path *Parser::path(bool in_expression)
         expect(TokenKind::CloseGroup);
         return p;
     }
-    if (at(TokenKind::DollarCrate))
-        p->macro_crate = crate_of(unit, current.at);
-    if (at(TokenKind::Less) || at(TokenKind::ShiftLeft)) {
-        if (at(TokenKind::ShiftLeft))
-            split(TokenKind::Less);
-        else
-            advance();
-        const char *const was_in = std::exchange(no_impl_in, "paths");
-        p->of = type();
-        if (take(TokenKind::As))
-            p->as_trait = path(false);
-        if (p->as_trait)
-            refuse_bindings(p->as_trait->last());
-        no_impl_in = was_in;
-        if (!take_greater())
-            fail(">");
-        expect(TokenKind::PathSeparator);
-    } else {
-        p->is_global = take(TokenKind::PathSeparator);
-        /* (::core::marker::ConstParamTy_) */
-        p->is_made = p->is_global && is_deriving;
-    }
+    begin_path(*p);
     const Path *around = leading;
     do {
         /* (associated_bounds() names the trait again) */
@@ -890,6 +978,9 @@ void Parser::range_end(Pattern *p)
         at(TokenKind::DotDotDot)) {
         p->kind = Pattern::Kind::Range;
         p->excludes_last = at(TokenKind::DotDot);
+        if (at(TokenKind::DotDotDot) && !matching)
+            unit.lint(Lint::RangesWithDots, current.at,
+                      "`...` range patterns are deprecated");
         advance();
         if (at_pattern_literal() || begins_path(current))
             p->last = unary();
@@ -941,6 +1032,7 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             }
             f.pattern = pattern_path();
             f.name = f.pattern->name;
+            f.pattern->is_of_field = true;
             if (f.pattern->kind != Pattern::Kind::Binding)
                 fail("a field name");
             if (is_boxed) {
@@ -970,7 +1062,9 @@ void Parser::field_patterns(Pattern *p, TokenKind end)
             fields.push_back(f);
         if (f.is_rest)
             before_rest = fields.size();
-        if (!take(TokenKind::Comma))
+        if (named && !take(TokenKind::Comma))
+            break;
+        if (!named && !list_goes_on(end))
             break;
     }
     in_slice_pattern = was_in_slice;
@@ -1011,8 +1105,10 @@ Pattern *Parser::pattern_path()
             advance();
         if (p->is_rest)
             advance();
-        else if (take(TokenKind::At))
+        else if (take(TokenKind::At)) {
+            pattern_place.keeps_alternatives = true;
             p->element = pattern_alternative();
+        }
         return p;
     }
     p->kind = Pattern::Kind::Path;
@@ -1080,6 +1176,8 @@ Pattern *Parser::pattern_alternative()
 {
     auto *p = unit.pool.make<Pattern>();
     p->at = current.at;
+    const uint32_t from = position;
+    const PatternPlace place = std::exchange(pattern_place, {});
     constexpr uint32_t deepest = 200;
     if (inner_depth > deepest || port::stack_guard_low()) {
         unsupported("a pattern nested this deep");
@@ -1102,6 +1200,7 @@ Pattern *Parser::pattern_alternative()
         gate(p->at, "box_patterns", "box pattern syntax is experimental");
         advance();
         p->kind = Pattern::Kind::Dereferenced;
+        pattern_place = {.keeps_alternatives = true, .keeps_mutable = true};
         p->element = pattern_alternative();
     } else if (at(TokenKind::AndAnd) || at(TokenKind::And)) {
         p->kind = Pattern::Kind::Reference;
@@ -1110,6 +1209,7 @@ Pattern *Parser::pattern_alternative()
         else
             advance();
         p->is_mutable = take(TokenKind::Mut);
+        pattern_place = {.keeps_alternatives = true, .keeps_mutable = true};
         p->element = pattern_alternative();
     } else if (take(TokenKind::LeftParenthesis)) {
         p->kind = Pattern::Kind::Tuple;
@@ -1118,8 +1218,10 @@ Pattern *Parser::pattern_alternative()
         /* (p): p itself */
         bool comma = position >= 2 && position > start &&
                      tokens[position - 2].kind == TokenKind::Comma;
-        if (p->fields.count == 1 && !p->has_rest && !comma)
+        if (p->fields.count == 1 && !p->has_rest && !comma) {
             p = p->fields[0].pattern;
+            check_parentheses(from, *p, place);
+        }
     } else if (at(TokenKind::LeftBracket)) {
         advance();
         p->kind = Pattern::Kind::Slice;

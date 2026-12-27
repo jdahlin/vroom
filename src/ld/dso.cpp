@@ -257,9 +257,6 @@ static bool is_input_script(const uint8_t *b, size_t n)
     return true;
 }
 
-VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
-                        ld::InputArgument in, int depth);
-
 static bool is_below_sysroot(const ld::Context *ctx, const char *path)
 {
     const char *sysroot = ctx->options.sysroot;

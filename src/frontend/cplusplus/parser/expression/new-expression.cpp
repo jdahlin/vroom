@@ -101,8 +101,7 @@ NodeIndex Parser::new_type_id()
     specifiers.type_specifier_seq = true;
     specifiers.leading_attributes = true;
     /* [temp.res]/5: "a type-id in a new-expression" */
-    specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+    specifiers.implicit_typename = typename_implied();
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;

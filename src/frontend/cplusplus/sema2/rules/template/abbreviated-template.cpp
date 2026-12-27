@@ -169,11 +169,16 @@ TemplateDeclarationRules::abbreviated_clause(SyntaxElement declaration)
     return found;
 }
 
-/* the nested-name-specifier of what `declaration` declares: its declarator,
-   or its class or enumeration (none: a name of the scope it is in) */
-static NestedNameSpecifier declared_qualifier(Context &context,
-                                              SyntaxElement declaration)
+NestedNameSpecifier declared_qualifier(Context &context,
+                                       SyntaxElement declaration)
 {
+    /* (of several template-heads) */
+    while (declaration &&
+           syntax::TemplateDeclaration::accepts(declaration.kind()))
+        declaration = syntax::templated_declaration(
+            syntax::TemplateDeclaration(declaration));
+    if (!declaration)
+        return {};
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     declarators_of(declaration, &declarators);
     if (!declarators.empty()) {

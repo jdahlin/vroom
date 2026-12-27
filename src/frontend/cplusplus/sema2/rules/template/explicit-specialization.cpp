@@ -327,7 +327,7 @@ Checked SpecializationRules::explicit_class_specialization(
         EnteredScope head(context, context.template_parameter_scope(none));
         if (written)
             return partial_class_specialization(*written, id, none, {}, among);
-        auto declared = partial_specialization(*of, id, none, {});
+        auto declared = partial_specialization(*of, id, none, {}, false);
         if (!declared)
             return declared.failure();
         return done;
@@ -787,6 +787,16 @@ SpecializationRules::specialized_function(const DeclaratorMeaning &meaning,
             Function(*chosen).mark_inline(context);
         return *chosen;
     }
+    /* [except.spec]/4: a member's is the one its class was instantiated with
+       (a function template's: deduction compared them) */
+    if (!chosen->specialization())
+        if (Checked same =
+                FunctionRules(rules, place.deferred)
+                    .same_exception_specification(
+                        id, *chosen, context.parameter_list(meaning.parameters),
+                        meaning.effects.symbol.nothrow);
+            !same)
+            return same.failure();
     /* one declared before (a member with its class, a template's by a
        call's overload resolution) has its template's properties, made
        before this declaration's (/14) */

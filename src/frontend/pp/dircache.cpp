@@ -125,7 +125,7 @@ static pp::DirectoryNode *directory_cache_node_get(const char *path,
 static int directory_state_probe(pp::DirectoryNode *n)
 {
     int s = std::atomic_load_explicit(&n->state, std::memory_order_acquire);
-    port::FileStat st;
+    port::FileStat st{};
 
     uint32_t cur = lex::vcache_epoch();
 

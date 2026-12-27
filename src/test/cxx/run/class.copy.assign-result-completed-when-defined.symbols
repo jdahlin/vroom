@@ -1,0 +1,8 @@
+_Z4copyRK6Copied global
+_ZN4LazyI5ValidEC2Ev weak comdat
+_ZN4LazyI5ValidEaSERKS1_ weak comdat
+_ZN4LazyIiEC2Ev weak comdat
+_ZN6CopiedC2Ev weak comdat
+_ZN8AssignedC2Ev weak comdat
+_ZN8AssignedaSERKS_ weak comdat
+main global

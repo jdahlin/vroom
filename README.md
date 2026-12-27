@@ -181,7 +181,7 @@ You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is 
 export PATH="$PWD/build/linux/src:$PATH"   # build/src on macOS
 ```
 
-On x86-64 Linux and arm64 macOS, compile and run a program:
+On Linux (x86-64 and arm64) and arm64 macOS, compile and run a program:
 
 ```sh
 echo 'int main(void) { return 0; }' > foo.c
@@ -189,7 +189,7 @@ v++ -O2 foo.c -o foo
 ./foo
 ```
 
-On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
+On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
 
 ### Building on Windows
 
@@ -237,7 +237,22 @@ build/linux/src/vtest --tests --preset x86       # what one CI job runs
 
 A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).
 
-Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)`. For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
+### arm64 Linux
+
+On an arm64 Linux host the commands are the same. On an Apple Silicon Mac, [vm.sh](src/scripts/env/linux/vm.sh) runs them in a Debian 13 virtual machine at native speed (QEMU on the Hypervisor framework; it needs only `brew install qemu`):
+
+```sh
+VM=src/scripts/env/linux/vm.sh
+$VM up                                                               # the first time also makes the machine
+$VM 'cd src && cmake --preset vcc && cmake --build --preset vcc'     # copies the checkout, then builds
+$VM src/scripts/fetch-testsuites.sh llvm gcc                         # once: suites some tests read
+$VM 'for p in arm64 generic vcc; do build/linux/src/vtest --tests --preset $p -LE "^passes$" -j 8 || exit 1; done'
+$VM down
+```
+
+That is what the arm64 CI job runs. The VIR pass equivalence tests (`--preset passes`) run on x86-64 in CI; here use `-j 1` for them, as together they need more than the machine's 12 GB. Apple's CPUs have no SVE, so the two SVE programs run in CI only.
+
+For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
 
 ## Continuous integration
 
@@ -246,7 +261,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
 | [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, VIR verifier, pass equivalence, ASan, TSan, format and lint |
-| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
+| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 suites, then the generic and full test lists, natively on arm64 Linux |
 | [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |

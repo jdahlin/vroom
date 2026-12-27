@@ -40,7 +40,7 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
             break;
         }
     if (r == PP_HEADER_CACHE_NONE && pp::signature_count < (1 << 16)) {
-        size_t __size;
+        size_t __size = 0;
         if (n) {
             __size = n;
         } else {

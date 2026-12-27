@@ -455,7 +455,7 @@ NodeIndex Parser::using_enum_declaration()
     const TokenIndex name_first = position;
     NameKind kind = NameKind::NotDeclared;
     ScopeIndex region = 0;
-    bool dependent = false;
+    bool dependent = qualifier && qualifier_dependent;
     if (!qualifier)
         kind = names.lookup_unqualified(name, region, dependent);
     else if (known)
