@@ -14,7 +14,8 @@
 
 <p align="center">
   <a href="#status">Status</a> ·
-  <a href="#speed">Speed</a> ·
+  <a href="#compared-with-clang">Compared with clang</a> ·
+  <a href="#optimization">Optimization</a> ·
   <a href="#build-and-try-it">Build</a> ·
   <a href="#continuous-integration">CI</a> ·
   <a href="doc/TESTING.md">Testing</a> ·
@@ -32,31 +33,47 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 
 ### Platforms
 
-| Target | C | C++ | Linking | Tested in CI |
-| --- | --- | --- | --- | --- |
-| **Linux x86-64** | yes | yes | `v++` does it | all suites, plus ASan and TSan |
-| **Linux arm64** | yes | yes | compile with `-c`, use the system linker | C and C++ programs, run natively |
-| **macOS arm64** | yes | yes, without exceptions | compile with `-c`, use the system linker | C programs, run natively |
-| **Windows x86-64** (MSVC ABI) | yes | yes, with exceptions | compile with `-c`, use `link.exe` | v++ compiles its own sources; the result builds 157 C++ test programs, and all pass |
-| **Windows x86-64** (MinGW) | yes | syntax check only | `v++` does it, with `--sysroot` | no |
+| Target | C | C++ | Exceptions in C++ | `v++` links | Tested in CI |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **Linux x86-64** | ✅ | ✅ | ✅ | ✅ | all suites, plus ASan and TSan |
+| **Linux arm64** | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run natively |
+| **macOS arm64** | ✅ | ✅ | ❌ | ❌ | C programs, run natively |
+| **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
+| **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
 
-- **Windows:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
-- **macOS:** `try` and `throw` are refused with an error.
+Where `v++` does not link, compile with `-c` and use the platform's linker.
+
+- **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
 - **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
 
-### Languages
+### C++ standards
+
+Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an error.
+
+| Standard | Works | Does not work yet |
+| --- | --- | --- |
+| **C++11** | ✅ lambdas, `auto`, move semantics, variadic templates, `constexpr`, `thread_local`, exceptions, user-defined literals | |
+| **C++14** | ✅ generic lambdas, return type deduction, variable templates, loops in `constexpr` | ❌ defining a function with `throw(int)` (C++14 and older) |
+| **C++17** | ✅ structured bindings, `if constexpr`, fold expressions, class template argument deduction, guaranteed elision, inline variables | |
+| **C++20** | ✅ concepts, `<=>`, coroutines, `consteval`, `constinit`, class-type template parameters, `std::vector` in `constexpr`, `<ranges>`, `<format>` | ❌ modules and header units |
+| **C++23** | ✅ explicit object parameters, `if consteval`, multidimensional `[]`, static `operator()`, `auto(x)`, `[[assume]]`, `<expected>`, `<print>`, `<generator>` | ❌ `import std` |
+| **C++26** | ✅ pack indexing, structured binding packs, `= delete("reason")`, `constexpr` placement new, `#embed` | ❌ `_` as a placeholder, structured bindings as conditions, expansion statements, contracts, reflection |
+
+- **How this was checked:** one or more small programs per row, run at `-O0` and `-O2` next to clang 23. They show that a feature works, not that every corner of it does. Contracts and reflection fail in clang 23 too.
+- **Against clang's own tests:** all 1,017 of its C++20 conformance test runs that we use (`CXX`, `SemaCXX`, `SemaTemplate`) agree with clang on which lines are errors.
+- **Older editions:** C++98 to C++17 are accepted, but where their rules differ from C++20's, only some of the differences are followed.
+- **Standard library:** `v++` uses the system's. Of 81 headers tried with libstdc++ 15 and libc++ 23, every one that clang compiles works in C++17, C++20 and C++23. In C++26 mode, `<ranges>` and headers that include it fail.
+
+### Other languages
 
 | Language | State |
 | --- | --- |
-| **C** | C89 to C23, with most GNU extensions. |
-| **C++** | Written for C++20, the default. `-std=c++98` to `c++26` are accepted, but older editions mostly follow C++20's rules. |
+| **C** | C89 to C23, with most GNU extensions |
 | **Rust** | Experimental. Small programs compile and run on Linux with a small built-in library. The real `core`, `alloc` and `std` need their sources and `--sysroot`. |
 
 What `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
-
-**Missing:** importing C++ modules, link-time and profile-guided optimization, and sanitizers. `-flto` and `-fsanitize=address` are accepted but do nothing.
 
 ### Programs it builds
 
@@ -90,9 +107,13 @@ Open pull requests, not in `main`:
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
-## Speed
+## Compared with clang
 
-Compile time against clang 23.1.6, as CPU seconds on one core:
+Against clang 23.1.6 on x86-64 Linux.
+
+### Compile time
+
+CPU seconds on one core:
 
 | Input | Level | clang | `v++` | Speedup |
 | --- | --- | ---: | ---: | ---: |
@@ -101,9 +122,54 @@ Compile time against clang 23.1.6, as CPU seconds on one core:
 | Stockfish 17.1 (C++, 23 files) | `-O0` | 21.9 | 8.8 | **2.5×** |
 | | `-O2` | 25.3 | 9.2 | **2.8×** |
 
-The compiled programs are somewhat slower than clang's at `-O2`: SQLite's `speedtest1` takes about 6% longer, and Stockfish (SSE4.1) searches roughly 8 to 20% fewer positions per second. Both Stockfish builds search the same number of positions.
+### The compiled programs
 
-<sub>Measured 2026-12-27 on x86-64 Linux (Ryzen 7 9700X, shared with other work) with the `release` preset. Compile times are the best of 5 runs for SQLite and of 2 for Stockfish.</sub>
+1.00 is the same as clang at the same level; lower is better.
+
+| | `-O0` | `-O1` | `-O2` |
+| --- | ---: | ---: | ---: |
+| **Run time**, average of llvm-test-suite programs | 1.00 | 1.16 | 1.22 |
+| **Run time**, the middle program | 1.00 | 1.06 | 1.10 |
+| Programs within 10% of clang, or faster | 63 of 70 | 59 of 94 | 48 of 95 |
+| **Code size**, SQLite | 1.07 | 1.34 | 1.29 |
+| **Code size**, Stockfish | 0.99 | 1.94 | 1.83 |
+
+At `-O2` the largest gaps are in matrix and stencil loops, 3 to 4 times slower, and one constant-folding benchmark is 13 times slower. SQLite's `speedtest1` takes about 6% longer than clang's build. Stockfish (SSE4.1) searches roughly 8 to 20% fewer positions per second.
+
+### Compatibility of the binaries
+
+The objects are not byte for byte clang's, but they behave the same and can be linked with clang's.
+
+| | Result |
+| --- | --- |
+| **Same results** | every benchmark program that both compile prints the same output at all three levels (one prints its own timings, which vary) |
+| **Same symbols** | SQLite exports the same 273 symbols, and Stockfish the same 234 non-inline functions |
+| **Mixed objects** | Stockfish linked half from `v++` and half from clang objects searches the same number of positions |
+| **ABI** | Itanium C++ ABI on Linux and macOS, Microsoft's for the MSVC target |
+| **Debug info** | DWARF 2 to 5 with `-g` |
+
+<sub>Measured 2026-12-27 on a Ryzen 7 9700X shared with other work, with the `release` preset. Compile times are the best of 5 runs for SQLite and of 2 for Stockfish. Benchmarks are llvm-test-suite's `SingleSource/Benchmarks`, one run each, in CPU cycles: programs that clang's build finishes within 2 seconds, the average is geometric, and very short ones are not timed. Two C++ programs that `v++` refuses are left out; [#1736](https://github.com/jdahlin/vroom/pull/1736) fixes both.</sub>
+
+## Optimization
+
+All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has 72 passes. Some run more than once, and some only on x86-64.
+
+| Area | What it does | From |
+| --- | --- | :---: |
+| **Inlining** | small functions; wider limits at `-O2` | `-O1` |
+| **Memory** | variables into registers, loads and stores forwarded, merged or removed | `-O1` |
+| **Simplification** | constant folding, algebraic rules, value numbering, division by constants as multiplication | `-O1` |
+| **Control flow** | branches into conditional moves, jump threading, merged conditions, tail recursion into loops, cold code moved away | `-O1` |
+| **Loops** | full unrolling, moving constants, values and loads out, simpler counters, rotation, removing loops without effect | `-O1` |
+| **Partial unrolling** | several rounds at a time | `-O2` |
+| **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), and pairs of floats | `-O2` |
+| **Registers** | allocation with every result checked at compile time, at every level | `-O0` |
+
+- **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
+- **Missing:** link-time and profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
+- **Accepted but without effect:** `-flto` and `-fsanitize=address`.
+
+[doc/OPTIMIZATION.md](doc/OPTIMIZATION.md) lists every pass and its option.
 
 ## Build and try it
 
