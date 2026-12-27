@@ -137,11 +137,11 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
     if (strncmp(name, prefix.data(), prefix.size()) != 0)
         return none_value;
     name += prefix.size();
-    const MaskOperator *found = nullptr;
+    Optional<MaskOperation> operation;
     for (const MaskOperator &known : operators)
-        if (!found && !strncmp(name, known.name, strlen(known.name)))
-            found = &known;
-    if (!found)
+        if (!operation && !strncmp(name, known.name, strlen(known.name)))
+            operation = known.operation;
+    if (!operation)
         return none_value;
     std::array<Value, 2> x;
     uint32_t i = 0;
@@ -176,7 +176,7 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
             VBUG("no such instruction");
         return b.x86(type, x[0], x[1], code);
     };
-    switch (found->operation) {
+    switch (*operation) {
     case MaskOperation::Copy:
         return result(x[0]);
     case MaskOperation::Not:
@@ -215,7 +215,7 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
         if (count >= width)
             return result(zero);
         Value by = b.integer(type, static_cast<int64_t>(count));
-        if (found->operation == MaskOperation::ShiftRight)
+        if (*operation == MaskOperation::ShiftRight)
             return result(op(Binary::Shr, x[0], by));
         return result(op(Binary::And, op(Binary::Shl, x[0], by), all));
     }
