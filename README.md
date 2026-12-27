@@ -9,7 +9,7 @@
   <a href="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml"><img alt="nightly" src="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/jdahlin/vroom"></a>
   <img alt="C++23" src="https://img.shields.io/badge/built%20with-C%2B%2B23-blue">
-  <img alt="platforms" src="https://img.shields.io/badge/targets-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
+  <img alt="platforms" src="https://img.shields.io/badge/targets-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20WebAssembly-lightgrey">
 </p>
 
 <p align="center">
@@ -40,13 +40,16 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 | **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C and C++ programs, run natively, and `v++` building itself |
 | **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
 | **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
+| **WebAssembly**, wasm32 and wasm64 | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run under Node.js |
 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
-- **Linux arm64:** `v++` links programs, but not shared libraries (`-shared`) yet.
-- **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
-- **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
+- **WebAssembly:** for Emscripten, with `v++` in clang's place and `vlink`, which links WebAssembly, in `wasm-ld`'s. That way Emscripten's C and C++ libraries build, and small programs with iostreams, exceptions and threads run on both targets.
+  - Exceptions need `-fwasm-exceptions`; those through JavaScript are refused.
+  - The 128-bit SIMD instructions (`-msimd128`) work as builtins and through `<wasm_simd128.h>`. Loops are not vectorized, and C's vector operators go lane by lane.
+  - No large program has been built for it yet.
+- **Not supported:** macOS on Intel, Windows on arm64 and RISC-V.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
 
@@ -155,9 +158,11 @@ The arm64 Linux kernel compiled and booted Debian in November 2026. That has not
 
 Open pull requests, not in `main`:
 
-- **Faster code:** straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761))
-- **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
-- **WebAssembly:** wasm32 and wasm64 as targets, for C and C++ ([#1732](https://github.com/jdahlin/vroom/pull/1732))
+- **Faster code:** closing the gap to clang at `-O1` ([#1736](https://github.com/jdahlin/vroom/pull/1736)), and AVX-512 and VNNI instructions ([#1738](https://github.com/jdahlin/vroom/pull/1738), [#1739](https://github.com/jdahlin/vroom/pull/1739))
+- **Faster compiles:** less repeated analysis in the optimizer ([#1735](https://github.com/jdahlin/vroom/pull/1735)). Sharing analysed headers between C++ files is being worked on too, with no pull request yet.
+- **More programs:** 13 of Daniel Lemire's libraries, simdjson and simdutf among them ([#1739](https://github.com/jdahlin/vroom/pull/1739)), and Boost's own tests, most of which still fail ([#1715](https://github.com/jdahlin/vroom/pull/1715), draft)
+- **Rust:** procedural macros, lints and error recovery ([#1733](https://github.com/jdahlin/vroom/pull/1733), [#1737](https://github.com/jdahlin/vroom/pull/1737))
+- **WebAssembly:** the wasm32 and wasm64 targets above ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft); next are SQLite, FFmpeg, Python and Skia ([doc/PLAN-wasm.md](doc/PLAN-wasm.md))
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
@@ -313,9 +318,9 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
-| [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, VIR verifier, pass equivalence, ASan, TSan, format and lint |
-| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 suites, then the generic and full test lists, natively on arm64 Linux |
-| [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
+| [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, the WebAssembly targets under Node.js, VIR verifier, pass equivalence, ASan, TSan, format and lint |
+| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
+| [macos](.github/workflows/macos.yml) | macOS | Mach-O, arm64 macOS |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
 | [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |

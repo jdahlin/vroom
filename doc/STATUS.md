@@ -54,6 +54,7 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 | arm64 macOS | yes | yes, programs, dylibs and bundles against the SDK | CI: C, C++ and Rust programs, and `v++` building itself |
 | x86-64 Windows, MSVC | yes (R24-167 lists what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
 | x86-64 Windows, MinGW | C; no C++ | yes | by hand only |
+| WebAssembly, wasm32 and wasm64, Emscripten (2026-12-27) | yes; C++ exceptions with `-fwasm-exceptions` | no (`vlink` takes wasm-ld's command line, so emcc links with it) | CI: the C and C++ suites under node |
 
 ## Languages
 

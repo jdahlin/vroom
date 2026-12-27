@@ -442,5 +442,19 @@ one pointer, and has the scope placement instead.
   mutexes, `<thread>` and thread-local destructors run under node with
   shared memory (`vtest wasm-runtime` compiles its programs with threads
   with `v++`).  Left: `atomic.rmw` instructions in place of a
-  compare-exchange loop, and
-  `__builtin_wasm_memory_atomic_wait32/wait64/notify`.
+  compare-exchange loop.
+- 2026-12-27, **W12: the builtins work.**  Clang's `__builtin_wasm_*` in C
+  and C++, `-msimd128`, and `<wasm_simd128.h>` through emcc.  Left: C's
+  vector operators go lane by lane, the vectorizer is off for wasm, and no
+  CI entry passes `-msimd128`.  Of the other builtins
+  `__builtin_wasm_rethrow` is missing.
+- 2026-12-27, **W10: done**: the job `debian13-clang23-wasm` of `x86.yml`,
+  preset `wasm`.
+- 2026-12-27, **W15: started.**  emcc 6.0.5 with `v++` as its clang and
+  `vlink` as its `wasm-ld` builds its own system libraries (musl,
+  compiler-rt, libc++, libc++abi, libunwind, dlmalloc) at both widths, and
+  a C program, one with iostreams, containers, `thread_local` and
+  exceptions, and one with pthreads run under node at `-O0` and `-O2`.
+  Tried by hand; no test does it yet.  Exceptions and `longjmp` through
+  JavaScript (emcc's default without `-fwasm-exceptions` and
+  `-sSUPPORT_LONGJMP=wasm`) are refused.  No port builds yet.
