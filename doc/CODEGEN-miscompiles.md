@@ -90,6 +90,41 @@ Template:
 - **Class**: a string that differs from clang's, without a message.
 - **Structure**: the two spellings clang has of a function are two functions.
 
+### 2026-12-26 Cleanup code of a coroutine writes over what it still has to drop (Rust)
+- **Symptom**: a panic in the destructor of an array's first element, in an `async fn`: the loop over the other elements had its
+  counter in the memory of the variable that is dropped after the array, whose destructor then crashed.
+- **Reduced**: `test/rust/run/coroutine-unwinds.rs`; found by rustc's own `tests/ui/drop/dynamic-drop-async.rs`.
+- **Root cause**: a coroutine shares the memory of blocks that have ended (`FunctionLowering::make_slot`).  The landing pads' code
+  is made when the whole body is, where all of that memory counted as free.
+- **Why nothing caught it**: the tests of unwinding had no coroutines, and those of coroutines no panic in a destructor.
+- **Fix and test**: `finish_unwinding` shares only what the pads' own code makes.  The test failed without it.
+- **Class**: code made later than where it runs, by the state of when it is made.
+- **Structure**: none asked for.
+
+### 2026-12-26 A trait's function as a value ignores the object's own (Rust)
+- **Symptom**: `let f: fn(&(dyn T + 'static)) -> i32 = T::f; f(&x)` ran the trait's body, or an impl for every type, where the type
+  of `x` has its own function.
+- **Reduced**: `test/rust/run/object-functions-as-values.rs`; found by rustc's own
+  `tests/ui/const_prop/dont-propagate-generic-instance.rs`.
+- **Root cause**: `CrateLowering::function_symbol` looked for an impl or a body first; only a call by name
+  (`FunctionLowering::call_function`) asked whether the function is one of an object's table.
+- **Why nothing caught it**: the functions that tests used as values had no body in the trait.
+- **Fix and test**: both ask `Program::is_through_table`.  The test failed without it.
+- **Class**: one question answered in two places.
+- **Structure**: none asked for.
+
+### 2026-12-26 Volatile reads and writes are optimized away (Rust)
+- **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
+  the first was gone, and a read whose value is not used was too.
+- **Reduced**: `while read_volatile(p) == 0 {}`; found when the intrinsics that were missing were added.
+- **Root cause**: `volatile_load` and `volatile_store` were rows for `Intrinsic::Load` and `Store`, the plain ones: the first
+  version of the lowering had no optimizer behind it, and the rows were not looked at again.
+- **Why nothing caught it**: a program that runs alone cannot tell; no test looked at the code made for them.
+- **Fix and test**: intrinsics of their own, whose loads and stores have VIR's volatile flag (`FunctionLowering::volatile_access`);
+  `test/vir-shape/volatile-pointers.rs`, which failed without it.
+- **Class**: a promise of the source that the lowering dropped.
+- **Structure**: an intrinsic that is lowered as less than it says is a row that names what is left out.
+
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
   more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
@@ -166,40 +201,6 @@ Template:
 - **Fix and test**: `consider_constructors` leaves inherited specializations out of the shortcut.  The test exits with 1 without it.
 - **Class**: a shortcut that decides by a list which holds more than its rule is about.
 - **Structure**: an inherited constructor's specialization is of its own kind, so that no reader of a class's functions takes it for a declared one.
-### 2026-12-26 Cleanup code of a coroutine writes over what it still has to drop (Rust)
-- **Symptom**: a panic in the destructor of an array's first element, in an `async fn`: the loop over the other elements had its
-  counter in the memory of the variable that is dropped after the array, whose destructor then crashed.
-- **Reduced**: `test/rust/run/coroutine-unwinds.rs`; found by rustc's own `tests/ui/drop/dynamic-drop-async.rs`.
-- **Root cause**: a coroutine shares the memory of blocks that have ended (`FunctionLowering::make_slot`).  The landing pads' code
-  is made when the whole body is, where all of that memory counted as free.
-- **Why nothing caught it**: the tests of unwinding had no coroutines, and those of coroutines no panic in a destructor.
-- **Fix and test**: `finish_unwinding` shares only what the pads' own code makes.  The test failed without it.
-- **Class**: code made later than where it runs, by the state of when it is made.
-- **Structure**: none asked for.
-
-### 2026-12-26 A trait's function as a value ignores the object's own (Rust)
-- **Symptom**: `let f: fn(&(dyn T + 'static)) -> i32 = T::f; f(&x)` ran the trait's body, or an impl for every type, where the type
-  of `x` has its own function.
-- **Reduced**: `test/rust/run/object-functions-as-values.rs`; found by rustc's own
-  `tests/ui/const_prop/dont-propagate-generic-instance.rs`.
-- **Root cause**: `CrateLowering::function_symbol` looked for an impl or a body first; only a call by name
-  (`FunctionLowering::call_function`) asked whether the function is one of an object's table.
-- **Why nothing caught it**: the functions that tests used as values had no body in the trait.
-- **Fix and test**: both ask `Program::is_through_table`.  The test failed without it.
-- **Class**: one question answered in two places.
-- **Structure**: none asked for.
-
-### 2026-12-26 Volatile reads and writes are optimized away (Rust)
-- **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
-  the first was gone, and a read whose value is not used was too.
-- **Reduced**: `while read_volatile(p) == 0 {}`; found when the intrinsics that were missing were added.
-- **Root cause**: `volatile_load` and `volatile_store` were rows for `Intrinsic::Load` and `Store`, the plain ones: the first
-  version of the lowering had no optimizer behind it, and the rows were not looked at again.
-- **Why nothing caught it**: a program that runs alone cannot tell; no test looked at the code made for them.
-- **Fix and test**: intrinsics of their own, whose loads and stores have VIR's volatile flag (`FunctionLowering::volatile_access`);
-  `test/vir-shape/volatile-pointers.rs`, which failed without it.
-- **Class**: a promise of the source that the lowering dropped.
-- **Structure**: an intrinsic that is lowered as less than it says is a row that names what is left out.
 
 ### 2026-12-26 C on arm64: `__builtin_ms_va_copy` copies the target's own va_list
 - **Symptom**: `char *to; __builtin_ms_va_copy(to, from);` for arm64 Linux copied 32 bytes, over the stack beside `to`; `__builtin_va_arg` of
@@ -2280,22 +2281,6 @@ Template:
 - **Class**: a check left out where the code relies on it.
 - **Structure**: what the lowering promotes is what the borrow checker takes as static: both ask one function.
 
-### 2026-12-26 A library keeps calling its own version of a function the program replaces (vlink)
-- **Symptom**: `vlink`, dynamic executables on x86-64 and arm64: a program's `operator delete(void *)` is not
-  called by libstdc++'s sized form, so memory from the program's allocator reaches the library's `free`.  The
-  same for any function or object that the program and a shared library both define.
-- **Reduced**: `test/vlink-dyn/interposed_operator_delete.cpp`; found by the review of #1724.
-- **Root cause**: an executable's `.dynsym` had the definitions that a shared object leaves undefined, not those
-  it defines too, which its own calls reach through its PLT.  lld exports both.  The archive rules had the same
-  view: a library's reference extracted no member, and its definition did not take an archive's place.  And a hidden
-  reference, which only this link may satisfy, was bound to a library's definition.
-- **Why nothing caught it**: `malloc` was exported, since libgcc_s leaves it undefined.  `vlink-dyn` had
-  programs that use a library's symbols, none that replaces one, and nothing compared `.dynsym` with lld's.
-- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.x86_64.c`, the `dyn-export-*` cases of
-  `vtest vlink-opts` (lld's `.dynsym`) and the reduced program fail without the fix.  `vlink-dyn/interposed_malloc.c`
-  passed before it.
-- **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
-- **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.
 ### 2026-12-27 Two variables of a coroutine's loop have one place in its frame (Rust)
 - **Symptom**: an `async` block or coroutine whose loop is gone on with (`continue`) out of a block with a variable of its own
   wrote that variable over one of the loop's body: a double free, or the other one's value.  At every level.
@@ -2343,3 +2328,20 @@ Template:
 - **Fix and test**: `CaptureWalk::mention`.  The test is refused without it; its first closure alone prints another order.
 - **Class**: an edition's rule used for another.
 - **Structure**: none asked for.
+
+### 2026-12-26 A library keeps calling its own version of a function the program replaces (vlink)
+- **Symptom**: `vlink`, dynamic executables on x86-64 and arm64: a program's `operator delete(void *)` is not
+  called by libstdc++'s sized form, so memory from the program's allocator reaches the library's `free`.  The
+  same for any function or object that the program and a shared library both define.
+- **Reduced**: `test/vlink-dyn/interposed_operator_delete.cpp`; found by the review of #1724.
+- **Root cause**: an executable's `.dynsym` had the definitions that a shared object leaves undefined, not those
+  it defines too, which its own calls reach through its PLT.  lld exports both.  The archive rules had the same
+  view: a library's reference extracted no member, and its definition did not take an archive's place.  And a hidden
+  reference, which only this link may satisfy, was bound to a library's definition.
+- **Why nothing caught it**: `malloc` was exported, since libgcc_s leaves it undefined.  `vlink-dyn` had
+  programs that use a library's symbols, none that replaces one, and nothing compared `.dynsym` with lld's.
+- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.x86_64.c`, the `dyn-export-*` cases of
+  `vtest vlink-opts` (lld's `.dynsym`) and the reduced program fail without the fix.  `vlink-dyn/interposed_malloc.c`
+  passed before it.
+- **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
+- **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.
