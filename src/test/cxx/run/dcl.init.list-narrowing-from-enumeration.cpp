@@ -19,6 +19,9 @@ constexpr bool narrows = !Element<From, To> && !Scalar<From, To>;
 enum Unsigned { Zero, First };
 enum Signed { Minus = -1, Plus };
 enum Fixed : int { Some };
+/* (its underlying type is unsigned; the type it promotes to is int) */
+enum Positive { Single = 1, Many = 300 };
+enum Large { Largest = 0x80000000u };
 enum Byte : unsigned char { Small };
 enum class Scoped { X };
 struct Class {
@@ -38,6 +41,10 @@ static_assert(fits<Unsigned, unsigned> && fits<Signed, int> &&
 static_assert(narrows<Scoped, double> && narrows<Scoped, int>);
 static_assert(narrows<int Class::*, bool> &&
               narrows<void (Class::*)(), bool> && narrows<int *, bool>);
+
+static_assert(fits<Positive, int> && fits<Positive, unsigned> &&
+              narrows<Positive, short> && narrows<Large, int> &&
+              fits<Large, unsigned>);
 
 /* a constant that converts back to its value does not */
 constexpr Unsigned constant = First;

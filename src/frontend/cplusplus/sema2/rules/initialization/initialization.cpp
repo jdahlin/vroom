@@ -535,8 +535,14 @@ Checked InitializationRules::check_narrowing(Type destination,
     /* (an unscoped enumeration's values are those of its underlying type:
        [impl.clang], also where [dcl.enum]/8 gives it fewer) */
     auto enumeration = from_type.as_enumeration();
-    if (enumeration && !enumeration->is_scoped())
+    if (enumeration && !enumeration->is_scoped()) {
         from_type = Type::fundamental(enumeration->underlying_type());
+        /* ([conv.prom]/3: the type it promotes to has all its values, int
+           those of one whose underlying type is unsigned) */
+        if (to_type.is_arithmetic() &&
+            enumeration->promotion_type() == to_type.fundamental_type())
+            return done;
+    }
     if (!from_type.is_arithmetic() || !to_type.is_arithmetic())
         return done;
     FundamentalType f = from_type.fundamental_type();
