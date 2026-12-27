@@ -406,6 +406,7 @@ struct LoopTarget {
     Value result;
     LoopTarget *outer = nullptr;
     size_t scheduled = 0; /* what was, outside it */
+    size_t slots = 0;     /* ... and the slots there were */
     uint32_t scope = 0;   /* the one around it */
 };
 
@@ -660,6 +661,8 @@ class FunctionLowering
     OwnedArray<Value> slots;
     Value make_slot(uint64_t size, uint32_t align);
     void release_slots(size_t first);
+    /* the same on a way out: they are still there on the others */
+    void end_slots(size_t first);
     /* those made since then that a call of definition took as its arguments,
        which gave `given`: it has moved out of them */
     void release_arguments(size_t since, Type *definition,
@@ -899,6 +902,7 @@ class FunctionLowering
     /* the call of the `become` that is made, and whether it comes next */
     const Expression *becomes = nullptr;
     bool becomes_next = false;
+    Location tail_at; /* ... which is there */
     void end_before(const Expression *call);
     LoopTarget *loops = nullptr;
     OwnedArray<Scheduled> scheduled;

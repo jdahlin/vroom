@@ -47,7 +47,27 @@ fn indexed(i: usize) -> usize {
     become all[i](i)
 }
 
+/* more than there are registers for, and structures: they go where the caller's
+   own are, after all of them are read */
+struct Large([u64; 5]);
+fn many(n: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> u64 {
+    if n == 0 {
+        return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7;
+    }
+    become many(n - 1, b, c, d, e, f, g, a)
+}
+fn swaps(n: u64, mut x: Large, y: Large, of: u8) -> Large {
+    if n == 0 {
+        return Large([x.0[0], y.0[0], x.0[4], y.0[4], of as u64]);
+    }
+    x.0[4] += 1;
+    become swaps(n - 1, y, x, of ^ 1)
+}
+
 fn main() {
+    println!("{}", many(1_000_000, 1, 2, 3, 4, 5, 6, 7));
+    let made = swaps(1_000_001, Large([1; 5]), Large([2; 5]), 7).0;
+    println!("{} {} {} {} {}", made[0], made[1], made[2], made[3], made[4]);
     first();
     assert!(unsafe { ORDER } == 123);
     assert!(count(0, 3000000) == 3000000);

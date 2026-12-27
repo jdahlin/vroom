@@ -1267,10 +1267,15 @@ Value FunctionLowering::make_slot(uint64_t size, uint32_t align)
 }
 
 /* nothing uses what was made since there were `first` */
-void FunctionLowering::release_slots(size_t first)
+void FunctionLowering::end_slots(size_t first)
 {
     for (size_t i = first; i < slots.size(); i++)
         b.end_slot(slots[i]);
+}
+
+void FunctionLowering::release_slots(size_t first)
+{
+    end_slots(first);
     slots.resize(first);
 }
 

@@ -1239,17 +1239,18 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (found->function->is_unsafe)
         require_unsafe(e->at, "call to unsafe method");
     require_features(e->at, *found->function);
-    if (!e->borrows && found->arguments.count &&
-        TypeTable::known(found->arguments[0])->is(Type::Kind::Object) &&
+    SignatureTypes signature = program.signature_of(found);
+    /* (an impl for *const T has T for its first argument: it is no Self) */
+    if (!e->borrows && signature.parameters.count &&
+        TypeTable::known(signature.parameters[0])->is(Type::Kind::Object) &&
         mode_of(program, *found->function) == SelfMode::Value) {
-        Spelled spelled(types, found->arguments[0]);
+        Spelled spelled(types, signature.parameters[0]);
         unit.error(e->at, "E0161",
                    "cannot move a value of type `%s`, whose size is not known",
                    spelled.c_str());
     }
     if (e->borrows_mutable && !e->peeled && is_place(e->left))
         require_mutable(e->left, e->left->at, false);
-    SignatureTypes signature = program.signature_of(found);
     check_arguments(e, signature.parameters, 1, found->function->is_variadic,
                     expected_parameters(signature, expected));
     return signature.result;

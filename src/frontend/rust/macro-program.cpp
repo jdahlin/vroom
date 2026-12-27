@@ -85,6 +85,8 @@ pub mod serving {
             dup2(2, 1);
             ends
         };
+        /* (macro-server.cpp's greeting, and this program's) */
+        if from.read_exact(&mut [0; 8]).is_err() || to.write_all(b"macros-1").is_err() { return }
         send(&mut to, None, &list(macros, allowed));
         while let Some(which) = number(&mut from) {
             let Some(input) = receive(&mut from) else { return };

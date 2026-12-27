@@ -427,6 +427,7 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
     target.end = b.label();
     target.outer = loops;
     target.scheduled = scheduled.size();
+    target.slots = slots.size();
     target.scope = open_scope();
 }
 
@@ -445,12 +446,12 @@ void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
 
 Value FunctionLowering::evaluate_loop(Expression *e, Value into)
 {
-    LoopTarget target;
-    open_loop(target, e);
-    Label again = b.label();
     Type *t = e->type;
     if (!into.id && form_of(t) != Form::Nothing)
         into = slot_of(t);
+    LoopTarget target;
+    open_loop(target, e);
+    Label again = b.label();
     target.type = t;
     target.result = into;
     b.place(again);
@@ -693,6 +694,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
         target = target->outer;
     if (e->kind == Expression::Kind::Continue) {
         drop_scheduled(target->scheduled, scheduled.size());
+        end_slots(target->slots);
         b.branch(target->next);
         return {};
     }
@@ -716,6 +718,9 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     drop_scheduled(target->scheduled, scheduled.size());
     for (size_t i = 0; i < kept.size(); i++)
         scheduled[target->scheduled + i].value = kept[i];
+    /* (a labeled block's value may be in one of its own) */
+    if (!e->is_labeled_block)
+        end_slots(target->slots);
     b.branch(target->end);
     return {};
 }

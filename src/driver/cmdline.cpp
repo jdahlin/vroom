@@ -433,12 +433,20 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
 
 bool handle_crate_type(Job *job, const char *a, const char *val)
 {
+    job->rust_option = a;
     job->rust_library = !strcmp(val, "lib");
     job->rust_macros = !strcmp(val, "proc-macro");
     if (job->rust_library || job->rust_macros || !strcmp(val, "bin"))
         return true;
     dprintf(job->errfd, "error: invalid value '%s' in '--crate-type'\n", val);
     return false;
+}
+
+bool handle_rust_test(Job *job, const char *a, const char *)
+{
+    job->rust_option = a;
+    job->rust_test = 1;
+    return true;
 }
 
 /* 1: on, 2: off, 0: neither */
@@ -1186,9 +1194,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Compile a Rust crate as bin (default), as lib, which needs no "
            "main, or as proc-macro: a program that --extern can name.",
            ArgKind::EqualsOrSeparate, handle_crate_type),
-    opt_flag(OptionGroup::Language, "--test",
-             "Make a program that runs a Rust crate's #[test] functions.",
-             &Job::rust_test, 1),
+    opt_fn(OptionGroup::Language, "--test", nullptr,
+           "Make a program that runs a Rust crate's #[test] functions.",
+           ArgKind::Flag, handle_rust_test),
     opt_fn(OptionGroup::Language, "-Cpanic", "=abort|=unwind",
            "What a Rust program's panic does: unwind (default) or abort.",
            ArgKind::Prefix, handle_rust_codegen),

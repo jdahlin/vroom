@@ -186,6 +186,27 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                .expectation = "",
                .checks = check_silent,
                .link = true});
+    /* what --extern names is no program of macros: one that says what it is
+       told, and one whose list is broken */
+    collector.test("no-macros")
+        .source(text_format("%s/macros/uses-none.rs", dir))
+        .directory(text_format("%s/macros", dir))
+        .probe({.argv = {"v++", "-fsyntax-only", "uses-none.rs", "--extern",
+                         "m=/bin/cat"},
+                .format = ProbeFormat::Refusal,
+                .expectation = text_format("%s/macros/no-macros.stderr", dir)});
+    Test &broken = collector.test("broken-list")
+                       .source(text_format("%s/macros/uses-none.rs", dir))
+                       .directory(text_format("%s/macros", dir));
+    broken.probe({.argv = {"v++", "broken-list.c", "-o", "@OBJECT@"},
+                  .expectation = "",
+                  .checks = check_silent,
+                  .link = true});
+    broken.probe(
+        {.argv = {"v++", "-fsyntax-only", "uses-none.rs", "--extern",
+                  "m=@OBJECT@"},
+         .format = ProbeFormat::Refusal,
+         .expectation = text_format("%s/macros/broken-list.stderr", dir)});
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
 }

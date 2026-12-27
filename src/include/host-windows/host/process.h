@@ -134,6 +134,9 @@ inline bool connection_receive(int, void *, size_t)
 {
     return false;
 }
+inline void connection_limit(int, uint32_t)
+{
+}
 inline void connection_close(int)
 {
 }

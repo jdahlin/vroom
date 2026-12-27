@@ -37,7 +37,9 @@ hobby project in the spirit of gccrs, not part of any release gate.
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
   `474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e`.  It is
-  MIT or Apache-2.0; it is fetched, not copied into the tree.
+  MIT or Apache-2.0; it is fetched, not copied into the tree.  What follows it closely is the
+  protocol of `macro-server.cpp` (the order of the bridge's methods) and the wording of the errors:
+  both are the Rust project's work, under the same licences.
 - **Not rustc's compiled `libcore.rlib`**: generic functions are in its
   metadata as serialized MIR, in a format private to each rustc build.
 - **VIR is extended only when a complete feature is blocked on it.**  So far

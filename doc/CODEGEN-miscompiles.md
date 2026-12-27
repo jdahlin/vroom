@@ -2296,6 +2296,32 @@ Template:
   passed before it.
 - **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
 - **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.
+### 2026-12-27 Two variables of a coroutine's loop have one place in its frame (Rust)
+- **Symptom**: an `async` block or coroutine whose loop is gone on with (`continue`) out of a block with a variable of its own
+  wrote that variable over one of the loop's body: a double free, or the other one's value.  At every level.
+- **Reduced**: `test/rust/run/coroutine-jumps.rs`, `test/vir/coroutine/loop.vir`; found by the review of #1733.
+- **Root cause**: `coroutine_split()` took a call that is given a slot which *may* be in use already for one that does not begin
+  its use, since a destructor behind a flag looks so.  The front end ended slots only where a block is left at its end, so at the
+  loop's start both variables might be in use, and no use of either was the first.
+- **Why nothing caught it**: `coroutine-frames.rs` has loops and jumps, none with a second variable that `continue` leaves; it
+  needs the library of 1.97, too, which CI does not have.
+- **Fix and test**: the split computes what *certainly* is in use, for each value of a flag by itself, and only such a slot is
+  not begun by a call: it relies on no `memset` for being right.  `continue` and `break` end the slots, for smaller frames.  The
+  program failed without the first, and 2083 random `async` functions agree with rustc (the compiler before it: 58 of 60).
+- **Class**: a fact that holds on some ways used as if it held on all.
+- **Structure**: what an analysis assumes of its input is checked or not needed: "may" facts never take a conflict away.
+
+### 2026-12-27 `become` with arguments in memory is a common call (Rust)
+- **Symptom**: a tail call with a structure passed in memory, or with more than six argument pieces, used the stack for each
+  call: a recursion that is a loop overflowed it.
+- **Reduced**: `test/rust/run/tail-calls.rs` (`many`, `swaps`); found by the review of #1733.
+- **Root cause**: `FunctionLowering::call` left the mark off where it thought that the back end could not jump, and said nothing.
+- **Why nothing caught it**: the tests of `become` had few arguments, all in registers.
+- **Fix and test**: x86-64 System V's lowering puts them where the caller's own arguments are, which take as much; elsewhere it is
+  an error.  The test overflowed the stack without the fix.
+- **Class**: a refusal that became a silent fallback.
+- **Structure**: a construct that asks for a guarantee gets it or an error, never the call without it.
+
 ### 2026-12-27 What is left of an array is dropped from its first element on (Rust)
 - **Symptom**: `let [_, y, _, _] = x;` dropped elements 0, 2, 3 of `x`; rustc 2, 3, 0.  An arm's variables were dropped before what
   its guard's `let` had made, too, though they are declared before it.

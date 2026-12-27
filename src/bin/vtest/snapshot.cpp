@@ -677,6 +677,8 @@ void judge_case_body(size_t k)
                 r.detail = text_format("exit status %d, not 1", got.status);
                 break;
             }
+            /* (what an earlier probe of the case has made) */
+            text = relative_paths(text, run_state.directory);
             text = refusal_normal(text);
         }
         if (p.format == ProbeFormat::Stdout) {

@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -77,7 +78,8 @@ inline bool process_start(const char *path, char *const *argv,
 /*
  * process_start_connected(path, directory, child, &connection): start a program that talks with this one: what it
  * writes is read from the connection, and what is sent there is what it reads.  connection_send and
- * connection_receive are of exactly n bytes; false: the program is gone.
+ * connection_receive are of exactly n bytes; false: the program is gone, or sends nothing for as
+ * long as connection_limit says (0: for ever, as it is at first).
  */
 inline bool process_start_connected(const char *path, const char *directory,
                                     ChildProcess *child, int *connection)
@@ -131,6 +133,13 @@ inline bool connection_receive(int connection, void *to, size_t n)
         n -= static_cast<size_t>(got);
     }
     return true;
+}
+
+inline void connection_limit(int connection, uint32_t seconds)
+{
+    timeval limit{};
+    limit.tv_sec = static_cast<time_t>(seconds);
+    setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
 }
 
 inline void connection_close(int connection)

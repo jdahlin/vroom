@@ -762,9 +762,12 @@ next call is built with
   only if it is read again before it is written whole.  A `memset` of no bytes
   at a slot's start says that what is in the slot is not needed from there on;
   `coroutine_split()` takes it away.  Slots that are never in use together may
-  have the same place: a slot begins to be in use where its address is used, but
-  not in a call where it may be so already on some way there.  The frame's size is
-  known only then, so what has a coroutine in it is laid out after it.
+  have the same place: a slot is in use from where its address is used to such a
+  `memset`, on each way there by itself, whether or not a way that goes back to a
+  loop's start has the `memset`.  Of two that are in use together, one was when the
+  other one's address was used first; a call is not taken for such a first use only
+  where the slot is in use on every way there (behind a branch on a flag: on every
+  way on which the flag has that value).  The frame's size is known only then, so what has a coroutine in it is laid out after it.
 - A value of several results is taken apart by its `proj`s before the next
   `suspend`: it has no one type to be kept with.
 

@@ -69,18 +69,24 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     if (becomes_next) {
         becomes_next = false;
         drop_scheduled(0, scheduled.size());
-        /* (as many as every target has registers for, and none that is in this
-           frame's memory) */
-        uint32_t most = 6;
+        /* (those on the stack go where this function's own are, which take as
+           much: only that of System V on x86-64 does so.  A tail call that is
+           none would use up the stack) */
+        const bool takes_stack =
+            unit.architecture() == "x86_64" && !crate.object.is_windows();
+        uint32_t most = 8;
         if (crate.object.is_windows())
             most = 4;
-        bool can_jump = !unnamed && count <= most;
+        bool can_jump = !unnamed && (takes_stack || count <= most);
         for (Type *t : parameters)
-            can_jump = can_jump && (form_of(t) != Form::Memory ||
+            can_jump = can_jump && (takes_stack || form_of(t) != Form::Memory ||
                                     crate.passing_of(t, false).kind ==
                                         Passing::Kind::Registers);
-        if (can_jump)
-            b.musttail_next();
+        if (!can_jump)
+            unit.error(tail_at, nullptr,
+                       "a tail call with an argument in memory is not "
+                       "supported yet for this target");
+        b.musttail_next();
     } else if (may_panic) {
         b.unwind_to(unwinds_to());
     }
@@ -439,8 +445,10 @@ Owned *FunctionLowering::owned_capture(const Capture &c, bool make)
 void FunctionLowering::end_before(const Expression *call)
 {
     becomes_next = call == becomes;
-    if (becomes_next)
+    if (becomes_next) {
         becomes = nullptr;
+        tail_at = call->at;
+    }
 }
 
 Value FunctionLowering::evaluate_call(Expression *e, Value into)

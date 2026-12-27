@@ -16,9 +16,11 @@
  * suspend that it was written before; one whose address is stored somewhere,
  * or given to a call, may be read at any time until a `memset` of no bytes says
  * that it is over.  Two slots that are never in use together may have the same
- * place.  A slot that
- * is only written constants, a flag, is not read where it is known which one it
- * has, and what is behind a branch that such a flag never takes needs nothing.
+ * place: at the start of the later of two that are, the earlier one may be in
+ * use.  A call is no start where its slot is in use on every way there, those
+ * on which a flag has the value it was tested for.  A slot that is only written
+ * constants, a flag, is not read where it is known which one it has, and what
+ * is behind a branch that such a flag never takes needs nothing.
  *
  * It runs before every pass, so what it makes is simple: the passes forward
  * what is stored and loaded in one run.
@@ -31,6 +33,7 @@
 #include <stdlib.h>
 
 #include "common/fail.h"
+#include "common/vector.h"
 #include "vir-internal.h"
 #include "vir/edit.h"
 
@@ -56,6 +59,14 @@ class CoroutineSplit
     {
         free(memory);
         free(placed);
+        certain.release();
+        questions.release();
+        by_slot.release();
+        by_answer.release();
+        placed_index.release();
+        is_due.release();
+        looked_at.release();
+        changed_at.release();
     }
     CoroutineSplit(const CoroutineSplit &) = delete;
     CoroutineSplit &operator=(const CoroutineSplit &) = delete;
@@ -77,6 +88,10 @@ class CoroutineSplit
     {
         set[i / bits_per_word] |= uint64_t{1} << (i % bits_per_word);
     }
+    static void remove(uint64_t *set, uint32_t i)
+    {
+        set[i / bits_per_word] &= ~(uint64_t{1} << (i % bits_per_word));
+    }
     bool allocate();
     void number_blocks();
     void find_bases();
@@ -87,13 +102,37 @@ class CoroutineSplit
     bool may_go(uint32_t b, uint32_t to) const;
     static bool meet(uint32_t *to, const uint32_t *from, uint32_t n);
     void find_kept();
+    /* a branch on a flag asks whether a slot is in use for certain where the
+       flag has a value: which is `answer`, twice the flag's number and one more
+       where it is not 0 */
+    struct Question {
+        uint32_t slot, answer; /* the slot by its number in `placed` */
+        uint32_t next_of_slot, next_of_answer;
+    };
+    static constexpr uint32_t no_more = UINT32_MAX;
+    uint64_t *certain_at(uint32_t b)
+    {
+        return certain.data() + static_cast<size_t>(b) * certain_words;
+    }
+    void ask(uint32_t slot, uint32_t answer);
+    void ask_behind(uint32_t b, uint32_t answer, uint32_t depth);
+    void find_questions();
+    void find_certain();
+    void begin_certain(uint32_t slot, uint64_t *now) const;
+    bool pass_certain(uint32_t b, uint32_t to);
+    void follow_certain(const vir::Insn &in, uint64_t *now) const;
+    uint32_t flag_tested(uint32_t b) const;
     void find_together();
-    void note_together(const uint64_t *used, const uint64_t *now);
+    void note_together(const uint64_t *used, const uint64_t *now, bool is_call);
     uint32_t ended_by(const vir::Insn &in) const;
     void follow_reached(uint32_t b, uint64_t *now, bool notes);
     void pass_reached();
     uint64_t place(uint32_t s, uint64_t from) const;
     void find_accesses();
+    bool pass_back(uint64_t *sets, const uint64_t *without, uint32_t width,
+                   uint32_t b, bool asks_flags);
+    void follow_back(uint64_t *sets, const uint64_t *without, uint32_t width,
+                     bool asks_flags);
     void place_slots();
     void number_values();
     void find_live();
@@ -131,6 +170,22 @@ class CoroutineSplit
     /* the slots that are placed so far */
     uint32_t *placed = nullptr;
     uint32_t placed_count = 0;
+    /* per block, at its start, a set: of the slots in `placed`, those in use on
+       every way there; behind them, of the questions, those whose slot is so on
+       every way on which the flag has the value; and of the answers, those
+       that the flag has on no way there, whose questions are all in the set
+       whatever happens.  Then the same for the block at hand, and for a way out
+       of it */
+    common::vector<uint64_t> certain;
+    uint32_t certain_words = 0;
+    common::vector<Question> questions;
+    /* the first question of each */
+    common::vector<uint32_t> by_slot, by_answer;
+    common::vector<uint32_t> placed_index; /* per slot, or no_more */
+    common::vector<uint8_t> is_due;        /* per block: to be followed again */
+    /* per block, by a count of steps: when it was looked at, and when its set
+       last changed */
+    common::vector<uint32_t> looked_at, changed_at;
     /* per slot: those that have something at a time when it has */
     uint64_t *conflicts = nullptr;
     /* per slot: its number as a flag; per value: the constant that a load of
@@ -298,6 +353,50 @@ uint32_t CoroutineSplit::written_whole(const vir::Insn &in) const
     return to.a;
 }
 
+/* into b's set what is in those of the blocks it goes on in, but for what it
+   has in `without` */
+bool CoroutineSplit::pass_back(uint64_t *sets, const uint64_t *without,
+                               uint32_t width, uint32_t b, bool asks_flags)
+{
+    uint64_t *here = row(sets, b, width);
+    const uint64_t *own_values = without + static_cast<size_t>(b) * width;
+    bool changed = false;
+    vir::OperandIterator it{};
+    vir::operand_iterator_init(&it, f, &f->insns[vir::block_terminator(f, b)],
+                               true);
+    while (const uint32_t *to = vir::operand_iterator_next(&it)) {
+        if (changed_at[*to] < looked_at[b] || (asks_flags && !may_go(b, *to)))
+            continue;
+        const uint64_t *there = row(sets, *to, width);
+        for (uint32_t i = 0; i < width; i++) {
+            const uint64_t all = here[i] | (there[i] & ~own_values[i]);
+            changed = changed || all != here[i];
+            here[i] = all;
+        }
+    }
+    return changed;
+}
+
+/* ... until nothing changes */
+void CoroutineSplit::follow_back(uint64_t *sets, const uint64_t *without,
+                                 uint32_t width, bool asks_flags)
+{
+    looked_at.assign(blocks, 0);
+    changed_at.assign(blocks, 0);
+    uint32_t step = 0;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (uint32_t b = blocks; b-- > 0;) {
+            const bool is_more = pass_back(sets, without, width, b, asks_flags);
+            looked_at[b] = ++step;
+            if (is_more)
+                changed_at[b] = step;
+            changed = changed || is_more;
+        }
+    }
+}
+
 void CoroutineSplit::find_accesses()
 {
     for (uint32_t b = 0; b < blocks; b++) {
@@ -330,23 +429,7 @@ void CoroutineSplit::find_accesses()
         }
     }
     pass_reached();
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (uint32_t b = blocks; b-- > 0;) {
-            const uint32_t last = vir::block_terminator(f, b);
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[last], true);
-            while (const uint32_t *to = vir::operand_iterator_next(&it))
-                for (uint32_t n = 0; may_go(b, *to) && n < words; n++) {
-                    uint64_t &here = row(needed, b, words)[n];
-                    const uint64_t all = here | (row(needed, *to, words)[n] &
-                                                 ~row(kills, b, words)[n]);
-                    changed = changed || all != here;
-                    here = all;
-                }
-        }
-    }
+    follow_back(needed, kills, words, true);
 }
 
 /* the slot that in says is over, or none */
@@ -368,29 +451,35 @@ void CoroutineSplit::follow_reached(uint32_t b, uint64_t *now, bool notes)
         if (vir::opcode_is_constant(in.op))
             continue;
         if (const uint32_t s = ended_by(in); s != UINT32_MAX) {
-            now[s / bits_per_word] &= ~(uint64_t{1} << (s % bits_per_word));
+            remove(now, s);
+            if (notes)
+                follow_certain(in, certain_at(blocks));
             continue;
         }
         vir::OperandIterator it{};
         vir::operand_iterator_init(&it, f, &in, false);
         while (const uint32_t *p = vir::operand_iterator_next(&it)) {
-            const bool is_new = merge(now, row(base, *p, words), words);
-            /* (a call that is given what may have something already does not
-               begin it: a destructor's, behind a flag) */
-            if (notes && (is_new ||
-                          (in.op != vir::Op::Call && in.op != vir::Op::Invoke)))
-                note_together(row(base, *p, words), now);
+            merge(now, row(base, *p, words), words);
+            if (notes)
+                note_together(row(base, *p, words), now,
+                              in.op == vir::Op::Call ||
+                                  in.op == vir::Op::Invoke);
         }
+        if (notes)
+            follow_certain(in, certain_at(blocks));
     }
 }
 
 /* those of `used` are in use together with those that are so now: of two that
    are, one was when the other one began to be.  (that both may be where two ways
-   meet says nothing) */
-void CoroutineSplit::note_together(const uint64_t *used, const uint64_t *now)
+   meet says nothing, so a call that is given what certainly is in use already
+   says nothing either: a destructor's, behind a flag) */
+void CoroutineSplit::note_together(const uint64_t *used, const uint64_t *now,
+                                   bool is_call)
 {
+    const uint64_t *in_use = certain_at(blocks);
     for (uint32_t i = 0; i < placed_count; i++)
-        if (has(used, placed[i]))
+        if (has(used, placed[i]) && !(is_call && has(in_use, i)))
             merge(row(conflicts, placed[i], words), now, words);
 }
 
@@ -398,22 +487,25 @@ void CoroutineSplit::note_together(const uint64_t *used, const uint64_t *now)
    since */
 void CoroutineSplit::pass_reached()
 {
+    is_due.assign(blocks, 1);
     bool changed = true;
     while (changed) {
         changed = false;
         for (uint32_t b = 0; b < blocks; b++) {
-            if (!is_live[b])
+            if (!is_live[b] || !is_due[b])
                 continue;
+            is_due[b] = 0;
             std::copy_n(row(reached, b, words), words, now_reached);
             follow_reached(b, now_reached, false);
             const uint32_t last = vir::block_terminator(f, b);
             vir::OperandIterator it{};
             vir::operand_iterator_init(&it, f, &f->insns[last], true);
             while (const uint32_t *to = vir::operand_iterator_next(&it))
-                if (may_go(b, *to))
-                    changed =
-                        merge(row(reached, *to, words), now_reached, words) ||
-                        changed;
+                if (may_go(b, *to) &&
+                    merge(row(reached, *to, words), now_reached, words)) {
+                    is_due[*to] = 1;
+                    changed = true;
+                }
         }
     }
 }
@@ -505,9 +597,15 @@ void CoroutineSplit::find_flags()
         vir::OperandIterator it{};
         vir::operand_iterator_init(&it, f, &copied, false);
         while (const uint32_t *p = vir::operand_iterator_next(&it))
-            for (uint32_t s = 0; s < slots; s++)
-                if (has(row(base, *p, words), s) && !(is_right && s == whole))
-                    flag[s] = is_no_flag;
+            for (uint32_t n = 0; n < words; n++)
+                for (uint64_t left = row(base, *p, words)[n]; left;
+                     left &= left - 1) {
+                    const uint32_t s =
+                        n * bits_per_word +
+                        static_cast<uint32_t>(std::countr_zero(left));
+                    if (!is_right || s != whole)
+                        flag[s] = is_no_flag;
+                }
     }
     for (uint32_t s = 0; s < slots; s++) {
         if (flag[s] == is_no_flag)
@@ -527,12 +625,15 @@ void CoroutineSplit::find_flags()
     uint32_t *now = states + size_t{blocks} * flags;
     std::fill_n(states, flags, 1u);
     is_live[0] = 1;
+    is_due.assign(blocks, 0);
+    is_due[0] = 1;
     bool changed = true;
     while (changed) {
         changed = false;
         for (uint32_t b = 0; b < blocks; b++) {
-            if (!is_live[b])
+            if (!is_due[b])
                 continue;
+            is_due[b] = 0;
             const uint32_t *before = states + size_t{b} * flags;
             std::copy_n(before, flags, now);
             follow_flags(b, now);
@@ -542,8 +643,11 @@ void CoroutineSplit::find_flags()
             while (const uint32_t *to = vir::operand_iterator_next(&it)) {
                 if (!may_go(b, *to))
                     continue;
-                changed = meet(states + size_t{*to} * flags, now, flags) ||
-                          !is_live[*to] || changed;
+                if (meet(states + size_t{*to} * flags, now, flags) ||
+                    !is_live[*to]) {
+                    is_due[*to] = 1;
+                    changed = true;
+                }
                 is_live[*to] = 1;
             }
         }
@@ -569,13 +673,229 @@ void CoroutineSplit::find_kept()
     }
 }
 
+void CoroutineSplit::ask(uint32_t slot, uint32_t answer)
+{
+    bool is_new = true;
+    for (uint32_t q = by_slot[slot]; q != no_more;
+         q = questions[q].next_of_slot)
+        is_new = is_new && questions[q].answer != answer;
+    if (!is_new)
+        return;
+    questions.push_back({.slot = slot,
+                         .answer = answer,
+                         .next_of_slot = by_slot[slot],
+                         .next_of_answer = by_answer[answer]});
+    by_slot[slot] = by_answer[answer] = questions.size() - 1;
+}
+
+/* of the slots that the calls in b, and a few blocks behind it, are given */
+void CoroutineSplit::ask_behind(uint32_t b, uint32_t answer, uint32_t depth)
+{
+    const vir::Block &k = f->blocks[b];
+    for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+        vir::Insn in = f->insns[i];
+        if (in.op != vir::Op::Call && in.op != vir::Op::Invoke)
+            continue;
+        vir::OperandIterator it{};
+        vir::operand_iterator_init(&it, f, &in, false);
+        while (const uint32_t *p = vir::operand_iterator_next(&it))
+            for (uint32_t n = 0; n < words; n++)
+                for (uint64_t left = row(base, *p, words)[n]; left;
+                     left &= left - 1) {
+                    const uint32_t slot =
+                        placed_index[n * bits_per_word +
+                                     static_cast<uint32_t>(
+                                         std::countr_zero(left))];
+                    if (slot != no_more)
+                        ask(slot, answer);
+                }
+    }
+    if (!depth)
+        return;
+    vir::OperandIterator it{};
+    vir::operand_iterator_init(&it, f, &f->insns[vir::block_terminator(f, b)],
+                               true);
+    while (const uint32_t *to = vir::operand_iterator_next(&it))
+        ask_behind(*to, answer, depth - 1);
+}
+
+void CoroutineSplit::find_questions()
+{
+    constexpr uint32_t depth = 2;
+    for (uint32_t b = 0; b < blocks; b++) {
+        const uint32_t tested = flag_tested(b);
+        if (!is_live[b] || !tested)
+            continue;
+        const vir::Insn &last = f->insns[vir::block_terminator(f, b)];
+        ask_behind(last.b, tested * 2 - 1, depth);
+        ask_behind(last.c, tested * 2 - 2, depth);
+    }
+}
+
+/* the slot is in use from here on, on every way */
+void CoroutineSplit::begin_certain(uint32_t slot, uint64_t *now) const
+{
+    add(now, slot);
+    for (uint32_t q = by_slot[slot]; q != no_more;
+         q = questions[q].next_of_slot)
+        add(now, placed_count + q);
+}
+
+/* what is in use for certain behind in, from what is so before it */
+void CoroutineSplit::follow_certain(const vir::Insn &in, uint64_t *now) const
+{
+    const uint32_t answers = placed_count + questions.size();
+    if (const uint32_t s = ended_by(in); s != UINT32_MAX) {
+        const uint32_t slot = placed_index[s];
+        if (slot == no_more)
+            return;
+        remove(now, slot);
+        for (uint32_t q = by_slot[slot]; q != no_more;
+             q = questions[q].next_of_slot)
+            if (!has(now, answers + questions[q].answer))
+                remove(now, placed_count + q);
+        return;
+    }
+    vir::Insn copied = in;
+    vir::OperandIterator it{};
+    vir::operand_iterator_init(&it, f, &copied, false);
+    while (const uint32_t *p = vir::operand_iterator_next(&it))
+        for (uint32_t n = 0; n < words; n++)
+            for (uint64_t left = row(base, *p, words)[n]; left;
+                 left &= left - 1) {
+                const uint32_t s =
+                    n * bits_per_word +
+                    static_cast<uint32_t>(std::countr_zero(left));
+                if (placed_index[s] != no_more)
+                    begin_certain(placed_index[s], now);
+            }
+    if (in.op != vir::Op::Store)
+        return;
+    const uint32_t written = flag_of(in, 1);
+    if (written == UINT32_MAX || !flag[written])
+        return;
+    /* (it has the one value on every way, and the other one on none) */
+    const uint32_t zero = flag[written] * 2 - 2,
+                   answer = zero + std::min(f->insns[in.b].b, 1u),
+                   other = zero * 2 + 1 - answer;
+    remove(now, answers + answer);
+    for (uint32_t q = by_answer[answer]; q != no_more;
+         q = questions[q].next_of_answer) {
+        remove(now, placed_count + q);
+        if (has(now, questions[q].slot))
+            add(now, placed_count + q);
+    }
+    add(now, answers + other);
+    for (uint32_t q = by_answer[other]; q != no_more;
+         q = questions[q].next_of_answer)
+        add(now, placed_count + q);
+}
+
+/* the flag whose value decides where b, which ends in a Brif, goes on; 0: no
+   flag does */
+uint32_t CoroutineSplit::flag_tested(uint32_t b) const
+{
+    const uint32_t end = vir::block_terminator(f, b);
+    const vir::Insn &last = f->insns[end];
+    if (last.op != vir::Op::Brif || last.b == last.c)
+        return 0;
+    uint32_t condition = last.a;
+    while (f->insns[condition].op == vir::Op::Trunc)
+        condition = f->insns[condition].a;
+    const uint32_t s = flag_of(f->insns[condition], 1);
+    if (s == UINT32_MAX || !flag[s] || condition < f->blocks[b].first ||
+        condition >= end)
+        return 0;
+    for (uint32_t i = condition + 1; i < end; i++)
+        if (flag_of(f->insns[i], 1) == s && f->insns[i].op == vir::Op::Store)
+            return 0;
+    return flag[s];
+}
+
+/* what is certain at b's end, on the way to `to`.  true: less is there than was
+   thought */
+bool CoroutineSplit::pass_certain(uint32_t b, uint32_t to)
+{
+    const uint64_t *now = certain_at(blocks);
+    if (const uint32_t tested = flag_tested(b)) {
+        const uint32_t answers = placed_count + questions.size();
+        uint32_t answer = tested * 2 - 2, other = answer + 1;
+        if (to == f->insns[vir::block_terminator(f, b)].b)
+            std::swap(answer, other);
+        if (has(now, answers + answer))
+            return false;
+        uint64_t *way = certain_at(blocks + 1);
+        std::copy_n(now, certain_words, way);
+        for (uint32_t q = by_answer[answer]; q != no_more;
+             q = questions[q].next_of_answer)
+            if (has(now, placed_count + q))
+                begin_certain(questions[q].slot, way);
+        add(way, answers + other);
+        for (uint32_t q = by_answer[other]; q != no_more;
+             q = questions[q].next_of_answer)
+            add(way, placed_count + q);
+        now = way;
+    }
+    uint64_t *there = certain_at(to);
+    bool changed = false;
+    for (uint32_t i = 0; i < certain_words; i++) {
+        const uint64_t both = there[i] & now[i];
+        changed = changed || both != there[i];
+        there[i] = both;
+    }
+    return changed;
+}
+
+/* what is in use at each block's start whichever way it is come to */
+void CoroutineSplit::find_certain()
+{
+    placed_index.assign(slots, no_more);
+    for (uint32_t i = 0; i < placed_count; i++)
+        placed_index[placed[i]] = i;
+    by_slot.assign(placed_count, no_more);
+    by_answer.assign(size_t{flags} * 2, no_more);
+    find_questions();
+    certain_words =
+        (placed_count + questions.size() + flags * 2) / bits_per_word + 1;
+    certain.assign((size_t{blocks} + 2) * certain_words, UINT64_MAX);
+    std::fill_n(certain.data(), certain_words, uint64_t{0});
+    is_due.assign(blocks, 0);
+    is_due[0] = 1;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (uint32_t b = 0; b < blocks; b++) {
+            if (!is_due[b])
+                continue;
+            is_due[b] = 0;
+            std::copy_n(certain_at(b), certain_words, certain_at(blocks));
+            const vir::Block &k = f->blocks[b];
+            for (uint32_t i = k.first; i < k.first + k.insn_count; i++)
+                if (!vir::opcode_is_constant(f->insns[i].op))
+                    follow_certain(f->insns[i], certain_at(blocks));
+            const uint32_t last = vir::block_terminator(f, b);
+            vir::OperandIterator it{};
+            vir::operand_iterator_init(&it, f, &f->insns[last], true);
+            while (const uint32_t *to = vir::operand_iterator_next(&it))
+                if (may_go(b, *to) && pass_certain(b, *to)) {
+                    is_due[*to] = 1;
+                    changed = true;
+                }
+        }
+    }
+}
+
 /* which of them have something at the same time */
 void CoroutineSplit::find_together()
 {
+    if (!placed_count)
+        return;
+    find_certain();
     for (uint32_t b = 0; b < blocks; b++) {
         if (!is_live[b])
             continue;
         std::copy_n(row(reached, b, words), words, now_reached);
+        std::copy_n(certain_at(b), certain_words, certain_at(blocks));
         follow_reached(b, now_reached, true);
     }
 }
@@ -695,25 +1015,7 @@ void CoroutineSplit::find_live()
                         static_cast<uint32_t>(number[*p]));
         }
     }
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (uint32_t b = blocks; b-- > 0;) {
-            const uint32_t last = vir::block_terminator(f, b);
-            vir::OperandIterator it{};
-            vir::operand_iterator_init(&it, f, &f->insns[last], true);
-            while (const uint32_t *to = vir::operand_iterator_next(&it)) {
-                uint64_t *here = row(live, b, live_words);
-                const uint64_t *there = row(live, *to, live_words);
-                const uint64_t *own_values = row(makes, b, live_words);
-                for (uint32_t i = 0; i < live_words; i++) {
-                    const uint64_t all = here[i] | (there[i] & ~own_values[i]);
-                    changed = changed || all != here[i];
-                    here[i] = all;
-                }
-            }
-        }
-    }
+    follow_back(live, makes, live_words, false);
     for (uint32_t b = 0; b < blocks; b++) {
         if (!suspends[b])
             continue;

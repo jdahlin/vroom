@@ -5,6 +5,11 @@
  * bytes; a text or list is its length and its elements; an enum's value is its
  * variant's number and fields.  A token stream or a span is a number that this
  * end gives out, for as long as the call lasts.
+ *
+ * The order of Method, Tree and LiteralKind, and how each is written, follow
+ * the bridge of the Rust project's proc_macro, whose authors license it under
+ * the MIT licence or the Apache License 2.0; no code of it is here.  The errors
+ * of this front end have the wording of rustc's, which is theirs too.
  */
 #include "macro-server.h"
 
@@ -1127,6 +1132,41 @@ bool call_macro(Unit &unit, const MacroRules &m, List<Token> first,
     return Server(unit, m, call).run(first, given, length, out);
 }
 
+/* the list of its macros, from a program that says it is one of macros.  Any
+   other says something else, or nothing until it is given up */
+static bool receive_list(const MacroProgram &program, OwnedArray<uint8_t> &list)
+{
+    constexpr uint32_t longest = 20; /* seconds */
+    static constexpr std::string_view greeting = "macros-1";
+    port::connection_limit(program.connection, longest);
+    /* (as long as the answer, for one that says what it is told) */
+    const std::array<uint8_t, greeting.size()> begins{};
+    std::array<char, greeting.size()> answer{};
+    if (!port::connection_send(program.connection, begins.data(),
+                               begins.size()) ||
+        !port::connection_receive(program.connection, answer.data(),
+                                  answer.size()) ||
+        std::string_view(answer.data(), answer.size()) != greeting ||
+        !receive_message(program, list))
+        return false;
+    port::connection_limit(program.connection, 0);
+    /* a kind, and a name that ends in a zero byte, each.  'h' and 'u' are of
+       the macro before them */
+    bool is_name = false, is_right = true, has_macro = false;
+    for (const uint8_t c : list) {
+        if (is_name) {
+            is_name = c != 0;
+            continue;
+        }
+        const bool is_macro = c == 'a' || c == 'b' || c == 'd';
+        has_macro = has_macro || is_macro;
+        is_right =
+            is_right && (is_macro || (has_macro && (c == 'h' || c == 'u')));
+        is_name = true;
+    }
+    return is_right && !is_name;
+}
+
 bool start_macros(Unit &unit, const char *path, Module *root)
 {
     auto *program = unit.pool.make<MacroProgram>();
@@ -1142,7 +1182,7 @@ bool start_macros(Unit &unit, const char *path, Module *root)
         return false;
     }
     unit.macro_programs.push_back(program);
-    if (!receive_message(*program, list)) {
+    if (!receive_list(*program, list)) {
         dprintf(unit.errfd,
                 "error: `%s` is no program of procedural macros "
                 "(--crate-type=proc-macro makes one)\n",
