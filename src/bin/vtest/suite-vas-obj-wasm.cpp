@@ -79,7 +79,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite vas_obj_wasm_suite = {
     .name = "vas-obj-wasm",
-    .covers = "src/arch/wasm/as src/platform/wasm/wasm.cpp",
+    .covers = "src/arch/wasm/as",
     .about = "WebAssembly assembler objects = clang's (SHA-256 checked in), "
              "src/test/vas-obj/wasm*.s",
     .run = run_suite};

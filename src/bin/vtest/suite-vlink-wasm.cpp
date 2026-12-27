@@ -186,7 +186,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite vlink_wasm_suite = {
     .name = "vlink-wasm",
-    .covers = "src/platform/wasm/wasm-linker src/test/vlink-wasm",
+    .covers = "src/platform/wasm src/test/vlink-wasm",
     .about = "WebAssembly links = wasm-ld's (SHA-256 checked in), corrupt "
              "inputs fail cleanly (src/test/vlink-wasm)",
     .run = run_suite};
