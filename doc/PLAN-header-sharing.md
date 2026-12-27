@@ -276,7 +276,24 @@ standard headers its files include; a manifest made by hand for the measurement.
 
 All 23 shared, none missed; 23 objects and depfiles byte for byte those of the compiles
 alone.  A child's private dirty memory: mean 36 MB (22 to 191), of 69 MB resident; the server
-86 MB.  System time was not taken apart, and Skia was not measured.
+86 MB.  System time was not taken apart.
+
+Skia (`work/skia-src`, the 551 C++ compiles of `out/vcc`, libc++, `-O3`, `-j 6`); P is the 59
+standard headers its sources include; manifests made from `ninja -t compdb` for the
+measurement.  One group has 529 of the files, four more have 2 to 9, six files are alone.
+
+| Build | Instructions | CPU | Wall |
+|---|---:|---:|---:|
+| no P (today) | 1,192 G | 186.6 s | 39 s |
+| `-include P`, each alone | 2,428 G | 369.8 s | 88 to 98 s |
+| `-include P`, shared | **475 G** | **74.6 s** (five servers 4.9 s) | **17 to 23 s** |
+
+545 shared, none missed, none failed; 551 objects and depfiles byte for byte those of the
+compiles alone.  The first run had six objects that differed: a copied constant was named
+`.L__const.N` by the analysis' number of the object, which depends on whether a header's
+specialization was defined at the boundary or at the unit's end.  It is now numbered by the
+order in which code needs the copies (`cxx/run/boundary-constant-order.cpp`).  The objects
+were not linked or run, and a child's memory was not measured here.
 
 **Open:**
 
