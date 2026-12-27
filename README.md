@@ -72,7 +72,60 @@ Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an er
 
 C89 to C23, with most GNU extensions.
 
-What `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
+Code that `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
+
+### Common options
+
+Many options are accepted so that build systems keep working, without doing anything yet. ✅ has the effect it has in clang, 🟡 in part, ❌ is accepted and does nothing.
+
+| Options | | What happens |
+| --- | :---: | --- |
+| **Debugging** | | |
+| `-g`, `-gdwarf-4`, `-gdwarf-5` | ✅ | gdb shows lines, variables, types and backtraces |
+| `-g1`, `-gline-tables-only` | 🟡 | the same full debug info as `-g` |
+| `-gsplit-dwarf`, `-gz` | ❌ | no `.dwo` file; nothing is compressed |
+| **Sanitizers and hardening** | | |
+| `-fsanitize=address`, `thread`, `memory`, `leak` | ❌ | no checks, and no warning about it |
+| `-fsanitize=undefined` | ❌ | no checks; only `array-bounds` works, in C++ and with `-fsanitize-trap=array-bounds` |
+| `-fstack-protector`, `-strong`, `-all` | ✅ | an overflowed buffer stops the program |
+| `-ftrivial-auto-var-init=zero` | ✅ | `=pattern` does nothing |
+| `-fcf-protection` | 🟡 | `branch` only, x86-64 |
+| `-fstack-clash-protection`, `-ftrapv`, `-mbranch-protection=` | ❌ | |
+| **Optimization** | | |
+| `-O0` to `-O3`, `-Oz` | ✅ | `-O3` is `-O2` |
+| `-Os` | 🟡 | same size as `-O2` in the samples tried |
+| `-march=`, `-mavx2` and similar | ✅ | `-mtune=` changed nothing in the samples tried |
+| `-ffast-math` | 🟡 | defines the macros; no faster code in the samples tried |
+| `-Ofast` | 🟡 | the same as `-O3`, without `-ffast-math` |
+| `-flto`, `-flto=thin` | ❌ | writes ordinary objects |
+| `-fprofile-generate`, `-fprofile-use=` | ❌ | no profile is written or read |
+| `-fwrapv`, `-fno-strict-aliasing`, `-fno-builtin` | ✅ | |
+| **Instrumentation** | | |
+| `--coverage`, `-fprofile-instr-generate`, `-pg` | ❌ | no data files |
+| `-finstrument-functions` | ✅ | |
+| `-ftime-trace`, `-save-temps`, `-emit-llvm` | ❌ | no such files; there is no LLVM IR to write |
+| **Language** | | |
+| `-std=` | ✅ | C89 to C23, C++98 to C++26; see above for what is missing |
+| `-fno-exceptions`, `-fno-rtti` | ✅ | |
+| `-fopenmp` | ❌ | pragmas are ignored and `_OPENMP` is not defined, so programs run on one thread |
+| `-fmodules` | ❌ | |
+| **Warnings** | | |
+| `-Wall`, `-Wextra`, `-Weverything` in C | 🟡 | many of clang's warnings, but not `-Wformat` or `-Wsign-compare` |
+| the same in C++ | ❌ | a few warnings that are on by default, and no more with these options |
+| `-Werror`, `-Werror=NAME`, `-w` | ✅ | for the warnings there are |
+| **Objects and linking** | | |
+| `-fPIC`, `-fPIE`, `-shared`, `-static`, `-no-pie` | ✅ | no `-shared` on arm64 Linux |
+| `-static-pie` | ❌ | makes an ordinary dynamic program |
+| `-fvisibility=`, `-ffunction-sections` with `-Wl,--gc-sections` | ✅ | |
+| `-fuse-ld=` | ❌ | always vroom's own linker |
+| `-fcommon`, `-falign-functions=` | ❌ | |
+| **Builds** | | |
+| `-MD`, `-MMD`, `-MP`, `-MF`, `@file` | ✅ | |
+| `-include-pch` | ✅ | with headers precompiled by `v++` |
+| `-MJ`, `-print-file-name=`, `-dumpmachine` | ❌ | the last two fail with an error |
+
+- **Unknown options:** most misspelled or unknown `-f` and `-W` options are accepted silently, where clang reports them. An unknown `-m` option is an error on x86-64.
+- **How this was checked:** 2026-12-28 on x86-64 Linux, by running small programs or comparing the generated code with and without the option, not by looking at which options the driver knows. arm64 was checked for a few code generation options only, and macOS and Windows not at all.
 
 ### Programs it builds
 
@@ -165,7 +218,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 - **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
 - **Missing:** link-time and profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
-- **Accepted but without effect:** `-flto` and `-fsanitize=address`.
+- **Accepted but without effect:** see [Common options](#common-options).
 
 [doc/OPTIMIZATION.md](doc/OPTIMIZATION.md) lists every pass and its option.
 
