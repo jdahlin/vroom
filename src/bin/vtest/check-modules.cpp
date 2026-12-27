@@ -195,6 +195,8 @@ constexpr auto places = std::to_array<Place>({
     /* constants, and the byte helpers that read them */
     {.start = "src/include/platform/win/coff-format.h",
      .module = Module::Common},
+    {.start = "src/include/platform/wasm/wasm-format.h",
+     .module = Module::Common},
     /* the compiler's differences, not the system's */
     {.start = "src/include/host-posix/host/attributes.h",
      .module = Module::Common},
@@ -239,7 +241,7 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/platform/darwin/macho-debug-map", .module = Module::Linker},
     {.start = "src/platform/darwin/macho-exports", .module = Module::Linker},
     {.start = "src/platform/darwin/macho-linker", .module = Module::Linker},
-    {.start = "src/platform/darwin/unwind-info", .module = Module::Linker},
+    {.start = "src/platform/wasm/wasm-linker", .module = Module::Linker},
     {.start = "src/platform/win/pe-", .module = Module::Linker},
 
     {.start = "src/include/arch/a64/", .module = Module::A64Encoder},

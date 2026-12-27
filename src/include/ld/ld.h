@@ -77,6 +77,14 @@ namespace ld
 {
 bool pe_link_wanted(int argc, char **argv, port::Dir dirfd);
 
+/* WebAssembly modules from wasm objects, wasm-ld's command line
+   (platform/wasm/wasm-linker.cpp); ld_main dispatches here when argv[0] names
+   wasm-ld, -m wasm32 or -m wasm64 is given, or the first input is a wasm
+   object */
+int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+bool wasm_link_wanted(int argc, char **argv, port::Dir dirfd);
+int wasm_ld_main(int argc, char **argv);
+
 /* objcopy/nm subset used by the kernel build (objcopy.c) */
 int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err);
 int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err);

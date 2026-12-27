@@ -8,6 +8,8 @@
 #ifndef VCC_PLATFORM_WASM_FORMAT_H
 #define VCC_PLATFORM_WASM_FORMAT_H
 
+#include <array>
+#include <stddef.h>
 #include <stdint.h>
 
 namespace wasm
@@ -112,6 +114,8 @@ inline constexpr uint32_t symbol_explicit_name = 0x40;
 inline constexpr uint32_t symbol_no_strip = 0x80;
 inline constexpr uint32_t symbol_tls = 0x100;
 inline constexpr uint32_t symbol_absolute = 0x200;
+inline constexpr uint32_t symbol_binding_mask = 0x3;
+inline constexpr uint32_t symbol_visibility_mask = 0x4;
 
 /* relocation types */
 enum class Reloc : uint8_t {
@@ -144,6 +148,31 @@ enum class Reloc : uint8_t {
     FunctionIndexI32 = 26,
     Count = 27,
 };
+
+/* the name tool-conventions gives a relocation type */
+constexpr const char *reloc_name(Reloc type)
+{
+    constexpr std::array<const char *, 27> names = {
+        "R_WASM_FUNCTION_INDEX_LEB",     "R_WASM_TABLE_INDEX_SLEB",
+        "R_WASM_TABLE_INDEX_I32",        "R_WASM_MEMORY_ADDR_LEB",
+        "R_WASM_MEMORY_ADDR_SLEB",       "R_WASM_MEMORY_ADDR_I32",
+        "R_WASM_TYPE_INDEX_LEB",         "R_WASM_GLOBAL_INDEX_LEB",
+        "R_WASM_FUNCTION_OFFSET_I32",    "R_WASM_SECTION_OFFSET_I32",
+        "R_WASM_TAG_INDEX_LEB",          "R_WASM_MEMORY_ADDR_REL_SLEB",
+        "R_WASM_TABLE_INDEX_REL_SLEB",   "R_WASM_GLOBAL_INDEX_I32",
+        "R_WASM_MEMORY_ADDR_LEB64",      "R_WASM_MEMORY_ADDR_SLEB64",
+        "R_WASM_MEMORY_ADDR_I64",        "R_WASM_MEMORY_ADDR_REL_SLEB64",
+        "R_WASM_TABLE_INDEX_SLEB64",     "R_WASM_TABLE_INDEX_I64",
+        "R_WASM_TABLE_NUMBER_LEB",       "R_WASM_MEMORY_ADDR_TLS_SLEB",
+        "R_WASM_FUNCTION_OFFSET_I64",    "R_WASM_MEMORY_ADDR_LOCREL_I32",
+        "R_WASM_TABLE_INDEX_REL_SLEB64", "R_WASM_MEMORY_ADDR_TLS_SLEB64",
+        "R_WASM_FUNCTION_INDEX_I32",
+    };
+    auto index = static_cast<size_t>(type);
+    if (index >= names.size())
+        return "R_WASM_UNKNOWN";
+    return names[index];
+}
 
 /* the record of a relocation of this type ends in an addend */
 constexpr bool reloc_has_addend(Reloc type)
