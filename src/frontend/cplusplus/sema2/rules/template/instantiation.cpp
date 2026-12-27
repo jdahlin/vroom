@@ -973,7 +973,22 @@ Checked TemplateRules::variable_named(Variable named, Location at)
         (context.nesting.discarded && !named.is_potentially_constant());
     if (unused && named.type().is_complete())
         return done;
-    return define(named);
+    /* [temp.point]/7: of a static data member that no constant expression
+       reads and whose type its declaration gives, "the end of the
+       translation unit is also considered a point of instantiation": there,
+       as [impl.clang], what its initializer names may be complete */
+    if (named.is_potentially_constant() || named.is_constinit() ||
+        !named.type().is_complete() || named.specialization())
+        return define(named);
+    if (named.instantiation() == Instantiation::NotBegun) {
+        context.used_instantiations.append(
+            {.function = named.index(),
+             .depth = context.instantiation_depth,
+             .at = named.where(),
+             .within = context.defining_use});
+        Specializations(context).instantiation(named, Instantiation::Used);
+    }
+    return done;
 }
 
 Checked TemplateRules::instantiate_needed(Substitution &substitution,
@@ -2153,6 +2168,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             Function defined_here = *earlier;
             defined_here.mark_inline(context);
             defined_here.mark_friend_of_instance(context, made);
+            if (function->is_deleted())
+                defined_here.mark_deleted(context, function->deleted_message());
             context.instantiated_from(defined_here, *function);
             context.befriend(made, defined_here);
             /* ([temp.inst]/4: one used before the class was instantiated
@@ -2173,6 +2190,9 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             function->scope(), function->where(), function->name(), *returns,
             *parameters, function->constexpr_kind());
         declared.mark_inline(context);
+        /* [dcl.fct.def.delete]/1 */
+        if (function->is_deleted())
+            declared.mark_deleted(context, function->deleted_message());
         if (function->is_defaulted())
             (void)ComparisonRules(context, made).declared(declared, made);
         declared.mark_friend_of_instance(context, made);
