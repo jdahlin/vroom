@@ -1,0 +1,39 @@
+vtest-expect exit=0
+  has 1
+  drops 1
+  after 1 tries
+  drops 2
+1
+  has 2
+  drops 2
+  after 2 tries
+  drops 1
+2
+  after 2 tries
+  drops 1
+  drops 2
+0
+  makes 0
+  body
+  drops 0
+  done
+1
+  makes 0
+  drops 0
+  makes 1
+  drops 1
+  makes 2
+  body
+  drops 2
+  done
+3
+  makes 0
+  drops 0
+  makes 1
+  drops 1
+  makes 2
+  drops 2
+  done
+100
+32
+101

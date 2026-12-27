@@ -603,6 +603,8 @@ void MoveCheck::check_mutable(const FlowEvent &e)
     if (!shared)
         return;
     const FlowPlace &p = flow.places[shared];
+    if (e.is_copied && p.step == Step::Variable)
+        return;
     /* (the closure's body says how, unless the variable is one of a closure
        around it) */
     if (e.is_captured && !(p.step == Step::Variable && is_kept(*p.local) &&

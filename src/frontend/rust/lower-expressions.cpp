@@ -182,6 +182,8 @@ Reached FunctionLowering::reach_place(Expression *e)
                             reach_through(e->left, e->peeled, box).address);
         } else {
             v = evaluate(e->left);
+            if (used_type(e->left)->is(Type::Kind::Pointer))
+                check_pointer(e->type, v);
         }
         if (program.unsized_tail(e->type))
             return open_fat(v);
@@ -197,6 +199,90 @@ Reached FunctionLowering::reach_place(Expression *e)
     default:
         return {};
     }
+}
+
+/* address, a raw pointer that a t is read, written or borrowed through, leads
+   to one: it is not null, and aligned */
+void FunctionLowering::check_pointer(Type *t, Value address)
+{
+    if (reason == Reason::Name || !may_misuse(instance) ||
+        program.unsized_tail(t) || b.is_terminated())
+        return;
+    const Layout &layout = program.layout_of(t);
+    const Value number = b.convert(address, Scalar::Ptr, Scalar::U64);
+    /* (`&(*p).a` is a reference to an A) */
+    uint32_t least = layout.align;
+    if (reason == Reason::Borrow && !program.unsized_tail(borrowed))
+        least = std::min(least, program.layout_of(borrowed).align);
+    if (least > 1) {
+        const Value align = size_constant(least);
+        const Value over = b.binary(Binary::And, number,
+                                    size_constant(least - 1), false, false);
+        const std::array<Value, 2> arguments = {align, number};
+        panic_unless(b.compare(Compare::Eq, over, size_constant(0), false),
+                     "panic_misaligned_pointer_dereference", arguments.data());
+    }
+    if (layout.size || reason == Reason::Borrow)
+        panic_unless(b.compare(Compare::Ne, number, size_constant(0), false),
+                     "panic_null_pointer_dereference", nullptr);
+}
+
+/* what is at address was transmuted to t: if that is an enum, it has the tag of
+   one of its variants */
+void FunctionLowering::check_enum(Type *t, Value address)
+{
+    if (!t->is(Type::Kind::Adt) || !t->adt->is_enum || t->adt->has_wide_tag ||
+        !may_misuse(instance) || b.is_terminated())
+        return;
+    const Layout &layout = program.layout_of(t);
+    const List<Variant> &variants = t->adt->variants;
+    Value found = b.integer(vir::Type::I32, 0), tag = size_constant(0);
+    Value is_known = b.integer(vir::Type::I32, 0);
+    if (layout.is_single && !t->adt->representation.number) {
+        if (!program.is_uninhabited(t, 0))
+            return;
+    } else if (!layout.is_tagless) {
+        found = load_scalar(layout.own_tag, address);
+        const Niche stored{.scalar = layout.own_tag};
+        tag =
+            b.binary(Binary::And, b.convert(found, layout.own_tag, Scalar::U64),
+                     size_constant(stored.mask()), false, false);
+        for (const Variant &v : variants)
+            is_known =
+                b.binary(Binary::Or, is_known,
+                         b.compare(Compare::Eq, found,
+                                   b.integer(found.type, v.value), false),
+                         false, false);
+    } else {
+        if (layout.tag.is_wide)
+            return;
+        /* (the values that no variant has are those behind the last one) */
+        const Scalar scalar = layout.tag.scalar;
+        found = load_scalar(
+            scalar, b.offset(address, static_cast<int64_t>(layout.tag.offset)));
+        tag = b.convert(found, scalar, Scalar::U64);
+        const uint64_t mask = layout.tag.mask();
+        const Value past = b.binary(
+            Binary::And,
+            b.binary(Binary::Sub, tag,
+                     size_constant((layout.tag.last + 1) & mask), false, false),
+            size_constant(mask), false, false);
+        const uint64_t used = (layout.first_value - layout.tag.last - 1) & mask;
+        is_known = b.compare(Compare::Ge, past,
+                             size_constant(layout.tag.count()), false);
+        const Value number = b.binary(
+            Binary::And,
+            b.binary(Binary::Sub, past, size_constant(used), false, false),
+            size_constant(mask), false, false);
+        is_known = b.binary(Binary::Or, is_known,
+                            b.compare(Compare::Lt, number,
+                                      size_constant(layout.empty_count), false),
+                            false, false);
+    }
+    const std::array<Value, 1> arguments = {
+        wide_convert(tag, types.named(unit.intern("u64")),
+                     types.named(unit.intern("u128")))};
+    panic_unless(is_known, "panic_invalid_enum_construction", arguments.data());
 }
 
 /* where e is: a place's own memory, or new memory with e's value */
@@ -264,7 +350,12 @@ Reached FunctionLowering::reach_shared(Expression *e, uint32_t peeled, Type *&t)
 Value FunctionLowering::borrow(Expression *e, bool is_mutable, Value into)
 {
     require_aligned(*e);
-    return borrow_raw(e, is_mutable, into);
+    const Reason outer = reason;
+    reason = Reason::Borrow;
+    borrowed = used_type(e);
+    const Value made = borrow_raw(e, is_mutable, into);
+    reason = outer;
+    return made;
 }
 
 /* &raw const e: it may be anywhere */
@@ -343,7 +434,7 @@ Value FunctionLowering::evaluate_associated(Expression *e, Value into)
     case Evaluation::Done:
         return number(t, bits);
     case Evaluation::Overflow:
-        unit.error(own->function->body->at, "E0080",
+        unit.error(program.failure_place(own->function->body->at), "E0080",
                    "evaluation of constant value failed");
         return anything(t, into);
     case Evaluation::NotConstant:
@@ -403,7 +494,10 @@ Value FunctionLowering::moved(Expression *e, Value into)
     if (t->is(Type::Kind::Reference))
         if (const Value held = held_reference(*e, 1); held.id)
             return held;
+    const Reason outer = reason;
+    reason = Reason::Use;
     const Reached at = reach_place(e);
+    reason = outer;
     Value v;
     /* (*self of a Box<F: ?Sized>, for FnOnce: where it is) */
     if (program.unsized_tail(t))
@@ -414,12 +508,17 @@ Value FunctionLowering::moved(Expression *e, Value into)
         refuse_move(e->at);
     if (program.needs_drop(t))
         move_out(e);
-    if (form_of(t) != Form::Memory)
-        return v;
-    if (!into.id)
-        into = slot_of(t);
-    store(t, into, v);
-    return into;
+    if (form_of(t) == Form::Memory) {
+        if (!into.id)
+            into = slot_of(t);
+        store(t, into, v);
+        v = into;
+    }
+    /* (as rustc has it, one that was borrowed keeps its room) */
+    if (resumption.frame.id && e->kind == Expression::Kind::Path && e->local &&
+        e->moves_away && !e->local->is_lent)
+        b.end_slot(at.address);
+    return v;
 }
 
 /* ---- values with parts ---- */
@@ -450,7 +549,7 @@ void FunctionLowering::set_tag(Type *t, const Variant &v, Value address)
                      size_constant(static_cast<uint64_t>(v.bits >> 64)));
         return;
     }
-    Scalar tag = t->adt->tag;
+    const Scalar tag = layout.own_tag;
     store_scalar(tag, address,
                  b.integer(codegen::gen::scalar_type(tag), v.value));
 }
@@ -615,7 +714,9 @@ Value FunctionLowering::evaluate_assign(Expression *e)
     if (b.is_terminated())
         return {};
     hold(*e, t, v);
+    reason = Reason::Use;
     const Value address = reach(e->left).address;
+    reason = Reason::Name;
     consume(first);
     if (!program.needs_drop(t)) {
         store(t, address, v);
@@ -652,7 +753,9 @@ Value FunctionLowering::evaluate_compound(Expression *e)
        right operand is evaluated first */
     Value right = evaluate(e->right);
     Type *t = e->left->type;
+    reason = Reason::Use;
     Value address = reach(e->left).address;
+    reason = Reason::Name;
     Value left = load(t, address);
     store(t, address, arithmetic(e->op, t, left, right, used_type(e->right)));
     return {};
@@ -770,6 +873,22 @@ Value FunctionLowering::evaluate_cast(Expression *e)
 
 /* ---- all of them ---- */
 
+Location first_place(const Expression &e)
+{
+    const Expression *from = &e;
+    while (from->left && !from->is_parenthesized &&
+           (from->kind == Expression::Kind::Binary ||
+            from->kind == Expression::Kind::CompoundAssign ||
+            from->kind == Expression::Kind::Assign ||
+            from->kind == Expression::Kind::MethodCall ||
+            from->kind == Expression::Kind::Field ||
+            from->kind == Expression::Kind::Index ||
+            from->kind == Expression::Kind::Try ||
+            from->kind == Expression::Kind::Cast))
+        from = from->left;
+    return from->at;
+}
+
 /* where a panic of e's own is: an operator's is at its left operand */
 static Location place_of(const Expression &e)
 {
@@ -795,8 +914,21 @@ Value FunctionLowering::evaluate(Expression *e, Value into)
         return anything(used_type(e), into);
     const Location outer = current;
     current = place_of(*e);
+    program.working_at = e->at;
+    program.works_on_constant = notes_places;
+    const uint32_t around = noted;
+    if (notes_places) {
+        noted = crate.noted_place(first_place(*e));
+        b.location(noted);
+    }
+    const Reason why = reason;
+    reason = Reason::Name;
     const Value made = evaluate_adjusted(e, into);
+    reason = why;
     current = outer;
+    noted = around;
+    if (notes_places)
+        b.location(noted);
     return made;
 }
 
@@ -835,6 +967,16 @@ Value FunctionLowering::evaluate_adjusted(Expression *e, Value into)
             v = load(t, v);
         }
         return v;
+    }
+    case Adjustment::Share: {
+        const Value whole = spill(e->type, evaluate_kind(e, {}));
+        const Value v = load(e->adjusted, whole);
+        if (form_of(e->adjusted) != Form::Memory)
+            return v;
+        if (!into.id)
+            into = slot_of(e->adjusted);
+        store(e->adjusted, into, v);
+        return into;
     }
     case Adjustment::Unsize:
         if (e->type->is(Type::Kind::Adt))

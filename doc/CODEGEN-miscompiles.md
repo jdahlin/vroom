@@ -105,6 +105,41 @@ Template:
 - **Class**: a string that differs from clang's, without a message.
 - **Structure**: the two spellings clang has of a function are two functions.
 
+### 2026-12-26 Cleanup code of a coroutine writes over what it still has to drop (Rust)
+- **Symptom**: a panic in the destructor of an array's first element, in an `async fn`: the loop over the other elements had its
+  counter in the memory of the variable that is dropped after the array, whose destructor then crashed.
+- **Reduced**: `test/rust/run/coroutine-unwinds.rs`; found by rustc's own `tests/ui/drop/dynamic-drop-async.rs`.
+- **Root cause**: a coroutine shares the memory of blocks that have ended (`FunctionLowering::make_slot`).  The landing pads' code
+  is made when the whole body is, where all of that memory counted as free.
+- **Why nothing caught it**: the tests of unwinding had no coroutines, and those of coroutines no panic in a destructor.
+- **Fix and test**: `finish_unwinding` shares only what the pads' own code makes.  The test failed without it.
+- **Class**: code made later than where it runs, by the state of when it is made.
+- **Structure**: none asked for.
+
+### 2026-12-26 A trait's function as a value ignores the object's own (Rust)
+- **Symptom**: `let f: fn(&(dyn T + 'static)) -> i32 = T::f; f(&x)` ran the trait's body, or an impl for every type, where the type
+  of `x` has its own function.
+- **Reduced**: `test/rust/run/object-functions-as-values.rs`; found by rustc's own
+  `tests/ui/const_prop/dont-propagate-generic-instance.rs`.
+- **Root cause**: `CrateLowering::function_symbol` looked for an impl or a body first; only a call by name
+  (`FunctionLowering::call_function`) asked whether the function is one of an object's table.
+- **Why nothing caught it**: the functions that tests used as values had no body in the trait.
+- **Fix and test**: both ask `Program::is_through_table`.  The test failed without it.
+- **Class**: one question answered in two places.
+- **Structure**: none asked for.
+
+### 2026-12-26 Volatile reads and writes are optimized away (Rust)
+- **Symptom**: from -O1 on, a loop on `ptr::read_volatile` read once and never ended, of two `write_volatile`s to an address
+  the first was gone, and a read whose value is not used was too.
+- **Reduced**: `while read_volatile(p) == 0 {}`; found when the intrinsics that were missing were added.
+- **Root cause**: `volatile_load` and `volatile_store` were rows for `Intrinsic::Load` and `Store`, the plain ones: the first
+  version of the lowering had no optimizer behind it, and the rows were not looked at again.
+- **Why nothing caught it**: a program that runs alone cannot tell; no test looked at the code made for them.
+- **Fix and test**: intrinsics of their own, whose loads and stores have VIR's volatile flag (`FunctionLowering::volatile_access`);
+  `test/vir-shape/volatile-pointers.rs`, which failed without it.
+- **Class**: a promise of the source that the lowering dropped.
+- **Structure**: an intrinsic that is lowered as less than it says is a row that names what is left out.
+
 ### 2026-12-26 C++: memcpy of a vector in a constant expression keeps its first 8 bytes
 - **Symptom**: `__builtin_memcpy(&t, &s, 16)` of `int` vectors {1, 2, 3, 4} gave `t` the lanes 1, 2, 0, 0 in a constant; any vector of
   more than 8 bytes, `_Complex double` and `_Complex long double`; memmove too.  All levels and targets.
@@ -2260,6 +2295,54 @@ Template:
   returned reference to a temporary (E0515), promoted or not.  The test failed without it.
 - **Class**: a check left out where the code relies on it.
 - **Structure**: what the lowering promotes is what the borrow checker takes as static: both ask one function.
+
+### 2026-12-27 Two variables of a coroutine's loop have one place in its frame (Rust)
+- **Symptom**: an `async` block or coroutine whose loop is gone on with (`continue`) out of a block with a variable of its own
+  wrote that variable over one of the loop's body: a double free, or the other one's value.  At every level.
+- **Reduced**: `test/rust/run/coroutine-jumps.rs`, `test/vir/coroutine/loop.vir`; found by the review of #1733.
+- **Root cause**: `coroutine_split()` took a call that is given a slot which *may* be in use already for one that does not begin
+  its use, since a destructor behind a flag looks so.  The front end ended slots only where a block is left at its end, so at the
+  loop's start both variables might be in use, and no use of either was the first.
+- **Why nothing caught it**: `coroutine-frames.rs` has loops and jumps, none with a second variable that `continue` leaves; it
+  needs the library of 1.97, too, which CI does not have.
+- **Fix and test**: the split computes what *certainly* is in use, for each value of a flag by itself, and only such a slot is
+  not begun by a call: it relies on no `memset` for being right.  `continue` and `break` end the slots, for smaller frames.  The
+  program failed without the first, and 2083 random `async` functions agree with rustc (the compiler before it: 58 of 60).
+- **Class**: a fact that holds on some ways used as if it held on all.
+- **Structure**: what an analysis assumes of its input is checked or not needed: "may" facts never take a conflict away.
+
+### 2026-12-27 `become` with arguments in memory is a common call (Rust)
+- **Symptom**: a tail call with a structure passed in memory, or with more than six argument pieces, used the stack for each
+  call: a recursion that is a loop overflowed it.
+- **Reduced**: `test/rust/run/tail-calls.rs` (`many`, `swaps`); found by the review of #1733.
+- **Root cause**: `FunctionLowering::call` left the mark off where it thought that the back end could not jump, and said nothing.
+- **Why nothing caught it**: the tests of `become` had few arguments, all in registers.
+- **Fix and test**: x86-64 System V's lowering puts them where the caller's own arguments are, which take as much; elsewhere it is
+  an error.  The test overflowed the stack without the fix.
+- **Class**: a refusal that became a silent fallback.
+- **Structure**: a construct that asks for a guarantee gets it or an error, never the call without it.
+
+### 2026-12-27 What is left of an array is dropped from its first element on (Rust)
+- **Symptom**: `let [_, y, _, _] = x;` dropped elements 0, 2, 3 of `x`; rustc 2, 3, 0.  An arm's variables were dropped before what
+  its guard's `let` had made, too, though they are declared before it.
+- **Reduced**: `test/rust/run/drop-array-rest.rs`; found by rustc's own `tests/ui/drop/or-pattern-drop-order.rs` and `if-let-guards.rs`.
+- **Root cause**: `FunctionLowering::drop_parts` took an array for a struct.  rustc drops the elements that are moved alone, and the
+  runs between them, from the last to the first, and a run's elements in their order.
+- **Why nothing caught it**: the tests of moved elements had one element left, or a tuple.
+- **Fix and test**: the order is rustc's, and a guard's values are scheduled behind the arm's.  The test failed without it.
+- **Class**: an order taken for granted, where the reference does not specify it.
+- **Structure**: none asked for.
+
+### 2026-12-27 A closure does not have a variable that it only names, before 2021 (Rust)
+- **Symptom**: `let c = move || { let _ = x; };` in edition 2018 left `x` outside, so that it was dropped at the end of its block
+  and not with `c`.
+- **Reduced**: `test/rust/run/named-in-closures.rs`; found by rustc's own `tests/ui/closures/2229_closure_analysis/issue-90465.rs`.
+- **Root cause**: the rule of 2021 (a place that nothing looks at is not captured) was used for every edition.  Until 2021 a
+  closure has each variable that it names, behind those that it uses.
+- **Why nothing caught it**: the tests of captures are of edition 2021, and those of 2018 have no variable that is only named.
+- **Fix and test**: `CaptureWalk::mention`.  The test is refused without it; its first closure alone prints another order.
+- **Class**: an edition's rule used for another.
+- **Structure**: none asked for.
 
 ### 2026-12-26 A library keeps calling its own version of a function the program replaces (vlink)
 - **Symptom**: `vlink`, dynamic executables on x86-64 and arm64: a program's `operator delete(void *)` is not

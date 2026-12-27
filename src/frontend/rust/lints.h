@@ -26,6 +26,59 @@ enum class Lint : uint8_t {
     UnusedMut,
     UnusedVariables,
     OverflowingLiterals,
+    ArithmeticOverflow,
+    UnconditionalPanic,
+    CrateTypes,
+    DocAttributes,
+    NoMangleConstants,
+    AmbiguousGlobImports,
+    NonCamelCaseTypes,
+    NonSnakeCase,
+    NonUpperCaseGlobals,
+    UnusedMustUse,
+    PathStatements,
+    UnusedUnsafe,
+    UnsafeInUnsafe,
+    VariantBindings,
+    WhileTrue,
+    RedundantSemicolons,
+    DeadCode,
+    ForbiddenGroups,
+    UnusedParentheses,
+    MetaVariableMisuse,
+    NewerCaptures,
+    MismatchedLifetimes,
+    KeywordIdents2018,
+    KeywordIdents2024,
+    AbsolutePaths,
+    UnusedExternCrates,
+    RenamedLints,
+    UnknownLints,
+    LetUnderscoreLock,
+    LetUnderscoreDrop,
+    MapUnitFn,
+    ForLoopsOverFallibles,
+    DanglingPointers,
+    UnconditionalRecursion,
+    MustNotSuspend,
+    UnusedLifetimes,
+    SingleUseLifetimes,
+    UnusedImports,
+    RedundantImports,
+    RangesWithDots,
+    ExternWithoutUnsafe,
+    ImproperForeign,
+    ImproperDefined,
+    UnusedComparisons,
+    DroppingReferences,
+    DroppingCopies,
+    ForgettingReferences,
+    ForgettingCopies,
+    UndroppedManually,
+    UnusedMacros,
+    UnusedMacroRules,
+    UnsafeCode,
+    Deprecated,
 };
 
 enum class LintLevel : uint8_t { Allow, Expect, Warn, Deny, Forbid };
@@ -36,6 +89,25 @@ struct LintRange {
     LintLevel level = LintLevel::Warn;
     uint32_t expansion = 0;
     uint32_t from = 0, to = 0;
+    /* what the attribute names, and whether that is a group */
+    Location at;
+    Name name;
+    bool is_group = false;
+};
+
+/* one that the command line gives */
+struct CommandLevel {
+    Lint lint = Lint::Warnings;
+    LintLevel level = LintLevel::Warn;
+    bool is_final = false; /* no attribute changes it */
+    bool is_group = false; /* as LintRange's */
+};
+
+/* one that a feature has to ask for, which may be read later */
+struct UnstableLint {
+    Name name;
+    std::string_view feature;
+    Location at;
 };
 
 struct FoundLint {
@@ -47,7 +119,16 @@ struct FoundLint {
 class Unit;
 
 /* the lints that a name in an attribute stands for: itself, or a group's */
-void lints_named(const Unit &unit, Name name, OwnedArray<Lint> &out);
+bool is_lint(std::string_view name);
+/* (lint-names.cpp) */
+bool is_lint_known(std::string_view name);
+/* the name that it has now; null: it has another only here */
+const std::string_view *lint_renamed(std::string_view name);
+/* why it is gone; null: it is not */
+const std::string_view *lint_removed(std::string_view name);
+/* the feature that is to be asked for; null: none */
+const std::string_view *lint_feature(std::string_view name);
+void lints_named(std::string_view name, OwnedArray<Lint> &out);
 
 } // namespace rust
 

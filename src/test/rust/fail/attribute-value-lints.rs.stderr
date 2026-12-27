@@ -1,0 +1,21 @@
+attribute-value-lints.rs:2:17: error: invalid `crate_type` value
+    2 | #![crate_type = "dynamic"]
+      |                 ^
+attribute-value-lints.rs:4:13: error: unknown `doc(test)` attribute `unknown`
+    4 | #![doc(test(unknown))]
+      |             ^
+attribute-value-lints.rs:7:1: error: const items should never be `#[no_mangle]`
+    7 | pub const NUMBER: i32 = 1;
+      | ^
+attribute-value-lints.rs:9:7: error: unknown `doc` attribute `unknown`
+    9 | #[doc(unknown, crate::path, 1)]
+      |       ^
+attribute-value-lints.rs:9:16: error: unknown `doc` attribute
+    9 | #[doc(unknown, crate::path, 1)]
+      |                ^
+attribute-value-lints.rs:9:29: error: expected this to be of the form `... = "..."`
+    9 | #[doc(unknown, crate::path, 1)]
+      |                             ^
+attribute-value-lints.rs:12:35: error: doc alias is duplicated
+   12 | #[doc(alias = "one", alias("two", "one"))]
+      |                                   ^

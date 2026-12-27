@@ -1,0 +1,6 @@
+held-values.rs:17:9: error: `Guard` held across a suspend point, but should not be
+   17 |     let g = Guard { n: 1 };
+      |         ^
+held-values.rs:22:9: error: `Guard` in tuple element 1 held across a suspend point, but should not be
+   22 |     let _both = (Plain, Guard { n: 1 });
+      |         ^

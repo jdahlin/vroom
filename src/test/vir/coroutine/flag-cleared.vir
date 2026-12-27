@@ -1,0 +1,95 @@
+; PASSES: coroutine-split
+; $0 is over, and its flag 0, before $1 begins, and what both stops go on to asks the flag: behind it $0
+; certainly is in use, for on the way where it is over the flag is not set.  They have the same place
+vir 1
+target x86_64-linux
+extern @use
+sig %f = (int) -> none
+sig %g = (int) -> none
+func @f %g {
+  slot $0 size 32 align 8
+  slot $1 size 32 align 8
+  slot $2 size 1 align 1
+b0:
+  v0:ptr = param 0.0
+  call @use %f ($0)
+  store.1 $2, 1:i32
+  suspend b1
+b1:
+  v1:i64 = load.8u v0 align 4
+  v2:i32 = icmp.eq v1, 0
+  brif v2, b4, b2
+b2:
+  call @use %f ($0)
+  store.1 $2, 0:i32
+  memset $0, 0:i32, 0
+  call @use %f ($1)
+  suspend b3
+b3:
+  call @use %f ($1)
+  br b4
+b4:
+  v3:i32 = load.1u $2
+  brif v3, b5, b6
+b5:
+  call @use %f ($0)
+  br b6
+b6:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @use
+sig %s0 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 32 align 8
+  slot $1 size 32 align 8
+  slot $2 size 1 align 1
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.4u v0 align 4
+  switch v1, b1 [1: b2, 2: b5]
+b1:
+  v2:ptr = ptradd v0, 8
+  call @use %s0 (v2)
+  v3:ptr = ptradd v0, 4
+  store.1 v3, 1:i32
+  store.4 v0, 1:i32 align 4
+  ret
+b2:
+  store.4 v0, 0:i32 align 4
+  br b3
+b3:
+  v4:i64 = load.8u v0 align 4
+  v5:i32 = icmp.eq v4, 0
+  brif v5, b7, b4
+b4:
+  v6:ptr = ptradd v0, 8
+  call @use %s0 (v6)
+  v7:ptr = ptradd v0, 4
+  store.1 v7, 0:i32
+  v8:ptr = ptradd v0, 8
+  call @use %s0 (v8)
+  store.4 v0, 2:i32 align 4
+  ret
+b5:
+  store.4 v0, 0:i32 align 4
+  br b6
+b6:
+  v9:ptr = ptradd v0, 8
+  call @use %s0 (v9)
+  br b7
+b7:
+  v10:ptr = ptradd v0, 4
+  v11:i32 = load.1u v10
+  brif v11, b8, b9
+b8:
+  v12:ptr = ptradd v0, 8
+  call @use %s0 (v12)
+  br b9
+b9:
+  ret
+}
+; coroutine @f: a frame of 40 bytes, aligned to 8

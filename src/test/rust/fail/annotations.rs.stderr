@@ -1,0 +1,18 @@
+annotations.rs:24:5: error: type annotations needed [E0283]
+   24 |     bounded();
+      |     ^
+annotations.rs:27:5: error: type annotations needed [E0282]
+   27 |     unbounded();
+      |     ^
+annotations.rs:30:5: error: type annotations needed [E0284]
+   30 |     sized();
+      |     ^
+annotations.rs:33:13: error: cannot call associated function on trait without specifying the corresponding `impl` type [E0790]
+   33 |     let _ = Made::made();
+      |             ^
+annotations.rs:36:13: error: cannot refer to the associated constant on trait without specifying the corresponding `impl` type [E0790]
+   36 |     let _ = Made::N;
+      |             ^
+annotations.rs:39:9: error: type annotations needed [E0282]
+   39 |     let x;
+      |         ^

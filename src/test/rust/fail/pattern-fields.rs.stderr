@@ -19,6 +19,6 @@ pattern-fields.rs:14:9: error: pattern does not mention fields `a`, `b` and `c` 
 pattern-fields.rs:15:27: error: `P` does not have a field named `e` [E0026]
    15 |     let P { a: _i, b: _j, e: _k } = P { a: 1, b: 2, c: 3 };
       |                           ^
-pattern-fields.rs:16:18: error: `S` has no field named `00` [E0560]
+pattern-fields.rs:16:18: error: struct `S` has no field named `00` [E0560]
    16 |     let _l = S { 00: 1 };
       |                  ^

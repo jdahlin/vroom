@@ -1,0 +1,6 @@
+extern-unsafe.rs:2:1: error: extern blocks must be unsafe
+    2 | extern "C" {
+      | ^
+extern-unsafe.rs:7:5: error: extern blocks must be unsafe
+    7 |     extern {}
+      |     ^

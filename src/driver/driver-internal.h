@@ -105,13 +105,17 @@ struct Job {
     const char *rust_option;   /* the last -C or -Z option */
     int rust_edition;          /* --edition=, or 0 */
     int rust_library;          /* --crate-type=lib */
+    int rust_macros;           /* --crate-type=proc-macro */
     int rust_test;             /* --test */
     int rust_panic_aborts;     /* -Cpanic=abort */
     int rust_overflow_checks;  /* -Coverflow-checks=: 1 on, 2 off; 0: by -O */
     int rust_debug_assertions; /* -Cdebug-assertions=, likewise */
     int rust_contract_checks;  /* -Zcontract-checks=: 1 on */
+    int rust_ub_checks;        /* -Zub-checks=: 1 on, 2 off; 0: as assertions */
+    int rust_debug_format;     /* -Zfmt-debug=: a rust::DebugFormat */
     common::Buffer rust_externals;     /* CompileOptions::externals */
     common::Buffer rust_configuration; /* --cfg, each with its NUL */
+    common::Buffer rust_levels;        /* --deny and its like, as those */
     common::Buffer rust_attributes;    /* -Zcrate-attr=, as those */
     const char *
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */

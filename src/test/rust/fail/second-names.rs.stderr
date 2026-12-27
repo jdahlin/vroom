@@ -1,0 +1,9 @@
+second-names.rs:17:4: error: the name `one` is defined multiple times [E0428]
+   17 | fn one() {}
+      |    ^
+second-names.rs:10:5: error: the name `f` is defined multiple times [E0252]
+   10 | use b::f;
+      |     ^
+second-names.rs:13:5: error: the name `inner` is defined multiple times [E0255]
+   13 | mod inner {}
+      |     ^

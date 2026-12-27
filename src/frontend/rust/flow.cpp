@@ -165,6 +165,11 @@ class FlowBuilder
     }
     void lent_later(FlowValue &v);
 
+    /* the types of what is evaluated and not used yet */
+    OwnedArray<Type *> waiting;
+    void stop_at(const Expression &e);
+    void add_arguments(const Expression &call, OwnedArray<FlowValue> &out);
+
     /* ---- scopes ---- */
     void schedule(uint32_t place, bool is_extended = false);
     /* those from `first` to `last` end here, in some way out of them */
@@ -177,8 +182,12 @@ class FlowBuilder
     FlowValue value(Expression *e);
     FlowValue plain_value(Expression *e);
     FlowValue used_place(Expression *e);
+    FlowValue lent_whole(uint32_t place, bool is_mutable, Location at);
     FlowValue operands(Expression *e);
     FlowValue call(Expression *e);
+    void through_trait(const Expression *e, RegionType callee,
+                       const OwnedArray<FlowValue> &arguments,
+                       const RegionType &result);
     FlowValue method_call(Expression *e);
     FlowValue closure(const Expression *e);
     FlowValue structure(Expression *e);
@@ -231,6 +240,13 @@ class FlowBuilder
     /* what the names in the body's types are, and what it returns */
     RegionScope names;
     FlowValue returned;
+    const Expression *becomes = nullptr; /* the call of a `become` */
+    const Type *definition = nullptr;    /* the function's, not a closure's */
+    bool is_argument = false;            /* in what a call is given */
+    bool is_tail = false;                /* what is called next is one's */
+    void note_recursion(Type *callee);
+    void end_before(const Expression *call);
+    RegionType resumed; /* a coroutine's: what its `yield`s give */
     /* why the values of a joined expression's branches go where they go */
     Cause joins = Cause::Other;
     /* ... and of what a pattern binds */
@@ -459,8 +475,10 @@ uint32_t FlowBuilder::place_of(Expression *e, Use use)
         /* (a constant is there for good, and so is `&mut []`) */
         if ((use == Use::Read ||
              (e->kind == Kind::Array && e->items.empty())) &&
-            is_there(e))
+            is_there(e)) {
             scheduled.pop_back();
+            flow.places[made].is_promoted = true;
+        }
         return made;
     }
     Type *t = TypeTable::known(e->type);
@@ -566,6 +584,8 @@ FlowValue FlowBuilder::used(Event how, uint32_t place, Location at,
     const FlowValue result = held(type_of(place));
     if (FlowEvent *by = event(how, place, at, is_implicit))
         by->result = result.place;
+    if (how == Event::Copy && current != nowhere)
+        table.require_copy(result.of, at);
     return result;
 }
 
@@ -685,15 +705,15 @@ FlowValue FlowBuilder::coerced(const FlowValue &v, Type *to, Location at)
     if (led)
         led = TypeTable::known(led);
     const uint32_t of_object = table.count_of(leads);
-    if (led && !led->is(Type::Kind::Object) && leads->trait &&
-        current != nowhere && first + of_object <= result.regions.count &&
+    const bool is_same = led && led->is(Type::Kind::Object) &&
+                         led->trait == TypeTable::known(leads)->trait;
+    if (led && !is_same && leads->trait && current != nowhere &&
+        first + of_object <= result.regions.count &&
         (from->element || program.is_box(*from)))
         table.coerced.push_back({.of = table.target(v.of, led),
                                  .to = result.part(first, leads, of_object),
                                  .at = at});
-    if (led && led->is(Type::Kind::Object) &&
-        led->trait == TypeTable::known(leads)->trait &&
-        result.regions.count == v.of.regions.count) {
+    if (is_same && result.regions.count == v.of.regions.count) {
         relate(v.of, result, at, Cause::Usage);
         return made(result, one, at);
     }
@@ -819,6 +839,11 @@ FlowValue FlowBuilder::adjusted(const Expression *e, const FlowValue &v)
             outlives(from.regions[0], to.regions[0], e->at, Cause::Other);
         return made(to, one, e->at);
     }
+    case Adjustment::Share:
+        to = table.fresh(e->adjusted);
+        if (!to.regions.empty() && !v.of.regions.empty())
+            outlives(v.of.regions[0], to.regions[0], e->at, Cause::Other);
+        return made(to, one, e->at);
     case Adjustment::FunctionValue:
         return made(pointer_to(e), one, e->at);
     default:
@@ -851,7 +876,9 @@ void FlowBuilder::lent_later(FlowValue &v)
 {
     if (current == nowhere)
         return;
-    v.loan = flow.events.back().loan;
+    FlowEvent &lent = flow.events.back();
+    lent.is_kept = lent.kind == Event::Change;
+    v.loan = lent.loan;
     if (v.loan)
         flow.loans[v.loan].is_receiver = true;
 }
@@ -859,6 +886,7 @@ void FlowBuilder::lent_later(FlowValue &v)
 FlowValue FlowBuilder::argument(Expression *e)
 {
     const bool is_lent = e->is_reborrowed && !e->adjusted && is_place(e) &&
+                         !TypeTable::known(e->type)->is(Type::Kind::Adt) &&
                          e->adjustment == Adjustment::None;
     FlowValue v = value(e);
     if (is_lent)
@@ -946,11 +974,34 @@ static bool has_binder(const Generics &all)
 }
 
 /* what a definition gives for those arguments */
+/* a call of the function that the graph is of, for the same type if it is a
+   trait's */
+void FlowBuilder::note_recursion(Type *callee)
+{
+    const bool was_tail = std::exchange(is_tail, false);
+    if (!definition || !callee || !callee->is(Type::Kind::Definition) ||
+        current == nowhere ||
+        callee->function->name != definition->function->name)
+        return;
+    const Function &own = *definition->function;
+    if (callee->function != &own)
+        callee = program.implementation_of(callee);
+    if (!callee || callee->function != &own)
+        return;
+    if (own.trait)
+        for (uint32_t i = 0; i <= own.trait->generics.count; i++)
+            if (types.resolve(callee->arguments[i], true) !=
+                types.resolve(definition->arguments[i], true))
+                return;
+    flow.own_calls.push_back({.block = current, .is_tail = was_tail});
+}
+
 FlowValue FlowBuilder::called(Type *callee,
                               const OwnedArray<FlowValue> &arguments,
                               Type *result, Location at, const Path *path,
                               const PathSegment *method)
 {
+    note_recursion(callee);
     bool is_needed = table.count_of(result) != 0;
     for (const FlowValue &v : arguments)
         is_needed = is_needed || v.place;
@@ -1164,6 +1215,24 @@ void FlowBuilder::end_scope(uint32_t first)
 
 /* ---- expressions ---- */
 
+/* a copy of the place, of a Reborrow type, which is lent as long as it is
+   there */
+FlowValue FlowBuilder::lent_whole(uint32_t place, bool is_mutable, Location at)
+{
+    const RegionType of = type_of(place);
+    const FlowValue lent = borrowed(place, is_mutable, at, false);
+    if (current != nowhere)
+        flow.events.back().is_copied = true;
+    const RegionType whole = table.fresh(of.type);
+    if (whole.regions.empty())
+        return held(whole);
+    outlives(lent.of.regions[0], whole.regions[0], at, Cause::Other);
+    relate(of, whole, at, Cause::Other);
+    OwnedArray<FlowValue> one;
+    one.push_back(lent);
+    return made(whole, one, at);
+}
+
 /* the value of a place */
 FlowValue FlowBuilder::used_place(Expression *e)
 {
@@ -1174,17 +1243,21 @@ FlowValue FlowBuilder::used_place(Expression *e)
         use = Use::Write;
     const uint32_t place = place_of(e, use);
     FlowValue found;
-    if (use == Use::Write) {
+    if (use == Use::Write && TypeTable::known(e->type)->is(Type::Kind::Adt)) {
+        found = lent_whole(place, how != Adjustment::Share, e->at);
+    } else if (use == Use::Write) {
         /* (a `&mut T` as a `&T`) */
         const bool is_shared =
             e->adjusted &&
             TypeTable::known(e->adjusted)->is(Type::Kind::Reference) &&
             !TypeTable::known(e->adjusted)->is_mutable;
         found = borrowed(dereferenced(place), !is_shared, e->at, false);
-    } else if (how == Adjustment::Read || program.is_copy(e->type))
+    } else if (how == Adjustment::Read || program.is_copy(e->type)) {
         found = used(Event::Copy, place, e->at);
-    else
+    } else {
         found = used(Event::Move, place, e->at);
+        e->moves_away = true;
+    }
     e->adjustment = how;
     return found;
 }
@@ -1231,15 +1304,44 @@ void FlowBuilder::cast_pointer(const RegionType &from, const RegionType &to,
         outlives(a.regions[0], b.regions[0], at, Cause::Usage);
 }
 
+/* e, an `await` or a `yield` whose operand is evaluated */
+void FlowBuilder::stop_at(const Expression &e)
+{
+    if (current == nowhere)
+        return;
+    OwnedArray<Type *> all;
+    /* (what `format_args!` makes of its operands is made after all of them) */
+    for (Type *t : waiting)
+        if (!program.is_lang(*TypeTable::known(t), "format_argument"))
+            all.push_back(t);
+    if (e.kind == Kind::Await && e.helpers[0])
+        all.push_back(program.signature_of(e.helpers[0]).result);
+    else if (e.kind == Kind::Await)
+        all.push_back(e.left->type);
+    flow.stops.push_back({.block = current,
+                          .event = flow.events.size(),
+                          .types = program.unit.pool.list(all)});
+}
+
 FlowValue FlowBuilder::operands(Expression *e)
 {
     OwnedArray<FlowValue> all;
+    const uint32_t before = waiting.size();
     for (Expression *operand : {e->left, e->right, e->third})
-        if (operand)
+        if (operand) {
             all.push_back(value(operand));
-    for (Expression *item : e->items)
+            waiting.push_back(operand->type);
+        }
+    for (Expression *item : e->items) {
         all.push_back(value(item));
+        waiting.push_back(item->type);
+    }
+    waiting.resize(before);
+    if (e->kind == Kind::Await || e->kind == Kind::Yield)
+        stop_at(*e);
     RegionType whole = table.fresh(e->type);
+    if (e->kind == Kind::Yield && resumed.regions.count == whole.regions.count)
+        relate(resumed, whole, e->at, Cause::Usage);
     if (e->kind == Kind::Cast && e->annotation) {
         whole = table.convert(*e->annotation, TypeTable::known(e->type), names);
         table.require_formed(whole, e->annotation->at);
@@ -1275,13 +1377,37 @@ FlowValue FlowBuilder::operands(Expression *e)
     return made(whole, all, e->at);
 }
 
+void FlowBuilder::add_arguments(const Expression &call,
+                                OwnedArray<FlowValue> &out)
+{
+    const uint32_t before = waiting.size();
+    const bool outer = std::exchange(is_argument, true);
+    for (Expression *item : call.items) {
+        out.push_back(argument(item));
+        waiting.push_back(item->type);
+    }
+    is_argument = outer;
+    waiting.resize(before);
+}
+
 /* what is called by a Fn trait is used as that trait says */
+/* the arguments of the call are made.  That of a `become`: all that is here
+   ends */
+void FlowBuilder::end_before(const Expression *call)
+{
+    if (call != becomes)
+        return;
+    becomes = nullptr;
+    is_tail = true;
+    end(0, scheduled.size(), true);
+}
+
 FlowValue FlowBuilder::call(Expression *e)
 {
     OwnedArray<FlowValue> arguments;
     if (e->variant || e->callee) {
-        for (Expression *item : e->items)
-            arguments.push_back(argument(item));
+        add_arguments(*e, arguments);
+        end_before(e);
         if (e->callee)
             return called(e->callee, arguments, e->type, start_of(e),
                           e->left->path);
@@ -1317,12 +1443,17 @@ FlowValue FlowBuilder::call(Expression *e)
         e->left->adjustment = how;
         if (use == Use::Move)
             of = used(Event::Move, place, e->left->at);
+        else if (e == becomes)
+            of = used(Event::Copy, place, e->left->at);
         else
             of = borrowed(place, use == Use::Write, e->left->at, true);
     }
     arguments.push_back(of);
+    const bool outer = std::exchange(is_argument, true);
     for (Expression *item : e->items)
         arguments.push_back(value(item));
+    is_argument = outer;
+    end_before(e);
     const RegionType result = table.fresh(e->type);
     if (t->is(Type::Kind::Definition)) {
         const RegionSignature own = table.signature(t, false);
@@ -1341,6 +1472,9 @@ FlowValue FlowBuilder::call(Expression *e)
                    Cause::Argument);
         relate(own.result, result, e->at, Cause::Other);
     }
+    if (t->is(Type::Kind::Parameter) || t->is(Type::Kind::Object) ||
+        program.is_box(*t))
+        through_trait(e, of.of, arguments, result);
     if (t->is(Type::Kind::Function)) {
         while (TypeTable::known(of.of.type)->is(Type::Kind::Reference))
             of.of = table.target(
@@ -1361,9 +1495,43 @@ FlowValue FlowBuilder::call(Expression *e)
     return made(result, arguments, e->at);
 }
 
+/* a call of a `F: Fn(A) -> B` or a `dyn Fn(A) -> B`, what `callee` leads to */
+void FlowBuilder::through_trait(const Expression *e, RegionType callee,
+                                const OwnedArray<FlowValue> &arguments,
+                                const RegionType &result)
+{
+    if (current == nowhere)
+        return;
+    const Type *t = TypeTable::known(callee.type);
+    while (t->is(Type::Kind::Reference) || program.is_box(*t)) {
+        Type *leads = t->element;
+        if (!leads)
+            leads = t->arguments[0];
+        callee = table.target(callee, TypeTable::known(leads));
+        t = TypeTable::known(callee.type);
+    }
+    const CalledTypes own = table.called(callee);
+    /* (the first of the arguments is what is called) */
+    if (!own.result || own.parameters.count + 1 != arguments.size())
+        return;
+    const RegionType all{.regions = own.regions};
+    uint32_t first = 0;
+    for (uint32_t i = 0; i < own.parameters.count; i++) {
+        Type *takes = own.parameters[i];
+        const uint32_t count = table.count_of(takes);
+        relate(arguments[i + 1].of, all.part(first, takes, count), start_of(e),
+               Cause::Argument);
+        first += count;
+    }
+    relate(all.part(first, own.result, table.count_of(own.result)), result,
+           e->at, Cause::Other);
+}
+
 FlowValue FlowBuilder::method_call(Expression *e)
 {
     OwnedArray<FlowValue> arguments;
+    if (!is_argument && e->callee && e->callee->is(Type::Kind::Definition))
+        flow.lent.push_back(e);
     if (e->borrows || e->borrows_mutable || e->peeled) {
         Use use = Use::Read;
         if (e->borrows_mutable)
@@ -1383,8 +1551,10 @@ FlowValue FlowBuilder::method_call(Expression *e)
     } else {
         arguments.push_back(value(e->left));
     }
-    for (Expression *item : e->items)
-        arguments.push_back(argument(item));
+    waiting.push_back(e->left->type);
+    add_arguments(*e, arguments);
+    waiting.resize(waiting.size() - 1);
+    end_before(e);
     return called(e->callee, arguments, e->type, start_of(e), nullptr,
                   e->method);
 }
@@ -1449,13 +1619,11 @@ FlowValue FlowBuilder::structure(Expression *e)
     }
     if (!e->left)
         return made(whole, all, e->at);
-    if (e->left->adjustment != Adjustment::None || !is_place(e->left)) {
-        const FlowValue base = value(e->left);
-        relate(base.of, whole, e->at, Cause::Other);
-        all.push_back(base);
-        return made(whole, all, e->at);
-    }
-    const uint32_t base = place_of(e->left, Use::Read);
+    uint32_t base = 0;
+    if (e->left->adjustment == Adjustment::None && is_place(e->left))
+        base = place_of(e->left, Use::Read);
+    else
+        base = temporary(value(e->left), e->left->at);
     for (uint32_t i = 0; i < e->variant->fields.count; i++) {
         bool is_given = false;
         for (const FieldValue &f : e->fields)
@@ -1711,6 +1879,7 @@ FlowValue FlowBuilder::loop(Expression *e)
         edge(unwinds);
         jump(first);
         begin(unwinds);
+        flow.blocks[unwinds].is_panic = true;
         unwind();
         begin(first);
     }
@@ -1807,6 +1976,11 @@ void FlowBuilder::leave_with(const Expression *e, const FlowValue &v)
     Location at = e->at;
     if (e->left)
         at = value_at(e->left);
+    if (e->is_tail) {
+        settle(v, returned, at, Cause::Return);
+        jump(end_of_body);
+        return;
+    }
     if (!e->loop || !to)
         settle(v, returned, at, cause_of(e->left, Cause::Return));
     else
@@ -1859,6 +2033,7 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
         annotate(s);
         return;
     }
+    const uint32_t before = scheduled.size();
     if (!s.is_super || is_extended)
         extend_temporaries(s.value);
     if (binds_by_reference(s.pattern))
@@ -1883,9 +2058,18 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
         edge(yes);
         jump(no);
         begin(no);
-        const uint32_t first = scheduled.size();
+        /* (the value's temporaries, the extended ones too, go before what is
+           behind the else) */
+        end(before, scheduled.size(), true);
+        OwnedArray<FlowScheduled> temporaries;
+        for (uint32_t i = before; i < scheduled.size(); i++)
+            temporaries.push_back(scheduled[i]);
+        scheduled.resize(before);
         static_cast<void>(statements(s.otherwise));
-        end_scope(first);
+        end_scope(before);
+        scheduled.resize(before);
+        for (const FlowScheduled &one : temporaries)
+            scheduled.push_back(one);
         begin(yes);
     }
     annotate(s);
@@ -1903,6 +2087,11 @@ void FlowBuilder::let(const Statement &s, bool is_extended)
             flow.places[place].regions = written.regions;
     }
     bind(s.pattern, place, s.value->at, Phase::All);
+    if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
+        !s.pattern->binds_reference &&
+        flow.places[place].step == Step::Variable &&
+        !program.is_copy(s.value->type))
+        s.value->moves_away = true;
     binding_cause = Cause::Usage;
 }
 
@@ -1912,6 +2101,7 @@ void FlowBuilder::annotate(const Statement &s)
     if (!s.annotation || s.pattern->kind != Pattern::Kind::Binding ||
         !s.pattern->local)
         return;
+    table.require_written(*s.annotation, names, s.annotation->at);
     const uint32_t place = variable(s.pattern->local);
     if (flow.places[place].regions.empty())
         return;
@@ -1952,6 +2142,7 @@ FlowValue FlowBuilder::statements(const Block *b)
 {
     const Cause cause = std::exchange(joins, Cause::Other);
     const uint32_t outer = scheduled.size();
+    const bool was_argument = std::exchange(is_argument, false);
     for (const Statement &s : b->statements) {
         const uint32_t first = scheduled.size();
         if (s.pattern)
@@ -1982,6 +2173,7 @@ FlowValue FlowBuilder::statements(const Block *b)
     FlowValue result{.of = {.type = types.unit_type}};
     uint32_t last = scheduled.size();
     joins = cause;
+    is_argument = was_argument;
     if (b->tail)
         result = value(b->tail);
     joins = Cause::Other;
@@ -2033,6 +2225,15 @@ FlowValue FlowBuilder::plain_value(Expression *e)
         }
         if (e->constant && e->callee && e->kind == Kind::Path)
             return associated_constant(e);
+        if (e->variant && e->path && !e->callee && current != nowhere &&
+            TypeTable::known(e->type)->is(Type::Kind::Adt)) {
+            const RegionType whole = table.written(*e->path, e->type, names);
+            table.require_formed(whole, e->at);
+            for (const PathSegment &segment : e->path->segments)
+                for (const TypeSyntax *argument : segment.arguments)
+                    table.require_written(*argument, names, e->at);
+            return made(whole, none, e->at);
+        }
         /* (a constant parameter's value is there for good) */
         if (e->kind == Kind::Path && !e->constant && !e->variant &&
             !e->callee &&
@@ -2139,6 +2340,8 @@ FlowValue FlowBuilder::plain_value(Expression *e)
         FlowValue v = nothing;
         if (!e->loop)
             joins = Cause::Return;
+        if (e->is_tail)
+            becomes = e->left;
         if (e->left)
             v = value(e->left);
         joins = Cause::Other;
@@ -2156,6 +2359,9 @@ FlowValue FlowBuilder::plain_value(Expression *e)
         const FlowValue v = value(e->left);
         none.push_back(v);
         const RegionType whole = table.fresh(e->type);
+        if (TypeTable::known(e->type)->length > 1 && !e->left->constant &&
+            e->left->kind != Kind::Constant && current != nowhere)
+            table.require_copy(v.of, e->at);
         relate(v.of, table.element(whole), e->at, Cause::Other);
         return made(whole, none, e->at);
     }
@@ -2521,6 +2727,8 @@ void FlowBuilder::closure_body(const ClosureType &c, const ClosureRegions &own)
 {
     returned = held(own.result);
     const Expression &e = *c.expression;
+    if (c.coroutine != Coroutine::Async && !own.parameters.empty())
+        resumed = own.parameters[0];
     parameters(e.parameters, own.parameters);
     const FlowValue v = value(e.left);
     end_body(v, e.left, value_at(e.left));
@@ -2582,9 +2790,10 @@ void FlowBuilder::run_closure(const FlowBuilder &around, const Type &t,
     const FlowBody body{.closure = &c, .in = environment};
     program.unit.quiet--;
     check_moves(program, flow, &t);
+    find_held(program, flow, &t, environment->function);
     check_unused(program, flow, &t);
     check_placeholders(program.unit, table);
-    check_loans(program, flow, table);
+    check_loans(program, flow, table, &t);
     check_outlives(program, table, body);
     program.unit.quiet++;
     /* (what is said of the parameters is so everywhere) */
@@ -2612,12 +2821,16 @@ void FlowBuilder::run(const FlowBody &body)
         names.names = own.scope.names;
         names.arguments = own.scope.arguments;
         names.self = own.scope.self;
-        table.body = &names;
+        /* (the table is there longer than this) */
+        auto *kept = program.unit.pool.make<RegionScope>();
+        *kept = names;
+        table.body = kept;
     }
     FlowValue v;
     Location at;
     const Expression *tail = nullptr;
     if (body.function) {
+        definition = body.definition;
         returned = held(own.result);
         parameters(body.function->parameters, own.parameters);
         flow.parameters = flow.places.size();

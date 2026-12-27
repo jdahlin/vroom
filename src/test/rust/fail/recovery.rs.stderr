@@ -1,0 +1,45 @@
+recovery.rs:3:11: error: expected `}`, found `b`
+    3 |     a: u8 b: u8,
+      |           ^
+recovery.rs:8:5: error: expected `,` or `}`, found `Two`
+    8 |     Two,
+      |     ^
+recovery.rs:11:16: error: expected `,` or `)`, found `b`
+   11 | fn lists(a: u8 b: u8) -> u8 {
+      |                ^
+recovery.rs:33:14: error: missing type for `const` item
+   33 | const UNTYPED = 1;
+      |              ^
+recovery.rs:36:8: error: a function in an `extern` block has no body
+   36 |     fn with_self(&mut self) {}
+      |        ^
+recovery.rs:36:8: error: `self` parameter is only allowed in associated functions
+   36 |     fn with_self(&mut self) {}
+      |        ^
+recovery.rs:39:4: error: `self` parameter is only allowed in associated functions
+   39 | fn method(&self) {}
+      |    ^
+recovery.rs:43:11: error: qualified path without a trait in glob delegation
+   43 |     reuse <Of>::*;
+      |           ^
+recovery.rs:16:15: error: expected `;`, found `an integer`
+   16 |     let a = 1 2;
+      |               ^
+recovery.rs:23:11: error: expected `=>`, found `an integer`
+   23 |         1 2 => 3,
+      |           ^
+recovery.rs:29:14: error: expected `;`, found `let`
+   29 |     let a = 1
+      |              ^
+recovery.rs:30:17: error: mismatched types: expected `u8`, found `&str` [E0308]
+   30 |     let b: u8 = "";
+      |                 ^
+recovery.rs:47:17: error: mismatched types: expected `u8`, found `&str` [E0308]
+   47 |     let a: u8 = "read";
+      |                 ^
+recovery.rs:35:1: error: extern blocks must be unsafe
+   35 | extern "C" {
+      | ^
+recovery.rs:43:5: error: functions delegation is not yet fully implemented [E0658]
+   43 |     reuse <Of>::*;
+      |     ^

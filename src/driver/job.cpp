@@ -378,6 +378,7 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
     o.is_msvc = job->target_msvc;
     o.errfd = job->errfd;
     o.is_library = job->rust_library;
+    o.is_macros = job->rust_macros;
     o.is_test = job->rust_test;
     o.panic_aborts = job->rust_panic_aborts;
     o.has_debug_assertions = !co.opt;
@@ -385,11 +386,17 @@ static int job_compile_rust(const driver::Job *job, pp::Context *p,
         o.has_debug_assertions = job->rust_debug_assertions == 1;
     o.checks_overflow = o.has_debug_assertions;
     o.checks_contracts = job->rust_contract_checks == 1;
+    o.has_ub_checks = o.has_debug_assertions;
+    if (job->rust_ub_checks)
+        o.has_ub_checks = job->rust_ub_checks == 1;
+    o.debug_format = static_cast<rust::DebugFormat>(job->rust_debug_format);
     if (job->rust_overflow_checks)
         o.checks_overflow = job->rust_overflow_checks == 1;
     if (job->rust_configuration.n)
         o.configuration = {job->rust_configuration.p,
                            job->rust_configuration.n};
+    if (job->rust_levels.n)
+        o.levels = {job->rust_levels.p, job->rust_levels.n};
     if (job->rust_attributes.n)
         o.attributes = {job->rust_attributes.p, job->rust_attributes.n};
     if (job->rust_externals.n)
@@ -1025,6 +1032,7 @@ static void job_cleanup(driver::Job *job)
     common::buffer_release(&job->include_macros_text);
     common::buffer_release(&job->rust_configuration);
     common::buffer_release(&job->rust_attributes);
+    common::buffer_release(&job->rust_levels);
     common::buffer_release(&job->rust_externals);
     driver::object_state_release();
 }

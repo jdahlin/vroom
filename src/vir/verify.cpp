@@ -472,15 +472,6 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
             in->c == 0 || in->c >= ne ||
             static_cast<uint64_t>(in->c) + 1 + f->extra[in->c] > ne;
         break;
-    case vir::Op::Suspend: /* the slots */
-        vir_alloc_check_failure_add =
-            in->b == 0 || in->b >= ne ||
-            static_cast<uint64_t>(in->b) + 1 + f->extra[in->b] > ne;
-        for (uint32_t k = 0;
-             !vir_alloc_check_failure_add && k < f->extra[in->b]; k++)
-            vir_alloc_check_failure_add =
-                f->extra[in->b + 1 + k] >= f->slot_count;
-        break;
     case vir::Op::Invoke: /* the values, then the normal and the unwind block */
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||

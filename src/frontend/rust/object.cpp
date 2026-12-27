@@ -190,6 +190,11 @@ void ObjectUnit::place(Symbol s, std::string_view section, bool is_weak,
         cc::ast_builder_symbol_keep(&unit, s);
 }
 
+void ObjectUnit::align(Symbol s, uint32_t bytes)
+{
+    cc::ast_builder_symbol_align(&unit, s, bytes);
+}
+
 void ObjectUnit::make_thread(Symbol s)
 {
     cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagThread);

@@ -1,0 +1,36 @@
+outer-names.rs:32:23: error: cannot find type `Self` in this scope [E0411]
+   32 | type Alias = &'static Self;
+      |                       ^
+outer-names.rs:33:14: error: cannot find `Self` in this scope [E0433]
+   33 | type Other = Self::Item;
+      |              ^
+outer-names.rs:18:12: error: can't use generic parameters from outer item [E0401]
+   18 |         a: T,
+      |            ^
+outer-names.rs:6:21: error: can't use `Self` from outer item [E0401]
+    6 |         fn this(_: &Self) {}
+      |                     ^
+outer-names.rs:27:24: error: attempt to use a non-constant value in a constant [E0435]
+   27 |     const LOCAL: i32 = local;
+      |                        ^
+outer-names.rs:28:25: error: attempt to use a non-constant value in a constant [E0435]
+   28 |     static GIVEN: u32 = given;
+      |                         ^
+outer-names.rs:8:13: error: can't reference `Self` constructor from outer item [E0401]
+    8 |             Self(1)
+      |             ^
+outer-names.rs:11:13: error: can't use `Self` from outer item [E0401]
+   11 |             Self::of();
+      |             ^
+outer-names.rs:21:9: error: can't use generic parameters from outer item [E0401]
+   21 |         N
+      |         ^
+outer-names.rs:25:9: error: can't capture dynamic environment in a fn item [E0434]
+   25 |         given + local
+      |         ^
+outer-names.rs:25:17: error: can't capture dynamic environment in a fn item [E0434]
+   25 |         given + local
+      |                 ^
+outer-names.rs:29:17: error: attempt to use a non-constant value in a constant [E0435]
+   29 |     let _ = [0; local];
+      |                 ^
