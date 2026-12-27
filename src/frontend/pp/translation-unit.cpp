@@ -747,6 +747,31 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
     return step + 1;
 }
 
+/* The text of record i's file has the name of a macro that the unit has
+   defined or undefined, and the record did not read that macro: the file
+   was read with the name as it was without the unit's directive.  (A read
+   is compared with what the macro is now, prefix_reads_hold.) */
+static bool prefix_text_has_unit_macro(const pp::Context *p, uint32_t i)
+{
+    const pp::PrefixState *s = p->prefix;
+    const lex::File *file = s->files[i].file;
+
+    if (!s->unit_macros_any || !file)
+        return false;
+    for (uint32_t k = 0; k < file->ntok; k++) {
+        uint32_t id = file->tok[k].id;
+        if (!id || id >= s->hidden_ids ||
+            !(s->unit_macros[id >> 6] >> (id & 63) & 1))
+            continue;
+        bool read = false;
+        for (uint32_t r = s->read_start[i]; r < s->read_start[i + 1]; r++)
+            read = read || s->reads[r].id == id;
+        if (!read)
+            return true;
+    }
+    return false;
+}
+
 /* record i of a file the unit includes, spelled `path` there, is shown.
    skipped: the unit does not read the file, which was read at that record,
    and all it included there is shown: in the order, and by the names, a
@@ -772,8 +797,12 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
             p->files[k].hidden = 0;
     if (skipped && p->options->deps)
         pp::dependency_add(p, path, file->system);
-    if (s->shown)
-        s->shown(s->shown_context, file->path, s->unit_macros);
+    /* (one the unit reads itself is not told: what the unit has of the
+       file is what its own reading declares, and a dependence on what the
+       record declared is one on a file it has not reached) */
+    if (s->shown && skipped)
+        s->shown(s->shown_context, file->path,
+                 pp::prefix_text_has_unit_macro(p, i));
     /* (one the unit reads itself reads and defines its macros there) */
     if (skipped) {
         uint32_t step = pp::prefix_show_included(p, i, file->includes);
@@ -875,8 +904,11 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
         pp::prefix_hidden_set(s, id, false); /* the unit's own now */
         /* (a file of the prefix that the unit enters again, having no
            guard, defines what it defined there) */
-        if (id < s->hidden_ids && (!c || !pp::prefix_file_find(s, c->lex_file)))
-            s->unit_macros = true;
+        if (id < s->hidden_ids &&
+            (!c || !pp::prefix_file_find(s, c->lex_file))) {
+            s->unit_macros[id >> 6] |= uint64_t{1} << (id & 63);
+            s->unit_macros_any = true;
+        }
         return;
     }
     if (!c)
@@ -1027,6 +1059,9 @@ void prefix_hide(pp::Context *p)
     s->hidden_macros = static_cast<uint64_t *>(
         common::region_alloc(&p->permanent_region, words * sizeof(uint64_t)));
     memset(s->hidden_macros, 0, words * sizeof(uint64_t));
+    s->unit_macros = static_cast<uint64_t *>(
+        common::region_alloc(&p->permanent_region, words * sizeof(uint64_t)));
+    memset(s->unit_macros, 0, words * sizeof(uint64_t));
     s->applied = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region, s->hidden_ids * sizeof(uint32_t)));
     memset(s->applied, 0, s->hidden_ids * sizeof(uint32_t));

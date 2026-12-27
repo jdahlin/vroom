@@ -1,4 +1,5 @@
-// missed: a list expanded twice, with two macros of the unit's
+// shared: a list expanded twice, with two macros of the unit's, which reads
+// it itself each time (what added.h's expansion declared is not the unit's)
 #define ADDED_ITEM(name, value) name = value,
 enum Colour {
 #include "added-list.h"

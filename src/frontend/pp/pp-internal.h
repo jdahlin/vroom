@@ -450,9 +450,11 @@ struct PrefixState {
     uint8_t *guards; /* by identifier: a file's include guard */
     uint32_t hidden_ids;
     uint32_t first_macro; /* the first hidden macro used, 0: none */
-    /* the unit has defined or undefined a macro of a name the prefix's text
-       has */
-    bool unit_macros;
+    /* a bit per identifier below hidden_ids: the unit has defined or
+       undefined a macro of that name, outside the prefix's files; and
+       whether any */
+    uint64_t *unit_macros;
+    bool unit_macros_any;
     pp::PrefixShown shown; /* pp::prefix_shown_set's */
     void *shown_context;
 };

@@ -25,6 +25,8 @@
  *               not include, includes one otherwise than at file scope with the macros the file was read
  *               with, or prints, is missed
  *   emitted     emitted-*.cpp with emitted.h, a part of which has every unit that includes it emit an object
+ *   chosen      chosen-*.cpp, with no file named anywhere: vbuild chooses the group's, the library headers
+ *               (src/test/vbuild/boundary-library, found by -I) that two of the sources include (HS5)
  *   changed     changed-*.cpp with changed.h, which includes a file that the build writes again between the
  *               `before` compiles and the `after` ones: the server ends, the after compiles run alone or with
  *               another server
@@ -80,6 +82,7 @@ struct Build {
     common::vector<Unit> units;
     bool quiet = false;   /* -w */
     bool added = false;   /* the -include file is vbuild's, not the command's */
+    bool chosen = false;  /* ... and vbuild chooses it */
     bool changed = false; /* the build rewrites changed-generated.h */
     char *directory = nullptr;
 };
@@ -102,6 +105,10 @@ void flags_of(const Build &build, const Unit &unit,
     flags->push_back(text_dup(build.directory));
     if (build.quiet)
         flags->push_back(text_dup("-w"));
+    if (build.chosen) {
+        flags->push_back(text_dup("-I"));
+        flags->push_back(text_format("%s-library", suite.fixtures));
+    }
     if (build.added)
         return;
     flags->push_back(text_dup("-include"));
@@ -216,7 +223,7 @@ char *build_and_compare(Build &build, int jobs)
     if (!f)
         return text_format("cannot write %s", manifest);
     char *before = text_dup("");
-    if (build.added)
+    if (build.added && !build.chosen)
         fprintf(f, "vbuild_prefix = %s\n", build.units[0].prefix);
     for (size_t i = 0; i < build.units.size(); i++) {
         const Unit &unit = build.units[i];
@@ -496,7 +503,9 @@ char *judge_build(void *, const Instance &instance)
         fixture_units(&build, build.tag);
     }
     build.changed = !strcmp(build.tag, "changed");
-    build.added = !strcmp(build.tag, "added") || !strcmp(build.tag, "emitted");
+    build.chosen = !strcmp(build.tag, "chosen");
+    build.added = !strcmp(build.tag, "added") ||
+                  !strcmp(build.tag, "emitted") || build.chosen;
     if (build.units.size() < 2)
         return text_format("%s: no compiles to share", build.tag);
     /* the compiles alone; of `changed`, those after the header's second
@@ -557,7 +566,7 @@ int run_vbuild_boundary(const Host &h, const Options &o)
     }
     Collector collector;
     for (const char *build :
-         {"cxx-run", "warn", "dated", "changed", "added", "emitted"})
+         {"cxx-run", "warn", "dated", "changed", "added", "emitted", "chosen"})
         collector.test(build);
     return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
 }

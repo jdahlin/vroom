@@ -489,7 +489,7 @@ std::string added_prefix(const Edge *edge)
 {
     std::string named = edge->get("vbuild_prefix");
     if (named.empty())
-        return named;
+        return edge->prefix;
     char *real = realpath(named.c_str(), nullptr);
     if (!real)
         return std::string();

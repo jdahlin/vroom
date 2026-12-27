@@ -432,19 +432,65 @@ with no prefix in each row):
 - A position is the unit's top-level declaration, so a whole namespace is one position.
 - Not run: ASan, CI.
 
-## HS5. vbuild chooses the prefix.  Status: not started.
+## HS5. vbuild chooses the prefix.  Status: built (2026-12-27); pays on Skia, not on Stockfish.
 
-- A group's prefix is the headers at least ten of its files reach, **system headers
-  first**: 87 % of Skia's included lines, no project context, nothing a header makes every
-  file emit.  Project headers are a second measurement.
-- Chosen in the build itself from `-M` of the sources, run as vcc jobs; no log of an
-  earlier build and no "compiled alone once" gate, so a cold build shares.
-- The whole prefix is tried first; a header that does not fit is the one the first error's
-  include chain names, and is dropped.
+`src/bin/vbuild/choose-prefix.cpp`, and nothing in the front end.  A group of compiles
+whose commands name no `-include` file and whose manifest names no `vbuild_prefix` gets a
+file that vbuild writes (`.vbuild/prefix-HASH.h`); `vbuild_prefix = none` leaves a
+manifest's compiles alone.
 
-*Identity:* `vbuild` and `ninja` build the same targets with equal defined symbols and
-sizes per object, and the programs run (Stockfish's `bench` node count).
-*Number:* cold Skia `libskia.a`, `-j 6`: at most 6.5 s.
+- **What goes in:** the library headers the group's sources include, by the names they
+  include them by.  What a source reaches is its dependencies: the last build's log, or
+  for a source never built the command run with `-M` (5-6 % of its compile).  The `#include
+  <X>` lines of the source and of the project's files among those (the files under the
+  directory the group's sources share) are read as text; X is taken when a file the source
+  reached ends in `/X` and lies outside the project, and ten sources have it (half the
+  group, of a smaller one).  System headers only, as planned; project headers are not
+  measured.
+- **In what order:** the order the sources reach them themselves (each header's mean place
+  in its sources' dependencies).  This is what HS4's largest fallback needed: glibc
+  declares `pid_t`, `va_list`, `ssize_t` in whichever header comes first, so the file's
+  first declarer should be the one most compiles have first.  Alphabetical order shared
+  110 of Skia's 545 compiles, this order 333.
+- **When:** as the group's second dirty compile waits, not before: a build with nothing to
+  compile reads no source, and one edited file compiles alone as before.
+- The choice is about speed only; whether a compile takes the server's result is HS4's
+  check, for each compile.
+- Not done: dropping a header that does not fit (the plan's third bullet).  No header
+  failed to compile in the file on either project.
+
+Two changes to HS4's check came out of it, both in the preprocessor:
+
+- `ReachedAfterMacros` was "the unit has defined any macro whose name was interned before
+  the boundary", for every file reached afterwards.  With a smaller file the unit reads
+  more library headers itself, which define such macros, and 15 of Stockfish's 23 missed
+  on it.  Now: the reached file's own tokens have the name of a macro the unit defined or
+  undefined, and the record has no read of it (a read is compared by the replay).
+- A file the unit reads itself (no include guard) no longer counts as reached.  It did,
+  which let a unit use what the file declared when the *prefix* read it, with other macros
+  (`added-again-plain`: accepted before, an error alone).  The unit's own redeclarations
+  are noted (`declared_again`), so only a redeclaration of what the prefix's reading
+  declared is a dependence; `<assert.h>` after `NDEBUG` therefore misses.
+
+*Identity, as measured:* objects and depfiles byte for byte against the build without a
+file, Stockfish 23/23 and Skia 551/551 (stronger than the planned equal symbols and
+sizes).  The programs were not linked and run.
+
+| Cold build, `-j 6`, instructions:u | No file | File given by hand | Chosen by vbuild (scans included) |
+|---|---|---|---|
+| Stockfish, 23 compiles | 75.4 G | 66.4 G, 7 shared | **77.7 G**, 6 shared |
+| Skia, 545 compiles | 1,190 G | 826 G, 309 shared | **945 G**, 333 shared |
+
+Stockfish loses 3 %: the scans cost 9 G and the six shared compiles save 7 G.  Wall time
+(the plan's 6.5 s for Skia) was not measured.
+
+**Open.**
+- Stockfish's 17 misses: the declare-once macros (9: `__pid_t_defined`,
+  `__ssize_t_defined`, `_VA_LIST_DEFINED`, `__CORRECT_ISO_CPP_WCHAR_H_PROTO`), a name's
+  text in a reached file (6), `popcntintrin.h` (2).  Skia's 212: `__CORRECT_ISO_CPP_WCHAR_H_PROTO`
+  100, `__pid_t_defined` 28, the rest below 20 each.
+- Whether choosing is the default for a small group (D8).
+- The scan runs the whole preprocessor; a build log makes it free from the second build on.
 
 ## HS6. Clean up, and what is not decided.  Status: not started.
 
@@ -480,4 +526,9 @@ within twice HS2's bound plus the file's own work.
   alternative that keeps the front end smaller is to drop the `Depends` hooks of sema2 and
   have vbuild miss whenever a unit does not include every file of P, which shares far less.
 - **D7. Depfile order** (HS4): decided 2026-12-27, the child has the entries in the unit's
-  order; done.
+  order; done
+
+**D8. Is choosing a file the default?**  Open.  It is on now for every group of two
+compiles or more without a file of its own; `vbuild_prefix = none` turns it off for a
+manifest.  It costs Stockfish 3 % and saves Skia 21 %.  Options: on (as built); on from
+some group size; off until the declare-once fallbacks are gone..

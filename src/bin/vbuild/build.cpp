@@ -712,6 +712,7 @@ struct Builder {
     // each such edge's group
     std::unordered_map<std::string, std::unique_ptr<SharedGroup>> groups;
     std::unordered_map<Edge *, SharedGroup *> group_of;
+    std::unordered_map<SharedGroup *, std::vector<Edge *>> to_choose;
 
     // Groups of two wanted compiles or more
     void find_groups()
@@ -722,12 +723,17 @@ struct Builder {
             std::vector<std::string> words;
             std::string cwd, key;
             SharedJob job;
+            // (no file named: vbuild's to choose, unless the manifest says
+            // `vbuild_prefix = none`)
+            std::string prefix = added_prefix(e);
+            if (prefix.empty() && e->get("vbuild_prefix") != "none")
+                prefix = prefix_to_choose;
             if (compile_argv(e, &words, &cwd) &&
-                shared_compile_key(words, cwd, sources_of(e), added_prefix(e),
-                                   &key, &job)) {
+                shared_compile_key(words, cwd, sources_of(e), prefix, &key,
+                                   &job)) {
                 by_key[key].push_back(e);
                 if (job.added)
-                    added[key] = added_prefix(e);
+                    added[key] = prefix;
             }
         }
         for (auto &[key, edges] : by_key) {
@@ -737,9 +743,42 @@ struct Builder {
                 groups.emplace(key, std::make_unique<SharedGroup>())
                     .first->second.get();
             group->added = added[key];
+            group->choose = group->added == prefix_to_choose;
+            if (group->choose)
+                to_choose[group] = edges;
             for (Edge *e : edges)
                 group_of[e] = group;
         }
+    }
+
+    // The group's prefix, chosen when its first compile starts (the build
+    // that has nothing to compile reads no source); false: it has none, and
+    // its compiles run alone
+    bool choose(SharedGroup *group, int jobs)
+    {
+        std::vector<Edge *> edges = std::move(to_choose[group]);
+        to_choose.erase(group);
+        std::vector<PrefixScan> scans;
+        for (Edge *e : edges) {
+            PrefixScan scan;
+            std::vector<std::string> sources = sources_of(e);
+            if (!compile_argv(e, &scan.argv, &scan.cwd) || sources.empty())
+                continue;
+            scan.source = sources[0];
+            auto logged = log.entries.find(e->outputs[0]->path);
+            if (logged != log.entries.end())
+                scan.known = logged->second.deps;
+            scans.push_back(std::move(scan));
+        }
+        group->choose = false;
+        group->added =
+            choose_prefix(scans, jobs, log.path.substr(0, log.path.rfind('/')));
+        for (Edge *e : edges) {
+            e->prefix = group->added;
+            if (group->added.empty())
+                group_of.erase(e);
+        }
+        return !group->added.empty();
     }
 
     SharedGroup *group(Edge *e) const
@@ -1066,6 +1105,10 @@ struct Builder {
                 // goes to it when another waits (an edit of one file
                 // compiles as it did)
                 SharedGroup *g = group(e);
+                // (chosen once a second compile of the group waits)
+                if (g && g->choose && g->waiting > 1 &&
+                    !choose(g, std::max(1, jobs - runner.running)))
+                    g = nullptr;
                 if (g) {
                     g->waiting--;
                     if (!g->begun && g->waiting == 0)

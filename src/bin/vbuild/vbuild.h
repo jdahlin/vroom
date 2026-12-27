@@ -150,6 +150,8 @@ struct Edge {
     bool ran = false;   // ran a command (outputs may have changed)
     int64_t weight = 1; // expected cost (from the log), for the critical path
     int64_t path_weight = 0; // longest weight from here to a wanted output
+    // the file vbuild chose for the edge's group (choose-prefix.cpp), or empty
+    std::string prefix;
 
     std::string get(const std::string &var) const; // edge, rule, scope
     std::string command() const
@@ -275,6 +277,8 @@ struct SharedGroup {
     // empty: a child's result is the compile's only if the unit has of the
     // file just what it includes itself (boundary-server.cpp, "added")
     std::string added;
+    // `added` is vbuild's to choose, when the group's first compile starts
+    bool choose = false;
 
     ~SharedGroup();
     SharedResult compile(const std::vector<std::string> &argv,
@@ -286,6 +290,21 @@ struct SharedGroup {
     bool start(const std::vector<std::string> &argv, const std::string &cwd);
     void gone(pid_t served);
 };
+
+// One compile of a group whose prefix vbuild chooses: its words, directory
+// and source, and what the log says it read last time (empty: never built)
+struct PrefixScan {
+    std::vector<std::string> argv;
+    std::string cwd, source;
+    std::vector<std::string> known;
+};
+// The file of the library headers the group's sources include, written under
+// `under`, or empty when they share none (choose-prefix.cpp); a source
+// without `known` is asked with -M, `jobs` at a time
+std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
+                          const std::string &under);
+// what stands for a group's prefix until it is chosen
+inline const char *const prefix_to_choose = "<chosen>";
 
 // `vbuild --compile COMPILER ARGS` (server.cpp), `vbuild --compile-server
 // COMPILER ARGS` (boundary-server.cpp) and `vbuild --link COMPILER

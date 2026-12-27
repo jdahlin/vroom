@@ -12,8 +12,9 @@ enum class PrefixFact : uint8_t {
     /* the unit's text includes the file `path`, itself or through a file it
        includes, before its token number `position` */
     Reached,
-    /* ... having by then defined or undefined a macro of a name the
-       -include files' text has: the file was read without it */
+    /* ... having by then defined or undefined a macro whose name the file's
+       text has, and which the file did not read as a macro (a read is
+       MacroUsed's): the file was read without the unit's directive */
     ReachedAfterMacros,
     /* ... inside braces, or with a #pragma pack or visibility in effect:
        the file was read outside them */

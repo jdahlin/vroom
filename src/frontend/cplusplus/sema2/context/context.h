@@ -935,12 +935,14 @@ class Context : public Diagnostics
     };
     mutable PrefixUses prefix_uses;
     void tell_prefix_uses(PrefixUses::Told told, void *context);
-    /* `earlier` is declared again at `at`, before the unit: a unit that
+    /* `earlier` is declared again at `at`.  Before the unit: a unit that
        has that file has the entity, whichever file declared it first
-       (`va_list`, a typedef of <stdarg.h> and of glibc's <wchar.h>) */
+       (`va_list`, a typedef of <stdarg.h> and of glibc's <wchar.h>).  By
+       the unit, of what was declared before it: the entity is the unit's
+       own */
     void declared_again(Declaration earlier, Location at)
     {
-        if (!prefix_uses.end)
+        if (!prefix_uses.end || earlier.index().precedes(*prefix_uses.end))
             prefix_uses.again.append(
                 {.declaration = earlier.index().hashed(), .at = at});
     }
