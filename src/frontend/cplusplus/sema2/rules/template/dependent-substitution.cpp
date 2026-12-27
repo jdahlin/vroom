@@ -378,11 +378,22 @@ Substitution::dependent(Expression pattern,
            target */
         if (operands[0].kind() == ExpressionKind::OverloadSet)
             return OverloadedAddress(context).with_address(at, operands[0]);
-        [[fallthrough]];
-    case DependentForm::Indirection:
-        return expressions.address_or_indirection(
-            at, pattern.dependent_form() == DependentForm::Indirection,
-            operands[0]);
+        return expressions.address_or_indirection(at, false, operands[0]);
+    case DependentForm::Indirection: {
+        if (pattern.dependent_operator() == 0)
+            return expressions.address_or_indirection(at, true, operands[0]);
+        /* [over.ref]/1: x->~T() of a class is (x.operator->())->~T() */
+        auto pointer = expressions.arrow_operand(at, operands[0]);
+        if (!pointer)
+            return pointer.failure();
+        if (pointer->type().as_class())
+            return context.ill_formed(
+                at, "expr.ref",
+                "member reference type '{}' is not a pointer; did you mean "
+                "to use '.'?",
+                pointer->type());
+        return expressions.address_or_indirection(at, true, *pointer);
+    }
     case DependentForm::VaArg: {
         auto named = type(pattern.type());
         if (!named)

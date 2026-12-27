@@ -364,6 +364,9 @@ class QualifierNames
     syntax::NestedNameParts parts;
     /* how many names follow the one looked up */
     uint32_t after;
+    /* the names so far when the first is a typedef-name of a class, for the
+       alias of a dependent member template's specialization after them */
+    WrittenAlias class_alias;
     /* what the names so far nominate */
     Qualifier result;
 };
@@ -600,6 +603,10 @@ QualifierNames::template_component(const Component &c, Declaration found,
             }
         result.dependent = *named;
         result.alias = {.template_id = written_as};
+        if (class_alias) {
+            result.alias = class_alias;
+            result.alias.members++;
+        }
         result.written.arguments = written_arguments(context, *of, c.written);
         return done;
     }
@@ -703,6 +710,10 @@ QualifierNames::region_component(const Component &c, Declaration found,
     if (!declarator && members_searched && !after)
         if (Checked complete = complete_region(context, *next, c.id); !complete)
             return complete;
+    if (found.as_type_alias() && after + 1 == names.size() && !parts.global)
+        class_alias.name = c.name;
+    else if (class_alias)
+        class_alias.members++;
     result.region = *next;
     result.written.levels++;
     return done;

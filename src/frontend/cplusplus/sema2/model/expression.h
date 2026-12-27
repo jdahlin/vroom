@@ -328,7 +328,7 @@ enum class DependentForm : uint8_t {
     Binary,      /* operands[0] op operands[1], `op` a BinaryOperator */
     Unary,       /* op operands[0], `op` a UnaryOperator */
     AddressOf,   /* &operands[0] */
-    Indirection, /* *operands[0] */
+    Indirection, /* *operands[0]; `op` 1: what operands[0]-> names */
     Assignment,  /* operands[0] = operands[1]; `op` a BinaryOperator + 1 of
                     a compound assignment, 0 of = */
     Increment,   /* ++, --: `op` bit 0 decrement, bit 1 postfix */

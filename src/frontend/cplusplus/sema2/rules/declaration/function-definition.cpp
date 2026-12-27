@@ -455,8 +455,10 @@ Checked FunctionDefinitionRules::literal_signature(Context &context,
 {
     if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
         return done;
+    /* (/7: a templated function's are its specializations', which may fail to
+       be; a friend a class template defines too) */
     if (defined.constexpr_kind() == ConstexprKind::None ||
-        defined.scope().is_templated())
+        defined.scope().is_templated() || context.scope().is_templated())
         return done;
     const char *specifier = "constexpr";
     if (defined.constexpr_kind() == ConstexprKind::Consteval)

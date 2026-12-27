@@ -581,8 +581,15 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
        known only there: `iterator end() const { return 0; }`) */
     auto c = source.as_class();
     auto target = destination.without_reference().as_class();
-    if ((target && target->is_pattern()) || (c && c->is_pattern()))
-        return !target || !c || (!(*target == *c) && !c->derives_from(*target));
+    if ((target && target->is_pattern()) || (c && c->is_pattern())) {
+        if (!target || !c)
+            return true;
+        /* (an object of a base class: made by its copy constructor or by a
+           constructor template that takes the specialization) */
+        if (c->derives_from(*target))
+            return !destination.as_reference();
+        return !(*target == *c);
+    }
     /* (a pointer to it too, whose dependent bases may hold the other
        class) */
     auto pointer = source.as_pointer();
