@@ -1139,6 +1139,7 @@ enum class ExtensionKeyword : uint8_t {
     PredefinedName,
     Typeof,
     C11ThreadLocal,
+    C11Noreturn,
     /* [ext:microsoft_declspec] __declspec, _declspec */
     Declspec,
     /* [ext:microsoft_unaligned] __unaligned, _unaligned */

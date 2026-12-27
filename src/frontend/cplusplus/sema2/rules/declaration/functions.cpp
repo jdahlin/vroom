@@ -117,7 +117,8 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
     FunctionAttributes after = function_attributes(context, meaning.attributes);
     if (before.nonnull || after.nonnull)
         function.mark_nonnull(context);
-    if (before.vendor_noreturn || after.vendor_noreturn)
+    if (before.vendor_noreturn || after.vendor_noreturn ||
+        meaning.effects.noreturn)
         function.mark_noreturn(context);
     if (!before.noreturn && !after.noreturn)
         return done;

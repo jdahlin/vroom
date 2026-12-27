@@ -419,6 +419,10 @@ entity_attributes(Context &context, SyntaxElement leading,
                              effects.symbol.asks(SymbolRequest::NoDestroy)))
         return context.ill_formed(effects.at, "ext:gnu_attributes",
                                   "this attribute applies only to variables");
+    /* (clang's words) */
+    if (!meaning.function && effects.noreturn)
+        return context.ill_formed(effects.noreturn, "ext:clang_c11_noreturn",
+                                  "'_Noreturn' can only appear on functions");
     /* ([impl.clang]: from _MSC_VER 1933 on, which the target's is) */
     if (context.microsoft_layout() && effects.microsoft_constexpr &&
         effects.constexpr_specifier) {

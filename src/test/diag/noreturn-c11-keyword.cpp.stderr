@@ -1,0 +1,16 @@
+noreturn-c11-keyword.cpp:2:1: error: '_Noreturn' can only appear on functions [ext:clang_c11_noreturn]
+    2 | _Noreturn int variable;
+      | ^
+noreturn-c11-keyword.cpp:4:5: error: '_Noreturn' can only appear on functions [ext:clang_c11_noreturn]
+    4 |     _Noreturn int data;
+      |     ^
+noreturn-c11-keyword.cpp:6:16: error: '_Noreturn' can only appear on functions [ext:clang_c11_noreturn]
+    6 | void parameter(_Noreturn int);
+      |                ^
+noreturn-c11-keyword.cpp:7:9: error: '_Noreturn' can only appear on functions [ext:clang_c11_noreturn]
+    7 | typedef _Noreturn void name();
+      |         ^
+noreturn-c11-keyword.cpp:8:11: warning: duplicate '_Noreturn' declaration specifier [-Wduplicate-decl-specifier]
+    8 | _Noreturn _Noreturn void twice();
+      |           ^
+1 warning and 4 errors generated.

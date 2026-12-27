@@ -680,9 +680,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
          * [ext:gnu_thread_local]
          *     storage-class-specifier:
          *         __thread
+         * [ext:clang_c11_noreturn]
+         *     function-specifier:
+         *         _Noreturn
          */
         if (!type_specifiers_only &&
-            extension == ExtensionKeyword::C11ThreadLocal) {
+            (extension == ExtensionKeyword::C11ThreadLocal ||
+             extension == ExtensionKeyword::C11Noreturn)) {
             other_specifier = position;
             has_other_specifier = true;
             add_token();

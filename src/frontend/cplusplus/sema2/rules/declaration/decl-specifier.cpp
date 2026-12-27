@@ -544,6 +544,16 @@ Checked DeclarationRules::keyword_specifier(SyntaxElement specifier,
     switch (specifier.extension_keyword()) {
     case ExtensionKeyword::C11ThreadLocal:
         return thread_specifier(specifier, seq.specifiers);
+    /* [ext:clang_c11_noreturn] (clang's words) */
+    case ExtensionKeyword::C11Noreturn:
+        if (!seq.specifiers)
+            return context.ill_formed(specifier, "ext:clang_c11_noreturn",
+                                      "'_Noreturn' can only appear on "
+                                      "functions");
+        if (seq.specifiers->effects.noreturn)
+            duplicate_specifier(context, specifier, "_Noreturn");
+        seq.specifiers->effects.noreturn = specifier;
+        return done;
     /* [ext:gnu_restrict]: __restrict among the specifiers qualifies
        the pointer a typedef-name names */
     case ExtensionKeyword::Restrict:
@@ -621,6 +631,10 @@ Checked DeclarationRules::specifiers_combine(SyntaxRef written,
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
+    if (specifiers.typedef_ && specifiers.effects.noreturn)
+        return context.ill_formed(specifiers.effects.noreturn,
+                                  "ext:clang_c11_noreturn",
+                                  "'_Noreturn' can only appear on functions");
     if (specifiers.typedef_ && specifiers.thread_)
         return context.ill_formed(specifiers.thread_, "dcl.typedef",
                                   "typedef cannot be '{}'",
